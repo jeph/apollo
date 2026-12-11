@@ -47,9 +47,7 @@ App  <-- TLS 1.3, end to end -->  Hermes plugin
 ### Hermes is the source of truth
 
 - Conversations, messages, tool calls and titles live in Hermes's own session store. The plugin reads them from there and keeps no copy. The app only caches; the relay stores nothing.
-- Each stored message has an ID from Hermes. The app remembers the last ID it holds for each conversation and asks only for what came after.
-- On connect the app gets the list of conversations with their latest activity. It fetches a conversation's messages when the conversation is opened, a page at a time. Nothing is fetched again if nothing changed.
-- The same mechanism restores history after a reinstall or on a new device.
+- The app fetches only what it is missing; see Syncing below. The same mechanism restores history after a reinstall or on a new device.
 - The plugin keeps a small store of its own only for what Hermes does not hold:
   - pairing: its certificate, the device token and the push token;
   - Inbox cards, with their read and replied state;
@@ -59,28 +57,79 @@ App  <-- TLS 1.3, end to end -->  Hermes plugin
   - Plugins have a documented storage interface: `open_persistence_reader`, then `store.sessions.list_gateway_sessions(platform=...)` and `store.messages.read_transcript(session_id)`.
   - A stored row has an ID, a role, content, a timestamp, tool calls and reasoning. A read can start after a given ID or page back from the newest row.
 
+### Syncing
+
+Each stored message has an ID from Hermes that only goes up. Sync uses these IDs, not timestamps: two messages can share a timestamp, and clocks can change.
+
+1. On connect, the plugin sends one line per conversation: its ID, its title and the ID of its latest message. No messages.
+2. The app compares each line with its cache. Where the latest ID matches, nothing is fetched.
+3. For a conversation that moved on, the app asks for everything after the last ID it holds. It does this in the background right after connecting, so opening the conversation is instant.
+4. For a conversation not on the phone, the app fetches the newest page when it is opened, and older pages on scrolling up.
+5. While connected, new messages arrive live and go straight into the cache.
+
+Changes to older messages. Asking for "everything after" misses a change to a message the app already holds, so two more things cover it:
+
+- While connected, the plugin sends the changed message again under its ID, and the app replaces its copy.
+- When a conversation is opened, the app sends a fingerprint of the page it has cached, made from the message IDs and their content. The plugin computes the same fingerprint from Hermes's store. On a match it answers "nothing changed"; otherwise it sends that page fresh. Older pages are checked the same way when scrolled to.
+
+What can change an older message:
+
+- Hermes compacts a long conversation, replacing old messages with a summary.
+- A message is undone or retried, which removes the end of a conversation. Hermes keeps the removed messages in its store, marked as removed.
+- A conversation is deleted. This arrives as an event, or shows as missing from the list on connect.
+- Not checked: whether Hermes ever rewrites a stored message's text in place. The fingerprint covers it either way.
+
+Read from the Hermes source at commit `5c4ff01`, not run: row IDs are the store's ordering key, and a message's first ID survives compaction (`TranscriptCursor`).
+
 ### Messages from the app
 
 - The app keeps unsent messages in a local outbox and retries when the gateway is reachable.
 - While the gateway is unreachable the app shows Hermes as offline.
 
-### Push notifications
+### Notifications
+
+What notifies:
+
+| Trigger | Text |
+|---|---|
+| Hermes finished answering in a conversation | "Hermes replied" |
+| Hermes needs an answer or an approval | "Waiting for your answer" |
+| Something arrives in the Inbox | "New in your Inbox" |
+| A task failed | "Something went wrong" |
+
+Steps and streaming text never notify.
+
+Where it shows:
+
+- **App open on that conversation:** the message or panel just appears. No notification.
+- **App open somewhere else:** a banner at the top naming the conversation, and an unread mark in the list.
+- **App closed or in the background:** a system notification.
+
+How it is routed:
 
 1. On launch the app gets a device token from FCM and sends it to the plugin over the encrypted channel. It re-sends when the token rotates.
-2. The plugin sends each message through the relay as usual.
-3. If the app does not acknowledge within a few seconds, the plugin asks the relay to push to that token.
-4. The relay calls FCM, which delivers to Android directly and to iOS through APNs.
-5. The user taps the notification, the app reconnects and fetches what it is missing.
+2. The plugin sends the event over the connection, if there is one.
+3. The app acknowledges it only while the app is on screen.
+4. With no acknowledgement within a few seconds, or with no connection at all, the plugin asks the relay to push to that token.
+5. The relay calls FCM, which delivers to Android directly and to iOS through APNs.
+6. The user taps the notification, the app reconnects and fetches what it is missing.
 
 Choices inside that flow:
 
-- **Content-less notification.** The text is fixed ("New message"); the real message is fetched from Hermes when the app opens.
+- **Content-less notification.** The text is one of the fixed texts above; the real message is fetched from Hermes when the app opens.
 - **Visible notification, not a silent push.** iOS throttles silent pushes and drops them for force-quit apps.
 - **Ack timeout, not relay presence.** A backgrounded iOS app's socket can look connected when it is not.
 - **FCM for both platforms.** One integration in the relay and one package (`firebase_messaging`) in the app.
 - **The gateway holds the push token**, so the relay stays stateless.
 
 Constraint: the relay needs a Firebase service account, and Firebase needs an APNs key from the Apple Developer account that signs the app.
+
+Proposed, not yet decided:
+
+- The push carries the conversation's ID and which fixed text to show, so a tap opens the right conversation. The relay and Google or Apple would see a random ID and the kind of notification, never a title or a message.
+- A notification for a question or approval that has since timed out stays in place, and the conversation shows that it timed out. Removing it would need a second push.
+
+Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told when a task finishes through `on_processing_complete`, and when Hermes needs the user through `send_clarify` and `send_exec_approval`.
 
 ### Security
 
@@ -135,11 +184,11 @@ Calls from the app:
 | `pair` | First connection only: trade the QR code's pairing token for a device token |
 | `hello` | Every connection: device token and protocol version |
 | `sync` | The list of conversations with title and latest activity, new Inbox cards, and any question or approval still waiting |
-| `history` | One conversation's messages and steps, after a given message or paging back from the newest |
+| `history` | One conversation's messages and steps. Either everything after a given message, or one page with the app's fingerprint of it, answered with "nothing changed" or the fresh page |
 | `send` | A message for a conversation |
 | `respond` | The answer to a question or an approval, including Skip |
 | `stop` | Stop the running task in a conversation |
-| `ack` | "I have this conversation up to message N", so no push is needed |
+| `ack` | "I have this conversation up to message N". Sent only while the app is on screen, so its absence triggers a push |
 | `set_push_token` | Sent on launch and when the token changes |
 | `rename`, `delete` | Manage a conversation |
 
@@ -147,7 +196,7 @@ Events from the plugin:
 
 | Event | Meaning |
 |---|---|
-| `message` | A complete message from the user or Hermes, as stored |
+| `message` | The current version of one message from the user or Hermes. Replaces any copy the app holds under the same ID |
 | `delta` | The next part of an answer being written. Live only, never stored |
 | `step` | A thought or tool call starting or finishing |
 | `prompt` | A question or an approval, with its choices or buttons |
@@ -268,6 +317,7 @@ Considered and not chosen:
 - Choosing between Hermes agents.
 - Relay admission control and rate limiting.
 - Generative UI: answers that show more than Markdown can, such as cards. Not in the first version.
+- Editing an earlier message, and regenerating an answer. Hermes supports both from any chat platform: `/undo N` steps back N of the user's messages and removes what follows, and `/retry` sends the last message again. Undo passes through a confirmation step that has not been traced. Read from the source at commit `5c4ff01`, not run.
 
 ## Open questions
 
@@ -291,3 +341,4 @@ Considered and not chosen:
 - **Inbox titles.** That the name lookup works from inside a running plugin. The job ID was traced in the source to the platform's `send` call; nothing was run.
 - **Markdown while streaming.** That the Markdown and highlighting packages redraw a long answer smoothly as it arrives, and that the highlighter's colours can be set to Catppuccin. Also how a table wider than the phone is shown.
 - **Questions and approvals.** That a plugin's `send_clarify` and `send_exec_approval` are called as read, and how Skip and Stop reach Hermes. Also whether the 90-second question timeout is long enough for someone answering from a push notification, or needs raising in Hermes's config.
+- **Notifications.** That `on_processing_complete` is called for a task on the plugin's own platform, including when it fails. How a backgrounded app is kept from acknowledging on iOS and Android.
