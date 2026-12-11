@@ -525,12 +525,16 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 - The Inbox is the list of everything Hermes sent without being asked: scheduled jobs, reminders, and messages sent with `send_message`. Hermes's Desktop and Web apps use the same name.
 - It is Apollo's home channel. On Discord, Hermes posts these in the channel set as its home; here they land in the Inbox instead.
 - Each one is a card. Replying to a card starts a new thread with that card as its first message. The Inbox itself has no message box. This is how a job's result gets followed up, for example when it reports a problem.
-- A thread started from a scheduled job's card should continue the job's own run, so Hermes still has everything it did during the run and not only the final message.
+- **A reply carries the card's text, as a Discord reply does.** The plugin hands Hermes the reply together with the full text of the card it answers, the way Discord's reply feature hands over the message being replied to. Hermes sees the result but not the tool work behind it.
+- This needs no Hermes setting and uses fields every platform has.
+- Not chosen: continuing the job's own run, so that Hermes remembers everything it did. Discord does not do this, and both ways to get it were unverified: Hermes's own Inbox, open only to its Desktop and Web apps, and resuming the run's session from its ID.
+- Later, if wanted: Hermes's "continuable jobs" setting, which gives each result its own thread with the result in its history.
 - A card's title is the name of the scheduled job that produced it. Hermes does not send the name as a field of its own. A scheduled delivery reaches the plugin's `send` with the job's ID in its metadata, and the plugin looks the name up with `cron.jobs.get_job`. A job created without a name gets the first 50 characters of its prompt.
 - A message sent with `send_message` carries only its text, so it has no title and is labelled "Hermes".
 - A scheduled delivery that Hermes sends through its fallback path, used when the gateway's live connection did not deliver it, carries no job ID. The name is then only in the "Cronjob Response" header of the text.
 - Read from the Hermes source at commit `5c4ff01`, not run:
   - By default a scheduled delivery is not added to any conversation's history, so a plain reply reaches Hermes without it. This is why a reply starts a thread that carries the card.
+  - A message that replies to another reaches Hermes with the other message's ID and full text (`reply_to_message_id` and `reply_to_text` on the incoming message), and Hermes puts that text in front of the user's message (`_prepend_inbound_reply_context` in `gateway/run_inbound.py`). The Discord adapter fills both from Discord's reply feature.
   - Hermes can make a job "continuable" (`cron.mirror_delivery`, or `attach_to_session` on one job). Each delivery then opens its own thread through the platform's `create_handoff_thread`, named "Hermes — <job name>", and Hermes puts the delivery in that thread's history.
   - Hermes wraps scheduled output in a "Cronjob Response: <name>" header and a footer unless `cron.wrap_response` is `false`.
   - Hermes has an Inbox of its own, built for its Desktop and Web apps. A job that delivers to `inbox` files the run's own session there, with the job's ID and name, the time and a preview, and an unread state shared between clients. Replying to an item turns the finished run into an ordinary chat. Only the Desktop and Web apps may continue an item today (`CONTINUE_SOURCES` in `gateway/session_inbox.py`), and the list is served to those apps directly, not through a platform plugin.
@@ -577,7 +581,7 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 - **`noiseprotocol` inside Hermes.** That it installs cleanly into Hermes's environment. It was tested with Hermes's pinned `cryptography` and `websockets`, but not inside Hermes.
 - **Overlay.** Whether Android's Bubbles API allows a permanent bubble, an app-drawn "+" bubble and a bottom prompt. If not, this needs the "display over other apps" permission and a custom overlay, which is native Android code outside Flutter.
 - **Assistant gesture.** Whether Apollo can register as the phone's assistant app, so the gesture that opens Gemini opens the prompt instead.
-- **Inbox threads.** How a reply continues a job's run. Either Apollo uses Hermes's own Inbox, which today is open only to the Desktop and Web apps, or the plugin resumes the run's session from the session ID it receives. Neither has been tried.
+- **Inbox replies.** That a reply carrying the card's ID and text reaches Hermes with that text in front of it, on a plugin platform as on Discord, and how the quoted card then appears in the stored conversation.
 - **Inbox wrapper.** How the plugin drops the "Cronjob Response" header and footer: by requiring `cron.wrap_response: false`, or by removing them itself.
 - **Inbox titles.** That the name lookup works from inside a running plugin. The job ID was traced in the source to the platform's `send` call; nothing was run.
 - **Markdown while streaming.** That the Markdown and highlighting packages redraw a long answer smoothly as it arrives, and that the highlighter's colours can be set to Catppuccin. Also how a table wider than the phone is shown.
