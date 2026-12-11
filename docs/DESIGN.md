@@ -26,7 +26,7 @@ App  <-- Noise, end to end -->  Hermes plugin
 - Chat-only UI. No agent roster, cron console or file tree.
 - Thinking and tool calls show as one collapsed activity line that expands on demand.
 - Keeps a local cache of history and an outbox for unsent messages.
-- Pairs with the gateway by scanning a QR code.
+- Pairs with the gateway by scanning a QR code or pasting the pairing code.
 
 ### 2. Relay (Rust, single binary, no database)
 
@@ -247,14 +247,14 @@ Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told whe
 
 **Two layers.**
 
-- **To the relay: HTTPS.** The app and the plugin each open an ordinary secure WebSocket to the relay. Caddy runs in front of the relay, obtains its certificate and handles TLS.
+- **To the relay: HTTPS.** The app and the plugin each open an ordinary secure WebSocket (`wss://`) to the relay. Caddy runs in front of the relay, obtains its certificate and handles TLS. Debug builds may allow cleartext `ws://` for local testing; production builds never allow unsecured connections.
 - **End to end: Noise.** Inside those WebSockets the app and the plugin run a Noise handshake, then encrypt every message. The relay passes messages along and can neither read nor alter them.
 - Neither the app nor the plugin manages a certificate.
 
 **Protocol.** `Noise_NKpsk0_25519_ChaChaPoly_SHA256`, from the [Noise Protocol Framework](https://noiseprotocol.org/noise.html).
 
-- The plugin has a permanent key pair. The app learns the public key from the QR code and accepts no other.
-- A secret is mixed into every handshake: a one-time pairing secret from the QR code on the first connection, and the phone's own secret on every later one. A caller without it is refused.
+- The plugin has a permanent key pair. The app learns the public key from the pairing code (QR or pasted) and accepts no other.
+- A secret is mixed into every handshake: a one-time pairing secret from the pairing code on the first connection, and the phone's own secret on every later one. A caller without it is refused.
 - Every connection uses fresh keys, agreed with X25519. Each message is then encrypted with ChaCha20-Poly1305 and a counter.
 - This provides confidentiality, integrity, replay protection and forward secrecy. The handshake takes one round trip.
 - No cryptography of our own design: the protocol is a published standard, and the key exchange, cipher and hashing come from libraries.
@@ -283,7 +283,7 @@ Why the app's handshake is written by us:
 **Post-quantum.**
 
 - The secret mixed into every handshake protects recorded traffic against a future quantum computer. It relies only on symmetric encryption. WireGuard offers the same option.
-- Neither secret crosses the network unprotected. The pairing secret travels only in the QR code. The phone's own secret is issued inside the pairing connection, which the pairing secret protects.
+- Neither secret crosses the network unprotected. The pairing secret travels only in the pairing code (QR or pasted). The phone's own secret is issued inside the pairing connection, which the pairing secret protects.
 - Both sides can enforce it: a handshake without the secret fails.
 - Its weakness is that a phone's secret is long-lived. Someone who records traffic and later steals the secret from the phone or the Hermes machine could decrypt those recordings with a quantum computer.
 - Not chosen: replacing the secret after every session. The two sides could fall out of step, and this layer is a second line of defence.
@@ -292,13 +292,13 @@ Why the app's handshake is written by us:
 **Pairing.**
 
 1. The plugin generates its key pair once.
-2. `hermes apollo pair` shows a QR code containing the relay address, the mailbox ID, the plugin's public key and a one-time pairing secret. The code is valid for a few minutes.
-3. The app scans it, connects through the relay and completes the handshake with the pairing secret mixed in. That only succeeds with the plugin that holds that key and showed that code.
+2. `hermes apollo pair` shows both a QR code and the same payload as a copy-pasteable pairing code, containing the relay address, the mailbox ID, the plugin's public key and a one-time pairing secret. The code is valid for a few minutes.
+3. The app scans the QR code or accepts the pasted pairing code, connects through the relay and completes the handshake with the pairing secret mixed in. That only succeeds with the plugin that holds that key and showed that code.
 4. The plugin burns the pairing secret, records the phone under the name the app sends, and gives it a device ID, a long-lived secret of its own and a preview key for notifications.
 5. The app stores the public key, its device ID, its secret and the preview key in Keychain or Keystore.
 6. On every later connection the app states its device ID and the handshake mixes in that phone's secret. A completed handshake is the proof of which phone is calling.
 
-- A photo of the QR code taken later reveals nothing useful: the pairing secret is spent or expired.
+- A photo or copy of the pairing code taken later reveals nothing useful: the pairing secret is spent or expired.
 - Pairing happens only through the plugin. A paired phone cannot add another.
 - A lost phone is handled by revoking it, which deletes its secret. Other phones are not affected.
 - The device ID is random and is sent before the handshake, so the relay can tell one plugin's phones apart. Accepted.
@@ -456,7 +456,7 @@ Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, n
 | Install | `hermes plugins install` with Apollo's repository | Hermes asks for consent to install the plugin's Python dependencies |
 | Configure | Prompted during install | The relay address, saved to Hermes's `.env`. It is the only setting |
 | Enable | `hermes plugins enable` | The plugin creates its key pair and connects out to the relay |
-| Pair | `hermes apollo pair` | A QR code is printed in the terminal, valid for a few minutes |
+| Pair | `hermes apollo pair` | A QR code and a copy-pasteable pairing code are printed in the terminal, valid for a few minutes |
 
 Other commands the plugin adds:
 
