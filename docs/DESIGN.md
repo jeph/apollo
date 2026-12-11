@@ -406,6 +406,7 @@ Considered and not chosen:
 - Push on Android without Google Play services (UnifiedPush).
 - Choosing between Hermes agents.
 - Relay admission control and rate limiting.
+- Connecting directly over the local network or Tailscale, without the relay. The Noise layer would protect it unchanged. It needs the plugin to listen on a port, a rule for choosing between the direct route and the relay, and a check of the phones' rules on unencrypted connections. Pushes would still go through the relay.
 - Generative UI: answers that show more than Markdown can, such as cards. Not in the first version.
 - Editing an earlier message, and regenerating an answer. Hermes supports both from any chat platform: `/undo N` steps back N of the user's messages and removes what follows, and `/retry` sends the last message again. Undo passes through a confirmation step that has not been traced. Read from the source at commit `5c4ff01`, not run.
 
