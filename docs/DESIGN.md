@@ -520,7 +520,7 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 - **Slash commands work as on Discord.** A message that starts with `/` goes to Hermes like any other, and Hermes runs it as a command.
 - **Typing `/` lists the commands** above the message box, with Hermes's own names and descriptions. The list narrows as the user types. The plugin reads it from Hermes's command registry, as the Discord adapter does.
 - **A few commands open a menu.** Hermes draws a menu only on a platform that can show one, and answers with a text list elsewhere. Apollo shows the menu in the message box's place, in the same panel as a question:
-  - `/model`: pick a provider, then a model. The current ones are marked.
+  - `/model`: pick a provider, then a model. The current ones are marked. A search field narrows either list, and on the provider step it finds models under every provider. Hermes hands the plugin the whole list, so the app searches it without asking Hermes again.
   - `/reasoning` and `/fast`: one list of choices, with Hermes's labels and the current one marked.
   - `/new`, `/reset`, `/undo` and `/reload mcp`: a confirmation with Approve Once, Always Approve and Cancel. Hermes asks the same before a model switch it has a warning about.
   - When a usage limit stops a turn, Hermes may offer other models as a list of choices.
