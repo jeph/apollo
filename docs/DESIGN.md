@@ -134,9 +134,9 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - Same result as Pipkin, which renders Markdown with a Compose library and highlights with tree-sitter.
 - Hermes can also answer with small interactive pieces, such as a card, a form or buttons, built from Apollo's own components (generative UI). A tap goes back to Hermes as the next turn.
 - Markdown is rendered with `flutter_markdown_plus`, the maintained successor to the Flutter team's discontinued `flutter_markdown`.
-- Other packages to try, from pub.dev and GitHub on 2026-12-11. None has been tried:
-  - Highlighting: `re_highlight` or `flutter_highlight`, both ports of highlight.js. `flutter_highlight` is the more used of the two, but its last release was in March 2021. `re_highlight` was started because that project had stopped; it follows highlight.js 11.9.0, was last released in February 2024 and last changed in March 2025. The tree-sitter packages on pub.dev are barely used, so matching Pipkin means binding tree-sitter ourselves.
-  - Generative UI: A2UI, an open protocol in which the agent describes an interface as JSON and the app draws it. The Flutter team's `a2ui_flutter` and `a2ui_core` render it; they replaced `genui`, which is discontinued. Both are below version 1.0.
+- Code is highlighted with `re_highlight`, a port of highlight.js that follows version 11.9.0. It was chosen over `flutter_highlight`, which is more widely used but was last released in March 2021; `re_highlight` was last released in February 2024. Pipkin's tree-sitter was not chosen because the tree-sitter packages on pub.dev are barely used, so it would mean binding tree-sitter ourselves.
+- Neither package has been tried. Figures are from pub.dev and GitHub on 2026-12-11.
+- Generative UI is not yet chosen. The package to try is A2UI, an open protocol in which the agent describes an interface as JSON and the app draws it. The Flutter team's `a2ui_flutter` and `a2ui_core` render it; they replaced `genui`, which is discontinued. Both are below version 1.0.
 
 ### Appearance
 
