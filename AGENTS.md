@@ -15,6 +15,10 @@
 - `app/` — Mobile client (Flutter / Dart, `dart format`, `dart analyze`, `very_good_analysis`):
   - `dart format --output=none --set-exit-if-changed .`
   - `dart analyze --fatal-infos`
+- `dev/fake-llm/` — Scriptable fake OpenAI-compatible LLM server for local E2E testing (Python, `uv`, `ruff`, `ty`):
+  - `uv run ruff format --check`
+  - `uv run ruff check`
+  - `uv run ty check`
 
 # Language & Testing Best Practices
 
@@ -66,8 +70,9 @@
 # Workflow
 
 - Do each task in its own dedicated `git worktree`, and clean up the worktree when finished.
-- **Isolate verification environments per task:** assume other agents are running concurrently on the same machine. Give every ephemeral resource spun up for verification — Docker containers/networks/ports (e.g., relay or Hermes + plugin instances), Android emulators, iOS simulators, and local servers — a task-specific name/instance and non-conflicting ports; never reuse or interfere with resources belonging to other tasks.
-- **Clean up after verification:** once verification finishes, stop and remove every container, network, emulator/simulator, and background process created for the task — scoped strictly to this task's resources so concurrent agents are unaffected.
+- **Use the local testing environment for task verification:** when verifying runtime, integration, or cross-component behavior (relay, Hermes + plugin, or mobile app against the backend), use the `dev/` Docker testing environment (`dev/stack.sh up <task-id>`) rather than ad-hoc setups or live LLM APIs. Script deterministic LLM responses and inspect requests via `fake-llm`'s `/_control/*` endpoints (see `README.md` for usage).
+- **Isolate verification environments per task:** assume other agents are running concurrently on the same machine. Give every ephemeral resource spun up for verification — `dev/stack.sh` stacks, Android emulators, iOS simulators, and local servers — a task-specific name/instance (`<task-id>`) and non-conflicting ports; never reuse or interfere with resources belonging to other tasks.
+- **Clean up after verification:** once verification finishes, stop and remove every container, network, volume, image, emulator/simulator, and background process created for the task (including `dev/stack.sh down <task-id>`) — scoped strictly to this task's resources so concurrent agents are unaffected.
 
 # Review Workflow
 
