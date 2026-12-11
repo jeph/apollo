@@ -18,7 +18,7 @@ App  <-- Noise, end to end -->  Hermes plugin
  |                                  |
  +--- HTTPS -->  Caddy  <-- HTTPS --+
                    |
-                 Relay --> FCM / APNs (wake pushes)
+                 Relay --> FCM / APNs (pushes)
 ```
 
 ### 1. Mobile app (Flutter, iOS and Android)
@@ -32,7 +32,7 @@ App  <-- Noise, end to end -->  Hermes plugin
 
 - Joins the app's WebSocket to the plugin's and passes along messages it cannot read.
 - Sits behind Caddy, which provides HTTPS. The relay has no certificate and no encryption code of its own.
-- Sends a wake push through FCM when the gateway asks for one.
+- Holds the Firebase credentials and sends a push through FCM when a plugin asks for one.
 - Stateless: stores no messages, no push tokens, no accounts.
 - Open: it serves any gateway and any app for now.
 
@@ -98,6 +98,8 @@ What notifies:
 | Something arrives in the Inbox | "New in your Inbox" |
 | A task failed | "Something went wrong" |
 
+Each notification also shows a preview: the conversation's title and the first lines of the reply, question or Inbox item. The fixed text is what shows when there is no preview.
+
 Steps and streaming text never notify.
 
 Where it shows:
@@ -117,18 +119,41 @@ How it is routed:
 
 Choices inside that flow:
 
-- **Content-less notification.** The text is one of the fixed texts above; the real message is fetched from Hermes when the app opens.
+- **Notifications show a preview.** It has to fit in the roughly 4 KB a push can carry. How the preview travels, encrypted for the phone or as plain text, is an open question.
 - **Visible notification, not a silent push.** iOS throttles silent pushes and drops them for force-quit apps.
 - **Ack timeout, not relay presence.** A backgrounded iOS app's socket can look connected when it is not.
 - **FCM for both platforms.** One integration in the relay and one package (`firebase_messaging`) in the app.
 - **The gateway holds the push token**, so the relay stays stateless.
 
-Constraint: the relay needs a Firebase service account, and Firebase needs an APNs key from the Apple Developer account that signs the app.
+Push credentials:
+
+- Google and Apple accept a push only from whoever owns the app. So whoever builds and signs the app supplies the credentials, and something has to hold them and make the call. That is the relay.
+
+| Credential | Where it lives | Secret |
+|---|---|---|
+| Firebase service account key | On the relay. It lets the relay ask Google to deliver a push | Yes |
+| Firebase app config files | Built into the app, one for Android and one for iOS | No |
+| Apple push key | Uploaded to the Firebase project. The relay never holds it | Yes |
+
+- This needs a Firebase project, which is free, and a paid Apple Developer membership. It needs no store listing.
+- The relay sends a push for any plugin that presents a phone's push token. Someone running their own Hermes with this build of the app needs no credentials of their own.
+- Prior art: Paseo's daemon posts to Expo's push service with only the phone's token, and Expo holds the Paseo team's credentials. Our relay plays Expo's part. The daemon side was read from Paseo's source on 2026-12-11; Expo's side is from memory.
+- Not chosen: the plugin holding the credentials. It works for one person, but nobody else could use the build without being handed the key.
+- Not chosen: the relay calling Apple directly for iPhones. It removes Firebase from iOS at the cost of a second integration.
+- Not chosen: Expo's push service. It serves apps built with Expo's toolkit, and Apollo is Flutter. From memory.
 
 What a push carries:
 
-- The conversation's ID and which fixed text to show, so a tap opens the right conversation. The relay and Google or Apple see a random ID and the kind of notification, never a title or a message.
+- The conversation's ID and the kind of notification, so a tap opens the right conversation, and the preview. The relay and Google or Apple see a random ID and the kind. Whether they can also read the preview depends on the open question.
 - The same ID lets a newer notification for a conversation replace the older one.
+
+Making delivery reliable:
+
+- **No expiry on the push token.** The plugin keeps it until Google or Apple reports that it is dead.
+- **The relay retries a failed send** for a short time, and tells the plugin if it gives up.
+- **High priority on Android**, so battery saving does not delay delivery. "Waiting for your answer" uses a notification channel that pops up as a banner.
+- Limits that remain: some manufacturers' phones block notifications for an app that was force-closed or battery-restricted, and nothing is sent while the Hermes machine is off.
+- What these avoid, read from Paseo's source on 2026-12-11: it skips the push when any client was active in the last 3 minutes, forgets a phone's token after 48 hours without a connection, and tries each send once.
 
 When a question or approval times out before the user answers:
 
@@ -401,7 +426,6 @@ Considered and not chosen:
 
 ## Deferred
 
-- Message previews in notifications. Needs a native notification extension on iOS to decrypt the payload.
 - Attachments.
 - Push on Android without Google Play services (UnifiedPush).
 - Choosing between Hermes agents.
@@ -413,6 +437,9 @@ Considered and not chosen:
 ## Open questions
 
 - **Shared secret after pairing:** the QR code shows the shared secret, so a photo of it reveals the secret for good. That only helps someone who also recorded the traffic and later has a quantum computer. The plugin could issue a fresh secret during pairing instead.
+- **Notification previews:** how the preview reaches the phone.
+  - Encrypted: the plugin encrypts it with a key shared at pairing and the phone decrypts it. Only the phone can read it. It needs a small native Swift extension on iOS and a background handler on Android, and falls back to the fixed text when decryption cannot run. Recommended.
+  - Plain: the text travels in the push. No native code and the most reliable display, but the relay, Google and Apple can read it, which breaks the rule that the relay never sees content.
 - **Existing work:** Mercury (`unsupportedpastels/mercury`) was described to us as a cross-platform Hermes app with an end-to-end encrypted relay. Not yet inspected; worth a look as a reference or fork base.
 
 ## To verify before building
@@ -430,4 +457,4 @@ Considered and not chosen:
 - **Inbox titles.** That the name lookup works from inside a running plugin. The job ID was traced in the source to the platform's `send` call; nothing was run.
 - **Markdown while streaming.** That the Markdown and highlighting packages redraw a long answer smoothly as it arrives, and that the highlighter's colours can be set to Catppuccin. Also how a table wider than the phone is shown.
 - **Questions and approvals.** That a plugin's `send_clarify` and `send_exec_approval` are called as read, and how Skip and Stop reach Hermes. Also whether the 90-second question timeout is long enough for someone answering from a push notification, or needs raising in Hermes's config.
-- **Notifications.** That `on_processing_complete` is called for a task on the plugin's own platform, including when it fails. How a backgrounded app is kept from acknowledging on iOS and Android. That a second push with the same ID replaces a notification on both platforms, and that the plugin learns of a timeout in time to send it.
+- **Notifications.** That `on_processing_complete` is called for a task on the plugin's own platform, including when it fails. How a backgrounded app is kept from acknowledging on iOS and Android. That a second push with the same ID replaces a notification on both platforms, and that the plugin learns of a timeout in time to send it. None of the Firebase or Apple setup has been done for this project; that a free Apple account cannot receive pushes is from memory.
