@@ -21,8 +21,8 @@
 - Always refactor or rewrite the code to satisfy the check cleanly.
 - Only suppress a rule as a last resort when satisfying it would materially complicate the code. When unavoidable, scope the suppression to the single rule and narrowest line/item, and include a brief reason explaining why refactoring would make the code more complex.
 
-# Database & Schema (`app/` — Drift)
+# Database & Schema (`app/` — Drift, `plugin/` — SQLAlchemy)
 
-- The Dart app uses `drift` for local SQLite storage.
-- Do not write or maintain Drift database migrations while the app is pre-launch (alpha).
-- When the schema changes, drop and recreate the tables — no schema snapshots, step-by-step migration files, or upgrade migration tests until launch.
+- The Dart app uses `drift` and the Python plugin uses SQLAlchemy for local storage.
+- Do not write or maintain database migrations (Drift migrations/snapshots/upgrade tests, Alembic revisions, or custom upgrade scripts) while the project is pre-launch (alpha).
+- When a schema changes, drop and recreate the tables until launch.
