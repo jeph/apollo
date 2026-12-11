@@ -87,6 +87,30 @@ Read from the Hermes source at commit `5c4ff01`, not run: row IDs are the store'
 - The app keeps unsent messages in a local outbox and retries when the gateway is reachable.
 - While the gateway is unreachable the app shows Hermes as offline.
 
+### Storage on the phone
+
+| Data | Where | Library |
+|---|---|---|
+| Conversations, messages, steps, Inbox cards | SQLite | `drift` |
+| Unsent messages (the outbox) | SQLite, the same database | `drift` |
+| Plugin key, shared secret, device token, preview key | Keychain on iOS, Keystore on Android | `flutter_secure_storage` |
+| Settings such as light or dark | The platform's preferences store | `shared_preferences` |
+
+- **The database is not encrypted by us.** It stays readable on the phone, and relies on the phone's own encryption of app files.
+- **Typed schema.** Tables are declared in Dart, and `drift` generates the row types and checks queries when the app is built.
+- **Migrations.** Every schema change raises the schema version and comes with a migration. `drift`'s `make-migrations` command saves a snapshot of each version's schema, generates a file with one step per version where the change is written, and generates tests that upgrade from every older version. Those tests are kept and run.
+- **Live queries.** A query re-runs when its rows change, so an open conversation redraws when a message event replaces a row.
+- **The cache is disposable.** Hermes is the source of truth, so a migration may drop cached tables and fetch them again. The outbox must be preserved.
+- Search can come later from SQLite's built-in full-text search.
+
+Why `drift`, from pub.dev and its documentation on 2026-12-11:
+
+- It is the most used typed SQLite library for Flutter: 2.2 million downloads in 30 days, last released December 2026.
+- Unlike Prisma, it does not write a migration by comparing schemas. Each step is written by hand, usually a line or two, and the generated tests check it.
+- Not chosen: `sqflite` (4.5 million), which takes SQL as text, checks nothing and leaves upgrades to us. `floor` (32,000), last released in 2024. `hive_ce`, `isar_community` and `objectbox`, which are not SQL.
+
+None of these packages has been tried.
+
 ### Notifications
 
 What notifies:
@@ -469,3 +493,4 @@ Considered and not chosen:
 - **Questions and approvals.** That a plugin's `send_clarify` and `send_exec_approval` are called as read, and how Skip and Stop reach Hermes. Also whether the 90-second question timeout is long enough for someone answering from a push notification, or needs raising in Hermes's config.
 - **Notifications.** That `on_processing_complete` is called for a task on the plugin's own platform, including when it fails. How a backgrounded app is kept from acknowledging on iOS and Android. That a second push with the same ID replaces a notification on both platforms, and that the plugin learns of a timeout in time to send it. None of the Firebase or Apple setup has been done for this project; that a free Apple account cannot receive pushes is from memory.
 - **Encrypted previews.** That a push sent through FCM reaches the iOS extension, and that the extension can read the preview key from a Keychain group shared with the app. That Android's background handler runs dependably when the app is closed, and whether a fixed-text fallback is possible there when it does not. Which package posts the notification on Android; `flutter_local_notifications` is the likely one and has not been tried.
+- **Storage.** That `flutter_secure_storage` can keep the preview key in a Keychain group the iOS notification extension can read. That `drift`'s generated migration tests run in this project's build.
