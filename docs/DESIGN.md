@@ -138,9 +138,9 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 
 ### Questions from Hermes
 
-- Anything Hermes asks the user goes through Hermes's own tools, drawn with Apollo's widgets. A2UI is not used for input.
-- The first one supported is `clarify`, Hermes's tool for asking questions. Each question is a card with one button per choice and an "Other" row for a typed answer; a question without choices is answered by the next message.
-- Hermes waits mid-task for the answer, and the same task continues once the user taps.
+- Anything Hermes asks the user goes through Hermes's own tools, not A2UI.
+- The first one supported is `clarify`, Hermes's tool for asking questions. How Apollo presents a question is not yet decided.
+- Hermes waits mid-task for the answer, and the same task continues once the user answers.
 - Read from the Hermes source at commit `5c4ff01`, not run:
   - One `clarify` call carries up to five questions, each with up to four choices and an option to pick several. Hermes puts its preferred choice first and labels it "(Recommended)".
   - The plugin receives each question through `send_clarify` and returns the answer with `resolve_gateway_clarify`. Without that, Hermes sends a numbered list as text.

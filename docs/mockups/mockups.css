@@ -47,12 +47,6 @@ b { font-weight: 600; }
 
 .screen, .story, .board {
   /* Catppuccin Mocha. */
-  --syn-kw: #cba6f7;
-  --syn-str: #a6e3a1;
-  --syn-num: #fab387;
-  --syn-fn: #89b4fa;
-  --syn-type: #f9e2af;
-  --syn-com: #7f849c;
   --bg: #1e1e2e;
   --raise: #27273a;
   --sunk: #2b2c3f;
@@ -109,12 +103,6 @@ b { font-weight: 600; }
   --btn: #8839ef;
   --btn-ink: #ffffff;
   --scrim: rgba(76, 79, 105, 0.42);
-  --syn-kw: #8839ef;
-  --syn-str: #40a02b;
-  --syn-num: #fe640b;
-  --syn-fn: #1e66f5;
-  --syn-type: #df8e1d;
-  --syn-com: #8c8fa1;
 }
 
 /* ---------- Primitives ---------- */
@@ -546,45 +534,6 @@ code {
 }
 [data-overlay="drag"] .drop::after { content: "Release to close"; position: absolute; top: 82px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 [data-overlay="drag"] [data-b="lisbon"] { z-index: 7; transform: translate(-175px, 296px) scale(1.08); }
-
-/* ---------- Markdown and code ---------- */
-
-.md { gap: 12px; }
-.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-.codeblock { background: var(--sunk); border-radius: 20px; overflow: hidden; }
-.codeblock-head {
-  height: 38px; padding: 0 6px 0 16px;
-  display: flex; align-items: center; justify-content: space-between;
-  font: 500 12px "Geist Mono", monospace; color: var(--ink-3);
-  border-bottom: 1px solid var(--line);
-}
-.codeblock-head button { width: 30px; height: 30px; display: grid; place-items: center; color: var(--ink-2); }
-.codeblock pre { font: 400 12.5px/20px "Geist Mono", monospace; padding: 12px 16px 14px; white-space: pre; overflow: hidden; }
-.tk-k { color: var(--syn-kw); }
-.tk-s { color: var(--syn-str); }
-.tk-n { color: var(--syn-num); }
-.tk-f { color: var(--syn-fn); }
-.tk-t { color: var(--syn-type); }
-.tk-c { color: var(--syn-com); }
-.md-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--sunk); border-radius: 20px; overflow: hidden; font-size: 14.5px; line-height: 20px; text-align: left; }
-.md-table th { padding: 9px 16px 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
-.md-table td { padding: 9px 16px; border-top: 1px solid var(--line); }
-.md-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-
-/* ---------- A question from Hermes ---------- */
-
-.ask { background: var(--sunk); border-radius: 26px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-.ask-q { font-weight: 600; line-height: 22px; padding: 0 4px 4px; }
-.ask-opt {
-  height: 48px; padding: 0 16px; border-radius: 24px; border: 1.5px solid var(--line-2);
-  display: flex; align-items: center; gap: 10px; font-size: 15.5px; font-weight: 500;
-}
-.ask-opt .tag { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--accent); }
-.ask-opt.other { border-style: dashed; color: var(--ink-2); }
-.ask.done { flex-direction: row; align-items: center; gap: 12px; padding: 11px 12px 11px 20px; }
-.ask.done .ask-q { flex: 1; min-width: 0; padding: 0; font-size: 14.5px; font-weight: 500; color: var(--ink-2); }
-.ask-a { height: 32px; padding: 0 13px 0 10px; border-radius: 16px; background: var(--wash); display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 600; flex: none; }
-.ask-a .ic { color: var(--accent); }
 
 /* ---------- Display pieces: Text, Icon, Divider, Card, Image, List ---------- */
 
