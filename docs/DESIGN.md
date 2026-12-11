@@ -176,6 +176,22 @@ How the app and the plugin talk inside the TLS connection.
 - **Why:** every layer is a standard with Dart and Python libraries. Only the list of calls and events below is ours.
 - **Direction:** the app makes calls and gets replies. The plugin sends events as notifications, which need no reply.
 - **Connection:** open only while the app is in use, kept alive by WebSocket pings.
+- **Libraries, not our own code.** WebSocket and JSON-RPC are handled by existing libraries on both sides. Apollo does not implement either protocol itself; it only registers its calls and events with the library.
+
+Libraries:
+
+| Side | WebSocket | JSON-RPC |
+|---|---|---|
+| App (Dart) | `web_socket_channel` 3.0.3, from the Dart team | `json_rpc_2` 4.1.0, from the Dart team |
+| Plugin (Python) | `websockets`, which Hermes already installs (pinned at 15.0.1) | To choose when building; candidates below |
+
+Python JSON-RPC candidates, from PyPI on 2026-12-11. All three work on text in and text out, so they fit a WebSocket we already hold:
+
+- `jsonrpcserver` 5.2.0 to handle calls, with `jsonrpcclient` 4.2.1 from the same author to build the event notifications. Needs `jsonschema` and `oslash`.
+- `pjrpc` 2.2.0. One package for both directions, with no dependencies. Needs Python 3.10 or later.
+- `json-rpc` 1.15.3. No dependencies, but its handlers are not async.
+
+None of these libraries has been tried.
 
 Calls from the app:
 
@@ -330,7 +346,7 @@ Considered and not chosen:
 - **Plugin registration.** That a plugin-registered platform is reachable from cron `deliver:` and `send_message`. The Hermes docs describe a plugin path for platforms; this has not been checked against the code.
 - **Activity events.** The Hermes plugin guide lists hooks a plugin can register, among them `on_tool_start`, `post_tool_call`, `on_stream_delta` and `on_interim_message`. Not tried: that they fire for a turn on the plugin's own platform, and that they carry arguments and results.
 - **Session store.** That the storage interface works as read from inside a running plugin. That a conversation keeps a usable ID when Hermes compacts it; the guide says the session ID can change then and the first session's ID is the stable one. That steps and answered questions can be rebuilt from stored rows. Whether an approval's outcome and a `send_message` delivery are stored anywhere.
-- **Protocol plumbing.** That the plugin can act as the TLS and WebSocket server on a connection it dialled out itself. Python's asyncio can upgrade an existing connection to server-side TLS (`loop.start_tls`); a WebSocket library on top of that has not been tried. Neither has Dart's `json_rpc_2` package (4.1.0, published by the Dart team).
+- **Protocol plumbing.** That the plugin can act as the TLS and WebSocket server on a connection it dialled out itself. Python's asyncio can upgrade an existing connection to server-side TLS (`loop.start_tls`); running `websockets` on top of that has not been tried. Nor has any of the JSON-RPC libraries, including whether Dart's `json_rpc_2` and the chosen Python library accept each other's messages.
 - **Dart TLS.** That the Flutter version in use offers `X25519MLKEM768`. Dart SDK issue #63670 says `dart:io` did not as of Dart 3.12; one commenter reports it is on by default from Flutter 3.47.8.
 - **Python TLS.** That the Hermes host runs a Python linked against OpenSSL 3.5 or later and can restrict key-exchange groups (`SSLContext.set_groups`).
 - **Relay parsing.** The post-quantum TLS handshake's first message is about 1.8 KB and spans two packets, so the relay must buffer before reading the hostname.
