@@ -16,6 +16,14 @@
   - `dart format --output=none --set-exit-if-changed .`
   - `dart analyze --fatal-infos`
 
+# Language & Testing Best Practices
+
+- When writing or modifying Python, Rust, or Dart code anywhere in the repository, read and follow the corresponding project skill in `.agents/skills/`:
+  - Python: `python-best-practices`
+  - Rust: `rust-best-practices`
+  - Dart: `dart-best-practices`
+- When writing unit tests or testing in general, read and follow the `testing-best-practices` skill in `.agents/skills/`.
+
 # Linters & Safety Checks
 
 - Never suppress linter, formatter, or type-checker rules (`# noqa`, `# type: ignore`, `# ty: ignore`, `#[allow(...)]`, `#[expect(...)]`, `// ignore:`, `// ignore_for_file:`) as an escape hatch.
