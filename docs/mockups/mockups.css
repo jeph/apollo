@@ -534,3 +534,32 @@ code {
 }
 [data-overlay="drag"] .drop::after { content: "Release to close"; position: absolute; top: 82px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 [data-overlay="drag"] [data-b="lisbon"] { z-index: 7; transform: translate(-175px, 296px) scale(1.08); }
+
+/* ---------- When Hermes needs the user: a panel takes the message box's place ---------- */
+
+.need {
+  --sunk: var(--pop-sunk);
+  flex: none; margin: 0 8px 24px;
+  background: var(--raise); border: 1px solid var(--line); border-radius: 34px;
+  padding: 18px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.need-head { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 13.5px; line-height: 18px; font-weight: 600; color: var(--ink-2); }
+.need-head button { margin-left: auto; font-weight: 500; }
+.need-q { padding: 0 4px 4px; font-size: 19px; line-height: 25px; font-weight: 600; letter-spacing: -0.015em; }
+.need-opt { height: 50px; padding: 0 18px; border-radius: 25px; background: var(--sunk); display: flex; align-items: center; gap: 12px; font-weight: 500; }
+.need-opt .tag { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+.need-opt.on { background: var(--wash); }
+.need-check { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-2); display: grid; place-items: center; flex: none; }
+.need-check .ic { width: 13px; height: 13px; stroke-width: 2.6; visibility: hidden; }
+.on .need-check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.on .need-check .ic { visibility: visible; }
+.need .field { min-height: 50px; }
+.need .btn { height: 52px; font-size: 16px; }
+.need .btn.danger { height: 40px; }
+.need-why { padding: 0 4px; font-size: 14.5px; line-height: 20px; color: var(--ink-2); }
+.need-why b { color: var(--ink); }
+.need-row { display: flex; gap: 8px; }
+.need-row .btn { flex: 1; height: 46px; font-size: 15px; }
+.need .codebox { white-space: pre-wrap; word-break: break-all; }
+.send.stop { background: var(--bubble); color: var(--bubble-ink); }
