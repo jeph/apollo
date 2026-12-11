@@ -32,6 +32,11 @@
 - Always refactor or rewrite the code to satisfy the check cleanly.
 - Only suppress a rule as a last resort when satisfying it would materially complicate the code. When unavoidable, scope the suppression to the single rule and narrowest line/item, and include a brief reason explaining why refactoring would make the code more complex.
 
+# Dependencies
+
+- Dependencies and tooling must be well-maintained, backed by an active community, and community/industry standard for their ecosystem whenever possible (e.g., `tokio` and `serde` in Rust, `uv` and `sqlalchemy` in Python, official or widely adopted packages in Dart/Flutter).
+- Before adding any dependency that does not meet those criteria (not well-maintained, lacking an active community, or not a community standard), ask the user for approval first.
+
 # Database & Schema (`app/` — Drift, `plugin/` — SQLAlchemy)
 
 - The Dart app uses `drift` and the Python plugin uses SQLAlchemy for local storage.
