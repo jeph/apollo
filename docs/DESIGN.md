@@ -136,8 +136,9 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 
 - Dispatches is the list of everything Hermes sent without being asked: scheduled jobs, reminders, and messages sent with `send_message`. The name is a placeholder.
 - Each one is a card. Replying to a card starts a new thread with that card as its first message. Dispatches itself has no message box.
-- A card's title is the name of the scheduled job that produced it. Hermes passes the job's ID with each scheduled delivery, and the plugin looks the name up. A job created without a name gets the first 50 characters of its prompt.
-- A message that did not come from a scheduled job has no title and is labelled "Hermes".
+- A card's title is the name of the scheduled job that produced it. Hermes does not send the name as a field of its own. A scheduled delivery reaches the plugin's `send` with the job's ID in its metadata, and the plugin looks the name up with `cron.jobs.get_job`. A job created without a name gets the first 50 characters of its prompt.
+- A message sent with `send_message` carries only its text, so it has no title and is labelled "Hermes".
+- A scheduled delivery that Hermes sends through its fallback path, used when the gateway's live connection did not deliver it, carries no job ID. The name is then only in the "Cronjob Response" header of the text.
 - Read from the Hermes source at commit `5c4ff01`, not run:
   - By default a scheduled delivery is not added to any conversation's history, so a plain reply reaches Hermes without it. This is why a reply starts a thread that carries the card.
   - Hermes can make a job "continuable" (`cron.mirror_delivery`, or `attach_to_session` on one job). Each delivery then opens its own thread through the platform's `create_handoff_thread`, named "Hermes — <job name>", and Hermes puts the delivery in that thread's history.
@@ -185,4 +186,4 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - **Assistant gesture.** Whether Apollo can register as the phone's assistant app, so the gesture that opens Gemini opens the prompt instead.
 - **Dispatch threads.** That the plugin can start a thread for a reply to a delivery that was not continuable, with the delivery in its history. Hermes does this itself for continuable jobs.
 - **Dispatch wrapper.** How the plugin drops the "Cronjob Response" header and footer: by requiring `cron.wrap_response: false`, or by removing them itself.
-- **Dispatch titles.** That the job ID Hermes attaches to a scheduled delivery reaches the plugin's send call; it was traced only as far as Hermes's delivery router. Also what `send_message` passes besides text, which has not been read.
+- **Dispatch titles.** That the name lookup works from inside a running plugin. The job ID was traced in the source to the platform's `send` call; nothing was run.
