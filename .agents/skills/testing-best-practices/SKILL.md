@@ -556,7 +556,8 @@ Guidelines for making whole-object equality work smoothly:
 - **Design value types for structural equality:** Use `#[derive(Debug, PartialEq, Eq)]` in Rust, `@dataclass(frozen=True)` in Python, and structural-equality value classes (with deep collection equality) in Dart so `actual == expected` compares every field automatically.
 - **Keep non-deterministic fields deterministic via DI:** Inject fake clocks, RNGs, and ID generators so timestamps, nonces, and IDs have exact known values in `expected` rather than falling back to partial assertions.
 - **Keep domain types cohesive:** If constructing an `expected` object feels painfully bloated across many tests, treat it as design feedback that the type may be doing too much and should be split.
-- **Narrow exceptions only when the contract leaves a detail unspecified:** Fall back to narrower or unordered assertions only for genuinely unspecified aspects (such as hash-set iteration order or opaque third-party error wording).
+- **Last-resort exception for extremely large or complex objects:** Only when an object is genuinely massive or prohibitively complex to construct in full (for example, a huge external/generated schema like a large Protobuf message that you cannot split or simplify via a baseline copy) may you fall back to asserting the relevant subset of fields—keep at least one full-object test for the core mapping/serialization path, and treat partial assertions strictly as a last resort rather than a convenience shortcut.
+- **Narrow exceptions when the contract leaves a detail unspecified:** Fall back to narrower or unordered assertions for genuinely unspecified aspects (such as hash-set iteration order or opaque third-party error wording).
 
 ### Expressive Test APIs Prevent Brittleness
 Brittle tests often happen when a test asserts an incidental detail (like hash-set iteration order or exact serialized formatting) instead of the actual invariant.
