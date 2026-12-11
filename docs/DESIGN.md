@@ -126,6 +126,18 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - Same idea as Pipkin's step fold, except the running step replaces the line instead of showing under it.
 - The plugin therefore forwards thinking and tool-call events, and keeps them in history so they replay with the conversation.
 
+### Rendering
+
+- Hermes's answers are rendered as Markdown: headings, lists, tables, links, quotes, inline code and code blocks.
+- Code blocks are syntax highlighted, in the Catppuccin colours of the current appearance.
+- Both keep up while an answer is still arriving.
+- Same result as Pipkin, which renders Markdown with a Compose library and highlights with tree-sitter.
+- Hermes can also answer with small interactive pieces, such as a card, a form or buttons, built from Apollo's own components (generative UI). A tap goes back to Hermes as the next turn.
+- Packages to try, from pub.dev on 2026-12-11. None has been tried:
+  - Markdown: `flutter_markdown_plus`, the maintained successor to the Flutter team's discontinued `flutter_markdown`. `gpt_markdown` is the alternative, aimed at chat and with maths built in.
+  - Highlighting: `re_highlight` or `flutter_highlight`, both ports of highlight.js. The tree-sitter packages on pub.dev are barely used, so matching Pipkin means binding tree-sitter ourselves.
+  - Generative UI: A2UI, an open protocol in which the agent describes an interface as JSON and the app draws it. The Flutter team's `a2ui_flutter` and `a2ui_core` render it; they replaced `genui`, which is discontinued. Both are below version 1.0.
+
 ### Appearance
 
 - Colours are Catppuccin: Mocha when dark, Latte when light, with mauve as the accent.
@@ -190,3 +202,5 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - **Inbox threads.** How a reply continues a job's run. Either Apollo uses Hermes's own Inbox, which today is open only to the Desktop and Web apps, or the plugin resumes the run's session from the session ID it receives. Neither has been tried.
 - **Inbox wrapper.** How the plugin drops the "Cronjob Response" header and footer: by requiring `cron.wrap_response: false`, or by removing them itself.
 - **Inbox titles.** That the name lookup works from inside a running plugin. The job ID was traced in the source to the platform's `send` call; nothing was run.
+- **Markdown while streaming.** That the Markdown and highlighting packages redraw a long answer smoothly as it arrives, and that the highlighter's colours can be set to Catppuccin.
+- **Generative UI from Hermes.** That the plugin can give Hermes the list of Apollo's components and a way to send them, on Apollo turns only. Two community plugins do this for Hermes Desktop with a tool and a `pre_llm_call` hook (`genui`, `hermes-genui`); neither was read beyond its catalogue entry. Also that the models in use write valid A2UI.
