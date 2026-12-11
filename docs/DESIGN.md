@@ -413,6 +413,18 @@ Considered and not chosen:
 - Apollo talks to Hermes's default agent only.
 - The app has no way to switch between Hermes agents.
 
+### Conversation titles
+
+- **Hermes names conversations.** It sets an instant title from the first line of the opening message, then replaces it with a short title written by a small model in the background. A title the user typed is never overwritten.
+- **Rename from the app** sets a user-typed title through Hermes's storage interface, so it sticks.
+- **The plugin polls for the title while Hermes is working.** Hermes does not tell a platform plugin when a title lands, so during a conversation's turn, and for a few seconds after, the plugin re-reads the session record and sends a `conversation` event to the phones when the title changes.
+- It stops polling a conversation once the title is model-written or user-typed, since Hermes will not change it again by itself. Later turns in that conversation need no polling.
+- If a title is missed, the next sync picks it up.
+- Not chosen: waiting for a title hook in Hermes. One is proposed (pull request #41752, open since June 2026) and sits in a batch review of pending hooks (issue #64231). It can replace the polling if it is merged and covers chat platform turns.
+- Not chosen: the app or plugin writing its own titles, as Hermes WebUI does. Hermes already does this.
+
+Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, not run: `agent/title_generator.py`; the session record's `title` and `title_source` (`derived`, `llm` or `user`); `sessions.get` and `sessions.set_title`; and the gateway code that passes title changes only to Telegram topics and Discord threads.
+
 ### Several phones
 
 - Any number of phones and tablets can be paired. Each has its own record in the plugin: a name, the date it was paired, when it was last seen, its secret, its preview key and its push token.
@@ -539,7 +551,7 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 ## Open questions
 
 - **Unread marks across phones:** whether a conversation read on one phone still shows as unread on another. Each phone tracking its own is simplest.
-- **Existing work:** Mercury (`unsupportedpastels/mercury`) was described to us as a cross-platform Hermes app with an end-to-end encrypted relay. Not yet inspected; worth a look as a reference or fork base.
+- **Existing work:** Mercury (`unsupportedpastels/mercury`), Android and iOS apps for Hermes. Its README describes an optional relay with QR pairing and Noise encryption, close to this design. It connects as an attached client over Hermes's own protocol, which this design ruled out because attached clients cannot trigger a push. Its source has not been inspected; worth a look as a reference.
 
 ## To verify before building
 
@@ -561,3 +573,4 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 - **Storage.** That `flutter_secure_storage` can keep the preview key in a Keychain group the iOS notification extension can read. Once migrations are introduced at launch, that `drift`'s generated migration tests run in this project's build.
 - **Plugin storage.** That a plugin can write secrets it generates to Hermes's secrets file. That Alembic can run from inside a loading plugin, with the batch setting on SQLite. That SQLAlchemy and Alembic install into Hermes's environment without a conflict.
 - **Setup.** That Hermes can install a plugin from the `plugin/` subfolder of this repository. That the pairing command can print a scannable QR code in a terminal, including over SSH. How a paired phone is marked as authorised without the user editing an allowlist, and how the home channel defaults to the Inbox.
+- **Titles.** That the plugin can read `title` and `title_source` from the session record while a turn is running, and how soon after the first message the model-written title lands.
