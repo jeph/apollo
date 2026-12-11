@@ -14,11 +14,11 @@ A personal chat app for a self-hosted Hermes agent. This file records the decisi
 ## Components
 
 ```
-App  <-- TLS 1.3, end to end -->  Hermes plugin
- |                                    |
- +----------->  Relay  <--------------+
-                  |
-                  +--> FCM / APNs (wake pushes)
+App  <-- Noise, end to end -->  Hermes plugin
+ |                                  |
+ +--- HTTPS -->  Caddy  <-- HTTPS --+
+                   |
+                 Relay --> FCM / APNs (wake pushes)
 ```
 
 ### 1. Mobile app (Flutter, iOS and Android)
@@ -30,7 +30,8 @@ App  <-- TLS 1.3, end to end -->  Hermes plugin
 
 ### 2. Relay (Rust, single binary, no database)
 
-- Passes TLS traffic between the app and the gateway without terminating it.
+- Joins the app's WebSocket to the plugin's and passes along messages it cannot read.
+- Sits behind Caddy, which provides HTTPS. The relay has no certificate and no encryption code of its own.
 - Sends a wake push through FCM when the gateway asks for one.
 - Stateless: stores no messages, no push tokens, no accounts.
 - Open: it serves any gateway and any app for now.
@@ -39,7 +40,7 @@ App  <-- TLS 1.3, end to end -->  Hermes plugin
 
 - Runs inside Hermes as a gateway platform plugin, so there is no separate gateway binary.
 - Registers as a real gateway platform so cron `deliver:` and `send_message` can target it.
-- Terminates TLS, serves history out of Hermes's session store, and holds the device push token.
+- Holds the plugin's end of the encrypted channel, serves history out of Hermes's session store, and holds the device push token.
 - Maps app conversations to Hermes sessions.
 
 ## Decisions
@@ -49,7 +50,7 @@ App  <-- TLS 1.3, end to end -->  Hermes plugin
 - Conversations, messages, tool calls and titles live in Hermes's own session store. The plugin reads them from there and keeps no copy. The app only caches; the relay stores nothing.
 - The app fetches only what it is missing; see Syncing below. The same mechanism restores history after a reinstall or on a new device.
 - The plugin keeps a small store of its own only for what Hermes does not hold:
-  - pairing: its certificate, the device token and the push token;
+  - pairing: its key pair, the shared secret, the device token and the push token;
   - Inbox cards, with their read and replied state;
   - what the phone has acknowledged, to decide when a push is needed.
 - Accepted: if the Hermes machine is off when the app opens, messages it produced earlier cannot be fetched until it is back.
@@ -141,58 +142,110 @@ Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told whe
 
 **Trust model.** We write and run the relay ourselves and trust it. Traffic is still encrypted end to end, so the relay never sees message content.
 
-**Protocol.** TLS 1.3 end to end between the app and the plugin. No custom cryptography, and no third-party TLS library.
+- The end-to-end layer is a second line of defence behind HTTPS, so a small protocol was chosen over a heavier one.
+- The exception is the check that a caller is the paired phone. The relay is public, so that check must hold even if the relay is taken over.
+
+**Two layers.**
+
+- **To the relay: HTTPS.** The app and the plugin each open an ordinary secure WebSocket to the relay. Caddy runs in front of the relay, obtains its certificate and handles TLS.
+- **End to end: Noise.** Inside those WebSockets the app and the plugin run a Noise handshake, then encrypt every message. The relay passes messages along and can neither read nor alter them.
+- Neither the app nor the plugin manages a certificate.
+
+**Protocol.** `Noise_NKpsk0_25519_ChaChaPoly_SHA256`, from the [Noise Protocol Framework](https://noiseprotocol.org/noise.html).
+
+- The plugin has a permanent key pair. The app learns the public key from the QR code and accepts no other.
+- A shared secret from the QR code is mixed into every handshake. A caller without it is refused.
+- Every connection uses fresh keys, agreed with X25519. Each message is then encrypted with ChaCha20-Poly1305 and a counter.
+- This provides confidentiality, integrity, replay protection and forward secrecy. The handshake takes one round trip.
+- No cryptography of our own design: the protocol is a published standard, and the key exchange, cipher and hashing come from libraries.
 
 | Job | Library |
 |---|---|
-| TLS in the app | Dart's built-in TLS (`dart:io`) |
-| TLS in the plugin | Python's built-in `ssl` module |
-| Creating the plugin's certificate | `cryptography`, which Hermes already installs |
+| Noise in the plugin | `noiseprotocol` 0.3.1. Its only dependency is `cryptography`, which Hermes already installs |
+| Noise in the app | Written by us on Dart's `cryptography` package 2.9.0. Only the handshake steps are ours |
 | Drawing the pairing QR code | `qrcode`, which Hermes already installs |
+| HTTPS to the relay | Caddy on the server; each platform's built-in TLS in the app and the plugin |
 | Relay | None; it never decrypts |
 
-- TLS provides confidentiality, integrity, replay protection and forward secrecy.
-- Prior art: Syncthing uses much the same design (certificate fingerprints as device IDs, QR pairing, relays that cannot read traffic).
+Why the app's handshake is written by us:
+
+- No Dart Noise library is widely used. The most downloaded had 1,300 downloads in 30 days (pub.dev, 2026-12-11).
+- Dart's `cryptography` package had 1.7 million, so the hard parts still come from a proven library.
+- Paseo does the same in TypeScript: a hand-written Noise handshake on a cryptography library, checked against test vectors. Read from its security page and source on 2026-12-11.
+- It can be replaced later without touching the plugin or the relay, because any correct Noise library produces the same bytes.
+
+**Tests required when building.** Both the plugin's Noise code and the app's Noise code must have these, run with each side's automated tests:
+
+- **Published test vectors.** Each side is checked against the published Noise test vectors for this exact protocol. The cacophony vector set has one (`tests/vectors/cacophony.txt` in the `snow` repository).
+- **Each other.** The app's code completes a handshake with the plugin's code and exchanges messages both ways.
+- **Refusals.** A wrong shared secret, a wrong plugin key and an altered message must each fail.
 
 **Post-quantum.**
 
-- Key exchange uses the hybrid `X25519MLKEM768` group, so recorded traffic stays safe against a future quantum computer.
-- Authentication stays classical. The certificate signature is not post-quantum; impersonating the gateway would need a quantum computer at connection time. Accepted.
-- The plugin enforces the hybrid group where it can. On Python 3.15 or later it refuses any handshake that does not use it. On Python 3.11 to 3.14, the only versions Hermes supports today, it uses the hybrid group whenever the app offers it but cannot refuse a connection without it, nor see which group a connection used.
-- The reason: the call that restricts groups, `SSLContext.set_groups`, was added in Python 3.15. Dart has no API to choose groups either.
-- Not chosen: a third-party TLS library in the plugin to enforce it on older Python. It adds a dependency inside Hermes, and whether one exposes the setting was not checked.
-- Tested on 2026-12-11 with Python's `ssl` module as the server and the `openssl` command-line client:
-  - Python 3.11 and 3.13 (OpenSSL 3.5.10) and 3.14 (OpenSSL 4.1.1), with no configuration: a client offering the hybrid group negotiates it. A client offering only `X25519` still connects.
-  - On those versions `set_groups` does not exist, and `set_ecdh_curve("X25519MLKEM768")` raises "unknown elliptic curve name".
-  - Python 3.15.2 (OpenSSL 4.1.1) with `set_groups("X25519MLKEM768")`: the hybrid client connects, and the `X25519`-only client is refused with a handshake failure.
+- The shared secret from the QR code protects recorded traffic against a future quantum computer. It never crosses the network, and it relies only on symmetric encryption. WireGuard offers the same option.
+- Both sides can enforce it: a handshake without the secret fails.
+- Its weakness is that the secret is long-lived. Someone who records traffic and later steals the secret from the phone or the Hermes machine could decrypt those recordings with a quantum computer.
+- Not chosen: replacing the secret after every session. The two sides could fall out of step, and this layer is a second line of defence.
+- Not chosen: a post-quantum key exchange. No proven Dart library for one was found.
 
 **Pairing.**
 
-1. The plugin generates a self-signed TLS certificate once.
-2. The plugin shows a QR code containing the relay address, the certificate fingerprint and a one-time pairing token.
-3. The app scans it, connects through the relay, accepts only the certificate with that fingerprint, and presents the token.
+1. The plugin generates its key pair once.
+2. The plugin shows a QR code containing the relay address, the mailbox ID, the plugin's public key, the shared secret and a one-time pairing token.
+3. The app scans it, connects through the relay and completes the handshake, which only succeeds with the plugin that holds that key and secret. It then presents the pairing token.
 4. The plugin burns the pairing token and issues a long-lived device token.
-5. The app stores the device token in Keychain or Keystore and presents it on every later connection.
+5. The app stores the public key, the shared secret and the device token in Keychain or Keystore, and presents the device token on every later connection.
 
-A photo of the QR code taken later is useless, because the pairing token is spent. A lost phone is handled by re-pairing, which invalidates the old device token.
+A photo of the QR code taken later does not let anyone in: the pairing token is spent, and they have no device token. A lost phone is handled by re-pairing, which replaces the shared secret and the device token.
 
 **Routing.**
 
-- The mailbox ID is the gateway certificate's fingerprint.
-- The app connects to `<mailbox-id>.<relay-domain>`. The relay reads that hostname from the TLS handshake and splices the connection to the gateway registered under that ID.
-- This needs a wildcard DNS record for the relay domain. The relay needs no certificate for app traffic.
+- The mailbox ID is derived from the plugin's public key.
+- The app connects to the relay's address with the mailbox ID in the URL. The relay joins it to the plugin registered under that ID.
+- The relay needs one DNS record and port 443. Stock Caddy passes the connections to the relay on the same machine.
+
+**Plugin-to-relay link.**
+
+- The plugin keeps one outbound WebSocket to the relay, registered under its mailbox ID. It carries JSON-RPC, and the plugin reconnects with a growing delay when it drops.
+- When an app connects, the relay tells the plugin over that connection. The plugin opens a second WebSocket for that app, and the relay passes messages between the two unchanged.
+- Push requests go over the first connection.
+- The relay holds only live connections, in memory.
+- Not chosen: carrying every app connection inside the one connection, which needs framing of our own. Tunnel tools such as frp, which are built to expose a port and have no way to carry push requests.
 
 **Accepted risks.**
 
-- Anyone can claim a mailbox ID on the open relay. They cannot complete the TLS handshake, so the worst case is disrupted routing.
+- The app's handshake code is ours. A mistake could weaken the end-to-end layer; the tests above guard against that, and HTTPS still protects against everyone but the relay.
+- `noiseprotocol` was last released in 2020. If a future Python or `cryptography` version breaks it, the replacement is a handshake like the app's, checked against the same test vector.
+- Anyone can claim a mailbox ID on the open relay. They cannot complete the handshake, so the worst case is disrupted routing.
 - Anyone can use the relay to forward traffic or request pushes.
 - The relay sees metadata: timing, sizes, IP addresses, mailbox IDs, and the push token when a push is requested.
 
+**Tested on 2026-12-11.** Throwaway code on a Mac, not kept in this repository. Python 3.14 with `noiseprotocol` 0.3.1, `websockets` 15.0.1 and `cryptography` 50.0.2; Dart 3.14.3 with `cryptography` 2.9.0 and `web_socket_channel` 3.0.3.
+
+- `noiseprotocol` matched the published test vector in both roles.
+- A 181-line Dart handshake matched the same vector, including the handshake hash.
+- The Dart code completed a handshake with `noiseprotocol` over a WebSocket and exchanged JSON-RPC messages both ways.
+- A wrong shared secret and a wrong plugin key were refused by the plugin. An altered reply was refused by the app.
+- Not covered: messages over Noise's size limit, the relay and Caddy, and running on a phone.
+
+**Considered and not chosen.** From package listings and project pages on 2026-12-11; none of these was run.
+
+- **TLS end to end through the relay**, the earlier design. The app and the plugin would each manage a certificate. The relay would have to pass TLS through untouched, which stock Caddy cannot do: it needs a second port or a custom Caddy build, plus wildcard DNS. The plugin also could not enforce a post-quantum key exchange on Python 3.11 to 3.14, the versions Hermes supports; the setting, `SSLContext.set_groups`, exists only from Python 3.15 (tested 2026-12-11).
+- **SSH.** Pins keys without certificates, and both `asyncssh` and `dartssh2` are widely used and list a post-quantum key exchange. It is a much larger protocol to expose on the Hermes machine, and it takes several round trips to connect.
+- **Signal's protocol.** Built for delivery to phones that are offline, with a key server and stored key state. The official library is AGPL-licensed and unsupported outside Signal, and no maintained Python library was found.
+- **Matrix's Olm.** The same shape as Signal, with no post-quantum option.
+- **MLS.** Built for groups. No Python library was found.
+- **HPKE.** Encrypts one way to a public key; it is not a two-way session.
+- **libsodium building blocks.** We would design the handshake ourselves, which Noise exists to avoid.
+- **WireGuard.** A network tunnel, not a message channel. It is built on Noise.
+- **For the app's Noise code:** Rust's `snow` through `flutter_rust_bridge`, which adds a Rust toolchain to the app's build and remains the fallback. `torann`, which has almost no users. `noise_protocol_framework`, which is built on a different family of curves from `noiseprotocol` (read from its source).
+
 ### Wire protocol
 
-How the app and the plugin talk inside the TLS connection.
+How the app and the plugin talk inside the encrypted channel.
 
-- **Layers:** TLS 1.3, then one WebSocket, then JSON-RPC 2.0. One JSON object per WebSocket text message.
+- **Layers:** a secure WebSocket to the relay, then Noise, then JSON-RPC 2.0. One JSON object per Noise message, sent as one binary WebSocket message.
+- **Size limit:** a Noise message holds at most 65,535 bytes. A longer JSON object, such as a page of history, is split across several. How is settled when building.
 - **Why:** every layer is a standard with Dart and Python libraries. Only the list of calls and events below is ours.
 - **Direction:** the app makes calls and gets replies. The plugin sends events as notifications, which need no reply.
 - **Connection:** open only while the app is in use, kept alive by WebSocket pings.
@@ -212,7 +265,7 @@ Why `jsonrpcserver`, from PyPI and the projects' READMEs on 2026-12-11:
 - Version 5.2.0 depends on `jsonschema` and on `oslash`, pinned to a 2020 release. Version 6.0 has no dependencies and is at release candidate. Use 6.0 once it is final.
 - Not chosen: `json-rpc` 1.15.3, the most downloaded by far, because async handlers are only in its unreleased 2.0. `pjrpc` 2.2.0 fits but has a small user base (10,000 downloads last month).
 
-None of these libraries has been tried.
+`web_socket_channel` 3.0.3 and `websockets` 15.0.1 were used in the Noise test recorded under Security. The JSON-RPC libraries have not been tried.
 
 Calls from the app:
 
@@ -257,7 +310,7 @@ Considered and not chosen:
 - **AG-UI.** The closest standard: an event stream between an agent and its app. The app must start every exchange, and it has nothing for unprompted messages, catching up, a conversation list or push. Spec pages read 2026-12-11.
 - **Matrix.** Does everything, and Hermes has an adapter for it, but it needs a homeserver.
 - **A2A and ACP.** Built for agent-to-agent and editor-to-agent use. From memory, not re-read.
-- **gRPC.** A large compiled dependency inside the Hermes process, it expects to listen on a port while the plugin dials out, and its control over the TLS key exchange is unknown. Its real benefit is a typed schema, not size.
+- **gRPC.** A large compiled dependency inside the Hermes process, and it expects to listen on a port while the plugin dials out. Its real benefit is a typed schema, not size.
 - **Protocol Buffers over the same WebSocket.** The fallback if a typed schema or smaller messages are wanted later. It changes the encoding only.
 - **Hermes's own relay.** Hermes can reach chat platforms through a "connector" service (`GATEWAY_RELAY_URL`). That service reads the messages, which breaks the rule that our relay never sees content.
 
@@ -358,8 +411,7 @@ Considered and not chosen:
 
 ## Open questions
 
-- **Conversation model:** a ChatGPT-style conversation list or a single continuous thread. Current default: a minimal list mapped to Hermes sessions, with unprompted messages collected in the Inbox.
-- **Gateway-to-relay link:** how the gateway registers its mailbox and how the relay hands app connections to it.
+- **Shared secret after pairing:** the QR code shows the shared secret, so a photo of it reveals the secret for good. That only helps someone who also recorded the traffic and later has a quantum computer. The plugin could issue a fresh secret during pairing instead.
 - **Existing work:** Mercury (`unsupportedpastels/mercury`) was described to us as a cross-platform Hermes app with an end-to-end encrypted relay. Not yet inspected; worth a look as a reference or fork base.
 
 ## To verify before building
@@ -367,10 +419,9 @@ Considered and not chosen:
 - **Plugin registration.** That a plugin-registered platform is reachable from cron `deliver:` and `send_message`. The Hermes docs describe a plugin path for platforms; this has not been checked against the code.
 - **Activity events.** The Hermes plugin guide lists hooks a plugin can register, among them `on_tool_start`, `post_tool_call`, `on_stream_delta` and `on_interim_message`. Not tried: that they fire for a turn on the plugin's own platform, and that they carry arguments and results.
 - **Session store.** That the storage interface works as read from inside a running plugin. That a conversation keeps a usable ID when Hermes compacts it; the guide says the session ID can change then and the first session's ID is the stable one. That steps and answered questions can be rebuilt from stored rows. Whether an approval's outcome and a `send_message` delivery are stored anywhere.
-- **Protocol plumbing.** That the plugin can act as the TLS and WebSocket server on a connection it dialled out itself. Python's asyncio can upgrade an existing connection to server-side TLS (`loop.start_tls`); running `websockets` on top of that has not been tried. Nor have the JSON-RPC libraries, including whether Dart's `json_rpc_2` and `jsonrpcserver` accept each other's messages.
-- **Dart TLS.** That the Flutter version in use offers `X25519MLKEM768`. Dart SDK issue #63670 says `dart:io` did not as of Dart 3.12; one commenter reports it is on by default from Flutter 3.47.8. This matters more now: on the Python versions Hermes supports, the plugin cannot refuse an app that does not offer it.
-- **Python TLS.** That the Python on the Hermes host is linked against OpenSSL 3.5 or later. The tests recorded under Security used Python builds on the development machine, not the Hermes host.
-- **Relay parsing.** The post-quantum TLS handshake's first message is about 1.8 KB and spans two packets, so the relay must buffer before reading the hostname.
+- **Protocol plumbing.** The Noise handshake was tested between Dart and Python directly, on a Mac. Not tried: through the relay and Caddy, on a phone, and with messages over Noise's size limit. Nor have the JSON-RPC libraries, including whether Dart's `json_rpc_2` and `jsonrpcserver` accept each other's messages.
+- **Relay.** Which Rust libraries it uses for WebSocket and JSON-RPC; none has been evaluated. That Caddy keeps long-lived WebSockets open, and that the plugin reconnects cleanly when Caddy reloads its configuration.
+- **`noiseprotocol` inside Hermes.** That it installs cleanly into Hermes's environment. It was tested with Hermes's pinned `cryptography` and `websockets`, but not inside Hermes.
 - **Overlay.** Whether Android's Bubbles API allows a permanent bubble, an app-drawn "+" bubble and a bottom prompt. If not, this needs the "display over other apps" permission and a custom overlay, which is native Android code outside Flutter.
 - **Assistant gesture.** Whether Apollo can register as the phone's assistant app, so the gesture that opens Gemini opens the prompt instead.
 - **Inbox threads.** How a reply continues a job's run. Either Apollo uses Hermes's own Inbox, which today is open only to the Desktop and Web apps, or the plugin resumes the run's session from the session ID it receives. Neither has been tried.
