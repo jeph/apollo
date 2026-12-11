@@ -65,6 +65,7 @@
 # Review Workflow
 
 - Once per user request, after finishing the changes and before yielding or committing, spawn a read-only subagent to check that the changes comply with `AGENTS.md` (not `docs/DESIGN.md`).
+- Skip the review subagent when the request only changes documentation (e.g., `docs/`, `AGENTS.md`, skills, or Markdown files).
 - Scope the review strictly to code added or modified for the current task; ignore pre-existing, untouched code.
 - Tell the subagent that finding nothing is fine, omit all nits, and report only clear, high/critical violations of `AGENTS.md` rules within the task's changes.
 - Triage and fix only genuine issues in the task's changes as the main agent (do not fix findings in pre-existing untouched code), then stop — do not run the review subagent a second time for the same request. Run it again only for a new or follow-up user request.
