@@ -563,3 +563,18 @@ code {
 .need-row .btn { flex: 1; height: 46px; font-size: 15px; }
 .need .codebox { white-space: pre-wrap; overflow-wrap: anywhere; }
 .send.stop { background: var(--bubble); color: var(--bubble-ink); }
+
+/* ---------- In-app notification: a banner over whatever screen is open ---------- */
+
+.banner {
+  position: absolute; top: 52px; left: 10px; right: 10px; z-index: 6;
+  display: flex; align-items: center; gap: 13px;
+  padding: 12px 18px 12px 12px;
+  border-radius: 34px;
+  background: var(--raise); border: 1px solid var(--line);
+}
+.banner-ic { width: 44px; height: 44px; border-radius: 50%; background: var(--wash); color: var(--accent); display: grid; place-items: center; flex: none; }
+.banner .note-body { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.banner-act { font-size: 14.5px; font-weight: 600; color: var(--accent); flex: none; }
+.conv-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; flex: none; }
+.conv.unread .conv-prev { color: var(--ink); }

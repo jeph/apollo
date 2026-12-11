@@ -92,7 +92,7 @@ What notifies:
 
 | Trigger | Text |
 |---|---|
-| Hermes finished answering in a conversation | "Hermes replied" |
+| Hermes finished answering in a conversation | "New reply" |
 | Hermes needs an answer or an approval | "Waiting for your answer" |
 | Something arrives in the Inbox | "New in your Inbox" |
 | A task failed | "Something went wrong" |
@@ -102,7 +102,7 @@ Steps and streaming text never notify.
 Where it shows:
 
 - **App open on that conversation:** the message or panel just appears. No notification.
-- **App open somewhere else:** a banner at the top naming the conversation, and an unread mark in the list.
+- **App open somewhere else:** a banner at the top, and an unread mark in the list. The banner names the conversation and shows the start of the reply, or that Hermes is waiting. It can show content because the app already holds the message. Tapping it opens the conversation. Mockup sheet 09.
 - **App closed or in the background:** a system notification.
 
 How it is routed:
@@ -124,10 +124,16 @@ Choices inside that flow:
 
 Constraint: the relay needs a Firebase service account, and Firebase needs an APNs key from the Apple Developer account that signs the app.
 
-Proposed, not yet decided:
+What a push carries:
 
-- The push carries the conversation's ID and which fixed text to show, so a tap opens the right conversation. The relay and Google or Apple would see a random ID and the kind of notification, never a title or a message.
-- A notification for a question or approval that has since timed out stays in place, and the conversation shows that it timed out. Removing it would need a second push.
+- The conversation's ID and which fixed text to show, so a tap opens the right conversation. The relay and Google or Apple see a random ID and the kind of notification, never a title or a message.
+- The same ID lets a newer notification for a conversation replace the older one.
+
+When a question or approval times out before the user answers:
+
+- The plugin sends a second push under the same ID, which replaces the notification with "The question timed out" or "The approval timed out".
+- This is done only if it proves simple. Otherwise the first notification stays, and the conversation shows that it timed out.
+- FCM replaces a notification that has the same `tag` on Android and the same `apns-collapse-id` on iOS. From memory of the FCM and APNs documentation, not tried.
 
 Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told when a task finishes through `on_processing_complete`, and when Hermes needs the user through `send_clarify` and `send_exec_approval`.
 
@@ -357,4 +363,4 @@ Considered and not chosen:
 - **Inbox titles.** That the name lookup works from inside a running plugin. The job ID was traced in the source to the platform's `send` call; nothing was run.
 - **Markdown while streaming.** That the Markdown and highlighting packages redraw a long answer smoothly as it arrives, and that the highlighter's colours can be set to Catppuccin. Also how a table wider than the phone is shown.
 - **Questions and approvals.** That a plugin's `send_clarify` and `send_exec_approval` are called as read, and how Skip and Stop reach Hermes. Also whether the 90-second question timeout is long enough for someone answering from a push notification, or needs raising in Hermes's config.
-- **Notifications.** That `on_processing_complete` is called for a task on the plugin's own platform, including when it fails. How a backgrounded app is kept from acknowledging on iOS and Android.
+- **Notifications.** That `on_processing_complete` is called for a task on the plugin's own platform, including when it fails. How a backgrounded app is kept from acknowledging on iOS and Android. That a second push with the same ID replaces a notification on both platforms, and that the plugin learns of a timeout in time to send it.
