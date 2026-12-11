@@ -136,16 +136,27 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - Code is highlighted with `re_highlight`, a port of highlight.js that follows version 11.9.0. It was chosen over `flutter_highlight`, which is more widely used but was last released in March 2021; `re_highlight` was last released in February 2024. Pipkin's tree-sitter was not chosen because the tree-sitter packages on pub.dev are barely used, so it would mean binding tree-sitter ourselves.
 - Neither package has been tried. Figures are from pub.dev and GitHub on 2026-12-11.
 
+### Questions from Hermes
+
+- Anything Hermes asks the user goes through Hermes's own tools, drawn with Apollo's widgets. A2UI is not used for input.
+- The first one supported is `clarify`, Hermes's tool for asking questions. Each question is a card with one button per choice and an "Other" row for a typed answer; a question without choices is answered by the next message.
+- Hermes waits mid-task for the answer, and the same task continues once the user taps.
+- Read from the Hermes source at commit `5c4ff01`, not run:
+  - One `clarify` call carries up to five questions, each with up to four choices and an option to pick several. Hermes puts its preferred choice first and labels it "(Recommended)".
+  - The plugin receives each question through `send_clarify` and returns the answer with `resolve_gateway_clarify`. Without that, Hermes sends a numbered list as text.
+  - Hermes has the same kind of hook for approving a risky command and for confirming some commands. Not yet decided whether Apollo supports them.
+
 ### Generative UI
 
-- Hermes can answer with small interactive pieces, such as a card, a form or buttons. A tap goes back to Hermes as the next turn.
+- Hermes can show part of an answer as something richer than text, such as a card. These pieces only display; they take no input.
 - The protocol is A2UI: the agent describes an interface as JSON, naming components from a list the app gives it, and the app draws them. The Flutter team's `a2ui_flutter` and `a2ui_core` handle the protocol; both are below version 1.0.
 - Apollo draws every component with its own widgets. The package's ready-made components are stock Material widgets and are not used, so each supported component is one we build and design in the mockups first.
-- A2UI's standard list (the "basic catalog", version 1) has 18 components. Apollo keeps their names and properties, so the agent-facing description comes with the package and only the drawing is ours.
+- A2UI's standard list (the "basic catalog", version 1) has 18 components. Apollo keeps the names and properties of the ones it supports, so the agent-facing description comes with the package and only the drawing is ours.
 - Proposed, not yet agreed:
-  - First: Text, Icon, Divider, Card, Column, Row, Button, ChoicePicker, CheckBox, TextField.
-  - Later: DateTimeInput, Slider, Image, List.
-  - Left out: Tabs, Modal, Video, AudioPlayer.
+  - First: Text, Icon, Divider, Card, Column, Row.
+  - Later: Image, List.
+  - Left out because they take input: Button, ChoicePicker, CheckBox, TextField, DateTimeInput, Slider.
+  - Left out because they do not suit a chat reply: Tabs, Modal, Video, AudioPlayer.
 - A colour sent by Hermes for a surface is ignored; pieces always use Apollo's colours.
 - Read from the A2UI source at commit `0cad6bc`, not run.
 
