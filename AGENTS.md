@@ -63,6 +63,12 @@
 - **Dependency Injection & Inversion of Control:** inject dependencies (ports/adapters, clocks, RNG/ID generators, storage, transports) explicitly via constructors or parameters rather than instantiating concrete dependencies internally or reaching into globals/singletons; wire concrete implementations at the composition root so every unit is directly testable in isolation.
 - **Prefer flat control flow where it improves clarity:** some nesting is normal and inevitable; do not contort logic or over-fragment code just to eliminate every indent. When nesting starts obscuring the happy path (e.g., arrow code, redundant `else` after an early exit, or deeply nested branches/loops), flatten it with guard clauses/early exits (`return`, `continue`, `break`, `?`, Rust `let ... else`) or by extracting a meaningful helper (or sub-widget in Flutter). When adding behavior to existing code, do not wrap an existing block in a new `if` just to minimize the diff — refactor the surrounding flow to stay flat instead.
 
+# Workflow
+
+- Do each task in its own dedicated `git worktree`, and clean up the worktree when finished.
+- **Isolate verification environments per task:** assume other agents are running concurrently on the same machine. Give every ephemeral resource spun up for verification — Docker containers/networks/ports (e.g., relay or Hermes + plugin instances), Android emulators, iOS simulators, and local servers — a task-specific name/instance and non-conflicting ports; never reuse or interfere with resources belonging to other tasks.
+- **Clean up after verification:** once verification finishes, stop and remove every container, network, emulator/simulator, and background process created for the task — scoped strictly to this task's resources so concurrent agents are unaffected.
+
 # Review Workflow
 
 - Once per user request, after finishing the changes and before yielding or committing, spawn a read-only subagent to check that the changes comply with `AGENTS.md` (not `docs/DESIGN.md`).
