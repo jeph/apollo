@@ -678,9 +678,10 @@
           <div class="act live"><svg class="ic sm"><use href="#i-ask"/></svg><span class="act-text grow">Waiting for your answer</span><svg class="ic sm chev"><use href="#i-chev-d"/></svg></div>
         </div>
         <div class="need">
-          <div class="need-head"><span class="dot"></span>Hermes asks · 2 of 2<button>Skip</button></div>
+          <div class="need-head"><span class="dot"></span>Hermes asks<button>Skip</button></div>
           <div class="need-q">Which time should I book?</div>
-          <button class="need-opt">7:30 PM<span class="tag">Recommended</span></button>
+          <div class="need-rec">Recommended</div>
+          <button class="need-opt">7:30 PM</button>
           <button class="need-opt">7:15 PM</button>
           <button class="need-opt">7:45 PM</button>
           <div class="field"><span class="ph">Or type your own answer</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div>
@@ -691,7 +692,34 @@
     </figure>
 
     <figure class="shot">
-      <div class="device" id="s29-question-several"><div class="screen">
+      <div class="device" id="s29-question-long"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Dentist appointment</div></div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div class="day">Today</div>
+          <div class="me">Move my dentist appointment, I can't do Thursday.</div>
+          <div class="act live"><svg class="ic sm"><use href="#i-ask"/></svg><span class="act-text grow">Waiting for your answer</span><svg class="ic sm chev"><use href="#i-chev-d"/></svg></div>
+        </div>
+        <div class="need">
+          <div class="need-head"><span class="dot"></span>Hermes asks<button>Skip</button></div>
+          <div class="need-q">The clinic has three openings next. Which one should I ask for?</div>
+          <div class="need-rec">Recommended</div>
+          <button class="need-opt">Friday 12 December at 9:15 AM with Dr. Okafor, before your stand-up</button>
+          <button class="need-opt">Monday 15 December at 4:40 PM with Dr. Lindqvist, who you haven't seen before</button>
+          <button class="need-opt">Thursday as planned, but at the Riverside clinic, 25 minutes further away</button>
+          <div class="field"><span class="ph">Or type your own answer</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>29 · Long choices wrap; the label stays outside</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s30-question-several"><div class="screen">
         <div class="sb"></div>
         <div class="bar">
           <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
@@ -706,6 +734,7 @@
         <div class="need">
           <div class="need-head"><span class="dot"></span>Hermes asks<button>Skip</button></div>
           <div class="need-q">What should the digest include?</div>
+          <div class="need-rec">Recommended</div>
           <button class="need-opt on"><span class="need-check"><svg class="ic"><use href="#i-check"/></svg></span>Calendar</button>
           <button class="need-opt on"><span class="need-check"><svg class="ic"><use href="#i-check"/></svg></span>Weather</button>
           <button class="need-opt"><span class="need-check"><svg class="ic"><use href="#i-check"/></svg></span>Deliveries</button>
@@ -714,11 +743,11 @@
         </div>
         <div class="home"></div>
       </div></div>
-      <figcaption>29 · Hermes asks: pick several</figcaption>
+      <figcaption>30 · Hermes asks: pick several</figcaption>
     </figure>
 
     <figure class="shot">
-      <div class="device" id="s30-approval"><div class="screen">
+      <div class="device" id="s31-approval"><div class="screen">
         <div class="sb"></div>
         <div class="bar">
           <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
@@ -736,21 +765,53 @@
             <div class="grow"><div class="pop-title">Run this command?</div><div class="pop-sub">terminal</div></div>
           </div>
           <div class="codebox">rm -rf /volume1/backups/2025-11-*</div>
-          <p class="need-why"><b>Why Hermes is asking:</b> it deletes folders and everything in them. It won't run unless you answer within 5 minutes.</p>
-          <button class="btn primary">Allow once</button>
+          <p class="need-why"><b>Why it was flagged:</b> recursive delete</p>
+          <p class="need-why">It won't run unless you answer within 5 minutes.</p>
+          <button class="btn primary">Allow Once</button>
           <div class="need-row">
-            <button class="btn soft">In this conversation</button>
-            <button class="btn soft">Always allow</button>
+            <button class="btn soft">Allow Session</button>
+            <button class="btn soft">Always Allow</button>
           </div>
           <button class="btn danger">Deny</button>
         </div>
         <div class="home"></div>
       </div></div>
-      <figcaption>30 · Hermes asks before running a risky command</figcaption>
+      <figcaption>31 · Approval: Hermes's reason and its four choices</figcaption>
+    </figure>
+
+  </div>
+  <div class="row">
+
+    <figure class="shot">
+      <div class="device" id="s32-approval-fewer"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Space on the NAS</div></div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div class="day">Today</div>
+          <div class="me">Free up some space on the NAS.</div>
+          <div class="act live"><svg class="ic sm"><use href="#i-term"/></svg><span class="act-text grow">Waiting for your OK</span><svg class="ic sm chev"><use href="#i-chev-d"/></svg></div>
+        </div>
+        <div class="need">
+          <div class="pop-head">
+            <span class="pop-ic"><svg class="ic"><use href="#i-term"/></svg></span>
+            <div class="grow"><div class="pop-title">Run this command?</div><div class="pop-sub">terminal</div></div>
+          </div>
+          <div class="codebox">find /volume1/backups -name "*.tar.zst" -mtime +30 -delete &amp;&amp; docker system prune --all --volumes --force</div>
+          <p class="need-why">It won't run unless you answer within 5 minutes.</p>
+          <button class="btn primary">Allow Once</button>
+          <button class="btn danger">Deny</button>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>32 · No reason given, fewer choices, a long command</figcaption>
     </figure>
 
     <figure class="shot">
-      <div class="device" id="s31-answered"><div class="screen">
+      <div class="device" id="s33-answered"><div class="screen">
         <div class="sb"></div>
         <div class="bar">
           <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
@@ -775,11 +836,11 @@
         <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
         <div class="home"></div>
       </div></div>
-      <figcaption>31 · Afterwards: each answer is a step</figcaption>
+      <figcaption>33 · Afterwards: each answer is a step</figcaption>
     </figure>
 
     <figure class="shot">
-      <div class="device" id="s32-stop"><div class="screen">
+      <div class="device" id="s34-stop"><div class="screen">
         <div class="sb"></div>
         <div class="bar">
           <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
@@ -794,11 +855,11 @@
         <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send stop"><svg class="ic"><use href="#i-stop"/></svg></button></div></div>
         <div class="home"></div>
       </div></div>
-      <figcaption>32 · While Hermes works: stop</figcaption>
+      <figcaption>34 · While Hermes works: stop</figcaption>
     </figure>
 
     <figure class="shot">
-      <div class="device" id="s33-lock-waiting"><div class="screen lock">
+      <div class="device" id="s35-lock-waiting"><div class="screen lock">
         <div class="sb" data-time=""></div>
         <div class="lock-time">
           <div class="date">Thursday, December 10</div>
@@ -811,7 +872,7 @@
         </div>
         <div class="home"></div>
       </div></div>
-      <figcaption>33 · Away: the notification says Hermes is waiting</figcaption>
+      <figcaption>35 · Away: the notification says Hermes is waiting</figcaption>
     </figure>
 
   </div>

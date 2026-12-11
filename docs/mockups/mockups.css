@@ -547,8 +547,8 @@ code {
 .need-head { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 13.5px; line-height: 18px; font-weight: 600; color: var(--ink-2); }
 .need-head button { margin-left: auto; font-weight: 500; }
 .need-q { padding: 0 4px 4px; font-size: 19px; line-height: 25px; font-weight: 600; letter-spacing: -0.015em; }
-.need-opt { height: 50px; padding: 0 18px; border-radius: 25px; background: var(--sunk); display: flex; align-items: center; gap: 12px; font-weight: 500; }
-.need-opt .tag { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+.need-opt { min-height: 50px; padding: 13px 18px; border-radius: 25px; background: var(--sunk); display: flex; align-items: center; gap: 12px; font-weight: 500; line-height: 22px; text-align: left; }
+.need-rec { padding: 0 6px; margin-bottom: -4px; font-size: 12.5px; line-height: 16px; font-weight: 600; color: var(--accent); }
 .need-opt.on { background: var(--wash); }
 .need-check { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-2); display: grid; place-items: center; flex: none; }
 .need-check .ic { width: 13px; height: 13px; stroke-width: 2.6; visibility: hidden; }
@@ -561,5 +561,5 @@ code {
 .need-why b { color: var(--ink); }
 .need-row { display: flex; gap: 8px; }
 .need-row .btn { flex: 1; height: 46px; font-size: 15px; }
-.need .codebox { white-space: pre-wrap; word-break: break-all; }
+.need .codebox { white-space: pre-wrap; overflow-wrap: anywhere; }
 .send.stop { background: var(--bubble); color: var(--bubble-ink); }

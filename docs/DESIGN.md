@@ -142,15 +142,23 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - Two kinds are supported: a question (the `clarify` tool) and an approval before a risky command.
 - Presentation, as a proposal in mockup sheet 08:
   - A panel takes the message box's place until it is answered. It is not a card in the chat.
-  - A question shows its choices as rows, with a field to type a different answer and a Skip action. A pick-several question shows check marks and one send button.
-  - An approval shows the whole command, why it was flagged, and Allow once, In this conversation, Always allow, and Deny.
+  - A question shows its choices as rows, with a field to type a different answer. A pick-several question shows check marks and one send button.
+  - Choices of any length wrap inside their row. "Recommended" is a label above the first row, not inside it. A panel too tall for the screen scrolls inside.
+  - Skip is on every question, because Hermes lets every question be skipped.
+  - Questions arrive one at a time. There is no going back or ahead, because Hermes sends the next question only after the current one is answered.
+  - An approval shows the whole command and exactly the buttons Hermes sent, with Hermes's labels and in its order.
+  - An approval shows "Why it was flagged" only when Hermes gives a specific reason.
   - Once answered, the panel goes away and the answer becomes a step in the activity line's list.
 - If the app is closed, the wake push says Hermes is waiting, without the question or the command.
 - While Hermes works, the send button becomes a stop button.
 - Not supported: confirmations and pickers that belong to Hermes's slash commands (`/reload`, `/model`, `/reasoning`), since Apollo has no slash commands. Approval of memory and skill writes is also left out; Hermes has it off by default and stages those writes for review outside the chat.
 - Read from the Hermes source at commit `5c4ff01`, not run:
-  - **Questions:** one `clarify` call carries up to five questions, each with up to four choices and an option to pick several. Hermes puts its preferred choice first and labels it "(Recommended)". The plugin receives each question through `send_clarify` and answers with `resolve_gateway_clarify`. An unanswered question times out after 90 seconds by default, and an ordinary message sent instead of an answer cancels it.
-  - **Approvals:** the plugin receives the command and the reason through `send_exec_approval` and answers with one of `once`, `session`, `always`, or `deny`. Hermes sometimes offers fewer choices, down to Deny only when the command could not be shown whole. An unanswered approval times out after 5 minutes by default and the command does not run.
+  - **Questions:** one `clarify` call carries up to five questions, each with up to four choices and an option to pick several. The plugin receives each question through `send_clarify` and answers with `resolve_gateway_clarify`. An unanswered question times out after 90 seconds by default, and an ordinary message sent instead of an answer cancels it.
+  - **One at a time:** for a chat platform, Hermes sends one question, waits for its answer, then sends the next. The plugin is not told how many there are. Only Hermes's own apps (terminal, Desktop) receive all the questions at once.
+  - **Recommended:** Hermes puts its preferred choice first and appends "(Recommended)" to its text when there are two or more choices. The plugin removes that text and sends a flag instead.
+  - **Skip:** Hermes appends 'Reply "skip" to skip this question.' to every question on a chat platform, and treats the answer "skip" as a skip. The plugin removes that line; the Skip button sends the skip.
+  - **Approvals:** the plugin receives the command, a reason, and a list of buttons (label, choice, style) through `send_exec_approval`, and answers with the chosen one of `once`, `session`, `always`, or `deny`. Hermes's labels are Allow Once, Allow Session, Always Allow, and Deny. Hermes sometimes sends fewer buttons, down to Deny only when the command could not be shown whole. An unanswered approval times out after 5 minutes by default and the command does not run.
+  - **Reason:** specific reasons come from Hermes's detection rules, for example "recursive delete". With no specific reason Hermes fills in "dangerous command", which Apollo does not show.
   - Without these hooks, Hermes falls back to plain text prompts.
 
 ### Appearance
