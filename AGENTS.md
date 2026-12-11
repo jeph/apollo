@@ -1,6 +1,7 @@
 # Git
 
 - Commit without signing (`git commit --no-gpg-sign` / `-c commit.gpgsign=false`).
+- Use [Conventional Commits](https://www.conventionalcommits.org/) for all commit messages (e.g. `feat(relay): ...`, `fix(plugin): ...`, `docs: ...`, `chore: ...`, `refactor(app): ...`, `test: ...`).
 
 # Project Layout & Checks
 
