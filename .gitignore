@@ -1,11 +1,15 @@
 # OS / Editors
 .DS_Store
 
-# Python (plugin/)
+# Python (plugin/, dev/fake-llm/)
 plugin/.venv/
 plugin/.pytest_cache/
 plugin/.ruff_cache/
 plugin/dist/
+dev/fake-llm/.venv/
+dev/fake-llm/.pytest_cache/
+dev/fake-llm/.ruff_cache/
+dev/fake-llm/dist/
 **/__pycache__/
 *.py[cod]
 

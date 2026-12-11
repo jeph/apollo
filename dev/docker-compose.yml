@@ -1,0 +1,43 @@
+services:
+  relay:
+    build:
+      context: ../relay
+      dockerfile: Dockerfile
+    environment:
+      RELAY_BIND_ADDR: "0.0.0.0:8080"
+      RUST_LOG: "${APOLLO_RELAY_LOG:-info}"
+    ports:
+      - "127.0.0.1:${APOLLO_RELAY_PORT:-0}:8080"
+
+  fake-llm:
+    build:
+      context: ./fake-llm
+      dockerfile: Dockerfile
+    environment:
+      FAKE_LLM_HOST: "0.0.0.0"
+      FAKE_LLM_PORT: "8000"
+      FAKE_LLM_MODEL: "${APOLLO_FAKE_LLM_MODEL:-fake-gpt}"
+    ports:
+      - "127.0.0.1:${APOLLO_FAKE_LLM_PORT:-0}:8000"
+
+  hermes:
+    build:
+      context: ..
+      dockerfile: dev/hermes/Dockerfile
+    depends_on:
+      relay:
+        condition: service_healthy
+      fake-llm:
+        condition: service_healthy
+    environment:
+      HERMES_DISABLE_LAZY_INSTALLS: "1"
+      HERMES_GATEWAY_NO_SUPERVISE: "1"
+      OPENAI_API_KEY: "fake-local-key"
+      APOLLO_RELAY_URL: "ws://relay:8080"
+    volumes:
+      - hermes-data:/opt/data
+      - ../plugin:/opt/apollo-plugin:ro
+    command: ["gateway", "run", "--no-supervise"]
+
+volumes:
+  hermes-data:
