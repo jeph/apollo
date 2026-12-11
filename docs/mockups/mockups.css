@@ -581,3 +581,80 @@ code {
 .banner-act { font-size: 14.5px; font-weight: 600; color: var(--accent); flex: none; }
 .conv-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; flex: none; }
 .conv.unread .conv-prev { color: var(--ink); }
+
+/* ---------- Commands and Hermes's menus ---------- */
+
+/* Typing "/" lists Hermes's commands above the message box. */
+.cmds {
+  flex: none; margin: 0 14px;
+  background: var(--raise); border: 1px solid var(--line); border-radius: 28px;
+  padding: 6px;
+  display: flex; flex-direction: column;
+}
+.cmd { display: flex; align-items: baseline; gap: 12px; padding: 11px 16px; border-radius: 22px; min-width: 0; }
+.cmd.on { background: var(--pop-sunk); }
+.cmd b { font: 500 14px/20px "Geist Mono", monospace; color: var(--accent); flex: none; }
+.cmd span { min-width: 0; font-size: 14.5px; line-height: 20px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmds + .composer { padding-top: 8px; }
+
+/* A menu is a panel in the message box's place, like a question. */
+.need-head .ic { margin: 0 -2px 0 -4px; }
+.need-opt .opt-meta { margin-left: auto; flex: none; font-size: 13.5px; font-weight: 400; color: var(--ink-2); }
+.need-opt > .ic { flex: none; color: var(--ink-3); margin-right: -4px; }
+.need-opt .mono { font-size: 14px; }
+.need-opt.on .opt-meta { color: var(--accent); font-weight: 600; }
+.need-facts { padding: 0 4px 2px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+.need-facts b { color: var(--ink); font-weight: 500; }
+.me.mono { font-size: 14.5px; }
+.reply-mono { font: 400 13px/21px "Geist Mono", monospace; background: var(--sunk); border-radius: 20px; padding: 14px 18px; white-space: pre-wrap; }
+
+/* ---------- When something is wrong ---------- */
+
+.me.failed { background: transparent; color: var(--ink); border: 1.5px solid var(--alert); }
+.queued-meta.alert { color: var(--alert); }
+.queued-meta b { margin-left: 4px; color: var(--ink); font-weight: 600; }
+.act.fail > .ic:first-child { color: var(--alert); }
+.act.fail .act-text { color: var(--ink); }
+.chip-row { display: flex; gap: 8px; }
+.paired-disc.quiet { background: var(--sunk); color: var(--ink-2); }
+.paired-disc.quiet.alert { color: var(--alert); }
+.cam .paired-disc.quiet { background: rgba(255, 255, 255, 0.1); box-shadow: none; }
+.foot .rows { margin-bottom: 8px; }
+
+/* ---------- Other screen sizes ---------- */
+
+/* Tablets: the unfolded layout, with more room. */
+.device.tab { border-radius: 38px; padding: 12px; }
+.screen.tab-l { width: 1194px; height: 834px; border-radius: 27px; }
+.screen.tab-p { width: 834px; height: 1194px; border-radius: 27px; }
+
+/* iPhone Duo: a short cover screen, and an inner screen that is wide but not tall. */
+.device.cover { border-radius: 50px; }
+.screen.cover { width: 466px; height: 678px; border-radius: 42px; }
+.screen.duo { width: 890px; height: 626px; }
+.screen.duo-p { width: 626px; height: 890px; }
+.cover .me { max-width: 340px; }
+
+/* On a short screen the newest messages stay in view, as they would after scrolling. */
+.tail .thread { justify-content: flex-end; padding-bottom: 14px; }
+
+/* Half folded: the two panes meet at the fold. */
+.screen.half .side { width: 50%; }
+.screen.half .split { position: relative; }
+.screen.half .split::after { content: ""; position: absolute; left: 50%; top: -44px; bottom: 0; width: 3px; margin-left: -2px; background: #11111b; }
+
+/* The wide layout holds the newer pieces at the chat's width. */
+.main :is(.need, .cmds) { width: calc(100% - 28px); max-width: 612px; align-self: center; }
+.main :is(.greet, .latest, .recent) { width: calc(100% - 28px); max-width: 612px; margin-left: auto; margin-right: auto; }
+.main .greet { margin-top: 64px; }
+.main .home-disc { right: -84px; top: -128px; }
+.wide:has(.main .disc) .sb svg { color: var(--accent-ink); }
+
+/* A tablet shared with another app: Apollo is narrow again and shows the phone layout. */
+.other-app {
+  flex: 1; min-width: 0; background: #5d6b7c;
+  display: grid; grid-template-columns: repeat(6, 64px); justify-content: space-evenly; align-content: start; gap: 44px 0;
+  padding: 56px 24px 0;
+}
+.other-app i { height: 64px; border-radius: 20px; background: rgba(255, 255, 255, 0.2); }
+.main.compact { flex: none; width: 390px; border-left: 8px solid #0b0b12; }

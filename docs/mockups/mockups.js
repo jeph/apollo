@@ -61,18 +61,27 @@ function sampleQr() {
 }
 
 // Screens derived from another: the same markup with a step's details popped
-// up over it, the light tokens applied, or both.
+// up over it, the light tokens applied, another screen size, or a mix.
 function derivedScreens() {
   for (const slot of document.querySelectorAll("[data-clone]")) {
     const device = document.getElementById(slot.dataset.clone).cloneNode(true);
     const screen = device.querySelector(".screen");
     device.id = slot.dataset.id;
     if (slot.dataset.theme) screen.dataset.theme = slot.dataset.theme;
+    if (slot.dataset.size) sized(device, slot.dataset.size);
     if (slot.dataset.sel) screen.querySelectorAll(".step")[slot.dataset.sel - 1].classList.add("sel");
     if (slot.dataset.pop) screen.querySelector(".home").before(stamp(slot.dataset.pop));
     slot.prepend(device);
   }
 }
+
+// Another screen size: the class goes on the device for its frame and on the
+// screen for its dimensions.
+const sized = (device, size) => {
+  const classes = size.split(" ");
+  device.classList.add(...classes);
+  device.querySelector(".screen").classList.add(...classes);
+};
 
 // The parts of a phone screen that can be placed inside another layout.
 const lift = (id) => {
@@ -80,8 +89,10 @@ const lift = (id) => {
   return [...screen.children].filter((el) => !el.matches(".sb, .home"));
 };
 
-// The unfolded layout: the conversations screen becomes a sidebar beside a
+// The wide layout: the conversations screen becomes a sidebar beside a
 // chat. Both panes are lifted from the phone screens, so they cannot drift apart.
+// A tablet sharing its screen with another app is narrow again, so it shows
+// the phone layout beside a stand-in for that app.
 function foldScreens() {
   const setIcon = (button, name) => button.querySelector("use").setAttribute("href", `#i-${name}`);
 
@@ -90,15 +101,20 @@ function foldScreens() {
     const side = device.querySelector(".side");
     const main = device.querySelector(".main");
     device.id = slot.dataset.id;
+    if (slot.dataset.size) sized(device, slot.dataset.size);
     main.append(...lift(slot.dataset.fold));
     const menu = main.querySelector(".bar .rb");
 
-    if (slot.dataset.side === "closed") {
+    if (slot.dataset.side === "app") {
+      side.className = "other-app";
+      for (let i = 0; i < 18; i++) side.append(document.createElement("i"));
+      main.classList.add("compact");
+    } else if (slot.dataset.side === "closed") {
       side.remove();
       setIcon(menu, "side");
     } else {
       side.append(...lift("s12-conversations"));
-      const title = main.querySelector(".bar-title").textContent.trim();
+      const title = main.querySelector(".bar-title")?.textContent.trim();
       const open = [...side.querySelectorAll(".conv")].find((conv) => conv.querySelector(".conv-title").textContent.trim() === title);
       open?.classList.add("on");
       // The chat's own bar starts a new conversation, so in the sidebar that

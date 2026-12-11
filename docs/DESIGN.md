@@ -382,11 +382,12 @@ Calls from the app:
 | `sync` | The list of conversations with title and latest activity, new Inbox cards, and any question or approval still waiting |
 | `history` | One conversation's messages and steps. Either everything after a given message, or one page with the app's fingerprint of it, answered with "nothing changed" or the fresh page |
 | `send` | A message for a conversation |
-| `respond` | The answer to a question or an approval, including Skip |
+| `respond` | The answer to a question, an approval or a menu, including Skip and Cancel |
 | `stop` | Stop the running task in a conversation |
 | `ack` | "I have this conversation up to message N". Sent only while the app is on screen, so its absence triggers a push |
 | `set_push_token` | Sent on launch and when the token changes |
 | `rename`, `delete` | Manage a conversation |
+| `commands` | Hermes's commands with their descriptions, for the list shown when the user types `/` |
 
 Events from the plugin:
 
@@ -395,7 +396,7 @@ Events from the plugin:
 | `message` | The current version of one message from the user or Hermes. Replaces any copy the app holds under the same ID |
 | `delta` | The next part of an answer being written. Live only, never stored |
 | `step` | A thought or tool call starting or finishing |
-| `prompt` | A question or an approval, with its choices or buttons |
+| `prompt` | A question, an approval or a menu, with its choices or buttons |
 | `prompt_closed` | It was answered, skipped or timed out |
 | `turn` | Hermes started, finished, was stopped or failed |
 | `conversation` | Created, retitled or deleted |
@@ -504,7 +505,7 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
   - Once answered, the panel goes away and the answer becomes a step in the activity line's list.
 - If the app is closed, the wake push says Hermes is waiting, without the question or the command.
 - While Hermes works, the send button becomes a stop button.
-- Not supported: confirmations and pickers that belong to Hermes's slash commands (`/reload`, `/model`, `/reasoning`), since Apollo has no slash commands. Approval of memory and skill writes is also left out; Hermes has it off by default and stages those writes for review outside the chat.
+- Hermes's slash commands, and the menus and confirmations that belong to them, are supported; see Commands and menus below. Approval of memory and skill writes is left out; Hermes has it off by default and stages those writes for review outside the chat.
 - Read from the Hermes source at commit `5c4ff01`, not run:
   - **Questions:** one `clarify` call carries up to five questions, each with up to four choices and an option to pick several. The plugin receives each question through `send_clarify` and answers with `resolve_gateway_clarify`. An unanswered question times out after 90 seconds by default, and an ordinary message sent instead of an answer cancels it.
   - **One at a time:** for a chat platform, Hermes sends one question, waits for its answer, then sends the next. The plugin is not told how many there are. Only Hermes's own apps (terminal, Desktop) receive all the questions at once.
@@ -513,6 +514,47 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
   - **Approvals:** the plugin receives the command, a reason, and a list of buttons (label, choice, style) through `send_exec_approval`, and answers with the chosen one of `once`, `session`, `always`, or `deny`. Hermes's labels are Allow Once, Allow Session, Always Allow, and Deny. Hermes sometimes sends fewer buttons, down to Deny only when the command could not be shown whole. An unanswered approval times out after 5 minutes by default and the command does not run.
   - **Reason:** specific reasons come from Hermes's detection rules, for example "recursive delete". With no specific reason Hermes fills in "dangerous command", which Apollo does not show.
   - Without these hooks, Hermes falls back to plain text prompts.
+
+### Commands and menus
+
+- **Slash commands work as on Discord.** A message that starts with `/` goes to Hermes like any other, and Hermes runs it as a command.
+- **Typing `/` lists the commands** above the message box, with Hermes's own names and descriptions. The list narrows as the user types. The plugin reads it from Hermes's command registry, as the Discord adapter does.
+- **A few commands open a menu.** Hermes draws a menu only on a platform that can show one, and answers with a text list elsewhere. Apollo shows the menu in the message box's place, in the same panel as a question:
+  - `/model`: pick a provider, then a model. The current ones are marked.
+  - `/reasoning` and `/fast`: one list of choices, with Hermes's labels and the current one marked.
+  - `/new`, `/reset`, `/undo` and `/reload mcp`: a confirmation with Approve Once, Always Approve and Cancel. Hermes asks the same before a model switch it has a warning about.
+  - When a usage limit stops a turn, Hermes may offer other models as a list of choices.
+- **Every other command answers in text**, shown as Hermes sends it.
+- Presentation is a proposal in mockup sheet 10. The command the user typed stays in the chat as their message, and a menu can be cancelled.
+- Read from the Hermes source at commit `5c4ff01`, not run:
+  - Hermes looks for three methods on the platform's adapter and falls back to text when one is missing:
+    - `send_model_picker` receives the providers, each with its models, the current model and provider, and a function to call with the pick.
+    - `send_choice_picker` receives a title, the choices (a value, a label and a current flag each) and a function to call with the pick.
+    - `send_slash_confirm` receives a title, a message and an ID, and is answered with `once`, `always` or `cancel`.
+  - The Discord adapter that defines them is itself a platform plugin, in Hermes's `plugins/platforms/` folder.
+  - Each function returns Hermes's confirmation as text, for example "Model switched to" and the model's name.
+  - A choice menu's title arrives as Markdown text with the current settings inside it. The mockup shows those as short facts; the app may have to show the text as sent.
+  - Discord's menus expire after two minutes.
+  - Of Hermes's 91 commands, 65 are available on chat platforms (`hermes_cli/commands.py`).
+
+### When something is wrong
+
+A proposal in mockup sheet 11. None of it has been built or tried.
+
+| What happened | How the app knows | What it shows |
+|---|---|---|
+| The relay cannot be reached | Its connection to the relay fails | "Can't reach the relay" under the title; new messages wait in the outbox |
+| Hermes is out of reach | The relay answers but has no plugin connected | "Hermes is out of reach" (mockup sheet 04); new messages wait in the outbox |
+| A message was not accepted | `send` comes back with an error | The message is outlined, with "Not sent" and "Try again" |
+| Hermes could not finish a turn | Hermes sends its own failure text and tells the plugin the turn failed | Hermes's text, and a "Try again" button that sends `/retry` |
+| A usage limit stopped the turn | The same; Hermes may also offer other models | Hermes's text, and its offer as a menu |
+| The pairing code is spent or too old | The pairing handshake is refused | "This code has expired", with a button to scan a new one |
+| The phone was revoked | The handshake with the phone's own secret is refused | "This phone is no longer paired": pair again, or erase its conversations |
+| The app and the plugin do not match | `hello` carries each side's protocol version | "Update Apollo to keep talking" |
+
+- The app cannot tell a revoked phone from a plugin that lost its pairing data. Both need pairing again.
+- Telling the relay from Hermes depends on the relay saying that no plugin is connected. That belongs to the relay's interface, which is not designed yet.
+- Read from the Hermes source at commit `5c4ff01`, not run: the failure text is "Something went wrong and I couldn't finish this reply." followed by a hint, and the adapter's `on_processing_complete` receives success, failure or cancelled.
 
 ### Appearance
 
@@ -545,6 +587,17 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 - On an unfolded foldable or a tablet, the conversation list is a sidebar beside the active chat.
 - The sidebar can be collapsed, leaving the chat alone in a centred column.
 - On a phone or a folded device, the list is its own screen.
+- The layout follows the width the app is given, not the kind of device. Proposed: two panes from about 800 points wide; from 600 to 800 the sidebar starts tucked away; below 600 the phone layout.
+- A tablet that shares its screen with another app is narrow again and shows the phone layout.
+- Menus and questions stay at the chat's width on a wide screen.
+- Tablets are in mockup sheet 12.
+- iPhone Duo, Apple's foldable, is in mockup sheet 13:
+  - Closed, it is a short phone, about 466 by 678 points. It uses the phone layout, and the newest messages stay in view.
+  - Open, it is about 890 by 626 points, wider than it is tall: the sidebar beside the chat.
+  - Open and turned upright, it is 626 points wide, so the sidebar starts tucked away.
+  - Half folded, the two panes meet at the fold.
+  - Sizes are Apple's published resolutions (1398 by 2034 and 1878 by 2670 pixels, read 2026-12-11) divided by three, on the assumption that both screens are 3x.
+  - Apple's guidance, as summarised by a third-party developer guide: closed is compact width, open is regular width, and layouts should follow size classes, not orientation.
 
 ### Overlay
 
@@ -563,11 +616,14 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 - Relay admission control and rate limiting.
 - Connecting directly over the local network or Tailscale, without the relay. The Noise layer would protect it unchanged. It needs the plugin to listen on a port, a rule for choosing between the direct route and the relay, and a check of the phones' rules on unencrypted connections. Pushes would still go through the relay.
 - Generative UI: answers that show more than Markdown can, such as cards. Not in the first version.
-- Editing an earlier message, and regenerating an answer. Hermes supports both from any chat platform: `/undo N` steps back N of the user's messages and removes what follows, and `/retry` sends the last message again. Undo passes through a confirmation step that has not been traced. Read from the source at commit `5c4ff01`, not run.
+- Editing an earlier message and regenerating an answer, as buttons. Typed as commands they already work: `/undo N` steps back N of the user's messages and removes what follows, and `/retry` sends the last message again. Undo asks for confirmation first; see Commands and menus.
 
 ## Open questions
 
 - **Unread marks across phones:** whether a conversation read on one phone still shows as unread on another. Each phone tracking its own is simplest.
+- **Commands in the history:** whether a typed command and Hermes's answer to it stay in the conversation. Hermes may not store them, in which case they would vanish on the next sync unless Apollo keeps them.
+- **Which commands to list:** some are meant for other platforms, such as `/topic` and `/sethome`.
+- **A revoked phone's conversations:** whether they stay on the phone until the user erases them. The mockup offers a button.
 - **Existing work:** Mercury (`unsupportedpastels/mercury`), Android and iOS apps for Hermes. Its README describes an optional relay with QR pairing and Noise encryption, close to this design. It connects as an attached client over Hermes's own protocol, which this design ruled out because attached clients cannot trigger a push. Its source has not been inspected; worth a look as a reference.
 
 ## To verify before building
@@ -592,3 +648,6 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 - **Plugin storage.** That a plugin can write secrets it generates to Hermes's secrets file. That Alembic can run from inside a loading plugin, with the batch setting on SQLite. That SQLAlchemy and Alembic install into Hermes's environment without a conflict.
 - **Setup.** That Hermes can install a plugin from the `plugin/` subfolder of this repository. That the pairing command can print a scannable QR code in a terminal, including over SSH. How a paired phone is marked as authorised without the user editing an allowlist, and how the home channel defaults to the Inbox.
 - **Titles.** That the plugin can read `title` and `title_source` from the session record while a turn is running, and how soon after the first message the model-written title lands.
+- **Menus.** That Hermes calls `send_model_picker`, `send_choice_picker` and `send_slash_confirm` on an adapter registered by a plugin. That the functions it passes can still be called when the phone answers later. Whether commands and their answers are kept in the session store.
+- **Failures.** That `on_processing_complete` reports a failed turn on a plugin platform, and that Hermes's failure text can be told from an ordinary answer.
+- **iPhone Duo.** That both screens are 3x. That Flutter reports the new size when the phone opens and closes. Whether Flutter reports where the fold is (iOS 27.1 adds an API for it); without that, the half-folded layout cannot line up with the fold.

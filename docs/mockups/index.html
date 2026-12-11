@@ -39,6 +39,8 @@
   <symbol id="i-ask" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.3 1-1.3 1.9M12 16.6v.1"/></symbol>
   <symbol id="i-term" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="3.5"/><path d="m7.500 10 2.500 2-2.500 2M12.500 14.500h4"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.500" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.6v5.2M12 16.3v.1"/></symbol>
+  <symbol id="i-retry" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7"/><path d="M19.6 4.2v4.4h-4.4"/></symbol>
 </svg>
 
 <!-- Shared pieces, stamped into the screens by mockups.js -->
@@ -993,6 +995,358 @@
       <figcaption>38 · Unread conversations are marked in the list</figcaption>
     </figure>
 
+  </div>
+</section>
+
+<!-- Pieces shared by the screens below. -->
+<template id="tpl-bar-dinner">
+  <div class="bar">
+    <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+    <div class="bar-mid"><div class="bar-title">Dinner on Saturday</div></div>
+    <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+  </div>
+</template>
+
+<template id="tpl-booked">
+  <div class="me">Book the second. Put it on my calendar.</div>
+  <div class="hermes"><p>Booked. Via Tessa on Saturday at 7:30 PM, table for four. It's on your calendar.</p></div>
+</template>
+
+<!-- ============================ 10 Commands and menus ============================ -->
+<section class="sheet" id="sheet-menus">
+  <header class="sheet-head"><span class="sheet-no">10</span><h2>Commands and menus</h2><p>Hermes's own commands. A few open a menu, which takes the message box's place like a question. The rest answer in text.</p></header>
+  <div class="row">
+
+    <figure class="shot">
+      <div class="device" id="s39-commands"><div class="screen">
+        <div class="sb"></div>
+        <div data-tpl="tpl-bar-dinner"></div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div data-tpl="tpl-booked"></div>
+        </div>
+        <div class="cmds">
+          <div class="cmd on"><b>/model</b><span>Switch model (session-scoped; --global to persist)</span></div>
+          <div class="cmd"><b>/moa</b><span>Run one prompt through the default Mixture of Agents preset</span></div>
+          <div class="cmd"><b>/memory</b><span>Review pending memory writes / toggle the approval gate</span></div>
+          <div class="cmd"><b>/mute</b><span>Silence this chat (no replies) until you send /mute again</span></div>
+        </div>
+        <div class="composer"><div class="field"><span class="mono">/m</span><button class="send"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>39 · Type a slash: Hermes's commands, with its own descriptions</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s40-model-providers"><div class="screen">
+        <div class="sb"></div>
+        <div data-tpl="tpl-bar-dinner"></div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div data-tpl="tpl-booked"></div>
+          <div class="me mono">/model</div>
+        </div>
+        <div class="need">
+          <div class="need-head"><span class="dot"></span>Model<button>Cancel</button></div>
+          <div class="need-q">Choose a provider</div>
+          <div class="need-facts"><span>Current <b class="mono">claude-sonnet-4.5</b> on <b>Anthropic</b></span></div>
+          <button class="need-opt on"><span class="grow">Anthropic</span><span class="opt-meta">Current · 5 models</span><svg class="ic sm"><use href="#i-chev-r"/></svg></button>
+          <button class="need-opt"><span class="grow">OpenRouter</span><span class="opt-meta">48 models</span><svg class="ic sm"><use href="#i-chev-r"/></svg></button>
+          <button class="need-opt"><span class="grow">Nous Portal</span><span class="opt-meta">14 models</span><svg class="ic sm"><use href="#i-chev-r"/></svg></button>
+          <button class="need-opt"><span class="grow">Ollama</span><span class="opt-meta">3 models</span><svg class="ic sm"><use href="#i-chev-r"/></svg></button>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>40 · /model: first the provider</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s41-model-models"><div class="screen">
+        <div class="sb"></div>
+        <div data-tpl="tpl-bar-dinner"></div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div data-tpl="tpl-booked"></div>
+          <div class="me mono">/model</div>
+        </div>
+        <div class="need">
+          <div class="need-head"><svg class="ic sm"><use href="#i-chev-l"/></svg>Providers<button>Cancel</button></div>
+          <div class="need-q">Anthropic</div>
+          <button class="need-opt"><span class="grow mono">claude-opus-4.5</span></button>
+          <button class="need-opt on"><span class="grow mono">claude-sonnet-4.5</span><span class="opt-meta">Current</span></button>
+          <button class="need-opt"><span class="grow mono">claude-haiku-4.5</span></button>
+          <button class="need-opt"><span class="grow mono">claude-opus-4.1</span></button>
+          <button class="need-opt"><span class="grow mono">claude-sonnet-4</span></button>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>41 · /model: then the model</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s42-reasoning"><div class="screen">
+        <div class="sb"></div>
+        <div data-tpl="tpl-bar-dinner"></div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div data-tpl="tpl-booked"></div>
+          <div class="me mono">/reasoning</div>
+        </div>
+        <div class="need">
+          <div class="need-head"><span class="dot"></span>Reasoning<button>Cancel</button></div>
+          <div class="need-q">Reasoning settings</div>
+          <div class="need-facts"><span>Effort <b>medium</b></span><span>Scope <b>global</b></span><span>Display <b>off</b></span></div>
+          <button class="need-opt">none — disable reasoning</button>
+          <button class="need-opt">low</button>
+          <button class="need-opt on"><span class="grow">medium</span><span class="opt-meta">Current</span></button>
+          <button class="need-opt">high</button>
+          <button class="need-opt">show reasoning in replies</button>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>42 · /reasoning and /fast: one list, Hermes's own labels</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s43-confirm"><div class="screen">
+        <div class="sb"></div>
+        <div data-tpl="tpl-bar-dinner"></div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div data-tpl="tpl-booked"></div>
+          <div class="me mono">/undo</div>
+        </div>
+        <div class="need">
+          <div class="pop-head">
+            <span class="pop-ic"><svg class="ic"><use href="#i-alert"/></svg></span>
+            <div class="grow"><div class="pop-title">Confirm /undo</div><div class="pop-sub">command</div></div>
+          </div>
+          <p class="need-why">This removes the last user/assistant exchange from history.</p>
+          <button class="btn primary">Approve Once</button>
+          <button class="btn soft">Always Approve</button>
+          <button class="btn quiet">Cancel</button>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>43 · /undo, /new, /reset: Hermes asks first</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s44-command-text"><div class="screen">
+        <div class="sb"></div>
+        <div data-tpl="tpl-bar-dinner"></div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div data-tpl="tpl-booked"></div>
+          <div class="me mono">/model</div>
+          <div class="hermes"><p>Model switched to <code>claude-opus-4.5</code></p><p class="thought">(session only — add <code>--global</code> to persist)</p></div>
+          <div class="me mono">/status</div>
+          <div class="hermes"><div class="reply-mono">Session   Dinner on Saturday
+Model     claude-opus-4.5
+Provider  Anthropic
+Context   12,480 of 200,000 tokens</div></div>
+        </div>
+        <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>44 · Every other command: Hermes's answer, as it sends it</figcaption>
+    </figure>
+
+  </div>
+</section>
+
+<!-- ============================ 11 When something is wrong ============================ -->
+<section class="sheet" id="sheet-errors">
+  <header class="sheet-head"><span class="sheet-no">11</span><h2>When something is wrong</h2><p>What failed, in plain words, and the one thing to do about it. Screen 13 covers Hermes being out of reach.</p></header>
+  <div class="row">
+
+    <figure class="shot">
+      <div class="device" id="s45-relay-down"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid">
+            <div class="bar-title"><span class="dot off"></span>Lisbon in March</div>
+            <div class="bar-sub">Can't reach the relay</div>
+          </div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div class="hermes"><p>Your flight to Lisbon leaves at 6:40 AM on Friday. I've set an alarm for 4:15.</p></div>
+          <div class="me">What's the baggage allowance?</div>
+          <div class="hermes"><p>One cabin bag up to 10 kg and one personal item. A checked bag is €35 each way.</p></div>
+          <div class="sysline">No answer from the relay since 7:21 PM</div>
+        </div>
+        <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>45 · The relay, not Hermes, is out of reach</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s46-send-failed"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Lisbon in March</div></div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div class="me">What's the baggage allowance?</div>
+          <div class="hermes"><p>One cabin bag up to 10 kg and one personal item. A checked bag is €35 each way.</p></div>
+          <div class="me failed">Add a checked bag for the way back.</div>
+          <div class="queued-meta alert"><svg class="ic"><use href="#i-alert"/></svg>Not sent<b>Try again</b></div>
+        </div>
+        <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>46 · A message Hermes did not accept</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s47-turn-failed"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Space on the NAS</div></div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div class="day">Today</div>
+          <div class="me">Free up some space on the NAS.</div>
+          <div class="act fail"><svg class="ic sm"><use href="#i-alert"/></svg><span class="act-text">Stopped · 3 steps</span><svg class="ic sm chev"><use href="#i-chev-d"/></svg></div>
+          <div class="hermes">
+            <p>Something went wrong and I couldn't finish this reply. The AI model service rejected the request.</p>
+            <p class="thought">Technical details are in the gateway log.</p>
+          </div>
+          <div class="chip-row"><button class="chip-btn"><svg class="ic sm"><use href="#i-retry"/></svg>Try again</button></div>
+        </div>
+        <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>47 · Hermes could not finish: its own words, and a retry</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s48-limit"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">This week's deliveries</div></div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div class="day">Today</div>
+          <div class="me">Summarise this week's deliveries.</div>
+          <div class="act fail"><svg class="ic sm"><use href="#i-alert"/></svg><span class="act-text">Stopped · usage limit</span><svg class="ic sm chev"><use href="#i-chev-d"/></svg></div>
+          <div class="hermes"><p>Your plan's usage limit has been reached. Please wait until it resets.</p></div>
+        </div>
+        <div class="need">
+          <div class="need-head"><span class="dot"></span>Hermes offers<button>Not now</button></div>
+          <div class="need-q">Keep going on another model:</div>
+          <button class="need-opt">Switch to claude-haiku-4.5 (cheaper)</button>
+          <button class="need-opt">Switch to gpt-5-mini (own key)</button>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>48 · Out of usage: Hermes offers another model</figcaption>
+    </figure>
+
+  </div>
+  <div class="row">
+
+    <figure class="shot">
+      <div class="device" id="s49-pair-expired"><div class="screen cam">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-x"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Pair with Hermes</div></div>
+          <span class="rb clear"></span>
+        </div>
+        <div class="paired-disc quiet"><svg class="ic"><use href="#i-clock"/></svg></div>
+        <div class="pad center">
+          <h1 class="h1">This code has expired</h1>
+          <p class="sub">A pairing code lasts a few minutes and works once.</p>
+        </div>
+        <div class="grow"></div>
+        <div class="foot">
+          <button class="btn primary">Scan a new code</button>
+          <p class="hint">Run <code>hermes apollo pair</code> again to get one.</p>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>49 · Pairing: a code that is spent or too old</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s50-unpaired"><div class="screen">
+        <div class="sb"></div>
+        <div class="paired-disc quiet alert"><svg class="ic"><use href="#i-x"/></svg></div>
+        <div class="pad center">
+          <h1 class="h1">This phone is no longer paired</h1>
+          <p class="sub">Your Hermes stopped accepting it. It may have been removed on the Hermes machine.</p>
+        </div>
+        <div class="grow"></div>
+        <div class="foot" style="gap:4px;padding-bottom:28px">
+          <button class="btn primary">Pair again</button>
+          <button class="btn danger">Erase conversations on this phone</button>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>50 · A phone that was revoked</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s51-update"><div class="screen">
+        <div class="sb"></div>
+        <div class="paired-disc quiet"><svg class="ic"><use href="#i-up"/></svg></div>
+        <div class="pad center">
+          <h1 class="h1">Update Apollo to keep talking</h1>
+          <p class="sub">Your Hermes speaks a newer version than this app understands.</p>
+        </div>
+        <div class="grow"></div>
+        <div class="foot">
+          <ul class="rows">
+            <li>This app<span class="v">protocol 3</span></li>
+            <li>Hermes plugin<span class="v">protocol 4</span></li>
+          </ul>
+          <button class="btn primary">Get the update</button>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>51 · The app and the plugin no longer match</figcaption>
+    </figure>
+
+  </div>
+</section>
+
+<!-- ============================ 12 Tablets ============================ -->
+<section class="sheet" id="sheet-tablets">
+  <header class="sheet-head"><span class="sheet-no">12</span><h2>Tablets</h2><p>The unfolded layout with more room. Shared with another app, the tablet is narrow again and shows the phone layout.</p></header>
+  <div class="row">
+    <figure class="shot" data-fold="s06-chat" data-size="tab tab-l" data-id="s52-tablet"><figcaption>52 · Tablet: conversations beside the chat</figcaption></figure>
+    <figure class="shot" data-fold="s05-new" data-size="tab tab-l" data-id="s53-tablet-new"><figcaption>53 · Tablet: a new conversation</figcaption></figure>
+  </div>
+  <div class="row">
+    <figure class="shot" data-fold="s40-model-providers" data-size="tab tab-p" data-id="s54-tablet-portrait"><figcaption>54 · Upright: the same two panes, and a menu at the chat's width</figcaption></figure>
+    <figure class="shot" data-fold="s06-chat" data-side="app" data-size="tab tab-l" data-id="s55-tablet-shared"><figcaption>55 · Beside another app: the phone layout</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============================ 13 iPhone Duo ============================ -->
+<section class="sheet" id="sheet-duo">
+  <header class="sheet-head"><span class="sheet-no">13</span><h2>iPhone Duo</h2><p>Closed, a short phone. Open, a small tablet that is wider than it is tall.</p></header>
+  <div class="row">
+    <figure class="shot" data-clone="s06-chat" data-size="cover tail" data-id="s56-duo-cover"><figcaption>56 · Closed: the phone layout on a short screen</figcaption></figure>
+    <figure class="shot" data-clone="s28-question" data-size="cover" data-id="s57-duo-cover-ask"><figcaption>57 · Closed: a question still fits</figcaption></figure>
+    <figure class="shot" data-fold="s06-chat" data-size="duo tail" data-id="s58-duo-open"><figcaption>58 · Open: conversations beside the chat</figcaption></figure>
+  </div>
+  <div class="row">
+    <figure class="shot" data-fold="s41-model-models" data-size="duo tail" data-id="s59-duo-open-menu"><figcaption>59 · Open: a menu</figcaption></figure>
+    <figure class="shot" data-fold="s06-chat" data-size="duo half tail" data-id="s60-duo-half"><figcaption>60 · Half folded: the panes meet at the fold</figcaption></figure>
+    <figure class="shot" data-fold="s09-steps" data-side="closed" data-size="duo-p" data-id="s61-duo-upright"><figcaption>61 · Open and upright: the sidebar tucked away</figcaption></figure>
   </div>
 </section>
 
