@@ -226,7 +226,7 @@ code {
 .rows small { display: block; font-size: 13.5px; line-height: 18px; color: var(--ink-2); }
 .rows li.tall { padding-top: 14px; padding-bottom: 14px; }
 
-.note-stack { position: relative; height: 106px; margin: 92px 22px 46px; flex: none; }
+.note-stack { position: relative; height: 118px; margin: 92px 22px 46px; flex: none; }
 .note {
   position: absolute; left: 0; right: 0; height: 76px;
   display: flex; align-items: center; gap: 13px;
@@ -249,6 +249,9 @@ code {
 .note-title { font-weight: 600; font-size: 15px; line-height: 20px; }
 .note-body { font-size: 15px; line-height: 20px; color: var(--ink-2); }
 .note time { font-size: 13px; color: var(--ink-3); align-self: flex-start; margin-top: 16px; }
+.note.front, .lock-note { height: auto; min-height: 76px; padding: 14px 16px; }
+.note.front .note-body, .lock-note .note-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.note.front time, .lock-note time { margin-top: 2px; }
 .ticks { margin-top: 24px; display: flex; flex-direction: column; gap: 14px; }
 .ticks li { display: flex; gap: 12px; font-size: 16px; line-height: 23px; }
 .ticks span {

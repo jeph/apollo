@@ -50,7 +50,7 @@ App  <-- Noise, end to end -->  Hermes plugin
 - Conversations, messages, tool calls and titles live in Hermes's own session store. The plugin reads them from there and keeps no copy. The app only caches; the relay stores nothing.
 - The app fetches only what it is missing; see Syncing below. The same mechanism restores history after a reinstall or on a new device.
 - The plugin keeps a small store of its own only for what Hermes does not hold:
-  - pairing: its key pair, the shared secret, the device token and the push token;
+  - pairing: its key pair, the shared secret, the preview key, the device token and the push token;
   - Inbox cards, with their read and replied state;
   - what the phone has acknowledged, to decide when a push is needed.
 - Accepted: if the Hermes machine is off when the app opens, messages it produced earlier cannot be fetched until it is back.
@@ -98,7 +98,7 @@ What notifies:
 | Something arrives in the Inbox | "New in your Inbox" |
 | A task failed | "Something went wrong" |
 
-Each notification also shows a preview: the conversation's title and the first lines of the reply, question or Inbox item. The fixed text is what shows when there is no preview.
+Each notification also shows a preview: the conversation's title and the first lines of the reply, question or Inbox item. The fixed text is what shows when the phone cannot decrypt the preview.
 
 Steps and streaming text never notify.
 
@@ -119,7 +119,7 @@ How it is routed:
 
 Choices inside that flow:
 
-- **Notifications show a preview.** It has to fit in the roughly 4 KB a push can carry. How the preview travels, encrypted for the phone or as plain text, is an open question.
+- **Notifications show an encrypted preview.** Only the phone can read it; see Encrypted previews below.
 - **Visible notification, not a silent push.** iOS throttles silent pushes and drops them for force-quit apps.
 - **Ack timeout, not relay presence.** A backgrounded iOS app's socket can look connected when it is not.
 - **FCM for both platforms.** One integration in the relay and one package (`firebase_messaging`) in the app.
@@ -144,8 +144,21 @@ Push credentials:
 
 What a push carries:
 
-- The conversation's ID and the kind of notification, so a tap opens the right conversation, and the preview. The relay and Google or Apple see a random ID and the kind. Whether they can also read the preview depends on the open question.
+- The conversation's ID and the kind of notification, so a tap opens the right conversation, and the encrypted preview. The relay and Google or Apple see a random ID, the kind, and text they cannot read.
 - The same ID lets a newer notification for a conversation replace the older one.
+
+Encrypted previews:
+
+- The plugin encrypts the preview and the phone decrypts it before showing the notification. The relay, Google and Apple pass along text they cannot read.
+- **The key.** A random 32-byte preview key that the plugin issues during pairing, inside the encrypted channel. The app keeps it in Keychain or Keystore. Re-pairing replaces it.
+- **The cipher.** ChaCha20-Poly1305, the cipher the Noise layer already uses, with a fresh random nonce for each preview. It comes from a library on all three sides: `cryptography` in the plugin, Apple's CryptoKit on iOS, and Dart's `cryptography` on Android.
+- **iOS.** The push is a visible notification carrying the fixed text and the encrypted preview. A notification service extension, a small piece of native Swift, swaps in the decrypted title and preview. If it fails or runs out of time, iOS shows the fixed text.
+- **Android.** The push is a high-priority data message. The app's background handler decrypts it and posts the notification.
+- **Size.** The preview is cut to fit the roughly 4 KB a push can carry.
+- **Tests required when building.** One shared set of known key, nonce, text and expected output, checked by all three implementations, and a test that an altered preview is refused.
+- Accepted: the preview key is long-lived. Someone who steals it from the phone or the Hermes machine can read previews they recorded earlier.
+- Not chosen: plain-text previews. They need no native code and display most dependably, but the relay, Google and Apple could read them.
+- From memory of how iOS and Android handle pushes; none of it has been tried.
 
 Making delivery reliable:
 
@@ -218,10 +231,10 @@ Why the app's handshake is written by us:
 1. The plugin generates its key pair once.
 2. The plugin shows a QR code containing the relay address, the mailbox ID, the plugin's public key, the shared secret and a one-time pairing token.
 3. The app scans it, connects through the relay and completes the handshake, which only succeeds with the plugin that holds that key and secret. It then presents the pairing token.
-4. The plugin burns the pairing token and issues a long-lived device token.
-5. The app stores the public key, the shared secret and the device token in Keychain or Keystore, and presents the device token on every later connection.
+4. The plugin burns the pairing token and issues a long-lived device token and a preview key for notifications.
+5. The app stores the public key, the shared secret, the device token and the preview key in Keychain or Keystore, and presents the device token on every later connection.
 
-A photo of the QR code taken later does not let anyone in: the pairing token is spent, and they have no device token. A lost phone is handled by re-pairing, which replaces the shared secret and the device token.
+A photo of the QR code taken later does not let anyone in: the pairing token is spent, and they have no device token. A lost phone is handled by re-pairing, which replaces the shared secret, the device token and the preview key.
 
 **Routing.**
 
@@ -296,7 +309,7 @@ Calls from the app:
 
 | Call | Purpose |
 |---|---|
-| `pair` | First connection only: trade the QR code's pairing token for a device token |
+| `pair` | First connection only: trade the QR code's pairing token for a device token and the preview key |
 | `hello` | Every connection: device token and protocol version |
 | `sync` | The list of conversations with title and latest activity, new Inbox cards, and any question or approval still waiting |
 | `history` | One conversation's messages and steps. Either everything after a given message, or one page with the app's fingerprint of it, answered with "nothing changed" or the fresh page |
@@ -437,9 +450,6 @@ Considered and not chosen:
 ## Open questions
 
 - **Shared secret after pairing:** the QR code shows the shared secret, so a photo of it reveals the secret for good. That only helps someone who also recorded the traffic and later has a quantum computer. The plugin could issue a fresh secret during pairing instead.
-- **Notification previews:** how the preview reaches the phone.
-  - Encrypted: the plugin encrypts it with a key shared at pairing and the phone decrypts it. Only the phone can read it. It needs a small native Swift extension on iOS and a background handler on Android, and falls back to the fixed text when decryption cannot run. Recommended.
-  - Plain: the text travels in the push. No native code and the most reliable display, but the relay, Google and Apple can read it, which breaks the rule that the relay never sees content.
 - **Existing work:** Mercury (`unsupportedpastels/mercury`) was described to us as a cross-platform Hermes app with an end-to-end encrypted relay. Not yet inspected; worth a look as a reference or fork base.
 
 ## To verify before building
@@ -458,3 +468,4 @@ Considered and not chosen:
 - **Markdown while streaming.** That the Markdown and highlighting packages redraw a long answer smoothly as it arrives, and that the highlighter's colours can be set to Catppuccin. Also how a table wider than the phone is shown.
 - **Questions and approvals.** That a plugin's `send_clarify` and `send_exec_approval` are called as read, and how Skip and Stop reach Hermes. Also whether the 90-second question timeout is long enough for someone answering from a push notification, or needs raising in Hermes's config.
 - **Notifications.** That `on_processing_complete` is called for a task on the plugin's own platform, including when it fails. How a backgrounded app is kept from acknowledging on iOS and Android. That a second push with the same ID replaces a notification on both platforms, and that the plugin learns of a timeout in time to send it. None of the Firebase or Apple setup has been done for this project; that a free Apple account cannot receive pushes is from memory.
+- **Encrypted previews.** That a push sent through FCM reaches the iOS extension, and that the extension can read the preview key from a Keychain group shared with the app. That Android's background handler runs dependably when the app is closed, and whether a fixed-text fallback is possible there when it does not. Which package posts the notification on Android; `flutter_local_notifications` is the likely one and has not been tried.
