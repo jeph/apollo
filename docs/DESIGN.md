@@ -135,7 +135,8 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 ### Dispatches
 
 - Dispatches is the list of everything Hermes sent without being asked: scheduled jobs, reminders, and messages sent with `send_message`. The name is a placeholder.
-- Each one is a card. Replying to a card starts a new thread with that card as its first message. Dispatches itself has no message box.
+- Each one is a card. Replying to a card starts a new thread with that card as its first message. Dispatches itself has no message box. This is how a job's result gets followed up, for example when it reports a problem.
+- A thread started from a scheduled job's card should continue the job's own run, so Hermes still has everything it did during the run and not only the final message.
 - A card's title is the name of the scheduled job that produced it. Hermes does not send the name as a field of its own. A scheduled delivery reaches the plugin's `send` with the job's ID in its metadata, and the plugin looks the name up with `cron.jobs.get_job`. A job created without a name gets the first 50 characters of its prompt.
 - A message sent with `send_message` carries only its text, so it has no title and is labelled "Hermes".
 - A scheduled delivery that Hermes sends through its fallback path, used when the gateway's live connection did not deliver it, carries no job ID. The name is then only in the "Cronjob Response" header of the text.
@@ -143,6 +144,8 @@ A photo of the QR code taken later is useless, because the pairing token is spen
   - By default a scheduled delivery is not added to any conversation's history, so a plain reply reaches Hermes without it. This is why a reply starts a thread that carries the card.
   - Hermes can make a job "continuable" (`cron.mirror_delivery`, or `attach_to_session` on one job). Each delivery then opens its own thread through the platform's `create_handoff_thread`, named "Hermes — <job name>", and Hermes puts the delivery in that thread's history.
   - Hermes wraps scheduled output in a "Cronjob Response: <name>" header and a footer unless `cron.wrap_response` is `false`.
+  - Hermes has an Inbox of its own, built for its Desktop and Web apps. A job that delivers to `inbox` files the run's own session there, with the job's ID and name, the time and a preview, and an unread state shared between clients. Replying to an item turns the finished run into an ordinary chat. Only the Desktop and Web apps may continue an item today (`CONTINUE_SOURCES` in `gateway/session_inbox.py`), and the list is served to those apps directly, not through a platform plugin.
+  - A scheduled delivery to a platform carries the run's session ID next to the job's ID.
 
 ### Wide screens
 
@@ -184,6 +187,6 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - **Relay parsing.** The post-quantum TLS handshake's first message is about 1.8 KB and spans two packets, so the relay must buffer before reading the hostname.
 - **Overlay.** Whether Android's Bubbles API allows a permanent bubble, an app-drawn "+" bubble and a bottom prompt. If not, this needs the "display over other apps" permission and a custom overlay, which is native Android code outside Flutter.
 - **Assistant gesture.** Whether Apollo can register as the phone's assistant app, so the gesture that opens Gemini opens the prompt instead.
-- **Dispatch threads.** That the plugin can start a thread for a reply to a delivery that was not continuable, with the delivery in its history. Hermes does this itself for continuable jobs.
+- **Dispatch threads.** How a reply continues a job's run. Either Apollo uses Hermes's Inbox, which today is open only to the Desktop and Web apps, or the plugin resumes the run's session from the session ID it receives. Neither has been tried.
 - **Dispatch wrapper.** How the plugin drops the "Cronjob Response" header and footer: by requiring `cron.wrap_response: false`, or by removing them itself.
 - **Dispatch titles.** That the name lookup works from inside a running plugin. The job ID was traced in the source to the platform's `send` call; nothing was run.
