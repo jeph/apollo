@@ -8,7 +8,7 @@ A personal chat app for a self-hosted Hermes agent. This file records the decisi
 2. Works through a relay: no Tailscale, no port forwarding, no tunnel to set up.
 3. iOS and Android.
 4. Not an agentic harness. A plain assistant app: ask questions, get answers.
-5. A gateway, not a remote control: Hermes can message the user unprompted (cron output, reminders, `send_message`).
+5. A gateway, not a remote control: Hermes can message the user unprompted (cron output, reminders, `send_message`). The model is Hermes's Discord gateway with a nicer interface: where a behaviour is undecided, Apollo does what Discord does.
 6. As simple as possible.
 
 ## Components
@@ -523,6 +523,7 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 ### Inbox
 
 - The Inbox is the list of everything Hermes sent without being asked: scheduled jobs, reminders, and messages sent with `send_message`. Hermes's Desktop and Web apps use the same name.
+- It is Apollo's home channel. On Discord, Hermes posts these in the channel set as its home; here they land in the Inbox instead.
 - Each one is a card. Replying to a card starts a new thread with that card as its first message. The Inbox itself has no message box. This is how a job's result gets followed up, for example when it reports a problem.
 - A thread started from a scheduled job's card should continue the job's own run, so Hermes still has everything it did during the run and not only the final message.
 - A card's title is the name of the scheduled job that produced it. Hermes does not send the name as a field of its own. A scheduled delivery reaches the plugin's `send` with the job's ID in its metadata, and the plugin looks the name up with `cron.jobs.get_job`. A job created without a name gets the first 50 characters of its prompt.
