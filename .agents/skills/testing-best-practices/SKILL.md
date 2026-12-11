@@ -5,7 +5,7 @@ description: Use whenever writing unit tests or testing in general.
 
 # Testing Best Practices
 
-Distilled from Google Testing Blog's *Testing on the Toilet* (TotT) series (`testing.googleblog.com`), stripped of Google-internal infrastructure and single-framework trivia.
+Distilled from Google Testing Blog's *Testing on the Toilet* (TotT) series (`testing.googleblog.com`), stripped of Google-internal infrastructure and single-framework trivia, and adapted with Apollo's preference for Arrange–Act–Assert whole-object (broad) equality assertions (drawn from Gerard Meszaros's *Expected Object*, Mark Seemann's *Structural Equality*, and `matklad`'s data-driven testing guidance).
 
 **Precedence:** Repository `AGENTS.md` rules always take precedence where they specify project conventions:
 - **Living documentation & naming:** Group by subject and use behavioral sentence-style names (`"should ..."`):
@@ -13,6 +13,7 @@ Distilled from Google Testing Blog's *Testing on the Toilet* (TotT) series (`tes
   - Python (`pytest`): grouped by subject + `test_should_...`
   - Rust (`#[test]`): `mod <subject>` + `should_...`
 - **Hexagonal Architecture & DI:** Inject ports/fakes at boundaries rather than reaching into globals or mocking external SDKs.
+- **Broad whole-object equality:** Prefer Arrange–Act–Assert tests that construct the full expected value and assert structural equality (`actual == expected`) over cherry-picking individual fields.
 - **No comments by default** and **never suppress lint/type-checker rules** as an escape hatch.
 
 ---
@@ -470,28 +471,92 @@ assertOk(loadMetadata());
 ```
 Use the most specific assertion/matcher your test framework offers (`assertEqual`, error-type/message matchers, collection matchers) instead of reducing rich values to booleans.
 
-### Prefer Narrow Assertions in Unit Tests
-Asserting full equality on a large or evolving object couples every test to unrelated fields, turning unrelated additions (e.g., adding a `creation_date` field to `Account`) into mass test failures.
+### Prefer Arrange–Act–Assert with Whole-Object (Broad) Equality Assertions
+Structure unit tests cleanly into **Arrange–Act–Assert (AAA)**: define the inputs and the complete **Expected Object** during setup, execute the behavior under test in one clear step, and assert full structural equality (`actual == expected`) against the whole returned value or state.
 
-Bad (broad full-object equality breaks when unrelated fields are added):
-```cpp
-void shouldUpdateBalanceAfterWithdrawal() {
-  Account account = database.createAccount(/*initial_balance=*/5000);
-  account.withdraw(3000);
-  Account expected = { .balance = 2000, /* all other fields */ };
-  assertEquals(expected, account);
+Why broad whole-object equality beats field-by-field narrow assertions:
+- **Higher fidelity & zero silent side effects:** Comparing the entire object verifies both that the expected change occurred *and* that sibling fields were not accidentally cleared, overwritten, or mutated.
+- **Catches new properties automatically:** When a new field is added to a domain type or boundary DTO (`DB ↔ Domain ↔ Wire`), existing tests fail immediately (or fail to compile on exhaustive constructors/struct literals), forcing every test to account for the new property instead of silently ignoring it.
+- **Simpler, less mental overhead:** One `actual == expected` assertion replaces noisy sequences of property checks, eliminates custom assertion logic, and avoids "primitive obsession" in assertions (exposing internal getters solely so tests can poke at individual fields).
+- **Concrete executable documentation:** Writing out the full expected value states the exact contract of the operation without duplicating production formulas inside the test.
+
+Bad (cherry-picks fields, misses unintended mutations on sibling fields, and stays green when a new field is mapped wrong):
+```python
+def test_should_add_discounted_line_item() -> None:
+    invoice = Invoice(customer_id="cust-1", discount_percent=30)
+    product = Product(id="prod-88", name="Widget", unit_price_cents=1999)
+
+    updated = invoice.add_item(product, quantity=5)
+
+    assert len(updated.items) == 1
+    assert updated.items[0].quantity == 5
+    assert updated.items[0].extended_price_cents == 6996
+```
+
+Good (Arrange inputs + complete expected object, single Act line, single whole-object Assert):
+```python
+def test_should_add_discounted_line_item() -> None:
+    invoice = Invoice(customer_id="cust-1", discount_percent=30, items=())
+    product = Product(id="prod-88", name="Widget", unit_price_cents=1999)
+    expected = Invoice(
+        customer_id="cust-1",
+        discount_percent=30,
+        items=(
+            LineItem(
+                product_id="prod-88",
+                quantity=5,
+                unit_price_cents=1999,
+                discount_percent=30,
+                extended_price_cents=6996,
+            ),
+        ),
+    )
+
+    actual = invoice.add_item(product, quantity=5)
+
+    assert actual == expected
+```
+
+When a test transforms an existing object and only one or two fields change, derive `expected` from the input baseline via an immutable copy (`dataclasses.replace`, Rust struct update `..baseline`, Dart `copyWith`) so the diff stands out clearly *while still asserting equality on every field*:
+
+Good (Rust — explicit delta, full structural equality via `#[derive(Debug, PartialEq, Eq)]`):
+```rust
+#[test]
+fn should_rename_conversation() {
+    let initial = Conversation {
+        id: ConversationId::from("conv-1"),
+        title: "Old title".into(),
+        unread_count: 2,
+        updated_at_ms: 1_700_000_000_000,
+    };
+    let expected = Conversation {
+        title: "New title".into(),
+        ..initial.clone()
+    };
+
+    let actual = initial.rename("New title");
+
+    assert_eq!(actual, expected);
 }
 ```
 
-Good (narrow assertion checks only the behavior under test):
-```cpp
-void shouldUpdateBalanceAfterWithdrawal() {
-  Account account = database.createAccount(/*initial_balance=*/5000);
-  account.withdraw(3000);
-  assertEquals(2000, account.balance);
-}
+Good (Dart — Arrange inputs + expected value object, single Act, single whole-object Assert):
+```dart
+test('should strip trailing Controller suffix from route', () {
+  const builder = UrlBuilder();
+  final expected = builder.withController('Reservations');
+
+  final actual = builder.withController('ReservationsController');
+
+  expect(actual, expected);
+});
 ```
-Keep at most one broad/full-object test for the common serialization or layout case; use narrow assertions everywhere else.
+
+Guidelines for making whole-object equality work smoothly:
+- **Design value types for structural equality:** Use `#[derive(Debug, PartialEq, Eq)]` in Rust, `@dataclass(frozen=True)` in Python, and structural-equality value classes (with deep collection equality) in Dart so `actual == expected` compares every field automatically.
+- **Keep non-deterministic fields deterministic via DI:** Inject fake clocks, RNGs, and ID generators so timestamps, nonces, and IDs have exact known values in `expected` rather than falling back to partial assertions.
+- **Keep domain types cohesive:** If constructing an `expected` object feels painfully bloated across many tests, treat it as design feedback that the type may be doing too much and should be split.
+- **Narrow exceptions only when the contract leaves a detail unspecified:** Fall back to narrower or unordered assertions only for genuinely unspecified aspects (such as hash-set iteration order or opaque third-party error wording).
 
 ### Expressive Test APIs Prevent Brittleness
 Brittle tests often happen when a test asserts an incidental detail (like hash-set iteration order or exact serialized formatting) instead of the actual invariant.
