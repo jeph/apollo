@@ -37,6 +37,19 @@
   - `plugin/` (Python / `pytest`): group by subject and name tests as behavioral sentences (e.g. `test_should_...` or `describe`/`it` style).
   - `relay/` (Rust / `#[test]`): group with `mod <subject>` and snake_case behavioral test names (e.g. `should_...`).
 
-# Code Structure
+# Architecture & Code Structure
 
-- Organize code by feature (vertical slices): group everything belonging to a feature or capability in its own directory (e.g., `notifications/`, `chat/`, `inbox/`, `pairing/`) rather than organizing the entire codebase purely by technical layer.
+- **Feature-first layout (vertical slices):** organize code by feature or capability in its own directory (e.g., `notifications/`, `chat/`, `inbox/`, `pairing/`) rather than grouping the entire codebase purely by technical layer.
+- **Hexagonal Architecture (Ports & Adapters):** keep the domain core completely isolated from external boundaries:
+  - **Domain core:** application logic and state operate strictly on plain domain types, with no imports or dependencies on external frameworks, storage, transport, or platform SDKs (no Drift row types, SQLAlchemy ORM models, JSON-RPC/Noise/FCM wire DTOs, Flutter widgets, or Hermes SDK types).
+  - **Ports:** the domain defines interfaces/traits/protocols for external capabilities in terms of domain types only.
+  - **Adapters & boundary mappers:** every I/O or platform edge (database access via Drift/SQLAlchemy, wire protocol & transport via JSON-RPC/Noise/WebSocket/FCM, Flutter UI, Hermes plugin hooks) lives in an adapter layer that owns that boundary's library types and maps `boundary DTO/row ↔ domain` at the edge.
+  - **Dependency direction:** adapters depend on the domain; the domain never depends on adapters.
+- **Dependency Injection & Inversion of Control:** inject dependencies (ports/adapters, clocks, RNG/ID generators, storage, transports) explicitly via constructors or parameters rather than instantiating concrete dependencies internally or reaching into globals/singletons; wire concrete implementations at the composition root so every unit is directly testable in isolation.
+
+# Review Workflow
+
+- Once per user request, after finishing the changes and before yielding or committing, spawn a read-only subagent to check that the changes comply with `AGENTS.md` (not `docs/DESIGN.md`).
+- Scope the review strictly to code added or modified for the current task; ignore pre-existing, untouched code.
+- Tell the subagent that finding nothing is fine, omit all nits, and report only clear, high/critical violations of `AGENTS.md` rules within the task's changes.
+- Triage and fix only genuine issues in the task's changes as the main agent (do not fix findings in pre-existing untouched code), then stop — do not run the review subagent a second time for the same request. Run it again only for a new or follow-up user request.
