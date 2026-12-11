@@ -59,6 +59,18 @@ App  <-- Noise, end to end -->  Hermes plugin
   - Plugins have a documented storage interface: `open_persistence_reader`, then `store.sessions.list_gateway_sessions(platform=...)` and `store.messages.read_transcript(session_id)`.
   - A stored row has an ID, a role, content, a timestamp, tool calls and reasoning. A read can start after a given ID or page back from the newest row.
 
+### Conversations and Hermes sessions
+
+- **One conversation is one thread in Hermes, as on Discord.** There, a message in a channel opens a thread, and Hermes gives each thread its own session. Apollo does the same: every conversation has its own thread ID, and Hermes keeps one session for it.
+- **A new conversation** is a new thread ID, made by the app. Hermes creates the session on the first message.
+- **The plugin follows the thread, not the session ID.** Hermes can put a new session behind the same thread, so the thread ID is what identifies a conversation to the app:
+  - when it compacts a long conversation, which may continue it in a child session linked to the first;
+  - when a conversation has run out of room and cannot be compacted, or was stopped and suspended; Hermes then starts it afresh;
+  - when the user types `/new` or `/reset`.
+- A conversation's history is every session Hermes has kept for its thread, oldest first.
+- Hermes's old habit of starting a fresh session after an idle period or once a day is no longer in its core; it is an optional plugin. A conversation picked up after weeks continues where it left off.
+- Read from the Hermes source at commit `5c4ff01`, not run: `build_session_key` in `gateway/session.py` (platform, chat type, chat ID, thread ID); session rotation in `agent/conversation_compression.py`; the retired `session_reset` notice in `gateway/run_startup.py`.
+
 ### Syncing
 
 Each stored message has an ID from Hermes that only goes up. Sync uses these IDs, not timestamps: two messages can share a timestamp, and clocks can change.
@@ -557,7 +569,8 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 
 - **Plugin registration.** That a plugin-registered platform is reachable from cron `deliver:` and `send_message`. The Hermes docs describe a plugin path for platforms; this has not been checked against the code.
 - **Activity events.** The Hermes plugin guide lists hooks a plugin can register, among them `on_tool_start`, `post_tool_call`, `on_stream_delta` and `on_interim_message`. Not tried: that they fire for a turn on the plugin's own platform, and that they carry arguments and results.
-- **Session store.** That the storage interface works as read from inside a running plugin. That a conversation keeps a usable ID when Hermes compacts it; the guide says the session ID can change then and the first session's ID is the stable one. That steps and answered questions can be rebuilt from stored rows. Whether an approval's outcome and a `send_message` delivery are stored anywhere.
+- **Session store.** That the storage interface works as read from inside a running plugin. That the sessions behind one thread can be listed in order, including after Hermes compacts a conversation; the guide says the session ID can change then and the first session's ID is the stable one. That steps and answered questions can be rebuilt from stored rows. Whether an approval's outcome and a `send_message` delivery are stored anywhere.
+- **Threads.** Whether a conversation is best given to Hermes as a chat ID or as a thread ID inside one chat. What the app should do with `/new` and `/reset` typed into a conversation. What delete does to the sessions behind a thread.
 - **Protocol plumbing.** The Noise handshake was tested between Dart and Python directly, on a Mac. Not tried: through the relay and Caddy, on a phone, and with messages over Noise's size limit. Nor have the JSON-RPC libraries, including whether Dart's `json_rpc_2` and `jsonrpcserver` accept each other's messages.
 - **Relay.** Which Rust libraries it uses for WebSocket and JSON-RPC; none has been evaluated. That Caddy keeps long-lived WebSockets open, and that the plugin reconnects cleanly when Caddy reloads its configuration.
 - **`noiseprotocol` inside Hermes.** That it installs cleanly into Hermes's environment. It was tested with Hermes's pinned `cryptography` and `websockets`, but not inside Hermes.
