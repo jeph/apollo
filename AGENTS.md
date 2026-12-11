@@ -27,3 +27,16 @@
 - The Dart app uses `drift` and the Python plugin uses SQLAlchemy for local storage.
 - Do not write or maintain database migrations (Drift migrations/snapshots/upgrade tests, Alembic revisions, or custom upgrade scripts) while the project is pre-launch (alpha).
 - When a schema changes, drop and recreate the tables until launch.
+
+# Comments & Tests as Documentation
+
+- Write no comments by default. Rely on clear naming, types, and structure instead.
+- Add a comment only when non-obvious context is strictly necessary and the code cannot be made self-explanatory on its own (besides the brief reason required on a last-resort lint suppression).
+- Treat tests as living documentation of intended behavior: structure and name tests as readable behavioral sentences ("should ...") describing what the unit does:
+  - `app/` (Dart / `flutter_test`): use `group('<subject>', ...)` and sentence-style `test('should ...', ...)`.
+  - `plugin/` (Python / `pytest`): group by subject and name tests as behavioral sentences (e.g. `test_should_...` or `describe`/`it` style).
+  - `relay/` (Rust / `#[test]`): group with `mod <subject>` and snake_case behavioral test names (e.g. `should_...`).
+
+# Code Structure
+
+- Organize code by feature (vertical slices): group everything belonging to a feature or capability in its own directory (e.g., `notifications/`, `chat/`, `inbox/`, `pairing/`) rather than organizing the entire codebase purely by technical layer.
