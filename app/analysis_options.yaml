@@ -1,0 +1,19 @@
+include: package:very_good_analysis/analysis_options.yaml
+
+analyzer:
+  exclude:
+    - "**/*.g.dart"
+  errors:
+    avoid_dynamic_calls: error
+    cancel_subscriptions: error
+    discarded_futures: error
+    document_ignores: error
+    todo: warning
+    unawaited_futures: error
+    unnecessary_ignore: error
+    use_build_context_synchronously: error
+
+linter:
+  rules:
+    # Private application; require doc comments where useful rather than on every member.
+    public_member_api_docs: false

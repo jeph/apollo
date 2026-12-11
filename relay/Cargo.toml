@@ -1,0 +1,59 @@
+[package]
+name = "apollo-relay"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+unused_lifetimes = "warn"
+unused_macro_rules = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# Prevent silent panics, debug leftovers, and unjustified lint suppressions
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+dbg_macro = "deny"
+exit = "deny"
+expect_used = "deny"
+mem_forget = "deny"
+panic = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+todo = "deny"
+undocumented_unsafe_blocks = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+
+# Additional high-signal correctness & clarity checks
+clone_on_ref_ptr = "warn"
+debug_assert_with_mut_call = "warn"
+empty_structs_with_brackets = "warn"
+fallible_impl_from = "warn"
+fn_to_numeric_cast_any = "warn"
+if_then_some_else_none = "warn"
+indexing_slicing = "warn"
+lossy_float_literal = "warn"
+mixed_read_write_in_expression = "warn"
+mutex_integer = "warn"
+or_fun_call = "warn"
+path_buf_push_overwrite = "warn"
+rc_buffer = "warn"
+rc_mutex = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+same_name_method = "warn"
+str_to_string = "warn"
+suspicious_operation_groupings = "warn"
+trait_duplication_in_bounds = "warn"
+type_repetition_in_bounds = "warn"
+use_self = "warn"
+verbose_file_reads = "warn"
