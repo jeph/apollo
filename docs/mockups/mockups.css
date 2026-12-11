@@ -1,0 +1,534 @@
+/* Apollo mockups. Static HTML and CSS only; see index.html.
+   The look: Catppuccin Mocha with mauve as the one accent (Latte when light), round shapes, no gradients. */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { background: #dce0e8; }
+
+body {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  color: #4c4f69;
+  -webkit-font-smoothing: antialiased;
+  padding: 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+  width: max-content;
+}
+
+button { font: inherit; color: inherit; background: none; border: 0; }
+ul, ol { list-style: none; }
+b { font-weight: 600; }
+
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ---------- Sheets (presentation only) ---------- */
+
+.sheet {
+  background: #eff1f5;
+  border-radius: 32px;
+  padding: 44px 48px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: max-content;
+}
+.sheet-head { display: flex; align-items: baseline; gap: 16px; }
+.sheet-no { font: 500 12px "Geist Mono", monospace; color: #9ca0b0; }
+.sheet-head h2 { font-size: 36px; line-height: 1; font-weight: 700; letter-spacing: -0.04em; }
+.sheet-head p { font-size: 15px; color: #6c6f85; }
+.row { display: flex; gap: 40px; align-items: flex-start; }
+.shot { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.shot figcaption { font-size: 13px; font-weight: 500; color: #6c6f85; }
+
+/* ---------- Device and theme tokens ---------- */
+
+.device { padding: 9px; background: #0b0b12; border-radius: 55px; }
+
+.screen, .story {
+  /* Catppuccin Mocha. */
+  --bg: #1e1e2e;
+  --raise: #27273a;
+  --sunk: #2b2c3f;
+  --pop-sunk: #343549;
+  --halo: #26273a;
+  --ink: #cdd6f4;
+  --ink-2: #a6adc8;
+  --ink-3: #6c7086;
+  --line: rgba(205, 214, 244, 0.09);
+  --line-2: rgba(205, 214, 244, 0.18);
+  --accent: #cba6f7;
+  --accent-ink: #11111b;
+  --wash: #3a344e;
+  --alert: #f38ba8;
+  --bubble: #45475a;
+  --bubble-ink: #cdd6f4;
+  --btn: #cba6f7;
+  --btn-ink: #11111b;
+  --scrim: rgba(17, 17, 27, 0.66);
+  color: var(--ink);
+}
+
+.screen {
+  position: relative;
+  width: 390px;
+  height: 844px;
+  border-radius: 46px;
+  overflow: hidden;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.screen[data-theme="light"] {
+  /* Catppuccin Latte. */
+  --bg: #eff1f5;
+  --raise: #f7f8fb;
+  --sunk: #dce0e8;
+  --pop-sunk: #e6e9ef;
+  --halo: #e6e9ef;
+  --ink: #4c4f69;
+  --ink-2: #6c6f85;
+  --ink-3: #9ca0b0;
+  --line: rgba(76, 79, 105, 0.09);
+  --line-2: rgba(76, 79, 105, 0.18);
+  --accent: #8839ef;
+  --accent-ink: #ffffff;
+  --wash: #dfd4f4;
+  --alert: #d20f39;
+  --bubble: #4c4f69;
+  --bubble-ink: #eff1f5;
+  --btn: #8839ef;
+  --btn-ink: #ffffff;
+  --scrim: rgba(76, 79, 105, 0.42);
+}
+
+/* ---------- Primitives ---------- */
+
+.mono { font-family: "Geist Mono", monospace; }
+
+.ic {
+  width: 22px; height: 22px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.ic.sm { width: 16px; height: 16px; }
+
+/* A flat dot marks what comes from Hermes. Hollow when Hermes is out of reach. */
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.dot.off { background: none; border: 2px solid var(--ink-3); width: 10px; height: 10px; }
+
+.sb {
+  height: 50px; flex: none;
+  padding: 16px 30px 0;
+  display: flex; justify-content: space-between; align-items: center;
+  font-weight: 600; font-size: 15px;
+  position: relative; z-index: 2;
+}
+.sb svg { width: 46px; height: 12px; fill: currentColor; }
+.sb svg .o { fill: none; stroke: currentColor; stroke-width: 1.2; opacity: 0.5; }
+.disc ~ .sb svg { color: var(--accent-ink); }
+
+.home {
+  position: absolute; left: 50%; bottom: 8px;
+  width: 134px; height: 5px; margin-left: -67px;
+  border-radius: 3px; background: var(--ink); opacity: 0.26;
+  z-index: 9;
+}
+
+.pad { padding: 0 24px; }
+.grow { flex: 1; min-width: 0; }
+.center { text-align: center; }
+
+.btn {
+  height: 58px; width: 100%;
+  border-radius: 29px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  font-weight: 600; font-size: 17px;
+}
+.btn.primary { background: var(--btn); color: var(--btn-ink); }
+.btn.soft { background: var(--sunk); }
+.btn.quiet { height: 46px; color: var(--ink-2); font-weight: 500; font-size: 16px; }
+.btn.danger { height: 46px; color: var(--alert); font-weight: 500; font-size: 16px; }
+
+.h1 { font-size: 32px; line-height: 38px; font-weight: 700; letter-spacing: -0.04em; text-wrap: balance; }
+.sub { font-size: 17px; line-height: 25px; color: var(--ink-2); margin-top: 10px; }
+.foot { padding: 0 20px 40px; display: flex; flex-direction: column; gap: 14px; position: relative; }
+
+/* The sun: one flat disc with a tone-on-tone ring. */
+.disc { position: absolute; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 52px var(--halo); }
+
+/* ---------- Top bar ---------- */
+
+.bar { height: 56px; flex: none; padding: 0 14px; display: flex; align-items: center; gap: 8px; position: relative; z-index: 2; }
+.rb { width: 40px; height: 40px; border-radius: 50%; background: var(--sunk); display: grid; place-items: center; flex: none; }
+.rb.clear { background: none; }
+.bar-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.bar-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; line-height: 20px; }
+.bar-sub { font-size: 12px; line-height: 15px; color: var(--ink-3); }
+
+/* ---------- 01 Welcome ---------- */
+
+.welcome-disc { width: 420px; height: 420px; right: -150px; top: -50px; }
+.wordmark { font-size: 86px; line-height: 88px; font-weight: 700; letter-spacing: -0.055em; }
+.lede { font-size: 20px; line-height: 28px; color: var(--ink-2); margin-top: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 28px; }
+.chip {
+  height: 32px; padding: 0 13px; border-radius: 16px;
+  background: var(--sunk); color: var(--ink-2);
+  font-size: 13.5px; font-weight: 500;
+  display: flex; align-items: center;
+}
+.hint { font-size: 14px; line-height: 21px; color: var(--ink-2); text-align: center; padding: 0 6px; }
+code {
+  font: 500 12.5px "Geist Mono", monospace;
+  background: var(--sunk); border-radius: 6px; padding: 2px 6px;
+  white-space: nowrap;
+}
+
+/* ---------- 02 Scan ---------- */
+
+.screen.cam { background: #11111b; }
+.cam .rb:not(.clear) { background: rgba(255, 255, 255, 0.1); }
+.finder { position: relative; width: 272px; height: 272px; margin: 74px auto 0; }
+.finder .paper {
+  position: absolute; inset: 22px;
+  background: #eff1f5; border-radius: 14px;
+  transform: rotate(-3deg);
+  display: grid; place-items: center;
+}
+.finder .paper svg { width: 184px; height: 184px; display: block; }
+.finder i { position: absolute; width: 38px; height: 38px; border: 4px solid var(--accent); }
+.finder i:nth-of-type(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 20px; }
+.finder i:nth-of-type(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 20px; }
+.finder i:nth-of-type(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 20px; }
+.finder i:nth-of-type(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 20px; }
+.cam-copy { text-align: center; margin-top: 56px; padding: 0 36px; }
+.cam-copy h2 { font-size: 26px; line-height: 32px; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance; }
+.cam-copy p { margin-top: 12px; font-size: 15px; color: var(--ink-2); }
+
+/* ---------- 03 Paired, 04 Notifications ---------- */
+
+.paired-disc {
+  width: 132px; height: 132px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+  box-shadow: 0 0 0 26px var(--halo);
+  margin: 96px auto 56px; display: grid; place-items: center; flex: none;
+}
+.paired-disc .ic { width: 60px; height: 60px; stroke-width: 2.4; }
+
+.rows { background: var(--sunk); border-radius: 26px; }
+.rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; min-height: 54px; }
+.rows li + li { border-top: 1px solid var(--line); }
+.rows .v { font: 400 13px/18px "Geist Mono", monospace; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
+.rows .v.plain { font: inherit; font-size: 15px; }
+.rows small { display: block; font-size: 13.5px; line-height: 18px; color: var(--ink-2); }
+.rows li.tall { padding-top: 14px; padding-bottom: 14px; }
+
+.note-stack { position: relative; height: 106px; margin: 92px 22px 46px; flex: none; }
+.note {
+  position: absolute; left: 0; right: 0; height: 76px;
+  display: flex; align-items: center; gap: 13px;
+  padding: 0 16px;
+  border-radius: 26px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+}
+.note.back { top: 0; transform: scale(0.88); }
+.note.mid { top: 14px; transform: scale(0.94); }
+.note.front { top: 30px; }
+.app-tile {
+  width: 44px; height: 44px; flex: none;
+  border-radius: 13px; background: #1e1e2e;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  display: grid; place-items: center;
+}
+.app-tile::after { content: ""; width: 20px; height: 20px; border-radius: 50%; background: #cba6f7; }
+.note-main { flex: 1; min-width: 0; }
+.note-title { font-weight: 600; font-size: 15px; line-height: 20px; }
+.note-body { font-size: 15px; line-height: 20px; color: var(--ink-2); }
+.note time { font-size: 13px; color: var(--ink-3); align-self: flex-start; margin-top: 16px; }
+.ticks { margin-top: 24px; display: flex; flex-direction: column; gap: 14px; }
+.ticks li { display: flex; gap: 12px; font-size: 16px; line-height: 23px; }
+.ticks span {
+  width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+  display: grid; place-items: center; flex: none; margin-top: 1px;
+}
+.ticks .ic { width: 13px; height: 13px; stroke-width: 2.6; }
+
+/* ---------- 05 New conversation ---------- */
+
+.home-disc { width: 300px; height: 300px; right: -104px; top: -84px; box-shadow: 0 0 0 44px var(--halo); }
+.greet { padding: 0 24px; margin-top: 156px; position: relative; }
+.greet p { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+.greet h1 { font-size: 46px; line-height: 50px; font-weight: 700; letter-spacing: -0.045em; margin-top: 8px; }
+
+.wash { background: var(--wash); border-radius: 26px; padding: 15px 20px 16px; }
+.wash-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; line-height: 18px; font-weight: 600; }
+.wash-head time { margin-left: auto; font-weight: 400; color: var(--ink-2); }
+.wash p { margin-top: 6px; }
+.latest { margin: 26px 14px 0; position: relative; }
+.label { font-size: 13.5px; line-height: 18px; font-weight: 600; color: var(--ink-3); }
+.recent { margin: 22px 14px 0; position: relative; }
+.recent .label { padding: 0 12px 8px; }
+.recent .rows li { font-weight: 500; }
+.recent .rows span { font-size: 13.5px; color: var(--ink-3); font-weight: 400; }
+
+/* ---------- Thread ---------- */
+
+.thread {
+  flex: 1; min-height: 0; overflow: hidden;
+  padding: 10px 20px 0;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.day { text-align: center; font-size: 12.5px; line-height: 16px; font-weight: 500; color: var(--ink-3); }
+
+.me {
+  align-self: flex-end; max-width: 296px;
+  background: var(--bubble); color: var(--bubble-ink);
+  padding: 11px 18px;
+  border-radius: 24px 24px 8px 24px;
+}
+.me.queued { background: transparent; color: var(--ink); border: 1.5px dashed var(--line-2); }
+.queued-meta { align-self: flex-end; display: flex; align-items: center; gap: 6px; margin-top: -9px; font-size: 12.5px; color: var(--ink-3); }
+.queued-meta .ic { width: 13px; height: 13px; }
+
+.hermes { display: flex; flex-direction: column; gap: 8px; }
+.opts li { display: flex; gap: 12px; padding: 8px 0; }
+.opts .n {
+  width: 24px; height: 24px; border-radius: 50%; background: var(--sunk);
+  font-size: 12.5px; font-weight: 600; display: grid; place-items: center; flex: none;
+}
+.opts .d { font-size: 14.5px; line-height: 20px; color: var(--ink-2); }
+.bullets { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+.bullets li { display: flex; gap: 11px; }
+.bullets li::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--ink); margin-top: 10px; flex: none; }
+.sysline { text-align: center; font-size: 12.5px; color: var(--ink-3); }
+
+/* ---------- Activity line ---------- */
+
+.act { display: flex; align-items: center; gap: 10px; min-height: 28px; font-size: 15px; line-height: 20px; color: var(--ink-2); }
+.act .chev { color: var(--ink-3); }
+.act-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* While Hermes works, the steps take turns on one line: each step's own icon and what it is doing. */
+.act-cycle { flex: 1; min-width: 0; display: grid; }
+.act-step {
+  grid-area: 1 / 1; min-width: 0;
+  display: flex; align-items: center; gap: 10px;
+  opacity: 0;
+  animation: act-fade 10s infinite;
+}
+.act-step:nth-child(2) { animation-delay: 2.5s; }
+.act-step:nth-child(3) { animation-delay: 5s; }
+.act-step:nth-child(4) { animation-delay: 7.5s; }
+.act-step:only-child { animation: none; opacity: 1; }
+.act-step .ic, .act.live > .ic:first-child { color: var(--accent); }
+.act-step .act-text, .act.live > .act-text { color: var(--ink); }
+.act-step .act-text { animation: breathe 1.8s ease-in-out infinite; }
+@keyframes act-fade {
+  0% { opacity: 0; transform: translateY(5px); }
+  4%, 21% { opacity: 1; transform: none; }
+  25%, 100% { opacity: 0; transform: translateY(-5px); }
+}
+@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* Stills for the PNG renders: freeze on the step marked `key`. */
+.still .act-step { animation: none; }
+.still .act-step.key { opacity: 1; }
+.still .act-step .act-text { animation: none; }
+
+/* Expanded: every step under the line, joined by a rail. */
+.steps { display: flex; flex-direction: column; }
+.step-list { position: relative; }
+.step-list::before { content: ""; position: absolute; left: 7.5px; top: -4px; bottom: 20px; width: 1px; background: var(--line-2); }
+.step { display: flex; align-items: center; gap: 10px; height: 38px; font-size: 15px; line-height: 20px; position: relative; }
+.step .ic { background: var(--bg); padding: 4px 0; box-sizing: content-box; color: var(--ink-2); }
+.step b { font-weight: 500; flex: none; }
+.step .sd { color: var(--ink-2); }
+.step time { font: 400 12px "Geist Mono", monospace; color: var(--ink-3); flex: none; }
+.step.sel { background: var(--sunk); border-radius: 14px; margin: 0 -10px; padding: 0 10px; }
+.step.sel .ic { background: var(--sunk); }
+
+/* A step's details, popped up over the chat. */
+.scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 5; }
+.pop {
+  --sunk: var(--pop-sunk);
+  position: absolute; left: 12px; right: 12px; bottom: 24px; z-index: 6;
+  background: var(--raise); border-radius: 34px;
+  border: 1px solid var(--line);
+  padding: 20px 20px 18px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.pop-head { display: flex; align-items: center; gap: 12px; }
+.pop-ic { width: 42px; height: 42px; border-radius: 50%; background: var(--sunk); display: grid; place-items: center; flex: none; }
+.pop-title { font-weight: 600; font-size: 17px; line-height: 22px; }
+.pop-sub { font: 400 12.5px/17px "Geist Mono", monospace; color: var(--ink-3); }
+.pop .label { margin-bottom: 7px; }
+.codebox { font: 400 13px/20px "Geist Mono", monospace; background: var(--sunk); border-radius: 18px; padding: 12px 16px; }
+.results li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 15px; line-height: 20px; white-space: nowrap; }
+.results li + li { border-top: 1px solid var(--line); }
+.results span { font: 400 12px "Geist Mono", monospace; color: var(--ink-3); flex: none; }
+.thought { font-size: 15.5px; line-height: 23px; color: var(--ink-2); }
+.thought + .thought { margin-top: -6px; }
+.pop-actions { display: flex; gap: 8px; }
+.chip-btn {
+  height: 40px; padding: 0 16px; border-radius: 20px; background: var(--sunk);
+  font-size: 14.5px; font-weight: 500; display: flex; align-items: center; gap: 8px;
+}
+
+/* ---------- Composer ---------- */
+
+.composer { flex: none; padding: 10px 14px 30px; position: relative; }
+.field {
+  min-height: 52px;
+  background: var(--sunk);
+  border-radius: 28px;
+  padding: 6px 6px 6px 22px;
+  display: flex; align-items: center; gap: 10px;
+}
+.field span { flex: 1; }
+.field .ph { color: var(--ink-3); }
+.send { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
+.send.idle { background: var(--line-2); color: var(--ink-3); }
+.send .ic { width: 20px; height: 20px; stroke-width: 2.2; }
+
+/* ---------- Conversations ---------- */
+
+.page-head { padding: 6px 14px 0 24px; display: flex; align-items: center; gap: 8px; height: 60px; flex: none; }
+.page-head h1 { flex: 1; font-size: 32px; line-height: 40px; font-weight: 700; letter-spacing: -0.045em; }
+.search {
+  margin: 6px 14px 0; height: 46px; padding: 0 18px; flex: none;
+  display: flex; align-items: center; gap: 10px;
+  background: var(--sunk); border-radius: 23px; color: var(--ink-3);
+}
+.pinned { margin: 12px 14px 0; padding: 14px 16px; display: flex; align-items: center; gap: 13px; flex: none; }
+.count { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); font-size: 12.5px; font-weight: 700; display: grid; place-items: center; flex: none; }
+.list { flex: 1; min-height: 0; overflow: hidden; padding: 0 24px; }
+.list .label { margin: 22px 0 6px; }
+.conv { display: flex; align-items: baseline; gap: 12px; padding: 9px 0; }
+.conv-main { flex: 1; min-width: 0; }
+.conv-title { font-weight: 600; font-size: 16px; line-height: 22px; }
+.conv-prev { font-size: 14.5px; line-height: 20px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv-prev.working { color: var(--accent); display: flex; align-items: center; gap: 7px; }
+.conv-prev.working .ic { width: 14px; height: 14px; }
+.conv time { font-size: 12.5px; color: var(--ink-3); flex: none; }
+
+/* ---------- Settings ---------- */
+
+.settings { flex: 1; min-height: 0; overflow: hidden; padding: 0 14px; }
+.settings .label { margin: 22px 12px 8px; }
+.tg { width: 48px; height: 28px; border-radius: 14px; background: var(--line-2); position: relative; flex: none; }
+.tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink-2); }
+.tg.on { background: var(--accent); }
+.tg.on::after { left: 23px; background: var(--accent-ink); }
+.seg { display: flex; padding: 5px; gap: 2px; background: var(--sunk); border-radius: 26px; }
+.seg span {
+  flex: 1 1 auto; height: 42px; padding: 0 12px; border-radius: 21px; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 14.5px; font-weight: 500; color: var(--ink-2);
+}
+.seg span.on { background: var(--bubble); color: var(--bubble-ink); }
+.seg .ic { width: 16px; height: 16px; }
+.settings-actions { margin-top: 22px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ---------- Lock screen ---------- */
+
+.screen.lock { background: #11111b; }
+.lock-time { text-align: center; margin-top: 52px; }
+.lock-time .date { font-size: 18px; font-weight: 500; color: var(--ink-2); }
+.lock-time .clock { font-size: 96px; line-height: 104px; font-weight: 600; letter-spacing: -0.05em; }
+.lock-note { position: relative; margin: 58px 12px 0; }
+
+/* ---------- Storyboard (presentation only) ---------- */
+
+.story { width: 372px; background: var(--bg); border-radius: 32px; padding: 30px 28px 28px; align-self: stretch; display: flex; flex-direction: column; }
+.story h3 { font-size: 25px; line-height: 30px; font-weight: 700; letter-spacing: -0.04em; }
+.story > p { font-size: 15px; line-height: 22px; color: var(--ink-2); margin-top: 10px; }
+.frames { margin-top: 22px; display: flex; flex-direction: column; }
+.frames li { display: flex; align-items: center; gap: 14px; height: 46px; border-top: 1px solid var(--line); }
+.frames li > time { font: 400 12px "Geist Mono", monospace; color: var(--ink-3); width: 38px; flex: none; }
+.frames .act { flex: 1; min-width: 0; }
+.story .foot-note { margin-top: auto; padding-top: 20px; }
+
+/* ---------- Unfolded: a sidebar of conversations beside the chat ---------- */
+
+.device.fold { border-radius: 40px; }
+.screen.wide { width: 880px; height: 900px; border-radius: 31px; }
+.wide .sb { height: 44px; padding: 14px 34px 0; }
+.split { flex: 1; min-height: 0; display: flex; }
+.side { width: 320px; flex: none; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.side .page-head { padding-left: 22px; }
+.side .page-head h1 { font-size: 26px; }
+.side .list { padding: 0 22px; }
+.conv.on { background: var(--sunk); border-radius: 18px; margin: 0 -12px; padding: 9px 12px; }
+.main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.main .thread, .main .composer { width: 100%; max-width: 640px; align-self: center; }
+.main .pop { left: 50%; right: auto; top: 50%; bottom: auto; width: 400px; transform: translate(-50%, -50%); }
+.main .me { max-width: 400px; }
+
+/* ---------- Overlay (Android): Apollo floating over another app ---------- */
+
+.screen.os { background: #5d6b7c; }
+.apps { display: grid; grid-template-columns: repeat(4, 60px); justify-content: space-between; gap: 36px 0; padding: 40px 32px 0; }
+.apps i { height: 60px; border-radius: 19px; background: rgba(255, 255, 255, 0.2); }
+.os .scrim { opacity: 0.55; }
+
+/* The overlay hugs the bottom edge: a row of bubbles riding on a panel. */
+.overlay { position: absolute; left: 8px; right: 8px; bottom: 22px; z-index: 6; display: flex; flex-direction: column; gap: 12px; }
+.bubs { display: flex; gap: 12px; padding-left: 8px; }
+.bub {
+  width: 56px; height: 56px; border-radius: 50%; flex: none; position: relative;
+  background: var(--bubble); color: var(--bubble-ink);
+  box-shadow: 0 0 0 1px var(--line-2), 0 6px 14px rgba(0, 0, 0, 0.28);
+  display: grid; place-items: center;
+  font-size: 21px; font-weight: 700;
+}
+.bub.hub { background: var(--bg); }
+.bub.hub::before { content: ""; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 6px var(--halo); }
+.bub.add { background: var(--sunk); color: var(--ink-2); }
+.bub .count { position: absolute; top: -4px; right: -4px; }
+.bub-badge {
+  position: absolute; right: -3px; bottom: -3px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-ink); display: grid; place-items: center;
+}
+.bub-badge .ic { width: 12px; height: 12px; stroke-width: 2.2; }
+.bub.on::after {
+  content: ""; position: absolute; left: 50%; bottom: -20px; width: 16px; height: 16px;
+  background: var(--bg); border-radius: 3px; transform: translateX(-50%) rotate(45deg);
+}
+
+/* The panel belongs to the chosen bubble. It is as tall as it needs to be, and drags up to full height. */
+.panel { border-radius: 30px; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }
+.panel::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: var(--line-2); align-self: center; margin: 9px 0 3px; flex: none; }
+.panel .search, .panel .day { display: none; }
+.panel .rb { visibility: hidden; }
+.panel .page-head h1 { font-size: 26px; }
+.panel .composer { padding-bottom: 14px; }
+[data-overlay="bar"] .panel { border-radius: 34px; }
+[data-overlay="bar"] .panel::before { display: none; }
+[data-overlay="bar"] .composer { padding: 7px; }
+[data-overlay="threads"] .panel { height: 452px; }
+[data-overlay="full"] .panel { height: 696px; }
+[data-overlay="full"] .scrim { opacity: 1; }
+
+/* At rest: no panel, and the bubbles are one stack at the screen edge with the Apollo bubble on top. */
+:is([data-overlay="rest"], [data-overlay="drag"]) :is(.scrim, .panel) { display: none; }
+:is([data-overlay="rest"], [data-overlay="drag"]) .overlay { position: static; }
+:is([data-overlay="rest"], [data-overlay="drag"]) .bubs { position: absolute; z-index: 6; right: 10px; top: 372px; width: 56px; height: 56px; display: block; padding: 0; }
+:is([data-overlay="rest"], [data-overlay="drag"]) .bub { position: absolute; inset: 0; }
+:is([data-overlay="rest"], [data-overlay="drag"]) .bub-badge { display: none; }
+:is([data-overlay="rest"], [data-overlay="drag"]) .bub.hub { z-index: 2; }
+:is([data-overlay="rest"], [data-overlay="drag"]) [data-b="dinner"] { z-index: 1; transform: translateX(-8px) scale(0.92); }
+[data-overlay="rest"] [data-b="lisbon"] { transform: translateX(-15px) scale(0.84); }
+
+/* Closing: a thread's bubble dragged down onto the target. */
+.drop { display: none; }
+[data-overlay="drag"] .drop {
+  position: absolute; left: 50%; bottom: 66px; z-index: 5; width: 72px; height: 72px; margin-left: -36px;
+  border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.9); background: rgba(10, 8, 14, 0.4); color: #ffffff;
+  display: grid; place-items: center;
+}
+[data-overlay="drag"] .drop::after { content: "Release to close"; position: absolute; top: 82px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+[data-overlay="drag"] [data-b="lisbon"] { z-index: 7; transform: translate(-175px, 296px) scale(1.08); }

@@ -1,0 +1,174 @@
+# Apollo: design choices
+
+A personal chat app for a self-hosted Hermes agent. This file records the decisions made so far and what is still open.
+
+## Requirements
+
+1. A ChatGPT-like chat interface for talking to Hermes.
+2. Works through a relay: no Tailscale, no port forwarding, no tunnel to set up.
+3. iOS and Android.
+4. Not an agentic harness. A plain assistant app: ask questions, get answers.
+5. A gateway, not a remote control: Hermes can message the user unprompted (cron output, reminders, `send_message`).
+6. As simple as possible.
+
+## Components
+
+```
+App  <-- TLS 1.3, end to end -->  Hermes plugin
+ |                                    |
+ +----------->  Relay  <--------------+
+                  |
+                  +--> FCM / APNs (wake pushes)
+```
+
+### 1. Mobile app (Flutter, iOS and Android)
+
+- Chat-only UI. No agent roster, cron console or file tree.
+- Thinking and tool calls show as one collapsed activity line that expands on demand.
+- Keeps a local cache of history and an outbox for unsent messages.
+- Pairs with the gateway by scanning a QR code.
+
+### 2. Relay (Rust, single binary, no database)
+
+- Passes TLS traffic between the app and the gateway without terminating it.
+- Sends a wake push through FCM when the gateway asks for one.
+- Stateless: stores no messages, no push tokens, no accounts.
+- Open: it serves any gateway and any app for now.
+
+### 3. Hermes platform plugin (Python, in-process)
+
+- Runs inside Hermes as a gateway platform plugin, so there is no separate gateway binary.
+- Registers as a real gateway platform so cron `deliver:` and `send_message` can target it.
+- Terminates TLS, numbers messages, replays history from any cursor, and holds the device push token.
+- Maps app conversations to Hermes sessions.
+
+## Decisions
+
+### Hermes is the source of truth
+
+- All history lives in Hermes. The app only caches; the relay stores nothing.
+- Every message from the gateway carries a sequence number.
+- On connect the app sends the last sequence number it has seen, and the plugin replays everything after it.
+- The same mechanism restores history after a reinstall or on a new device.
+- Accepted: if the Hermes machine is off when the app opens, messages it produced earlier cannot be fetched until it is back.
+
+### Messages from the app
+
+- The app keeps unsent messages in a local outbox and retries when the gateway is reachable.
+- While the gateway is unreachable the app shows Hermes as offline.
+
+### Push notifications
+
+1. On launch the app gets a device token from FCM and sends it to the plugin over the encrypted channel. It re-sends when the token rotates.
+2. The plugin sends each message through the relay as usual.
+3. If the app does not acknowledge within a few seconds, the plugin asks the relay to push to that token.
+4. The relay calls FCM, which delivers to Android directly and to iOS through APNs.
+5. The user taps the notification, the app reconnects and catches up from its cursor.
+
+Choices inside that flow:
+
+- **Content-less notification.** The text is fixed ("New message"); the real message is fetched from Hermes when the app opens.
+- **Visible notification, not a silent push.** iOS throttles silent pushes and drops them for force-quit apps.
+- **Ack timeout, not relay presence.** A backgrounded iOS app's socket can look connected when it is not.
+- **FCM for both platforms.** One integration in the relay and one package (`firebase_messaging`) in the app.
+- **The gateway holds the push token**, so the relay stays stateless.
+
+Constraint: the relay needs a Firebase service account, and Firebase needs an APNs key from the Apple Developer account that signs the app.
+
+### Security
+
+**Trust model.** We write and run the relay ourselves and trust it. Traffic is still encrypted end to end, so the relay never sees message content.
+
+**Protocol.** TLS 1.3 end to end between the app and the plugin. No custom cryptography.
+
+- TLS provides confidentiality, integrity, replay protection and forward secrecy.
+- Prior art: Syncthing uses much the same design (certificate fingerprints as device IDs, QR pairing, relays that cannot read traffic).
+
+**Post-quantum.**
+
+- Key exchange uses the hybrid `X25519MLKEM768` group, so recorded traffic stays safe against a future quantum computer.
+- Authentication stays classical. The certificate signature is not post-quantum; impersonating the gateway would need a quantum computer at connection time. Accepted.
+- Dart has no API to choose key-exchange groups, so the plugin enforces this by refusing any handshake that is not the hybrid group.
+
+**Pairing.**
+
+1. The plugin generates a self-signed TLS certificate once.
+2. The plugin shows a QR code containing the relay address, the certificate fingerprint and a one-time pairing token.
+3. The app scans it, connects through the relay, accepts only the certificate with that fingerprint, and presents the token.
+4. The plugin burns the pairing token and issues a long-lived device token.
+5. The app stores the device token in Keychain or Keystore and presents it on every later connection.
+
+A photo of the QR code taken later is useless, because the pairing token is spent. A lost phone is handled by re-pairing, which invalidates the old device token.
+
+**Routing.**
+
+- The mailbox ID is the gateway certificate's fingerprint.
+- The app connects to `<mailbox-id>.<relay-domain>`. The relay reads that hostname from the TLS handshake and splices the connection to the gateway registered under that ID.
+- This needs a wildcard DNS record for the relay domain. The relay needs no certificate for app traffic.
+
+**Accepted risks.**
+
+- Anyone can claim a mailbox ID on the open relay. They cannot complete the TLS handshake, so the worst case is disrupted routing.
+- Anyone can use the relay to forward traffic or request pushes.
+- The relay sees metadata: timing, sizes, IP addresses, mailbox IDs, and the push token when a push is requested.
+
+### One agent
+
+- Apollo talks to Hermes's default agent only.
+- The app has no way to switch between Hermes agents.
+
+### Activity line
+
+- While Hermes works, the chat shows one line naming the current step, with that step's icon: thinking, or the tool call in progress.
+- Each step fades out and the next fades in on the same line, so the chat does not grow.
+- When Hermes finishes, the line becomes a summary such as "Done · 5 steps".
+- Tapping the line lists every step under it. Tapping a step pops up its full details: a tool call's arguments and result, or a thought's text.
+- Same idea as Pipkin's step fold, except the running step replaces the line instead of showing under it.
+- The plugin therefore forwards thinking and tool-call events, and keeps them in history so they replay with the conversation.
+
+### Appearance
+
+- Colours are Catppuccin: Mocha when dark, Latte when light, with mauve as the accent.
+- The setting is Auto, Light or Dark. Auto follows the system appearance and is the default.
+- The conversation list has no large "New conversation" button. A small button at the top starts one; on wide screens the chat's own button does.
+
+### Wide screens
+
+- On an unfolded foldable or a tablet, the conversation list is a sidebar beside the active chat.
+- The sidebar can be collapsed, leaving the chat alone in a centred column.
+- On a phone or a folded device, the list is its own screen.
+
+### Overlay
+
+- Android only. iOS has no equivalent.
+- An Apollo bubble stays on screen, over other apps, until bubbles are switched off in settings.
+- Tapping it brings a prompt up from the bottom edge, with a row of bubbles above it: the Apollo bubble, one per open thread, and "+".
+- The prompt goes to a new conversation unless a thread's bubble is chosen. The answer appears in a panel above the prompt, as tall as it needs to be; dragging the panel up shows the whole thread.
+- The Apollo bubble in the row lists every thread. Tapping a thread there gives it a bubble of its own.
+- A thread's bubble is closed by dragging it down.
+
+## Deferred
+
+- Message previews in notifications. Needs a native notification extension on iOS to decrypt the payload.
+- Attachments.
+- Push on Android without Google Play services (UnifiedPush).
+- Choosing between Hermes agents.
+- Relay admission control and rate limiting.
+
+## Open questions
+
+- **Conversation model:** a ChatGPT-style conversation list or a single continuous thread. Current default: a minimal list mapped to Hermes sessions, with unprompted messages landing in a default thread.
+- **Replay source:** whether the plugin can replay from Hermes's own session store or needs a small log of its own. Replaying from the session store would keep a single copy of history.
+- **Gateway-to-relay link:** how the gateway registers its mailbox and how the relay hands app connections to it.
+- **Existing work:** Mercury (`unsupportedpastels/mercury`) was described to us as a cross-platform Hermes app with an end-to-end encrypted relay. Not yet inspected; worth a look as a reference or fork base.
+- **Hermes's own relay:** the Hermes gateway docs mention relay enrollment (`GATEWAY_RELAY_ID`, `GATEWAY_RELAY_SECRET`). Not yet looked into; it may overlap with the relay designed here.
+
+## To verify before building
+
+- **Plugin registration.** That a plugin-registered platform is reachable from cron `deliver:` and `send_message`. The Hermes docs describe a plugin path for platforms; this has not been checked against the code.
+- **Activity events.** That a platform plugin can observe thinking and tool calls as they happen, with their arguments and results.
+- **Dart TLS.** That the Flutter version in use offers `X25519MLKEM768`. Dart SDK issue #63670 says `dart:io` did not as of Dart 3.12; one commenter reports it is on by default from Flutter 3.47.8.
+- **Python TLS.** That the Hermes host runs a Python linked against OpenSSL 3.5 or later and can restrict key-exchange groups (`SSLContext.set_groups`).
+- **Relay parsing.** The post-quantum TLS handshake's first message is about 1.8 KB and spans two packets, so the relay must buffer before reading the hostname.
+- **Overlay.** Whether Android's Bubbles API allows a permanent bubble, an app-drawn "+" bubble and a bottom prompt. If not, this needs the "display over other apps" permission and a custom overlay, which is native Android code outside Flutter.
+- **Assistant gesture.** Whether Apollo can register as the phone's assistant app, so the gesture that opens Gemini opens the prompt instead.

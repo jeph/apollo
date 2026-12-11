@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apollo mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 9h14M5 15h9"/></symbol>
+  <symbol id="i-compose" viewBox="0 0 24 24"><path d="M11.5 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4.5"/><path d="M17.6 3.6a2.05 2.05 0 0 1 2.9 2.9L12.4 14.6l-3.7.8.8-3.7z"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-chev-u" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.3 2.4 2.4 4.8-5.2"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3 2"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M12 8h7.6M12 12h8.5M12 16h7.6"/></symbol>
+  <symbol id="i-think" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.6 3.3 7.3 8.5 8.5-5.2 1.2-7.9 3.9-8.5 8.5-.6-4.6-3.3-7.3-8.5-8.5 5.2-1.2 7.9-3.9 8.5-8.5z"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 4 5.3 4 8.5s-1.4 6.1-4 8.5c-2.6-2.4-4-5.3-4-8.5s1.4-6.1 4-8.5z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m9 8-4 4 4 4M15 8l4 4-4 4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3.5"/><path d="M9.5 5v14"/></symbol>
+</svg>
+
+<!-- Shared pieces, stamped into the screens by mockups.js -->
+<template id="tpl-ask">
+  <div class="me">Find a table for four on Saturday around 7:30. Good pasta, walkable from home.</div>
+</template>
+
+<template id="tpl-answer">
+  <div class="hermes">
+    <p>Three places have a table for four near 7:30:</p>
+    <ol class="opts">
+      <li><span class="n">1</span><div><b>Osteria Lume</b><div class="d">7:15 PM · 12 min walk · counter seats</div></div></li>
+      <li><span class="n">2</span><div><b>Via Tessa</b><div class="d">7:30 PM · 8 min walk · quiet back room</div></div></li>
+      <li><span class="n">3</span><div><b>Pasta Fiore</b><div class="d">7:45 PM · 15 min walk · patio</div></div></li>
+    </ol>
+    <p>Want me to book one?</p>
+  </div>
+</template>
+
+<template id="tpl-steps">
+  <div class="steps">
+    <div class="act done"><svg class="ic sm"><use href="#i-done"/></svg><span class="act-text">Done · 5 steps</span><svg class="ic sm chev"><use href="#i-chev-u"/></svg></div>
+    <div class="step-list">
+      <div class="step"><svg class="ic sm"><use href="#i-think"/></svg><b>Thought</b><span class="sd act-text grow">Four people, Saturday 7:30, walkable</span><time>3.0s</time></div>
+      <div class="step"><svg class="ic sm"><use href="#i-search"/></svg><b>Searched the web</b><span class="sd act-text grow">pasta near home</span><time>1.8s</time></div>
+      <div class="step"><svg class="ic sm"><use href="#i-globe"/></svg><b>Read 3 pages</b><span class="sd act-text grow">viatessa.example and 2 more</span><time>4.1s</time></div>
+      <div class="step"><svg class="ic sm"><use href="#i-cal"/></svg><b>Checked your calendar</b><span class="sd act-text grow">Sat 12 Dec</span><time>0.6s</time></div>
+      <div class="step"><svg class="ic sm"><use href="#i-think"/></svg><b>Thought</b><span class="sd act-text grow">All three fit; rank by walk</span><time>2.2s</time></div>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-tool-pop">
+  <div class="scrim"></div>
+  <div class="pop">
+    <div class="pop-head">
+      <span class="pop-ic"><svg class="ic"><use href="#i-search"/></svg></span>
+      <div class="grow"><div class="pop-title">Searched the web</div><div class="pop-sub">web_search · 1.8s</div></div>
+      <button class="rb"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div>
+      <div class="label">Query</div>
+      <div class="codebox">pasta restaurant table for four Saturday 7:30 pm near home</div>
+    </div>
+    <div>
+      <div class="label">Result · 8 found</div>
+      <ul class="results">
+        <li>Osteria Lume<span>osterialume.example</span></li>
+        <li>Via Tessa<span>viatessa.example</span></li>
+        <li>Pasta Fiore<span>pastafiore.example</span></li>
+      </ul>
+    </div>
+    <div class="pop-actions">
+      <button class="chip-btn"><svg class="ic sm"><use href="#i-copy"/></svg>Copy</button>
+      <button class="chip-btn"><svg class="ic sm"><use href="#i-code"/></svg>Raw output</button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-thought-pop">
+  <div class="scrim"></div>
+  <div class="pop">
+    <div class="pop-head">
+      <span class="pop-ic"><svg class="ic"><use href="#i-think"/></svg></span>
+      <div class="grow"><div class="pop-title">Thought</div><div class="pop-sub">3.0s</div></div>
+      <button class="rb"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <p class="thought">They want a table for four this Saturday around 7:30, somewhere with good pasta that they can walk to from home.</p>
+    <p class="thought">I'll search for Italian places nearby, open the booking pages for the best matches to see who has a table near 7:30, and check the calendar so nothing clashes on Saturday evening.</p>
+    <div class="pop-actions">
+      <button class="chip-btn"><svg class="ic sm"><use href="#i-copy"/></svg>Copy</button>
+    </div>
+  </div>
+</template>
+
+<!-- The unfolded layout. mockups.js fills the two panes from the phone screens. -->
+<template id="tpl-fold">
+  <div class="device fold"><div class="screen wide">
+    <div class="sb"></div>
+    <div class="split">
+      <aside class="side"></aside>
+      <div class="main"></div>
+    </div>
+    <div class="home"></div>
+  </div></div>
+</template>
+
+<!-- The overlay: Apollo floating over another app. mockups.js fills the panel. -->
+<template id="tpl-overlay">
+  <div class="device"><div class="screen os">
+    <div class="sb"></div>
+    <div class="apps"></div>
+    <div class="scrim"></div>
+    <div class="overlay">
+      <div class="bubs">
+        <span class="bub hub" data-b="all"><span class="count">2</span></span>
+        <span class="bub" data-b="dinner">D<span class="bub-badge"><svg class="ic"><use href="#i-cal"/></svg></span></span>
+        <span class="bub" data-b="lisbon">L</span>
+        <span class="bub" data-b="new"><svg class="ic"><use href="#i-compose"/></svg></span>
+        <span class="bub add" data-b="add"><svg class="ic"><use href="#i-plus"/></svg></span>
+      </div>
+      <div class="panel"></div>
+    </div>
+    <div class="drop"><svg class="ic"><use href="#i-x"/></svg></div>
+    <div class="home"></div>
+  </div></div>
+</template>
+
+<!-- What the overlay's panel holds when it is not showing a whole phone screen. -->
+<template id="tpl-prompt">
+  <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+</template>
+
+<template id="tpl-quick">
+  <div class="thread">
+    <div class="me">What's on my calendar tomorrow?</div>
+    <div class="act done"><svg class="ic sm"><use href="#i-done"/></svg><span class="act-text">Done · 2 steps</span><svg class="ic sm chev"><use href="#i-chev-d"/></svg></div>
+    <div class="hermes">
+      <p>Two things on Friday:</p>
+      <ul class="bullets">
+        <li>Flight to Lisbon at 6:40 AM.</li>
+        <li>Call the landlord at 10:00 AM.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="composer"><div class="field"><span class="ph">Ask a follow-up</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+</template>
+
+<!-- ============================ 01 Pairing ============================ -->
+<section class="sheet" id="sheet-pairing">
+  <header class="sheet-head"><span class="sheet-no">01</span><h2>Pairing</h2><p>First run: scan the code, then let Hermes reach you.</p></header>
+  <div class="row">
+
+    <figure class="shot">
+      <div class="device" id="s01-welcome"><div class="screen">
+        <div class="disc welcome-disc"></div>
+        <div class="sb"></div>
+        <div class="grow"></div>
+        <div class="foot">
+          <div style="padding:0 4px">
+            <h1 class="wordmark">Apollo</h1>
+            <p class="lede">A direct line to your Hermes.</p>
+            <div class="chips"><span class="chip">No account</span><span class="chip">End-to-end encrypted</span><span class="chip">Your own relay</span></div>
+          </div>
+          <button class="btn primary">Pair with Hermes<svg class="ic"><use href="#i-right"/></svg></button>
+          <p class="hint">Run <code>hermes apollo pair</code> where Hermes lives, then scan the code it shows.</p>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>01 · Welcome</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s02-scan"><div class="screen cam">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-x"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Pair with Hermes</div></div>
+          <span class="rb clear"></span>
+        </div>
+        <div class="finder">
+          <div class="paper"><svg class="qr"></svg></div>
+          <i></i><i></i><i></i><i></i>
+        </div>
+        <div class="cam-copy">
+          <h2>Point at the code Hermes is showing</h2>
+          <p>The code works once.</p>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>02 · Scan the code</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s03-paired"><div class="screen">
+        <div class="sb"></div>
+        <div class="paired-disc"><svg class="ic"><use href="#i-check"/></svg></div>
+        <div class="pad center">
+          <h1 class="h1">Paired with Hermes</h1>
+          <p class="sub">This phone and your Hermes now share a private line.</p>
+        </div>
+        <div style="padding:30px 14px 0">
+          <ul class="rows">
+            <li>Gateway<span class="v">3F9A C21B 77E0 4D18</span></li>
+            <li>Relay<span class="v">relay.example.com</span></li>
+            <li>Encryption<span class="v">TLS 1.3 · post-quantum</span></li>
+          </ul>
+        </div>
+        <div class="grow"></div>
+        <div class="foot"><button class="btn primary">Continue</button></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>03 · Paired</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s04-notifications"><div class="screen">
+        <div class="sb"></div>
+        <div class="note-stack">
+          <div class="note back"></div>
+          <div class="note mid"></div>
+          <div class="note front">
+            <span class="app-tile"></span>
+            <div class="note-main"><div class="note-title">Hermes</div><div class="note-body">New message</div></div>
+            <time>now</time>
+          </div>
+        </div>
+        <div class="pad">
+          <h1 class="h1">Let Hermes reach you</h1>
+          <p class="sub">Hermes can message you first: reminders, digests, finished tasks.</p>
+          <ul class="ticks">
+            <li><span><svg class="ic"><use href="#i-check"/></svg></span>Arrives even when Apollo is closed.</li>
+            <li><span><svg class="ic"><use href="#i-check"/></svg></span>The notification never contains the message itself.</li>
+          </ul>
+        </div>
+        <div class="grow"></div>
+        <div class="foot" style="gap:4px;padding-bottom:28px">
+          <button class="btn primary">Allow notifications</button>
+          <button class="btn quiet">Not now</button>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>04 · Notifications</figcaption>
+    </figure>
+
+  </div>
+</section>
+
+<!-- ============================ 02 Talking ============================ -->
+<section class="sheet" id="sheet-talking">
+  <header class="sheet-head"><span class="sheet-no">02</span><h2>Talking</h2><p>You ask, Hermes answers. Hermes can also write first.</p></header>
+  <div class="row">
+
+    <figure class="shot">
+      <div class="device" id="s05-new"><div class="screen">
+        <div class="disc home-disc"></div>
+        <div class="sb"></div>
+        <div class="bar"><button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button></div>
+        <div class="greet">
+          <p>Thursday 10 December</p>
+          <h1>Good evening,<br>Jeph</h1>
+        </div>
+        <div class="wash latest">
+          <div class="wash-head"><span class="dot"></span>Reminder from Hermes<time>5:45 PM</time></div>
+          <p>Call the landlord about the lease renewal before 6.</p>
+        </div>
+        <div class="recent">
+          <div class="label">Pick up where you left off</div>
+          <ul class="rows">
+            <li>Dinner on Saturday<span>7:26 PM</span></li>
+            <li>Lisbon in March<span>4:02 PM</span></li>
+          </ul>
+        </div>
+        <div class="grow"></div>
+        <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>05 · New conversation</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s06-chat"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Dinner on Saturday</div></div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div data-tpl="tpl-ask"></div>
+          <div class="act done"><svg class="ic sm"><use href="#i-done"/></svg><span class="act-text">Done · 5 steps</span><svg class="ic sm chev"><use href="#i-chev-d"/></svg></div>
+          <div data-tpl="tpl-answer"></div>
+          <div class="me">Book the second. Put it on my calendar.</div>
+          <div class="act live"><div class="act-cycle"><span class="act-step key"><svg class="ic sm"><use href="#i-cal"/></svg><span class="act-text">Booking a table at Via Tessa</span></span></div><svg class="ic sm chev"><use href="#i-chev-d"/></svg></div>
+        </div>
+        <div class="composer"><div class="field"><span>Ask if they have a high chair</span><button class="send"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>06 · Conversation</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s07-dispatches"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Dispatches</div></div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div class="day">Today</div>
+          <article class="wash">
+            <div class="wash-head"><span class="dot"></span>Morning digest<time>8:00 AM</time></div>
+            <p>Good morning. Three things today:</p>
+            <ul class="bullets">
+              <li>Dentist at 2:30. Leave by 2:05.</li>
+              <li>Your Muji order arrives before noon.</li>
+              <li>Rain after 6. Take an umbrella.</li>
+            </ul>
+          </article>
+          <article class="wash">
+            <div class="wash-head"><span class="dot"></span>Reminder<time>5:45 PM</time></div>
+            <p>Call the landlord about the lease renewal before 6.</p>
+          </article>
+          <div class="me">Move the landlord call to tomorrow at 10.</div>
+          <div class="act done"><svg class="ic sm"><use href="#i-done"/></svg><span class="act-text">Done · 2 steps</span><svg class="ic sm chev"><use href="#i-chev-d"/></svg></div>
+          <div class="hermes"><p>Done. I'll remind you tomorrow at 10:00 AM.</p></div>
+        </div>
+        <div class="composer"><div class="field"><span class="ph">Reply to Hermes</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>07 · Dispatches: Hermes writes first</figcaption>
+    </figure>
+
+  </div>
+</section>
+
+<!-- ============================ 03 Activity ============================ -->
+<section class="sheet" id="sheet-activity">
+  <header class="sheet-head"><span class="sheet-no">03</span><h2>Activity</h2><p>Thinking and tool calls stay on one line until you ask for more.</p></header>
+  <div class="row">
+
+    <figure class="shot">
+      <div class="device" id="s08-working"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Dinner on Saturday</div></div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div data-tpl="tpl-ask"></div>
+          <div class="act live">
+            <div class="act-cycle">
+              <span class="act-step"><svg class="ic sm"><use href="#i-think"/></svg><span class="act-text">Thinking</span></span>
+              <span class="act-step key"><svg class="ic sm"><use href="#i-search"/></svg><span class="act-text">Searching the web for pasta near home</span></span>
+              <span class="act-step"><svg class="ic sm"><use href="#i-globe"/></svg><span class="act-text">Reading viatessa.example</span></span>
+              <span class="act-step"><svg class="ic sm"><use href="#i-cal"/></svg><span class="act-text">Checking your calendar</span></span>
+            </div>
+            <svg class="ic sm chev"><use href="#i-chev-d"/></svg>
+          </div>
+        </div>
+        <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>08 · Working: one line</figcaption>
+    </figure>
+
+    <figure class="story">
+      <h3>One line, taking turns</h3>
+      <p>While Hermes works, each step shows its own icon and fades into the next on the same line. The chat never grows.</p>
+      <ul class="frames">
+        <li><time>0.0s</time><div class="act live"><svg class="ic sm"><use href="#i-think"/></svg><span class="act-text">Thinking</span></div></li>
+        <li><time>2.9s</time><div class="act live" style="opacity:.3"><svg class="ic sm"><use href="#i-think"/></svg><span class="act-text">Thinking</span></div></li>
+        <li><time>3.1s</time><div class="act live" style="opacity:.3"><svg class="ic sm"><use href="#i-search"/></svg><span class="act-text">Searching the web for pasta near home</span></div></li>
+        <li><time>3.3s</time><div class="act live"><svg class="ic sm"><use href="#i-search"/></svg><span class="act-text">Searching the web for pasta near home</span></div></li>
+        <li><time>5.1s</time><div class="act live"><svg class="ic sm"><use href="#i-globe"/></svg><span class="act-text">Reading viatessa.example</span></div></li>
+        <li><time>9.2s</time><div class="act live"><svg class="ic sm"><use href="#i-cal"/></svg><span class="act-text">Checking your calendar</span></div></li>
+        <li><time>11.7s</time><div class="act done"><svg class="ic sm"><use href="#i-done"/></svg><span class="act-text">Done · 5 steps</span><svg class="ic sm chev"><use href="#i-chev-d"/></svg></div></li>
+      </ul>
+      <p class="foot-note">Tap the line to list every step. Tap a step for its details. Open <code>index.html</code> to see the fade.</p>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s09-steps"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Dinner on Saturday</div></div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div data-tpl="tpl-ask"></div>
+          <div data-tpl="tpl-steps"></div>
+          <div data-tpl="tpl-answer"></div>
+        </div>
+        <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>09 · Tap the line: every step</figcaption>
+    </figure>
+
+    <figure class="shot" data-clone="s09-steps" data-id="s10-tool" data-pop="tpl-tool-pop" data-sel="2"><figcaption>10 · Tap a step: a tool call</figcaption></figure>
+    <figure class="shot" data-clone="s09-steps" data-id="s11-thought" data-pop="tpl-thought-pop" data-sel="1"><figcaption>11 · Tap a step: a thought</figcaption></figure>
+
+  </div>
+</section>
+
+<!-- ============================ 04 Around the chat ============================ -->
+<section class="sheet" id="sheet-around">
+  <header class="sheet-head"><span class="sheet-no">04</span><h2>Around the chat</h2><p>Finding conversations, losing the connection, settings.</p></header>
+  <div class="row">
+
+    <figure class="shot">
+      <div class="device" id="s12-conversations"><div class="screen">
+        <div class="sb"></div>
+        <div class="page-head">
+          <h1>Conversations</h1>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+          <button class="rb"><svg class="ic"><use href="#i-tune"/></svg></button>
+        </div>
+        <div class="search"><svg class="ic sm"><use href="#i-search"/></svg>Search</div>
+        <div class="wash pinned">
+          <span class="app-tile"></span>
+          <div class="conv-main">
+            <div class="conv-title">Dispatches</div>
+            <div class="conv-prev">Reminder · Call the landlord about the lease</div>
+          </div>
+          <span class="count">2</span>
+        </div>
+        <div class="list">
+          <div class="label">Today</div>
+          <div class="conv">
+            <div class="conv-main">
+              <div class="conv-title">Dinner on Saturday</div>
+              <div class="conv-prev working"><svg class="ic"><use href="#i-cal"/></svg>Booking a table at Via Tessa</div>
+            </div>
+            <time>7:26 PM</time>
+          </div>
+          <div class="conv">
+            <div class="conv-main">
+              <div class="conv-title">Lisbon in March</div>
+              <div class="conv-prev">One cabin bag up to 10 kg and one personal item.</div>
+            </div>
+            <time>4:02 PM</time>
+          </div>
+          <div class="label">Yesterday</div>
+          <div class="conv">
+            <div class="conv-main">
+              <div class="conv-title">Sprinkler schedule</div>
+              <div class="conv-prev">Zone 3 now runs at 6:00 AM, three days a week.</div>
+            </div>
+            <time>Wed</time>
+          </div>
+          <div class="conv">
+            <div class="conv-main">
+              <div class="conv-title">Gift ideas for Mom</div>
+              <div class="conv-prev">The ceramic set ships in time for the 20th.</div>
+            </div>
+            <time>Wed</time>
+          </div>
+          <div class="label">Earlier</div>
+          <div class="conv">
+            <div class="conv-main">
+              <div class="conv-title">Lease renewal questions</div>
+              <div class="conv-prev">The notice period is 60 days, so the deadline is…</div>
+            </div>
+            <time>Mon</time>
+          </div>
+          <div class="conv">
+            <div class="conv-main">
+              <div class="conv-title">Running plan for spring</div>
+              <div class="conv-prev">Week 3 adds a long run on Sunday.</div>
+            </div>
+            <time>Sun</time>
+          </div>
+          <div class="conv">
+            <div class="conv-main">
+              <div class="conv-title">Router keeps dropping</div>
+              <div class="conv-prev">A nightly restart fixed it. I'll keep watching.</div>
+            </div>
+            <time>Sat</time>
+          </div>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>12 · Conversations</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s13-offline"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-menu"/></svg></button>
+          <div class="bar-mid">
+            <div class="bar-title"><span class="dot off"></span>Lisbon in March</div>
+            <div class="bar-sub">Hermes is out of reach</div>
+          </div>
+          <button class="rb"><svg class="ic"><use href="#i-compose"/></svg></button>
+        </div>
+        <div class="thread">
+          <div class="day">Thursday 10 December</div>
+          <div class="hermes"><p>Your flight to Lisbon leaves at 6:40 AM on Friday. I've set an alarm for 4:15.</p></div>
+          <div class="me">What's the baggage allowance?</div>
+          <div class="hermes"><p>One cabin bag up to 10 kg and one personal item. A checked bag is €35 each way.</p></div>
+          <div class="sysline">Connection lost at 7:21 PM</div>
+          <div class="me queued">Add a checked bag for the way back.</div>
+          <div class="queued-meta"><svg class="ic"><use href="#i-clock"/></svg>Sends when Hermes is back</div>
+        </div>
+        <div class="composer"><div class="field"><span class="ph">Ask Hermes anything</span><button class="send idle"><svg class="ic"><use href="#i-up"/></svg></button></div></div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>13 · Hermes out of reach</figcaption>
+    </figure>
+
+    <figure class="shot">
+      <div class="device" id="s14-settings"><div class="screen">
+        <div class="sb"></div>
+        <div class="bar">
+          <button class="rb"><svg class="ic"><use href="#i-chev-l"/></svg></button>
+          <div class="bar-mid"><div class="bar-title">Settings</div></div>
+          <span class="rb clear"></span>
+        </div>
+        <div class="settings">
+          <div class="label">Hermes</div>
+          <ul class="rows">
+            <li>Status<span class="v"><span class="dot"></span>Online</span></li>
+            <li>Gateway<span class="v">3F9A C21B 77E0 4D18</span></li>
+            <li>Relay<span class="v">relay.example.com</span></li>
+            <li>Encryption<span class="v">TLS 1.3 · post-quantum</span></li>
+          </ul>
+          <div class="label">Notifications</div>
+          <ul class="rows">
+            <li class="tall"><div>Notifications<small>Never include the message text.</small></div><span class="tg on"></span></li>
+          </ul>
+          <div class="label">Appearance</div>
+          <div class="seg">
+            <span class="on"><svg class="ic"><use href="#i-auto"/></svg>Auto</span>
+            <span><svg class="ic"><use href="#i-sun"/></svg>Light</span>
+            <span><svg class="ic"><use href="#i-moon"/></svg>Dark</span>
+          </div>
+          <div class="settings-actions">
+            <button class="btn soft">Pair a different Hermes</button>
+            <button class="btn danger">Unpair this phone</button>
+          </div>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>14 · Settings</figcaption>
+    </figure>
+
+  </div>
+</section>
+
+<!-- ============================ 05 Away, and in light mode ============================ -->
+<section class="sheet" id="sheet-light">
+  <header class="sheet-head"><span class="sheet-no">05</span><h2>Away, and in light mode</h2><p>The lock-screen notification, and the light appearance (Catppuccin Latte).</p></header>
+  <div class="row">
+
+    <figure class="shot">
+      <div class="device" id="s15-lock"><div class="screen lock">
+        <div class="sb" data-time=""></div>
+        <div class="lock-time">
+          <div class="date">Friday, December 11</div>
+          <div class="clock">8:00</div>
+        </div>
+        <div class="note lock-note">
+          <span class="app-tile"></span>
+          <div class="note-main"><div class="note-title">Hermes</div><div class="note-body">New message</div></div>
+          <time>now</time>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <figcaption>15 · Lock screen</figcaption>
+    </figure>
+
+    <figure class="shot" data-clone="s06-chat" data-id="s16-chat-light" data-theme="light"><figcaption>16 · Conversation, light</figcaption></figure>
+    <figure class="shot" data-clone="s10-tool" data-id="s17-tool-light" data-theme="light"><figcaption>17 · A tool call, light</figcaption></figure>
+    <figure class="shot" data-clone="s12-conversations" data-id="s18-conversations-light" data-theme="light"><figcaption>18 · Conversations, light</figcaption></figure>
+
+  </div>
+</section>
+
+<!-- ============================ 06 Unfolded ============================ -->
+<section class="sheet" id="sheet-unfolded">
+  <header class="sheet-head"><span class="sheet-no">06</span><h2>Unfolded</h2><p>On a foldable's inner screen the conversations sit beside the chat. Folded, it is the phone layout above.</p></header>
+  <div class="row">
+    <figure class="shot" data-fold="s06-chat" data-id="s19-unfolded"><figcaption>19 · Unfolded: conversations beside the chat</figcaption></figure>
+    <figure class="shot" data-fold="s09-steps" data-side="closed" data-id="s20-unfolded-closed"><figcaption>20 · Sidebar tucked away</figcaption></figure>
+    <figure class="shot" data-fold="s10-tool" data-id="s21-unfolded-tool"><figcaption>21 · A step's details</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============================ 07 Overlay ============================ -->
+<section class="sheet" id="sheet-overlay">
+  <header class="sheet-head"><span class="sheet-no">07</span><h2>Overlay</h2><p>Android only. Apollo floats over whatever else is on screen: a prompt that comes up from the bottom, with a bubble for each thread.</p></header>
+  <div class="row">
+    <figure class="shot" data-overlay="rest" data-hide="new add" data-id="s22-overlay-rest"><figcaption>22 · At rest: the Apollo bubble, over another app</figcaption></figure>
+    <figure class="shot" data-overlay="bar" data-on="add" data-stamp="tpl-prompt" data-hide="new" data-id="s23-overlay-prompt"><figcaption>23 · Tap it: the prompt comes up</figcaption></figure>
+    <figure class="shot" data-overlay="quick" data-on="new" data-stamp="tpl-quick" data-id="s24-overlay-answer"><figcaption>24 · Ask: the answer arrives above the prompt</figcaption></figure>
+    <figure class="shot" data-overlay="threads" data-on="all" data-panel="s12-conversations" data-hide="new" data-id="s25-overlay-threads"><figcaption>25 · The Apollo bubble: every thread</figcaption></figure>
+    <figure class="shot" data-overlay="full" data-on="dinner" data-panel="s06-chat" data-hide="new" data-id="s26-overlay-full"><figcaption>26 · Tap a thread's bubble, drag up: the whole thread</figcaption></figure>
+    <figure class="shot" data-overlay="drag" data-hide="new add" data-id="s27-overlay-close"><figcaption>27 · Drag a thread's bubble down to close it</figcaption></figure>
+  </div>
+</section>
+
+<script src="mockups.js"></script>
+</body>
+</html>
