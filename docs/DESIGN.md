@@ -141,7 +141,15 @@ Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told whe
 
 **Trust model.** We write and run the relay ourselves and trust it. Traffic is still encrypted end to end, so the relay never sees message content.
 
-**Protocol.** TLS 1.3 end to end between the app and the plugin. No custom cryptography.
+**Protocol.** TLS 1.3 end to end between the app and the plugin. No custom cryptography, and no third-party TLS library.
+
+| Job | Library |
+|---|---|
+| TLS in the app | Dart's built-in TLS (`dart:io`) |
+| TLS in the plugin | Python's built-in `ssl` module |
+| Creating the plugin's certificate | `cryptography`, which Hermes already installs |
+| Drawing the pairing QR code | `qrcode`, which Hermes already installs |
+| Relay | None; it never decrypts |
 
 - TLS provides confidentiality, integrity, replay protection and forward secrecy.
 - Prior art: Syncthing uses much the same design (certificate fingerprints as device IDs, QR pairing, relays that cannot read traffic).
@@ -150,7 +158,13 @@ Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told whe
 
 - Key exchange uses the hybrid `X25519MLKEM768` group, so recorded traffic stays safe against a future quantum computer.
 - Authentication stays classical. The certificate signature is not post-quantum; impersonating the gateway would need a quantum computer at connection time. Accepted.
-- Dart has no API to choose key-exchange groups, so the plugin enforces this by refusing any handshake that is not the hybrid group.
+- The plugin enforces the hybrid group where it can. On Python 3.15 or later it refuses any handshake that does not use it. On Python 3.11 to 3.14, the only versions Hermes supports today, it uses the hybrid group whenever the app offers it but cannot refuse a connection without it, nor see which group a connection used.
+- The reason: the call that restricts groups, `SSLContext.set_groups`, was added in Python 3.15. Dart has no API to choose groups either.
+- Not chosen: a third-party TLS library in the plugin to enforce it on older Python. It adds a dependency inside Hermes, and whether one exposes the setting was not checked.
+- Tested on 2026-12-11 with Python's `ssl` module as the server and the `openssl` command-line client:
+  - Python 3.11 and 3.13 (OpenSSL 3.5.10) and 3.14 (OpenSSL 4.1.1), with no configuration: a client offering the hybrid group negotiates it. A client offering only `X25519` still connects.
+  - On those versions `set_groups` does not exist, and `set_ecdh_curve("X25519MLKEM768")` raises "unknown elliptic curve name".
+  - Python 3.15.2 (OpenSSL 4.1.1) with `set_groups("X25519MLKEM768")`: the hybrid client connects, and the `X25519`-only client is refused with a handshake failure.
 
 **Pairing.**
 
@@ -189,13 +203,14 @@ Libraries:
 | Side | WebSocket | JSON-RPC |
 |---|---|---|
 | App (Dart) | `web_socket_channel` 3.0.3, from the Dart team | `json_rpc_2` 4.1.0, from the Dart team |
-| Plugin (Python) | `websockets`, which Hermes already installs (pinned at 15.0.1) | To choose when building; candidates below |
+| Plugin (Python) | `websockets`, which Hermes already installs (pinned at 15.0.1) | `jsonrpcserver` to handle calls, `jsonrpcclient` to build the event notifications |
 
-Python JSON-RPC candidates, from PyPI on 2026-12-11. All three work on text in and text out, so they fit a WebSocket we already hold:
+Why `jsonrpcserver`, from PyPI and the projects' READMEs on 2026-12-11:
 
-- `jsonrpcserver` 5.2.0 to handle calls, with `jsonrpcclient` 4.2.1 from the same author to build the event notifications. Needs `jsonschema` and `oslash`.
-- `pjrpc` 2.2.0. One package for both directions, with no dependencies. Needs Python 3.10 or later.
-- `json-rpc` 1.15.3. No dependencies, but its handlers are not async.
+- Its handlers can be async, which the plugin needs to call into Hermes. It works on text in and text out, so it fits a WebSocket we already hold, and its documentation has a `websockets` example.
+- It is actively maintained: 227,000 downloads last month, last release November 2026. `jsonrpcclient` is from the same author.
+- Version 5.2.0 depends on `jsonschema` and on `oslash`, pinned to a 2020 release. Version 6.0 has no dependencies and is at release candidate. Use 6.0 once it is final.
+- Not chosen: `json-rpc` 1.15.3, the most downloaded by far, because async handlers are only in its unreleased 2.0. `pjrpc` 2.2.0 fits but has a small user base (10,000 downloads last month).
 
 None of these libraries has been tried.
 
@@ -352,9 +367,9 @@ Considered and not chosen:
 - **Plugin registration.** That a plugin-registered platform is reachable from cron `deliver:` and `send_message`. The Hermes docs describe a plugin path for platforms; this has not been checked against the code.
 - **Activity events.** The Hermes plugin guide lists hooks a plugin can register, among them `on_tool_start`, `post_tool_call`, `on_stream_delta` and `on_interim_message`. Not tried: that they fire for a turn on the plugin's own platform, and that they carry arguments and results.
 - **Session store.** That the storage interface works as read from inside a running plugin. That a conversation keeps a usable ID when Hermes compacts it; the guide says the session ID can change then and the first session's ID is the stable one. That steps and answered questions can be rebuilt from stored rows. Whether an approval's outcome and a `send_message` delivery are stored anywhere.
-- **Protocol plumbing.** That the plugin can act as the TLS and WebSocket server on a connection it dialled out itself. Python's asyncio can upgrade an existing connection to server-side TLS (`loop.start_tls`); running `websockets` on top of that has not been tried. Nor has any of the JSON-RPC libraries, including whether Dart's `json_rpc_2` and the chosen Python library accept each other's messages.
-- **Dart TLS.** That the Flutter version in use offers `X25519MLKEM768`. Dart SDK issue #63670 says `dart:io` did not as of Dart 3.12; one commenter reports it is on by default from Flutter 3.47.8.
-- **Python TLS.** That the Hermes host runs a Python linked against OpenSSL 3.5 or later and can restrict key-exchange groups (`SSLContext.set_groups`).
+- **Protocol plumbing.** That the plugin can act as the TLS and WebSocket server on a connection it dialled out itself. Python's asyncio can upgrade an existing connection to server-side TLS (`loop.start_tls`); running `websockets` on top of that has not been tried. Nor have the JSON-RPC libraries, including whether Dart's `json_rpc_2` and `jsonrpcserver` accept each other's messages.
+- **Dart TLS.** That the Flutter version in use offers `X25519MLKEM768`. Dart SDK issue #63670 says `dart:io` did not as of Dart 3.12; one commenter reports it is on by default from Flutter 3.47.8. This matters more now: on the Python versions Hermes supports, the plugin cannot refuse an app that does not offer it.
+- **Python TLS.** That the Python on the Hermes host is linked against OpenSSL 3.5 or later. The tests recorded under Security used Python builds on the development machine, not the Hermes host.
 - **Relay parsing.** The post-quantum TLS handshake's first message is about 1.8 KB and spans two packets, so the relay must buffer before reading the hostname.
 - **Overlay.** Whether Android's Bubbles API allows a permanent bubble, an app-drawn "+" bubble and a bottom prompt. If not, this needs the "display over other apps" permission and a custom overlay, which is native Android code outside Flutter.
 - **Assistant gesture.** Whether Apollo can register as the phone's assistant app, so the gesture that opens Gemini opens the prompt instead.
