@@ -45,7 +45,7 @@ b { font-weight: 600; }
 
 .device { padding: 9px; background: #0b0b12; border-radius: 55px; }
 
-.screen, .story, .board {
+.screen, .story {
   /* Catppuccin Mocha. */
   --bg: #1e1e2e;
   --raise: #27273a;
@@ -534,36 +534,3 @@ code {
 }
 [data-overlay="drag"] .drop::after { content: "Release to close"; position: absolute; top: 82px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 [data-overlay="drag"] [data-b="lisbon"] { z-index: 7; transform: translate(-175px, 296px) scale(1.08); }
-
-/* ---------- Display pieces: Text, Icon, Divider, Card, Image, List ---------- */
-
-.ui-card { background: var(--sunk); border-radius: 26px; overflow: hidden; }
-.ui-pad { padding: 16px 20px 18px; }
-.ui-list { display: flex; flex-direction: column; gap: 8px; }
-.ui-list.h { flex-direction: row; align-items: center; gap: 10px; }
-.ui-h { font-size: 19px; line-height: 24px; font-weight: 700; letter-spacing: -0.02em; }
-.ui-cap { font-size: 13.5px; line-height: 18px; color: var(--ink-2); }
-.ui-div { height: 1px; background: var(--line-2); margin: 4px 0; flex: none; }
-.ui-div.v { width: 1px; height: auto; align-self: stretch; margin: 2px 0; }
-.ui-list.h > .ic { color: var(--accent); }
-.ui-list.h > span { font-size: 15px; line-height: 22px; }
-.ui-img { display: block; flex: none; overflow: hidden; background: var(--pop-sunk); }
-.ui-img svg { display: block; width: 100%; height: 100%; }
-.ui-img.header { height: 132px; }
-.ui-img.medium { height: 88px; border-radius: 18px; }
-.ui-img.small { width: 88px; height: 88px; border-radius: 18px; }
-.ui-img.avatar { width: 44px; height: 44px; border-radius: 50%; }
-.ui-img.icon { width: 24px; height: 24px; border-radius: 7px; }
-.ui-strip { margin-right: -20px; overflow: hidden; }
-.ui-strip .ui-img { width: 112px; }
-
-/* Each piece on its own (presentation only). */
-.board { width: 430px; height: 862px; background: var(--bg); border-radius: 32px; padding: 26px; display: flex; flex-direction: column; gap: 18px; font-size: 16px; line-height: 24px; }
-.piece { display: flex; flex-direction: column; gap: 10px; }
-.piece-name { display: flex; align-items: baseline; gap: 10px; font: 500 12px/16px "Geist Mono", monospace; color: var(--accent); }
-.piece-name span { color: var(--ink-3); font-weight: 400; }
-.piece .ui-list.h.icons { gap: 16px; }
-.piece .ui-list.h.icons > .ic { color: var(--ink); }
-.sizes { display: flex; align-items: flex-end; gap: 12px; }
-.sizes figure { display: flex; flex-direction: column; gap: 6px; font: 400 11px/14px "Geist Mono", monospace; color: var(--ink-3); }
-.sizes figure:last-child { flex: 1; }

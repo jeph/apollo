@@ -138,28 +138,13 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 
 ### Questions from Hermes
 
-- Anything Hermes asks the user goes through Hermes's own tools, not A2UI.
+- Anything Hermes asks the user goes through Hermes's own tools.
 - The first one supported is `clarify`, Hermes's tool for asking questions. How Apollo presents a question is not yet decided.
 - Hermes waits mid-task for the answer, and the same task continues once the user answers.
 - Read from the Hermes source at commit `5c4ff01`, not run:
   - One `clarify` call carries up to five questions, each with up to four choices and an option to pick several. Hermes puts its preferred choice first and labels it "(Recommended)".
   - The plugin receives each question through `send_clarify` and returns the answer with `resolve_gateway_clarify`. Without that, Hermes sends a numbered list as text.
   - Hermes has the same kind of hook for approving a risky command and for confirming some commands. Not yet decided whether Apollo supports them.
-
-### Generative UI
-
-- Hermes can show part of an answer as something richer than text, such as a card. These pieces only display; they take no input.
-- The protocol is A2UI: the agent describes an interface as JSON, naming components from a list the app gives it, and the app draws them. The Flutter team's `a2ui_flutter` and `a2ui_core` handle the protocol; both are below version 1.0.
-- Apollo draws every component with its own widgets. The package's ready-made components are stock Material widgets and are not used, so each supported component is one we build and design in the mockups first.
-- A2UI's standard list (the "basic catalog", version 1) has 18 components. Apollo keeps the names and properties of the ones it supports, so only the drawing is ours.
-- Supported: Text, Icon, Divider, Card, Image, List.
-- Left out:
-  - Column and Row. Tables are written in Markdown, and List holds several pieces, top to bottom or side by side. The standard description of Card tells the agent to use Column or Row for more than one piece, so Apollo's copy has to say List.
-  - Everything that takes input: Button, ChoicePicker, CheckBox, TextField, DateTimeInput, Slider.
-  - Tabs, Modal, Video and AudioPlayer, which do not suit a chat reply.
-- Image shows a picture from a web address that Hermes gives, so the phone fetches it straight from that site and not through the relay. Pictures stored on the Hermes host are attachments, which are deferred.
-- A colour sent by Hermes for a surface is ignored; pieces always use Apollo's colours.
-- Read from the A2UI source at commit `0cad6bc`, not run.
 
 ### Appearance
 
@@ -204,6 +189,7 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - Push on Android without Google Play services (UnifiedPush).
 - Choosing between Hermes agents.
 - Relay admission control and rate limiting.
+- Generative UI: answers that show more than Markdown can, such as cards. Not in the first version.
 
 ## Open questions
 
@@ -226,5 +212,3 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - **Inbox wrapper.** How the plugin drops the "Cronjob Response" header and footer: by requiring `cron.wrap_response: false`, or by removing them itself.
 - **Inbox titles.** That the name lookup works from inside a running plugin. The job ID was traced in the source to the platform's `send` call; nothing was run.
 - **Markdown while streaming.** That the Markdown and highlighting packages redraw a long answer smoothly as it arrives, and that the highlighter's colours can be set to Catppuccin. Also how a table wider than the phone is shown.
-- **Generative UI from Hermes.** That the plugin can give Hermes the list of Apollo's components and a way to send them, on Apollo turns only. Two community plugins do this for Hermes Desktop with a tool and a `pre_llm_call` hook (`genui`, `hermes-genui`); neither was read beyond its catalogue entry. Also that the models in use write valid A2UI.
-- **Generative UI components.** That Apollo's widgets can be registered under the standard components' names and properties, and what is shown when Hermes uses a component Apollo left out.
