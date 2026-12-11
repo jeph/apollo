@@ -373,6 +373,58 @@ Adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/r
     ```
 
 - **No `panic::catch_unwind`:** Do not rely on `catch_unwind`; code may run under `panic = "abort"`.
+- **Reducing nesting (`let ... else`, `?`, and early exits):** Some nesting is normal and inevitable; do not force awkward refactors just to eliminate shallow blocks. When nesting obscures the happy path, prefer `let ... else` with `return`/`continue`, `?` for `Result`/`Option` propagation, or extracting a deeply nested branch/loop body into a helper. When modifying existing code, avoid wrapping an existing block in a new `if`/`match` just to minimize the diff—refactor the surrounding flow so it stays flat:
+
+  Good (`let ... else` + `continue`):
+  ```rust
+  fn process_messages(messages: &[Message]) {
+      for message in messages {
+          let Some(payload) = message.payload() else {
+              continue;
+          };
+          if payload.is_expired() {
+              continue;
+          }
+          dispatch(payload);
+      }
+  }
+  ```
+
+  Bad:
+  ```rust
+  fn process_messages(messages: &[Message]) {
+      for message in messages {
+          if let Some(payload) = message.payload() {
+              if !payload.is_expired() {
+                  dispatch(payload);
+              }
+          }
+      }
+  }
+  ```
+
+  Good (`?` instead of nested `match`):
+  ```rust
+  fn load_port(path: &Path) -> Result<u16, ConfigError> {
+      let raw = fs::read_to_string(path)?;
+      let config: Config = toml::from_str(&raw)?;
+      Ok(config.port)
+  }
+  ```
+
+  Bad:
+  ```rust
+  fn load_port(path: &Path) -> Result<u16, ConfigError> {
+      match fs::read_to_string(path) {
+          Ok(raw) => match toml::from_str::<Config>(&raw) {
+              Ok(config) => Ok(config.port),
+              Err(err) => Err(err.into()),
+          },
+          Err(err) => Err(err.into()),
+      }
+  }
+  ```
+
 - **String formatting:** Prefer `format!` / `write!` over `+` for concatenating more than two strings (fewer allocations), and over `str::replace` for literal string substitution.
 
 ## Comments & Documentation (Reconciled)

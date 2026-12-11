@@ -886,6 +886,65 @@ Future<T> logValue<T>(FutureOr<T> value) async {
 }
 ```
 
+### Control Flow & Reducing Nesting
+
+Some nesting is normal and inevitable—especially in declarative Flutter widget trees. Do not contort logic or over-fragment code just to eliminate every indent. When nesting obscures the happy path, prefer guard clauses, pattern matching, or extracting a meaningful helper (or small `StatelessWidget` when a `build()` subtree grows deep). When adding behavior to existing code, avoid wrapping an existing block in a new `if` just to minimize the diff—refactor the surrounding flow so it stays flat.
+
+#### PREFER guard clauses and early exits over nested conditionals
+Drop redundant `else` blocks after an early `return`, `continue`, or `throw`; Dart's flow analysis promotes non-null locals automatically.
+
+```dart
+// Good
+bool sendReceipt(Order? order) {
+  if (order == null || !order.isPaid) return false;
+  final email = order.customerEmail;
+  if (email == null) return false;
+
+  deliverEmail(email, order.summary);
+  return true;
+}
+
+// Bad
+bool sendReceipt(Order? order) {
+  if (order != null) {
+    if (order.isPaid) {
+      final email = order.customerEmail;
+      if (email != null) {
+        deliverEmail(email, order.summary);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+```
+
+#### PREFER pattern matching (`switch` expressions / `if-case`) over nested `is` checks
+
+```dart
+// Good
+String formatEvent(Event event) => switch (event) {
+  MessageEvent(:final sender, :final body) when body.isNotEmpty =>
+    '$sender: $body',
+  MessageEvent() => 'Empty message',
+  DisconnectEvent(:final reason) => 'Disconnected: $reason',
+};
+
+// Bad
+String formatEvent(Event event) {
+  if (event is MessageEvent) {
+    if (event.body.isNotEmpty) {
+      return '${event.sender}: ${event.body}';
+    } else {
+      return 'Empty message';
+    }
+  } else if (event is DisconnectEvent) {
+    return 'Disconnected: ${event.reason}';
+  }
+  return '';
+}
+```
+
 ---
 
 ## Design

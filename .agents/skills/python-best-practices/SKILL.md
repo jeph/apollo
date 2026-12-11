@@ -685,6 +685,43 @@ if __name__ == "__main__":
 ```
 
 - **Function length:** Prefer small, focused functions. While there is no hard cap, consider splitting any function exceeding ~40 lines if it improves clarity and testability.
+- **Reducing nesting:** Some nesting is normal and inevitable—do not contort logic or over-fragment code just to remove every indent. When nesting obscures the happy path, prefer guard clauses (early `return`, `raise`, or `continue` in loops), drop redundant `else` blocks after an early exit, or extract a deeply nested branch/loop body into a named helper. When modifying existing code, avoid wrapping an existing block in a new `if` just to keep the diff small—refactor the surrounding flow so it stays flat.
+
+```python
+# Good: guard clauses keep the happy path flush left
+def send_receipt(order: Order | None) -> bool:
+    if order is None or not order.is_paid:
+        return False
+    if order.customer_email is None:
+        return False
+    deliver_email(order.customer_email, order.summary)
+    return True
+
+# Bad: nested checks obscure the main flow
+def send_receipt(order: Order | None) -> bool:
+    if order is not None:
+        if order.is_paid:
+            if order.customer_email is not None:
+                deliver_email(order.customer_email, order.summary)
+                return True
+    return False
+```
+
+```python
+# Good: skip non-matching items early with continue
+def notify_active(users: list[User]) -> None:
+    for user in users:
+        if not user.is_active or user.email is None:
+            continue
+        send_notification(user.email)
+
+# Bad
+def notify_active(users: list[User]) -> None:
+    for user in users:
+        if user.is_active:
+            if user.email is not None:
+                send_notification(user.email)
+```
 
 ---
 

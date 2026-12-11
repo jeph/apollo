@@ -61,6 +61,7 @@
   - **Adapters & boundary mappers:** every I/O or platform edge (database access via Drift/SQLAlchemy, wire protocol & transport via JSON-RPC/Noise/WebSocket/FCM, Flutter UI, Hermes plugin hooks) lives in an adapter layer that owns that boundary's library types and maps `boundary DTO/row ↔ domain` at the edge.
   - **Dependency direction:** adapters depend on the domain; the domain never depends on adapters.
 - **Dependency Injection & Inversion of Control:** inject dependencies (ports/adapters, clocks, RNG/ID generators, storage, transports) explicitly via constructors or parameters rather than instantiating concrete dependencies internally or reaching into globals/singletons; wire concrete implementations at the composition root so every unit is directly testable in isolation.
+- **Prefer flat control flow where it improves clarity:** some nesting is normal and inevitable; do not contort logic or over-fragment code just to eliminate every indent. When nesting starts obscuring the happy path (e.g., arrow code, redundant `else` after an early exit, or deeply nested branches/loops), flatten it with guard clauses/early exits (`return`, `continue`, `break`, `?`, Rust `let ... else`) or by extracting a meaningful helper (or sub-widget in Flutter). When adding behavior to existing code, do not wrap an existing block in a new `if` just to minimize the diff — refactor the surrounding flow to stay flat instead.
 
 # Review Workflow
 
@@ -68,4 +69,5 @@
 - Skip the review subagent when the request only changes documentation (e.g., `docs/`, `AGENTS.md`, skills, or Markdown files).
 - Scope the review strictly to code added or modified for the current task; ignore pre-existing, untouched code.
 - Tell the subagent that finding nothing is fine, omit all nits, and report only clear, high/critical violations of `AGENTS.md` rules within the task's changes.
+- Also have the subagent note concrete opportunities to reduce unnecessary or deep nesting in the task's changes (e.g., via guard clauses/early exits or helper extraction, including when an edit wraps existing code in a new `if` instead of flattening it), but only when flattening genuinely improves readability — some nesting is fine and inevitable, so skip shallow or idiomatic nesting.
 - Triage and fix only genuine issues in the task's changes as the main agent (do not fix findings in pre-existing untouched code), then stop — do not run the review subagent a second time for the same request. Run it again only for a new or follow-up user request.

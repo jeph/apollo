@@ -625,6 +625,67 @@ To convert an English phrase (including acronyms or constructs like "IPv6" or "i
 
 ---
 
+## Control Flow & Reducing Nesting
+
+Some nesting is normal and inevitable; do not contort logic or over-fragment code just to eliminate shallow blocks. When nesting obscures the happy path, prefer Elvis early exits (`?: return` / `?: continue`), guard clauses, flat `when` expressions, or extracting a meaningful helper function. When modifying existing code, avoid wrapping an existing block in a new `if` or `?.let` just to minimize the diff—refactor the surrounding flow so it stays flat.
+
+### Elvis Early Exits & Guard Clauses
+
+Prefer `?: return` or `?: continue` over nested null checks or `?.let` pyramids.
+
+```kotlin
+// Good
+fun sendReceipt(order: Order?): Boolean {
+    if (order == null || !order.isPaid) return false
+    val email = order.customerEmail ?: return false
+
+    deliverEmail(email, order.summary)
+    return true
+}
+
+// Bad
+fun sendReceipt(order: Order?): Boolean {
+    if (order != null) {
+        if (order.isPaid) {
+            order.customerEmail?.let { email ->
+                deliverEmail(email, order.summary)
+                return true
+            }
+        }
+    }
+    return false
+}
+```
+
+### Flat `when` Expressions
+
+Prefer a single `when` expression over nested `if`/`else` chains.
+
+```kotlin
+// Good
+fun describeStatus(status: SyncStatus): String =
+    when {
+        !status.isConnected -> "Offline"
+        status.pendingCount > 0 -> "Syncing ${status.pendingCount} items"
+        else -> "Up to date"
+    }
+
+// Bad
+fun describeStatus(status: SyncStatus): String {
+    if (status.isConnected) {
+        if (status.pendingCount > 0) {
+            return "Syncing ${status.pendingCount} items"
+        } else {
+            return "Up to date"
+        }
+    } else {
+        return "Offline"
+    }
+}
+```
+
+---
+
 ## Comments & KDoc (Reconciled with `AGENTS.md`)
 
 Per `AGENTS.md`, **write no comments or KDoc by default** — do not add KDoc to `public` or `protected` types and members unless non-obvious context is strictly necessary.

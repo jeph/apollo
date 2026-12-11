@@ -1014,7 +1014,7 @@ struct Dimensions {
 
 ### `guard` for Early Exits
 
-Use `guard` (and `guard`-`continue` in loops) for early exits so preconditions stay next to their failure paths and the happy path stays flush left.
+Use `guard` (and `guard`-`continue` in loops) for early exits so preconditions stay next to their failure paths and the happy path stays flush left. Some nesting is normal and inevitable; only flatten (or extract a helper) when it genuinely improves readability. When modifying existing code, avoid wrapping an existing block in a new `if` just to minimize the diff—refactor the surrounding flow so it stays flat.
 
 ```swift
 // Good
@@ -1047,6 +1047,27 @@ func discombobulate(_ values: [Int]) throws -> Int {
     }
   } else {
     throw DiscombobulationError.arrayWasEmpty
+  }
+}
+```
+
+Combine optional bindings and conditions in a single `guard` to avoid nested `if let` blocks inside loops:
+
+```swift
+// Good
+for message in messages {
+  guard let payload = message.payload, !payload.isExpired else {
+    continue
+  }
+  dispatch(payload)
+}
+
+// Bad
+for message in messages {
+  if let payload = message.payload {
+    if !payload.isExpired {
+      dispatch(payload)
+    }
   }
 }
 ```
