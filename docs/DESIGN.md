@@ -39,18 +39,25 @@ App  <-- TLS 1.3, end to end -->  Hermes plugin
 
 - Runs inside Hermes as a gateway platform plugin, so there is no separate gateway binary.
 - Registers as a real gateway platform so cron `deliver:` and `send_message` can target it.
-- Terminates TLS, numbers messages, replays history from any cursor, and holds the device push token.
+- Terminates TLS, serves history out of Hermes's session store, and holds the device push token.
 - Maps app conversations to Hermes sessions.
 
 ## Decisions
 
 ### Hermes is the source of truth
 
-- All history lives in Hermes. The app only caches; the relay stores nothing.
-- Every message from the gateway carries a sequence number.
-- On connect the app sends the last sequence number it has seen, and the plugin replays everything after it.
+- Conversations, messages, tool calls and titles live in Hermes's own session store. The plugin reads them from there and keeps no copy. The app only caches; the relay stores nothing.
+- Each stored message has an ID from Hermes. The app remembers the last ID it holds for each conversation and asks only for what came after.
+- On connect the app gets the list of conversations with their latest activity. It fetches a conversation's messages when the conversation is opened, a page at a time. Nothing is fetched again if nothing changed.
 - The same mechanism restores history after a reinstall or on a new device.
+- The plugin keeps a small store of its own only for what Hermes does not hold:
+  - pairing: its certificate, the device token and the push token;
+  - Inbox cards, with their read and replied state;
+  - what the phone has acknowledged, to decide when a push is needed.
 - Accepted: if the Hermes machine is off when the app opens, messages it produced earlier cannot be fetched until it is back.
+- Read from the Hermes plugin guide (fetched 2026-12-11) and the source at commit `5c4ff01`, not run:
+  - Plugins have a documented storage interface: `open_persistence_reader`, then `store.sessions.list_gateway_sessions(platform=...)` and `store.messages.read_transcript(session_id)`.
+  - A stored row has an ID, a role, content, a timestamp, tool calls and reasoning. A read can start after a given ID or page back from the newest row.
 
 ### Messages from the app
 
@@ -63,7 +70,7 @@ App  <-- TLS 1.3, end to end -->  Hermes plugin
 2. The plugin sends each message through the relay as usual.
 3. If the app does not acknowledge within a few seconds, the plugin asks the relay to push to that token.
 4. The relay calls FCM, which delivers to Android directly and to iOS through APNs.
-5. The user taps the notification, the app reconnects and catches up from its cursor.
+5. The user taps the notification, the app reconnects and fetches what it is missing.
 
 Choices inside that flow:
 
@@ -112,6 +119,62 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - Anyone can use the relay to forward traffic or request pushes.
 - The relay sees metadata: timing, sizes, IP addresses, mailbox IDs, and the push token when a push is requested.
 
+### Wire protocol
+
+How the app and the plugin talk inside the TLS connection.
+
+- **Layers:** TLS 1.3, then one WebSocket, then JSON-RPC 2.0. One JSON object per WebSocket text message.
+- **Why:** every layer is a standard with Dart and Python libraries. Only the list of calls and events below is ours.
+- **Direction:** the app makes calls and gets replies. The plugin sends events as notifications, which need no reply.
+- **Connection:** open only while the app is in use, kept alive by WebSocket pings.
+
+Calls from the app:
+
+| Call | Purpose |
+|---|---|
+| `pair` | First connection only: trade the QR code's pairing token for a device token |
+| `hello` | Every connection: device token and protocol version |
+| `sync` | The list of conversations with title and latest activity, new Inbox cards, and any question or approval still waiting |
+| `history` | One conversation's messages and steps, after a given message or paging back from the newest |
+| `send` | A message for a conversation |
+| `respond` | The answer to a question or an approval, including Skip |
+| `stop` | Stop the running task in a conversation |
+| `ack` | "I have this conversation up to message N", so no push is needed |
+| `set_push_token` | Sent on launch and when the token changes |
+| `rename`, `delete` | Manage a conversation |
+
+Events from the plugin:
+
+| Event | Meaning |
+|---|---|
+| `message` | A complete message from the user or Hermes, as stored |
+| `delta` | The next part of an answer being written. Live only, never stored |
+| `step` | A thought or tool call starting or finishing |
+| `prompt` | A question or an approval, with its choices or buttons |
+| `prompt_closed` | It was answered, skipped or timed out |
+| `turn` | Hermes started, finished, was stopped or failed |
+| `conversation` | Created, retitled or deleted |
+| `inbox` | Something Hermes sent unprompted, with its title |
+
+Rules:
+
+- **IDs made by the app.** The app makes up the ID of a new conversation and of each message it sends. Both can then be created offline, and a retried `send` cannot produce a duplicate.
+- **New conversation.** There is no call for it: the first `send` with a new conversation ID creates it. A reply from the Inbox is a `send` that names the card it answers.
+- **Streaming.** The plugin batches `delta` chunks instead of sending one per token. The finished answer arrives once more as a single `message`. An app that connects mid-answer first gets the text so far.
+- **Versions.** `hello` carries a protocol version and the plugin refuses one it does not support. The app ignores events and fields it does not know.
+- **Errors.** Failures are JSON-RPC error replies. A missing or wrong device token closes the connection.
+- The exact fields of each call and event are settled when building.
+
+Considered and not chosen:
+
+- **Hermes's own client protocol** (`hermes-gateway-v1`, spoken by Hermes Desktop and its terminal UI), tunnelled to the app. It only talks to clients that are attached, so nothing in it triggers a push, and its surface is large and changes with Hermes.
+- **AG-UI.** The closest standard: an event stream between an agent and its app. The app must start every exchange, and it has nothing for unprompted messages, catching up, a conversation list or push. Spec pages read 2026-12-11.
+- **Matrix.** Does everything, and Hermes has an adapter for it, but it needs a homeserver.
+- **A2A and ACP.** Built for agent-to-agent and editor-to-agent use. From memory, not re-read.
+- **gRPC.** A large compiled dependency inside the Hermes process, it expects to listen on a port while the plugin dials out, and its control over the TLS key exchange is unknown. Its real benefit is a typed schema, not size.
+- **Protocol Buffers over the same WebSocket.** The fallback if a typed schema or smaller messages are wanted later. It changes the encoding only.
+- **Hermes's own relay.** Hermes can reach chat platforms through a "connector" service (`GATEWAY_RELAY_URL`). That service reads the messages, which breaks the rule that our relay never sees content.
+
 ### One agent
 
 - Apollo talks to Hermes's default agent only.
@@ -124,7 +187,7 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - When Hermes finishes, the line becomes a summary such as "Done · 5 steps".
 - Tapping the line lists every step under it. Tapping a step pops up its full details: a tool call's arguments and result, or a thought's text.
 - Same idea as Pipkin's step fold, except the running step replaces the line instead of showing under it.
-- The plugin therefore forwards thinking and tool-call events, and keeps them in history so they replay with the conversation.
+- The plugin therefore forwards thinking and tool-call events as they happen. In history they are rebuilt from the tool calls and reasoning Hermes stores with each conversation.
 
 ### Rendering
 
@@ -209,15 +272,15 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 ## Open questions
 
 - **Conversation model:** a ChatGPT-style conversation list or a single continuous thread. Current default: a minimal list mapped to Hermes sessions, with unprompted messages collected in the Inbox.
-- **Replay source:** whether the plugin can replay from Hermes's own session store or needs a small log of its own. Replaying from the session store would keep a single copy of history.
 - **Gateway-to-relay link:** how the gateway registers its mailbox and how the relay hands app connections to it.
 - **Existing work:** Mercury (`unsupportedpastels/mercury`) was described to us as a cross-platform Hermes app with an end-to-end encrypted relay. Not yet inspected; worth a look as a reference or fork base.
-- **Hermes's own relay:** the Hermes gateway docs mention relay enrollment (`GATEWAY_RELAY_ID`, `GATEWAY_RELAY_SECRET`). Not yet looked into; it may overlap with the relay designed here.
 
 ## To verify before building
 
 - **Plugin registration.** That a plugin-registered platform is reachable from cron `deliver:` and `send_message`. The Hermes docs describe a plugin path for platforms; this has not been checked against the code.
-- **Activity events.** That a platform plugin can observe thinking and tool calls as they happen, with their arguments and results.
+- **Activity events.** The Hermes plugin guide lists hooks a plugin can register, among them `on_tool_start`, `post_tool_call`, `on_stream_delta` and `on_interim_message`. Not tried: that they fire for a turn on the plugin's own platform, and that they carry arguments and results.
+- **Session store.** That the storage interface works as read from inside a running plugin. That a conversation keeps a usable ID when Hermes compacts it; the guide says the session ID can change then and the first session's ID is the stable one. That steps and answered questions can be rebuilt from stored rows. Whether an approval's outcome and a `send_message` delivery are stored anywhere.
+- **Protocol plumbing.** That the plugin can act as the TLS and WebSocket server on a connection it dialled out itself. Python's asyncio can upgrade an existing connection to server-side TLS (`loop.start_tls`); a WebSocket library on top of that has not been tried. Neither has Dart's `json_rpc_2` package (4.1.0, published by the Dart team).
 - **Dart TLS.** That the Flutter version in use offers `X25519MLKEM768`. Dart SDK issue #63670 says `dart:io` did not as of Dart 3.12; one commenter reports it is on by default from Flutter 3.47.8.
 - **Python TLS.** That the Hermes host runs a Python linked against OpenSSL 3.5 or later and can restrict key-exchange groups (`SSLContext.set_groups`).
 - **Relay parsing.** The post-quantum TLS handshake's first message is about 1.8 KB and spans two packets, so the relay must buffer before reading the hostname.
