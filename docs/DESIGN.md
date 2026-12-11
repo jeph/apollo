@@ -132,11 +132,22 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - Code blocks are syntax highlighted, in the Catppuccin colours of the current appearance.
 - Both keep up while an answer is still arriving.
 - Same result as Pipkin, which renders Markdown with a Compose library and highlights with tree-sitter.
-- Hermes can also answer with small interactive pieces, such as a card, a form or buttons, built from Apollo's own components (generative UI). A tap goes back to Hermes as the next turn.
 - Markdown is rendered with `flutter_markdown_plus`, the maintained successor to the Flutter team's discontinued `flutter_markdown`.
 - Code is highlighted with `re_highlight`, a port of highlight.js that follows version 11.9.0. It was chosen over `flutter_highlight`, which is more widely used but was last released in March 2021; `re_highlight` was last released in February 2024. Pipkin's tree-sitter was not chosen because the tree-sitter packages on pub.dev are barely used, so it would mean binding tree-sitter ourselves.
 - Neither package has been tried. Figures are from pub.dev and GitHub on 2026-12-11.
-- Generative UI is not yet chosen. The package to try is A2UI, an open protocol in which the agent describes an interface as JSON and the app draws it. The Flutter team's `a2ui_flutter` and `a2ui_core` render it; they replaced `genui`, which is discontinued. Both are below version 1.0.
+
+### Generative UI
+
+- Hermes can answer with small interactive pieces, such as a card, a form or buttons. A tap goes back to Hermes as the next turn.
+- The protocol is A2UI: the agent describes an interface as JSON, naming components from a list the app gives it, and the app draws them. The Flutter team's `a2ui_flutter` and `a2ui_core` handle the protocol; both are below version 1.0.
+- Apollo draws every component with its own widgets. The package's ready-made components are stock Material widgets and are not used, so each supported component is one we build and design in the mockups first.
+- A2UI's standard list (the "basic catalog", version 1) has 18 components. Apollo keeps their names and properties, so the agent-facing description comes with the package and only the drawing is ours.
+- Proposed, not yet agreed:
+  - First: Text, Icon, Divider, Card, Column, Row, Button, ChoicePicker, CheckBox, TextField.
+  - Later: DateTimeInput, Slider, Image, List.
+  - Left out: Tabs, Modal, Video, AudioPlayer.
+- A colour sent by Hermes for a surface is ignored; pieces always use Apollo's colours.
+- Read from the A2UI source at commit `0cad6bc`, not run.
 
 ### Appearance
 
@@ -204,3 +215,4 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - **Inbox titles.** That the name lookup works from inside a running plugin. The job ID was traced in the source to the platform's `send` call; nothing was run.
 - **Markdown while streaming.** That the Markdown and highlighting packages redraw a long answer smoothly as it arrives, and that the highlighter's colours can be set to Catppuccin.
 - **Generative UI from Hermes.** That the plugin can give Hermes the list of Apollo's components and a way to send them, on Apollo turns only. Two community plugins do this for Hermes Desktop with a tool and a `pre_llm_call` hook (`genui`, `hermes-genui`); neither was read beyond its catalogue entry. Also that the models in use write valid A2UI.
+- **Generative UI components.** That Apollo's widgets can be registered under the standard components' names and properties, and what is shown when Hermes uses a component Apollo left out.
