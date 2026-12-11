@@ -268,6 +268,8 @@ code {
 .wash-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; line-height: 18px; font-weight: 600; }
 .wash-head time { margin-left: auto; font-weight: 400; color: var(--ink-2); }
 .wash p { margin-top: 6px; }
+.wash-act { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13.5px; line-height: 18px; font-weight: 600; color: var(--accent); }
+.wash-act.done { gap: 2px; font-weight: 500; color: var(--ink-2); }
 .latest { margin: 26px 14px 0; position: relative; }
 .label { font-size: 13.5px; line-height: 18px; font-weight: 600; color: var(--ink-3); }
 .recent { margin: 22px 14px 0; position: relative; }

@@ -132,6 +132,17 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - The setting is Auto, Light or Dark. Auto follows the system appearance and is the default.
 - The conversation list has no large "New conversation" button. A small button at the top starts one; on wide screens the chat's own button does.
 
+### Dispatches
+
+- Dispatches is the list of everything Hermes sent without being asked: scheduled jobs, reminders, and messages sent with `send_message`. The name is a placeholder.
+- Each one is a card. Replying to a card starts a new thread with that card as its first message. Dispatches itself has no message box.
+- A card's title is the name of the scheduled job that produced it. Hermes passes the job's ID with each scheduled delivery, and the plugin looks the name up. A job created without a name gets the first 50 characters of its prompt.
+- A message that did not come from a scheduled job has no title and is labelled "Hermes".
+- Read from the Hermes source at commit `5c4ff01`, not run:
+  - By default a scheduled delivery is not added to any conversation's history, so a plain reply reaches Hermes without it. This is why a reply starts a thread that carries the card.
+  - Hermes can make a job "continuable" (`cron.mirror_delivery`, or `attach_to_session` on one job). Each delivery then opens its own thread through the platform's `create_handoff_thread`, named "Hermes — <job name>", and Hermes puts the delivery in that thread's history.
+  - Hermes wraps scheduled output in a "Cronjob Response: <name>" header and a footer unless `cron.wrap_response` is `false`.
+
 ### Wide screens
 
 - On an unfolded foldable or a tablet, the conversation list is a sidebar beside the active chat.
@@ -157,7 +168,7 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 
 ## Open questions
 
-- **Conversation model:** a ChatGPT-style conversation list or a single continuous thread. Current default: a minimal list mapped to Hermes sessions, with unprompted messages landing in a default thread.
+- **Conversation model:** a ChatGPT-style conversation list or a single continuous thread. Current default: a minimal list mapped to Hermes sessions, with unprompted messages collected in Dispatches.
 - **Replay source:** whether the plugin can replay from Hermes's own session store or needs a small log of its own. Replaying from the session store would keep a single copy of history.
 - **Gateway-to-relay link:** how the gateway registers its mailbox and how the relay hands app connections to it.
 - **Existing work:** Mercury (`unsupportedpastels/mercury`) was described to us as a cross-platform Hermes app with an end-to-end encrypted relay. Not yet inspected; worth a look as a reference or fork base.
@@ -172,3 +183,6 @@ A photo of the QR code taken later is useless, because the pairing token is spen
 - **Relay parsing.** The post-quantum TLS handshake's first message is about 1.8 KB and spans two packets, so the relay must buffer before reading the hostname.
 - **Overlay.** Whether Android's Bubbles API allows a permanent bubble, an app-drawn "+" bubble and a bottom prompt. If not, this needs the "display over other apps" permission and a custom overlay, which is native Android code outside Flutter.
 - **Assistant gesture.** Whether Apollo can register as the phone's assistant app, so the gesture that opens Gemini opens the prompt instead.
+- **Dispatch threads.** That the plugin can start a thread for a reply to a delivery that was not continuable, with the delivery in its history. Hermes does this itself for continuable jobs.
+- **Dispatch wrapper.** How the plugin drops the "Cronjob Response" header and footer: by requiring `cron.wrap_response: false`, or by removing them itself.
+- **Dispatch titles.** That the job ID Hermes attaches to a scheduled delivery reaches the plugin's send call; it was traced only as far as Hermes's delivery router. Also what `send_message` passes besides text, which has not been read.
