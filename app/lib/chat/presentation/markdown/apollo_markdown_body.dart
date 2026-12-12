@@ -1,0 +1,324 @@
+import 'dart:async';
+
+import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/presentation/markdown/catppuccin_code_theme.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:markdown/markdown.dart' as md;
+import 'package:material_ui/material_ui.dart';
+
+typedef ApolloMarkdownLinkHandler = void Function(String text, String? href);
+
+class ApolloMarkdownBody extends StatelessWidget {
+  const new({required this.data, this.onTapLink, this.highlighter, super.key});
+
+  final String data;
+  final ApolloMarkdownLinkHandler? onTapLink;
+  final ApolloCodeHighlighter? highlighter;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final brightness = Theme.of(context).brightness;
+    final codeHighlighter = highlighter ?? ApolloCodeHighlighter.shared;
+
+    return MarkdownBody(
+      data: data,
+      selectable: true,
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      styleSheet: _buildStyleSheet(colors),
+      onTapLink: (text, href, _) => onTapLink?.call(text, href),
+      builders: <String, MarkdownElementBuilder>{
+        'pre': _CodeBlockElementBuilder(
+          colors: colors,
+          brightness: brightness,
+          highlighter: codeHighlighter,
+        ),
+      },
+    );
+  }
+
+  MarkdownStyleSheet _buildStyleSheet(ApolloColors colors) {
+    final body = ApolloTypography.body(colors);
+    final inlineCode = ApolloTypography.inlineCode(colors)
+        .copyWith(backgroundColor: colors.sunk);
+
+    return MarkdownStyleSheet(
+      p: body,
+      pPadding: const EdgeInsets.only(bottom: 8),
+      a: body.copyWith(
+        color: colors.accent,
+        decoration: TextDecoration.underline,
+        decorationColor: colors.accent,
+      ),
+      strong: body.copyWith(fontWeight: FontWeight.w600),
+      em: body.copyWith(fontStyle: FontStyle.italic),
+      del: body.copyWith(
+        color: colors.ink2,
+        decoration: TextDecoration.lineThrough,
+      ),
+      h1: ApolloTypography.title(colors)
+          .copyWith(fontSize: 24, height: 32 / 24, fontWeight: FontWeight.w700),
+      h1Padding: const EdgeInsets.only(top: 12, bottom: 6),
+      h2: ApolloTypography.title(colors)
+          .copyWith(fontSize: 20, height: 28 / 20, fontWeight: FontWeight.w700),
+      h2Padding: const EdgeInsets.only(top: 12, bottom: 6),
+      h3: ApolloTypography.title(colors).copyWith(
+        fontSize: 17.5,
+        height: 24 / 17.5,
+        fontWeight: FontWeight.w600,
+      ),
+      h3Padding: const EdgeInsets.only(top: 10, bottom: 4),
+      h4: body.copyWith(fontWeight: FontWeight.w600),
+      h5: body.copyWith(fontWeight: FontWeight.w600, color: colors.ink2),
+      h6: ApolloTypography.sectionLabel(colors),
+      code: inlineCode,
+      codeblockDecoration: const BoxDecoration(),
+      codeblockPadding: EdgeInsets.zero,
+      blockquote: body.copyWith(color: colors.ink2),
+      blockquotePadding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
+      blockquoteDecoration: BoxDecoration(
+        color: colors.raise,
+        border: Border(left: BorderSide(color: colors.accent, width: 3)),
+        borderRadius: const BorderRadius.horizontal(right: Radius.circular(10)),
+      ),
+      listBullet: body.copyWith(
+        color: colors.ink2,
+        fontWeight: FontWeight.w600,
+      ),
+      listIndent: 20,
+      listBulletPadding: const EdgeInsets.only(right: 6),
+      blockSpacing: 10,
+      horizontalRuleDecoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.line)),
+      ),
+      tableHead: body.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600),
+      tableBody: body.copyWith(fontSize: 14.5),
+      tableBorder: TableBorder.all(
+        color: colors.line2,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      tableColumnWidth: const IntrinsicColumnWidth(),
+      tableCellsPadding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 8,
+      ),
+      tableCellsDecoration: BoxDecoration(color: colors.raise),
+      tablePadding: const EdgeInsets.symmetric(vertical: 4),
+    );
+  }
+}
+
+final class _CodeBlockElementBuilder extends MarkdownElementBuilder {
+  new({
+    required this.colors,
+    required this.brightness,
+    required this.highlighter,
+  });
+
+  final ApolloColors colors;
+  final Brightness brightness;
+  final ApolloCodeHighlighter highlighter;
+
+  @override
+  bool isBlockElement() => true;
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final extracted = _extractCodeBlock(element);
+    return _ApolloCodeBlockCard(
+      code: extracted.code,
+      language: extracted.language,
+      colors: colors,
+      brightness: brightness,
+      highlighter: highlighter,
+    );
+  }
+
+  ({String code, String? language}) _extractCodeBlock(md.Element preElement) {
+    if (preElement.children case [final md.Element code]
+        when code.tag == 'code') {
+      return (
+        code: _trimSingleTrailingNewline(code.textContent),
+        language: _parseLanguageFromClass(code.attributes['class']),
+      );
+    }
+    return (
+      code: _trimSingleTrailingNewline(preElement.textContent),
+      language: null,
+    );
+  }
+
+  static String? _parseLanguageFromClass(String? rawClass) {
+    if (rawClass == null) {
+      return null;
+    }
+    for (final token in rawClass.split(' ')) {
+      if (token.startsWith('language-') && token.length > 'language-'.length) {
+        return token.substring('language-'.length).trim();
+      }
+    }
+    return null;
+  }
+
+  static String _trimSingleTrailingNewline(String text) {
+    if (text.endsWith('\n')) {
+      return text.substring(0, text.length - 1);
+    }
+    return text;
+  }
+}
+
+class _ApolloCodeBlockCard extends StatefulWidget {
+  const new({
+    required this.code,
+    required this.language,
+    required this.colors,
+    required this.brightness,
+    required this.highlighter,
+  });
+
+  final String code;
+  final String? language;
+  final ApolloColors colors;
+  final Brightness brightness;
+  final ApolloCodeHighlighter highlighter;
+
+  @override
+  State<_ApolloCodeBlockCard> createState() => _ApolloCodeBlockCardState();
+}
+
+class _ApolloCodeBlockCardState extends State<_ApolloCodeBlockCard> {
+  static const _copiedFeedbackDuration = Duration(seconds: 2);
+
+  bool _copied = false;
+  Timer? _resetTimer;
+
+  Future<void> _copyCode() async {
+    await Clipboard.setData(ClipboardData(text: widget.code));
+    if (!mounted) {
+      return;
+    }
+    _resetTimer?.cancel();
+    setState(() => _copied = true);
+    _resetTimer = Timer(_copiedFeedbackDuration, () {
+      if (mounted) {
+        setState(() => _copied = false);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _resetTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = widget.colors;
+    final codeStyle = ApolloTypography.mono(colors).copyWith(height: 20 / 13);
+    final highlighted = widget.highlighter.highlight(
+      code: widget.code,
+      baseStyle: codeStyle,
+      brightness: widget.brightness,
+      language: widget.language,
+    );
+    final label = (widget.language == null || widget.language!.trim().isEmpty)
+        ? 'code'
+        : widget.language!.trim();
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        color: colors.sunk,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _CodeBlockHeader(
+            label: label,
+            copied: _copied,
+            colors: colors,
+            onCopy: () => unawaited(_copyCode()),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            child: SelectableText.rich(highlighted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CodeBlockHeader extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.copied,
+    required this.colors,
+    required this.onCopy,
+  });
+
+  final String label;
+  final bool copied;
+  final ApolloColors colors;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final actionColor = copied ? colors.accent : colors.ink2;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.line)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: ApolloTypography.mono(colors)
+                  .copyWith(fontSize: 12, color: colors.ink3),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          InkWell(
+            onTap: onCopy,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    copied ? Icons.check_rounded : Icons.copy_rounded,
+                    size: 14,
+                    color: actionColor,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    copied ? 'Copied' : 'Copy',
+                    style: ApolloTypography.caption(colors)
+                        .copyWith(color: actionColor),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

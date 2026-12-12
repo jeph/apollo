@@ -1,0 +1,196 @@
+import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/presentation/chat_composer.dart';
+import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/chat/presentation/chat_top_bar.dart';
+import 'package:material_ui/material_ui.dart';
+
+class NewConversationScreen extends StatelessWidget {
+  const new({
+    required this.now,
+    required this.recentConversations,
+    required this.onOpenMenu,
+    required this.onOpenConversation,
+    required this.onSubmitMessage,
+    this.composerError,
+    super.key,
+  });
+
+  final DateTime now;
+  final List<Conversation> recentConversations;
+  final VoidCallback onOpenMenu;
+  final ValueChanged<String> onOpenConversation;
+  final Future<bool> Function(String text) onSubmitMessage;
+  final String? composerError;
+
+  @override
+  Widget build(BuildContext context) {
+    final localNow = now.toLocal();
+    final visibleRecent = recentConversations
+        .take(recentConversationsPreviewLimit)
+        .toList(growable: false);
+
+    return Scaffold(
+      body: Stack(
+        children: [
+          const Positioned(right: -104, top: -84, child: _AccentHalo()),
+          Column(
+            children: [
+              ChatTopBar(onOpenMenu: onOpenMenu),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 112),
+                      _GreetingHeader(localNow: localNow),
+                      if (visibleRecent.isNotEmpty) ...[
+                        const SizedBox(height: 32),
+                        _RecentConversationsSection(
+                          conversations: visibleRecent,
+                          now: localNow,
+                          onSelect: onOpenConversation,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              ChatComposer(
+                placeholder: 'Ask Hermes anything',
+                onSubmit: onSubmitMessage,
+                errorText: composerError,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccentHalo extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return IgnorePointer(
+      child: Container(
+        width: 300,
+        height: 300,
+        decoration: BoxDecoration(
+          color: colors.accent,
+          shape: BoxShape.circle,
+          boxShadow: [BoxShadow(color: colors.halo, spreadRadius: 44)],
+        ),
+      ),
+    );
+  }
+}
+
+class _GreetingHeader extends StatelessWidget {
+  const new({required this.localNow});
+
+  final DateTime localNow;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            formatLongCalendarDate(localNow),
+            style: ApolloTypography.body(colors).copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              color: colors.ink2,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            formatTimeOfDayGreeting(localNow),
+            style: ApolloTypography.greeting(colors),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentConversationsSection extends StatelessWidget {
+  const new({
+    required this.conversations,
+    required this.now,
+    required this.onSelect,
+  });
+
+  final List<Conversation> conversations;
+  final DateTime now;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Text(
+              'Pick up where you left off',
+              style: ApolloTypography.sectionLabel(colors),
+            ),
+          ),
+          ApolloGroupedCard(
+            rows: [
+              for (final conversation in conversations)
+                InkWell(
+                  onTap: () => onSelect(conversation.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 15,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            resolveConversationDisplayTitle(conversation),
+                            style: ApolloTypography.body(colors)
+                                .copyWith(fontWeight: FontWeight.w500),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          formatConversationTimestamp(
+                            conversation.updatedAt,
+                            now: now,
+                          ),
+                          style: ApolloTypography.caption(colors).copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

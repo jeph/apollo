@@ -1,0 +1,255 @@
+import 'dart:async';
+
+import 'package:apollo/chat/data/drift_chat_local_store.dart';
+import 'package:apollo/chat/data/drift_conversation_repository.dart';
+import 'package:apollo/chat/data/drift_message_repository.dart';
+import 'package:apollo/chat/data/drift_outbox_repository.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/storage/data/apollo_database.dart';
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:meta/meta.dart';
+
+@immutable
+final class RecordedChatSend {
+  const new({
+    required this.conversationId,
+    required this.clientMessageId,
+    required this.text,
+  });
+
+  final String conversationId;
+  final String clientMessageId;
+  final String text;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecordedChatSend &&
+          conversationId == other.conversationId &&
+          clientMessageId == other.clientMessageId &&
+          text == other.text;
+
+  @override
+  int get hashCode => Object.hash(conversationId, clientMessageId, text);
+}
+
+final class FakeChatGatewayClient implements ChatGatewayClient {
+  new({this.sendError, this.connectError});
+
+  ChatException? sendError;
+  ChatException? connectError;
+
+  final List<RecordedChatSend> sentMessages = <RecordedChatSend>[];
+  final List<ChatGatewayTarget> connectedTargets = <ChatGatewayTarget>[];
+  int disconnectCount = 0;
+
+  final StreamController<ChatGatewayEvent> _eventsController =
+      StreamController<ChatGatewayEvent>.broadcast();
+  final StreamController<ChatGatewayConnectionState> _connectionController =
+      StreamController<ChatGatewayConnectionState>.broadcast();
+  ChatGatewayConnectionState _connectionState =
+      ChatGatewayConnectionState.disconnected;
+
+  @override
+  Stream<ChatGatewayEvent> get events => _eventsController.stream;
+
+  @override
+  Stream<ChatGatewayConnectionState> get connectionStates =>
+      _connectionController.stream;
+
+  @override
+  ChatGatewayConnectionState get connectionState => _connectionState;
+
+  void emitEvent(ChatGatewayEvent event) {
+    if (!_eventsController.isClosed) {
+      _eventsController.add(event);
+    }
+  }
+
+  @override
+  Future<void> connect(ChatGatewayTarget target) async {
+    connectedTargets.add(target);
+    if (connectError != null) {
+      _setState(ChatGatewayConnectionState.disconnected);
+      throw connectError!;
+    }
+    _setState(ChatGatewayConnectionState.connected);
+  }
+
+  @override
+  Future<ChatSendReceipt> sendMessage({
+    required String conversationId,
+    required String clientMessageId,
+    required String text,
+  }) async {
+    sentMessages.add(
+      RecordedChatSend(
+        conversationId: conversationId,
+        clientMessageId: clientMessageId,
+        text: text,
+      ),
+    );
+    if (sendError != null) {
+      throw sendError!;
+    }
+    return ChatSendReceipt(
+      conversationId: conversationId,
+      clientMessageId: clientMessageId,
+      deduplicated: false,
+    );
+  }
+
+  @override
+  Future<void> disconnect() async {
+    disconnectCount++;
+    _setState(ChatGatewayConnectionState.disconnected);
+  }
+
+  Future<void> dispose() async {
+    await _eventsController.close();
+    await _connectionController.close();
+  }
+
+  void _setState(ChatGatewayConnectionState next) {
+    _connectionState = next;
+    if (!_connectionController.isClosed) {
+      _connectionController.add(next);
+    }
+  }
+}
+
+final class SequentialChatIdGenerator implements ChatIdGenerator {
+  int _conversationCounter = 0;
+  int _messageCounter = 0;
+
+  @override
+  String nextConversationId() => 'conv-${++_conversationCounter}';
+
+  @override
+  String nextClientMessageId() => 'msg-${++_messageCounter}';
+}
+
+final class FixedChatClock implements ChatClock {
+  new([DateTime? initial])
+    : current = (initial ?? DateTime.utc(2026, 12, 10, 19, 26)).toUtc();
+
+  DateTime current;
+
+  @override
+  DateTime now() => current;
+
+  void advance(Duration delta) {
+    current = current.add(delta);
+  }
+}
+
+final class TestChatStack {
+  new _({
+    required this.db,
+    required this.conversations,
+    required this.messages,
+    required this.outbox,
+    required this.localStore,
+    required this.gatewayClient,
+    required this.idGenerator,
+    required this.clock,
+    required this.service,
+    required this.controller,
+  });
+
+  factory create({
+    DateTime? initialTime,
+    ChatException? sendError,
+    ChatException? connectError,
+  }) {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final db = ApolloDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    final conversations = DriftConversationRepository(db);
+    final messages = DriftMessageRepository(db);
+    final outbox = DriftOutboxRepository(db);
+    final localStore = DriftChatLocalStore(
+      db,
+      messages: messages,
+      outbox: outbox,
+    );
+    final gatewayClient = FakeChatGatewayClient(
+      sendError: sendError,
+      connectError: connectError,
+    );
+    final idGenerator = SequentialChatIdGenerator();
+    final clock = FixedChatClock(initialTime);
+    final service = ChatService(
+      conversations: conversations,
+      messages: messages,
+      outbox: outbox,
+      localStore: localStore,
+      gatewayClient: gatewayClient,
+      idGenerator: idGenerator,
+      clock: clock,
+    );
+    final controller = ChatController(service: service);
+
+    return TestChatStack._(
+      db: db,
+      conversations: conversations,
+      messages: messages,
+      outbox: outbox,
+      localStore: localStore,
+      gatewayClient: gatewayClient,
+      idGenerator: idGenerator,
+      clock: clock,
+      service: service,
+      controller: controller,
+    );
+  }
+
+  static Future<TestChatStack> open({
+    DateTime? initialTime,
+    ChatException? sendError,
+    ChatException? connectError,
+  }) async {
+    final stack = TestChatStack.create(
+      initialTime: initialTime,
+      sendError: sendError,
+      connectError: connectError,
+    );
+    await stack.db.customSelect('SELECT 1').get();
+    return stack;
+  }
+
+  final ApolloDatabase db;
+  final DriftConversationRepository conversations;
+  final DriftMessageRepository messages;
+  final DriftOutboxRepository outbox;
+  final DriftChatLocalStore localStore;
+  final FakeChatGatewayClient gatewayClient;
+  final SequentialChatIdGenerator idGenerator;
+  final FixedChatClock clock;
+  final ChatService service;
+  final ChatController controller;
+  bool _controllerDisposed = false;
+
+  void disposeController() {
+    if (_controllerDisposed) {
+      return;
+    }
+    _controllerDisposed = true;
+    controller.dispose();
+  }
+
+  Future<void> dispose() async {
+    disposeController();
+    await service.dispose();
+    await gatewayClient.dispose();
+    await db.close();
+  }
+}

@@ -7,32 +7,42 @@ final RegExp _identifierPattern = RegExp(
 );
 final RegExp _whitespaceCollapsePattern = RegExp(r'\s+');
 
+bool isValidConversationId(String raw) =>
+    _conversationIdValidationError(raw) == null;
+
+bool isValidClientMessageId(String raw) =>
+    _identifierValidationError(raw) == null;
+
 String validateConversationId(String raw) {
-  final validated = _validateIdentifier(raw, 'conversationId');
-  if (validated.toLowerCase() == inboxConversationId) {
-    throw ArgumentError.value(
-      raw,
-      'conversationId',
-      'conversationId "$inboxConversationId" is reserved',
-    );
+  final error = _conversationIdValidationError(raw);
+  if (error != null) {
+    throw ArgumentError.value(raw, 'conversationId', error);
   }
-  return validated;
+  return raw;
 }
 
 String validateClientMessageId(String raw) {
-  return _validateIdentifier(raw, 'clientMessageId');
+  final error = _identifierValidationError(raw);
+  if (error != null) {
+    throw ArgumentError.value(raw, 'clientMessageId', error);
+  }
+  return raw;
+}
+
+String? outgoingMessageValidationError(String raw) {
+  if (raw.trim().isEmpty) {
+    return 'message text must not be empty';
+  }
+  if (utf8.encode(raw).length > maxOutgoingMessageTextBytes) {
+    return 'message text exceeds $maxOutgoingMessageTextBytes bytes';
+  }
+  return null;
 }
 
 String validateOutgoingMessageText(String raw) {
-  if (raw.trim().isEmpty) {
-    throw ArgumentError.value(raw, 'text', 'message text must not be empty');
-  }
-  if (utf8.encode(raw).length > maxOutgoingMessageTextBytes) {
-    throw ArgumentError.value(
-      raw.length,
-      'text',
-      'message text exceeds $maxOutgoingMessageTextBytes bytes',
-    );
+  final error = outgoingMessageValidationError(raw);
+  if (error != null) {
+    throw ArgumentError.value(raw, 'text', error);
   }
   return raw;
 }
@@ -52,16 +62,23 @@ String deriveMessagePreview(String content) {
   return '$truncated…';
 }
 
-String _validateIdentifier(String raw, String fieldName) {
+String? _conversationIdValidationError(String raw) {
+  final baseError = _identifierValidationError(raw);
+  if (baseError != null) {
+    return baseError;
+  }
+  if (raw.toLowerCase() == inboxConversationId) {
+    return 'conversationId "$inboxConversationId" is reserved';
+  }
+  return null;
+}
+
+String? _identifierValidationError(String raw) {
   if (raw.isEmpty || raw.length > maxChatIdentifierLength) {
-    throw ArgumentError.value(
-      raw,
-      fieldName,
-      'must be between 1 and $maxChatIdentifierLength characters',
-    );
+    return 'must be between 1 and $maxChatIdentifierLength characters';
   }
   if (raw.contains('..') || !_identifierPattern.hasMatch(raw)) {
-    throw ArgumentError.value(raw, fieldName, 'contains invalid characters');
+    return 'contains invalid characters';
   }
-  return raw;
+  return null;
 }

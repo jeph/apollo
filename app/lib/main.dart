@@ -1,6 +1,15 @@
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/data/shared_preferences_appearance_repository.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/data/drift_chat_local_store.dart';
+import 'package:apollo/chat/data/drift_conversation_repository.dart';
+import 'package:apollo/chat/data/drift_message_repository.dart';
+import 'package:apollo/chat/data/drift_outbox_repository.dart';
+import 'package:apollo/chat/data/random_chat_id_generator.dart';
+import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
+import 'package:apollo/chat/data/system_chat_clock.dart';
+import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/config/data/developer_log_sink.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
@@ -17,6 +26,7 @@ import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
+import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -74,6 +84,26 @@ Future<void> main() async {
   final pairingController = PairingController(service: pairingService);
   await pairingController.load();
 
+  final database = ApolloDatabase.open();
+  final messageRepository = DriftMessageRepository(database);
+  final outboxRepository = DriftOutboxRepository(database);
+  final chatService = ChatService(
+    conversations: DriftConversationRepository(database),
+    messages: messageRepository,
+    outbox: outboxRepository,
+    localStore: DriftChatLocalStore(
+      database,
+      messages: messageRepository,
+      outbox: outboxRepository,
+    ),
+    gatewayClient: RpcChatGatewayClient(
+      connectionService: gatewayConnectionService,
+    ),
+    idGenerator: RandomChatIdGenerator(),
+    clock: const SystemChatClock(),
+  );
+  final chatController = ChatController(service: chatService);
+
   final repository = StaticAppInfoRepository(
     appInfo: AppInfo(title: config.appName, message: 'Hello, Apollo!'),
   );
@@ -83,6 +113,7 @@ Future<void> main() async {
       appInfoRepository: repository,
       appearanceController: appearanceController,
       pairingController: pairingController,
+      chatController: chatController,
     ),
   );
 }

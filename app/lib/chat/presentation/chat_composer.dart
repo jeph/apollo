@@ -1,0 +1,186 @@
+import 'dart:async';
+
+import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:material_ui/material_ui.dart';
+
+class ChatComposer extends StatefulWidget {
+  const new({
+    required this.placeholder,
+    required this.onSubmit,
+    this.errorText,
+    this.autofocus = false,
+    super.key,
+  });
+
+  final String placeholder;
+  final Future<bool> Function(String text) onSubmit;
+  final String? errorText;
+  final bool autofocus;
+
+  @override
+  State<ChatComposer> createState() => _ChatComposerState();
+}
+
+class _ChatComposerState extends State<ChatComposer> {
+  final TextEditingController _textController = TextEditingController();
+  bool _hasNonBlankText = false;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _textController.addListener(_handleTextChanged);
+  }
+
+  @override
+  void dispose() {
+    _textController
+      ..removeListener(_handleTextChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _handleTextChanged() {
+    final nextHasText = _textController.text.trim().isNotEmpty;
+    if (nextHasText != _hasNonBlankText) {
+      setState(() => _hasNonBlankText = nextHasText);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting || !_hasNonBlankText) {
+      return;
+    }
+    final text = _textController.text;
+    setState(() => _isSubmitting = true);
+    try {
+      final accepted = await widget.onSubmit(text);
+      if (accepted && mounted) {
+        _textController.clear();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final canSend = _hasNonBlankText && !_isSubmitting;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.errorText != null) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  widget.errorText!,
+                  style: ApolloTypography.caption(colors)
+                      .copyWith(color: colors.alert),
+                ),
+              ),
+            ],
+            Container(
+              constraints: const BoxConstraints(minHeight: 52),
+              decoration: BoxDecoration(
+                color: colors.sunk,
+                borderRadius: BorderRadius.circular(28),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 6, 6, 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: TextField(
+                        controller: _textController,
+                        autofocus: widget.autofocus,
+                        minLines: 1,
+                        maxLines: 5,
+                        keyboardType: TextInputType.multiline,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: ApolloTypography.body(colors),
+                        cursorColor: colors.accent,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                          hintText: widget.placeholder,
+                          hintStyle: ApolloTypography.body(colors)
+                              .copyWith(color: colors.ink3),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _SendButton(
+                    enabled: canSend,
+                    onPressed: canSend ? () => unawaited(_submit()) : null,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SendButton extends StatelessWidget {
+  const new({required this.enabled, required this.onPressed});
+
+  final bool enabled;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final background = enabled ? colors.accent : colors.line2;
+    final foreground = enabled ? colors.accentInk : colors.ink3;
+
+    return Tooltip(
+      message: 'Send message',
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: 'Send message',
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Material(
+            color: background,
+            shape: const CircleBorder(),
+            child: InkWell(
+              onTap: onPressed,
+              customBorder: const CircleBorder(),
+              child: Center(
+                child: Icon(
+                  Icons.arrow_upward_rounded,
+                  size: 20,
+                  color: foreground,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

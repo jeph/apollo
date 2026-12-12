@@ -2,10 +2,11 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/home/domain/app_info_repository.dart';
-import 'package:apollo/home/presentation/home_page.dart';
 import 'package:apollo/pairing/presentation/paired_screen.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/pairing/presentation/pairing_error_screens.dart';
@@ -19,6 +20,7 @@ class ApolloApp extends StatelessWidget {
     required this.appInfoRepository,
     required this.appearanceController,
     required this.pairingController,
+    required this.chatController,
     this.scannerViewBuilder,
     super.key,
   });
@@ -27,7 +29,13 @@ class ApolloApp extends StatelessWidget {
   final AppInfoRepository appInfoRepository;
   final AppearanceController appearanceController;
   final PairingController pairingController;
+  final ChatController chatController;
   final PairingScannerViewBuilder? scannerViewBuilder;
+
+  Future<void> _unpairAndErase() async {
+    await chatController.clearLocalData();
+    await pairingController.unpairAndReset();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,8 +78,7 @@ class ApolloApp extends StatelessWidget {
       ),
       PairingRevoked() => PairingRevokedScreen(
         onPairAgain: pairingController.openScanner,
-        onEraseConversations: () =>
-            unawaited(pairingController.unpairAndReset()),
+        onEraseConversations: () => unawaited(_unpairAndErase()),
       ),
       PairingVersionMismatchState(:final mismatch, :final pairedGateway) =>
         ProtocolVersionMismatchScreen(
@@ -80,7 +87,7 @@ class ApolloApp extends StatelessWidget {
               ? () => unawaited(pairingController.recheckConnection())
               : pairingController.openScanner,
           onBack: pairedGateway != null
-              ? () => unawaited(pairingController.unpairAndReset())
+              ? () => unawaited(_unpairAndErase())
               : pairingController.cancelScanner,
         ),
       PairingReady(
@@ -88,15 +95,16 @@ class ApolloApp extends StatelessWidget {
         :final connectionStatus,
         :final statusDetail,
       ) =>
-        HomePage(
+        ChatShell(
           appInfo: appInfo,
           appearanceController: appearanceController,
+          chatController: chatController,
           gateway: gateway,
           connectionStatus: connectionStatus,
           statusDetail: statusDetail,
           onCheckConnection: () =>
               unawaited(pairingController.recheckConnection()),
-          onUnpair: () => unawaited(pairingController.unpairAndReset()),
+          onUnpair: () => unawaited(_unpairAndErase()),
         ),
     };
   }

@@ -12,11 +12,14 @@ dependencies:
   drift_flutter: ^0.3.1
   flutter:
     sdk: flutter
+  flutter_markdown_plus: ^1.1.0
   flutter_secure_storage: ^11.2.0
   json_rpc_2: ^4.1.0
+  markdown: ^7.4.0
   material_ui: ^1.13.0
   meta: ^1.15.0
   mobile_scanner: ^7.5.1
+  re_highlight: ^0.0.3
   shared_preferences: ^2.5.4
   stream_channel: ^2.1.4
   web_socket_channel: ^3.0.3

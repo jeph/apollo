@@ -256,3 +256,73 @@ final class OutboxMessage {
       'conversationId: $conversationId, status: $status, '
       'attemptCount: $attemptCount, errorMessage: $errorMessage)';
 }
+
+@immutable
+sealed class ChatTimelineEntry {
+  const new();
+
+  DateTime get createdAt;
+
+  String get stableKey;
+}
+
+@immutable
+final class PersistedMessageEntry extends ChatTimelineEntry {
+  const new(this.message);
+
+  final ChatMessage message;
+
+  @override
+  DateTime get createdAt => message.createdAt;
+
+  @override
+  String get stableKey => 'msg:${message.localId}';
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is PersistedMessageEntry && other.message == message);
+  }
+
+  @override
+  int get hashCode => message.hashCode;
+}
+
+@immutable
+final class OutboxMessageEntry extends ChatTimelineEntry {
+  const new(this.outboxMessage);
+
+  final OutboxMessage outboxMessage;
+
+  @override
+  DateTime get createdAt => outboxMessage.createdAt;
+
+  @override
+  String get stableKey => 'outbox:${outboxMessage.clientMessageId}';
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is OutboxMessageEntry && other.outboxMessage == outboxMessage);
+  }
+
+  @override
+  int get hashCode => outboxMessage.hashCode;
+}
+
+List<ChatTimelineEntry> mergeConversationTimeline({
+  required List<ChatMessage> messages,
+  required List<OutboxMessage> outbox,
+}) {
+  final persistedClientIds = <String>{
+    for (final message in messages)
+      if (message.clientMessageId != null) message.clientMessageId!,
+  };
+  final entries = <ChatTimelineEntry>[
+    for (final message in messages) PersistedMessageEntry(message),
+    for (final pending in outbox)
+      if (!persistedClientIds.contains(pending.clientMessageId))
+        OutboxMessageEntry(pending),
+  ];
+  return List<ChatTimelineEntry>.unmodifiable(entries);
+}

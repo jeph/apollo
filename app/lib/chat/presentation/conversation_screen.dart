@@ -1,0 +1,301 @@
+import 'dart:math' as math;
+
+import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/presentation/chat_composer.dart';
+import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/chat/presentation/chat_top_bar.dart';
+import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
+import 'package:material_ui/material_ui.dart';
+
+class ConversationScreen extends StatefulWidget {
+  const new({
+    required this.conversation,
+    required this.timeline,
+    required this.isWorking,
+    required this.onOpenMenu,
+    required this.onStartNewConversation,
+    required this.onSubmitMessage,
+    this.composerError,
+    this.onTapLink,
+    super.key,
+  });
+
+  final Conversation? conversation;
+  final List<ChatTimelineEntry> timeline;
+  final bool isWorking;
+  final VoidCallback onOpenMenu;
+  final VoidCallback onStartNewConversation;
+  final Future<bool> Function(String text) onSubmitMessage;
+  final String? composerError;
+  final ApolloMarkdownLinkHandler? onTapLink;
+
+  @override
+  State<ConversationScreen> createState() => _ConversationScreenState();
+}
+
+class _ConversationScreenState extends State<ConversationScreen> {
+  static const double _autoScrollThreshold = 180;
+
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.timeline.isNotEmpty) {
+      _scheduleScrollToBottom();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ConversationScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final switchedConversation =
+        widget.conversation?.id != oldWidget.conversation?.id;
+    final grew =
+        widget.timeline.length > oldWidget.timeline.length ||
+        (widget.isWorking && !oldWidget.isWorking);
+    if (switchedConversation || (grew && _isNearBottom())) {
+      _scheduleScrollToBottom();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  bool _isNearBottom() {
+    if (!_scrollController.hasClients) {
+      return true;
+    }
+    final position = _scrollController.position;
+    return position.maxScrollExtent - position.pixels < _autoScrollThreshold;
+  }
+
+  void _scheduleScrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) {
+        return;
+      }
+      _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+    });
+  }
+
+  Future<bool> _handleSubmitMessage(String text) async {
+    final accepted = await widget.onSubmitMessage(text);
+    if (accepted && mounted) {
+      _scheduleScrollToBottom();
+    }
+    return accepted;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = resolveConversationDisplayTitle(widget.conversation);
+
+    return Scaffold(
+      body: Column(
+        children: [
+          ChatTopBar(
+            onOpenMenu: widget.onOpenMenu,
+            title: title,
+            trailing: ApolloRoundIconButton(
+              tooltip: 'New conversation',
+              onPressed: widget.onStartNewConversation,
+              icon: const Icon(Icons.edit_note_rounded),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              controller: _scrollController,
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+              itemCount: widget.timeline.length + (widget.isWorking ? 1 : 0),
+              itemBuilder: (context, index) {
+                if (index == widget.timeline.length) {
+                  return const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: _WorkingIndicator(),
+                  );
+                }
+                final entry = widget.timeline[index];
+                final previous = index > 0 ? widget.timeline[index - 1] : null;
+                return _TimelineItem(
+                  key: ValueKey<String>(entry.stableKey),
+                  entry: entry,
+                  isFirst: index == 0,
+                  showDaySeparator:
+                      previous == null ||
+                      !isSameLocalDay(previous.createdAt, entry.createdAt),
+                  onTapLink: widget.onTapLink,
+                );
+              },
+            ),
+          ),
+          ChatComposer(
+            placeholder: 'Ask a follow-up',
+            onSubmit: _handleSubmitMessage,
+            errorText: widget.composerError,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimelineItem extends StatelessWidget {
+  const new({
+    required this.entry,
+    required this.isFirst,
+    required this.showDaySeparator,
+    this.onTapLink,
+    super.key,
+  });
+
+  final ChatTimelineEntry entry;
+  final bool isFirst;
+  final bool showDaySeparator;
+  final ApolloMarkdownLinkHandler? onTapLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Padding(
+      padding: EdgeInsets.only(top: isFirst ? 0 : 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showDaySeparator)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Text(
+                formatLongCalendarDate(entry.createdAt.toLocal()),
+                textAlign: TextAlign.center,
+                style: ApolloTypography.caption(colors),
+              ),
+            ),
+          _TimelineEntryWidget(entry: entry, onTapLink: onTapLink),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimelineEntryWidget extends StatelessWidget {
+  const new({required this.entry, this.onTapLink});
+
+  final ChatTimelineEntry entry;
+  final ApolloMarkdownLinkHandler? onTapLink;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (entry) {
+      PersistedMessageEntry(:final message) => switch (message.role) {
+        ChatMessageRole.user => _UserMessageBubble(text: message.content),
+        ChatMessageRole.assistant => ApolloMarkdownBody(
+          data: message.content,
+          onTapLink: onTapLink,
+        ),
+      },
+      OutboxMessageEntry(:final outboxMessage) => _UserMessageBubble(
+        text: outboxMessage.text,
+        outboxStatus: outboxMessage.status,
+        errorMessage: outboxMessage.errorMessage,
+      ),
+    };
+  }
+}
+
+class _UserMessageBubble extends StatelessWidget {
+  const new({required this.text, this.outboxStatus, this.errorMessage});
+
+  final String text;
+  final OutboxMessageStatus? outboxStatus;
+  final String? errorMessage;
+
+  static const BorderRadius _bubbleRadius = BorderRadius.only(
+    topLeft: Radius.circular(24),
+    topRight: Radius.circular(24),
+    bottomLeft: Radius.circular(24),
+    bottomRight: Radius.circular(8),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final maxBubbleWidth = math.min<double>(
+      296,
+      MediaQuery.sizeOf(context).width * 0.78,
+    );
+    final isQueued = outboxStatus == OutboxMessageStatus.pending;
+    final isFailed = outboxStatus == OutboxMessageStatus.failed;
+
+    final bubbleDecoration = BoxDecoration(
+      color: isQueued ? Colors.transparent : colors.bubble,
+      borderRadius: _bubbleRadius,
+      border: isQueued
+          ? Border.all(color: colors.line2, width: 1.5)
+          : isFailed
+          ? Border.all(color: colors.alert, width: 1.5)
+          : null,
+    );
+    final textColor = isQueued ? colors.ink : colors.bubbleInk;
+
+    final statusLabel = switch (outboxStatus) {
+      OutboxMessageStatus.pending => 'Queued',
+      OutboxMessageStatus.sending => 'Sending...',
+      OutboxMessageStatus.failed => errorMessage ?? 'Not sent',
+      null => null,
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+          child: DecoratedBox(
+            decoration: bubbleDecoration,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+              child: SelectableText(
+                text,
+                style: ApolloTypography.body(colors).copyWith(color: textColor),
+              ),
+            ),
+          ),
+        ),
+        if (statusLabel != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            statusLabel,
+            style: ApolloTypography.caption(colors)
+                .copyWith(color: isFailed ? colors.alert : colors.ink3),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _WorkingIndicator extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Row(
+      children: [
+        const ApolloHermesDot(connected: true),
+        const SizedBox(width: 10),
+        Text(
+          'Hermes is thinking...',
+          style: ApolloTypography.body(colors)
+              .copyWith(fontSize: 15, height: 20 / 15, color: colors.ink2),
+        ),
+      ],
+    );
+  }
+}

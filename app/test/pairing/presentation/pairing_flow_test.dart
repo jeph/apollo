@@ -11,10 +11,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/appearance_fakes.dart';
+import '../../support/chat_fakes.dart';
 import '../../support/pairing_fakes.dart';
 
 Widget _buildApp({
   required PairingController pairingController,
+  required TestChatStack chatStack,
   ValueChanged<String>? Function(ValueChanged<String> onDetect)? onScannerMount,
 }) {
   final config = AppConfig.forEnvironment(
@@ -33,6 +35,7 @@ Widget _buildApp({
     appInfoRepository: appInfoRepo,
     appearanceController: appearanceController,
     pairingController: pairingController,
+    chatController: chatStack.controller,
     scannerViewBuilder: (context, onDetect) {
       onScannerMount?.call(onDetect);
       return Center(
@@ -47,15 +50,28 @@ Widget _buildApp({
 
 void main() {
   group('Pairing UI flow', () {
+    late TestChatStack chatStack;
+
+    setUp(() async {
+      chatStack = await TestChatStack.open();
+    });
+
+    tearDown(() async {
+      await chatStack.dispose();
+    });
+
     testWidgets(
-      'should pair from Welcome through Paste sheet to Paired and HomePage',
+      'should pair from Welcome through Paste sheet to Paired and New '
+      'Conversation',
       (tester) async {
         final repo = MemoryGatewayCredentialRepository();
         final service = buildTestPairingService(repository: repo);
         final controller = PairingController(service: service);
         final validCode = await buildValidPairingCodeUri();
 
-        await tester.pumpWidget(_buildApp(pairingController: controller));
+        await tester.pumpWidget(
+          _buildApp(pairingController: controller, chatStack: chatStack),
+        );
 
         expect(find.text('Apollo'), findsOneWidget);
         expect(find.text('A direct line to your Hermes.'), findsOneWidget);
@@ -86,8 +102,7 @@ void main() {
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Hello, Apollo!'), findsOneWidget);
-        expect(find.text('Connected'), findsOneWidget);
+        expect(find.text('Ask Hermes anything'), findsOneWidget);
       },
     );
 
@@ -102,6 +117,7 @@ void main() {
       await tester.pumpWidget(
         _buildApp(
           pairingController: controller,
+          chatStack: chatStack,
           onScannerMount: (onDetect) {
             triggerDetect = onDetect;
             return null;
@@ -125,7 +141,9 @@ void main() {
           service: buildTestPairingService(),
         );
 
-        await tester.pumpWidget(_buildApp(pairingController: controller));
+        await tester.pumpWidget(
+          _buildApp(pairingController: controller, chatStack: chatStack),
+        );
         await tester.tap(find.text('Pair with Hermes'));
         await tester.pumpAndSettle();
 
@@ -160,7 +178,9 @@ void main() {
         final controller = PairingController(service: service);
         final validCode = await buildValidPairingCodeUri();
 
-        await tester.pumpWidget(_buildApp(pairingController: controller));
+        await tester.pumpWidget(
+          _buildApp(pairingController: controller, chatStack: chatStack),
+        );
         controller.openScanner();
         await tester.pumpAndSettle();
 
@@ -194,7 +214,9 @@ void main() {
         );
         final controller = PairingController(service: service);
 
-        await tester.pumpWidget(_buildApp(pairingController: controller));
+        await tester.pumpWidget(
+          _buildApp(pairingController: controller, chatStack: chatStack),
+        );
         await controller.load();
         await tester.pumpAndSettle();
 
@@ -211,7 +233,8 @@ void main() {
     );
 
     testWidgets(
-      'should stay on HomePage as Out of reach when relay is unreachable',
+      'should stay paired in chat shell and report Out of reach in settings '
+      'when relay is unreachable',
       (tester) async {
         final repo = MemoryGatewayCredentialRepository(
           buildTestPairedGateway(),
@@ -225,13 +248,18 @@ void main() {
         );
         final controller = PairingController(service: service);
 
-        await tester.pumpWidget(_buildApp(pairingController: controller));
+        await tester.pumpWidget(
+          _buildApp(pairingController: controller, chatStack: chatStack),
+        );
         await controller.load();
         await tester.pumpAndSettle();
 
-        expect(find.text('Hello, Apollo!'), findsOneWidget);
-        expect(find.text('Out of reach'), findsOneWidget);
+        expect(find.text('Ask Hermes anything'), findsOneWidget);
         expect(find.text('This phone is no longer paired'), findsNothing);
+
+        await tester.tap(find.byTooltip('Menu and settings'));
+        await tester.pumpAndSettle();
+        expect(find.text('Out of reach'), findsOneWidget);
       },
     );
 
@@ -253,7 +281,9 @@ void main() {
         final controller = PairingController(service: service);
         final validCode = await buildValidPairingCodeUri();
 
-        await tester.pumpWidget(_buildApp(pairingController: controller));
+        await tester.pumpWidget(
+          _buildApp(pairingController: controller, chatStack: chatStack),
+        );
         controller.openScanner();
         await controller.submitPairingCode(validCode);
         await tester.pumpAndSettle();
@@ -291,7 +321,10 @@ void main() {
           await tester.pumpWidget(
             MediaQuery(
               data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-              child: _buildApp(pairingController: controller),
+              child: _buildApp(
+                pairingController: controller,
+                chatStack: chatStack,
+              ),
             ),
           );
           await tester.pumpAndSettle();
