@@ -170,6 +170,7 @@ def _build_session(
             secrets_provider=ctx.secrets_service,
             cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
             rpc_server_factory=rpc_server,
+            limits=ctx.runtime_config.limits,
             pairing_challenge_provider=ctx.pairing_service,
         ),
     )

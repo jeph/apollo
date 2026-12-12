@@ -46,6 +46,55 @@ Hermes skips the prompt if the variable is already set. It saves a nonempty answ
 
 Upgrade the relay and Hermes plugin together. Both plugin sockets require proof of the existing identity on `/v2/plugin/`. Older plugins cannot connect. The phone path and stored pairing keys stay unchanged. Keep proxy request URLs out of access logs because phone URLs contain routing identifiers. Only isolated local development should set `APOLLO_ALLOW_INSECURE_WS=1` on Hermes.
 
+## Relay limits and deployment
+
+Terminate TLS at a reverse proxy and bind the relay to a private interface. Limit incoming TCP connections and upgrades at the edge as well. Set a five-second request-header deadline and a 15-second HTTP idle timeout. Keep upgraded sockets open for longer than the relay's 90-second liveness window. Leave request URL logging off. The relay limits are local to each process.
+
+For a single Caddy proxy on the relay host, set `RELAY_TRUSTED_PROXIES=127.0.0.1` and use a direct upstream address. This example assumes Caddy sees the original client TCP connection.
+
+```caddyfile
+{
+    servers {
+        timeouts {
+            read_header 5s
+            idle 15s
+        }
+    }
+}
+
+relay.example.com {
+    reverse_proxy 127.0.0.1:8080 {
+        header_up X-Real-IP {remote_host}
+    }
+}
+```
+
+The relay ignores forwarded addresses by default. `RELAY_TRUSTED_PROXIES` accepts a comma-separated list of exact upstream IP addresses. A trusted proxy must overwrite `X-Real-IP` with one bare IP. Restrict access to the backend so only those proxies can reach it. Addresses behind the same IPv4 NAT share one allowance, as do IPv6 clients on a /64. Size the limits for expected shared networks and configure a file descriptor limit above the combined HTTP and WebSocket caps.
+
+| Relay setting | Default | Scope |
+| --- | ---: | --- |
+| `RELAY_MAX_HTTP_CONNECTIONS` | 256 | Concurrent HTTP connections before upgrade |
+| `RELAY_MAX_HTTP_PER_IP` | 16 | Direct peers before upgrade |
+| `RELAY_HTTP_TIMEOUT_MS` | 5000 | HTTP request deadline |
+| `RELAY_MAX_WEBSOCKETS` | 2000 | All WebSockets, including pending and bridged sockets |
+| `RELAY_CONTROL_RESERVE` | 5% | Capacity reserved for plugin control, configurable as a socket count |
+| `RELAY_MAX_WEBSOCKETS_PER_IP` | 64 | Concurrent WebSockets per client network |
+| `RELAY_MAX_PREAUTH_PER_IP` | 8 | Concurrent plugin proofs or phones awaiting the plugin |
+| `RELAY_UPGRADES_PER_MINUTE` | 30 | Sustained upgrade rate per client network |
+| `RELAY_UPGRADE_BURST` | 16 | Immediate upgrade allowance |
+| `RELAY_MAX_TRACKED_IPS` | 65536 | Client network records |
+| `RELAY_MAX_PENDING_PER_MAILBOX` | 8 | Phones waiting for the plugin |
+| `RELAY_MAX_SESSIONS_PER_MAILBOX` | 16 | Pending and connected phones combined, across plugin reconnects |
+| `RELAY_CONNECT_TIMEOUT_MS` | 10000 | Time for the plugin to open a data socket |
+| `RELAY_PROOF_TIMEOUT_MS` | 5000 | Plugin authentication |
+| `RELAY_PING_INTERVAL_MS` | 30000 | WebSocket heartbeat interval |
+| `RELAY_LIVENESS_TIMEOUT_MS` | 90000 | Time without a frame or pong before disconnect |
+
+A binary data message carries at most one 65,535-byte Noise frame. Larger chat messages and attachments span multiple frames. Before the plugin joins, the relay buffers at most 16 frames and 256 KiB per phone.
+
+On the Hermes host, `APOLLO_PLUGIN_MAX_DATA_SESSIONS` defaults to 16 and `APOLLO_PLUGIN_NOISE_HANDSHAKE_TIMEOUT_SECONDS` defaults to 10. Match the session cap to the relay allowance. Quiet devices stay connected while they answer heartbeats. Monitor the relay's aggregate logs for rejected connections, pending sessions, control queue pressure, timeouts and available push capacity.
+
+The local Docker stack passes through the two Hermes settings above and `RELAY_MAX_SESSIONS_PER_MAILBOX`, `RELAY_PING_INTERVAL_MS`, `RELAY_LIVENESS_TIMEOUT_MS` and `RELAY_PROOF_TIMEOUT_MS`. Set them before running `apollo-dev stack up` to exercise smaller limits.
 ## Development
 
 ### Prerequisites

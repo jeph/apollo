@@ -152,16 +152,14 @@ def encode_chunks(
 class FrameReassembler:
     def __init__(self, config: FramingConfig = DEFAULT_FRAMING_CONFIG) -> None:
         self._config = config
-        self._chunks: list[bytes] = []
-        self._buffered_bytes = 0
+        self._buffer = bytearray()
 
     @property
     def has_pending(self) -> bool:
-        return bool(self._chunks)
+        return bool(self._buffer)
 
     def reset(self) -> None:
-        self._chunks.clear()
-        self._buffered_bytes = 0
+        self._buffer.clear()
 
     def feed(self, frame: bytes) -> bytes | None:
         if not frame:
@@ -171,18 +169,20 @@ class FrameReassembler:
         if flag not in (FRAME_FLAG_FINAL, FRAME_FLAG_MORE):
             self._fail(InvalidFrameError, f"unsupported chunk frame flag: 0x{flag:02x}")
 
-        chunk = frame[FRAME_HEADER_BYTES:]
-        if len(chunk) > self._config.max_chunk_payload_bytes:
+        chunk_size = len(frame) - FRAME_HEADER_BYTES
+        if chunk_size > self._config.max_chunk_payload_bytes:
             self._fail(
                 InvalidFrameError,
-                f"chunk payload size {len(chunk)} exceeds maximum "
+                f"chunk payload size {chunk_size} exceeds maximum "
                 f"{self._config.max_chunk_payload_bytes} bytes",
             )
 
-        if flag == FRAME_FLAG_MORE and not chunk:
+        if flag == FRAME_FLAG_MORE and chunk_size == 0:
             self._fail(InvalidFrameError, "continuation chunk must not be empty")
+        if flag == FRAME_FLAG_FINAL and not self._buffer:
+            return frame[FRAME_HEADER_BYTES:]
 
-        next_size = self._buffered_bytes + len(chunk)
+        next_size = len(self._buffer) + chunk_size
         if next_size > self._config.max_message_bytes:
             self._fail(
                 MessageTooLargeError,
@@ -190,13 +190,11 @@ class FrameReassembler:
                 f"{self._config.max_message_bytes} bytes",
             )
 
-        self._chunks.append(chunk)
-        self._buffered_bytes = next_size
-
+        self._buffer.extend(memoryview(frame)[FRAME_HEADER_BYTES:])
         if flag == FRAME_FLAG_MORE:
             return None
 
-        assembled = b"".join(self._chunks)
+        assembled = bytes(self._buffer)
         self.reset()
         return assembled
 

@@ -11,12 +11,12 @@ use tokio::sync::{Mutex, Semaphore};
 
 pub const MAX_IDENTIFIER_LEN: usize = 128;
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-pub const DEFAULT_MAX_PENDING_SESSIONS_PER_MAILBOX: usize = 64;
+pub const DEFAULT_MAX_PENDING_SESSIONS_PER_MAILBOX: usize = 8;
 pub const DEFAULT_CONTROL_CHANNEL_CAPACITY: usize = 64;
 pub const DEFAULT_MAX_EARLY_APP_FRAMES: usize = 16;
 pub const DEFAULT_MAX_EARLY_APP_BYTES: usize = 256 * 1024;
 pub const DEFAULT_MAX_CONTROL_MESSAGE_BYTES: usize = 64 * 1024;
-pub const DEFAULT_MAX_DATA_MESSAGE_BYTES: usize = 1024 * 1024;
+pub const DEFAULT_MAX_DATA_MESSAGE_BYTES: usize = 65_535;
 
 const MAX_SESSION_ID_GENERATION_ATTEMPTS: usize = 4;
 pub(super) const MAX_PUSHES_PER_MAILBOX: usize = 8;
@@ -24,6 +24,10 @@ pub(super) const MAX_PUSHES_PER_MAILBOX: usize = 8;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MailboxConfig {
     pub connect_timeout: Duration,
+    pub proof_timeout: Duration,
+    pub ping_interval: Duration,
+    pub liveness_timeout: Duration,
+    pub max_sessions_per_mailbox: usize,
     pub max_pending_sessions_per_mailbox: usize,
     pub control_channel_capacity: usize,
     pub max_early_app_frames: usize,
@@ -36,6 +40,10 @@ impl Default for MailboxConfig {
     fn default() -> Self {
         Self {
             connect_timeout: DEFAULT_CONNECT_TIMEOUT,
+            proof_timeout: Duration::from_secs(5),
+            ping_interval: Duration::from_secs(30),
+            liveness_timeout: Duration::from_secs(90),
+            max_sessions_per_mailbox: 16,
             max_pending_sessions_per_mailbox: DEFAULT_MAX_PENDING_SESSIONS_PER_MAILBOX,
             control_channel_capacity: DEFAULT_CONTROL_CHANNEL_CAPACITY,
             max_early_app_frames: DEFAULT_MAX_EARLY_APP_FRAMES,
@@ -338,10 +346,33 @@ impl<P> RegistryState<P> {
     }
 }
 
+#[derive(Debug, Default)]
+struct SessionCounts(std::sync::Mutex<HashMap<MailboxId, usize>>);
+
+pub(super) struct SessionSlot<'a> {
+    counts: &'a SessionCounts,
+    mailbox: &'a MailboxId,
+}
+
+impl Drop for SessionSlot<'_> {
+    fn drop(&mut self) {
+        let Ok(mut counts) = self.counts.0.lock() else {
+            return;
+        };
+        if let Some(count) = counts.get_mut(self.mailbox) {
+            *count -= 1;
+            if *count == 0 {
+                counts.remove(self.mailbox);
+            }
+        }
+    }
+}
+
 pub struct MailboxRegistry<P> {
     config: MailboxConfig,
     id_generator: Arc<dyn SessionIdGenerator>,
     state: Mutex<RegistryState<P>>,
+    sessions: SessionCounts,
 }
 
 impl<P> fmt::Debug for MailboxRegistry<P> {
@@ -359,12 +390,32 @@ impl<P> MailboxRegistry<P> {
             config,
             id_generator,
             state: Mutex::new(RegistryState::new()),
+            sessions: SessionCounts::default(),
         }
     }
 
     #[must_use]
     pub const fn config(&self) -> MailboxConfig {
         self.config
+    }
+
+    pub(super) fn reserve_session<'a>(&'a self, mailbox: &'a MailboxId) -> Option<SessionSlot<'a>> {
+        let mut counts = self.sessions.0.lock().ok()?;
+        let count = counts.entry(mailbox.clone()).or_default();
+        if *count >= self.config.max_sessions_per_mailbox {
+            return None;
+        }
+        *count += 1;
+        Some(SessionSlot {
+            counts: &self.sessions,
+            mailbox,
+        })
+    }
+
+    pub(super) fn counts(&self) -> Option<(usize, usize, usize)> {
+        let state = self.state.try_lock().ok()?;
+        let sessions = self.sessions.0.try_lock().ok()?.values().sum();
+        Some((state.plugins.len(), state.pending.len(), sessions))
     }
 
     pub async fn register_plugin(&self, mailbox_id: MailboxId) -> PluginRegistration {

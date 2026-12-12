@@ -36,25 +36,48 @@ def non_blank(raw: str | None) -> str | None:
     return trimmed or None
 
 
-def try_parse_relay_config(
-    raw_url: str | None, *, allow_insecure_ws: bool
-) -> relay_domain.RelayConfig | None:
-    normalized = non_blank(raw_url)
-    if normalized is None:
-        return None
-    try:
-        return relay_domain.RelayConfig(
-            relay_url=normalized, allow_insecure_ws=allow_insecure_ws
-        )
-    except relay_domain.RelayConfigError:
-        return None
+def _relay_limits(env: Mapping[str, str]) -> relay_domain.RelayLimits:
+    overrides: dict[str, int | float] = {}
+    for field in dataclasses.fields(relay_domain.RelayLimits):
+        key = f"APOLLO_PLUGIN_{field.name.upper()}"
+        raw = env.get(key)
+        if raw is None:
+            continue
+        parse = int if isinstance(field.default, int) else float
+        try:
+            overrides[field.name] = parse(raw)
+        except ValueError:
+            msg = f"Invalid numeric value for {key}"
+            raise relay_domain.RelayConfigError(msg) from None
+    return dataclasses.replace(relay_domain.DEFAULT_LIMITS, **overrides)
 
 
 @dataclasses.dataclass(frozen=True)
 class PluginRuntimeConfig:
     data_dir: pathlib.Path
-    relay_config: relay_domain.RelayConfig | None
+    raw_relay_url: dataclasses.InitVar[str | None]
     allow_insecure_ws: bool = False
+    limits: relay_domain.RelayLimits = relay_domain.DEFAULT_LIMITS
+    relay_config: relay_domain.RelayConfig | None = dataclasses.field(init=False)
+
+    def __post_init__(self, raw_relay_url: str | None) -> None:
+        object.__setattr__(self, "relay_config", self._parse_relay(raw_relay_url))
+
+    def relay_for(self, override: str | None) -> relay_domain.RelayConfig | None:
+        return self.relay_config if override is None else self._parse_relay(override)
+
+    def _parse_relay(self, raw_url: str | None) -> relay_domain.RelayConfig | None:
+        url = non_blank(raw_url)
+        if url is None:
+            return None
+        try:
+            return relay_domain.RelayConfig(
+                relay_url=url,
+                allow_insecure_ws=self.allow_insecure_ws,
+                limits=self.limits,
+            )
+        except relay_domain.RelayConfigError:
+            return None
 
     @property
     def secrets_path(self) -> pathlib.Path:
@@ -90,14 +113,11 @@ def resolve_runtime_config(
         default_hermes_home,
         default_data_dir=default_data_dir,
     )
-    allow_insecure_ws = env.get(APOLLO_ALLOW_INSECURE_WS_ENV) == "1"
-    relay_config = try_parse_relay_config(
-        env.get(APOLLO_RELAY_URL_ENV), allow_insecure_ws=allow_insecure_ws
-    )
     return PluginRuntimeConfig(
         data_dir=data_dir,
-        relay_config=relay_config,
-        allow_insecure_ws=allow_insecure_ws,
+        raw_relay_url=env.get(APOLLO_RELAY_URL_ENV),
+        allow_insecure_ws=env.get(APOLLO_ALLOW_INSECURE_WS_ENV) == "1",
+        limits=_relay_limits(env),
     )
 
 

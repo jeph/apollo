@@ -9,11 +9,13 @@ from typing import TYPE_CHECKING
 
 import noise.connection
 import pytest
+import websockets.asyncio.client
 import websockets.asyncio.server
 import websockets.exceptions
 
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
+from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.push import domain as push_domain
 from apollo_plugin.relay import control_rpc, domain, status_store, ws_adapter
 
@@ -221,6 +223,7 @@ class TestControlMessageParser:
         "invalid_raw",
         [
             "{not json",
+            "[" * 5000 + "]" * 5000,
             "[]",
             json.dumps({"jsonrpc": "1.0", "method": "app_connect"}),
             json.dumps({"jsonrpc": "2.0", "method": "app_connect", "params": {}}),
@@ -273,7 +276,7 @@ async def _echo_data(
 
 @contextlib.asynccontextmanager
 async def _starting_relay(
-    *, push_timeout_seconds: float = domain.DEFAULT_PUSH_TIMEOUT_SECONDS
+    *, limits: domain.RelayLimits = domain.DEFAULT_LIMITS
 ) -> AsyncGenerator[
     tuple[
         domain.RelayClient, asyncio.Queue[websockets.asyncio.server.ServerConnection]
@@ -295,7 +298,7 @@ async def _starting_relay(
             relay_url=f"ws://127.0.0.1:{port}",
             allow_insecure_ws=True,
             initial_backoff_seconds=0.01,
-            push_timeout_seconds=push_timeout_seconds,
+            limits=limits,
         )
         keypair = crypto_adapter.X25519KeyPairGenerator().generate()
         client = domain.RelayClient(
@@ -355,17 +358,14 @@ async def _verify_proof(
 
 @contextlib.asynccontextmanager
 async def _connected_relay(
-    *, push_timeout_seconds: float = domain.DEFAULT_PUSH_TIMEOUT_SECONDS
+    *, limits: domain.RelayLimits = domain.DEFAULT_LIMITS
 ) -> AsyncGenerator[
     tuple[
         domain.RelayClient, asyncio.Queue[websockets.asyncio.server.ServerConnection]
     ],
     None,
 ]:
-    async with _starting_relay(push_timeout_seconds=push_timeout_seconds) as (
-        client,
-        sockets,
-    ):
+    async with _starting_relay(limits=limits) as (client, sockets):
         control = await sockets.get()
         await _verify_proof(control, "control", b"", client.status().mailbox_id)
         assert client.status().state == domain.ConnectionState.CONNECTING
@@ -375,24 +375,26 @@ async def _connected_relay(
         yield client, sockets
 
 
+def _app_connect(client: domain.RelayClient, session_id: str) -> str:
+    return json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "method": "app_connect",
+            "params": {
+                "mailbox_id": client.status().mailbox_id,
+                "session_id": session_id,
+            },
+        }
+    )
+
+
 class TestRelayProof:
     def test_should_reject_binary_data_ack_and_keep_control_connected(self) -> None:
         async def run() -> None:
             async with _connected_relay() as (client, sockets):
                 control = await sockets.get()
                 mailbox_id = client.status().mailbox_id
-                await control.send(
-                    json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "method": "app_connect",
-                            "params": {
-                                "mailbox_id": mailbox_id,
-                                "session_id": "pending",
-                            },
-                        }
-                    )
-                )
+                await control.send(_app_connect(client, "pending"))
                 data = await sockets.get()
                 await _verify_proof(data, "data", b"pending", mailbox_id)
                 await data.send(b"ok")
@@ -451,18 +453,20 @@ class TestRelayProof:
 
         asyncio.run(run())
 
-    def test_should_time_out_waiting_for_ack(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(domain, "PROOF_TIMEOUT_SECONDS", 0.2)
-
+    def test_should_time_out_waiting_for_ack_and_accept_a_new_proof(self) -> None:
         async def run() -> None:
-            async with _starting_relay() as (client, sockets):
+            limits = domain.RelayLimits(proof_timeout_seconds=0.2)
+            async with _starting_relay(limits=limits) as (client, sockets):
                 control = await sockets.get()
                 await _verify_proof(control, "control", b"", client.status().mailbox_id)
                 await control.wait_closed()
                 assert control.close_code == 1008
                 assert client.status().connected_at is None
+
+                retry = await sockets.get()
+                await _verify_proof(retry, "control", b"", client.status().mailbox_id)
+                await retry.send("ok")
+                assert await client.wait_connected(wait_seconds=1)
 
         asyncio.run(run())
 
@@ -478,6 +482,24 @@ _PUSH = push_domain.Push(
 
 
 class TestRelayPush:
+    def test_should_reject_overflow_without_queuing_or_losing_the_next_push(
+        self,
+    ) -> None:
+        async def run() -> None:
+            limits = domain.RelayLimits(max_pending_pushes=1)
+            async with _connected_relay(limits=limits) as (client, sockets):
+                control = await sockets.get()
+                pending = asyncio.create_task(client.send_push(_PUSH))
+                request = json.loads(await control.recv())
+
+                assert await client.send_push(_PUSH) == push_domain.Delivery.FAILED
+                await _send_result(control, request["id"], "sent")
+                assert await pending == push_domain.Delivery.SENT
+
+                await _check_push(client, control)
+
+        asyncio.run(run())
+
     def test_should_route_reversed_replies_while_accepting_app_connections(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -520,18 +542,7 @@ class TestRelayPush:
                 assert request["id"] < other["id"]
 
                 await _send_result(control, other["id"], "dead_token")
-                await control.send(
-                    json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "method": "app_connect",
-                            "params": {
-                                "session_id": "sess-1",
-                                "mailbox_id": client.status().mailbox_id,
-                            },
-                        }
-                    )
-                )
+                await control.send(_app_connect(client, "sess-1"))
                 await _send_result(control, request["id"], "sent")
 
                 assert await asyncio.gather(first, second) == [
@@ -595,7 +606,8 @@ class TestRelayPush:
 
     def test_should_fail_if_the_relay_never_replies(self) -> None:
         async def run() -> None:
-            async with _connected_relay(push_timeout_seconds=0.01) as (client, _):
+            limits = domain.RelayLimits(push_timeout_seconds=0.01)
+            async with _connected_relay(limits=limits) as (client, _):
                 assert await client.send_push(_PUSH) == push_domain.Delivery.FAILED
 
         asyncio.run(run())
@@ -623,7 +635,193 @@ async def _send_result(
     )
 
 
+async def _check_push(
+    client: domain.RelayClient, control: websockets.asyncio.server.ServerConnection
+) -> None:
+    pending = asyncio.create_task(client.send_push(_PUSH))
+    request = json.loads(await control.recv())
+    await _send_result(control, request["id"], "sent")
+    assert await pending == push_domain.Delivery.SENT
+
+
+class TestWebsocketLimits:
+    def test_should_abort_a_stalled_data_write(self) -> None:
+        async def accept(socket: websockets.asyncio.server.ServerConnection) -> None:
+            await socket.wait_closed()
+
+        async def run() -> None:
+            async with (
+                asyncio.timeout(1),
+                websockets.asyncio.server.serve(accept, "127.0.0.1", 0) as server,
+            ):
+                port = server.sockets[0].getsockname()[1]
+                async with websockets.asyncio.client.connect(
+                    f"ws://127.0.0.1:{port}"
+                ) as connection:
+                    channel = ws_adapter.WebsocketsDataConnection(
+                        connection, domain.RelayLimits(write_timeout_seconds=0.01)
+                    )
+                    connection.pause_writing()
+
+                    with pytest.raises(
+                        domain.RelayTransportError, match="TimeoutError"
+                    ):
+                        await channel.send_bytes(b"frame")
+
+                    await connection.wait_closed()
+                    assert connection.close_code == 1006
+
+        asyncio.run(run())
+
+    def test_should_drop_an_unresponsive_control_but_keep_an_idle_data_socket(
+        self,
+    ) -> None:
+        async def run() -> None:
+            limits = domain.RelayLimits(
+                ping_interval_seconds=0.03,
+                read_timeout_seconds=0.15,
+                close_timeout_seconds=0.05,
+            )
+            async with _connected_relay(limits=limits) as (client, sockets):
+                control = await sockets.get()
+                mailbox_id = client.status().mailbox_id
+                await control.send(_app_connect(client, "idle"))
+                data = await sockets.get()
+                await _verify_proof(data, "data", b"idle", mailbox_id)
+                await data.send("ok")
+                await data.send(b"connected")
+                assert await data.recv() == b"connected"
+
+                control.transport.pause_reading()
+                try:
+                    retry = await sockets.get()
+                finally:
+                    control.transport.resume_reading()
+                await _verify_proof(retry, "control", b"", mailbox_id)
+                await retry.send("ok")
+                assert await client.wait_connected(wait_seconds=1)
+
+                await data.send(b"still here")
+                assert await data.recv() == b"still here"
+                assert client.active_session_ids() == {"idle"}
+
+        asyncio.run(run())
+
+    def test_should_keep_control_usable_after_an_oversized_data_frame(self) -> None:
+        async def run() -> None:
+            async with _connected_relay() as (client, sockets):
+                control = await sockets.get()
+                await control.send(_app_connect(client, "attachment"))
+                data = await sockets.get()
+                await _verify_proof(
+                    data, "data", b"attachment", client.status().mailbox_id
+                )
+                await data.send("ok")
+                full_frame = bytes(noise_domain.NOISE_MAX_MESSAGE_BYTES)
+                await data.send(full_frame)
+                assert await data.recv() == full_frame
+
+                await data.send(full_frame + b"!")
+                await data.wait_closed()
+
+                assert data.close_code == 1009
+                await _check_push(client, control)
+
+        asyncio.run(run())
+
+
 class TestRelayClient:
+    def test_should_count_pending_proofs_across_reconnects_without_blocking_pushes(
+        self,
+    ) -> None:
+        async def run() -> None:
+            limits = domain.RelayLimits(max_data_sessions=1)
+            async with _connected_relay(limits=limits) as (client, sockets):
+                control = await sockets.get()
+                mailbox_id = client.status().mailbox_id
+                await control.send(_app_connect(client, "pending"))
+                await control.send(_app_connect(client, "overflow"))
+                pending = await sockets.get()
+                await _verify_proof(pending, "data", b"pending", mailbox_id)
+                await control.close()
+                retry = await sockets.get()
+                await _verify_proof(retry, "control", b"", mailbox_id)
+                await retry.send("ok")
+                assert await client.wait_connected(wait_seconds=1)
+
+                await retry.send(_app_connect(client, "still-full"))
+                await _check_push(client, retry)
+                await pending.send("ok")
+                await pending.send(b"authenticated")
+                assert await pending.recv() == b"authenticated"
+                assert client.active_session_ids() == {"pending"}
+                await pending.close()
+                await _check_push(client, retry)
+
+                await retry.send(_app_connect(client, "next"))
+                recovered = await sockets.get()
+                await _verify_proof(recovered, "data", b"next", mailbox_id)
+                await recovered.send("ok")
+                await recovered.send(b"recovered")
+                assert await recovered.recv() == b"recovered"
+
+        asyncio.run(run())
+
+    def test_should_hold_the_slot_until_a_stalled_close_times_out(self) -> None:
+        async def run() -> None:
+            closing = asyncio.Event()
+            released = asyncio.Event()
+            recovered = asyncio.Event()
+
+            class StalledClose(FakeDataChannel):
+                async def close(self) -> None:
+                    closing.set()
+                    try:
+                        await asyncio.Event().wait()
+                    finally:
+                        released.set()
+
+            async def handle(
+                signal: domain.AppConnectSignal, channel: domain.DataChannel
+            ) -> None:
+                del channel
+                if signal.session_id == "retry":
+                    recovered.set()
+
+            control = FakeControlChannel([domain.AppConnectSignal("first", "mail")])
+            transport = FakeRelayTransport([control], {"first": StalledClose()})
+            client = domain.RelayClient(
+                config=domain.RelayConfig(
+                    "wss://relay.test",
+                    limits=domain.RelayLimits(
+                        max_data_sessions=1, close_timeout_seconds=0.02
+                    ),
+                ),
+                mailbox_id="mail",
+                transport=transport,
+                session_handler=handle,
+                runtime=domain.RelayRuntime(
+                    status_sink=RecordingStatusSink(),
+                    clock=lambda: dt.datetime.now(UTC),
+                    sleep=asyncio.sleep,
+                    pid=12345,
+                ),
+            )
+            client.start()
+            try:
+                async with asyncio.timeout(1):
+                    await closing.wait()
+                    control.push(domain.AppConnectSignal("overflow", "mail"))
+                    await released.wait()
+                    control.push(domain.AppConnectSignal("retry", "mail"))
+                    await recovered.wait()
+                assert transport.data_connections == ["first", "retry"]
+                assert client.status().state == domain.ConnectionState.CONNECTED
+            finally:
+                await client.stop()
+
+        asyncio.run(run())
+
     def test_should_reconnect_with_exponential_backoff_after_failures(self) -> None:
         async def run() -> None:
             config = domain.RelayConfig(

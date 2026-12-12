@@ -4,12 +4,12 @@ import asyncio
 import dataclasses
 from typing import TYPE_CHECKING, Protocol
 
-from apollo_plugin import config as plugin_config
 from apollo_plugin.relay import domain as relay_domain
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from apollo_plugin import config as plugin_config
     from apollo_plugin.credentials import domain as credentials_domain
 
 INITIAL_CONNECT_WAIT_SECONDS = 2.0
@@ -87,16 +87,11 @@ class ApolloGatewaySession:
         *,
         initial_wait_seconds: float = INITIAL_CONNECT_WAIT_SECONDS,
     ) -> bool:
-        relay_config = (
-            plugin_config.try_parse_relay_config(
-                relay_url_override,
-                allow_insecure_ws=self._runtime_config.allow_insecure_ws,
-            )
-            if relay_url_override is not None
-            else self._runtime_config.relay_config
-        )
+        relay_config = self._runtime_config.relay_for(relay_url_override)
         if relay_config is None:
             return False
+        if self._relay_client is not None:
+            return True
 
         keypair = self._secrets_service.ensure_identity()
         client = relay_domain.RelayClient(

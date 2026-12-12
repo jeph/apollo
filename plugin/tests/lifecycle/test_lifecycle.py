@@ -4,15 +4,16 @@ import asyncio
 import pathlib
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 import apollo_plugin
 from apollo_plugin import config as plugin_config
 from apollo_plugin.lifecycle import domain
+from apollo_plugin.relay import domain as relay_domain
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
-
-    import pytest
 
 
 class FakeLifecycleRegistrar:
@@ -179,6 +180,56 @@ class TestRegister:
 
 
 class TestRuntimeConfig:
+    def test_should_preserve_connection_limits_on_a_hermes_url_override(self) -> None:
+        runtime = plugin_config.resolve_runtime_config(
+            {
+                "APOLLO_RELAY_URL": "wss://default.example.com",
+                "APOLLO_PLUGIN_MAX_DATA_SESSIONS": "2",
+                "APOLLO_PLUGIN_MAX_PENDING_PUSHES": "3",
+                "APOLLO_PLUGIN_WS_MAX_QUEUE": "5",
+                "APOLLO_PLUGIN_PROOF_TIMEOUT_SECONDS": "0.25",
+                "APOLLO_PLUGIN_NOISE_HANDSHAKE_TIMEOUT_SECONDS": "1.5",
+                "APOLLO_PLUGIN_READ_TIMEOUT_SECONDS": "7",
+                "APOLLO_PLUGIN_PING_INTERVAL_SECONDS": "2",
+            },
+            pathlib.Path("/opt/hermes"),
+        )
+        expected = relay_domain.RelayLimits(
+            max_data_sessions=2,
+            max_pending_pushes=3,
+            ws_max_queue=5,
+            proof_timeout_seconds=0.25,
+            noise_handshake_timeout_seconds=1.5,
+            read_timeout_seconds=7,
+            ping_interval_seconds=2,
+        )
+
+        assert runtime.relay_config == relay_domain.RelayConfig(
+            "wss://default.example.com", limits=expected
+        )
+        override = runtime.relay_for("wss://override.example.com")
+        assert override == relay_domain.RelayConfig(
+            "wss://override.example.com", limits=expected
+        )
+
+    @pytest.mark.parametrize(
+        "env",
+        [
+            {"APOLLO_PLUGIN_MAX_DATA_SESSIONS": "0"},
+            {"APOLLO_PLUGIN_MAX_PENDING_PUSHES": "1.5"},
+            {"APOLLO_PLUGIN_PROOF_TIMEOUT_SECONDS": "nan"},
+            {"APOLLO_PLUGIN_NOISE_HANDSHAKE_TIMEOUT_SECONDS": "inf"},
+            {"APOLLO_PLUGIN_CLOSE_TIMEOUT_SECONDS": "-1"},
+            {
+                "APOLLO_PLUGIN_READ_TIMEOUT_SECONDS": "3",
+                "APOLLO_PLUGIN_PING_INTERVAL_SECONDS": "3",
+            },
+        ],
+    )
+    def test_should_reject_invalid_connection_limits(self, env: dict[str, str]) -> None:
+        with pytest.raises(relay_domain.RelayConfigError):
+            plugin_config.resolve_runtime_config(env, pathlib.Path("/opt/hermes"))
+
     def test_should_require_explicit_development_opt_in_for_plaintext(self) -> None:
         home = pathlib.Path("/opt/default-hermes")
         env = {"APOLLO_RELAY_URL": "ws://relay:8080"}

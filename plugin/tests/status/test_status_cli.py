@@ -34,7 +34,7 @@ class TestStatusDomain:
     ) -> None:
         runtime_config = plugin_config.PluginRuntimeConfig(
             data_dir=tmp_path,
-            relay_config=None,
+            raw_relay_url=None,
         )
 
         report = status_domain.build_status_report(
@@ -83,7 +83,7 @@ class TestStatusDomain:
         )
         runtime_config = plugin_config.PluginRuntimeConfig(
             data_dir=tmp_path,
-            relay_config=relay_domain.RelayConfig(relay_url="wss://relay.example.com"),
+            raw_relay_url="wss://relay.example.com",
         )
 
         report = status_domain.build_status_report(

@@ -44,8 +44,8 @@ def encode_push(request_id: int, push: push_domain.Push) -> str:
 def parse_control_message(raw: str) -> domain.AppConnectSignal | PushReply | None:
     try:
         payload = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        msg = f"control message is not valid JSON: {exc}"
+    except (ValueError, RecursionError) as exc:
+        msg = "control message is not valid JSON"
         raise ControlProtocolError(msg) from exc
 
     if not isinstance(payload, dict):

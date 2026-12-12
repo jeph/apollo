@@ -5,6 +5,7 @@ import contextlib
 import dataclasses
 import enum
 import logging
+import math
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Protocol
 from urllib import parse as urllib_parse
@@ -17,10 +18,6 @@ if TYPE_CHECKING:
 DEFAULT_INITIAL_BACKOFF_SECONDS = 0.5
 DEFAULT_MAX_BACKOFF_SECONDS = 30.0
 DEFAULT_BACKOFF_MULTIPLIER = 2.0
-DEFAULT_CONNECT_TIMEOUT_SECONDS = 10.0
-PROOF_TIMEOUT_SECONDS = 5.0
-DEFAULT_PUSH_TIMEOUT_SECONDS = 20.0
-_PUSH_CONCURRENCY = 4
 
 _ALLOWED_WS_SCHEMES = frozenset({"ws", "wss"})
 _LOGGER = logging.getLogger(__name__)
@@ -66,13 +63,41 @@ def normalize_relay_url(raw: str) -> str:
 
 
 @dataclasses.dataclass(frozen=True)
+class RelayLimits:
+    max_data_sessions: int = 16
+    max_pending_pushes: int = 4
+    control_max_bytes: int = 16 * 1024
+    ws_max_queue: int = 4
+    ws_write_limit_bytes: int = 32 * 1024
+    connect_timeout_seconds: float = 10.0
+    proof_timeout_seconds: float = 5.0
+    noise_handshake_timeout_seconds: float = 10.0
+    push_timeout_seconds: float = 20.0
+    write_timeout_seconds: float = 5.0
+    close_timeout_seconds: float = 2.0
+    ping_interval_seconds: float = 30.0
+    read_timeout_seconds: float = 90.0
+
+    def __post_init__(self) -> None:
+        for name, value in vars(self).items():
+            if not 0 < value < math.inf:
+                msg = f"{name} must be finite and positive"
+                raise RelayConfigError(msg)
+        if self.ping_interval_seconds >= self.read_timeout_seconds:
+            msg = "ping_interval_seconds must be less than read_timeout_seconds"
+            raise RelayConfigError(msg)
+
+
+DEFAULT_LIMITS = RelayLimits()
+
+
+@dataclasses.dataclass(frozen=True)
 class RelayConfig:
     relay_url: str
     initial_backoff_seconds: float = DEFAULT_INITIAL_BACKOFF_SECONDS
     max_backoff_seconds: float = DEFAULT_MAX_BACKOFF_SECONDS
     backoff_multiplier: float = DEFAULT_BACKOFF_MULTIPLIER
-    connect_timeout_seconds: float = DEFAULT_CONNECT_TIMEOUT_SECONDS
-    push_timeout_seconds: float = DEFAULT_PUSH_TIMEOUT_SECONDS
+    limits: RelayLimits = DEFAULT_LIMITS
 
     allow_insecure_ws: dataclasses.InitVar[bool] = False
 
@@ -90,12 +115,6 @@ class RelayConfig:
             raise RelayConfigError(msg)
         if self.backoff_multiplier < 1.0:
             msg = "backoff_multiplier must be >= 1.0"
-            raise RelayConfigError(msg)
-        if self.connect_timeout_seconds <= 0:
-            msg = "connect_timeout_seconds must be positive"
-            raise RelayConfigError(msg)
-        if self.push_timeout_seconds <= 0:
-            msg = "push_timeout_seconds must be positive"
             raise RelayConfigError(msg)
 
     def backoff_delay_seconds(self, attempt: int) -> float:
@@ -192,11 +211,9 @@ class RelayClient:
         self._session_handler = session_handler
         self._runtime = runtime
 
-        self._stop_event = asyncio.Event()
         self._connected_event = asyncio.Event()
         self._control_task: asyncio.Task[None] | None = None
         self._active_control: ControlChannel | None = None
-        self._push_slots = asyncio.Semaphore(_PUSH_CONCURRENCY)
         self._session_tasks: dict[str, asyncio.Task[None]] = {}
         self._active_sessions: set[str] = set()
 
@@ -224,7 +241,6 @@ class RelayClient:
     def start(self) -> None:
         if self._control_task is not None and not self._control_task.done():
             return
-        self._stop_event.clear()
         self._connected_event.clear()
         self._control_task = asyncio.create_task(
             self._control_loop(),
@@ -239,37 +255,26 @@ class RelayClient:
         return True
 
     async def send_push(self, push: push_domain.Push) -> push_domain.Delivery:
-        async with self._push_slots:
-            control = self._active_control
-            if control is None:
-                return push_domain.Delivery.FAILED
-            try:
-                async with asyncio.timeout(self._config.push_timeout_seconds):
-                    return await control.send_push(push)
-            except (RelayTransportError, OSError):
-                return push_domain.Delivery.FAILED
+        control = self._active_control
+        if control is None:
+            return push_domain.Delivery.FAILED
+        try:
+            async with asyncio.timeout(self._config.limits.push_timeout_seconds):
+                return await control.send_push(push)
+        except (RelayTransportError, OSError):
+            return push_domain.Delivery.FAILED
 
     async def stop(self) -> None:
-        self._stop_event.set()
         self._connected_event.clear()
-
-        active_control = self._active_control
         self._active_control = None
-        if active_control is not None:
-            with contextlib.suppress(RelayTransportError, OSError):
-                await active_control.close()
-
+        tasks = list(self._session_tasks.values())
         if self._control_task is not None:
-            self._control_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._control_task
-            self._control_task = None
-
-        pending_sessions = list(self._session_tasks.values())
-        for task in pending_sessions:
+            tasks.append(self._control_task)
+        for task in tasks:
             task.cancel()
-        if pending_sessions:
-            await asyncio.gather(*pending_sessions, return_exceptions=True)
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._control_task = None
         self._session_tasks.clear()
         self._active_sessions.clear()
 
@@ -277,7 +282,7 @@ class RelayClient:
         self._publish_state(ConnectionState.DISCONNECTED, last_error=None)
 
     async def _control_loop(self) -> None:
-        while not self._stop_event.is_set():
+        while True:
             next_state = (
                 ConnectionState.RECONNECTING
                 if self._reconnect_attempts > 0
@@ -286,10 +291,6 @@ class RelayClient:
             self._publish_state(next_state, last_error=self._last_error)
 
             error_message = await self._run_single_control_connection()
-            if self._stop_event.is_set():
-                return
-
-            self._connected_event.clear()
             self._connected_at = None
             self._reconnect_attempts += 1
             self._publish_state(
@@ -298,14 +299,16 @@ class RelayClient:
             )
 
             delay = self._config.backoff_delay_seconds(self._reconnect_attempts)
-            await self._sleep_unless_stopped(delay)
+            await self._runtime.sleep(delay)
 
     async def _run_single_control_connection(self) -> str:
         try:
             control = await self._transport.connect_control()
         except (RelayTransportError, OSError) as exc:
-            _LOGGER.warning("failed to connect relay control channel: %s", exc)
-            return str(exc)
+            _LOGGER.warning(
+                "failed to connect relay control channel: %s", type(exc).__name__
+            )
+            return type(exc).__name__
 
         self._active_control = control
         self._reconnect_attempts = 0
@@ -317,35 +320,32 @@ class RelayClient:
         try:
             return await self._read_control_signals(control)
         finally:
-            if self._active_control is control:
-                self._active_control = None
-            with contextlib.suppress(RelayTransportError, OSError):
-                await control.close()
+            self._active_control = None
+            self._connected_event.clear()
+            await self._close(control)
 
     async def _read_control_signals(self, control: ControlChannel) -> str:
-        while not self._stop_event.is_set():
+        while True:
             try:
                 signal = await control.recv_signal()
-            except RelayConnectionReplacedError as exc:
+            except RelayConnectionReplacedError:
                 _LOGGER.warning("relay control connection replaced by newer plugin")
-                return str(exc)
+                return "relay control connection replaced"
             except (RelayTransportError, OSError) as exc:
-                return str(exc)
+                return type(exc).__name__
 
             if signal is None:
                 return "relay control channel closed"
 
             self._handle_connect_signal(signal)
-        return "client stopped"
 
     def _handle_connect_signal(self, signal: AppConnectSignal) -> None:
         if signal.mailbox_id != self._mailbox_id:
             _LOGGER.warning("ignoring app_connect for mismatched mailbox")
             return
-        self._spawn_data_session(signal)
-
-    def _spawn_data_session(self, signal: AppConnectSignal) -> None:
         if signal.session_id in self._session_tasks:
+            return
+        if len(self._session_tasks) >= self._config.limits.max_data_sessions:
             return
         task = asyncio.create_task(
             self._run_data_session(signal),
@@ -366,26 +366,15 @@ class RelayClient:
             )
         finally:
             self._active_sessions.discard(signal.session_id)
-            self._session_tasks.pop(signal.session_id, None)
             if data_channel is not None:
-                with contextlib.suppress(RelayTransportError, OSError):
-                    await data_channel.close()
+                await self._close(data_channel)
+            self._session_tasks.pop(signal.session_id, None)
             self._publish_snapshot()
 
-    async def _sleep_unless_stopped(self, delay_seconds: float) -> None:
-        async def _wait_delay() -> None:
-            await self._runtime.sleep(delay_seconds)
-
-        sleep_task = asyncio.create_task(_wait_delay())
-        stop_task = asyncio.create_task(self._stop_event.wait())
-        _, pending = await asyncio.wait(
-            {sleep_task, stop_task},
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        for task in pending:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+    async def _close(self, channel: DataChannel | ControlChannel) -> None:
+        with contextlib.suppress(RelayTransportError, OSError):
+            async with asyncio.timeout(self._config.limits.close_timeout_seconds):
+                await channel.close()
 
     def _publish_state(
         self,

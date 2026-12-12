@@ -1,17 +1,18 @@
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import logging
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin.noise import domain as noise_domain
+from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from apollo_plugin.credentials import domain as credentials_domain
-    from apollo_plugin.relay import domain as relay_domain
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,16 +41,14 @@ class NoiseRpcSessionHandler:
             [rpc_domain.RpcSessionContext],
             rpc_domain.RpcSessionServer,
         ],
-        framing_config: noise_domain.FramingConfig = (
-            noise_domain.DEFAULT_FRAMING_CONFIG
-        ),
         pairing_challenge_provider: rpc_domain.PairingChallengeProvider | None = None,
+        limits: relay_domain.RelayLimits = relay_domain.DEFAULT_LIMITS,
     ) -> None:
         self._secrets_provider = secrets_provider
         self._cipher_factory = cipher_factory
         self._rpc_server_factory = rpc_server_factory
-        self._framing_config = framing_config
         self._pairing_challenge_provider = pairing_challenge_provider
+        self._limits = limits
 
     async def __call__(
         self,
@@ -90,12 +89,11 @@ class NoiseRpcSessionHandler:
             ),
         )
         try:
-            encrypted_channel, _ = await noise_domain.perform_responder_handshake(
-                data_channel,
-                cipher,
-                framing_config=self._framing_config,
-            )
-        except noise_domain.NoiseSessionError as exc:
+            async with asyncio.timeout(self._limits.noise_handshake_timeout_seconds):
+                encrypted_channel, _ = await noise_domain.perform_responder_handshake(
+                    data_channel, cipher
+                )
+        except (noise_domain.NoiseSessionError, TimeoutError) as exc:
             _LOGGER.warning("Noise handshake failed: %s", type(exc).__name__)
             return None
         return encrypted_channel

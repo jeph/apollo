@@ -10,6 +10,8 @@ base64 = "0.22"
 curve25519-dalek = { version = "5", default-features = false }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink"] }
 httpdate = "1.0"
+hyper = { version = "1.13.1", features = ["http1", "server"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
 jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "rustls"] }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -17,15 +19,15 @@ serde_json = "1.0.157"
 sha2 = "0.11"
 snow = { version = "0.10", default-features = false, features = ["std", "default-resolver", "use-chacha20poly1305", "use-sha2", "use-curve25519", "use-getrandom"] }
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5.3", features = ["util"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["test-util"] }
+tokio = { version = "1.54.1", features = ["io-util", "test-util"] }
 http-body-util = "0.1.5"
 tokio-tungstenite = "0.29.0"
-tower = { version = "0.5.3", features = ["util"] }
 
 [profile.dev]
 opt-level = 0

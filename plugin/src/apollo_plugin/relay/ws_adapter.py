@@ -30,21 +30,62 @@ _SOCKET_LOGGER = logging.getLogger(f"{__name__}.socket")
 _SOCKET_LOGGER.setLevel(logging.INFO)
 
 
+async def _write(
+    connection: websockets.asyncio.client.ClientConnection,
+    payload: bytes | str,
+    limits: domain.RelayLimits,
+) -> None:
+    try:
+        async with asyncio.timeout(limits.write_timeout_seconds):
+            await connection.send(payload)
+    except asyncio.CancelledError:
+        connection.transport.abort()
+        raise
+    except (OSError, websockets.exceptions.WebSocketException) as exc:
+        connection.transport.abort()
+        msg = f"relay write failed ({type(exc).__name__})"
+        raise domain.RelayTransportError(msg) from exc
+
+
+async def _close(
+    connection: websockets.asyncio.client.ClientConnection,
+    limits: domain.RelayLimits,
+    code: int = CLOSE_CODE_NORMAL,
+) -> None:
+    try:
+        async with asyncio.timeout(limits.close_timeout_seconds):
+            await connection.close(code=code)
+    except asyncio.CancelledError:
+        connection.transport.abort()
+        raise
+    except (OSError, websockets.exceptions.WebSocketException):
+        connection.transport.abort()
+
+
 class WebsocketsControlConnection:
-    def __init__(self, connection: websockets.asyncio.client.ClientConnection) -> None:
+    def __init__(
+        self,
+        connection: websockets.asyncio.client.ClientConnection,
+        limits: domain.RelayLimits,
+    ) -> None:
         self._connection = connection
+        self._limits = limits
         self._request_ids = itertools.count(1)
         self._pending: dict[int, asyncio.Future[push_domain.Delivery]] = {}
 
     async def send_push(self, push: push_domain.Push) -> push_domain.Delivery:
+        if len(self._pending) >= self._limits.max_pending_pushes:
+            return push_domain.Delivery.FAILED
         request_id = next(self._request_ids)
         reply = asyncio.Future[push_domain.Delivery]()
         self._pending[request_id] = reply
         try:
-            await self._connection.send(control_rpc.encode_push(request_id, push))
+            await _write(
+                self._connection,
+                control_rpc.encode_push(request_id, push),
+                self._limits,
+            )
             return await reply
-        except websockets.exceptions.WebSocketException:
-            return push_domain.Delivery.FAILED
         finally:
             self._pending.pop(request_id, None)
 
@@ -77,7 +118,7 @@ class WebsocketsControlConnection:
                 raise domain.RelayConnectionReplacedError(msg) from exc
             raise domain.RelayTransportError(msg) from exc
         except websockets.exceptions.WebSocketException as exc:
-            raise domain.RelayTransportError(str(exc)) from exc
+            raise domain.RelayTransportError(type(exc).__name__) from exc
 
         if not isinstance(message, str):
             msg = "expected text frame on relay control websocket"
@@ -89,15 +130,17 @@ class WebsocketsControlConnection:
             if not reply.done():
                 reply.set_result(push_domain.Delivery.FAILED)
         self._pending.clear()
-        try:
-            await self._connection.close()
-        except websockets.exceptions.WebSocketException as exc:
-            raise domain.RelayTransportError(str(exc)) from exc
+        await _close(self._connection, self._limits)
 
 
 class WebsocketsDataConnection:
-    def __init__(self, connection: websockets.asyncio.client.ClientConnection) -> None:
+    def __init__(
+        self,
+        connection: websockets.asyncio.client.ClientConnection,
+        limits: domain.RelayLimits,
+    ) -> None:
         self._connection = connection
+        self._limits = limits
 
     async def recv_bytes(self) -> bytes | None:
         try:
@@ -105,7 +148,7 @@ class WebsocketsDataConnection:
         except websockets.exceptions.ConnectionClosed:
             return None
         except websockets.exceptions.WebSocketException as exc:
-            raise domain.RelayTransportError(str(exc)) from exc
+            raise domain.RelayTransportError(type(exc).__name__) from exc
 
         if not isinstance(message, bytes):
             msg = "expected binary frame on relay data websocket"
@@ -113,16 +156,10 @@ class WebsocketsDataConnection:
         return message
 
     async def send_bytes(self, payload: bytes) -> None:
-        try:
-            await self._connection.send(payload)
-        except websockets.exceptions.WebSocketException as exc:
-            raise domain.RelayTransportError(str(exc)) from exc
+        await _write(self._connection, payload, self._limits)
 
     async def close(self) -> None:
-        try:
-            await self._connection.close(code=CLOSE_CODE_NORMAL)
-        except websockets.exceptions.WebSocketException as exc:
-            raise domain.RelayTransportError(str(exc)) from exc
+        await _close(self._connection, self._limits)
 
 
 class WebsocketsRelayTransport:
@@ -130,38 +167,50 @@ class WebsocketsRelayTransport:
         self, config: domain.RelayConfig, keypair: credentials_domain.KeyPair
     ) -> None:
         self._config = config
+        self._limits = config.limits
         self._keypair = keypair
 
     async def connect_control(self) -> WebsocketsControlConnection:
-        return WebsocketsControlConnection(await self._open("control", b""))
+        connection = await self._open("control", b"", self._limits.control_max_bytes)
+        return WebsocketsControlConnection(connection, self._limits)
 
     async def connect_data(self, session_id: str) -> WebsocketsDataConnection:
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session_id):
             msg = "invalid relay session identifier"
             raise domain.RelayTransportError(msg)
-        return WebsocketsDataConnection(
-            await self._open("data", session_id.encode("ascii"))
+        connection = await self._open(
+            "data", session_id.encode("ascii"), noise_domain.NOISE_MAX_MESSAGE_BYTES
         )
+        return WebsocketsDataConnection(connection, self._limits)
 
     async def _open(
-        self, channel: str, payload: bytes
+        self, channel: str, payload: bytes, max_size: int
     ) -> websockets.asyncio.client.ClientConnection:
         try:
             connection = await websockets.asyncio.client.connect(
                 f"{self._config.relay_url}/v2/plugin/{channel}",
                 logger=_SOCKET_LOGGER,
-                open_timeout=self._config.connect_timeout_seconds,
-                close_timeout=1,
+                compression=None,
+                max_size=max_size,
+                max_queue=self._limits.ws_max_queue,
+                write_limit=self._limits.ws_write_limit_bytes,
+                open_timeout=self._limits.connect_timeout_seconds,
+                close_timeout=self._limits.close_timeout_seconds,
+                ping_interval=self._limits.ping_interval_seconds,
+                ping_timeout=(
+                    self._limits.read_timeout_seconds
+                    - self._limits.ping_interval_seconds
+                ),
             )
         except (websockets.exceptions.WebSocketException, OSError) as exc:
             msg = f"relay connection failed ({type(exc).__name__})"
             raise domain.RelayTransportError(msg) from exc
 
         try:
-            async with asyncio.timeout(domain.PROOF_TIMEOUT_SECONDS):
+            async with asyncio.timeout(self._limits.proof_timeout_seconds):
                 await self._prove(connection, channel, payload)
         except asyncio.CancelledError:
-            await connection.close()
+            await _close(connection, self._limits)
             raise
         except (
             websockets.exceptions.WebSocketException,
@@ -169,7 +218,7 @@ class WebsocketsRelayTransport:
             noise_domain.NoiseSessionError,
             domain.RelayTransportError,
         ) as exc:
-            await connection.close(code=_POLICY_VIOLATION)
+            await _close(connection, self._limits, _POLICY_VIOLATION)
             msg = f"relay proof failed ({type(exc).__name__})"
             raise domain.RelayTransportError(msg) from exc
         return connection
@@ -180,7 +229,7 @@ class WebsocketsRelayTransport:
         channel: str,
         payload: bytes,
     ) -> None:
-        await connection.send(self._keypair.public_key)
+        await _write(connection, self._keypair.public_key, self._limits)
         challenge = await connection.recv()
         if not isinstance(challenge, bytes) or len(challenge) != _CHALLENGE_SIZE:
             msg = "invalid relay challenge"
@@ -197,7 +246,7 @@ class WebsocketsRelayTransport:
         if proof.read_handshake_message(challenge):
             msg = "unexpected relay challenge payload"
             raise domain.RelayTransportError(msg)
-        await connection.send(proof.write_handshake_message(payload))
+        await _write(connection, proof.write_handshake_message(payload), self._limits)
         if await connection.recv() != "ok":
             msg = "expected relay proof acknowledgment"
             raise domain.RelayTransportError(msg)

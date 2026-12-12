@@ -31,6 +31,8 @@ dependencies = [
  "futures-util",
  "http-body-util",
  "httpdate",
+ "hyper",
+ "hyper-util",
  "jsonwebtoken",
  "reqwest",
  "serde",

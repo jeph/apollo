@@ -199,6 +199,7 @@ def _make_session_handler(
         Callable[[rpc_domain.AuthenticatedDevice], rpc_domain.SendHandler] | None
     ) = None,
     event_observer: rpc_domain.SessionEventObserver | None = None,
+    limits: relay_domain.RelayLimits = relay_domain.DEFAULT_LIMITS,
 ) -> session_handler.NoiseRpcSessionHandler:
     def _build_rpc_server(
         context: rpc_domain.RpcSessionContext,
@@ -227,6 +228,7 @@ def _make_session_handler(
         cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
         rpc_server_factory=_build_rpc_server,
         pairing_challenge_provider=pairing_challenge_provider,
+        limits=limits,
     )
 
 
@@ -931,6 +933,45 @@ class TestJsonRpcNoiseSession:
 
 
 class TestNoiseRpcSessionHandler:
+    def test_should_release_a_silent_phone_without_marking_it_seen(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        async def run() -> None:
+            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+            device = credentials_domain.PairedDevice(
+                device_id="silent-device",
+                name="Phone",
+                shared_secret=bytes([0x11] * 32),
+                preview_key=bytes([0x22] * 32),
+                paired_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
+            )
+            secrets = credentials_domain.SecretsService(
+                repository=_InMemorySecretsRepo(
+                    credentials_domain.SecretsBundle(keypair=keypair, devices=(device,))
+                ),
+                key_generator=crypto_adapter.X25519KeyPairGenerator(),
+                clock=lambda: dt.datetime.now(tz=dt.UTC),
+            )
+            handler = _make_session_handler(
+                secrets_service=secrets,
+                limits=relay_domain.RelayLimits(noise_handshake_timeout_seconds=0.01),
+            )
+            signal = relay_domain.AppConnectSignal(
+                "silent-session", keypair.mailbox_id, device.device_id
+            )
+            phone, plugin = _make_channel_pair()
+
+            async with asyncio.timeout(1):
+                await handler(signal, plugin)
+                assert await phone.recv_bytes() is None
+
+            assert secrets.get_device(device.device_id) == device
+            assert signal.session_id not in caplog.text
+            assert signal.mailbox_id not in caplog.text
+            assert device.device_id not in caplog.text
+
+        asyncio.run(run())
+
     def test_should_authenticate_paired_device_serve_rpc_and_touch_last_seen(
         self,
     ) -> None:

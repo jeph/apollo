@@ -13,32 +13,47 @@ use super::ws::{self, RelayClose};
 const PROTOCOL: &str = "Noise_NK_25519_ChaChaPoly_SHA256";
 const MAILBOX_PREFIX: &[u8] = b"apollo-mailbox-v1:";
 const HANDSHAKE_OVERHEAD: usize = 32 + 16;
-const DEADLINE: Duration = Duration::from_secs(5);
 
-pub(super) async fn control(socket: &mut WebSocket) -> Option<MailboxId> {
-    authenticate(socket, b"apollo-relay-v2:control", |mailbox, payload| {
-        payload.is_empty().then_some(mailbox)
-    })
+pub(super) async fn control(socket: &mut WebSocket, timeout: Duration) -> Option<MailboxId> {
+    authenticate(
+        socket,
+        timeout,
+        b"apollo-relay-v2:control",
+        |mailbox, payload| payload.is_empty().then_some(mailbox),
+    )
     .await
 }
 
-pub(super) async fn data(socket: &mut WebSocket) -> Option<(MailboxId, SessionId)> {
-    authenticate(socket, b"apollo-relay-v2:data", |mailbox, payload| {
-        let session = SessionId::new(str::from_utf8(payload).ok()?).ok()?;
-        Some((mailbox, session))
-    })
+pub(super) async fn data(
+    socket: &mut WebSocket,
+    timeout: Duration,
+) -> Option<(MailboxId, SessionId)> {
+    authenticate(
+        socket,
+        timeout,
+        b"apollo-relay-v2:data",
+        |mailbox, payload| {
+            let session = SessionId::new(str::from_utf8(payload).ok()?).ok()?;
+            Some((mailbox, session))
+        },
+    )
     .await
 }
 
 async fn authenticate<T>(
     socket: &mut WebSocket,
+    timeout: Duration,
     context: &[u8],
     accept: impl FnOnce(MailboxId, &[u8]) -> Option<T>,
 ) -> Option<T> {
-    let result = time::timeout(DEADLINE, handshake(socket, context, accept)).await;
+    let result = time::timeout(timeout, handshake(socket, context, accept)).await;
     if let Ok(Some(identity)) = result {
         return Some(identity);
     }
+    tracing::debug!(
+        timed_out = result.is_err(),
+        "plugin authentication rejected"
+    );
     ws::close_socket(socket, RelayClose::AuthenticationFailed).await;
     None
 }

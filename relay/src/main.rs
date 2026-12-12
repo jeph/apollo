@@ -7,6 +7,7 @@ use tokio::net::TcpListener;
 use tokio::signal;
 use tracing_subscriber::EnvFilter;
 
+use apollo_relay::admission::Limits;
 use apollo_relay::config;
 use apollo_relay::config::BuildProfile;
 use apollo_relay::config::LogFormat;
@@ -46,6 +47,23 @@ async fn main() -> ExitCode {
         }
     };
 
+    let mailbox = match server_config.mailbox.with_limits(|key| env::var(key).ok()) {
+        Ok(mailbox) => mailbox,
+        Err(error) => {
+            tracing::error!(%error, "failed to configure mailbox limits");
+            return ExitCode::FAILURE;
+        }
+    };
+    let limits = match Limits::from_env(|key| {
+        env::var_os(key).map(|value| value.into_string().unwrap_or_default())
+    }) {
+        Ok(limits) => limits,
+        Err(error) => {
+            tracing::error!(%error, "failed to configure connection limits");
+            return ExitCode::FAILURE;
+        }
+    };
+
     let push = match env::var_os(CREDENTIALS_ENV)
         .as_deref()
         .map(|path| push::from_service_account(path.as_ref()))
@@ -75,7 +93,7 @@ async fn main() -> ExitCode {
         service = SERVICE_NAME,
         profile = server_config.profile.as_str(),
         log_filter = %server_config.log_filter,
-        connect_timeout_ms = server_config.mailbox.connect_timeout.as_millis(),
+        connect_timeout_ms = mailbox.connect_timeout.as_millis(),
         "server listening"
     );
     tracing::debug!(
@@ -85,13 +103,10 @@ async fn main() -> ExitCode {
 
     let reporter = Arc::new(StaticHealthReporter::new(SERVICE_NAME));
     let id_generator = Arc::new(RandomSessionIdGenerator);
-    let registry = Arc::new(MailboxRegistry::<WebSocket>::new(
-        server_config.mailbox,
-        id_generator,
-    ));
+    let registry = Arc::new(MailboxRegistry::<WebSocket>::new(mailbox, id_generator));
     let router = server::build_router(reporter, registry, push);
 
-    if let Err(error) = server::serve(listener, router, shutdown_signal()).await {
+    if let Err(error) = server::serve(listener, router, shutdown_signal(), limits).await {
         tracing::error!(%error, "server exited with error");
         return ExitCode::FAILURE;
     }

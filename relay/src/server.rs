@@ -1,10 +1,20 @@
 use std::io;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::ws::WebSocket;
-use tokio::net::TcpListener;
+use hyper::server::conn::http1;
+use hyper::service;
+use hyper_util::rt::TokioIo;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::task::JoinSet;
+use tokio::time::{self, Instant, MissedTickBehavior};
 
+use crate::admission::{Admission, Lease, Limits};
 use crate::health::domain::HealthReporter;
 use crate::health::http;
 use crate::mailbox::domain::MailboxRegistry;
@@ -19,30 +29,191 @@ pub fn build_router(
     http::router(reporter).merge(ws::router(registry, push))
 }
 
-pub async fn serve<F>(listener: TcpListener, router: Router, shutdown: F) -> io::Result<()>
+pub async fn serve<F>(
+    listener: TcpListener,
+    router: Router,
+    shutdown: F,
+    limits: Limits,
+) -> io::Result<()>
 where
     F: Future<Output = ()> + Send + 'static,
 {
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown)
-        .await
+    let timeout = limits.http_timeout;
+    let admission = Admission::new(limits);
+    let mut tasks = JoinSet::new();
+    let mut http_timeouts = 0;
+    let mut http_errors = 0;
+    let mut report = time::interval(Duration::from_secs(30));
+    report.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    report.tick().await;
+    tokio::pin!(shutdown);
+    loop {
+        tokio::select! {
+            biased;
+            () = &mut shutdown => break,
+            _ = report.tick() => admission.report(http_timeouts, http_errors),
+            Some(result) = tasks.join_next(), if !tasks.is_empty() => match result {
+                Ok(HttpOutcome::Complete) => (),
+                Ok(HttpOutcome::Timeout) => http_timeouts += 1,
+                Ok(HttpOutcome::Failed) | Err(_) => http_errors += 1,
+            },
+            incoming = listener.accept() => {
+                let (stream, address) = match incoming {
+                    Ok(incoming) => incoming,
+                    Err(error) => {
+                        tracing::warn!(%error, "TCP accept failed");
+                        time::sleep(Duration::from_secs(1)).await;
+                        continue;
+                    }
+                };
+                if let Some(lease) = admission.accept(address.ip()) {
+                    tasks.spawn(serve_http(stream, lease, router.clone(), Instant::now() + timeout));
+                }
+            }
+        }
+    }
+    drop(listener);
+    while tasks.join_next().await.is_some() {}
+    admission.report(http_timeouts, http_errors);
+    Ok(())
+}
+
+enum HttpOutcome {
+    Complete,
+    Timeout,
+    Failed,
+}
+
+async fn serve_http(
+    stream: TcpStream,
+    lease: Arc<Lease>,
+    router: Router,
+    deadline: Instant,
+) -> HttpOutcome {
+    use tower::ServiceExt;
+
+    let connection = lease.connection();
+    let io = TokioIo::new(LeasedStream {
+        stream,
+        _lease: lease,
+    });
+    let service = service::service_fn(move |mut request| {
+        request.extensions_mut().insert(connection.clone());
+        router.clone().oneshot(request)
+    });
+    let http = http1::Builder::new()
+        .keep_alive(false)
+        .max_buf_size(16 * 1024)
+        .serve_connection(io, service)
+        .with_upgrades();
+    match time::timeout_at(deadline, http).await {
+        Ok(Ok(())) => HttpOutcome::Complete,
+        Ok(Err(_)) => HttpOutcome::Failed,
+        Err(_) => HttpOutcome::Timeout,
+    }
+}
+
+struct LeasedStream {
+    stream: TcpStream,
+    _lease: Arc<Lease>,
+}
+
+impl AsyncRead for LeasedStream {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for LeasedStream {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.stream).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
+    }
 }
 
 #[cfg(test)]
 mod server_lifecycle {
     use std::error::Error;
     use std::sync::Arc;
+    use std::time::Duration;
 
     use axum::extract::ws::WebSocket;
-    use tokio::net::TcpListener;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
     use tokio::sync::oneshot;
+    use tokio::time;
 
-    use super::build_router;
-    use super::serve;
+    use super::{build_router, serve};
+    use crate::admission::Limits;
     use crate::health::domain::StaticHealthReporter;
+    use crate::health::http;
     use crate::mailbox::domain::MailboxConfig;
     use crate::mailbox::domain::MailboxRegistry;
     use crate::mailbox::random_id::RandomSessionIdGenerator;
+
+    #[tokio::test]
+    async fn should_expire_partial_headers_and_recover_the_only_http_slot()
+    -> Result<(), Box<dyn Error>> {
+        let limits = Limits::from_env(|key| match key {
+            "RELAY_MAX_HTTP_CONNECTIONS" => Some("1".to_owned()),
+            "RELAY_HTTP_TIMEOUT_MS" => Some("200".to_owned()),
+            _ => None,
+        })?;
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let address = listener.local_addr()?;
+        let router = http::router(Arc::new(StaticHealthReporter::new("apollo-relay")));
+        let (stop, shutdown) = oneshot::channel::<()>();
+        let server = tokio::spawn(serve(
+            listener,
+            router,
+            async move {
+                let _ = shutdown.await;
+            },
+            limits,
+        ));
+        let mut partial = TcpStream::connect(address).await?;
+        partial
+            .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n")
+            .await?;
+        let mut response = String::new();
+        time::timeout(
+            Duration::from_secs(2),
+            partial.read_to_string(&mut response),
+        )
+        .await??;
+        assert_eq!(response, "");
+
+        let mut probe = TcpStream::connect(address).await?;
+        probe
+            .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n")
+            .await?;
+        time::timeout(Duration::from_secs(2), probe.read_to_string(&mut response)).await??;
+        assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
+        assert!(
+            response
+                .to_ascii_lowercase()
+                .contains("\r\nconnection: close\r\n"),
+            "{response}"
+        );
+        stop.send(()).map_err(|()| "server stopped unexpectedly")?;
+        server.await??;
+        Ok(())
+    }
 
     #[tokio::test]
     async fn should_start_and_stop_gracefully_on_shutdown_signal() -> Result<(), Box<dyn Error>> {
@@ -56,9 +227,14 @@ mod server_lifecycle {
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
         let server_task = tokio::spawn(async move {
-            serve(listener, router, async move {
-                let _ = shutdown_rx.await;
-            })
+            serve(
+                listener,
+                router,
+                async move {
+                    let _ = shutdown_rx.await;
+                },
+                Limits::default(),
+            )
             .await
         });
 

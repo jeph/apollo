@@ -85,6 +85,7 @@ pub struct ServerConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub enum ConfigError {
+    InvalidLimit(&'static str),
     InvalidBindAddress {
         raw_value: String,
         source: AddrParseError,
@@ -97,6 +98,7 @@ pub enum ConfigError {
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InvalidLimit(key) => write!(f, "invalid relay limit for {key}"),
             Self::InvalidBindAddress { raw_value, source } => {
                 write!(f, "invalid bind address '{raw_value}': {source}")
             }
@@ -114,7 +116,7 @@ impl Error for ConfigError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::InvalidBindAddress { source, .. } => Some(source),
-            Self::InvalidConnectTimeout { .. } => None,
+            Self::InvalidConnectTimeout { .. } | Self::InvalidLimit(_) => None,
         }
     }
 }
@@ -150,6 +152,52 @@ impl ServerConfig {
             log_filter,
             mailbox,
         })
+    }
+}
+
+pub(crate) fn positive<T: std::str::FromStr + Default + PartialOrd>(
+    key: &'static str,
+    raw: &str,
+) -> Result<T, ConfigError> {
+    raw.trim()
+        .parse()
+        .ok()
+        .filter(|n| *n > T::default())
+        .ok_or(ConfigError::InvalidLimit(key))
+}
+
+impl MailboxConfig {
+    pub fn with_limits(
+        mut self,
+        get: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, ConfigError> {
+        for (key, field) in [
+            (
+                "RELAY_MAX_PENDING_PER_MAILBOX",
+                &mut self.max_pending_sessions_per_mailbox,
+            ),
+            (
+                "RELAY_MAX_SESSIONS_PER_MAILBOX",
+                &mut self.max_sessions_per_mailbox,
+            ),
+        ] {
+            if let Some(raw) = get(key) {
+                *field = positive(key, &raw)?;
+            }
+        }
+        for (key, field) in [
+            ("RELAY_PROOF_TIMEOUT_MS", &mut self.proof_timeout),
+            ("RELAY_PING_INTERVAL_MS", &mut self.ping_interval),
+            ("RELAY_LIVENESS_TIMEOUT_MS", &mut self.liveness_timeout),
+        ] {
+            if let Some(raw) = get(key) {
+                *field = Duration::from_millis(u64::from(positive::<u32>(key, &raw)?));
+            }
+        }
+        if self.liveness_timeout <= self.ping_interval {
+            return Err(ConfigError::InvalidLimit("RELAY_LIVENESS_TIMEOUT_MS"));
+        }
+        Ok(self)
     }
 }
 
@@ -283,6 +331,21 @@ mod server_config {
             matches!(actual, Err(ConfigError::InvalidBindAddress { .. })),
             "expected invalid bind address to fail, got {actual:?}"
         );
+    }
+
+    #[test]
+    fn should_reject_unusable_session_limits_and_liveness_deadlines() {
+        for (key, value) in [
+            ("RELAY_MAX_SESSIONS_PER_MAILBOX", "0"),
+            ("RELAY_MAX_PENDING_PER_MAILBOX", "-1"),
+            ("RELAY_PING_INTERVAL_MS", "0"),
+            ("RELAY_PROOF_TIMEOUT_MS", "never"),
+            ("RELAY_LIVENESS_TIMEOUT_MS", "1"),
+        ] {
+            let result = MailboxConfig::default()
+                .with_limits(|name| (name == key).then(|| value.to_owned()));
+            assert_eq!(result, Err(ConfigError::InvalidLimit(key)));
+        }
     }
 
     #[test]
