@@ -2,6 +2,7 @@ use std::env;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use axum::extract::ws::WebSocket;
 use tokio::net::TcpListener;
 use tokio::signal;
 use tracing_subscriber::EnvFilter;
@@ -11,10 +12,13 @@ use apollo_relay::config::BuildProfile;
 use apollo_relay::config::LogFormat;
 use apollo_relay::config::ServerConfig;
 use apollo_relay::health::domain::StaticHealthReporter;
+use apollo_relay::mailbox::domain::MailboxRegistry;
+use apollo_relay::mailbox::random_id::RandomSessionIdGenerator;
 use apollo_relay::server;
 
 const BIND_ADDR_ENV: &str = "RELAY_BIND_ADDR";
 const LOG_FILTER_ENV: &str = "RUST_LOG";
+const CONNECT_TIMEOUT_MS_ENV: &str = "RELAY_CONNECT_TIMEOUT_MS";
 const SERVICE_NAME: &str = env!("CARGO_PKG_NAME");
 
 #[tokio::main]
@@ -22,6 +26,7 @@ async fn main() -> ExitCode {
     let profile = BuildProfile::current();
     let raw_bind_addr = env::var(BIND_ADDR_ENV).ok();
     let raw_log_filter = env::var(LOG_FILTER_ENV).ok();
+    let raw_connect_timeout_ms = env::var(CONNECT_TIMEOUT_MS_ENV).ok();
 
     let resolved_log_filter = config::resolve_log_filter(raw_log_filter.as_deref(), profile);
     init_tracing(profile, &resolved_log_filter);
@@ -29,6 +34,7 @@ async fn main() -> ExitCode {
     let server_config = match ServerConfig::from_env_values(
         raw_bind_addr.as_deref(),
         raw_log_filter.as_deref(),
+        raw_connect_timeout_ms.as_deref(),
         profile,
     ) {
         Ok(server_config) => server_config,
@@ -55,6 +61,7 @@ async fn main() -> ExitCode {
         service = SERVICE_NAME,
         profile = server_config.profile.as_str(),
         log_filter = %server_config.log_filter,
+        connect_timeout_ms = server_config.mailbox.connect_timeout.as_millis(),
         "server listening"
     );
     tracing::debug!(
@@ -63,7 +70,12 @@ async fn main() -> ExitCode {
     );
 
     let reporter = Arc::new(StaticHealthReporter::new(SERVICE_NAME));
-    let router = server::build_router(reporter);
+    let id_generator = Arc::new(RandomSessionIdGenerator);
+    let registry = Arc::new(MailboxRegistry::<WebSocket>::new(
+        server_config.mailbox,
+        id_generator,
+    ));
+    let router = server::build_router(reporter, registry);
 
     if let Err(error) = server::serve(listener, router, shutdown_signal()).await {
         tracing::error!(%error, "server exited with error");
