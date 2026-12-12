@@ -35,7 +35,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   `Noise_NKpsk0_25519_ChaChaPoly_SHA256` via `noiseprotocol` plus framing/chunking for payloads over Noise's 65,535-byte limit; verified against the published `cacophony.txt` test vectors and refusal cases.
 - [x] **4. `app` — Noise E2E session & frame chunking**
   Dart `cryptography` handshake + matching chunking/reassembly; verified against the same `cacophony.txt` vectors and cross-language handshake tests against `plugin`.
-- [ ] **5. `plugin` — Wire schema bootstrap (`hello`, `pair`) & JSON-RPC server**
+- [x] **5. `plugin` — Wire schema bootstrap (`hello`, `pair`) & JSON-RPC server**
   Pydantic models for `hello`/`pair`/errors, JSON Schema exporter (`defaults_required`), and `jsonrpcserver`/`jsonrpcclient` wired over the Noise channel.
 - [ ] **6. `app` — Dart wire codegen (`quicktype`) & JSON-RPC client**
   Generate `*.g.dart` from the exported schema (with a schema-sync check) and wire `json_rpc_2` + `web_socket_channel` over Noise for `hello` version negotiation.

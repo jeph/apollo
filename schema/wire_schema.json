@@ -1,0 +1,151 @@
+{
+  "$defs": {
+    "HelloParams": {
+      "properties": {
+        "protocol_version": {
+          "title": "Protocol Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "protocol_version"
+      ],
+      "title": "HelloParams",
+      "type": "object"
+    },
+    "HelloResult": {
+      "properties": {
+        "max_protocol_version": {
+          "title": "Max Protocol Version",
+          "type": "integer"
+        },
+        "min_protocol_version": {
+          "title": "Min Protocol Version",
+          "type": "integer"
+        },
+        "plugin_version": {
+          "title": "Plugin Version",
+          "type": "string"
+        },
+        "protocol_version": {
+          "title": "Protocol Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "protocol_version",
+        "plugin_version",
+        "min_protocol_version",
+        "max_protocol_version"
+      ],
+      "title": "HelloResult",
+      "type": "object"
+    },
+    "PairParams": {
+      "properties": {
+        "device_name": {
+          "title": "Device Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_name"
+      ],
+      "title": "PairParams",
+      "type": "object"
+    },
+    "PairResult": {
+      "properties": {
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "device_secret": {
+          "title": "Device Secret",
+          "type": "string"
+        },
+        "preview_key": {
+          "title": "Preview Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_id",
+        "device_secret",
+        "preview_key"
+      ],
+      "title": "PairResult",
+      "type": "object"
+    },
+    "RpcErrorData": {
+      "properties": {
+        "details": {
+          "title": "Details",
+          "type": "string"
+        },
+        "max_protocol_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Protocol Version"
+        },
+        "min_protocol_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Protocol Version"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "details",
+        "min_protocol_version",
+        "max_protocol_version"
+      ],
+      "title": "RpcErrorData",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "hello_params": {
+      "$ref": "#/$defs/HelloParams"
+    },
+    "hello_result": {
+      "$ref": "#/$defs/HelloResult"
+    },
+    "pair_params": {
+      "$ref": "#/$defs/PairParams"
+    },
+    "pair_result": {
+      "$ref": "#/$defs/PairResult"
+    },
+    "rpc_error_data": {
+      "$ref": "#/$defs/RpcErrorData"
+    }
+  },
+  "required": [
+    "hello_params",
+    "hello_result",
+    "pair_params",
+    "pair_result",
+    "rpc_error_data"
+  ],
+  "title": "ApolloWireSchema",
+  "type": "object"
+}

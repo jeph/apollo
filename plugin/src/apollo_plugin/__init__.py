@@ -10,8 +10,11 @@ from apollo_plugin.credentials import crypto_adapter, file_store
 from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.lifecycle import domain as lifecycle_domain
 from apollo_plugin.lifecycle import hermes_adapter
+from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.relay import status_store, ws_adapter
+from apollo_plugin.rpc import domain as rpc_domain
+from apollo_plugin.rpc import jsonrpc_adapter, session_handler
 from apollo_plugin.status import domain as status_domain
 
 if TYPE_CHECKING:
@@ -61,11 +64,23 @@ def _compose_surfaces(
             sleep=asyncio.sleep,
             pid=os.getpid(),
         )
+        rpc_service = rpc_domain.CoreRpcService(
+            plugin_version=PLUGIN_METADATA.version,
+        )
+        rpc_server = jsonrpc_adapter.JsonRpcNoiseServer(
+            jsonrpc_adapter.build_rpc_methods(rpc_service),
+        )
+        handler = session_handler.NoiseRpcSessionHandler(
+            secrets_provider=secrets_service,
+            cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
+            rpc_server=rpc_server,
+        )
         return lifecycle_domain.ApolloGatewaySession(
             runtime_config=runtime_config,
             secrets_service=secrets_service,
             transport=transport,
             runtime=runtime,
+            session_handler=handler,
         )
 
     def _build_status_reporter() -> status_domain.StatusService:

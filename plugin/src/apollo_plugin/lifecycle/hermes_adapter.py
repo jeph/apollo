@@ -17,7 +17,10 @@ if TYPE_CHECKING:
 DEFAULT_FALLBACK_HERMES_HOME = pathlib.Path.home() / ".hermes"
 _REQUIRED_DEPENDENCIES: tuple[tuple[str, str], ...] = (
     ("cryptography", "cryptography"),
+    ("jsonrpcclient", "jsonrpcclient"),
+    ("jsonrpcserver", "jsonrpcserver"),
     ("noise.connection", "noiseprotocol"),
+    ("pydantic", "pydantic"),
     ("websockets", "websockets"),
 )
 

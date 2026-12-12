@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import TYPE_CHECKING, Any, TypeVar
+
+import jsonrpcclient
+import jsonrpcserver
+import pydantic
+
+from apollo_plugin.noise import domain as noise_domain
+from apollo_plugin.rpc import domain as rpc_domain
+from apollo_plugin.rpc import wire_models
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable, Mapping
+
+    JsonRpcMethod = Callable[..., Awaitable[object]]
+
+_LOGGER = logging.getLogger(__name__)
+
+JSONRPC_PARSE_ERROR_CODE = -32700
+JSONRPC_METHOD_NOT_FOUND_CODE = -32601
+JSONRPC_INVALID_PARAMS_CODE = -32602
+ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION = -32001
+ERROR_CODE_PAIRING_UNAVAILABLE = -32002
+
+_ParamsT = TypeVar("_ParamsT", bound=wire_models.ApolloWireModel)
+_ResultT = TypeVar("_ResultT", bound=wire_models.ApolloWireModel)
+
+# Indirect through Any so ty avoids oslash.Either recursion in jsonrpcserver 5.2.
+_RPC_SERVER_MODULE: Any = jsonrpcserver
+
+
+def _success_result(result: object) -> object:
+    return _RPC_SERVER_MODULE.Success(result)
+
+
+def _error_result(code: int, message: str, *, data: object) -> object:
+    return _RPC_SERVER_MODULE.Error(code, message, data=data)
+
+
+def _parse_error_payload(details: str) -> bytes:
+    payload = {
+        "jsonrpc": "2.0",
+        "error": {
+            "code": JSONRPC_PARSE_ERROR_CODE,
+            "message": "Parse error",
+            "data": details,
+        },
+        "id": None,
+    }
+    return json.dumps(payload).encode("utf-8")
+
+
+def _domain_error_result(error: rpc_domain.RpcDomainError) -> object:
+    if isinstance(error, rpc_domain.UnsupportedProtocolVersionError):
+        data = wire_models.RpcErrorData(
+            reason=wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
+            details=error.details,
+            min_protocol_version=error.min_version,
+            max_protocol_version=error.max_version,
+        )
+        return _error_result(
+            ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION,
+            "Unsupported protocol version",
+            data=data.model_dump(mode="json"),
+        )
+    if isinstance(error, rpc_domain.PairingUnavailableError):
+        data = wire_models.RpcErrorData(
+            reason=wire_models.REASON_PAIRING_UNAVAILABLE,
+            details=error.details,
+        )
+        return _error_result(
+            ERROR_CODE_PAIRING_UNAVAILABLE,
+            "Pairing unavailable",
+            data=data.model_dump(mode="json"),
+        )
+    data = wire_models.RpcErrorData(
+        reason=wire_models.REASON_INVALID_PARAMS,
+        details=error.details,
+    )
+    return _error_result(
+        JSONRPC_INVALID_PARAMS_CODE,
+        "Invalid params",
+        data=data.model_dump(mode="json"),
+    )
+
+
+def _make_typed_method(
+    params_cls: type[_ParamsT],
+    handler: Callable[[_ParamsT], Awaitable[_ResultT]],
+) -> JsonRpcMethod:
+    async def _method(**kwargs: object) -> object:
+        try:
+            params = params_cls.model_validate(kwargs)
+        except pydantic.ValidationError as exc:
+            return _domain_error_result(rpc_domain.InvalidParamsError(str(exc)))
+        try:
+            result_model = await handler(params)
+        except rpc_domain.RpcDomainError as exc:
+            return _domain_error_result(exc)
+        return _success_result(result_model.model_dump(mode="json"))
+
+    return _method
+
+
+def build_rpc_methods(
+    service: rpc_domain.CoreRpcService,
+    *,
+    extra_methods: Mapping[str, JsonRpcMethod] | None = None,
+) -> dict[str, JsonRpcMethod]:
+    async def _handle_hello(
+        params: wire_models.HelloParams,
+    ) -> wire_models.HelloResult:
+        response = service.handle_hello(
+            wire_models.hello_params_to_domain(params),
+        )
+        return wire_models.hello_result_from_domain(response)
+
+    async def _handle_pair(
+        params: wire_models.PairParams,
+    ) -> wire_models.PairResult:
+        response = await service.handle_pair(
+            wire_models.pair_params_to_domain(params),
+        )
+        return wire_models.pair_result_from_domain(response)
+
+    methods: dict[str, JsonRpcMethod] = {
+        rpc_domain.METHOD_HELLO: _make_typed_method(
+            wire_models.HelloParams,
+            _handle_hello,
+        ),
+        rpc_domain.METHOD_PAIR: _make_typed_method(
+            wire_models.PairParams,
+            _handle_pair,
+        ),
+    }
+    if extra_methods is not None:
+        methods.update(extra_methods)
+    return methods
+
+
+class JsonRpcNoiseSession:
+    def __init__(
+        self,
+        channel: rpc_domain.EncryptedMessageChannel,
+        methods: Mapping[str, JsonRpcMethod],
+    ) -> None:
+        self._channel = channel
+        self._methods = dict(methods)
+        self._send_lock = asyncio.Lock()
+
+    async def handle_raw_message(self, raw_message: bytes) -> bytes | None:
+        try:
+            request_text = raw_message.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            return _parse_error_payload(f"invalid UTF-8 payload: {exc}")
+
+        response_text = await jsonrpcserver.async_dispatch(
+            request_text,
+            methods=self._methods,
+        )
+        if not response_text:
+            return None
+        return response_text.encode("utf-8")
+
+    async def send_event(
+        self,
+        method: str,
+        params: Mapping[str, object],
+    ) -> None:
+        payload = jsonrpcclient.notification_json(method, params=dict(params))
+        await self._send_bytes(payload.encode("utf-8"))
+
+    async def serve(self) -> None:
+        while True:
+            try:
+                raw_message = await self._channel.recv_message()
+            except noise_domain.NoiseSessionError as exc:
+                _LOGGER.warning("closing Noise RPC session on error: %s", exc)
+                break
+            if raw_message is None:
+                break
+            reply = await self.handle_raw_message(raw_message)
+            if reply is not None:
+                await self._send_bytes(reply)
+
+    async def _send_bytes(self, payload: bytes) -> None:
+        async with self._send_lock:
+            await self._channel.send_message(payload)
+
+
+class JsonRpcNoiseServer:
+    def __init__(self, methods: Mapping[str, JsonRpcMethod]) -> None:
+        self._methods = dict(methods)
+
+    async def serve_channel(
+        self,
+        channel: rpc_domain.EncryptedMessageChannel,
+    ) -> None:
+        session = JsonRpcNoiseSession(channel, self._methods)
+        await session.serve()
