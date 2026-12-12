@@ -5,6 +5,7 @@ description = "Hermes gateway platform plugin for Apollo"
 requires-python = ">=3.11,<3.15"
 dependencies = [
   "cryptography>=42.0",
+  "noiseprotocol>=0.3.1,<0.4",
   "websockets>=14.0",
 ]
 

@@ -31,7 +31,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Control WS for plugin registration by `mailbox_id`, JSON-RPC signal to plugin when an app connects, per-app data WS bridging opaque binary frames, and an explicit close/error code when no plugin is registered.
 - [x] **2. `plugin` — Secrets store, keypair & outbound relay client**
   Generate/persist permanent X25519 keypair + paired-device store (outside SQLite so alpha schema resets never unpair phones), derive `mailbox_id`, maintain reconnecting control WS to `relay`, spawn per-app data WSs, and add `hermes apollo status`.
-- [ ] **3. `plugin` — Noise E2E session & frame chunking**
+- [x] **3. `plugin` — Noise E2E session & frame chunking**
   `Noise_NKpsk0_25519_ChaChaPoly_SHA256` via `noiseprotocol` plus framing/chunking for payloads over Noise's 65,535-byte limit; verified against the published `cacophony.txt` test vectors and refusal cases.
 - [ ] **4. `app` — Noise E2E session & frame chunking**
   Dart `cryptography` handshake + matching chunking/reassembly; verified against the same `cacophony.txt` vectors and cross-language handshake tests against `plugin`.

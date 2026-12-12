@@ -15,6 +15,11 @@ if TYPE_CHECKING:
     from apollo_plugin.lifecycle import domain as lifecycle_domain
 
 DEFAULT_FALLBACK_HERMES_HOME = pathlib.Path.home() / ".hermes"
+_REQUIRED_DEPENDENCIES: tuple[tuple[str, str], ...] = (
+    ("cryptography", "cryptography"),
+    ("noise.connection", "noiseprotocol"),
+    ("websockets", "websockets"),
+)
 
 
 class HermesPluginContext(Protocol):
@@ -66,11 +71,16 @@ def default_hermes_home() -> pathlib.Path:
 
 def check_platform_dependencies() -> bool:
     try:
-        importlib.import_module("cryptography")
-        importlib.import_module("websockets")
+        for module_name, _ in _REQUIRED_DEPENDENCIES:
+            importlib.import_module(module_name)
     except ImportError:
         return False
     return True
+
+
+def _platform_install_hint() -> str:
+    package_names = ", ".join(package for _, package in _REQUIRED_DEPENDENCIES)
+    return f"Install apollo-plugin dependencies ({package_names})"
 
 
 def _extract_relay_url_override(platform_config: object) -> str | None:
@@ -153,7 +163,7 @@ def register_hermes_surfaces(
         validate_config=_validate_config,
         is_connected=_validate_config,
         required_env=[plugin_config.APOLLO_RELAY_URL_ENV],
-        install_hint="Install apollo-plugin dependencies (cryptography, websockets)",
+        install_hint=_platform_install_hint(),
         env_enablement_fn=_env_enablement,
         emoji="🚀",
     )
