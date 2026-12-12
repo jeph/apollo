@@ -18,4 +18,5 @@ dev_dependencies:
   very_good_analysis: ^11.1.0
 
 flutter:
+  default-flavor: dev
   uses-material-design: true

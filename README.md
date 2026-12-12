@@ -119,6 +119,32 @@ Invalid payloads (unknown fields, wrong types, empty reply lists, invalid tool-c
 - `plugin/` is bind-mounted into the Hermes container (editable install). Restart Hermes or re-run `uv run --project dev apollo-dev stack up <task-id>` to pick up Python code changes or new dependencies.
 - Changes to `relay/` or `dev/fake-llm/` are picked up automatically when running `uv run --project dev apollo-dev stack up <task-id>` (`docker compose up --build`).
 
+### Dev vs. production builds
+
+#### Relay (`relay/`)
+
+- **Dev (`cargo build` / `cargo run`, default in `dev/docker-compose.yml`):** unoptimized (`opt-level = 0`, debug symbols, overflow checks), pretty console logs, default `RUST_LOG` filter `apollo_relay=debug,info`.
+- **Prod (`cargo build --release` / Docker default `BUILD_PROFILE=release`):** optimized (`opt-level = 3`, thin LTO, `codegen-units = 1`, stripped symbols), structured JSON logs, default `RUST_LOG` filter `info`.
+- Override the local stack's relay profile with `APOLLO_RELAY_PROFILE=release` (or `dev`) and log filter with `APOLLO_RELAY_LOG=...`.
+
+#### Mobile app (`app/`)
+
+Both Android and iOS define `dev` and `prod` flavors with distinct application/bundle IDs and display names so dev and production builds can be installed side by side on the same device:
+
+- **`dev` flavor (default via `pubspec.yaml` `default-flavor: dev`):** ID `io.jeph.apollo.dev`, display name `Apollo Dev`, `debug` minimum log level, debug banner enabled in debug builds, cleartext relay (`ws://`) allowed only in non-release dev builds.
+- **`prod` flavor (`--flavor prod`):** ID `io.jeph.apollo`, display name `Apollo`, `warning` minimum log level, debug banner disabled, cleartext relay always disabled, R8 minification/resource shrinking enabled on Android release builds, whole-module `-O` optimization on iOS release builds.
+
+```bash
+# Dev builds (unoptimized, debug logging)
+(cd app && flutter run --flavor dev)
+(cd app && flutter build apk --debug --flavor dev)
+(cd app && flutter build ios --debug --flavor dev --simulator)
+
+# Production builds (optimized, release settings)
+(cd app && flutter build apk --release --flavor prod)
+(cd app && flutter build ios --release --flavor prod --no-codesign)
+```
+
 ### Static checks and unit tests
 
 ```bash

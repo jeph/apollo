@@ -6,35 +6,61 @@ use tokio::net::TcpListener;
 use tokio::signal;
 use tracing_subscriber::EnvFilter;
 
+use apollo_relay::config;
+use apollo_relay::config::BuildProfile;
+use apollo_relay::config::LogFormat;
 use apollo_relay::config::ServerConfig;
 use apollo_relay::health::domain::StaticHealthReporter;
 use apollo_relay::server;
 
 const BIND_ADDR_ENV: &str = "RELAY_BIND_ADDR";
+const LOG_FILTER_ENV: &str = "RUST_LOG";
 const SERVICE_NAME: &str = env!("CARGO_PKG_NAME");
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    init_tracing();
-
+    let profile = BuildProfile::current();
     let raw_bind_addr = env::var(BIND_ADDR_ENV).ok();
-    let config = match ServerConfig::from_bind_addr(raw_bind_addr.as_deref()) {
-        Ok(config) => config,
+    let raw_log_filter = env::var(LOG_FILTER_ENV).ok();
+
+    let resolved_log_filter = config::resolve_log_filter(raw_log_filter.as_deref(), profile);
+    init_tracing(profile, &resolved_log_filter);
+
+    let server_config = match ServerConfig::from_env_values(
+        raw_bind_addr.as_deref(),
+        raw_log_filter.as_deref(),
+        profile,
+    ) {
+        Ok(server_config) => server_config,
         Err(error) => {
             tracing::error!(%error, "failed to load server configuration");
             return ExitCode::FAILURE;
         }
     };
 
-    let listener = match TcpListener::bind(config.bind_addr).await {
+    let listener = match TcpListener::bind(server_config.bind_addr).await {
         Ok(listener) => listener,
         Err(error) => {
-            tracing::error!(bind_addr = %config.bind_addr, %error, "failed to bind TCP listener");
+            tracing::error!(
+                bind_addr = %server_config.bind_addr,
+                %error,
+                "failed to bind TCP listener"
+            );
             return ExitCode::FAILURE;
         }
     };
 
-    tracing::info!(bind_addr = %config.bind_addr, service = SERVICE_NAME, "server listening");
+    tracing::info!(
+        bind_addr = %server_config.bind_addr,
+        service = SERVICE_NAME,
+        profile = server_config.profile.as_str(),
+        log_filter = %server_config.log_filter,
+        "server listening"
+    );
+    tracing::debug!(
+        bind_addr = %server_config.bind_addr,
+        "debug diagnostics enabled"
+    );
 
     let reporter = Arc::new(StaticHealthReporter::new(SERVICE_NAME));
     let router = server::build_router(reporter);
@@ -47,9 +73,26 @@ async fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn init_tracing() {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+fn init_tracing(profile: BuildProfile, filter_directives: &str) {
+    let filter = EnvFilter::try_new(filter_directives)
+        .unwrap_or_else(|_| EnvFilter::new(profile.default_log_filter()));
+
+    match profile.log_format() {
+        LogFormat::Pretty => {
+            tracing_subscriber::fmt()
+                .with_env_filter(filter)
+                .with_target(true)
+                .with_file(true)
+                .with_line_number(true)
+                .init();
+        }
+        LogFormat::Json => {
+            tracing_subscriber::fmt()
+                .json()
+                .with_env_filter(filter)
+                .init();
+        }
+    }
 }
 
 async fn shutdown_signal() {

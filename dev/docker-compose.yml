@@ -3,9 +3,11 @@ services:
     build:
       context: ../relay
       dockerfile: Dockerfile
+      args:
+        BUILD_PROFILE: "${APOLLO_RELAY_PROFILE:-dev}"
     environment:
       RELAY_BIND_ADDR: "0.0.0.0:8080"
-      RUST_LOG: "${APOLLO_RELAY_LOG:-info}"
+      RUST_LOG: "${APOLLO_RELAY_LOG:-}"
     ports:
       - "127.0.0.1:${APOLLO_RELAY_PORT:-0}:8080"
 
