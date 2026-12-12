@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
@@ -24,6 +25,9 @@ class ConversationScreen extends StatefulWidget {
     required this.onSubmitMessage,
     this.streamingText,
     this.isStopping = false,
+    this.isLoadingOlderHistory = false,
+    this.canLoadOlderHistory = false,
+    this.onLoadOlderHistory,
     this.onStopTurn,
     this.composerError,
     this.onTapLink,
@@ -35,6 +39,9 @@ class ConversationScreen extends StatefulWidget {
   final String? streamingText;
   final bool isWorking;
   final bool isStopping;
+  final bool isLoadingOlderHistory;
+  final bool canLoadOlderHistory;
+  final Future<void> Function()? onLoadOlderHistory;
   final VoidCallback onOpenMenu;
   final VoidCallback onStartNewConversation;
   final Future<bool> Function(String text) onSubmitMessage;
@@ -48,9 +55,12 @@ class ConversationScreen extends StatefulWidget {
 
 class _ConversationScreenState extends State<ConversationScreen> {
   static const double _autoScrollThreshold = 180;
+  static const double _loadOlderThreshold = 120;
 
   final ScrollController _scrollController = ScrollController();
   bool _scrollScheduled = false;
+  bool _didInitialScrollToBottom = false;
+  bool _olderLoadInFlight = false;
 
   @override
   void initState() {
@@ -58,6 +68,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (widget.timeline.isNotEmpty ||
         _hasVisibleStreamingText(widget.streamingText)) {
       _scheduleScrollToBottom();
+    } else {
+      _didInitialScrollToBottom = true;
     }
   }
 
@@ -66,13 +78,32 @@ class _ConversationScreenState extends State<ConversationScreen> {
     super.didUpdateWidget(oldWidget);
     final switchedConversation =
         widget.conversation?.id != oldWidget.conversation?.id;
+    if (switchedConversation) {
+      _didInitialScrollToBottom = false;
+      _olderLoadInFlight = false;
+      _scheduleScrollToBottom();
+      return;
+    }
+
+    final initialPopulate =
+        oldWidget.timeline.isEmpty && widget.timeline.isNotEmpty;
+    if (initialPopulate) {
+      _scheduleScrollToBottom();
+      return;
+    }
+
+    if (_didPrependTimeline(oldWidget.timeline, widget.timeline)) {
+      _preserveScrollPositionAfterPrepend();
+      return;
+    }
+
     final grew =
         widget.timeline.length > oldWidget.timeline.length ||
         (widget.isWorking && !oldWidget.isWorking);
     final streamingGrew =
         widget.streamingText != oldWidget.streamingText &&
         _hasVisibleStreamingText(widget.streamingText);
-    if (switchedConversation || ((grew || streamingGrew) && _isNearBottom())) {
+    if ((grew || streamingGrew) && _isNearBottom()) {
       _scheduleScrollToBottom();
     }
   }
@@ -102,7 +133,65 @@ class _ConversationScreenState extends State<ConversationScreen> {
         return;
       }
       _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      _didInitialScrollToBottom = true;
     });
+  }
+
+  void _preserveScrollPositionAfterPrepend() {
+    if (!_scrollController.hasClients) {
+      return;
+    }
+    final previousPixels = _scrollController.position.pixels;
+    final previousMaxExtent = _scrollController.position.maxScrollExtent;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) {
+        return;
+      }
+      final position = _scrollController.position;
+      final extentDelta = position.maxScrollExtent - previousMaxExtent;
+      if (extentDelta <= 0) {
+        return;
+      }
+      final target = (previousPixels + extentDelta).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      _scrollController.jumpTo(target);
+    });
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (!_didInitialScrollToBottom ||
+        _olderLoadInFlight ||
+        widget.isLoadingOlderHistory ||
+        !widget.canLoadOlderHistory ||
+        widget.onLoadOlderHistory == null) {
+      return false;
+    }
+    final movingUp = switch (notification) {
+      ScrollUpdateNotification(:final scrollDelta) =>
+        scrollDelta != null && scrollDelta < 0,
+      OverscrollNotification(:final overscroll) => overscroll < 0,
+      _ => false,
+    };
+    if (!movingUp || notification.metrics.pixels > _loadOlderThreshold) {
+      return false;
+    }
+    _triggerLoadOlderHistory();
+    return false;
+  }
+
+  void _triggerLoadOlderHistory() {
+    final callback = widget.onLoadOlderHistory;
+    if (callback == null || _olderLoadInFlight) {
+      return;
+    }
+    _olderLoadInFlight = true;
+    unawaited(
+      callback().whenComplete(() {
+        _olderLoadInFlight = false;
+      }),
+    );
   }
 
   Future<bool> _handleSubmitMessage(String text) async {
@@ -136,6 +225,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final title = resolveConversationDisplayTitle(widget.conversation);
     final hasStreamingText = _hasVisibleStreamingText(widget.streamingText);
     final showTailSlot = hasStreamingText || widget.isWorking;
+    final leadingSlots = widget.isLoadingOlderHistory ? 1 : 0;
 
     return Scaffold(
       body: Column(
@@ -150,26 +240,38 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-              itemCount: widget.timeline.length + (showTailSlot ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (index == widget.timeline.length) {
-                  return _buildTailItem(widget.streamingText);
-                }
-                final entry = widget.timeline[index];
-                final previous = index > 0 ? widget.timeline[index - 1] : null;
-                return _TimelineItem(
-                  key: ValueKey<String>(entry.stableKey),
-                  entry: entry,
-                  isFirst: index == 0,
-                  showDaySeparator:
-                      previous == null ||
-                      !isSameLocalDay(previous.createdAt, entry.createdAt),
-                  onTapLink: widget.onTapLink,
-                );
-              },
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _handleScrollNotification,
+              child: ListView.builder(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                itemCount:
+                    leadingSlots +
+                    widget.timeline.length +
+                    (showTailSlot ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (widget.isLoadingOlderHistory && index == 0) {
+                    return const _OlderHistoryLoadingIndicator();
+                  }
+                  final timelineIndex = index - leadingSlots;
+                  if (timelineIndex == widget.timeline.length) {
+                    return _buildTailItem(widget.streamingText);
+                  }
+                  final entry = widget.timeline[timelineIndex];
+                  final previous = timelineIndex > 0
+                      ? widget.timeline[timelineIndex - 1]
+                      : null;
+                  return _TimelineItem(
+                    key: ValueKey<String>(entry.stableKey),
+                    entry: entry,
+                    isFirst: timelineIndex == 0,
+                    showDaySeparator:
+                        previous == null ||
+                        !isSameLocalDay(previous.createdAt, entry.createdAt),
+                    onTapLink: widget.onTapLink,
+                  );
+                },
+              ),
             ),
           ),
           ChatComposer(
@@ -181,6 +283,40 @@ class _ConversationScreenState extends State<ConversationScreen> {
             errorText: widget.composerError,
           ),
         ],
+      ),
+    );
+  }
+}
+
+bool _didPrependTimeline(
+  List<ChatTimelineEntry> previous,
+  List<ChatTimelineEntry> current,
+) {
+  if (previous.isEmpty || current.length <= previous.length) {
+    return false;
+  }
+  final oldFirstKey = previous.first.stableKey;
+  if (current.first.stableKey == oldFirstKey) {
+    return false;
+  }
+  return current.any((entry) => entry.stableKey == oldFirstKey);
+}
+
+class _OlderHistoryLoadingIndicator extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Padding(
+      key: const ValueKey<String>('loading-older-history'),
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Center(
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2, color: colors.ink3),
+        ),
       ),
     );
   }

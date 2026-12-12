@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:apollo/pairing/domain/pairing_ports.dart';
+import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:cryptography/cryptography.dart';
 
 final class CryptographySha256Digest implements Sha256Digest {

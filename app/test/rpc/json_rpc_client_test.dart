@@ -645,5 +645,181 @@ void main() {
       await connected.close();
       await server.done;
     });
+
+    test('should exchange history delta, page, fingerprint unchanged, and '
+        'not-found errors over Noise', () async {
+      final keyPair = await generateX25519KeyPair();
+      final psk = Uint8List.fromList(List<int>.filled(32, 0x44));
+      final (clientTransport, serverTransport) = makeChannelPair();
+      final connector = _FakeConnector(clientTransport);
+      final observedRequests = <Map<String, Object?>>[];
+
+      final serverFuture = _startFakeNoiseRpcServer(
+        transport: serverTransport,
+        responderPrivateKey: keyPair.privateKey,
+        psk: psk,
+        registerHandlers: (peer) {
+          peer
+            ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters params) {
+              return {
+                'protocol_version': 1,
+                'plugin_version': '0.1.0',
+                'min_protocol_version': 1,
+                'max_protocol_version': 1,
+              };
+            })
+            ..registerMethod(rpcMethodHistory, (json_rpc_2.Parameters params) {
+              final raw = Map<String, Object?>.from(
+                params.asMap.cast<String, Object?>(),
+              );
+              observedRequests.add(raw);
+              final conversationId = raw['conversation_id'] as String?;
+              if (conversationId == 'missing') {
+                throw json_rpc_2.RpcException(
+                  -32005,
+                  'conversation not found',
+                  data: const {
+                    'reason': 'not_found',
+                    'details': 'conversation not found',
+                  },
+                );
+              }
+              if (raw['fingerprint'] == 'v1:matching-fp') {
+                return {
+                  'conversation_id': conversationId,
+                  'unchanged': true,
+                  'has_more': true,
+                  'fingerprint': 'v1:matching-fp',
+                  'messages': const <Object?>[],
+                };
+              }
+              return {
+                'conversation_id': conversationId,
+                'unchanged': false,
+                'has_more': raw['after_id'] != null,
+                'fingerprint': 'v1:fresh-fp',
+                'messages': [
+                  {
+                    'message_id': 11,
+                    'role': 'user',
+                    'content': 'Delta hello 🇵🇹',
+                    'timestamp_ms': 1700000011000,
+                    'client_message_id': 'c-11',
+                  },
+                  {
+                    'message_id': 12,
+                    'role': 'assistant',
+                    'content': 'Delta reply ✨',
+                    'timestamp_ms': 1700000012000,
+                  },
+                ],
+              };
+            });
+        },
+      );
+
+      final service = GatewayConnectionService(
+        connector: connector,
+        cipherFactory: CryptographyNoiseCipherFactory(),
+        rpcClientFactory: const JsonRpcClientFactory(),
+      );
+
+      final connected = await service.connectAndNegotiate(
+        target: RelayConnectionTarget(
+          relayUri: Uri.parse('https://relay.example.com'),
+          mailboxId: 'mbx-hist',
+          deviceId: 'dev-hist',
+        ),
+        psk: psk,
+        remoteStaticPublicKey: keyPair.publicKey,
+      );
+      final server = await serverFuture;
+
+      final deltaPage = await connected.client.history(
+        conversationId: 'conv-1',
+        afterId: 10,
+        limit: 25,
+      );
+      expect(
+        deltaPage,
+        equals(
+          RpcHistoryPage(
+            conversationId: 'conv-1',
+            unchanged: false,
+            hasMore: true,
+            fingerprint: 'v1:fresh-fp',
+            messages: const [
+              RpcHistoryMessage(
+                messageId: 11,
+                role: RpcMessageRole.user,
+                content: 'Delta hello 🇵🇹',
+                timestampMs: 1700000011000,
+                clientMessageId: 'c-11',
+              ),
+              RpcHistoryMessage(
+                messageId: 12,
+                role: RpcMessageRole.assistant,
+                content: 'Delta reply ✨',
+                timestampMs: 1700000012000,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final unchangedPage = await connected.client.history(
+        conversationId: 'conv-1',
+        beforeId: 11,
+        limit: 25,
+        fingerprint: 'v1:matching-fp',
+      );
+      expect(
+        unchangedPage,
+        equals(
+          RpcHistoryPage(
+            conversationId: 'conv-1',
+            unchanged: true,
+            hasMore: true,
+            fingerprint: 'v1:matching-fp',
+            messages: const [],
+          ),
+        ),
+      );
+
+      await expectLater(
+        connected.client.history(conversationId: 'missing'),
+        throwsA(isA<NotFoundRpcException>()),
+      );
+
+      expect(
+        observedRequests,
+        equals([
+          {
+            'conversation_id': 'conv-1',
+            'after_id': 10,
+            'before_id': null,
+            'limit': 25,
+            'fingerprint': null,
+          },
+          {
+            'conversation_id': 'conv-1',
+            'after_id': null,
+            'before_id': 11,
+            'limit': 25,
+            'fingerprint': 'v1:matching-fp',
+          },
+          {
+            'conversation_id': 'missing',
+            'after_id': null,
+            'before_id': null,
+            'limit': null,
+            'fingerprint': null,
+          },
+        ]),
+      );
+
+      await connected.close();
+      await server.done;
+    });
   });
 }

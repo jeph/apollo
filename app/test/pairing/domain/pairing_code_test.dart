@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
-import 'package:apollo/pairing/data/cryptography_sha256_digest.dart';
 import 'package:apollo/pairing/domain/pairing_code.dart';
+import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/pairing_fakes.dart';

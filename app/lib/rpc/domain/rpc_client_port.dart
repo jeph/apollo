@@ -25,6 +25,14 @@ abstract interface class ApolloRpcClient {
 
   Future<DeleteReceipt> delete({required String conversationId});
 
+  Future<RpcHistoryPage> history({
+    required String conversationId,
+    int? afterId,
+    int? beforeId,
+    int? limit,
+    String? fingerprint,
+  });
+
   Stream<RpcServerEvent> get events;
 
   Future<void> close();

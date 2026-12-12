@@ -106,6 +106,33 @@ DeleteReceipt deleteReceiptFromWire(DeleteResult wire) {
   );
 }
 
+RpcMessageRole _messageRoleFromWire(WireMessageRole role) {
+  return switch (role) {
+    WireMessageRole.USER => RpcMessageRole.user,
+    WireMessageRole.ASSISTANT => RpcMessageRole.assistant,
+  };
+}
+
+RpcHistoryMessage historyMessageFromWire(HistoryMessageWire wire) {
+  return RpcHistoryMessage(
+    messageId: wire.messageId,
+    role: _messageRoleFromWire(wire.role),
+    content: wire.content,
+    timestampMs: wire.timestampMs,
+    clientMessageId: wire.clientMessageId,
+  );
+}
+
+RpcHistoryPage historyPageFromWire(HistoryResult wire) {
+  return RpcHistoryPage(
+    conversationId: wire.conversationId,
+    messages: wire.messages.map(historyMessageFromWire).toList(growable: false),
+    hasMore: wire.hasMore,
+    unchanged: wire.unchanged,
+    fingerprint: wire.fingerprint,
+  );
+}
+
 ConversationServerEvent conversationServerEventFromWire(
   ConversationEventParams wire,
 ) {
@@ -145,10 +172,7 @@ TurnServerEvent turnServerEventFromWire(TurnEventParams wire) {
 MessageServerEvent messageServerEventFromWire(MessageEventParams wire) {
   return MessageServerEvent(
     conversationId: wire.conversationId,
-    role: switch (wire.role) {
-      WireMessageRole.USER => RpcMessageRole.user,
-      WireMessageRole.ASSISTANT => RpcMessageRole.assistant,
-    },
+    role: _messageRoleFromWire(wire.role),
     content: wire.content,
     timestampMs: wire.timestampMs,
     messageId: wire.messageId,

@@ -172,6 +172,107 @@ final class ChatDeleteReceipt {
 }
 
 @immutable
+final class ChatHistoryPage {
+  new({
+    required String conversationId,
+    required List<IncomingChatMessage> messages,
+    required this.hasMore,
+    required this.unchanged,
+    required this.fingerprint,
+  }) : conversationId = validateConversationId(conversationId),
+       messages = List<IncomingChatMessage>.unmodifiable(messages);
+
+  final String conversationId;
+  final List<IncomingChatMessage> messages;
+  final bool hasMore;
+  final bool unchanged;
+  final String fingerprint;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other is! ChatHistoryPage ||
+        other.conversationId != conversationId ||
+        other.hasMore != hasMore ||
+        other.unchanged != unchanged ||
+        other.fingerprint != fingerprint ||
+        other.messages.length != messages.length) {
+      return false;
+    }
+    for (var i = 0; i < messages.length; i++) {
+      if (other.messages[i] != messages[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    conversationId,
+    Object.hashAll(messages),
+    hasMore,
+    unchanged,
+    fingerprint,
+  );
+}
+
+@immutable
+final class ConversationHistoryState {
+  const new({
+    this.oldestVerifiedServerMessageId,
+    this.hasMoreOlder = true,
+    this.isLoadingOlder = false,
+    this.hasVerifiedNewestPage = false,
+  });
+
+  final int? oldestVerifiedServerMessageId;
+  final bool hasMoreOlder;
+  final bool isLoadingOlder;
+  final bool hasVerifiedNewestPage;
+
+  ConversationHistoryState copyWith({
+    int? oldestVerifiedServerMessageId,
+    bool clearOldestVerifiedServerMessageId = false,
+    bool? hasMoreOlder,
+    bool? isLoadingOlder,
+    bool? hasVerifiedNewestPage,
+  }) {
+    return ConversationHistoryState(
+      oldestVerifiedServerMessageId: clearOldestVerifiedServerMessageId
+          ? null
+          : (oldestVerifiedServerMessageId ??
+                this.oldestVerifiedServerMessageId),
+      hasMoreOlder: hasMoreOlder ?? this.hasMoreOlder,
+      isLoadingOlder: isLoadingOlder ?? this.isLoadingOlder,
+      hasVerifiedNewestPage:
+          hasVerifiedNewestPage ?? this.hasVerifiedNewestPage,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ConversationHistoryState &&
+            other.oldestVerifiedServerMessageId ==
+                oldestVerifiedServerMessageId &&
+            other.hasMoreOlder == hasMoreOlder &&
+            other.isLoadingOlder == isLoadingOlder &&
+            other.hasVerifiedNewestPage == hasVerifiedNewestPage);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    oldestVerifiedServerMessageId,
+    hasMoreOlder,
+    isLoadingOlder,
+    hasVerifiedNewestPage,
+  );
+}
+
+@immutable
 sealed class ChatGatewayEvent {
   const new();
 }
@@ -335,6 +436,14 @@ abstract interface class ChatGatewayClient {
 
   Future<ChatDeleteReceipt> deleteConversation({
     required String conversationId,
+  });
+
+  Future<ChatHistoryPage> fetchHistory({
+    required String conversationId,
+    int? afterId,
+    int? beforeId,
+    int? limit,
+    String? fingerprint,
   });
 
   Future<void> disconnect();

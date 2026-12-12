@@ -25,14 +25,107 @@ final class DriftChatLocalStore implements ChatLocalStore {
 
   @override
   Future<ChatMessage> recordServerMessage(IncomingChatMessage message) {
-    return _db.transaction(() async {
-      final stored = await _messages.upsert(message);
-      final clientMessageId = message.clientMessageId;
-      if (clientMessageId != null) {
-        await _outbox.remove(clientMessageId);
+    return _db.transaction(() => _recordServerMessageInTransaction(message));
+  }
+
+  @override
+  Future<void> recordHistoryBatch(List<IncomingChatMessage> messages) async {
+    if (messages.isEmpty) {
+      return;
+    }
+    await _db.transaction(() async {
+      for (final message in messages) {
+        await _recordServerMessageInTransaction(message);
       }
-      return stored;
     });
+  }
+
+  @override
+  Future<void> reconcileHistoryPage({
+    required String conversationId,
+    required int? beforeServerMessageId,
+    required List<IncomingChatMessage> messages,
+    required bool hasMore,
+  }) async {
+    final validatedId = validateConversationId(conversationId);
+    for (final message in messages) {
+      if (message.conversationId != validatedId) {
+        throw ArgumentError.value(
+          message.conversationId,
+          'messages',
+          'must match conversationId $validatedId',
+        );
+      }
+      if (message.serverMessageId == null) {
+        throw ArgumentError.value(
+          message.serverMessageId,
+          'messages.serverMessageId',
+          'must be non-null for history reconciliation',
+        );
+      }
+    }
+
+    final freshServerIds = <int>{
+      for (final message in messages) message.serverMessageId!,
+    };
+    final firstFreshServerId = freshServerIds.isEmpty
+        ? null
+        : freshServerIds.reduce(math.min);
+
+    await _db.transaction(() async {
+      await _deleteStaleMessagesInWindow(
+        conversationId: validatedId,
+        beforeServerMessageId: beforeServerMessageId,
+        firstFreshServerId: firstFreshServerId,
+        freshServerIds: freshServerIds,
+        hasMore: hasMore,
+      );
+      for (final message in messages) {
+        await _recordServerMessageInTransaction(message);
+      }
+      await _messages.recalculateConversationSummary(validatedId);
+    });
+  }
+
+  Future<ChatMessage> _recordServerMessageInTransaction(
+    IncomingChatMessage message,
+  ) async {
+    final stored = await _messages.upsert(message);
+    final clientMessageId = message.clientMessageId;
+    if (clientMessageId != null) {
+      await _outbox.remove(clientMessageId);
+    }
+    return stored;
+  }
+
+  Future<void> _deleteStaleMessagesInWindow({
+    required String conversationId,
+    required int? beforeServerMessageId,
+    required int? firstFreshServerId,
+    required Set<int> freshServerIds,
+    required bool hasMore,
+  }) async {
+    await (_db.delete(_db.messagesTable)..where((table) {
+          var predicate =
+              table.conversationId.equals(conversationId) &
+              table.serverMessageId.isNotNull();
+          if (beforeServerMessageId != null) {
+            predicate =
+                predicate &
+                table.serverMessageId.isSmallerThanValue(beforeServerMessageId);
+          }
+          if (firstFreshServerId != null && hasMore) {
+            predicate =
+                predicate &
+                table.serverMessageId.isBiggerOrEqualValue(firstFreshServerId);
+          }
+          if (freshServerIds.isNotEmpty) {
+            predicate =
+                predicate & table.serverMessageId.isNotIn(freshServerIds);
+          }
+          return predicate;
+        }))
+        .go();
   }
 
   @override

@@ -112,6 +112,27 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
+  Future<RpcHistoryPage> history({
+    required String conversationId,
+    int? afterId,
+    int? beforeId,
+    int? limit,
+    String? fingerprint,
+  }) {
+    return _callTyped(
+      method: rpcMethodHistory,
+      params: HistoryParams(
+        conversationId: conversationId,
+        afterId: afterId,
+        beforeId: beforeId,
+        limit: limit,
+        fingerprint: fingerprint,
+      ).toJson(),
+      parse: (json) => historyPageFromWire(HistoryResult.fromJson(json)),
+    );
+  }
+
+  @override
   Future<void> close() async {
     await _peer.close();
     await _ignoreShutdownErrors(_listenFuture);

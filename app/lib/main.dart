@@ -17,7 +17,6 @@ import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/home/data/static_app_info_repository.dart';
 import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/pairing/data/cryptography_sha256_digest.dart';
 import 'package:apollo/pairing/data/platform_device_name_provider.dart';
 import 'package:apollo/pairing/data/rpc_pairing_gateway_connector.dart';
 import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
@@ -26,6 +25,7 @@ import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
+import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -65,6 +65,7 @@ Future<void> main() async {
   );
   await appearanceController.load();
 
+  final sha256 = CryptographySha256Digest();
   final gatewayConnectionService = GatewayConnectionService(
     connector: WebSocketChannelConnector(),
     cipherFactory: CryptographyNoiseCipherFactory(),
@@ -77,7 +78,7 @@ Future<void> main() async {
     gatewayConnector: RpcPairingGatewayConnector(
       connectionService: gatewayConnectionService,
     ),
-    sha256: CryptographySha256Digest(),
+    sha256: sha256,
     deviceNameProvider: const PlatformDeviceNameProvider(),
     allowCleartextRelay: config.allowCleartextRelay,
   );
@@ -101,6 +102,7 @@ Future<void> main() async {
     ),
     idGenerator: RandomChatIdGenerator(),
     clock: const SystemChatClock(),
+    sha256: sha256,
   );
   final chatController = ChatController(service: chatService);
 

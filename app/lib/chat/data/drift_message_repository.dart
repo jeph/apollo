@@ -116,7 +116,7 @@ final class DriftMessageRepository implements MessageRepository {
       for (final message in replacement) {
         await _upsertSingle(message);
       }
-      await _recalculateConversationSummary(validatedId);
+      await recalculateConversationSummary(validatedId);
     });
   }
 
@@ -133,7 +133,7 @@ final class DriftMessageRepository implements MessageRepository {
                 table.serverMessageId.isBiggerThanValue(serverMessageId),
           ))
           .go();
-      await _recalculateConversationSummary(validatedId);
+      await recalculateConversationSummary(validatedId);
     });
   }
 
@@ -241,7 +241,7 @@ final class DriftMessageRepository implements MessageRepository {
     );
   }
 
-  Future<void> _recalculateConversationSummary(String conversationId) async {
+  Future<void> recalculateConversationSummary(String conversationId) async {
     final conversation = await (_db.select(
       _db.conversationsTable,
     )..where((table) => table.id.equals(conversationId))).getSingleOrNull();

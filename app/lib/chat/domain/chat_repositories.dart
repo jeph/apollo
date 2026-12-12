@@ -96,6 +96,15 @@ abstract interface class OutboxRepository {
 abstract interface class ChatLocalStore {
   Future<ChatMessage> recordServerMessage(IncomingChatMessage message);
 
+  Future<void> recordHistoryBatch(List<IncomingChatMessage> messages);
+
+  Future<void> reconcileHistoryPage({
+    required String conversationId,
+    required int? beforeServerMessageId,
+    required List<IncomingChatMessage> messages,
+    required bool hasMore,
+  });
+
   Future<void> enqueueLocalMessage({
     required OutboxMessage outboxMessage,
     required DateTime conversationCreatedAt,

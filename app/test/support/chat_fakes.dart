@@ -4,10 +4,12 @@ import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -36,6 +38,47 @@ final class RecordedChatSend {
   @override
   int get hashCode => Object.hash(conversationId, clientMessageId, text);
 }
+
+@immutable
+final class RecordedHistoryFetch {
+  const new({
+    required this.conversationId,
+    this.afterId,
+    this.beforeId,
+    this.limit,
+    this.fingerprint,
+  });
+
+  final String conversationId;
+  final int? afterId;
+  final int? beforeId;
+  final int? limit;
+  final String? fingerprint;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecordedHistoryFetch &&
+          conversationId == other.conversationId &&
+          afterId == other.afterId &&
+          beforeId == other.beforeId &&
+          limit == other.limit &&
+          fingerprint == other.fingerprint;
+
+  @override
+  int get hashCode =>
+      Object.hash(conversationId, afterId, beforeId, limit, fingerprint);
+
+  @override
+  String toString() =>
+      'RecordedHistoryFetch(conversationId: $conversationId, '
+      'afterId: $afterId, beforeId: $beforeId, limit: $limit, '
+      'fingerprint: $fingerprint)';
+}
+
+typedef HistoryFetchHandler = Future<ChatHistoryPage> Function(
+  RecordedHistoryFetch request,
+);
 
 @immutable
 final class RecordedChatRename {
@@ -76,6 +119,8 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   ChatException? syncError;
   ChatException? renameError;
   ChatException? deleteError;
+  ChatException? historyError;
+  HistoryFetchHandler? onFetchHistory;
   bool stopResult;
   bool deleteResult;
   List<ChatConversationSummary> syncedConversations;
@@ -85,6 +130,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   final List<String> stopRequests = <String>[];
   final List<RecordedChatRename> renameRequests = <RecordedChatRename>[];
   final List<String> deleteRequests = <String>[];
+  final List<RecordedHistoryFetch> historyRequests = <RecordedHistoryFetch>[];
   final List<ChatGatewayTarget> connectedTargets = <ChatGatewayTarget>[];
   int syncCount = 0;
   int disconnectCount = 0;
@@ -169,6 +215,38 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
       throw syncError!;
     }
     return List<ChatConversationSummary>.unmodifiable(syncedConversations);
+  }
+
+  @override
+  Future<ChatHistoryPage> fetchHistory({
+    required String conversationId,
+    int? afterId,
+    int? beforeId,
+    int? limit,
+    String? fingerprint,
+  }) async {
+    final request = RecordedHistoryFetch(
+      conversationId: conversationId,
+      afterId: afterId,
+      beforeId: beforeId,
+      limit: limit,
+      fingerprint: fingerprint,
+    );
+    historyRequests.add(request);
+    final handler = onFetchHistory;
+    if (handler != null) {
+      return await handler(request);
+    }
+    if (historyError != null) {
+      throw historyError!;
+    }
+    return ChatHistoryPage(
+      conversationId: conversationId,
+      unchanged: fingerprint != null,
+      messages: const [],
+      hasMore: false,
+      fingerprint: fingerprint ?? 'v1:empty',
+    );
   }
 
   @override
@@ -265,6 +343,7 @@ final class TestChatStack {
     DateTime? initialTime,
     ChatException? sendError,
     ChatException? connectError,
+    int historyPageSize = defaultMessagePageSize,
   }) {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     final db = ApolloDatabase(
@@ -295,6 +374,8 @@ final class TestChatStack {
       gatewayClient: gatewayClient,
       idGenerator: idGenerator,
       clock: clock,
+      sha256: CryptographySha256Digest(),
+      historyPageSize: historyPageSize,
     );
     final controller = ChatController(service: service);
 
@@ -316,11 +397,13 @@ final class TestChatStack {
     DateTime? initialTime,
     ChatException? sendError,
     ChatException? connectError,
+    int historyPageSize = defaultMessagePageSize,
   }) async {
     final stack = TestChatStack.create(
       initialTime: initialTime,
       sendError: sendError,
       connectError: connectError,
+      historyPageSize: historyPageSize,
     );
     await stack.db.customSelect('SELECT 1').get();
     return stack;

@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:apollo/pairing/data/cryptography_sha256_digest.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_code.dart';
 import 'package:apollo/pairing/domain/pairing_constants.dart';
@@ -8,6 +7,7 @@ import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/shared/base64url.dart';
+import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 
 final class MemoryGatewayCredentialRepository
     implements GatewayCredentialRepository {

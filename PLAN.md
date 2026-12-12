@@ -76,7 +76,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Conversations list screen (12), rename/delete actions, and Settings screen (14: appearance, gateway info, unpair).
 - [x] **17. `plugin` — History delta sync, pagination & page fingerprints**
   Implement `history` RPC across all sessions belonging to a thread (post-compaction and `/undo` safe), supporting `after_id` and paged reads with page fingerprint comparison.
-- [ ] **18. `app` — Background sync, scroll pagination & fingerprint reconciliation**
+- [x] **18. `app` — Background sync, scroll pagination & fingerprint reconciliation**
   Run background delta sync on connect, load older pages on scroll-up, and reconcile cached pages via fingerprints on open/scroll.
 - [ ] **19. `plugin` — Turn failure reporting**
   Hook `api_request_error` and `on_stream_end` errors so failed turns emit a failed `turn` event alongside Hermes's failure text.

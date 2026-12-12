@@ -142,6 +142,46 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     });
   }
 
+  @override
+  Future<ChatHistoryPage> fetchHistory({
+    required String conversationId,
+    int? afterId,
+    int? beforeId,
+    int? limit,
+    String? fingerprint,
+  }) {
+    return _runSessionCall((session) async {
+      final page = await session.client.history(
+        conversationId: conversationId,
+        afterId: afterId,
+        beforeId: beforeId,
+        limit: limit,
+        fingerprint: fingerprint,
+      );
+      final messages = <IncomingChatMessage>[];
+      for (final item in page.messages) {
+        final mapped = _buildIncomingMessage(
+          conversationId: page.conversationId,
+          serverMessageId: item.messageId,
+          clientMessageId: item.clientMessageId,
+          role: item.role,
+          content: item.content,
+          timestampMs: item.timestampMs,
+        );
+        if (mapped != null) {
+          messages.add(mapped);
+        }
+      }
+      return ChatHistoryPage(
+        conversationId: page.conversationId,
+        messages: messages,
+        hasMore: page.hasMore,
+        unchanged: page.unchanged,
+        fingerprint: page.fingerprint,
+      );
+    });
+  }
+
   Future<T> _runSessionCall<T>(
     Future<T> Function(ConnectedGateway session) action,
   ) async {
@@ -356,26 +396,43 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     if (!isValidConversationId(event.conversationId)) {
       return null;
     }
-    final clientMessageId = event.clientMessageId;
+    final incoming = _buildIncomingMessage(
+      conversationId: event.conversationId,
+      serverMessageId: event.messageId,
+      clientMessageId: event.clientMessageId,
+      role: event.role,
+      content: event.content,
+      timestampMs: event.timestampMs,
+    );
+    return incoming == null ? null : ChatIncomingMessageEvent(incoming);
+  }
+
+  IncomingChatMessage? _buildIncomingMessage({
+    required String conversationId,
+    required int? serverMessageId,
+    required String? clientMessageId,
+    required RpcMessageRole role,
+    required String content,
+    required int timestampMs,
+  }) {
     if (clientMessageId != null && !isValidClientMessageId(clientMessageId)) {
       return null;
     }
-    return ChatIncomingMessageEvent(
-      IncomingChatMessage(
-        conversationId: event.conversationId,
-        serverMessageId: event.messageId,
-        clientMessageId: clientMessageId,
-        role: switch (event.role) {
-          RpcMessageRole.user => ChatMessageRole.user,
-          RpcMessageRole.assistant => ChatMessageRole.assistant,
-        },
-        content: event.content,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(
-          event.timestampMs,
-          isUtc: true,
-        ),
-      ),
+    return IncomingChatMessage(
+      conversationId: conversationId,
+      serverMessageId: serverMessageId,
+      clientMessageId: clientMessageId,
+      role: _mapMessageRole(role),
+      content: content,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(timestampMs, isUtc: true),
     );
+  }
+
+  ChatMessageRole _mapMessageRole(RpcMessageRole role) {
+    return switch (role) {
+      RpcMessageRole.user => ChatMessageRole.user,
+      RpcMessageRole.assistant => ChatMessageRole.assistant,
+    };
   }
 
   Future<void> _handleSessionClosed(ConnectedGateway closed) async {

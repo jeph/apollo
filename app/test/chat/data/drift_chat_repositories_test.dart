@@ -606,5 +606,127 @@ void main() {
       expect(await conversations.findById('conv-live'), isNull);
       expect(await outbox.findByClientMessageId('out-live-1'), isNull);
     });
+
+    test(
+      'should record history batches atomically, clear matching outbox '
+      'items, and reconcile pages in place without touching older pages',
+      () async {
+        await localStore.enqueueLocalMessage(
+          outboxMessage: OutboxMessage(
+            clientMessageId: 'out-delta-3',
+            conversationId: 'conv-hist',
+            text: 'User turn 3',
+            createdAt: _utc(30),
+            updatedAt: _utc(30),
+          ),
+          conversationCreatedAt: _utc(10),
+        );
+
+        await localStore.recordHistoryBatch([
+          for (var id = 1; id <= 6; id++)
+            IncomingChatMessage(
+              conversationId: 'conv-hist',
+              serverMessageId: id,
+              clientMessageId: id == 3 ? 'out-delta-3' : null,
+              role: id.isOdd ? ChatMessageRole.user : ChatMessageRole.assistant,
+              content: 'Message #$id',
+              createdAt: _utc(id * 10),
+            ),
+        ]);
+
+        expect(await outbox.findByClientMessageId('out-delta-3'), isNull);
+        final initialMessages = await messages.listByConversation('conv-hist');
+        expect(
+          initialMessages.map((m) => m.serverMessageId),
+          equals([1, 2, 3, 4, 5, 6]),
+        );
+        final localIdOfMsg4 = initialMessages
+            .firstWhere((m) => m.serverMessageId == 4)
+            .localId;
+
+        await localStore.reconcileHistoryPage(
+          conversationId: 'conv-hist',
+          beforeServerMessageId: null,
+          hasMore: true,
+          messages: [
+            IncomingChatMessage(
+              conversationId: 'conv-hist',
+              serverMessageId: 4,
+              role: ChatMessageRole.assistant,
+              content: 'Message #4 (edited)',
+              createdAt: _utc(40),
+            ),
+            IncomingChatMessage(
+              conversationId: 'conv-hist',
+              serverMessageId: 6,
+              role: ChatMessageRole.assistant,
+              content: 'Message #6',
+              createdAt: _utc(60),
+            ),
+          ],
+        );
+
+        final afterNewestReconcile = await messages.listByConversation(
+          'conv-hist',
+        );
+        expect(
+          afterNewestReconcile.map((m) => m.serverMessageId),
+          equals([1, 2, 3, 4, 6]),
+        );
+        final updatedMsg4 = afterNewestReconcile.firstWhere(
+          (m) => m.serverMessageId == 4,
+        );
+        expect(updatedMsg4.localId, equals(localIdOfMsg4));
+        expect(updatedMsg4.content, equals('Message #4 (edited)'));
+
+        await localStore.reconcileHistoryPage(
+          conversationId: 'conv-hist',
+          beforeServerMessageId: 4,
+          hasMore: false,
+          messages: [
+            IncomingChatMessage(
+              conversationId: 'conv-hist',
+              serverMessageId: 2,
+              role: ChatMessageRole.assistant,
+              content: 'Message #2 (compacted)',
+              createdAt: _utc(20),
+            ),
+          ],
+        );
+
+        final afterOlderReconcile = await messages.listByConversation(
+          'conv-hist',
+        );
+        expect(
+          afterOlderReconcile.map((m) => m.serverMessageId),
+          equals([2, 4, 6]),
+        );
+        expect(
+          afterOlderReconcile.first.content,
+          equals('Message #2 (compacted)'),
+        );
+
+        await localStore.reconcileHistoryPage(
+          conversationId: 'conv-hist',
+          beforeServerMessageId: null,
+          hasMore: false,
+          messages: [
+            IncomingChatMessage(
+              conversationId: 'conv-hist',
+              serverMessageId: 2,
+              role: ChatMessageRole.assistant,
+              content: 'Rewound tail',
+              createdAt: _utc(20),
+            ),
+          ],
+        );
+
+        final afterRewind = await messages.listByConversation('conv-hist');
+        expect(afterRewind.map((m) => m.serverMessageId), equals([2]));
+        final conv = await conversations.findById('conv-hist');
+        expect(conv!.latestMessageId, equals(2));
+        expect(conv.latestMessagePreview, equals('Rewound tail'));
+      },
+    );
   });
 }

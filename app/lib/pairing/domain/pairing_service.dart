@@ -6,6 +6,7 @@ import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/shared/base64url.dart';
+import 'package:apollo/shared/crypto/sha256_digest.dart';
 
 sealed class PairingAttemptResult {
   const new();

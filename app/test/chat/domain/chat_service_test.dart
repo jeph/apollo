@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
@@ -554,6 +557,399 @@ void main() {
       expect(deleted, isTrue);
       expect(await stack.conversations.findById('conv-synced'), isNull);
       expect(deletedEvents, equals(['conv-synced']));
+    });
+
+    test(
+      'should background delta-sync cached conversations behind server, '
+      'skip uncached and up-to-date ones, and reconcile rewound tails',
+      () async {
+        final stack = TestChatStack.create(historyPageSize: 2);
+        addTearDown(stack.dispose);
+
+        final t0 = stack.clock.now();
+        await stack.localStore.recordHistoryBatch([
+          IncomingChatMessage(
+            conversationId: 'conv-behind',
+            serverMessageId: 1,
+            role: ChatMessageRole.user,
+            content: 'Msg 1',
+            createdAt: t0.subtract(const Duration(minutes: 10)),
+          ),
+          IncomingChatMessage(
+            conversationId: 'conv-behind',
+            serverMessageId: 2,
+            role: ChatMessageRole.assistant,
+            content: 'Msg 2',
+            createdAt: t0.subtract(const Duration(minutes: 9)),
+          ),
+          IncomingChatMessage(
+            conversationId: 'conv-same',
+            serverMessageId: 5,
+            role: ChatMessageRole.user,
+            content: 'Up to date',
+            createdAt: t0.subtract(const Duration(minutes: 8)),
+          ),
+          IncomingChatMessage(
+            conversationId: 'conv-rewound',
+            serverMessageId: 1,
+            role: ChatMessageRole.user,
+            content: 'Keep me',
+            createdAt: t0.subtract(const Duration(minutes: 7)),
+          ),
+          IncomingChatMessage(
+            conversationId: 'conv-rewound',
+            serverMessageId: 4,
+            role: ChatMessageRole.assistant,
+            content: 'Undone reply',
+            createdAt: t0.subtract(const Duration(minutes: 6)),
+          ),
+        ]);
+
+        stack.gatewayClient
+          ..syncedConversations = [
+            ChatConversationSummary(
+              conversationId: 'conv-uncached',
+              title: 'Never opened',
+              titleSource: ChatConversationTitleSource.derived,
+              latestMessageId: 9,
+              createdAt: t0.subtract(const Duration(hours: 1)),
+              updatedAt: t0,
+            ),
+            ChatConversationSummary(
+              conversationId: 'conv-same',
+              title: 'Up to date',
+              titleSource: ChatConversationTitleSource.derived,
+              latestMessageId: 5,
+              createdAt: t0.subtract(const Duration(hours: 1)),
+              updatedAt: t0,
+            ),
+            ChatConversationSummary(
+              conversationId: 'conv-behind',
+              title: 'Behind by 3',
+              titleSource: ChatConversationTitleSource.derived,
+              latestMessageId: 5,
+              createdAt: t0.subtract(const Duration(hours: 1)),
+              updatedAt: t0,
+            ),
+            ChatConversationSummary(
+              conversationId: 'conv-rewound',
+              title: 'Rewound after /undo',
+              titleSource: ChatConversationTitleSource.derived,
+              latestMessageId: 1,
+              createdAt: t0.subtract(const Duration(hours: 1)),
+              updatedAt: t0,
+            ),
+          ]
+          ..onFetchHistory = (request) async {
+            if (request.conversationId == 'conv-behind' &&
+                request.afterId == 2) {
+              return ChatHistoryPage(
+                conversationId: 'conv-behind',
+                unchanged: false,
+                hasMore: true,
+                fingerprint: 'v1:delta-1',
+                messages: [
+                  IncomingChatMessage(
+                    conversationId: 'conv-behind',
+                    serverMessageId: 3,
+                    role: ChatMessageRole.user,
+                    content: 'Msg 3',
+                    createdAt: t0.subtract(const Duration(minutes: 5)),
+                  ),
+                  IncomingChatMessage(
+                    conversationId: 'conv-behind',
+                    serverMessageId: 4,
+                    role: ChatMessageRole.assistant,
+                    content: 'Msg 4',
+                    createdAt: t0.subtract(const Duration(minutes: 4)),
+                  ),
+                ],
+              );
+            }
+            if (request.conversationId == 'conv-behind' &&
+                request.afterId == 4) {
+              return ChatHistoryPage(
+                conversationId: 'conv-behind',
+                unchanged: false,
+                hasMore: false,
+                fingerprint: 'v1:delta-2',
+                messages: [
+                  IncomingChatMessage(
+                    conversationId: 'conv-behind',
+                    serverMessageId: 5,
+                    role: ChatMessageRole.assistant,
+                    content: 'Msg 5',
+                    createdAt: t0.subtract(const Duration(minutes: 3)),
+                  ),
+                ],
+              );
+            }
+            if (request.conversationId == 'conv-rewound') {
+              return ChatHistoryPage(
+                conversationId: 'conv-rewound',
+                unchanged: false,
+                hasMore: false,
+                fingerprint: 'v1:rewound',
+                messages: [
+                  IncomingChatMessage(
+                    conversationId: 'conv-rewound',
+                    serverMessageId: 1,
+                    role: ChatMessageRole.user,
+                    content: 'Keep me',
+                    createdAt: t0.subtract(const Duration(minutes: 7)),
+                  ),
+                ],
+              );
+            }
+            fail('Unexpected history fetch: $request');
+          };
+
+        await stack.service.connect(_buildTarget());
+        await stack.service.waitForBackgroundSync();
+
+        expect(
+          stack.gatewayClient.historyRequests.map(
+            (r) => (
+              r.conversationId,
+              r.afterId,
+              r.beforeId,
+              r.fingerprint != null,
+            ),
+          ),
+          equals([
+            ('conv-behind', 2, null, false),
+            ('conv-behind', 4, null, false),
+            ('conv-rewound', null, null, true),
+          ]),
+        );
+
+        final behindMessages = await stack.messages.listByConversation(
+          'conv-behind',
+        );
+        expect(
+          behindMessages.map((m) => m.serverMessageId),
+          equals([1, 2, 3, 4, 5]),
+        );
+
+        final rewoundMessages = await stack.messages.listByConversation(
+          'conv-rewound',
+        );
+        expect(rewoundMessages.map((m) => m.serverMessageId), equals([1]));
+      },
+    );
+
+    test(
+      'should verify newest page on open via fingerprint, paginate older '
+      'pages, reconcile cached older edits, and reset state on disconnect',
+      () async {
+        final stack = TestChatStack.create(historyPageSize: 2);
+        addTearDown(stack.dispose);
+
+        final sha256 = CryptographySha256Digest();
+        final t0 = stack.clock.now();
+        await stack.localStore.recordHistoryBatch([
+          for (var id = 1; id <= 4; id++)
+            IncomingChatMessage(
+              conversationId: 'conv-page',
+              serverMessageId: id,
+              role: id.isOdd ? ChatMessageRole.user : ChatMessageRole.assistant,
+              content: id == 2 ? 'Stale cached #2' : 'Message #$id',
+              createdAt: t0.add(Duration(seconds: id)),
+            ),
+        ]);
+
+        final cachedNewest = await stack.messages.listPage(
+          'conv-page',
+          limit: 2,
+        );
+        final cachedNewestFp = await computeHistoryPageFingerprint(
+          cachedNewest,
+          sha256: sha256,
+        );
+        final cachedOlder = await stack.messages.listPage(
+          'conv-page',
+          beforeServerMessageId: 3,
+          limit: 2,
+        );
+        final cachedOlderFp = await computeHistoryPageFingerprint(
+          cachedOlder,
+          sha256: sha256,
+        );
+
+        stack.gatewayClient
+          ..syncedConversations = [
+            ChatConversationSummary(
+              conversationId: 'conv-page',
+              title: 'Paginated thread',
+              titleSource: ChatConversationTitleSource.derived,
+              latestMessageId: 4,
+              createdAt: t0,
+              updatedAt: t0.add(const Duration(seconds: 4)),
+            ),
+          ]
+          ..onFetchHistory = (request) async {
+            if (request.beforeId == null) {
+              expect(request.fingerprint, equals(cachedNewestFp));
+              return ChatHistoryPage(
+                conversationId: 'conv-page',
+                unchanged: true,
+                hasMore: true,
+                fingerprint: cachedNewestFp,
+                messages: const [],
+              );
+            }
+            if (request.beforeId == 3) {
+              expect(request.fingerprint, equals(cachedOlderFp));
+              return ChatHistoryPage(
+                conversationId: 'conv-page',
+                unchanged: false,
+                hasMore: true,
+                fingerprint: 'v1:fresh-older',
+                messages: [
+                  IncomingChatMessage(
+                    conversationId: 'conv-page',
+                    serverMessageId: 1,
+                    role: ChatMessageRole.user,
+                    content: 'Message #1',
+                    createdAt: t0.add(const Duration(seconds: 1)),
+                  ),
+                  IncomingChatMessage(
+                    conversationId: 'conv-page',
+                    serverMessageId: 2,
+                    role: ChatMessageRole.assistant,
+                    content: 'Fresh server #2 ✨',
+                    createdAt: t0.add(const Duration(seconds: 2)),
+                  ),
+                ],
+              );
+            }
+            if (request.beforeId == 1) {
+              expect(request.fingerprint, isNull);
+              return ChatHistoryPage(
+                conversationId: 'conv-page',
+                unchanged: false,
+                hasMore: false,
+                fingerprint: 'v1:empty',
+                messages: const [],
+              );
+            }
+            fail('Unexpected history request: $request');
+          };
+
+        await stack.service.connect(_buildTarget());
+        await stack.service.reconcileConversationOnOpen('conv-page');
+
+        expect(
+          stack.service.historyStates['conv-page'],
+          equals(
+            const ConversationHistoryState(
+              oldestVerifiedServerMessageId: 3,
+              hasVerifiedNewestPage: true,
+            ),
+          ),
+        );
+
+        await stack.service.loadOlderHistory('conv-page');
+        expect(
+          (await stack.messages.listByConversation('conv-page'))[1].content,
+          equals('Fresh server #2 ✨'),
+        );
+        expect(
+          stack.service.historyStates['conv-page'],
+          equals(
+            const ConversationHistoryState(
+              oldestVerifiedServerMessageId: 1,
+              hasVerifiedNewestPage: true,
+            ),
+          ),
+        );
+
+        await stack.service.loadOlderHistory('conv-page');
+        expect(
+          stack.service.historyStates['conv-page'],
+          equals(
+            const ConversationHistoryState(
+              oldestVerifiedServerMessageId: 1,
+              hasMoreOlder: false,
+              hasVerifiedNewestPage: true,
+            ),
+          ),
+        );
+
+        final requestCountBeforeNoOp =
+            stack.gatewayClient.historyRequests.length;
+        await stack.service.loadOlderHistory('conv-page');
+        expect(
+          stack.gatewayClient.historyRequests.length,
+          equals(requestCountBeforeNoOp),
+        );
+
+        await stack.service.disconnect();
+        expect(stack.service.historyStates, isEmpty);
+      },
+    );
+
+    test('should cancel in-flight background delta sync on disconnect without '
+        'writing stale pages', () async {
+      final stack = TestChatStack.create(historyPageSize: 2);
+      addTearDown(stack.dispose);
+
+      final t0 = stack.clock.now();
+      await stack.localStore.recordHistoryBatch([
+        IncomingChatMessage(
+          conversationId: 'conv-cancel',
+          serverMessageId: 1,
+          role: ChatMessageRole.user,
+          content: 'Cached 1',
+          createdAt: t0,
+        ),
+      ]);
+
+      final fetchStarted = Completer<void>();
+      final fetchGate = Completer<ChatHistoryPage>();
+      stack.gatewayClient
+        ..syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'conv-cancel',
+            title: 'Cancel test',
+            titleSource: ChatConversationTitleSource.derived,
+            latestMessageId: 3,
+            createdAt: t0,
+            updatedAt: t0,
+          ),
+        ]
+        ..onFetchHistory = (request) {
+          if (!fetchStarted.isCompleted) {
+            fetchStarted.complete();
+          }
+          return fetchGate.future;
+        };
+
+      await stack.service.connect(_buildTarget());
+      await fetchStarted.future;
+      await stack.service.disconnect();
+
+      fetchGate.complete(
+        ChatHistoryPage(
+          conversationId: 'conv-cancel',
+          unchanged: false,
+          hasMore: false,
+          fingerprint: 'v1:cancelled',
+          messages: [
+            IncomingChatMessage(
+              conversationId: 'conv-cancel',
+              serverMessageId: 2,
+              role: ChatMessageRole.assistant,
+              content: 'Should be discarded after disconnect',
+              createdAt: t0.add(const Duration(seconds: 5)),
+            ),
+          ],
+        ),
+      );
+      await stack.service.waitForBackgroundSync();
+
+      final remaining = await stack.messages.listByConversation('conv-cancel');
+      expect(remaining.map((m) => m.serverMessageId), equals([1]));
     });
   });
 }

@@ -2,8 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:apollo/pairing/domain/pairing_constants.dart';
-import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/shared/base64url.dart';
+import 'package:apollo/shared/crypto/sha256_digest.dart';
+import 'package:apollo/shared/hex.dart';
 import 'package:meta/meta.dart';
 
 final class InvalidPairingCodeException implements Exception {
@@ -32,11 +33,9 @@ Future<String> deriveGatewayFingerprint({
   required Sha256Digest sha256,
 }) async {
   final digest = await sha256.hash(publicKey);
-  final hex = StringBuffer();
-  for (final byte in digest) {
-    hex.write(byte.toRadixString(16).padLeft(2, '0'));
-  }
-  return hex.toString().substring(0, gatewayFingerprintHexLength).toUpperCase();
+  return encodeLowerHex(digest)
+      .substring(0, gatewayFingerprintHexLength)
+      .toUpperCase();
 }
 
 String formatGatewayFingerprint(String hex) {

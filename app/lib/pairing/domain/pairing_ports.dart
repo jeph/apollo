@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_code.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
@@ -81,10 +79,6 @@ abstract interface class PairingGatewayConnector {
   });
 
   Future<GatewaySessionCheck> verifyPairedGateway(PairedGateway gateway);
-}
-
-abstract interface class Sha256Digest {
-  Future<Uint8List> hash(Uint8List bytes);
 }
 
 abstract interface class DeviceNameProvider {

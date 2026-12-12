@@ -7,6 +7,7 @@ const rpcMethodStop = 'stop';
 const rpcMethodSync = 'sync';
 const rpcMethodRename = 'rename';
 const rpcMethodDelete = 'delete';
+const rpcMethodHistory = 'history';
 
 const rpcEventTurn = 'turn';
 const rpcEventMessage = 'message';

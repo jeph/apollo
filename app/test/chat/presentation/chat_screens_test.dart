@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
@@ -533,5 +534,152 @@ void main() {
         }
       },
     );
+
+    testWidgets('should reconcile newest page on open, load older history on '
+        'scroll-up, and preserve scroll position on prepend', (tester) async {
+      final paginatedStack = await TestChatStack.open(historyPageSize: 8);
+      addTearDown(paginatedStack.dispose);
+
+      final baseTime = DateTime(2026, 12, 10, 18);
+      await tester.runAsync(() async {
+        await paginatedStack.localStore.recordHistoryBatch([
+          for (var id = 9; id <= 16; id++)
+            IncomingChatMessage(
+              conversationId: 'conv-scroll',
+              serverMessageId: id,
+              role: id.isOdd ? ChatMessageRole.user : ChatMessageRole.assistant,
+              content:
+                  'Message #$id — line 1\nSecond line of content for height.',
+              createdAt: baseTime.add(Duration(minutes: id)),
+            ),
+        ]);
+      });
+
+      final olderPageGate = Completer<ChatHistoryPage>();
+      paginatedStack.gatewayClient
+        ..syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'conv-scroll',
+            title: 'Long thread',
+            titleSource: ChatConversationTitleSource.derived,
+            latestMessageId: 16,
+            createdAt: baseTime,
+            updatedAt: baseTime.add(const Duration(minutes: 16)),
+          ),
+        ]
+        ..onFetchHistory = (request) async {
+          if (request.beforeId == null) {
+            return ChatHistoryPage(
+              conversationId: 'conv-scroll',
+              unchanged: true,
+              hasMore: true,
+              fingerprint: request.fingerprint ?? 'v1:newest',
+              messages: const [],
+            );
+          }
+          if (request.beforeId == 9) {
+            return await olderPageGate.future;
+          }
+          return ChatHistoryPage(
+            conversationId: 'conv-scroll',
+            unchanged: false,
+            hasMore: false,
+            fingerprint: 'v1:empty',
+            messages: const [],
+          );
+        };
+
+      await tester.runAsync(() async {
+        await paginatedStack.service.connect(
+          ChatGatewayTarget(
+            relayUri: Uri.parse('wss://relay.example.com'),
+            mailboxId: 'mbx-1',
+            deviceId: 'dev-1',
+            deviceSecret: Uint8List(32),
+            pluginPublicKey: Uint8List(32),
+          ),
+        );
+      });
+
+      tester.view.physicalSize = const Size(390, 500);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(_buildShell(stack: paginatedStack));
+      await _settleLiveStreams(tester);
+
+      paginatedStack.controller.openConversation('conv-scroll');
+      await _settleLiveStreams(tester);
+
+      expect(paginatedStack.gatewayClient.historyRequests, hasLength(1));
+      expect(
+        paginatedStack.gatewayClient.historyRequests.first.beforeId,
+        isNull,
+      );
+      expect(
+        paginatedStack.gatewayClient.historyRequests.first.fingerprint,
+        isNotNull,
+      );
+
+      final scrollable = tester.widget<ListView>(find.byType(ListView));
+      final scrollController = scrollable.controller!;
+      expect(
+        scrollController.position.pixels,
+        closeTo(scrollController.position.maxScrollExtent, 2),
+      );
+
+      await tester.drag(find.byType(ListView), const Offset(0, 900));
+      await tester.pump();
+      await tester.drag(find.byType(ListView), const Offset(0, 900));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      }
+
+      expect(paginatedStack.gatewayClient.historyRequests, hasLength(2));
+      expect(
+        paginatedStack.gatewayClient.historyRequests[1].beforeId,
+        equals(9),
+      );
+      expect(
+        find.byKey(const ValueKey<String>('loading-older-history')),
+        findsOneWidget,
+      );
+
+      final maxExtentBeforePrepend = scrollController.position.maxScrollExtent;
+      olderPageGate.complete(
+        ChatHistoryPage(
+          conversationId: 'conv-scroll',
+          unchanged: false,
+          hasMore: false,
+          fingerprint: 'v1:older',
+          messages: [
+            for (var id = 1; id <= 8; id++)
+              IncomingChatMessage(
+                conversationId: 'conv-scroll',
+                serverMessageId: id,
+                role: id.isOdd
+                    ? ChatMessageRole.user
+                    : ChatMessageRole.assistant,
+                content:
+                    'Message #$id — line 1\nSecond line of content for height.',
+                createdAt: baseTime.add(Duration(minutes: id)),
+              ),
+          ],
+        ),
+      );
+      await _settleLiveStreams(tester);
+
+      expect(
+        find.byKey(const ValueKey<String>('loading-older-history')),
+        findsNothing,
+      );
+      expect(
+        scrollController.position.maxScrollExtent,
+        greaterThan(maxExtentBeforePrepend),
+      );
+      expect(scrollController.position.pixels, greaterThan(100));
+      expect(paginatedStack.controller.activeTimeline, hasLength(16));
+    });
   });
 }

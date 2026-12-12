@@ -263,6 +263,96 @@ final class DeleteReceipt {
 }
 
 @immutable
+final class RpcHistoryMessage {
+  const new({
+    required this.messageId,
+    required this.role,
+    required this.content,
+    required this.timestampMs,
+    this.clientMessageId,
+  });
+
+  final int messageId;
+  final RpcMessageRole role;
+  final String content;
+  final int timestampMs;
+  final String? clientMessageId;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcHistoryMessage &&
+            other.messageId == messageId &&
+            other.role == role &&
+            other.content == content &&
+            other.timestampMs == timestampMs &&
+            other.clientMessageId == clientMessageId);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(messageId, role, content, timestampMs, clientMessageId);
+
+  @override
+  String toString() =>
+      'RpcHistoryMessage(messageId: $messageId, role: $role, '
+      'timestampMs: $timestampMs, clientMessageId: $clientMessageId)';
+}
+
+@immutable
+final class RpcHistoryPage {
+  new({
+    required this.conversationId,
+    required List<RpcHistoryMessage> messages,
+    required this.hasMore,
+    required this.unchanged,
+    required this.fingerprint,
+  }) : messages = List<RpcHistoryMessage>.unmodifiable(messages);
+
+  final String conversationId;
+  final List<RpcHistoryMessage> messages;
+  final bool hasMore;
+  final bool unchanged;
+  final String fingerprint;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other is! RpcHistoryPage ||
+        other.conversationId != conversationId ||
+        other.hasMore != hasMore ||
+        other.unchanged != unchanged ||
+        other.fingerprint != fingerprint ||
+        other.messages.length != messages.length) {
+      return false;
+    }
+    for (var i = 0; i < messages.length; i++) {
+      if (other.messages[i] != messages[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    conversationId,
+    Object.hashAll(messages),
+    hasMore,
+    unchanged,
+    fingerprint,
+  );
+
+  @override
+  String toString() =>
+      'RpcHistoryPage(conversationId: $conversationId, '
+      'messages: ${messages.length}, hasMore: $hasMore, '
+      'unchanged: $unchanged, fingerprint: $fingerprint)';
+}
+
+@immutable
 sealed class RpcServerEvent {
   const new();
 

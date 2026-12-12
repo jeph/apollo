@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/shared/crypto/sha256_digest.dart';
 
 final class ChatService {
   new({
@@ -15,7 +18,9 @@ final class ChatService {
     required this._gatewayClient,
     required this._idGenerator,
     required this._clock,
-  });
+    required this._sha256,
+    int historyPageSize = defaultMessagePageSize,
+  }) : _historyPageSize = _validateHistoryPageSize(historyPageSize);
 
   final ConversationRepository _conversations;
   final MessageRepository _messages;
@@ -24,11 +29,17 @@ final class ChatService {
   final ChatGatewayClient _gatewayClient;
   final ChatIdGenerator _idGenerator;
   final ChatClock _clock;
+  final Sha256Digest _sha256;
+  final int _historyPageSize;
 
   final Set<String> _activeTurnConversations = <String>{};
   final Set<String> _stoppingConversations = <String>{};
   final Map<String, StreamingDraft> _streamingDrafts =
       <String, StreamingDraft>{};
+  final Map<String, ConversationHistoryState> _historyStates =
+      <String, ConversationHistoryState>{};
+  final Map<String, Completer<void>> _inFlightHistoryOps =
+      <String, Completer<void>>{};
   final StreamController<Set<String>> _activeTurnsController =
       StreamController<Set<String>>.broadcast();
   final StreamController<Set<String>> _stoppingTurnsController =
@@ -36,6 +47,9 @@ final class ChatService {
   final StreamController<Map<String, StreamingDraft>>
   _streamingDraftsController =
       StreamController<Map<String, StreamingDraft>>.broadcast();
+  final StreamController<Map<String, ConversationHistoryState>>
+  _historyStatesController =
+      StreamController<Map<String, ConversationHistoryState>>.broadcast();
   final StreamController<ChatMessage> _recordedMessagesController =
       StreamController<ChatMessage>.broadcast();
   final StreamController<String> _deletedConversationsController =
@@ -43,6 +57,9 @@ final class ChatService {
   StreamSubscription<ChatGatewayEvent>? _eventsSubscription;
   StreamSubscription<ChatGatewayConnectionState>? _connectionSubscription;
   Future<void>? _pendingEventQueue;
+  Future<void>? _backgroundSyncFuture;
+  int _connectionGeneration = 0;
+  int _backgroundSyncGeneration = 0;
   bool _disposed = false;
 
   Stream<List<Conversation>> watchConversations() => _conversations.watchAll();
@@ -74,6 +91,12 @@ final class ChatService {
   Map<String, StreamingDraft> get streamingDrafts =>
       Map<String, StreamingDraft>.unmodifiable(_streamingDrafts);
 
+  Stream<Map<String, ConversationHistoryState>> watchHistoryStates() =>
+      _historyStatesController.stream;
+
+  Map<String, ConversationHistoryState> get historyStates =>
+      Map<String, ConversationHistoryState>.unmodifiable(_historyStates);
+
   Stream<ChatMessage> watchRecordedMessages() =>
       _recordedMessagesController.stream;
 
@@ -87,6 +110,13 @@ final class ChatService {
       _gatewayClient.connectionState;
 
   DateTime now() => _clock.now();
+
+  Future<void> waitForBackgroundSync() async {
+    final pending = _backgroundSyncFuture;
+    if (pending != null) {
+      await pending;
+    }
+  }
 
   Future<void> connect(ChatGatewayTarget target) async {
     await _outbox.resetInFlightToPending(updatedAt: _clock.now());
@@ -106,8 +136,40 @@ final class ChatService {
     );
     for (final conversationId in deletedIds) {
       _clearConversationLiveState(conversationId);
+      _clearConversationHistoryState(conversationId);
       _emitDeletedConversation(conversationId);
     }
+    _scheduleBackgroundDeltaSync(summaries);
+  }
+
+  Future<void> reconcileConversationOnOpen(String conversationId) async {
+    final validatedId = validateConversationId(conversationId);
+    if (_disposed ||
+        _gatewayClient.connectionState !=
+            ChatGatewayConnectionState.connected) {
+      return;
+    }
+    final generation = _connectionGeneration;
+    await _runSerializedHistoryOp(validatedId, () async {
+      await _reconcileNewestPage(validatedId, generation: generation);
+    });
+  }
+
+  Future<void> loadOlderHistory(String conversationId) async {
+    final validatedId = validateConversationId(conversationId);
+    if (_disposed ||
+        _gatewayClient.connectionState !=
+            ChatGatewayConnectionState.connected) {
+      return;
+    }
+    final current = _historyStates[validatedId];
+    if (current != null && current.isLoadingOlder) {
+      return;
+    }
+    final generation = _connectionGeneration;
+    await _runSerializedHistoryOp(validatedId, () async {
+      await _loadOrReconcileOlderPage(validatedId, generation: generation);
+    });
   }
 
   Future<ChatRenameReceipt> renameConversation({
@@ -131,11 +193,13 @@ final class ChatService {
     );
     await _localStore.deleteConversation(validatedId);
     _clearConversationLiveState(validatedId);
+    _clearConversationHistoryState(validatedId);
     _emitDeletedConversation(validatedId);
     return receipt.deleted;
   }
 
   Future<void> disconnect() async {
+    _invalidateHistoryOperations();
     await _eventsSubscription?.cancel();
     _eventsSubscription = null;
     await _connectionSubscription?.cancel();
@@ -145,6 +209,7 @@ final class ChatService {
       await pending;
     }
     _clearAllLiveState();
+    _clearAllHistoryStates();
     await _gatewayClient.disconnect();
   }
 
@@ -218,7 +283,9 @@ final class ChatService {
   }
 
   Future<void> clearAllLocalData() async {
+    _invalidateHistoryOperations();
     _clearAllLiveState();
+    _clearAllHistoryStates();
     await _localStore.clearAll();
   }
 
@@ -231,8 +298,380 @@ final class ChatService {
     await _activeTurnsController.close();
     await _stoppingTurnsController.close();
     await _streamingDraftsController.close();
+    await _historyStatesController.close();
     await _recordedMessagesController.close();
     await _deletedConversationsController.close();
+  }
+
+  void _scheduleBackgroundDeltaSync(List<ChatConversationSummary> summaries) {
+    if (_disposed || summaries.isEmpty) {
+      return;
+    }
+    final connectionGeneration = _connectionGeneration;
+    final backgroundGeneration = ++_backgroundSyncGeneration;
+    late final Future<void> runFuture;
+    runFuture =
+        _runBackgroundDeltaSync(
+          summaries,
+          connectionGeneration: connectionGeneration,
+          backgroundGeneration: backgroundGeneration,
+        ).whenComplete(() {
+          if (identical(_backgroundSyncFuture, runFuture)) {
+            _backgroundSyncFuture = null;
+          }
+        });
+    _backgroundSyncFuture = runFuture;
+    unawaited(runFuture);
+  }
+
+  Future<void> _runBackgroundDeltaSync(
+    List<ChatConversationSummary> summaries, {
+    required int connectionGeneration,
+    required int backgroundGeneration,
+  }) async {
+    for (final summary in summaries) {
+      if (!_isBackgroundSyncCurrent(
+        connectionGeneration,
+        backgroundGeneration,
+      )) {
+        return;
+      }
+      try {
+        await _syncSingleSummaryInBackground(
+          summary,
+          connectionGeneration: connectionGeneration,
+          backgroundGeneration: backgroundGeneration,
+        );
+      } on ChatGatewayUnavailableException {
+        return;
+      } on ChatUnauthorizedException {
+        return;
+      } on ChatException {
+        continue;
+      }
+    }
+  }
+
+  Future<void> _syncSingleSummaryInBackground(
+    ChatConversationSummary summary, {
+    required int connectionGeneration,
+    required int backgroundGeneration,
+  }) async {
+    final conversationId = summary.conversationId;
+    await _runSerializedHistoryOp(conversationId, () async {
+      if (!_isBackgroundSyncCurrent(
+        connectionGeneration,
+        backgroundGeneration,
+      )) {
+        return;
+      }
+      final cachedLatestId = await _messages.findLatestServerMessageId(
+        conversationId,
+      );
+      if (!_isBackgroundSyncCurrent(
+            connectionGeneration,
+            backgroundGeneration,
+          ) ||
+          cachedLatestId == null) {
+        return;
+      }
+      final serverLatestId = summary.latestMessageId;
+      if (serverLatestId == cachedLatestId) {
+        return;
+      }
+      if (serverLatestId != null && serverLatestId > cachedLatestId) {
+        await _syncConversationDelta(
+          conversationId,
+          afterId: cachedLatestId,
+          connectionGeneration: connectionGeneration,
+          backgroundGeneration: backgroundGeneration,
+        );
+        return;
+      }
+      await _reconcileNewestPage(
+        conversationId,
+        generation: connectionGeneration,
+      );
+    });
+  }
+
+  Future<void> _syncConversationDelta(
+    String conversationId, {
+    required int afterId,
+    required int connectionGeneration,
+    required int backgroundGeneration,
+  }) async {
+    var cursor = afterId;
+    while (_isBackgroundSyncCurrent(
+      connectionGeneration,
+      backgroundGeneration,
+    )) {
+      final page = await _gatewayClient.fetchHistory(
+        conversationId: conversationId,
+        afterId: cursor,
+        limit: _historyPageSize,
+      );
+      if (!_isBackgroundSyncCurrent(
+        connectionGeneration,
+        backgroundGeneration,
+      )) {
+        return;
+      }
+      if (page.messages.isEmpty) {
+        return;
+      }
+      await _localStore.recordHistoryBatch(page.messages);
+      final nextCursor = page.messages.last.serverMessageId;
+      if (!page.hasMore || nextCursor == null || nextCursor <= cursor) {
+        return;
+      }
+      cursor = nextCursor;
+    }
+  }
+
+  Future<void> _reconcileNewestPage(
+    String conversationId, {
+    required int generation,
+  }) async {
+    if (!_isSyncGenerationCurrent(generation)) {
+      return;
+    }
+    final cachedPage = await _messages.listPage(
+      conversationId,
+      limit: _historyPageSize,
+    );
+    if (!_isSyncGenerationCurrent(generation)) {
+      return;
+    }
+    final fingerprint = cachedPage.isEmpty
+        ? null
+        : await computeHistoryPageFingerprint(cachedPage, sha256: _sha256);
+    if (!_isSyncGenerationCurrent(generation)) {
+      return;
+    }
+
+    final page = await _fetchHistoryPageOrNull(
+      conversationId: conversationId,
+      fingerprint: fingerprint,
+    );
+    if (page == null || !_isSyncGenerationCurrent(generation)) {
+      return;
+    }
+
+    if (!page.unchanged) {
+      await _localStore.reconcileHistoryPage(
+        conversationId: conversationId,
+        beforeServerMessageId: null,
+        messages: page.messages,
+        hasMore: page.hasMore,
+      );
+    }
+    if (!_isSyncGenerationCurrent(generation)) {
+      return;
+    }
+
+    final oldestId = page.unchanged
+        ? (cachedPage.isEmpty ? null : cachedPage.first.serverMessageId)
+        : (page.messages.isEmpty ? null : page.messages.first.serverMessageId);
+    _setConversationHistoryState(
+      conversationId,
+      ConversationHistoryState(
+        oldestVerifiedServerMessageId: oldestId,
+        hasMoreOlder: page.hasMore,
+        hasVerifiedNewestPage: true,
+      ),
+    );
+  }
+
+  Future<void> _loadOrReconcileOlderPage(
+    String conversationId, {
+    required int generation,
+  }) async {
+    if (!_isSyncGenerationCurrent(generation)) {
+      return;
+    }
+    final current =
+        _historyStates[conversationId] ?? const ConversationHistoryState();
+    final beforeId = await _resolveOlderPageCursor(conversationId, current);
+    if (!_isSyncGenerationCurrent(generation)) {
+      return;
+    }
+    if (beforeId == null) {
+      await _reconcileNewestPage(conversationId, generation: generation);
+      return;
+    }
+
+    final cachedOlder = await _messages.listPage(
+      conversationId,
+      beforeServerMessageId: beforeId,
+      limit: _historyPageSize,
+    );
+    if (!_isSyncGenerationCurrent(generation)) {
+      return;
+    }
+    if (!current.hasMoreOlder && cachedOlder.isEmpty) {
+      return;
+    }
+
+    _setConversationHistoryState(
+      conversationId,
+      current.copyWith(isLoadingOlder: true),
+    );
+    try {
+      final fingerprint = cachedOlder.isEmpty
+          ? null
+          : await computeHistoryPageFingerprint(cachedOlder, sha256: _sha256);
+      if (!_isSyncGenerationCurrent(generation)) {
+        return;
+      }
+
+      final page = await _fetchHistoryPageOrNull(
+        conversationId: conversationId,
+        beforeId: beforeId,
+        fingerprint: fingerprint,
+      );
+      if (page == null || !_isSyncGenerationCurrent(generation)) {
+        return;
+      }
+
+      if (!page.unchanged) {
+        await _localStore.reconcileHistoryPage(
+          conversationId: conversationId,
+          beforeServerMessageId: beforeId,
+          messages: page.messages,
+          hasMore: page.hasMore,
+        );
+      }
+      if (!_isSyncGenerationCurrent(generation)) {
+        return;
+      }
+
+      final nextOldestId = _resolveNextOldestVerifiedId(
+        page: page,
+        cachedOlder: cachedOlder,
+        fallbackBeforeId: beforeId,
+      );
+      _setConversationHistoryState(
+        conversationId,
+        ConversationHistoryState(
+          oldestVerifiedServerMessageId: nextOldestId,
+          hasMoreOlder: page.hasMore,
+          hasVerifiedNewestPage: true,
+        ),
+      );
+    } finally {
+      _clearLoadingOlderFlag(conversationId, generation: generation);
+    }
+  }
+
+  Future<ChatHistoryPage?> _fetchHistoryPageOrNull({
+    required String conversationId,
+    required String? fingerprint,
+    int? beforeId,
+  }) async {
+    try {
+      return await _gatewayClient.fetchHistory(
+        conversationId: conversationId,
+        beforeId: beforeId,
+        limit: _historyPageSize,
+        fingerprint: fingerprint,
+      );
+    } on ChatConversationNotFoundException {
+      return null;
+    } on ChatGatewayUnavailableException {
+      return null;
+    } on ChatUnauthorizedException {
+      return null;
+    }
+  }
+
+  Future<int?> _resolveOlderPageCursor(
+    String conversationId,
+    ConversationHistoryState current,
+  ) async {
+    if (current.oldestVerifiedServerMessageId != null) {
+      return current.oldestVerifiedServerMessageId;
+    }
+    final newestCached = await _messages.listPage(
+      conversationId,
+      limit: _historyPageSize,
+    );
+    if (newestCached.isEmpty) {
+      return null;
+    }
+    return newestCached.first.serverMessageId;
+  }
+
+  int _resolveNextOldestVerifiedId({
+    required ChatHistoryPage page,
+    required List<ChatMessage> cachedOlder,
+    required int fallbackBeforeId,
+  }) {
+    if (page.unchanged) {
+      return cachedOlder.isNotEmpty
+          ? (cachedOlder.first.serverMessageId ?? fallbackBeforeId)
+          : fallbackBeforeId;
+    }
+    if (page.messages.isNotEmpty) {
+      return page.messages.first.serverMessageId ?? fallbackBeforeId;
+    }
+    return fallbackBeforeId;
+  }
+
+  void _clearLoadingOlderFlag(
+    String conversationId, {
+    required int generation,
+  }) {
+    if (!_isSyncGenerationCurrent(generation)) {
+      return;
+    }
+    final existing = _historyStates[conversationId];
+    if (existing == null || !existing.isLoadingOlder) {
+      return;
+    }
+    _setConversationHistoryState(
+      conversationId,
+      existing.copyWith(isLoadingOlder: false),
+    );
+  }
+
+  Future<void> _runSerializedHistoryOp(
+    String conversationId,
+    Future<void> Function() action,
+  ) async {
+    final previous = _inFlightHistoryOps[conversationId];
+    final gate = Completer<void>();
+    _inFlightHistoryOps[conversationId] = gate;
+    if (previous != null) {
+      await previous.future;
+    }
+    try {
+      await action();
+    } finally {
+      if (identical(_inFlightHistoryOps[conversationId], gate)) {
+        _inFlightHistoryOps.remove(conversationId);
+      }
+      gate.complete();
+    }
+  }
+
+  void _invalidateHistoryOperations() {
+    _connectionGeneration += 1;
+    _backgroundSyncGeneration += 1;
+  }
+
+  bool _isSyncGenerationCurrent(int generation) {
+    return !_disposed &&
+        _connectionGeneration == generation &&
+        _gatewayClient.connectionState == ChatGatewayConnectionState.connected;
+  }
+
+  bool _isBackgroundSyncCurrent(
+    int connectionGeneration,
+    int backgroundGeneration,
+  ) {
+    return _isSyncGenerationCurrent(connectionGeneration) &&
+        _backgroundSyncGeneration == backgroundGeneration;
   }
 
   Future<OutboxMessage> _enqueueValidatedMessage({
@@ -266,7 +705,9 @@ final class ChatService {
 
   void _handleConnectionStateChanged(ChatGatewayConnectionState state) {
     if (state == ChatGatewayConnectionState.disconnected) {
+      _invalidateHistoryOperations();
       _clearAllLiveState();
+      _clearAllHistoryStates();
     }
   }
 
@@ -309,6 +750,7 @@ final class ChatService {
         await _localStore.applyConversationEvent(event);
         if (event.action == ChatConversationAction.deleted) {
           _clearConversationLiveState(event.conversationId);
+          _clearConversationHistoryState(event.conversationId);
           _emitDeletedConversation(event.conversationId);
         }
     }
@@ -350,6 +792,30 @@ final class ChatService {
       updatedAt: timestamp,
     );
     _emitStreamingDrafts();
+  }
+
+  void _setConversationHistoryState(
+    String conversationId,
+    ConversationHistoryState next,
+  ) {
+    if (_historyStates[conversationId] == next) {
+      return;
+    }
+    _historyStates[conversationId] = next;
+    _emitHistoryStates();
+  }
+
+  void _clearConversationHistoryState(String conversationId) {
+    if (_historyStates.remove(conversationId) != null) {
+      _emitHistoryStates();
+    }
+  }
+
+  void _clearAllHistoryStates() {
+    if (_historyStates.isNotEmpty) {
+      _historyStates.clear();
+      _emitHistoryStates();
+    }
   }
 
   void _clearConversationLiveState(String conversationId) {
@@ -394,9 +860,26 @@ final class ChatService {
     }
   }
 
+  void _emitHistoryStates() {
+    if (!_historyStatesController.isClosed) {
+      _historyStatesController.add(historyStates);
+    }
+  }
+
   void _emitDeletedConversation(String conversationId) {
     if (!_deletedConversationsController.isClosed) {
       _deletedConversationsController.add(conversationId);
     }
   }
+}
+
+int _validateHistoryPageSize(int pageSize) {
+  if (pageSize < 1 || pageSize > maxMessagePageSize) {
+    throw ArgumentError.value(
+      pageSize,
+      'historyPageSize',
+      'must be between 1 and $maxMessagePageSize',
+    );
+  }
+  return pageSize;
 }

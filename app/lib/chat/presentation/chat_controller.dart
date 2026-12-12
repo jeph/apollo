@@ -12,7 +12,8 @@ final class ChatController extends ChangeNotifier {
     : _connectionState = _service.connectionState,
       _activeTurnConversations = _service.activeTurnConversations,
       _stoppingConversations = _service.stoppingConversations,
-      _streamingDrafts = _service.streamingDrafts {
+      _streamingDrafts = _service.streamingDrafts,
+      _historyStates = _service.historyStates {
     _conversationsSub = _service.watchConversations().listen((items) {
       _conversations = items;
       notifyListeners();
@@ -31,6 +32,10 @@ final class ChatController extends ChangeNotifier {
       _streamingDrafts = drafts;
       notifyListeners();
     });
+    _historyStatesSub = _service.watchHistoryStates().listen((states) {
+      _historyStates = states;
+      notifyListeners();
+    });
     _recordedMessagesSub = _service.watchRecordedMessages().listen(
       _handleRecordedMessage,
     );
@@ -38,8 +43,16 @@ final class ChatController extends ChangeNotifier {
       _handleDeletedConversation,
     );
     _connectionStateSub = _service.connectionStates.listen((state) {
+      final previous = _connectionState;
       _connectionState = state;
       notifyListeners();
+      if (previous != ChatGatewayConnectionState.connected &&
+          state == ChatGatewayConnectionState.connected) {
+        final activeId = _activeConversationId;
+        if (activeId != null) {
+          unawaited(_service.reconcileConversationOnOpen(activeId));
+        }
+      }
     });
   }
 
@@ -50,6 +63,8 @@ final class ChatController extends ChangeNotifier {
   late final StreamSubscription<Set<String>> _stoppingTurnsSub;
   late final StreamSubscription<Map<String, StreamingDraft>>
   _streamingDraftsSub;
+  late final StreamSubscription<Map<String, ConversationHistoryState>>
+  _historyStatesSub;
   late final StreamSubscription<ChatMessage> _recordedMessagesSub;
   late final StreamSubscription<String> _deletedConversationsSub;
   late final StreamSubscription<ChatGatewayConnectionState> _connectionStateSub;
@@ -68,6 +83,7 @@ final class ChatController extends ChangeNotifier {
   Set<String> _activeTurnConversations;
   Set<String> _stoppingConversations;
   Map<String, StreamingDraft> _streamingDrafts;
+  Map<String, ConversationHistoryState> _historyStates;
   ChatGatewayConnectionState _connectionState;
   String? _composerError;
   bool _isSyncing = false;
@@ -106,6 +122,23 @@ final class ChatController extends ChangeNotifier {
   String? get activeStreamingText => _activeConversationId == null
       ? null
       : _streamingDrafts[_activeConversationId]?.text;
+
+  bool get isLoadingOlderHistory =>
+      _activeConversationId != null &&
+      (_historyStates[_activeConversationId]?.isLoadingOlder ?? false);
+
+  bool get canLoadOlderHistory {
+    final activeId = _activeConversationId;
+    if (activeId == null ||
+        _connectionState != ChatGatewayConnectionState.connected) {
+      return false;
+    }
+    final state = _historyStates[activeId];
+    if (state == null) {
+      return true;
+    }
+    return !state.isLoadingOlder && state.hasMoreOlder;
+  }
 
   DateTime now() => _service.now();
 
@@ -174,6 +207,21 @@ final class ChatController extends ChangeNotifier {
   }
 
   void openConversation(String conversationId) {
+    _openConversation(conversationId, reconcileOnOpen: true);
+  }
+
+  Future<void> loadOlderHistory() async {
+    final activeId = _activeConversationId;
+    if (activeId == null) {
+      return;
+    }
+    await _service.loadOlderHistory(activeId);
+  }
+
+  void _openConversation(
+    String conversationId, {
+    required bool reconcileOnOpen,
+  }) {
     final validatedId = validateConversationId(conversationId);
     if (_activeConversationId == validatedId) {
       return;
@@ -201,6 +249,9 @@ final class ChatController extends ChangeNotifier {
     });
 
     notifyListeners();
+    if (reconcileOnOpen) {
+      unawaited(_service.reconcileConversationOnOpen(validatedId));
+    }
   }
 
   Future<bool> submitMessage(String rawText) async {
@@ -219,7 +270,7 @@ final class ChatController extends ChangeNotifier {
       if (_isDisposed) {
         return true;
       }
-      openConversation(enqueued.conversationId);
+      _openConversation(enqueued.conversationId, reconcileOnOpen: false);
     } else {
       enqueued = await _service.enqueueMessage(
         conversationId: currentId,
@@ -332,6 +383,7 @@ final class ChatController extends ChangeNotifier {
     unawaited(_activeTurnsSub.cancel());
     unawaited(_stoppingTurnsSub.cancel());
     unawaited(_streamingDraftsSub.cancel());
+    unawaited(_historyStatesSub.cancel());
     unawaited(_recordedMessagesSub.cancel());
     unawaited(_deletedConversationsSub.cancel());
     unawaited(_connectionStateSub.cancel());
