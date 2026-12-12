@@ -1,0 +1,63 @@
+import 'package:apollo/chat/domain/chat_constants.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/domain/chat_validation.dart';
+
+enum NoticeKind { reply, question, approval, inbox, failure }
+
+final class Notice {
+  const new _(
+    this.eventId,
+    this.conversationId,
+    this.kind,
+    this.body, {
+    this.promptId,
+  });
+
+  final String eventId;
+  final String conversationId;
+  final NoticeKind kind;
+  final String body;
+  final String? promptId;
+
+  static Notice? fromEvent(ChatGatewayEvent event) {
+    final id = event.eventId;
+    if (id == null || id.isEmpty) return null;
+    return switch (event) {
+      ChatIncomingMessageEvent(:final message)
+          when message.role == ChatMessageRole.assistant =>
+        Notice._(
+          id,
+          message.conversationId,
+          NoticeKind.reply,
+          deriveMessagePreview(message.content),
+        ),
+      ChatPromptEvent(:final prompt) when prompt.kind.isTurnBound => Notice._(
+        id,
+        prompt.conversationId,
+        prompt.kind == ChatPromptKind.approval
+            ? NoticeKind.approval
+            : NoticeKind.question,
+        prompt.kind.waitingLabel,
+        promptId: prompt.promptId,
+      ),
+      ChatInboxEvent(:final card)
+          when !card.isRead && card.conversationId == null =>
+        Notice._(
+          id,
+          inboxConversationId,
+          NoticeKind.inbox,
+          deriveMessagePreview(card.content),
+        ),
+      ChatTurnEvent(status: ChatTurnStatus.failed, :final conversationId) =>
+        Notice._(
+          id,
+          conversationId,
+          NoticeKind.failure,
+          'Something went wrong',
+        ),
+      _ => null,
+    };
+  }
+}

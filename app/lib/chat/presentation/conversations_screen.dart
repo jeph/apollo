@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
@@ -247,6 +248,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 key: ValueKey<String>('conversation-row-${conversation.id}'),
                 conversation: conversation,
                 now: now,
+                isUnread: widget.chatController.isConversationUnread(
+                  conversation.id,
+                ),
+                activePrompt: widget.chatController.activePromptFor(
+                  conversation.id,
+                ),
                 isWorking: widget.chatController.isConversationWorking(
                   conversation.id,
                 ),
@@ -439,7 +446,6 @@ class _InboxTile extends StatelessWidget {
                             text:
                                 '${latest.displayTitle} · '
                                 '${deriveMessagePreview(latest.content)}',
-                            isWorking: false,
                           ),
                       ],
                     ),
@@ -483,6 +489,8 @@ class _ConversationListTile extends StatelessWidget {
     required this.conversation,
     required this.now,
     required this.isWorking,
+    required this.isUnread,
+    required this.activePrompt,
     required this.onTap,
     required this.onOpenActions,
     required this.onRename,
@@ -495,6 +503,8 @@ class _ConversationListTile extends StatelessWidget {
   final Conversation conversation;
   final DateTime now;
   final bool isWorking;
+  final bool isUnread;
+  final ChatActivePrompt? activePrompt;
   final String? streamingText;
   final List<ActivityStep> liveActivitySteps;
   final VoidCallback onTap;
@@ -502,17 +512,28 @@ class _ConversationListTile extends StatelessWidget {
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
-  String? _resolvePreviewText() {
+  Widget? _buildPreview() {
+    final prompt = activePrompt;
+    if (prompt != null && prompt.kind.isTurnBound) {
+      return _ConversationPreviewLine(
+        text: formatActivePromptLiveLabel(prompt),
+        isUnread: isUnread,
+        icon: activityStepIconDataForKind(resolveActivePromptIconKind(prompt)),
+      );
+    }
     if (isWorking) {
       final live = streamingText?.trim();
-      if (live != null && live.isNotEmpty) {
-        return deriveMessagePreview(live);
-      }
-      final activeStep = resolveCurrentLiveActivityStep(liveActivitySteps);
-      if (activeStep != null) {
-        return formatLiveActivityLabel(activeStep);
-      }
-      return 'Hermes is working...';
+      final step = resolveCurrentLiveActivityStep(liveActivitySteps);
+      final text = switch (live) {
+        final value? when value.isNotEmpty => deriveMessagePreview(value),
+        _ when step != null => formatLiveActivityLabel(step),
+        _ => 'Hermes is working...',
+      };
+      return _ConversationPreviewLine(
+        text: text,
+        icon: activityStepIconDataFor(step),
+        isWorking: true,
+      );
     }
     final preview = conversation.latestMessagePreview?.trim();
     if (preview == null || preview.isEmpty) {
@@ -522,13 +543,12 @@ class _ConversationListTile extends StatelessWidget {
     if (title == null || title.isEmpty) {
       return null;
     }
-    return preview;
+    return _ConversationPreviewLine(text: preview, isUnread: isUnread);
   }
 
   @override
   Widget build(BuildContext context) {
     final title = resolveConversationDisplayTitle(conversation);
-    final preview = _resolvePreviewText();
     final timestamp = formatConversationListTimestamp(
       conversation.updatedAt,
       now: now,
@@ -549,14 +569,9 @@ class _ConversationListTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           child: _ConversationTileContent(
             title: title,
-            preview: preview,
+            preview: _buildPreview(),
             timestamp: timestamp,
-            isWorking: isWorking,
-            workingIcon: isWorking
-                ? activityStepIconDataFor(
-                    resolveCurrentLiveActivityStep(liveActivitySteps),
-                  )
-                : null,
+            isUnread: isUnread,
           ),
         ),
       ),
@@ -569,15 +584,13 @@ class _ConversationTileContent extends StatelessWidget {
     required this.title,
     required this.preview,
     required this.timestamp,
-    required this.isWorking,
-    this.workingIcon,
+    required this.isUnread,
   });
 
   final String title;
-  final String? preview;
+  final Widget? preview;
   final String timestamp;
-  final bool isWorking;
-  final IconData? workingIcon;
+  final bool isUnread;
 
   @override
   Widget build(BuildContext context) {
@@ -599,22 +612,32 @@ class _ConversationTileContent extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                if (preview != null) ...[
+                if (preview case final line?) ...[
                   const SizedBox(height: 1),
-                  _ConversationPreviewLine(
-                    text: preview!,
-                    isWorking: isWorking,
-                    workingIcon: workingIcon,
-                  ),
+                  line,
                 ],
               ],
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            timestamp,
-            style: ApolloTypography.caption(colors)
-                .copyWith(fontWeight: FontWeight.w400),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                timestamp,
+                style: ApolloTypography.caption(colors)
+                    .copyWith(fontWeight: FontWeight.w400),
+              ),
+              if (isUnread) ...[
+                const SizedBox(height: 9),
+                Icon(
+                  Icons.circle,
+                  size: 8,
+                  color: colors.accent,
+                  semanticLabel: 'Unread',
+                ),
+              ],
+            ],
           ),
         ],
       ),
@@ -623,44 +646,39 @@ class _ConversationTileContent extends StatelessWidget {
 }
 
 class _ConversationPreviewLine extends StatelessWidget {
-  const new({required this.text, required this.isWorking, this.workingIcon});
+  const new({
+    required this.text,
+    this.icon,
+    this.isWorking = false,
+    this.isUnread = false,
+  });
 
   final String text;
+  final IconData? icon;
   final bool isWorking;
-  final IconData? workingIcon;
+  final bool isUnread;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final style = ApolloTypography.rowValue(colors).copyWith(
-      fontSize: 14.5,
-      height: 20 / 14.5,
-      color: isWorking ? colors.accent : colors.ink2,
+    final color = isWorking
+        ? colors.accent
+        : isUnread
+        ? colors.ink
+        : colors.ink2;
+    final label = Text(
+      text,
+      style: ApolloTypography.rowValue(colors)
+          .copyWith(fontSize: 14.5, height: 20 / 14.5, color: color),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
-    if (!isWorking) {
-      return Text(
-        text,
-        style: style,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      );
-    }
+    if (icon == null) return label;
     return Row(
       children: [
-        Icon(
-          workingIcon ?? defaultActivityStepIcon,
-          size: 14,
-          color: colors.accent,
-        ),
+        Icon(icon, size: 14, color: color),
         const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            text,
-            style: style,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+        Expanded(child: label),
       ],
     );
   }

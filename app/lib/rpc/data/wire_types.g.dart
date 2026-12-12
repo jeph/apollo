@@ -11,6 +11,8 @@ String apolloWireSchemaToJson(ApolloWireSchema data) =>
     json.encode(data.toJson());
 
 class ApolloWireSchema {
+  final AckParams ackParams;
+  final AckResult ackResult;
   final Map<String, dynamic> commandsParams;
   final CommandsResult commandsResult;
   final ConversationEventParams conversationEventParams;
@@ -36,6 +38,8 @@ class ApolloWireSchema {
   final RpcErrorData rpcErrorData;
   final SendParams sendParams;
   final SendResult sendResult;
+  final SetPushTokenParams setPushTokenParams;
+  final SetPushTokenResult setPushTokenResult;
   final StepEventParams stepEventParams;
   final StopParams stopParams;
   final StopResult stopResult;
@@ -44,6 +48,8 @@ class ApolloWireSchema {
   final TurnEventParams turnEventParams;
 
   ApolloWireSchema({
+    required this.ackParams,
+    required this.ackResult,
     required this.commandsParams,
     required this.commandsResult,
     required this.conversationEventParams,
@@ -69,6 +75,8 @@ class ApolloWireSchema {
     required this.rpcErrorData,
     required this.sendParams,
     required this.sendResult,
+    required this.setPushTokenParams,
+    required this.setPushTokenResult,
     required this.stepEventParams,
     required this.stopParams,
     required this.stopResult,
@@ -79,6 +87,8 @@ class ApolloWireSchema {
 
   factory ApolloWireSchema.fromJson(Map<String, dynamic> json) =>
       ApolloWireSchema(
+        ackParams: AckParams.fromJson(json["ack_params"]),
+        ackResult: AckResult.fromJson(json["ack_result"]),
         commandsParams: Map.from(json["commands_params"])
             .map((k, v) => MapEntry<String, dynamic>(k, v)),
         commandsResult: CommandsResult.fromJson(json["commands_result"]),
@@ -113,6 +123,12 @@ class ApolloWireSchema {
         rpcErrorData: RpcErrorData.fromJson(json["rpc_error_data"]),
         sendParams: SendParams.fromJson(json["send_params"]),
         sendResult: SendResult.fromJson(json["send_result"]),
+        setPushTokenParams: SetPushTokenParams.fromJson(
+          json["set_push_token_params"],
+        ),
+        setPushTokenResult: SetPushTokenResult.fromJson(
+          json["set_push_token_result"],
+        ),
         stepEventParams: StepEventParams.fromJson(json["step_event_params"]),
         stopParams: StopParams.fromJson(json["stop_params"]),
         stopResult: StopResult.fromJson(json["stop_result"]),
@@ -123,6 +139,8 @@ class ApolloWireSchema {
       );
 
   Map<String, dynamic> toJson() => {
+    "ack_params": ackParams.toJson(),
+    "ack_result": ackResult.toJson(),
     "commands_params": Map.from(commandsParams)
         .map((k, v) => MapEntry<String, dynamic>(k, v)),
     "commands_result": commandsResult.toJson(),
@@ -149,6 +167,8 @@ class ApolloWireSchema {
     "rpc_error_data": rpcErrorData.toJson(),
     "send_params": sendParams.toJson(),
     "send_result": sendResult.toJson(),
+    "set_push_token_params": setPushTokenParams.toJson(),
+    "set_push_token_result": setPushTokenResult.toJson(),
     "step_event_params": stepEventParams.toJson(),
     "stop_params": stopParams.toJson(),
     "stop_result": stopResult.toJson(),
@@ -157,6 +177,28 @@ class ApolloWireSchema {
     "sync_result": syncResult.toJson(),
     "turn_event_params": turnEventParams.toJson(),
   };
+}
+
+class AckParams {
+  final String eventId;
+
+  AckParams({required this.eventId});
+
+  factory AckParams.fromJson(Map<String, dynamic> json) =>
+      AckParams(eventId: json["event_id"]);
+
+  Map<String, dynamic> toJson() => {"event_id": eventId};
+}
+
+class AckResult {
+  final bool ok;
+
+  AckResult({required this.ok});
+
+  factory AckResult.fromJson(Map<String, dynamic> json) =>
+      AckResult(ok: json["ok"]);
+
+  Map<String, dynamic> toJson() => {"ok": ok};
 }
 
 class CommandsResult {
@@ -554,6 +596,7 @@ class InboxCardWire {
   final String content;
   final String? conversationId;
   final int createdAtMs;
+  final String? eventId;
   final bool isRead;
   final String? title;
 
@@ -562,6 +605,7 @@ class InboxCardWire {
     required this.content,
     required this.conversationId,
     required this.createdAtMs,
+    this.eventId,
     required this.isRead,
     required this.title,
   });
@@ -571,6 +615,7 @@ class InboxCardWire {
     content: json["content"],
     conversationId: json["conversation_id"],
     createdAtMs: json["created_at_ms"],
+    eventId: json["event_id"],
     isRead: json["is_read"],
     title: json["title"],
   );
@@ -580,6 +625,7 @@ class InboxCardWire {
     "content": content,
     "conversation_id": conversationId,
     "created_at_ms": createdAtMs,
+    "event_id": eventId,
     "is_read": isRead,
     "title": title,
   };
@@ -589,6 +635,7 @@ class MessageEventParams {
   final String? clientMessageId;
   final String content;
   final String conversationId;
+  final String? eventId;
   final int? messageId;
   final WireMessageRole role;
   final int timestampMs;
@@ -597,6 +644,7 @@ class MessageEventParams {
     required this.clientMessageId,
     required this.content,
     required this.conversationId,
+    this.eventId,
     required this.messageId,
     required this.role,
     required this.timestampMs,
@@ -607,6 +655,7 @@ class MessageEventParams {
         clientMessageId: json["client_message_id"],
         content: json["content"],
         conversationId: json["conversation_id"],
+        eventId: json["event_id"],
         messageId: json["message_id"],
         role: wireMessageRoleValues.map[json["role"]]!,
         timestampMs: json["timestamp_ms"],
@@ -616,6 +665,7 @@ class MessageEventParams {
     "client_message_id": clientMessageId,
     "content": content,
     "conversation_id": conversationId,
+    "event_id": eventId,
     "message_id": messageId,
     "role": wireMessageRoleValues.reverse[role],
     "timestamp_ms": timestampMs,
@@ -719,6 +769,7 @@ class PromptEventParams {
   final ApprovalPromptWire? approval;
   final ChoicePickerPromptWire? choicePicker;
   final String conversationId;
+  final String? eventId;
   final WirePromptKind kind;
   final ModelPickerPromptWire? modelPicker;
   final String promptId;
@@ -730,6 +781,7 @@ class PromptEventParams {
     required this.approval,
     required this.choicePicker,
     required this.conversationId,
+    this.eventId,
     required this.kind,
     required this.modelPicker,
     required this.promptId,
@@ -747,6 +799,7 @@ class PromptEventParams {
             ? null
             : ChoicePickerPromptWire.fromJson(json["choice_picker"]),
         conversationId: json["conversation_id"],
+        eventId: json["event_id"],
         kind: wirePromptKindValues.map[json["kind"]]!,
         modelPicker: json["model_picker"] == null
             ? null
@@ -765,6 +818,7 @@ class PromptEventParams {
     "approval": approval?.toJson(),
     "choice_picker": choicePicker?.toJson(),
     "conversation_id": conversationId,
+    "event_id": eventId,
     "kind": wirePromptKindValues.reverse[kind],
     "model_picker": modelPicker?.toJson(),
     "prompt_id": promptId,
@@ -1331,6 +1385,28 @@ class SendResult {
   };
 }
 
+class SetPushTokenParams {
+  final String? token;
+
+  SetPushTokenParams({required this.token});
+
+  factory SetPushTokenParams.fromJson(Map<String, dynamic> json) =>
+      SetPushTokenParams(token: json["token"]);
+
+  Map<String, dynamic> toJson() => {"token": token};
+}
+
+class SetPushTokenResult {
+  final bool ok;
+
+  SetPushTokenResult({required this.ok});
+
+  factory SetPushTokenResult.fromJson(Map<String, dynamic> json) =>
+      SetPushTokenResult(ok: json["ok"]);
+
+  Map<String, dynamic> toJson() => {"ok": ok};
+}
+
 class StepEventParams {
   final String? arguments;
   final String conversationId;
@@ -1487,6 +1563,7 @@ class TurnEventParams {
   final String? clientMessageId;
   final String conversationId;
   final String? error;
+  final String? eventId;
   final WireTurnStatus status;
   final int timestampMs;
 
@@ -1494,6 +1571,7 @@ class TurnEventParams {
     required this.clientMessageId,
     required this.conversationId,
     required this.error,
+    this.eventId,
     required this.status,
     required this.timestampMs,
   });
@@ -1503,6 +1581,7 @@ class TurnEventParams {
         clientMessageId: json["client_message_id"],
         conversationId: json["conversation_id"],
         error: json["error"],
+        eventId: json["event_id"],
         status: wireTurnStatusValues.map[json["status"]]!,
         timestampMs: json["timestamp_ms"],
       );
@@ -1511,6 +1590,7 @@ class TurnEventParams {
     "client_message_id": clientMessageId,
     "conversation_id": conversationId,
     "error": error,
+    "event_id": eventId,
     "status": wireTurnStatusValues.reverse[status],
     "timestamp_ms": timestampMs,
   };

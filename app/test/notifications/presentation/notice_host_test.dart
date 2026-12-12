@@ -1,0 +1,196 @@
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/notifications/presentation/in_app_banner.dart';
+import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/appearance_fakes.dart';
+import '../../support/chat_fakes.dart';
+import '../../support/chat_widget_helpers.dart';
+import '../../support/pairing_fakes.dart';
+
+void main() {
+  group('Foreground notifications', () {
+    late TestChatStack stack;
+    final now = DateTime.utc(2026, 12, 12);
+    final banner = find.byType(InAppBanner);
+
+    Future<void> launch(WidgetTester tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      final appearance = AppearanceController(
+        repository: MemoryAppearanceRepository(),
+      );
+      addTearDown(appearance.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ApolloTheme.dark(),
+          home: ChatShell(
+            appearanceController: appearance,
+            chatController: stack.controller,
+            gateway: buildTestPairedGateway(),
+            connectionStatus: GatewayConnectionStatus.connected,
+            onCheckConnection: () {},
+            onPairDifferentGateway: () {},
+            onUnpair: () {},
+          ),
+        ),
+      );
+      await settleLiveStreams(tester);
+    }
+
+    ChatIncomingMessageEvent reply(int id, {bool live = true}) =>
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'trip',
+            serverMessageId: id,
+            role: ChatMessageRole.assistant,
+            content: '東京 · café $id',
+            createdAt: now,
+          ),
+          eventId: live ? 'reply-$id' : null,
+        );
+
+    testWidgets('should acknowledge silently until a route covers the thread', (
+      tester,
+    ) async {
+      await launch(tester);
+      stack.controller.openConversation('trip');
+      await settleLiveStreams(tester);
+      stack.gatewayClient.emitEvent(reply(1));
+      await settleLiveStreams(tester);
+      expect(banner, findsNothing);
+      expect(
+        (await stack.conversations.findById('trip'))?.lastReadMessageId,
+        1,
+      );
+      await tester.tap(find.byTooltip('Conversations'));
+      await settleLiveStreams(tester);
+      stack.gatewayClient.emitEvent(reply(2));
+      await settleLiveStreams(tester);
+      expect(stack.gatewayClient.acknowledgedEventIds, ['reply-1', 'reply-2']);
+      expect(stack.controller.isConversationUnread('trip'), isTrue);
+      expect(
+        (await stack.conversations.findById('trip'))?.lastReadMessageId,
+        1,
+      );
+      expect(banner, findsOneWidget);
+      await tester.tap(banner);
+      await settleLiveStreams(tester);
+      expect(find.byType(ConversationsScreen), findsNothing);
+      expect(banner, findsNothing);
+      expect(stack.controller.isConversationUnread('trip'), isFalse);
+      expect(
+        (await stack.conversations.findById('trip'))?.lastReadMessageId,
+        2,
+      );
+    });
+
+    testWidgets(
+      'should never acknowledge background events or replay them on resume',
+      (tester) async {
+        await launch(tester);
+        stack.gatewayClient.emitEvent(reply(1, live: false));
+        await settleLiveStreams(tester);
+        expect(banner, findsNothing);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        stack.gatewayClient.emitEvent(reply(2));
+        await settleLiveStreams(tester);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
+        expect(banner, findsNothing);
+        expect(stack.controller.isConversationUnread('trip'), isTrue);
+        stack.gatewayClient.emitEvent(reply(3));
+        await settleLiveStreams(tester);
+        expect(banner, findsOneWidget);
+        await tester.pump(const Duration(seconds: 10));
+        expect(banner, findsNothing);
+        expect(stack.controller.isConversationUnread('trip'), isTrue);
+        expect(stack.gatewayClient.acknowledgedEventIds, ['reply-3']);
+      },
+    );
+
+    testWidgets('should clear the waiting alert when another phone answers', (
+      tester,
+    ) async {
+      await launch(tester);
+      stack.gatewayClient.emitEvent(
+        ChatPromptEvent(
+          ChatActivePrompt(
+            conversationId: 'trip',
+            promptId: 'clarify:q',
+            timestamp: now,
+            kind: ChatPromptKind.question,
+            question: ChatQuestionPrompt(question: 'Which city?'),
+          ),
+          eventId: 'waiting',
+        ),
+      );
+      await settleLiveStreams(tester);
+      expect(stack.controller.isConversationUnread('trip'), isTrue);
+      expect(find.text('Waiting for your answer'), findsOneWidget);
+      stack.gatewayClient.emitEvent(
+        ChatPromptClosedEvent(
+          promptId: 'clarify:q',
+          conversationId: 'trip',
+          kind: ChatPromptKind.question,
+          reason: ChatPromptCloseReason.answered,
+          timestamp: now,
+        ),
+      );
+      await settleLiveStreams(tester);
+      expect(banner, findsNothing);
+      expect(stack.controller.isConversationUnread('trip'), isFalse);
+      expect(stack.gatewayClient.acknowledgedEventIds, ['waiting']);
+    });
+
+    testWidgets('should replace a failure banner and open the new Inbox card', (
+      tester,
+    ) async {
+      await launch(tester);
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'trip',
+          status: ChatTurnStatus.failed,
+          timestamp: now,
+          eventId: 'failure',
+        ),
+      );
+      await settleLiveStreams(tester);
+      expect(find.text('Something went wrong'), findsOneWidget);
+      stack.gatewayClient.emitEvent(
+        ChatInboxEvent(
+          card: InboxCard(
+            cardId: 1,
+            title: null,
+            content: 'Invoice ready',
+            createdAt: now,
+            isRead: false,
+            conversationId: null,
+          ),
+          eventId: 'card',
+        ),
+      );
+      await settleLiveStreams(tester);
+      expect(find.text('Something went wrong'), findsNothing);
+      expect(stack.gatewayClient.acknowledgedEventIds, ['failure', 'card']);
+      await tester.tap(banner);
+      await settleLiveStreams(tester);
+      expect(stack.controller.showingInbox, isTrue);
+      expect(banner, findsNothing);
+    });
+  });
+}

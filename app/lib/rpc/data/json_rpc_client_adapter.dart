@@ -85,6 +85,20 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
+  Future<void> ack({required String eventId}) async {
+    final result = await _callTyped(
+      method: rpcMethodAck,
+      params: AckParams(eventId: eventId).toJson(),
+      parse: AckResult.fromJson,
+    );
+    if (!result.ok) {
+      throw const GatewayUnavailableRpcException(
+        'Hermes did not accept the event acknowledgement',
+      );
+    }
+  }
+
+  @override
   Future<StopReceipt> stop({required String conversationId}) {
     return _callTyped(
       method: rpcMethodStop,

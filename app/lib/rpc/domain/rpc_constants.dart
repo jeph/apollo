@@ -7,6 +7,7 @@ const rpcMethodStop = 'stop';
 const rpcMethodRespond = 'respond';
 const rpcMethodSync = 'sync';
 const rpcMethodReadInbox = 'read_inbox';
+const rpcMethodAck = 'ack';
 const rpcMethodRename = 'rename';
 const rpcMethodDelete = 'delete';
 const rpcMethodHistory = 'history';

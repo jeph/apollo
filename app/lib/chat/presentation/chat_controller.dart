@@ -8,6 +8,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/notifications/domain/notice.dart';
 import 'package:flutter/foundation.dart';
 
 final class ChatController extends ChangeNotifier {
@@ -32,6 +33,10 @@ final class ChatController extends ChangeNotifier {
     });
     _conversationsSub = _service.watchConversations().listen((items) {
       _conversations = items;
+      _unread = {
+        for (final item in items)
+          if (item.hasUnread) item.id,
+      };
       notifyListeners();
     });
     _activeTurnsSub = _service.watchActiveTurnConversations().listen((active) {
@@ -55,6 +60,9 @@ final class ChatController extends ChangeNotifier {
     _activePromptsSub = _service.watchActivePrompts().listen((prompts) {
       final previousPromptId = activePrompt?.promptId;
       _activePrompts = prompts;
+      _seenPrompts.removeWhere(
+        (id, promptId) => prompts[id]?.promptId != promptId,
+      );
       if (activePrompt?.promptId != previousPromptId) {
         _promptError = null;
       }
@@ -127,6 +135,10 @@ final class ChatController extends ChangeNotifier {
   InboxCard? _replyDraft;
   bool _showingInbox = false;
   List<Conversation> _conversations = const [];
+  Set<String> _unread = const {};
+  final _transientUnread = <String>{};
+  final _seenPrompts = <String, String>{};
+  int? _lastVisibleMessage;
   String? _activeConversationId;
   Conversation? _activeConversation;
   List<ChatMessage> _activeMessages = const [];
@@ -156,6 +168,46 @@ final class ChatController extends ChangeNotifier {
       _replyDraft ?? _threadCards[_activeConversationId];
 
   List<Conversation> get conversations => _conversations;
+
+  Stream<Notice> get notices => _service.watchNotices();
+
+  Stream<String> get deletedConversations =>
+      _service.watchDeletedConversations();
+
+  void receiveNotice(Notice notice, {required bool foreground}) {
+    if (foreground) unawaited(_service.acknowledge(notice.eventId));
+    if (notice.kind == NoticeKind.failure || notice.kind == NoticeKind.reply) {
+      if (_transientUnread.add(notice.conversationId)) notifyListeners();
+    }
+  }
+
+  bool isConversationUnread(String id) {
+    final prompt = _activePrompts[id];
+    return _unread.contains(id) ||
+        _transientUnread.contains(id) ||
+        (prompt != null &&
+            prompt.kind.isTurnBound &&
+            _seenPrompts[id] != prompt.promptId);
+  }
+
+  void markVisibleConversationRead() {
+    final id = _activeConversationId;
+    if (id == null) return;
+    _transientUnread.remove(id);
+    final prompt = _activePrompts[id];
+    if (prompt != null && prompt.kind.isTurnBound) {
+      _seenPrompts[id] = prompt.promptId;
+    }
+    final latest = _activeConversation?.latestMessageId;
+    if (latest == null ||
+        latest == _lastVisibleMessage ||
+        !_activeConversation!.hasUnread ||
+        !_activeMessages.reversed.any((m) => m.serverMessageId == latest)) {
+      return;
+    }
+    _lastVisibleMessage = latest;
+    unawaited(_service.markRead(id, latest));
+  }
 
   String? get activeConversationId => _activeConversationId;
 
@@ -497,6 +549,8 @@ final class ChatController extends ChangeNotifier {
   }
 
   Future<void> clearLocalData() async {
+    _transientUnread.clear();
+    _seenPrompts.clear();
     _clearActiveConversationState();
     await _service.clearAllLocalData();
     if (!_isDisposed) {
@@ -505,6 +559,8 @@ final class ChatController extends ChangeNotifier {
   }
 
   void _handleDeletedConversation(String conversationId) {
+    _transientUnread.remove(conversationId);
+    _seenPrompts.remove(conversationId);
     if (_activeConversationId != conversationId) {
       return;
     }
@@ -565,6 +621,7 @@ final class ChatController extends ChangeNotifier {
     _activeMessagesSub = null;
     _activeOutboxSub = null;
     _activeConversationId = null;
+    _lastVisibleMessage = null;
     _activeConversation = null;
     _activeMessages = const [];
     _pendingRecordedMessages = const [];

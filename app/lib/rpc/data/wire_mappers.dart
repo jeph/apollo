@@ -252,7 +252,10 @@ RpcActivePrompt activePromptFromWire(PromptEventParams wire) {
 }
 
 PromptServerEvent promptServerEventFromWire(PromptEventParams wire) {
-  return PromptServerEvent(prompt: activePromptFromWire(wire));
+  return PromptServerEvent(
+    prompt: activePromptFromWire(wire),
+    eventId: wire.eventId,
+  );
 }
 
 PromptClosedServerEvent promptClosedServerEventFromWire(
@@ -417,6 +420,7 @@ ConversationServerEvent conversationServerEventFromWire(
 
 TurnServerEvent turnServerEventFromWire(TurnEventParams wire) {
   return TurnServerEvent(
+    eventId: wire.eventId,
     conversationId: wire.conversationId,
     status: switch (wire.status) {
       WireTurnStatus.STARTED => RpcTurnStatus.started,
@@ -432,6 +436,7 @@ TurnServerEvent turnServerEventFromWire(TurnEventParams wire) {
 
 MessageServerEvent messageServerEventFromWire(MessageEventParams wire) {
   return MessageServerEvent(
+    eventId: wire.eventId,
     conversationId: wire.conversationId,
     role: _messageRoleFromWire(wire.role),
     content: wire.content,
@@ -474,12 +479,13 @@ RpcServerEvent? tryParseServerEvent({
 }) {
   final parsed = tryAsStringKeyedMap(rawParams);
   return switch (method) {
-    rpcEventInbox => _tryParseJson(
-      parsed,
-      (json) => InboxServerEvent(
-        card: _inboxCardFromWire(InboxCardWire.fromJson(json)),
-      ),
-    ),
+    rpcEventInbox => _tryParseJson(parsed, (json) {
+      final wire = InboxCardWire.fromJson(json);
+      return InboxServerEvent(
+        card: _inboxCardFromWire(wire),
+        eventId: wire.eventId,
+      );
+    }),
     rpcEventTurn => _tryParseJson(
       parsed,
       (json) => turnServerEventFromWire(TurnEventParams.fromJson(json)),

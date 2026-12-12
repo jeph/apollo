@@ -6,8 +6,6 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:flutter/foundation.dart';
 
 const defaultLiveActivityLabel = 'Thinking';
-const waitingForAnswerActivityLabel = 'Waiting for your answer';
-const waitingForApprovalActivityLabel = 'Waiting for your OK';
 
 enum ActivityStepIconKind {
   thought,
@@ -133,15 +131,8 @@ ActivityStepIconKind resolveActivePromptIconKind(ChatActivePrompt prompt) {
   };
 }
 
-String formatActivePromptLiveLabel(ChatActivePrompt prompt) {
-  return switch (prompt.kind) {
-    ChatPromptKind.question => waitingForAnswerActivityLabel,
-    ChatPromptKind.approval => waitingForApprovalActivityLabel,
-    ChatPromptKind.modelPicker ||
-    ChatPromptKind.choicePicker ||
-    ChatPromptKind.slashConfirm => waitingForAnswerActivityLabel,
-  };
-}
+String formatActivePromptLiveLabel(ChatActivePrompt prompt) =>
+    prompt.kind.waitingLabel;
 
 String formatCompletedActivitySummary(List<ActivityStep> steps) {
   final count = steps.length;

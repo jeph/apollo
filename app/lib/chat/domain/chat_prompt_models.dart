@@ -1,3 +1,4 @@
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
@@ -12,6 +13,10 @@ enum ChatPromptKind {
   slashConfirm;
 
   bool get isTurnBound => this == question || this == approval;
+
+  String get waitingLabel => this == approval
+      ? waitingForApprovalActivityLabel
+      : waitingForAnswerActivityLabel;
 }
 
 enum ChatPromptActionStyle { primary, secondary, danger }

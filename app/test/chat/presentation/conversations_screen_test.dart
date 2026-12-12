@@ -3,6 +3,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
@@ -50,6 +51,74 @@ void main() {
     tearDown(() async {
       await stack.dispose();
     });
+
+    testWidgets(
+      'should show an unread question in place of a streaming preview',
+      (tester) async {
+        final now = stack.clock.now();
+        stack.gatewayClient.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'dinner',
+            title: 'Dinner on Saturday',
+            titleSource: ChatConversationTitleSource.user,
+            latestMessageId: 1,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ];
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester);
+        await tester.tap(find.byTooltip('Conversations'));
+        await settleLiveStreams(tester);
+
+        stack.gatewayClient
+          ..emitEvent(
+            ChatTurnEvent(
+              conversationId: 'dinner',
+              status: ChatTurnStatus.started,
+              timestamp: now,
+            ),
+          )
+          ..emitEvent(
+            ChatDeltaEvent(
+              conversationId: 'dinner',
+              delta: 'Looking for tables',
+              timestamp: now,
+            ),
+          )
+          ..emitEvent(
+            ChatPromptEvent(
+              ChatActivePrompt(
+                promptId: 'clarify:q1',
+                conversationId: 'dinner',
+                kind: ChatPromptKind.question,
+                timestamp: now,
+                question: ChatQuestionPrompt(question: 'Which time?'),
+              ),
+              eventId: 'question-1',
+            ),
+          );
+        await settleLiveStreams(tester);
+
+        final row = find.byKey(
+          const ValueKey<String>('conversation-row-dinner'),
+        );
+        expect(
+          find.descendant(
+            of: row,
+            matching: find.text('Waiting for your answer'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(
+            RegExp('Dinner on Saturday.*Unread', dotAll: true),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Looking for tables'), findsNothing);
+      },
+    );
 
     testWidgets(
       'should group conversations by Today, Yesterday, and Earlier, show '

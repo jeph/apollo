@@ -379,21 +379,26 @@ final class ConversationHistoryState {
 
 @immutable
 sealed class ChatGatewayEvent {
-  const new();
+  const new({this.eventId});
+
+  final String? eventId;
 }
 
 @immutable
 final class ChatInboxEvent extends ChatGatewayEvent {
-  const new({required this.card});
+  const new({required this.card, super.eventId});
 
   final InboxCard card;
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is ChatInboxEvent && other.card == card;
+      identical(this, other) ||
+      (other is ChatInboxEvent &&
+          other.eventId == eventId &&
+          other.card == card);
 
   @override
-  int get hashCode => card.hashCode;
+  int get hashCode => Object.hash(card, eventId);
 }
 
 @immutable
@@ -404,6 +409,7 @@ final class ChatTurnEvent extends ChatGatewayEvent {
     required DateTime timestamp,
     String? clientMessageId,
     this.error,
+    super.eventId,
   }) : conversationId = validateConversationId(conversationId),
        timestamp = timestamp.toUtc(),
        clientMessageId = clientMessageId == null
@@ -420,6 +426,7 @@ final class ChatTurnEvent extends ChatGatewayEvent {
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is ChatTurnEvent &&
+            other.eventId == eventId &&
             other.conversationId == conversationId &&
             other.status == status &&
             other.timestamp == timestamp &&
@@ -428,24 +435,32 @@ final class ChatTurnEvent extends ChatGatewayEvent {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(conversationId, status, timestamp, clientMessageId, error);
+  int get hashCode => Object.hash(
+    conversationId,
+    status,
+    timestamp,
+    clientMessageId,
+    error,
+    eventId,
+  );
 }
 
 @immutable
 final class ChatIncomingMessageEvent extends ChatGatewayEvent {
-  const new(this.message);
+  const new(this.message, {super.eventId});
 
   final IncomingChatMessage message;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
-        (other is ChatIncomingMessageEvent && other.message == message);
+        (other is ChatIncomingMessageEvent &&
+            other.eventId == eventId &&
+            other.message == message);
   }
 
   @override
-  int get hashCode => message.hashCode;
+  int get hashCode => Object.hash(message, eventId);
 }
 
 @immutable
@@ -551,18 +566,20 @@ final class ChatConversationEvent extends ChatGatewayEvent {
 
 @immutable
 final class ChatPromptEvent extends ChatGatewayEvent {
-  const new(this.prompt);
+  const new(this.prompt, {super.eventId});
 
   final ChatActivePrompt prompt;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
-        (other is ChatPromptEvent && other.prompt == prompt);
+        (other is ChatPromptEvent &&
+            other.eventId == eventId &&
+            other.prompt == prompt);
   }
 
   @override
-  int get hashCode => prompt.hashCode;
+  int get hashCode => Object.hash(prompt, eventId);
 }
 
 @immutable
@@ -616,6 +633,8 @@ abstract interface class ChatGatewayClient {
   });
 
   Future<void> readInbox({required int throughId});
+
+  Future<void> acknowledge({required String eventId});
 
   Future<ChatStopReceipt> stopTurn({required String conversationId});
 

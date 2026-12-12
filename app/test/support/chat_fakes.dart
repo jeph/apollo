@@ -268,6 +268,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   List<ChatConversationSummary> syncedConversations;
   List<ChatActivePrompt> syncedPrompts;
   List<InboxCard> syncedInbox;
+  final acknowledgedEventIds = <String>[];
   final readInboxThroughIds = <int>[];
   ChatException? readInboxError;
   List<SlashCommand> availableCommands;
@@ -412,6 +413,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
       throw commandsError!;
     }
     return List<SlashCommand>.unmodifiable(availableCommands);
+  }
+
+  @override
+  Future<void> acknowledge({required String eventId}) async {
+    acknowledgedEventIds.add(eventId);
   }
 
   @override

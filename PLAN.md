@@ -108,7 +108,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Register Inbox as home channel, persist Inbox cards (read/replied) in SQLAlchemy, look up cron job names via `cron.jobs.get_job`, bridge out-of-process `standalone_sender_fn` into the running plugin, emit `inbox` events + include in `sync`, and pass `reply_to_message_id`/`reply_to_text` on card replies.
 - [x] **28. `app` — Inbox view & reply-to-thread**
   Inbox card list (07) and replying to a card to start a new conversation seeded with that card (07b).
-- [ ] **29. `app` — In-app banners, unread marks & foreground `ack`**
+- [x] **29. `app` — In-app banners, unread marks & foreground `ack`**
   Unread badges in conversation list (38), top in-app banners for replies/waiting prompts in other threads (36–37), and foreground-only `ack` calls to the plugin.
 - [x] **30. `relay` — FCM push delivery**
   Accept push requests from plugins over the control WS, deliver through FCM with short retries, and return dead-token notifications to the plugin.

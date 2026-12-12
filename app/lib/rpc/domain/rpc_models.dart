@@ -1001,14 +1001,16 @@ final class RpcHistoryPage {
 
 @immutable
 sealed class RpcServerEvent {
-  const new();
+  const new({this.eventId});
+
+  final String? eventId;
 
   String get method;
 }
 
 @immutable
 final class InboxServerEvent extends RpcServerEvent {
-  const new({required this.card});
+  const new({required this.card, super.eventId});
 
   final InboxCard card;
 
@@ -1017,10 +1019,13 @@ final class InboxServerEvent extends RpcServerEvent {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is InboxServerEvent && other.card == card;
+      identical(this, other) ||
+      (other is InboxServerEvent &&
+          other.eventId == eventId &&
+          other.card == card);
 
   @override
-  int get hashCode => card.hashCode;
+  int get hashCode => Object.hash(card, eventId);
 }
 
 @immutable
@@ -1031,6 +1036,7 @@ final class TurnServerEvent extends RpcServerEvent {
     required this.timestampMs,
     this.clientMessageId,
     this.error,
+    super.eventId,
   });
 
   final String conversationId;
@@ -1046,6 +1052,7 @@ final class TurnServerEvent extends RpcServerEvent {
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is TurnServerEvent &&
+            other.eventId == eventId &&
             other.conversationId == conversationId &&
             other.status == status &&
             other.timestampMs == timestampMs &&
@@ -1054,8 +1061,14 @@ final class TurnServerEvent extends RpcServerEvent {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(conversationId, status, timestampMs, clientMessageId, error);
+  int get hashCode => Object.hash(
+    conversationId,
+    status,
+    timestampMs,
+    clientMessageId,
+    error,
+    eventId,
+  );
 
   @override
   String toString() =>
@@ -1073,6 +1086,7 @@ final class MessageServerEvent extends RpcServerEvent {
     required this.timestampMs,
     this.messageId,
     this.clientMessageId,
+    super.eventId,
   });
 
   final String conversationId;
@@ -1089,6 +1103,7 @@ final class MessageServerEvent extends RpcServerEvent {
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is MessageServerEvent &&
+            other.eventId == eventId &&
             other.conversationId == conversationId &&
             other.role == role &&
             other.content == content &&
@@ -1105,6 +1120,7 @@ final class MessageServerEvent extends RpcServerEvent {
     timestampMs,
     messageId,
     clientMessageId,
+    eventId,
   );
 
   @override
@@ -1235,7 +1251,7 @@ final class ConversationServerEvent extends RpcServerEvent {
 
 @immutable
 final class PromptServerEvent extends RpcServerEvent {
-  const new({required this.prompt});
+  const new({required this.prompt, super.eventId});
 
   final RpcActivePrompt prompt;
 
@@ -1245,11 +1261,13 @@ final class PromptServerEvent extends RpcServerEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
-        (other is PromptServerEvent && other.prompt == prompt);
+        (other is PromptServerEvent &&
+            other.eventId == eventId &&
+            other.prompt == prompt);
   }
 
   @override
-  int get hashCode => prompt.hashCode;
+  int get hashCode => Object.hash(prompt, eventId);
 
   @override
   String toString() => 'PromptServerEvent(prompt: $prompt)';

@@ -152,6 +152,30 @@ void main() {
       },
     );
 
+    test('should acknowledge a delivery by its opaque event ID', () async {
+      final calls = <Object?>[];
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('ack', (json_rpc_2.Parameters params) {
+          calls.add(params.asMap);
+          return {'ok': true};
+        });
+      });
+      final events = gateway.client.events.take(2).toList();
+      gateway.peer
+        ..sendNotification('inbox', card)
+        ..sendNotification('inbox', {...card, 'event_id': 'evt:/雨+7'});
+      final received = await events;
+      expect(received, [
+        ChatInboxEvent(card: expected),
+        ChatInboxEvent(card: expected, eventId: 'evt:/雨+7'),
+      ]);
+      expect(received.first, isNot(received.last));
+      await gateway.client.acknowledge(eventId: received.last.eventId!);
+      expect(calls, [
+        {'event_id': 'evt:/雨+7'},
+      ]);
+    });
+
     test('should acknowledge only through the requested card', () async {
       final calls = <Object?>[];
       final gateway = await _connectChat((peer) {
@@ -196,6 +220,70 @@ void main() {
             'inbox_card_id': 42,
           },
         ]);
+      });
+    }
+  });
+
+  group('Event acknowledgements over Noise', () {
+    test('should preserve delivery IDs only on eligible events', () async {
+      final gateway = await _connectChat((_) {});
+      final events = gateway.client.events.take(4).toList();
+      const common = {
+        'conversation_id': 'conv-1',
+        'timestamp_ms': 1700000005000,
+      };
+      gateway.peer
+        ..sendNotification('delta', {
+          ...common,
+          'delta': 'Reply',
+          'reset': false,
+          'event_id': 'ignored',
+        })
+        ..sendNotification('message', {
+          ...common,
+          'role': 'assistant',
+          'content': 'Reply',
+          'message_id': 2,
+          'event_id': 'message-7',
+        })
+        ..sendNotification('turn', {
+          ...common,
+          'status': 'finished',
+          'event_id': 'turn-8',
+        })
+        ..sendNotification('prompt', {
+          ...common,
+          'prompt_id': 'approval:req-1',
+          'kind': 'approval',
+          'event_id': 'prompt-9',
+          'approval': {
+            'command': 'ls',
+            'reason': 'List files',
+            'actions': [
+              {'label': 'Allow Once', 'choice': 'once', 'style': 'primary'},
+              {'label': 'Deny', 'choice': 'deny', 'style': 'danger'},
+            ],
+            'smart_denied': false,
+            'timeout_seconds': 300,
+          },
+        });
+      expect((await events).map((event) => event.eventId), [
+        null,
+        'message-7',
+        'turn-8',
+        'prompt-9',
+      ]);
+    });
+
+    for (final (reason, ok) in [('negative', false), ('malformed', 'true')]) {
+      test('should fail on a $reason acknowledgement', () async {
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod('ack', (json_rpc_2.Parameters _) => {'ok': ok});
+        });
+        await expectLater(
+          gateway.client.acknowledge(eventId: 'evt-1'),
+          throwsA(isA<ChatGatewayUnavailableException>()),
+        );
       });
     }
   });

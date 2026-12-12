@@ -11,6 +11,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 
@@ -83,6 +84,7 @@ final class ChatService {
   final StreamController<Map<String, ConversationHistoryState>>
   _historyStatesController =
       StreamController<Map<String, ConversationHistoryState>>.broadcast();
+  final _notices = StreamController<Notice>.broadcast(sync: true);
   final StreamController<ChatMessage> _recordedMessagesController =
       StreamController<ChatMessage>.broadcast();
   final StreamController<String> _deletedConversationsController =
@@ -193,6 +195,19 @@ final class ChatService {
 
   Map<String, ConversationHistoryState> get historyStates =>
       Map<String, ConversationHistoryState>.unmodifiable(_historyStates);
+
+  Stream<Notice> watchNotices() => _notices.stream;
+
+  Future<void> acknowledge(String eventId) async {
+    try {
+      await _gatewayClient.acknowledge(eventId: eventId);
+    } on ChatException {
+      return;
+    }
+  }
+
+  Future<void> markRead(String conversationId, int messageId) =>
+      _conversations.markRead(conversationId, lastReadMessageId: messageId);
 
   Stream<ChatMessage> watchRecordedMessages() =>
       _recordedMessagesController.stream;
@@ -542,6 +557,7 @@ final class ChatService {
     await _failedTurnsController.close();
     await _historyStatesController.close();
     await _recordedMessagesController.close();
+    await _notices.close();
     await _deletedConversationsController.close();
     await _connectionSnapshotController.close();
   }
@@ -1194,6 +1210,9 @@ final class ChatService {
   }
 
   void _enqueueEvent(ChatGatewayEvent event) {
+    if (Notice.fromEvent(event) case final notice?) {
+      _notices.add(notice);
+    }
     final previous = _pendingEventQueue ?? Future<void>.value();
     late final Future<void> current;
     current = previous.then((_) => _handleGatewayEvent(event)).whenComplete(() {

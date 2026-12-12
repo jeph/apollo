@@ -86,6 +86,10 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   );
 
   @override
+  Future<void> acknowledge({required String eventId}) =>
+      _runSessionCall((session) => session.client.ack(eventId: eventId));
+
+  @override
   Future<ChatStopReceipt> stopTurn({required String conversationId}) {
     return _runSessionCall((session) async {
       final receipt = await session.client.stop(conversationId: conversationId);
@@ -385,7 +389,10 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
 
   ChatGatewayEvent? _mapServerEvent(RpcServerEvent event) {
     return switch (event) {
-      InboxServerEvent(:final card) => ChatInboxEvent(card: card),
+      InboxServerEvent() => ChatInboxEvent(
+        card: event.card,
+        eventId: event.eventId,
+      ),
       TurnServerEvent() => _mapTurnEvent(event),
       MessageServerEvent() => _mapMessageEvent(event),
       DeltaServerEvent() => _mapDeltaEvent(event),
@@ -399,7 +406,9 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
 
   ChatPromptEvent? _mapPromptEvent(PromptServerEvent event) {
     final mapped = _mapActivePrompt(event.prompt);
-    return mapped == null ? null : ChatPromptEvent(mapped);
+    return mapped == null
+        ? null
+        : ChatPromptEvent(mapped, eventId: event.eventId);
   }
 
   ChatPromptClosedEvent? _mapPromptClosedEvent(PromptClosedServerEvent event) {
@@ -721,6 +730,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       return null;
     }
     return ChatTurnEvent(
+      eventId: event.eventId,
       conversationId: event.conversationId,
       status: switch (event.status) {
         RpcTurnStatus.started => ChatTurnStatus.started,
@@ -749,7 +759,9 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       content: event.content,
       timestampMs: event.timestampMs,
     );
-    return incoming == null ? null : ChatIncomingMessageEvent(incoming);
+    return incoming == null
+        ? null
+        : ChatIncomingMessageEvent(incoming, eventId: event.eventId);
   }
 
   IncomingChatMessage? _buildIncomingMessage({

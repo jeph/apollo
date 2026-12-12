@@ -17,6 +17,8 @@ abstract interface class ApolloRpcClient {
 
   Future<void> readInbox({required int throughId});
 
+  Future<void> ack({required String eventId});
+
   Future<StopReceipt> stop({required String conversationId});
 
   Future<RespondReceipt> respond({
