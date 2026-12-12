@@ -325,5 +325,5 @@ Widget _thread(
   inboxCard: card,
   onOpenMenu: () {},
   onStartNewConversation: () {},
-  onSubmitMessage: (_) async => true,
+  onSubmitMessage: (_, {required attachments}) async => true,
 );

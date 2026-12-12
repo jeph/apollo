@@ -170,7 +170,7 @@ void main() {
               isWorking: true,
               onOpenMenu: () {},
               onStartNewConversation: () {},
-              onSubmitMessage: (_) async => true,
+              onSubmitMessage: (_, {required attachments}) async => true,
             ),
           ),
         );
@@ -202,7 +202,7 @@ void main() {
               streamingText: 'Three places have a table…',
               onOpenMenu: () {},
               onStartNewConversation: () {},
-              onSubmitMessage: (_) async => true,
+              onSubmitMessage: (_, {required attachments}) async => true,
             ),
           ),
         );
@@ -271,7 +271,7 @@ void main() {
               isWorking: false,
               onOpenMenu: () {},
               onStartNewConversation: () {},
-              onSubmitMessage: (_) async => true,
+              onSubmitMessage: (_, {required attachments}) async => true,
             ),
           ),
         );
@@ -420,7 +420,7 @@ void main() {
               isWorking: false,
               onOpenMenu: () {},
               onStartNewConversation: () {},
-              onSubmitMessage: (_) async => true,
+              onSubmitMessage: (_, {required attachments}) async => true,
             ),
             brightness: Brightness.light,
           ),

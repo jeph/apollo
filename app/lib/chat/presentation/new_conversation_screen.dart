@@ -27,7 +27,7 @@ class NewConversationScreen extends StatelessWidget {
   final List<Conversation> recentConversations;
   final VoidCallback onOpenMenu;
   final ValueChanged<String> onOpenConversation;
-  final Future<bool> Function(String text) onSubmitMessage;
+  final SubmitChatMessage onSubmitMessage;
   final List<SlashCommand> slashCommands;
   final ChatConnectionSnapshot connectionSnapshot;
   final String? composerError;

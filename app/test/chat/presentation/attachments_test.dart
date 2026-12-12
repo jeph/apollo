@@ -1,0 +1,234 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/attachment_files.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
+import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/appearance_fakes.dart';
+import '../../support/chat_fakes.dart';
+import '../../support/chat_widget_helpers.dart';
+import '../../support/pairing_fakes.dart';
+
+final class _Files implements AttachmentFiles {
+  final photos = <OutgoingAttachment>[];
+  final documents = <OutgoingAttachment>[];
+  final saved = <OutgoingAttachment>[];
+  AttachmentSelectionException? error;
+  bool cancelSave = false;
+
+  @override
+  Future<List<OutgoingAttachment>> pick(
+    AttachmentSource source,
+    List<OutgoingAttachment> existing,
+  ) async {
+    if (error case final failure?) throw failure;
+    return source == AttachmentSource.photos ? photos : documents;
+  }
+
+  @override
+  Future<bool> save({
+    required String name,
+    required String mimeType,
+    required Uint8List bytes,
+  }) async {
+    if (cancelSave) return false;
+    saved.add(OutgoingAttachment(name: name, mimeType: mimeType, bytes: bytes));
+    return true;
+  }
+}
+
+void main() {
+  group('Chat attachments', () {
+    late TestChatStack stack;
+    late _Files files;
+    const skillText = '---\nname: calendar\n---\n# Find free time';
+    final skill = OutgoingAttachment(
+      name: 'SKILL.md',
+      mimeType: 'text/markdown',
+      bytes: utf8.encode(skillText),
+    );
+    final photo = OutgoingAttachment(
+      name: 'sunrise.png',
+      mimeType: 'image/png',
+      bytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42m'
+        'Nk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      ),
+    );
+    final received = ChatAttachment(
+      id: 'd39bf9ce67dd4a5ca8a35c6ab346ea15',
+      name: skill.name,
+      mimeType: skill.mimeType,
+      sizeBytes: skill.bytes.length,
+    );
+
+    setUp(usePhoneSize);
+    setUp(() async {
+      stack = await TestChatStack.open();
+      files = _Files();
+    });
+    tearDown(() => stack.dispose());
+
+    Future<void> launch(WidgetTester tester) async {
+      final appearance = AppearanceController(
+        repository: MemoryAppearanceRepository(),
+      );
+      addTearDown(appearance.dispose);
+      await tester.pumpWidget(
+        AttachmentScope(
+          files: files,
+          download: stack.controller.downloadAttachment,
+          child: MaterialApp(
+            theme: ApolloTheme.dark(),
+            home: ChatShell(
+              appearanceController: appearance,
+              chatController: stack.controller,
+              gateway: buildTestPairedGateway(),
+              connectionStatus: GatewayConnectionStatus.connected,
+              onCheckConnection: () {},
+              onPairDifferentGateway: () {},
+              onUnpair: () {},
+            ),
+          ),
+        ),
+      );
+      await settleLiveStreams(tester);
+    }
+
+    Future<void> pick(WidgetTester tester, String source) async {
+      await tester.tap(find.byTooltip('Attach photos or files'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(source));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> receiveSkill(WidgetTester tester) async {
+      stack.controller.openConversation('calendar');
+      stack.gatewayClient.emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'calendar',
+            serverMessageId: 1,
+            role: ChatMessageRole.assistant,
+            content: '',
+            createdAt: stack.clock.now(),
+            attachments: [received],
+          ),
+        ),
+      );
+      await settleLiveStreams(tester);
+    }
+
+    testWidgets('should send only remaining files without a caption', (
+      tester,
+    ) async {
+      files.documents.add(skill);
+      files.photos.add(photo);
+      await launch(tester);
+      await pick(tester, 'Files');
+      await pick(tester, 'Photos');
+      await tester.tap(find.byTooltip('Remove SKILL.md'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('sunrise.png'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester);
+      expect(stack.gatewayClient.sentMessages, [
+        RecordedChatSend(
+          conversationId: 'conv-1',
+          clientMessageId: 'msg-1',
+          text: '',
+          attachments: [photo],
+        ),
+      ]);
+      expect(find.byTooltip('Remove sunrise.png'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('View sunrise.png')), findsOneWidget);
+    });
+
+    testWidgets(
+      'should preserve the draft when picking fails or is cancelled',
+      (tester) async {
+        files.documents.add(skill);
+        await launch(tester);
+        await receiveSkill(tester);
+        await tester.enterText(find.byType(TextField), 'Review this');
+        await pick(tester, 'Files');
+        files.error = const AttachmentSelectionException('Too large');
+        await pick(tester, 'Photos');
+        expect(find.text('Too large'), findsOneWidget);
+        files.error = null;
+        await pick(tester, 'Photos');
+        await tester.tap(find.byTooltip('Send message'));
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.sentMessages, [
+          RecordedChatSend(
+            conversationId: 'calendar',
+            clientMessageId: 'msg-1',
+            text: 'Review this',
+            attachments: [skill],
+          ),
+        ]);
+        expect(find.byTooltip('Remove SKILL.md'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'should retry a failed download and save the exact skill source',
+      (tester) async {
+        await launch(tester);
+        await receiveSkill(tester);
+        await tester.tap(find.bySemanticsLabel(RegExp('View SKILL.md')));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Save file'), findsNothing);
+        stack.gatewayClient.downloads[received.id] = skill.bytes;
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
+        expect(find.text(skillText), findsOneWidget);
+        files.cancelSave = true;
+        await tester.tap(find.byTooltip('Save file'));
+        await tester.pumpAndSettle();
+        expect(find.text('File saved'), findsNothing);
+        files.cancelSave = false;
+        await tester.tap(find.byTooltip('Save file'));
+        await tester.pumpAndSettle();
+        expect(files.saved, [skill]);
+        expect(find.text('File saved'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'should keep save accessible for binary files at large text sizes',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 568);
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final binary = OutgoingAttachment(
+          name: 'résumé — quarterly financial projections 2027 + archive.zip',
+          mimeType: 'application/zip',
+          bytes: Uint8List.fromList([80, 75, 3, 4]),
+        );
+        files.documents.add(binary);
+        await launch(tester);
+        await pick(tester, 'Files');
+        await tester.tap(find.text(binary.name));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('No preview available'), findsOneWidget);
+        await tester.tap(find.byTooltip('Save file'));
+        await tester.pumpAndSettle();
+        expect(files.saved, [binary]);
+      },
+    );
+  });
+}

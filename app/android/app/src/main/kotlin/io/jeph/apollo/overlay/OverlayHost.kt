@@ -20,6 +20,7 @@ class OverlayHost(
     private var strip: BubbleStrip? = null
     private var resumed = false
     private var openingSettings = false
+    private var pickingFile = false
     private var returnToApp = false
     private val permitted get() = Settings.canDrawOverlays(activity)
     private val surface get() = activity.findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)
@@ -67,11 +68,12 @@ class OverlayHost(
 
     fun stop() {
         resumed = false
-        hide()
+        if (!pickingFile) hide()
     }
 
     fun dispose() {
         channel.setMethodCallHandler(null)
+        pickingFile = false
         stop()
     }
 
@@ -97,6 +99,11 @@ class OverlayHost(
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "state" -> Unit
+            "filePicker" -> {
+                pickingFile = call.arguments == true
+                result.success(null)
+                return
+            }
             "enable" -> try {
                 enable()
             } catch (_: ActivityNotFoundException) {
@@ -122,7 +129,9 @@ class OverlayHost(
             if (resumed && !preferences.expanded) BubbleService.start(activity)
         }
         if (!preferences.expanded) return
-        val top = call.argument<Int>("panelTop") ?: return
+        val top = call.argument<Int>("panelTop")
+        strip?.visibility = if (top == null) View.INVISIBLE else View.VISIBLE
+        if (top == null) return
         val threads = call.argument<List<Map<String, String>>>("threads").orEmpty().map {
             BubbleThread(it.getValue("id"), it.getValue("title"))
         }

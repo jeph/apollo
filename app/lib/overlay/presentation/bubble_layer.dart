@@ -32,6 +32,7 @@ class _BubbleLayerState extends State<BubbleLayer> {
   bool _visible = false;
   bool _switcher = false;
   bool _scheduled = false;
+  bool _covered = false;
   BubbleController get _host => widget.controller;
   ChatController get _chat => _visible ? _overlay! : widget.primary;
 
@@ -115,7 +116,7 @@ class _BubbleLayerState extends State<BubbleLayer> {
     _scheduled = false;
     if (!mounted || !_host.enabled) return;
     final box = _panel.currentContext?.findRenderObject() as RenderBox?;
-    final top = box?.localToGlobal(Offset.zero).dy;
+    final top = _covered ? null : box?.localToGlobal(Offset.zero).dy;
     final unread =
         _chat.inboxCards.where((c) => !c.isRead).length +
         _chat.conversations
@@ -145,6 +146,7 @@ class _BubbleLayerState extends State<BubbleLayer> {
 
   @override
   Widget build(BuildContext context) {
+    _covered = ModalRoute.isCurrentOf(context) == false;
     _scheduleRender();
     return Stack(
       fit: StackFit.expand,

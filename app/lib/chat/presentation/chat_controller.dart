@@ -19,6 +19,14 @@ final class ChatPage {
   final InboxCard? reply;
   final bool inbox;
   String draft = '';
+  List<OutgoingAttachment> draftAttachments = const [];
+
+  bool get _hasDraft => draft.isNotEmpty || draftAttachments.isNotEmpty;
+
+  void _restoreDraft(ChatPage previous) {
+    draft = previous.draft;
+    draftAttachments = previous.draftAttachments;
+  }
 
   Object? get _draftId => conversationId ?? reply?.cardId;
   bool get _isNew => _draftId == null && !inbox;
@@ -394,7 +402,7 @@ final class ChatController extends ChangeNotifier {
   }
 
   void startNewConversation() {
-    if (_page._isNew && _page.draft.isEmpty) {
+    if (_page._isNew && !_page._hasDraft) {
       if (_composerError != null || _promptError != null) _show(_page);
       return;
     }
@@ -417,7 +425,7 @@ final class ChatController extends ChangeNotifier {
       final previous = index >= 0
           ? history.removeAt(index)
           : _savedDrafts.remove(id);
-      if (previous != null) next.draft = previous.draft;
+      if (previous != null) next._restoreDraft(previous);
     }
     history?.add(_page);
     _show(next);
@@ -426,7 +434,7 @@ final class ChatController extends ChangeNotifier {
   void goBack() {
     final history = _history;
     if (history == null || history.isEmpty) return;
-    if (_page._draftId case final id? when _page.draft.isNotEmpty) {
+    if (_page._draftId case final id? when _page._hasDraft) {
       _savedDrafts[id] = _page;
     }
     final previous = history.removeLast();
@@ -436,7 +444,7 @@ final class ChatController extends ChangeNotifier {
           .where((c) => c.cardId == reply.cardId)
           .firstOrNull;
       if (card?.conversationId case final thread?) {
-        _show(ChatPage._(conversationId: thread)..draft = previous.draft);
+        _show(ChatPage._(conversationId: thread).._restoreDraft(previous));
         return;
       }
     }
@@ -648,6 +656,7 @@ final class ChatController extends ChangeNotifier {
     }
     if (history != null && history.isNotEmpty) {
       _page.draft = '';
+      _page.draftAttachments = const [];
       goBack();
       return;
     }

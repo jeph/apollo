@@ -134,7 +134,7 @@ Future<void> _pumpPromptScreen(
         connectionSnapshot: connectionSnapshot,
         onOpenMenu: () {},
         onStartNewConversation: () {},
-        onSubmitMessage: (_) async => true,
+        onSubmitMessage: (_, {required attachments}) async => true,
         onRespondToPrompt: (response) async {
           submitted?.add(response);
           return true;

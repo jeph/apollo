@@ -640,9 +640,11 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 - The Apollo bubble in the row lists every thread. Tapping a thread there gives it a bubble of its own.
 - A thread's bubble is closed by dragging it down.
 
-## Deferred
+### Attachments
 
-- Attachments.
+A chat message can include photos and files with an optional caption. Hermes can also send files to the conversation. The phone requests a file when the user opens its card. Downloads and uploads share the encrypted chat connection. A message can carry up to eight attachments totaling 8 MiB.
+
+## Deferred
 - Push on Android without Google Play services (UnifiedPush).
 - Choosing between Hermes agents.
 - Relay admission control and rate limiting.

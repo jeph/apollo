@@ -6,10 +6,12 @@ import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
+import 'package:apollo/chat/data/native_attachment_files.dart';
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/data/system_chat_clock.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/config/data/developer_log_sink.dart';
 import 'package:apollo/config/domain/app_config.dart';
@@ -35,6 +37,7 @@ import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -142,23 +145,34 @@ Future<void> main() async {
     delayScheduler: const DartChatDelayScheduler(),
   );
   final chatController = ChatController(service: chatService);
+  const bubbleChannel = MethodChannel('apollo/bubbles');
   final bubbles = android
-      ? BubbleController(const AndroidBubbles(MethodChannel('apollo/bubbles')))
+      ? BubbleController(const AndroidBubbles(bubbleChannel))
       : null;
+  final files = NativeAttachmentFiles(
+    FilePickerPlatform.instance,
+    onPickerVisibility: android
+        ? (visible) => bubbleChannel.invokeMethod<void>('filePicker', visible)
+        : null,
+  );
   await bubbles?.initialize();
 
   final repository = StaticAppInfoRepository(
     appInfo: AppInfo(title: config.appName, message: 'Hello, Apollo!'),
   );
   runApp(
-    ApolloApp(
-      config: config,
-      appInfoRepository: repository,
-      appearanceController: appearanceController,
-      pairingController: pairingController,
-      chatController: chatController,
-      push: push,
-      bubbles: bubbles,
+    AttachmentScope(
+      files: files,
+      download: chatController.downloadAttachment,
+      child: ApolloApp(
+        config: config,
+        appInfoRepository: repository,
+        appearanceController: appearanceController,
+        pairingController: pairingController,
+        chatController: chatController,
+        push: push,
+        bubbles: bubbles,
+      ),
     ),
   );
 }

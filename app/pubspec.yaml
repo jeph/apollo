@@ -10,6 +10,7 @@ dependencies:
   cryptography: ^2.9.0
   drift: ^2.36.0
   drift_flutter: ^0.3.1
+  file_picker: ^13.6.1
   firebase_core: ^5.2.0
   firebase_messaging: ^17.1.0
   flutter:
@@ -21,6 +22,7 @@ dependencies:
   markdown: ^7.4.0
   material_ui: ^1.13.0
   meta: ^1.15.0
+  mime: ^2.1.0
   mobile_scanner: ^7.5.1
   re_highlight: ^0.0.3
   shared_preferences: ^2.5.4

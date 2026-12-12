@@ -156,7 +156,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Accept uploads into Hermes, handle returned files and make them available in history.
 - [x] **46. `app` — Attachment transport and storage**
   Send photos and documents, retain pending uploads and retrieve Hermes files.
-- [ ] **47. `app` — Photo and file controls**
+- [x] **47. `app` — Photo and file controls**
   Pick and remove photos and files, preview received attachments and save a copy.
 
 ## Phase 10 — Typography, activity and actions

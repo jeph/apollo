@@ -2,8 +2,13 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/domain/attachment_files.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_source_sheet.dart';
 import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
@@ -18,6 +23,11 @@ class ChatDraftScope extends InheritedWidget {
   @override
   bool updateShouldNotify(ChatDraftScope oldWidget) => page != oldWidget.page;
 }
+
+typedef SubmitChatMessage = Future<bool> Function(
+  String text, {
+  required List<OutgoingAttachment> attachments,
+});
 
 class ChatComposer extends StatefulWidget {
   const new({
@@ -34,7 +44,7 @@ class ChatComposer extends StatefulWidget {
   });
 
   final String placeholder;
-  final Future<bool> Function(String text) onSubmit;
+  final SubmitChatMessage onSubmit;
   final ChatConnectionSnapshot connectionSnapshot;
   final List<SlashCommand> slashCommands;
   final bool isWorking;
@@ -54,12 +64,22 @@ class _ChatComposerState extends State<ChatComposer> {
   String _previousText = '';
   bool _hasNonBlankText = false;
   bool _isSubmitting = false;
+  bool _picking = false;
+  String? _localError;
+  List<OutgoingAttachment> _attachments = const [];
+
+  bool get _busy => _isSubmitting || _picking;
+  bool get _canSend =>
+      !_busy &&
+      !widget.connectionSnapshot.isRelayUnreachable &&
+      (_hasNonBlankText || _attachments.isNotEmpty);
   List<SlashCommandSuggestion> _slashSuggestions = const [];
 
   @override
   void initState() {
     super.initState();
     _page = context.getInheritedWidgetOfExactType<ChatDraftScope>()?.page;
+    _attachments = _page?.draftAttachments ?? const [];
     _textController = TextEditingController(text: _page?.draft);
     _textController.addListener(_handleTextChanged);
     _handleTextChanged();
@@ -117,23 +137,56 @@ class _ChatComposerState extends State<ChatComposer> {
     _focusNode.requestFocus();
   }
 
-  bool get _canSend =>
-      _hasNonBlankText &&
-      !_isSubmitting &&
-      !widget.connectionSnapshot.isRelayUnreachable;
+  Future<void> _pick() async {
+    if (_busy) return;
+    final source = await chooseAttachmentSource(context);
+    if (!mounted || source == null) return;
+    final files = AttachmentScope.of(context).files;
+    setState(() {
+      _localError = null;
+      _picking = true;
+    });
+    try {
+      final picked = await files.pick(source, _attachments);
+      if (mounted && picked.isNotEmpty) {
+        _attachments = [..._attachments, ...picked];
+        _page?.draftAttachments = _attachments;
+      }
+    } on AttachmentSelectionException catch (error) {
+      _localError = error.message;
+    } on Exception {
+      _localError =
+          'Couldn’t open the selection. Check file access and try again.';
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  void _remove(int index) {
+    if (_busy) return;
+    setState(() {
+      _attachments = [..._attachments]..removeAt(index);
+      _page?.draftAttachments = _attachments;
+      _localError = null;
+    });
+  }
 
   Future<void> _submit() async {
-    if (!_canSend) {
-      return;
-    }
+    if (!_canSend) return;
     final text = _textController.text;
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _localError = null;
+    });
     try {
-      final accepted = await widget.onSubmit(text);
-      if (accepted && _page?.draft == text) _page?.draft = '';
-      if (accepted && mounted && _textController.text == text) {
-        _textController.clear();
-      }
+      final accepted = await widget.onSubmit(text, attachments: _attachments);
+      if (!accepted) return;
+      if (_page?.draft == text) _page?.draft = '';
+      _page?.draftAttachments = const [];
+      _attachments = const [];
+      if (mounted && _textController.text == text) _textController.clear();
+    } on Exception {
+      _localError = 'Couldn’t queue this message. Check storage and try again.';
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -144,7 +197,8 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final showSuggestions = _slashSuggestions.isNotEmpty;
+    final showSuggestions =
+        _attachments.isEmpty && _slashSuggestions.isNotEmpty;
     return SafeArea(
       top: false,
       child: Padding(
@@ -179,16 +233,27 @@ class _ChatComposerState extends State<ChatComposer> {
                       ),
                     ),
                   ),
-                if (widget.errorText case final error?)
+                if (_localError ?? widget.errorText case final error?)
                   Flexible(
                     child: SingleChildScrollView(
                       primary: false,
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: Text(
-                        error,
-                        style: ApolloTypography.caption(colors)
-                            .copyWith(color: colors.alert),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error,
+                          style: ApolloTypography.caption(colors)
+                              .copyWith(color: colors.alert),
+                        ),
                       ),
+                    ),
+                  ),
+                if (_attachments.isNotEmpty)
+                  Flexible(
+                    flex: 2,
+                    child: _AttachmentTray(
+                      files: _attachments,
+                      onRemove: _remove,
                     ),
                   ),
                 RepaintBoundary(child: _buildInput(context, inputHeight)),
@@ -216,10 +281,24 @@ class _ChatComposerState extends State<ChatComposer> {
         color: colors.sunk,
         borderRadius: BorderRadius.circular(28),
       ),
-      padding: const EdgeInsets.fromLTRB(20, 6, 6, 6),
+      padding: const EdgeInsets.all(6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
+          SizedBox.square(
+            dimension: 40,
+            child: _picking
+                ? const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : IconButton(
+                    tooltip: 'Attach photos or files',
+                    onPressed: _busy ? null : _pick,
+                    icon: Icon(Icons.add_rounded, color: colors.ink2),
+                  ),
+          ),
+          const SizedBox(width: 6),
           Expanded(
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 40),
@@ -245,7 +324,9 @@ class _ChatComposerState extends State<ChatComposer> {
                   errorBorder: InputBorder.none,
                   focusedErrorBorder: InputBorder.none,
                   contentPadding: const EdgeInsets.only(top: 5, bottom: 7),
-                  hintText: widget.placeholder,
+                  hintText: _attachments.isEmpty
+                      ? widget.placeholder
+                      : 'Add a caption',
                   hintStyle: ApolloTypography.message(colors)
                       .copyWith(color: colors.ink3),
                 ),
@@ -267,6 +348,30 @@ class _ChatComposerState extends State<ChatComposer> {
       ),
     );
   }
+}
+
+class _AttachmentTray extends StatelessWidget {
+  const new({required this.files, required this.onRemove});
+
+  final List<OutgoingAttachment> files;
+  final ValueChanged<int> onRemove;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    primary: false,
+    child: SingleChildScrollView(
+      primary: false,
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        spacing: 8,
+        children: [
+          for (var i = 0; i < files.length; i++)
+            AttachmentCard.local(files[i], onRemove: () => onRemove(i)),
+        ],
+      ),
+    ),
+  );
 }
 
 class _StopButton extends StatelessWidget {

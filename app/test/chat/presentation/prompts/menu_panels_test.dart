@@ -46,7 +46,7 @@ void main() {
               child: ChatComposer(
                 placeholder: 'Ask a follow-up',
                 slashCommands: commands,
-                onSubmit: (text) async {
+                onSubmit: (text, {required attachments}) async {
                   submitted.add(text);
                   return true;
                 },
@@ -92,7 +92,7 @@ void main() {
             ChatComposer(
               placeholder: 'Ask a follow-up',
               slashCommands: commands,
-              onSubmit: (_) async => true,
+              onSubmit: (_, {required attachments}) async => true,
             ),
           ),
         );
@@ -120,7 +120,7 @@ void main() {
               child: ChatComposer(
                 placeholder: 'Ask a follow-up',
                 slashCommands: commands,
-                onSubmit: (_) async => true,
+                onSubmit: (_, {required attachments}) async => true,
               ),
             ),
           ),
@@ -567,7 +567,7 @@ void main() {
             activePrompt: menuPrompt,
             onOpenMenu: () {},
             onStartNewConversation: () {},
-            onSubmitMessage: (_) async => true,
+            onSubmitMessage: (_, {required attachments}) async => true,
             onRespondToPrompt: (_) async => true,
           ),
         ),

@@ -4,11 +4,13 @@ import 'dart:math' as math;
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
@@ -115,7 +117,7 @@ class ConversationScreen extends StatefulWidget {
   final Future<void> Function()? onLoadOlderHistory;
   final VoidCallback? onOpenMenu;
   final VoidCallback onStartNewConversation;
-  final Future<bool> Function(String text) onSubmitMessage;
+  final SubmitChatMessage onSubmitMessage;
   final Future<void> Function()? onStopTurn;
   final ChatPromptResponseHandler? onRespondToPrompt;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
@@ -284,8 +286,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
-  Future<bool> _handleSubmitMessage(String text) async {
-    final accepted = await widget.onSubmitMessage(text);
+  Future<bool> _handleSubmitMessage(
+    String text, {
+    required List<OutgoingAttachment> attachments,
+  }) async {
+    final accepted = await widget.onSubmitMessage(
+      text,
+      attachments: attachments,
+    );
     if (accepted && mounted) {
       _scheduleScrollToBottom();
     }
@@ -857,7 +865,10 @@ class _TimelineEntryWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return switch (entry) {
       PersistedMessageEntry(:final message) => switch (message.role) {
-        ChatMessageRole.user => _UserMessageBubble(text: message.content),
+        ChatMessageRole.user => _UserMessageBubble(
+          text: message.content,
+          attachments: message.attachments.map(AttachmentCard.remote),
+        ),
         ChatMessageRole.assistant => _AssistantMessageBlock(
           message: message,
           onTapLink: onTapLink,
@@ -865,6 +876,7 @@ class _TimelineEntryWidget extends StatelessWidget {
       },
       OutboxMessageEntry(:final outboxMessage) => _UserMessageBubble(
         text: outboxMessage.text,
+        attachments: outboxMessage.attachments.map(AttachmentCard.local),
         outboxStatus: outboxMessage.status,
         onRetry:
             outboxMessage.status == OutboxMessageStatus.failed &&
@@ -879,7 +891,14 @@ class _TimelineEntryWidget extends StatelessWidget {
 }
 
 class _UserMessageBubble extends StatelessWidget {
-  const new({required this.text, this.outboxStatus, this.onRetry});
+  const new({
+    required this.text,
+    required this.attachments,
+    this.outboxStatus,
+    this.onRetry,
+  });
+
+  final Iterable<AttachmentCard> attachments;
 
   final String text;
   final OutboxMessageStatus? outboxStatus;
@@ -911,7 +930,16 @@ class _UserMessageBubble extends StatelessWidget {
 
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-      child: SelectableText(text, style: textStyle),
+      child: attachments.isEmpty
+          ? SelectableText(text, style: textStyle)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                ...attachments,
+                if (text.isNotEmpty) SelectableText(text, style: textStyle),
+              ],
+            ),
     );
 
     final Widget bubble;
@@ -1113,18 +1141,18 @@ class _AssistantMessageBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (message.steps.isEmpty) {
-      return ApolloMarkdownBody(data: message.content, onTapLink: onTapLink);
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
       children: [
-        CompletedActivityFold(
-          key: ValueKey<String>('activity-fold-${message.localId}'),
-          steps: message.steps,
-        ),
-        const SizedBox(height: 12),
-        ApolloMarkdownBody(data: message.content, onTapLink: onTapLink),
+        if (message.steps.isNotEmpty)
+          CompletedActivityFold(
+            key: ValueKey<String>('activity-fold-${message.localId}'),
+            steps: message.steps,
+          ),
+        if (message.content.isNotEmpty)
+          ApolloMarkdownBody(data: message.content, onTapLink: onTapLink),
+        for (final file in message.attachments) AttachmentCard.remote(file),
       ],
     );
   }
