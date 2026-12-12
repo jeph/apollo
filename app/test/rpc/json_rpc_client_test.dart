@@ -151,13 +151,130 @@ void main() {
           'text': largeText,
         });
         final receivedEvent = await eventFuture;
-        expect(receivedEvent.method, equals('future_unknown_event'));
-        expect(receivedEvent.params['text'], equals(largeText));
+        expect(receivedEvent, isA<UnknownServerEvent>());
+        final unknownEvent = receivedEvent as UnknownServerEvent;
+        expect(unknownEvent.method, equals('future_unknown_event'));
+        expect(unknownEvent.params['text'], equals(largeText));
 
         await connected.close();
         await server.done;
       },
     );
+
+    test('should call send RPC and stream typed turn and message events while '
+        'dropping malformed events over Noise', () async {
+      final keyPair = await generateX25519KeyPair();
+      final psk = Uint8List.fromList(List<int>.filled(32, 0x33));
+      final (clientTransport, serverTransport) = makeChannelPair();
+
+      final serverFuture = _startFakeNoiseRpcServer(
+        transport: serverTransport,
+        responderPrivateKey: keyPair.privateKey,
+        psk: psk,
+        registerHandlers: (peer) {
+          peer
+            ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
+              return {
+                'protocol_version': 1,
+                'plugin_version': '0.1.0',
+                'min_protocol_version': 1,
+                'max_protocol_version': 1,
+              };
+            })
+            ..registerMethod(rpcMethodSend, (json_rpc_2.Parameters params) {
+              expect(params['conversation_id'].asString, equals('conv-alpha'));
+              expect(params['client_message_id'].asString, equals('msg-1'));
+              expect(params['text'].asString, equals('Hello Hermes! 🚀'));
+              return {
+                'conversation_id': 'conv-alpha',
+                'client_message_id': 'msg-1',
+                'deduplicated': false,
+              };
+            });
+        },
+      );
+
+      final service = GatewayConnectionService(
+        connector: _FakeConnector(clientTransport),
+        cipherFactory: CryptographyNoiseCipherFactory(),
+        rpcClientFactory: const JsonRpcClientFactory(),
+      );
+
+      final connected = await service.connectAndNegotiate(
+        target: RelayConnectionTarget(
+          relayUri: Uri.parse('ws://127.0.0.1:8080'),
+          mailboxId: 'mbx-abc',
+          deviceId: 'dev-1',
+        ),
+        psk: psk,
+        remoteStaticPublicKey: keyPair.publicKey,
+      );
+      final server = await serverFuture;
+
+      final receipt = await connected.client.send(
+        conversationId: 'conv-alpha',
+        clientMessageId: 'msg-1',
+        text: 'Hello Hermes! 🚀',
+      );
+      expect(
+        receipt,
+        equals(
+          const SendReceipt(
+            conversationId: 'conv-alpha',
+            clientMessageId: 'msg-1',
+            deduplicated: false,
+          ),
+        ),
+      );
+
+      final collectedEventsFuture = connected.client.events.take(2).toList();
+      server.peer
+        ..sendNotification(rpcEventTurn, {
+          'conversation_id': 'conv-alpha',
+          'status': 'started',
+          'timestamp_ms': 1700000000000,
+          'client_message_id': 'msg-1',
+          'error': null,
+        })
+        ..sendNotification(rpcEventTurn, {
+          'conversation_id': 'conv-alpha',
+          'status': 'future_unrecognized_status',
+          'timestamp_ms': 1700000000500,
+          'client_message_id': 'msg-1',
+          'error': null,
+        })
+        ..sendNotification(rpcEventMessage, {
+          'conversation_id': 'conv-alpha',
+          'role': 'assistant',
+          'content': 'Reply 日本語',
+          'timestamp_ms': 1700000001000,
+          'message_id': 2,
+          'client_message_id': null,
+        });
+
+      final events = await collectedEventsFuture;
+      expect(
+        events,
+        equals(const [
+          TurnServerEvent(
+            conversationId: 'conv-alpha',
+            status: RpcTurnStatus.started,
+            timestampMs: 1700000000000,
+            clientMessageId: 'msg-1',
+          ),
+          MessageServerEvent(
+            conversationId: 'conv-alpha',
+            role: RpcMessageRole.assistant,
+            content: 'Reply 日本語',
+            timestampMs: 1700000001000,
+            messageId: 2,
+          ),
+        ]),
+      );
+
+      await connected.close();
+      await server.done;
+    });
 
     test('should throw UnsupportedProtocolVersionException and close transport '
         'when plugin rejects hello version', () async {

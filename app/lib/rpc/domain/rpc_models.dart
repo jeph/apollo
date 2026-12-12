@@ -70,10 +70,144 @@ final class PairCredentials {
 }
 
 @immutable
-final class RpcServerEvent {
+final class SendReceipt {
+  const new({
+    required this.conversationId,
+    required this.clientMessageId,
+    required this.deduplicated,
+  });
+
+  final String conversationId;
+  final String clientMessageId;
+  final bool deduplicated;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is SendReceipt &&
+            other.conversationId == conversationId &&
+            other.clientMessageId == clientMessageId &&
+            other.deduplicated == deduplicated);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(conversationId, clientMessageId, deduplicated);
+
+  @override
+  String toString() =>
+      'SendReceipt(conversationId: $conversationId, '
+      'clientMessageId: $clientMessageId, deduplicated: $deduplicated)';
+}
+
+enum RpcTurnStatus { started, finished, stopped, failed }
+
+enum RpcMessageRole { user, assistant }
+
+@immutable
+sealed class RpcServerEvent {
+  const new();
+
+  String get method;
+}
+
+@immutable
+final class TurnServerEvent extends RpcServerEvent {
+  const new({
+    required this.conversationId,
+    required this.status,
+    required this.timestampMs,
+    this.clientMessageId,
+    this.error,
+  });
+
+  final String conversationId;
+  final RpcTurnStatus status;
+  final int timestampMs;
+  final String? clientMessageId;
+  final String? error;
+
+  @override
+  String get method => rpcEventTurn;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is TurnServerEvent &&
+            other.conversationId == conversationId &&
+            other.status == status &&
+            other.timestampMs == timestampMs &&
+            other.clientMessageId == clientMessageId &&
+            other.error == error);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(conversationId, status, timestampMs, clientMessageId, error);
+
+  @override
+  String toString() =>
+      'TurnServerEvent(conversationId: $conversationId, status: $status, '
+      'timestampMs: $timestampMs, clientMessageId: $clientMessageId, '
+      'error: $error)';
+}
+
+@immutable
+final class MessageServerEvent extends RpcServerEvent {
+  const new({
+    required this.conversationId,
+    required this.role,
+    required this.content,
+    required this.timestampMs,
+    this.messageId,
+    this.clientMessageId,
+  });
+
+  final String conversationId;
+  final RpcMessageRole role;
+  final String content;
+  final int timestampMs;
+  final int? messageId;
+  final String? clientMessageId;
+
+  @override
+  String get method => rpcEventMessage;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is MessageServerEvent &&
+            other.conversationId == conversationId &&
+            other.role == role &&
+            other.content == content &&
+            other.timestampMs == timestampMs &&
+            other.messageId == messageId &&
+            other.clientMessageId == clientMessageId);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    conversationId,
+    role,
+    content,
+    timestampMs,
+    messageId,
+    clientMessageId,
+  );
+
+  @override
+  String toString() =>
+      'MessageServerEvent(conversationId: $conversationId, role: $role, '
+      'timestampMs: $timestampMs, messageId: $messageId, '
+      'clientMessageId: $clientMessageId)';
+}
+
+@immutable
+final class UnknownServerEvent extends RpcServerEvent {
   new({required this.method, required Map<String, Object?> params})
     : params = Map<String, Object?>.unmodifiable(params);
 
+  @override
   final String method;
   final Map<String, Object?> params;
 }

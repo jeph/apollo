@@ -22,8 +22,8 @@ void main() {
       },
     );
 
-    test('should round-trip Unicode, quotes, and line breaks and ignore '
-        'unknown fields', () {
+    test('should round-trip HelloResult with Unicode, quotes, line breaks, and '
+        'ignore unknown fields', () {
       final rawJson = <String, dynamic>{
         'protocol_version': 1,
         'plugin_version': '0.1.0-🚀\n"quoted"',
@@ -47,6 +47,53 @@ void main() {
           'max_protocol_version': 2,
         }),
       );
+    });
+
+    test('should round-trip send, turn, and message wire models with Unicode '
+        'and nullable fields', () {
+      final sendParams = SendParams.fromJson({
+        'conversation_id': 'conv-alpha',
+        'client_message_id': 'msg-1',
+        'text': 'Hello 🚀\n```dart\nprint("café");\n```',
+        'future_field': 123,
+      });
+      expect(
+        sendParams.toJson(),
+        equals({
+          'conversation_id': 'conv-alpha',
+          'client_message_id': 'msg-1',
+          'text': 'Hello 🚀\n```dart\nprint("café");\n```',
+        }),
+      );
+
+      final sendResult = SendResult.fromJson({
+        'conversation_id': 'conv-alpha',
+        'client_message_id': 'msg-1',
+        'deduplicated': true,
+      });
+      expect(sendResult.deduplicated, isTrue);
+
+      final turnEvent = TurnEventParams.fromJson({
+        'conversation_id': 'conv-alpha',
+        'status': 'failed',
+        'timestamp_ms': 1700000000000,
+        'client_message_id': 'msg-1',
+        'error': 'rate limit hit ⚠️',
+      });
+      expect(turnEvent.status, equals(WireTurnStatus.FAILED));
+      expect(turnEvent.error, equals('rate limit hit ⚠️'));
+
+      final messageEvent = MessageEventParams.fromJson({
+        'conversation_id': 'conv-alpha',
+        'role': 'assistant',
+        'content': 'Reply 日本語 & "quotes"',
+        'timestamp_ms': 1700000001000,
+        'message_id': 42,
+        'client_message_id': null,
+      });
+      expect(messageEvent.role, equals(WireMessageRole.ASSISTANT));
+      expect(messageEvent.messageId, equals(42));
+      expect(messageEvent.clientMessageId, isNull);
     });
   });
 }

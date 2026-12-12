@@ -155,6 +155,137 @@ void main() {
       expect(mapped, isA<InvalidRpcParamsException>());
     });
 
+    test('should map SendResult wire DTO to SendReceipt domain model', () {
+      final wire = SendResult(
+        conversationId: 'conv-1',
+        clientMessageId: 'msg-1',
+        deduplicated: true,
+      );
+
+      expect(
+        sendReceiptFromWire(wire),
+        equals(
+          const SendReceipt(
+            conversationId: 'conv-1',
+            clientMessageId: 'msg-1',
+            deduplicated: true,
+          ),
+        ),
+      );
+    });
+
+    test('should parse turn and message server notifications into typed domain '
+        'events', () {
+      final turnEvent = tryParseServerEvent(
+        method: 'turn',
+        rawParams: {
+          'conversation_id': 'conv-1',
+          'status': 'started',
+          'timestamp_ms': 1700000000000,
+          'client_message_id': 'msg-1',
+          'error': null,
+        },
+      );
+      expect(
+        turnEvent,
+        equals(
+          const TurnServerEvent(
+            conversationId: 'conv-1',
+            status: RpcTurnStatus.started,
+            timestampMs: 1700000000000,
+            clientMessageId: 'msg-1',
+          ),
+        ),
+      );
+
+      final messageEvent = tryParseServerEvent(
+        method: 'message',
+        rawParams: {
+          'conversation_id': 'conv-1',
+          'role': 'assistant',
+          'content': 'Hello from Hermes! 🤖',
+          'timestamp_ms': 1700000001000,
+          'message_id': 7,
+          'client_message_id': null,
+        },
+      );
+      expect(
+        messageEvent,
+        equals(
+          const MessageServerEvent(
+            conversationId: 'conv-1',
+            role: RpcMessageRole.assistant,
+            content: 'Hello from Hermes! 🤖',
+            timestampMs: 1700000001000,
+            messageId: 7,
+          ),
+        ),
+      );
+    });
+
+    test('should drop turn or message events with unknown enum values or '
+        'malformed payloads instead of throwing', () {
+      expect(
+        tryParseServerEvent(
+          method: 'turn',
+          rawParams: {
+            'conversation_id': 'conv-1',
+            'status': 'future_unknown_status',
+            'timestamp_ms': 1700000000000,
+            'client_message_id': null,
+            'error': null,
+          },
+        ),
+        isNull,
+      );
+      expect(
+        tryParseServerEvent(
+          method: 'message',
+          rawParams: {
+            'conversation_id': 'conv-1',
+            'role': 'system',
+            'content': 'ignored',
+            'timestamp_ms': 1700000000000,
+            'message_id': 1,
+            'client_message_id': null,
+          },
+        ),
+        isNull,
+      );
+      expect(
+        tryParseServerEvent(method: 'turn', rawParams: 'not-a-map'),
+        isNull,
+      );
+    });
+
+    test('should map unauthorized and gateway_unavailable error reasons', () {
+      final unauth = mapRpcErrorToDomain(
+        code: -32003,
+        message: 'Unauthorized',
+        data: {
+          'reason': 'unauthorized',
+          'details': 'paired device authentication required',
+          'min_protocol_version': null,
+          'max_protocol_version': null,
+        },
+      );
+      expect(unauth, isA<UnauthorizedRpcException>());
+      expect(unauth.message, equals('paired device authentication required'));
+
+      final unavailable = mapRpcErrorToDomain(
+        code: -32004,
+        message: 'Gateway unavailable',
+        data: {
+          'reason': 'gateway_unavailable',
+          'details': 'Hermes is restarting',
+          'min_protocol_version': null,
+          'max_protocol_version': null,
+        },
+      );
+      expect(unavailable, isA<GatewayUnavailableRpcException>());
+      expect(unavailable.message, equals('Hermes is restarting'));
+    });
+
     test('should fall back to RpcTransportException for unknown reasons', () {
       final mapped = mapRpcErrorToDomain(
         code: -32099,

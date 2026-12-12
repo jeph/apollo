@@ -49,6 +49,23 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
+  Future<SendReceipt> send({
+    required String conversationId,
+    required String clientMessageId,
+    required String text,
+  }) {
+    return _callTyped(
+      method: rpcMethodSend,
+      params: SendParams(
+        conversationId: conversationId,
+        clientMessageId: clientMessageId,
+        text: text,
+      ).toJson(),
+      parse: (json) => sendReceiptFromWire(SendResult.fromJson(json)),
+    );
+  }
+
+  @override
   Future<void> close() async {
     await _peer.close();
     await _ignoreShutdownErrors(_listenFuture);
@@ -99,13 +116,13 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     if (_eventsController.isClosed) {
       return;
     }
-    final parsed = tryAsStringKeyedMap(parameters.value);
-    final paramsMap = parsed == null
-        ? const <String, Object?>{}
-        : Map<String, Object?>.from(parsed);
-    _eventsController.add(
-      RpcServerEvent(method: parameters.method, params: paramsMap),
+    final event = tryParseServerEvent(
+      method: parameters.method,
+      rawParams: parameters.value,
     );
+    if (event != null) {
+      _eventsController.add(event);
+    }
   }
 
   Future<void> _closeEvents() async {

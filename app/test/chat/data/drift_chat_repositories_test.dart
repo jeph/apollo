@@ -1,0 +1,486 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:apollo/chat/data/drift_chat_local_store.dart';
+import 'package:apollo/chat/data/drift_conversation_repository.dart';
+import 'package:apollo/chat/data/drift_message_repository.dart';
+import 'package:apollo/chat/data/drift_outbox_repository.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/storage/data/apollo_database.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+DateTime _utc(int seconds) => DateTime.fromMillisecondsSinceEpoch(
+  1700000000000 + seconds * 1000,
+  isUtc: true,
+);
+
+void main() {
+  late ApolloDatabase db;
+  late DriftConversationRepository conversations;
+  late DriftMessageRepository messages;
+  late DriftOutboxRepository outbox;
+  late DriftChatLocalStore localStore;
+
+  setUp(() {
+    db = ApolloDatabase(NativeDatabase.memory());
+    conversations = DriftConversationRepository(db);
+    messages = DriftMessageRepository(db);
+    outbox = DriftOutboxRepository(db);
+    localStore = DriftChatLocalStore(db, messages: messages, outbox: outbox);
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  group('DriftConversationRepository', () {
+    test('should upsert, order by updatedAt descending, update title, and '
+        'track monotonic read watermarks', () async {
+      await conversations.upsertAll([
+        Conversation(
+          id: 'conv-older',
+          title: 'Older thread',
+          latestMessageId: 5,
+          latestMessagePreview: 'Old preview',
+          createdAt: _utc(10),
+          updatedAt: _utc(20),
+        ),
+        Conversation(
+          id: 'conv-newer',
+          title: 'Newer thread',
+          latestMessageId: 12,
+          latestMessagePreview: 'New preview',
+          createdAt: _utc(15),
+          updatedAt: _utc(30),
+        ),
+      ]);
+
+      final listed = await conversations.listAll();
+      expect(listed.map((c) => c.id), equals(['conv-newer', 'conv-older']));
+      expect(listed.first.hasUnread, isTrue);
+
+      await conversations.updateTitle(
+        'conv-older',
+        title: 'Renamed 🚀',
+        updatedAt: _utc(40),
+      );
+      await conversations.markRead('conv-older', lastReadMessageId: 5);
+      await conversations.markRead('conv-older', lastReadMessageId: 2);
+
+      final updated = await conversations.findById('conv-older');
+      expect(
+        updated,
+        equals(
+          Conversation(
+            id: 'conv-older',
+            title: 'Renamed 🚀',
+            latestMessageId: 5,
+            lastReadMessageId: 5,
+            latestMessagePreview: 'Old preview',
+            createdAt: _utc(10),
+            updatedAt: _utc(40),
+          ),
+        ),
+      );
+      expect(updated!.hasUnread, isFalse);
+
+      final reordered = await conversations.listAll();
+      expect(reordered.map((c) => c.id), equals(['conv-older', 'conv-newer']));
+    });
+
+    test('should cascade delete cached messages when deleting a conversation '
+        'while preserving outbox rows', () async {
+      await messages.upsert(
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          serverMessageId: 1,
+          clientMessageId: 'msg-1',
+          role: ChatMessageRole.user,
+          content: 'Hello',
+          createdAt: _utc(10),
+        ),
+      );
+      await outbox.enqueue(
+        OutboxMessage(
+          clientMessageId: 'msg-outbox-1',
+          conversationId: 'conv-1',
+          text: 'Queued offline',
+          createdAt: _utc(11),
+          updatedAt: _utc(11),
+        ),
+      );
+
+      await conversations.deleteById('conv-1');
+
+      expect(await conversations.findById('conv-1'), isNull);
+      expect(await messages.listByConversation('conv-1'), isEmpty);
+      expect(await outbox.findByClientMessageId('msg-outbox-1'), isNotNull);
+    });
+  });
+
+  group('DriftMessageRepository', () {
+    test(
+      'should order persisted messages by serverMessageId before '
+      'unpersisted messages and reconcile client IDs without duplicates',
+      () async {
+        final liveSnapshots = <List<ChatMessage>>[];
+        final sub = messages
+            .watchByConversation('conv-1')
+            .listen(liveSnapshots.add);
+        addTearDown(sub.cancel);
+
+        final pendingLocal = await messages.upsert(
+          IncomingChatMessage(
+            conversationId: 'conv-1',
+            clientMessageId: 'client-1',
+            role: ChatMessageRole.user,
+            content: 'First draft',
+            createdAt: _utc(10),
+          ),
+        );
+        await messages.upsert(
+          IncomingChatMessage(
+            conversationId: 'conv-1',
+            role: ChatMessageRole.assistant,
+            content: 'Transient notice',
+            createdAt: _utc(12),
+          ),
+        );
+        final reconciled = await messages.upsert(
+          IncomingChatMessage(
+            conversationId: 'conv-1',
+            serverMessageId: 1,
+            clientMessageId: 'client-1',
+            role: ChatMessageRole.user,
+            content: 'First draft',
+            createdAt: _utc(10),
+          ),
+        );
+        await messages.upsert(
+          IncomingChatMessage(
+            conversationId: 'conv-1',
+            serverMessageId: 2,
+            role: ChatMessageRole.assistant,
+            content: 'Persisted reply',
+            createdAt: _utc(11),
+          ),
+        );
+
+        expect(reconciled.localId, equals(pendingLocal.localId));
+
+        final stored = await messages.listByConversation('conv-1');
+        expect(stored.length, equals(3));
+        expect(stored.map((m) => m.serverMessageId), equals([1, 2, null]));
+        expect(
+          stored.map((m) => m.content),
+          equals(['First draft', 'Persisted reply', 'Transient notice']),
+        );
+
+        await Future<void>.delayed(Duration.zero);
+        expect(liveSnapshots.last, equals(stored));
+      },
+    );
+
+    test('should not overwrite latest conversation preview or timestamp when '
+        'backfilling older messages', () async {
+      await messages.upsert(
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          serverMessageId: 10,
+          role: ChatMessageRole.assistant,
+          content: 'Latest reply',
+          createdAt: _utc(100),
+        ),
+      );
+
+      await messages.upsertAll([
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          serverMessageId: 1,
+          role: ChatMessageRole.user,
+          content: 'Very old prompt',
+          createdAt: _utc(10),
+        ),
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          serverMessageId: 2,
+          role: ChatMessageRole.assistant,
+          content: 'Very old reply',
+          createdAt: _utc(15),
+        ),
+      ]);
+
+      final conversation = await conversations.findById('conv-1');
+      expect(conversation!.latestMessageId, equals(10));
+      expect(conversation.latestMessagePreview, equals('Latest reply'));
+      expect(conversation.updatedAt, equals(_utc(100)));
+    });
+
+    test('should paginate persisted messages backward by serverMessageId in '
+        'chronological ascending order', () async {
+      await messages.upsertAll([
+        for (var id = 1; id <= 7; id++)
+          IncomingChatMessage(
+            conversationId: 'conv-page',
+            serverMessageId: id,
+            role: id.isOdd ? ChatMessageRole.user : ChatMessageRole.assistant,
+            content: 'Message #$id',
+            createdAt: _utc(id),
+          ),
+      ]);
+
+      final newestPage = await messages.listPage('conv-page', limit: 3);
+      expect(newestPage.map((m) => m.serverMessageId), equals([5, 6, 7]));
+
+      final middlePage = await messages.listPage(
+        'conv-page',
+        beforeServerMessageId: newestPage.first.serverMessageId,
+        limit: 3,
+      );
+      expect(middlePage.map((m) => m.serverMessageId), equals([2, 3, 4]));
+
+      final oldestPage = await messages.listPage(
+        'conv-page',
+        beforeServerMessageId: middlePage.first.serverMessageId,
+        limit: 3,
+      );
+      expect(oldestPage.map((m) => m.serverMessageId), equals([1]));
+      expect(await messages.findLatestServerMessageId('conv-page'), equals(7));
+    });
+
+    test('should replace a server ID range and truncate after undo while '
+        'recalculating conversation watermarks', () async {
+      await messages.upsertAll([
+        for (var id = 1; id <= 4; id++)
+          IncomingChatMessage(
+            conversationId: 'conv-edit',
+            serverMessageId: id,
+            role: id.isOdd ? ChatMessageRole.user : ChatMessageRole.assistant,
+            content: 'Original #$id',
+            createdAt: _utc(id * 10),
+          ),
+      ]);
+      await conversations.markRead('conv-edit', lastReadMessageId: 4);
+
+      await messages.replaceServerRange(
+        conversationId: 'conv-edit',
+        minServerMessageId: 2,
+        maxServerMessageId: 3,
+        replacement: [
+          IncomingChatMessage(
+            conversationId: 'conv-edit',
+            serverMessageId: 2,
+            role: ChatMessageRole.assistant,
+            content: 'Compacted summary',
+            createdAt: _utc(25),
+          ),
+        ],
+      );
+
+      final afterReplace = await messages.listByConversation('conv-edit');
+      expect(afterReplace.map((m) => m.serverMessageId), equals([1, 2, 4]));
+      expect(afterReplace[1].content, equals('Compacted summary'));
+
+      await messages.deleteAfterServerMessageId(
+        'conv-edit',
+        serverMessageId: 2,
+      );
+
+      final afterUndo = await messages.listByConversation('conv-edit');
+      expect(afterUndo.map((m) => m.serverMessageId), equals([1, 2]));
+      final conv = await conversations.findById('conv-edit');
+      expect(conv!.latestMessageId, equals(2));
+      expect(conv.lastReadMessageId, equals(2));
+      expect(conv.latestMessagePreview, equals('Compacted summary'));
+    });
+  });
+
+  group('DriftOutboxRepository', () {
+    test('should maintain FIFO order and transition through pending, sending, '
+        'failed, and startup recovery states', () async {
+      final first = OutboxMessage(
+        clientMessageId: 'out-1',
+        conversationId: 'conv-a',
+        text: 'First message',
+        createdAt: _utc(10),
+        updatedAt: _utc(10),
+      );
+      final second = OutboxMessage(
+        clientMessageId: 'out-2',
+        conversationId: 'conv-b',
+        text: 'Second message',
+        createdAt: _utc(20),
+        updatedAt: _utc(20),
+      );
+      await outbox.enqueue(second);
+      await outbox.enqueue(first);
+
+      expect(
+        (await outbox.listPending()).map((m) => m.clientMessageId),
+        equals(['out-1', 'out-2']),
+      );
+
+      await outbox.markSending('out-1', updatedAt: _utc(30));
+      await outbox.markSending('out-2', updatedAt: _utc(31));
+      await outbox.markFailed(
+        'out-2',
+        errorMessage: 'invalid_params: rejected',
+        updatedAt: _utc(32),
+      );
+
+      final sendingFirst = await outbox.findByClientMessageId('out-1');
+      expect(sendingFirst!.status, equals(OutboxMessageStatus.sending));
+      expect(sendingFirst.attemptCount, equals(1));
+      expect(sendingFirst.errorMessage, isNull);
+
+      final failedSecond = await outbox.findByClientMessageId('out-2');
+      expect(failedSecond!.status, equals(OutboxMessageStatus.failed));
+      expect(failedSecond.attemptCount, equals(1));
+      expect(failedSecond.errorMessage, equals('invalid_params: rejected'));
+
+      final resetCount = await outbox.resetInFlightToPending(
+        updatedAt: _utc(40),
+      );
+      expect(resetCount, equals(1));
+      expect(
+        (await outbox.findByClientMessageId('out-1'))!.status,
+        equals(OutboxMessageStatus.pending),
+      );
+      expect(
+        (await outbox.findByClientMessageId('out-2'))!.status,
+        equals(OutboxMessageStatus.failed),
+      );
+
+      await outbox.markPending('out-2', updatedAt: _utc(45));
+      final retriedSecond = await outbox.findByClientMessageId('out-2');
+      expect(retriedSecond!.status, equals(OutboxMessageStatus.pending));
+      expect(retriedSecond.errorMessage, isNull);
+    });
+  });
+
+  group('DriftChatLocalStore', () {
+    test(
+      'should atomically enqueue local message, reconcile incoming server '
+      'message by clearing outbox, and preserve outbox on clearCache',
+      () async {
+        final offlineMessage = OutboxMessage(
+          clientMessageId: 'client-msg-1',
+          conversationId: 'conv-offline',
+          text: 'Sent while offline 🚀\n```dart\nfinal x = 1;\n```',
+          createdAt: _utc(10),
+          updatedAt: _utc(10),
+        );
+
+        await localStore.enqueueLocalMessage(
+          outboxMessage: offlineMessage,
+          conversationCreatedAt: _utc(10),
+        );
+
+        final localConv = await conversations.findById('conv-offline');
+        expect(localConv, isNotNull);
+        expect(localConv!.latestMessageId, isNull);
+        expect(
+          localConv.latestMessagePreview,
+          equals('Sent while offline 🚀 ```dart final x = 1; ```'),
+        );
+        expect(
+          await outbox.findByClientMessageId('client-msg-1'),
+          equals(offlineMessage),
+        );
+
+        final persisted = await localStore.recordServerMessage(
+          IncomingChatMessage(
+            conversationId: 'conv-offline',
+            serverMessageId: 1,
+            clientMessageId: 'client-msg-1',
+            role: ChatMessageRole.user,
+            content: offlineMessage.text,
+            createdAt: _utc(15),
+          ),
+        );
+
+        expect(persisted.serverMessageId, equals(1));
+        expect(await outbox.findByClientMessageId('client-msg-1'), isNull);
+        expect(
+          (await conversations.findById('conv-offline'))!.latestMessageId,
+          equals(1),
+        );
+
+        await outbox.enqueue(
+          OutboxMessage(
+            clientMessageId: 'client-msg-2',
+            conversationId: 'conv-offline',
+            text: 'Still unsent',
+            createdAt: _utc(20),
+            updatedAt: _utc(20),
+          ),
+        );
+
+        await localStore.clearCache();
+
+        expect(await conversations.listAll(), isEmpty);
+        expect(await messages.listByConversation('conv-offline'), isEmpty);
+        expect(
+          (await outbox.listPending()).map((m) => m.clientMessageId),
+          equals(['client-msg-2']),
+        );
+
+        await localStore.clearAll();
+        expect(await outbox.listPending(), isEmpty);
+      },
+    );
+
+    test('should persist large Unicode conversations, messages, and outbox '
+        'across database file reopen', () async {
+      final tempDir = await Directory.systemTemp.createTemp('apollo_drift_');
+      addTearDown(() async {
+        if (tempDir.existsSync()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+      final dbFile = File('${tempDir.path}/apollo.sqlite');
+
+      final largeBody = '🚀 日本語 & "quoted"\n' * 3500;
+      expect(utf8.encode(largeBody).length, greaterThan(80000));
+
+      final firstDb = ApolloDatabase(NativeDatabase(dbFile));
+      try {
+        final store = DriftChatLocalStore(firstDb);
+        await store.recordServerMessage(
+          IncomingChatMessage(
+            conversationId: 'conv-disk',
+            serverMessageId: 1,
+            clientMessageId: 'disk-msg-1',
+            role: ChatMessageRole.user,
+            content: largeBody,
+            createdAt: _utc(100),
+          ),
+        );
+        await DriftOutboxRepository(firstDb).enqueue(
+          OutboxMessage(
+            clientMessageId: 'disk-out-1',
+            conversationId: 'conv-disk',
+            text: 'Durable unsent message café',
+            createdAt: _utc(105),
+            updatedAt: _utc(105),
+          ),
+        );
+      } finally {
+        await firstDb.close();
+      }
+
+      final reopenedDb = ApolloDatabase(NativeDatabase(dbFile));
+      try {
+        final storedMessages = await DriftMessageRepository(reopenedDb)
+            .listByConversation('conv-disk');
+        expect(storedMessages.single.content, equals(largeBody));
+        final storedOutbox = await DriftOutboxRepository(reopenedDb)
+            .listPending();
+        expect(storedOutbox.single.text, equals('Durable unsent message café'));
+      } finally {
+        await reopenedDb.close();
+      }
+    });
+  });
+}

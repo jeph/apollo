@@ -1,4 +1,5 @@
 import 'package:apollo/rpc/data/wire_types.g.dart';
+import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:json_rpc_2/error_code.dart' as json_rpc_error_code;
@@ -6,6 +7,8 @@ import 'package:json_rpc_2/error_code.dart' as json_rpc_error_code;
 const _reasonUnsupportedProtocolVersion = 'unsupported_protocol_version';
 const _reasonPairingUnavailable = 'pairing_unavailable';
 const _reasonPairingExpired = 'pairing_expired';
+const _reasonUnauthorized = 'unauthorized';
+const _reasonGatewayUnavailable = 'gateway_unavailable';
 const _reasonInvalidParams = 'invalid_params';
 
 Map<String, dynamic>? tryAsStringKeyedMap(Object? value) {
@@ -40,12 +43,75 @@ PairCredentials pairCredentialsFromWire(PairResult wire) {
   );
 }
 
+SendReceipt sendReceiptFromWire(SendResult wire) {
+  return SendReceipt(
+    conversationId: wire.conversationId,
+    clientMessageId: wire.clientMessageId,
+    deduplicated: wire.deduplicated,
+  );
+}
+
+TurnServerEvent turnServerEventFromWire(TurnEventParams wire) {
+  return TurnServerEvent(
+    conversationId: wire.conversationId,
+    status: switch (wire.status) {
+      WireTurnStatus.STARTED => RpcTurnStatus.started,
+      WireTurnStatus.FINISHED => RpcTurnStatus.finished,
+      WireTurnStatus.STOPPED => RpcTurnStatus.stopped,
+      WireTurnStatus.FAILED => RpcTurnStatus.failed,
+    },
+    timestampMs: wire.timestampMs,
+    clientMessageId: wire.clientMessageId,
+    error: wire.error,
+  );
+}
+
+MessageServerEvent messageServerEventFromWire(MessageEventParams wire) {
+  return MessageServerEvent(
+    conversationId: wire.conversationId,
+    role: switch (wire.role) {
+      WireMessageRole.USER => RpcMessageRole.user,
+      WireMessageRole.ASSISTANT => RpcMessageRole.assistant,
+    },
+    content: wire.content,
+    timestampMs: wire.timestampMs,
+    messageId: wire.messageId,
+    clientMessageId: wire.clientMessageId,
+  );
+}
+
+RpcServerEvent? tryParseServerEvent({
+  required String method,
+  required Object? rawParams,
+}) {
+  final parsed = tryAsStringKeyedMap(rawParams);
+  return switch (method) {
+    rpcEventTurn => _tryParseJson(
+      parsed,
+      (json) => turnServerEventFromWire(TurnEventParams.fromJson(json)),
+    ),
+    rpcEventMessage => _tryParseJson(
+      parsed,
+      (json) => messageServerEventFromWire(MessageEventParams.fromJson(json)),
+    ),
+    _ => UnknownServerEvent(
+      method: method,
+      params: parsed == null
+          ? const <String, Object?>{}
+          : Map<String, Object?>.from(parsed),
+    ),
+  };
+}
+
 ApolloRpcException mapRpcErrorToDomain({
   required int code,
   required String message,
   required Object? data,
 }) {
-  final errorData = _tryParseErrorData(data);
+  final errorData = _tryParseJson(
+    tryAsStringKeyedMap(data),
+    RpcErrorData.fromJson,
+  );
   if (errorData == null) {
     if (code == json_rpc_error_code.INVALID_PARAMS) {
       return InvalidRpcParamsException(message);
@@ -61,18 +127,24 @@ ApolloRpcException mapRpcErrorToDomain({
     ),
     _reasonPairingUnavailable => PairingUnavailableException(errorData.details),
     _reasonPairingExpired => PairingExpiredException(errorData.details),
+    _reasonUnauthorized => UnauthorizedRpcException(errorData.details),
+    _reasonGatewayUnavailable => GatewayUnavailableRpcException(
+      errorData.details,
+    ),
     _reasonInvalidParams => InvalidRpcParamsException(errorData.details),
     _ => RpcTransportException(errorData.details, errorCode: code),
   };
 }
 
-RpcErrorData? _tryParseErrorData(Object? data) {
-  final normalized = tryAsStringKeyedMap(data);
-  if (normalized == null) {
+T? _tryParseJson<T>(
+  Map<String, dynamic>? json,
+  T Function(Map<String, dynamic> json) parse,
+) {
+  if (json == null) {
     return null;
   }
   try {
-    return RpcErrorData.fromJson(normalized);
+    return parse(json);
   } on Object {
     return null;
   }

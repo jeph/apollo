@@ -57,7 +57,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 - [x] **10. `plugin` — Hermes platform adapter & basic turns**
   Register `apollo` as a Hermes gateway platform (`authorization_is_upstream` / allow-list), map `conversation_id` ↔ Hermes thread, SQLAlchemy store (in `plugin_data_dir("apollo")`) for client message ID deduplication, `send` RPC, and `turn`/`message` events.
-- [ ] **11. `app` — Drift local database (cache & outbox)**
+- [x] **11. `app` — Drift local database (cache & outbox)**
   Drift schema and repositories for conversations, messages, and durable outbox, plus regenerated wire types for `send`/`turn`/`message`.
 - [ ] **12. `app` — New conversation, chat screen & Markdown rendering**
   New Conversation (05) and Conversation view (06) driven by Drift live queries, client-generated IDs, Markdown (`flutter_markdown_plus`), and Catppuccin syntax highlighting (`re_highlight`).

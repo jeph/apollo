@@ -1,0 +1,106 @@
+import 'package:apollo/chat/domain/chat_constants.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+
+abstract interface class ConversationRepository {
+  Stream<List<Conversation>> watchAll();
+
+  Stream<Conversation?> watchById(String conversationId);
+
+  Future<Conversation?> findById(String conversationId);
+
+  Future<List<Conversation>> listAll();
+
+  Future<void> upsert(Conversation conversation);
+
+  Future<void> upsertAll(List<Conversation> conversations);
+
+  Future<void> updateTitle(
+    String conversationId, {
+    required String? title,
+    DateTime? updatedAt,
+  });
+
+  Future<void> markRead(
+    String conversationId, {
+    required int lastReadMessageId,
+  });
+
+  Future<void> deleteById(String conversationId);
+}
+
+abstract interface class MessageRepository {
+  Stream<List<ChatMessage>> watchByConversation(String conversationId);
+
+  Future<List<ChatMessage>> listByConversation(String conversationId);
+
+  Future<List<ChatMessage>> listPage(
+    String conversationId, {
+    int? beforeServerMessageId,
+    int limit = defaultMessagePageSize,
+  });
+
+  Future<int?> findLatestServerMessageId(String conversationId);
+
+  Future<ChatMessage> upsert(IncomingChatMessage message);
+
+  Future<void> upsertAll(List<IncomingChatMessage> messages);
+
+  Future<void> replaceServerRange({
+    required String conversationId,
+    required int minServerMessageId,
+    required int maxServerMessageId,
+    required List<IncomingChatMessage> replacement,
+  });
+
+  Future<void> deleteAfterServerMessageId(
+    String conversationId, {
+    required int serverMessageId,
+  });
+}
+
+abstract interface class OutboxRepository {
+  Stream<List<OutboxMessage>> watchAll();
+
+  Stream<List<OutboxMessage>> watchByConversation(String conversationId);
+
+  Future<List<OutboxMessage>> listPending();
+
+  Future<OutboxMessage?> findByClientMessageId(String clientMessageId);
+
+  Future<void> enqueue(OutboxMessage message);
+
+  Future<void> markSending(
+    String clientMessageId, {
+    required DateTime updatedAt,
+  });
+
+  Future<void> markPending(
+    String clientMessageId, {
+    required DateTime updatedAt,
+  });
+
+  Future<void> markFailed(
+    String clientMessageId, {
+    required String errorMessage,
+    required DateTime updatedAt,
+  });
+
+  Future<int> resetInFlightToPending({required DateTime updatedAt});
+
+  Future<void> remove(String clientMessageId);
+
+  Future<void> deleteByConversation(String conversationId);
+}
+
+abstract interface class ChatLocalStore {
+  Future<ChatMessage> recordServerMessage(IncomingChatMessage message);
+
+  Future<void> enqueueLocalMessage({
+    required OutboxMessage outboxMessage,
+    required DateTime conversationCreatedAt,
+  });
+
+  Future<void> clearCache();
+
+  Future<void> clearAll();
+}

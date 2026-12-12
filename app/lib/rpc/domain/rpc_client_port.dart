@@ -8,6 +8,12 @@ abstract interface class ApolloRpcClient {
 
   Future<PairCredentials> pair({required String deviceName});
 
+  Future<SendReceipt> send({
+    required String conversationId,
+    required String clientMessageId,
+    required String text,
+  });
+
   Stream<RpcServerEvent> get events;
 
   Future<void> close();

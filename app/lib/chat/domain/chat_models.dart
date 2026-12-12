@@ -1,0 +1,258 @@
+import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:meta/meta.dart';
+
+enum ChatMessageRole { user, assistant }
+
+enum OutboxMessageStatus { pending, sending, failed }
+
+@immutable
+final class Conversation {
+  new({
+    required String id,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.title,
+    this.latestMessageId,
+    this.lastReadMessageId,
+    this.latestMessagePreview,
+  }) : id = validateConversationId(id),
+       createdAt = createdAt.toUtc(),
+       updatedAt = updatedAt.toUtc();
+
+  final String id;
+  final String? title;
+  final int? latestMessageId;
+  final int? lastReadMessageId;
+  final String? latestMessagePreview;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  bool get hasUnread =>
+      latestMessageId != null &&
+      (lastReadMessageId == null || latestMessageId! > lastReadMessageId!);
+
+  Conversation copyWith({
+    String? title,
+    bool clearTitle = false,
+    int? latestMessageId,
+    bool clearLatestMessageId = false,
+    int? lastReadMessageId,
+    bool clearLastReadMessageId = false,
+    String? latestMessagePreview,
+    bool clearLatestMessagePreview = false,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return Conversation(
+      id: id,
+      title: clearTitle ? null : (title ?? this.title),
+      latestMessageId: clearLatestMessageId
+          ? null
+          : (latestMessageId ?? this.latestMessageId),
+      lastReadMessageId: clearLastReadMessageId
+          ? null
+          : (lastReadMessageId ?? this.lastReadMessageId),
+      latestMessagePreview: clearLatestMessagePreview
+          ? null
+          : (latestMessagePreview ?? this.latestMessagePreview),
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is Conversation &&
+            other.id == id &&
+            other.title == title &&
+            other.latestMessageId == latestMessageId &&
+            other.lastReadMessageId == lastReadMessageId &&
+            other.latestMessagePreview == latestMessagePreview &&
+            other.createdAt == createdAt &&
+            other.updatedAt == updatedAt);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    title,
+    latestMessageId,
+    lastReadMessageId,
+    latestMessagePreview,
+    createdAt,
+    updatedAt,
+  );
+
+  @override
+  String toString() =>
+      'Conversation(id: $id, title: $title, latestMessageId: $latestMessageId, '
+      'lastReadMessageId: $lastReadMessageId, updatedAt: $updatedAt)';
+}
+
+@immutable
+final class ChatMessage {
+  new({
+    required this.localId,
+    required String conversationId,
+    required this.role,
+    required this.content,
+    required DateTime createdAt,
+    this.serverMessageId,
+    String? clientMessageId,
+  }) : conversationId = validateConversationId(conversationId),
+       clientMessageId = clientMessageId == null
+           ? null
+           : validateClientMessageId(clientMessageId),
+       createdAt = createdAt.toUtc();
+
+  final int localId;
+  final String conversationId;
+  final int? serverMessageId;
+  final String? clientMessageId;
+  final ChatMessageRole role;
+  final String content;
+  final DateTime createdAt;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatMessage &&
+            other.localId == localId &&
+            other.conversationId == conversationId &&
+            other.serverMessageId == serverMessageId &&
+            other.clientMessageId == clientMessageId &&
+            other.role == role &&
+            other.content == content &&
+            other.createdAt == createdAt);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    localId,
+    conversationId,
+    serverMessageId,
+    clientMessageId,
+    role,
+    content,
+    createdAt,
+  );
+
+  @override
+  String toString() =>
+      'ChatMessage(localId: $localId, conversationId: $conversationId, '
+      'serverMessageId: $serverMessageId, clientMessageId: $clientMessageId, '
+      'role: $role, createdAt: $createdAt)';
+}
+
+@immutable
+final class IncomingChatMessage {
+  new({
+    required String conversationId,
+    required this.role,
+    required this.content,
+    required DateTime createdAt,
+    this.serverMessageId,
+    String? clientMessageId,
+  }) : conversationId = validateConversationId(conversationId),
+       clientMessageId = clientMessageId == null
+           ? null
+           : validateClientMessageId(clientMessageId),
+       createdAt = createdAt.toUtc();
+
+  final String conversationId;
+  final int? serverMessageId;
+  final String? clientMessageId;
+  final ChatMessageRole role;
+  final String content;
+  final DateTime createdAt;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is IncomingChatMessage &&
+            other.conversationId == conversationId &&
+            other.serverMessageId == serverMessageId &&
+            other.clientMessageId == clientMessageId &&
+            other.role == role &&
+            other.content == content &&
+            other.createdAt == createdAt);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    conversationId,
+    serverMessageId,
+    clientMessageId,
+    role,
+    content,
+    createdAt,
+  );
+}
+
+@immutable
+final class OutboxMessage {
+  new({
+    required String clientMessageId,
+    required String conversationId,
+    required String text,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.status = OutboxMessageStatus.pending,
+    this.attemptCount = 0,
+    this.errorMessage,
+  }) : clientMessageId = validateClientMessageId(clientMessageId),
+       conversationId = validateConversationId(conversationId),
+       text = validateOutgoingMessageText(text),
+       createdAt = createdAt.toUtc(),
+       updatedAt = updatedAt.toUtc() {
+    if (attemptCount < 0) {
+      throw ArgumentError.value(
+        attemptCount,
+        'attemptCount',
+        'must not be negative',
+      );
+    }
+  }
+
+  final String clientMessageId;
+  final String conversationId;
+  final String text;
+  final OutboxMessageStatus status;
+  final int attemptCount;
+  final String? errorMessage;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is OutboxMessage &&
+            other.clientMessageId == clientMessageId &&
+            other.conversationId == conversationId &&
+            other.text == text &&
+            other.status == status &&
+            other.attemptCount == attemptCount &&
+            other.errorMessage == errorMessage &&
+            other.createdAt == createdAt &&
+            other.updatedAt == updatedAt);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    clientMessageId,
+    conversationId,
+    text,
+    status,
+    attemptCount,
+    errorMessage,
+    createdAt,
+    updatedAt,
+  );
+
+  @override
+  String toString() =>
+      'OutboxMessage(clientMessageId: $clientMessageId, '
+      'conversationId: $conversationId, status: $status, '
+      'attemptCount: $attemptCount, errorMessage: $errorMessage)';
+}
