@@ -14,6 +14,8 @@ abstract interface class ApolloRpcClient {
     required String text,
   });
 
+  Future<StopReceipt> stop({required String conversationId});
+
   Stream<RpcServerEvent> get events;
 
   Future<void> close();

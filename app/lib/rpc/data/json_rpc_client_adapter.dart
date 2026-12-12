@@ -13,6 +13,9 @@ import 'package:stream_channel/stream_channel.dart';
 
 final class JsonRpcClientAdapter implements ApolloRpcClient {
   new(StreamChannel<String> channel) : _peer = json_rpc_2.Peer(channel) {
+    _eventsController = StreamController<RpcServerEvent>.broadcast(
+      onListen: _flushPendingEvents,
+    );
     _peer.registerFallback(_handleServerNotification);
     _listenFuture = _peer.listen();
     unawaited(_listenFuture.whenComplete(_closeEvents));
@@ -23,8 +26,9 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   final json_rpc_2.Peer _peer;
-  final StreamController<RpcServerEvent> _eventsController =
-      StreamController<RpcServerEvent>.broadcast();
+  late final StreamController<RpcServerEvent> _eventsController;
+  final List<RpcServerEvent> _pendingEvents = <RpcServerEvent>[];
+  bool _hasHadListener = false;
   late final Future<void> _listenFuture;
 
   @override
@@ -62,6 +66,15 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         text: text,
       ).toJson(),
       parse: (json) => sendReceiptFromWire(SendResult.fromJson(json)),
+    );
+  }
+
+  @override
+  Future<StopReceipt> stop({required String conversationId}) {
+    return _callTyped(
+      method: rpcMethodStop,
+      params: StopParams(conversationId: conversationId).toJson(),
+      parse: (json) => stopReceiptFromWire(StopResult.fromJson(json)),
     );
   }
 
@@ -120,12 +133,36 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       method: parameters.method,
       rawParams: parameters.value,
     );
-    if (event != null) {
+    if (event == null) {
+      return;
+    }
+    if (_eventsController.hasListener) {
+      _eventsController.add(event);
+      return;
+    }
+    if (!_hasHadListener) {
+      _pendingEvents.add(event);
+    }
+  }
+
+  void _flushPendingEvents() {
+    _hasHadListener = true;
+    if (_pendingEvents.isEmpty || _eventsController.isClosed) {
+      _pendingEvents.clear();
+      return;
+    }
+    final buffered = List<RpcServerEvent>.of(_pendingEvents);
+    _pendingEvents.clear();
+    for (final event in buffered) {
+      if (_eventsController.isClosed) {
+        return;
+      }
       _eventsController.add(event);
     }
   }
 
   Future<void> _closeEvents() async {
+    _pendingEvents.clear();
     if (!_eventsController.isClosed) {
       await _eventsController.close();
     }

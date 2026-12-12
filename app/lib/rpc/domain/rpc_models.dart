@@ -100,6 +100,29 @@ final class SendReceipt {
       'clientMessageId: $clientMessageId, deduplicated: $deduplicated)';
 }
 
+@immutable
+final class StopReceipt {
+  const new({required this.conversationId, required this.stopped});
+
+  final String conversationId;
+  final bool stopped;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is StopReceipt &&
+            other.conversationId == conversationId &&
+            other.stopped == stopped);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, stopped);
+
+  @override
+  String toString() =>
+      'StopReceipt(conversationId: $conversationId, stopped: $stopped)';
+}
+
 enum RpcTurnStatus { started, finished, stopped, failed }
 
 enum RpcMessageRole { user, assistant }
@@ -200,6 +223,42 @@ final class MessageServerEvent extends RpcServerEvent {
       'MessageServerEvent(conversationId: $conversationId, role: $role, '
       'timestampMs: $timestampMs, messageId: $messageId, '
       'clientMessageId: $clientMessageId)';
+}
+
+@immutable
+final class DeltaServerEvent extends RpcServerEvent {
+  const new({
+    required this.conversationId,
+    required this.delta,
+    required this.timestampMs,
+    this.reset = false,
+  });
+
+  final String conversationId;
+  final String delta;
+  final int timestampMs;
+  final bool reset;
+
+  @override
+  String get method => rpcEventDelta;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is DeltaServerEvent &&
+            other.conversationId == conversationId &&
+            other.delta == delta &&
+            other.timestampMs == timestampMs &&
+            other.reset == reset);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, delta, timestampMs, reset);
+
+  @override
+  String toString() =>
+      'DeltaServerEvent(conversationId: $conversationId, '
+      'timestampMs: $timestampMs, reset: $reset)';
 }
 
 @immutable

@@ -38,12 +38,21 @@ final class RecordedChatSend {
 }
 
 final class FakeChatGatewayClient implements ChatGatewayClient {
-  new({this.sendError, this.connectError});
+  new({
+    this.sendError,
+    this.connectError,
+    this.stopError,
+    this.stopResult = true,
+  });
 
   ChatException? sendError;
   ChatException? connectError;
+  ChatException? stopError;
+  bool stopResult;
+  Completer<ChatStopReceipt>? pendingStopCompleter;
 
   final List<RecordedChatSend> sentMessages = <RecordedChatSend>[];
+  final List<String> stopRequests = <String>[];
   final List<ChatGatewayTarget> connectedTargets = <ChatGatewayTarget>[];
   int disconnectCount = 0;
 
@@ -68,6 +77,10 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
     if (!_eventsController.isClosed) {
       _eventsController.add(event);
     }
+  }
+
+  void emitConnectionState(ChatGatewayConnectionState next) {
+    _setState(next);
   }
 
   @override
@@ -101,6 +114,19 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
       clientMessageId: clientMessageId,
       deduplicated: false,
     );
+  }
+
+  @override
+  Future<ChatStopReceipt> stopTurn({required String conversationId}) async {
+    stopRequests.add(conversationId);
+    final pending = pendingStopCompleter;
+    if (pending != null) {
+      return await pending.future;
+    }
+    if (stopError != null) {
+      throw stopError!;
+    }
+    return ChatStopReceipt(conversationId: conversationId, stopped: stopResult);
   }
 
   @override

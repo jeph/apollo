@@ -51,6 +51,13 @@ SendReceipt sendReceiptFromWire(SendResult wire) {
   );
 }
 
+StopReceipt stopReceiptFromWire(StopResult wire) {
+  return StopReceipt(
+    conversationId: wire.conversationId,
+    stopped: wire.stopped,
+  );
+}
+
 TurnServerEvent turnServerEventFromWire(TurnEventParams wire) {
   return TurnServerEvent(
     conversationId: wire.conversationId,
@@ -80,6 +87,15 @@ MessageServerEvent messageServerEventFromWire(MessageEventParams wire) {
   );
 }
 
+DeltaServerEvent deltaServerEventFromWire(DeltaEventParams wire) {
+  return DeltaServerEvent(
+    conversationId: wire.conversationId,
+    delta: wire.delta,
+    timestampMs: wire.timestampMs,
+    reset: wire.reset,
+  );
+}
+
 RpcServerEvent? tryParseServerEvent({
   required String method,
   required Object? rawParams,
@@ -93,6 +109,10 @@ RpcServerEvent? tryParseServerEvent({
     rpcEventMessage => _tryParseJson(
       parsed,
       (json) => messageServerEventFromWire(MessageEventParams.fromJson(json)),
+    ),
+    rpcEventDelta => _tryParseJson(
+      parsed,
+      (json) => deltaServerEventFromWire(DeltaEventParams.fromJson(json)),
     ),
     _ => UnknownServerEvent(
       method: method,

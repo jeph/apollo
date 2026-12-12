@@ -261,5 +261,219 @@ void main() {
         ),
       );
     });
+
+    test('should accumulate deltas, replace on reset catch-up, reconcile on '
+        'final assistant message, and ignore late deltas', () async {
+      final stack = TestChatStack.create();
+      addTearDown(stack.dispose);
+
+      await stack.service.connect(_buildTarget());
+      final t0 = stack.clock.now();
+      final t1 = t0.add(const Duration(milliseconds: 100));
+      final t2 = t0.add(const Duration(milliseconds: 200));
+      final t3 = t0.add(const Duration(milliseconds: 300));
+      final t4 = t0.add(const Duration(milliseconds: 400));
+
+      final draftSnapshots = <Map<String, StreamingDraft>>[];
+      final sub = stack.service.watchStreamingDrafts().listen(
+        draftSnapshots.add,
+      );
+      addTearDown(sub.cancel);
+
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: t0,
+            clientMessageId: 'msg-1',
+          ),
+        )
+        ..emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'conv-1',
+            delta: 'Hello ',
+            timestamp: t1,
+          ),
+        )
+        ..emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'conv-1',
+            delta: '🌍 café',
+            timestamp: t2,
+          ),
+        )
+        ..emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'conv-1',
+            delta: 'Hello 🌍 café — synced',
+            timestamp: t3,
+            reset: true,
+          ),
+        )
+        ..emitEvent(
+          ChatIncomingMessageEvent(
+            IncomingChatMessage(
+              conversationId: 'conv-1',
+              serverMessageId: 10,
+              role: ChatMessageRole.assistant,
+              content: 'Hello 🌍 café — synced',
+              createdAt: t4,
+            ),
+          ),
+        )
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.finished,
+            timestamp: t4,
+            clientMessageId: 'msg-1',
+          ),
+        )
+        ..emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'conv-1',
+            delta: 'late trailing chunk',
+            timestamp: t4.add(const Duration(milliseconds: 50)),
+          ),
+        );
+
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(
+        draftSnapshots,
+        equals([
+          {
+            'conv-1': StreamingDraft(
+              conversationId: 'conv-1',
+              text: 'Hello ',
+              updatedAt: t1,
+            ),
+          },
+          {
+            'conv-1': StreamingDraft(
+              conversationId: 'conv-1',
+              text: 'Hello 🌍 café',
+              updatedAt: t2,
+            ),
+          },
+          {
+            'conv-1': StreamingDraft(
+              conversationId: 'conv-1',
+              text: 'Hello 🌍 café — synced',
+              updatedAt: t3,
+            ),
+          },
+          <String, StreamingDraft>{},
+        ]),
+      );
+      expect(stack.service.streamingDrafts, isEmpty);
+      expect(stack.service.activeTurnConversations, isEmpty);
+    });
+
+    test('should clear active turns and streaming drafts when gateway drops '
+        'mid-turn and restore cleanly on reconnect catch-up', () async {
+      final stack = TestChatStack.create();
+      addTearDown(stack.dispose);
+
+      await stack.service.connect(_buildTarget());
+      final t0 = stack.clock.now();
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: t0,
+          ),
+        )
+        ..emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'conv-1',
+            delta: 'Before drop',
+            timestamp: t0,
+          ),
+        );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(stack.service.activeTurnConversations, equals({'conv-1'}));
+      expect(
+        stack.service.streamingDrafts['conv-1']?.text,
+        equals('Before drop'),
+      );
+
+      stack.gatewayClient.emitConnectionState(
+        ChatGatewayConnectionState.disconnected,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(stack.service.activeTurnConversations, isEmpty);
+      expect(stack.service.streamingDrafts, isEmpty);
+
+      stack.gatewayClient
+        ..emitConnectionState(ChatGatewayConnectionState.connected)
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: t0.add(const Duration(seconds: 1)),
+          ),
+        )
+        ..emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'conv-1',
+            delta: 'Before drop + catch-up',
+            timestamp: t0.add(const Duration(seconds: 1)),
+            reset: true,
+          ),
+        );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(stack.service.activeTurnConversations, equals({'conv-1'}));
+      expect(
+        stack.service.streamingDrafts['conv-1']?.text,
+        equals('Before drop + catch-up'),
+      );
+    });
+
+    test('should send stopTurn, clear stale state when server reports '
+        'stopped false, and reset stopping flag on error', () async {
+      final stack = TestChatStack.create();
+      addTearDown(stack.dispose);
+
+      await stack.service.connect(_buildTarget());
+      final t0 = stack.clock.now();
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: t0,
+          ),
+        )
+        ..emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'conv-1',
+            delta: 'Streaming...',
+            timestamp: t0,
+          ),
+        );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      stack.gatewayClient.stopError = const ChatGatewayUnavailableException(
+        'temporary drop',
+      );
+      await expectLater(
+        stack.service.stopTurn('conv-1'),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+      expect(stack.service.stoppingConversations, isEmpty);
+      expect(stack.service.activeTurnConversations, equals({'conv-1'}));
+
+      stack.gatewayClient
+        ..stopError = null
+        ..stopResult = false;
+      final stopped = await stack.service.stopTurn('conv-1');
+      expect(stopped, isFalse);
+      expect(stack.gatewayClient.stopRequests, equals(['conv-1', 'conv-1']));
+      expect(stack.service.activeTurnConversations, isEmpty);
+      expect(stack.service.streamingDrafts, isEmpty);
+    });
   });
 }

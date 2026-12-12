@@ -136,6 +136,21 @@ int answer(int x) => x + 42;
         language: 'python',
       );
       expect(emptySpan.toPlainText(), isEmpty);
+
+      final cachedHighlighter = ApolloCodeHighlighter(cacheCapacity: 2);
+      final firstHit = cachedHighlighter.highlight(
+        code: sampleDart,
+        baseStyle: baseStyle,
+        brightness: Brightness.dark,
+        language: 'dart',
+      );
+      final secondHit = cachedHighlighter.highlight(
+        code: sampleDart,
+        baseStyle: baseStyle,
+        brightness: Brightness.dark,
+        language: 'dart',
+      );
+      expect(identical(firstHit, secondHit), isTrue);
     });
   });
 
@@ -219,6 +234,40 @@ def greet(name: str) -> str:
 
         await tester.pump(const Duration(seconds: 3));
         expect(find.text('Copy'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'should render incomplete streaming Markdown cleanly in non-selectable '
+      'mode without errors',
+      (tester) async {
+        const partialMarkdown = '''
+Checking **in progress
+
+```python
+def stream_step(i):
+    return f"chunk-{i} 🚀"
+''';
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ApolloTheme.dark(),
+            home: const Scaffold(
+              body: SingleChildScrollView(
+                padding: EdgeInsets.all(20),
+                child: ApolloMarkdownBody(
+                  data: partialMarkdown,
+                  selectable: false,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('python'), findsOneWidget);
+        expect(find.textContaining('stream_step'), findsOneWidget);
       },
     );
   });

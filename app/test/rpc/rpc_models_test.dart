@@ -174,8 +174,17 @@ void main() {
       );
     });
 
-    test('should parse turn and message server notifications into typed domain '
-        'events', () {
+    test('should map StopResult wire DTO to StopReceipt domain model', () {
+      final wire = StopResult(conversationId: 'conv-1', stopped: true);
+
+      expect(
+        stopReceiptFromWire(wire),
+        equals(const StopReceipt(conversationId: 'conv-1', stopped: true)),
+      );
+    });
+
+    test('should parse turn, message, and delta server notifications into '
+        'typed domain events', () {
       final turnEvent = tryParseServerEvent(
         method: 'turn',
         rawParams: {
@@ -221,10 +230,31 @@ void main() {
           ),
         ),
       );
+
+      final deltaEvent = tryParseServerEvent(
+        method: 'delta',
+        rawParams: {
+          'conversation_id': 'conv-1',
+          'delta': 'Hello 🌍 ',
+          'timestamp_ms': 1700000001500,
+          'reset': true,
+        },
+      );
+      expect(
+        deltaEvent,
+        equals(
+          const DeltaServerEvent(
+            conversationId: 'conv-1',
+            delta: 'Hello 🌍 ',
+            timestampMs: 1700000001500,
+            reset: true,
+          ),
+        ),
+      );
     });
 
-    test('should drop turn or message events with unknown enum values or '
-        'malformed payloads instead of throwing', () {
+    test('should drop turn, message, or delta events with unknown enum values '
+        'or malformed payloads instead of throwing', () {
       expect(
         tryParseServerEvent(
           method: 'turn',
@@ -248,6 +278,18 @@ void main() {
             'timestamp_ms': 1700000000000,
             'message_id': 1,
             'client_message_id': null,
+          },
+        ),
+        isNull,
+      );
+      expect(
+        tryParseServerEvent(
+          method: 'delta',
+          rawParams: {
+            'conversation_id': 'conv-1',
+            'delta': 123,
+            'timestamp_ms': 1700000000000,
+            'reset': false,
           },
         ),
         isNull,

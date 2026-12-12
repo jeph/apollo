@@ -111,10 +111,15 @@ class _ChatShellState extends State<ChatShell> {
         return ConversationScreen(
           conversation: widget.chatController.activeConversation,
           timeline: widget.chatController.activeTimeline,
+          streamingText: widget.chatController.activeStreamingText,
           isWorking: widget.chatController.isActiveConversationWorking,
+          isStopping: widget.chatController.isActiveConversationStopping,
           onOpenMenu: () => _openSettingsPage(context),
           onStartNewConversation: widget.chatController.startNewConversation,
           onSubmitMessage: widget.chatController.submitMessage,
+          onStopTurn: () async {
+            await widget.chatController.stopActiveTurn();
+          },
           composerError: widget.chatController.composerError,
         );
       },

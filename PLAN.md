@@ -63,7 +63,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   New Conversation (05) and Conversation view (06) driven by Drift live queries, client-generated IDs, Markdown (`flutter_markdown_plus`), and Catppuccin syntax highlighting (`re_highlight`).
 - [x] **13. `plugin` — Live streaming deltas & turn cancellation**
   Subscribe to `on_stream_delta`, batch `delta` events (including mid-turn partial-text catch-up on reconnect), and handle `stop` RPC.
-- [ ] **14. `app` — Streaming Markdown UI & Stop button**
+- [x] **14. `app` — Streaming Markdown UI & Stop button**
   Render incoming `delta` chunks smoothly, reconcile cleanly on final `message`, and switch Send to Stop while Hermes is working (34).
 
 ---

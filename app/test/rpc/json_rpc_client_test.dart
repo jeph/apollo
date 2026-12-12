@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -190,6 +191,10 @@ void main() {
                 'client_message_id': 'msg-1',
                 'deduplicated': false,
               };
+            })
+            ..registerMethod(rpcMethodStop, (json_rpc_2.Parameters params) {
+              expect(params['conversation_id'].asString, equals('conv-alpha'));
+              return {'conversation_id': 'conv-alpha', 'stopped': true};
             });
         },
       );
@@ -227,7 +232,15 @@ void main() {
         ),
       );
 
-      final collectedEventsFuture = connected.client.events.take(2).toList();
+      final stopReceipt = await connected.client.stop(
+        conversationId: 'conv-alpha',
+      );
+      expect(
+        stopReceipt,
+        equals(const StopReceipt(conversationId: 'conv-alpha', stopped: true)),
+      );
+
+      final collectedEventsFuture = connected.client.events.take(4).toList();
       server.peer
         ..sendNotification(rpcEventTurn, {
           'conversation_id': 'conv-alpha',
@@ -242,6 +255,24 @@ void main() {
           'timestamp_ms': 1700000000500,
           'client_message_id': 'msg-1',
           'error': null,
+        })
+        ..sendNotification(rpcEventDelta, {
+          'conversation_id': 'conv-alpha',
+          'delta': 'Reply ',
+          'timestamp_ms': 1700000000700,
+          'reset': false,
+        })
+        ..sendNotification(rpcEventDelta, {
+          'conversation_id': 'conv-alpha',
+          'delta': 42,
+          'timestamp_ms': 1700000000800,
+          'reset': false,
+        })
+        ..sendNotification(rpcEventDelta, {
+          'conversation_id': 'conv-alpha',
+          'delta': 'Reply 日本語',
+          'timestamp_ms': 1700000000900,
+          'reset': true,
         })
         ..sendNotification(rpcEventMessage, {
           'conversation_id': 'conv-alpha',
@@ -262,12 +293,115 @@ void main() {
             timestampMs: 1700000000000,
             clientMessageId: 'msg-1',
           ),
+          DeltaServerEvent(
+            conversationId: 'conv-alpha',
+            delta: 'Reply ',
+            timestampMs: 1700000000700,
+          ),
+          DeltaServerEvent(
+            conversationId: 'conv-alpha',
+            delta: 'Reply 日本語',
+            timestampMs: 1700000000900,
+            reset: true,
+          ),
           MessageServerEvent(
             conversationId: 'conv-alpha',
             role: RpcMessageRole.assistant,
             content: 'Reply 日本語',
             timestampMs: 1700000001000,
             messageId: 2,
+          ),
+        ]),
+      );
+
+      await connected.close();
+      await server.done;
+    });
+
+    test('should buffer catch-up events sent immediately after hello until the '
+        'first events listener attaches', () async {
+      final keyPair = await generateX25519KeyPair();
+      final psk = Uint8List.fromList(List<int>.filled(32, 0x44));
+      final (clientTransport, serverTransport) = makeChannelPair();
+
+      final serverFuture = _startFakeNoiseRpcServer(
+        transport: serverTransport,
+        responderPrivateKey: keyPair.privateKey,
+        psk: psk,
+        registerHandlers: (peer) {
+          peer.registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
+            scheduleMicrotask(() {
+              peer
+                ..sendNotification(rpcEventTurn, {
+                  'conversation_id': 'conv-catchup',
+                  'status': 'started',
+                  'timestamp_ms': 1700000000000,
+                  'client_message_id': 'msg-1',
+                  'error': null,
+                })
+                ..sendNotification(rpcEventDelta, {
+                  'conversation_id': 'conv-catchup',
+                  'delta': 'Buffered reply so far',
+                  'timestamp_ms': 1700000000100,
+                  'reset': true,
+                });
+            });
+            return {
+              'protocol_version': 1,
+              'plugin_version': '0.1.0',
+              'min_protocol_version': 1,
+              'max_protocol_version': 1,
+            };
+          });
+        },
+      );
+
+      final service = GatewayConnectionService(
+        connector: _FakeConnector(clientTransport),
+        cipherFactory: CryptographyNoiseCipherFactory(),
+        rpcClientFactory: const JsonRpcClientFactory(),
+      );
+
+      final connected = await service.connectAndNegotiate(
+        target: RelayConnectionTarget(
+          relayUri: Uri.parse('ws://127.0.0.1:8080'),
+          mailboxId: 'mbx-abc',
+          deviceId: 'dev-1',
+        ),
+        psk: psk,
+        remoteStaticPublicKey: keyPair.publicKey,
+      );
+      final server = await serverFuture;
+
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final eventsFuture = connected.client.events.take(3).toList();
+      server.peer.sendNotification(rpcEventDelta, {
+        'conversation_id': 'conv-catchup',
+        'delta': ' + live tail',
+        'timestamp_ms': 1700000000200,
+        'reset': false,
+      });
+
+      final events = await eventsFuture;
+      expect(
+        events,
+        equals(const [
+          TurnServerEvent(
+            conversationId: 'conv-catchup',
+            status: RpcTurnStatus.started,
+            timestampMs: 1700000000000,
+            clientMessageId: 'msg-1',
+          ),
+          DeltaServerEvent(
+            conversationId: 'conv-catchup',
+            delta: 'Buffered reply so far',
+            timestampMs: 1700000000100,
+            reset: true,
+          ),
+          DeltaServerEvent(
+            conversationId: 'conv-catchup',
+            delta: ' + live tail',
+            timestampMs: 1700000000200,
           ),
         ]),
       );

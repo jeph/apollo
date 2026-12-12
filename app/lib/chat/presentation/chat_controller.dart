@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
@@ -9,7 +10,9 @@ import 'package:flutter/foundation.dart';
 final class ChatController extends ChangeNotifier {
   new({required this._service})
     : _connectionState = _service.connectionState,
-      _activeTurnConversations = _service.activeTurnConversations {
+      _activeTurnConversations = _service.activeTurnConversations,
+      _stoppingConversations = _service.stoppingConversations,
+      _streamingDrafts = _service.streamingDrafts {
     _conversationsSub = _service.watchConversations().listen((items) {
       _conversations = items;
       notifyListeners();
@@ -18,6 +21,19 @@ final class ChatController extends ChangeNotifier {
       _activeTurnConversations = active;
       notifyListeners();
     });
+    _stoppingTurnsSub = _service.watchStoppingConversations().listen((
+      stopping,
+    ) {
+      _stoppingConversations = stopping;
+      notifyListeners();
+    });
+    _streamingDraftsSub = _service.watchStreamingDrafts().listen((drafts) {
+      _streamingDrafts = drafts;
+      notifyListeners();
+    });
+    _recordedMessagesSub = _service.watchRecordedMessages().listen(
+      _handleRecordedMessage,
+    );
     _connectionStateSub = _service.connectionStates.listen((state) {
       _connectionState = state;
       notifyListeners();
@@ -28,6 +44,10 @@ final class ChatController extends ChangeNotifier {
 
   late final StreamSubscription<List<Conversation>> _conversationsSub;
   late final StreamSubscription<Set<String>> _activeTurnsSub;
+  late final StreamSubscription<Set<String>> _stoppingTurnsSub;
+  late final StreamSubscription<Map<String, StreamingDraft>>
+  _streamingDraftsSub;
+  late final StreamSubscription<ChatMessage> _recordedMessagesSub;
   late final StreamSubscription<ChatGatewayConnectionState> _connectionStateSub;
 
   StreamSubscription<Conversation?>? _activeConversationSub;
@@ -38,9 +58,12 @@ final class ChatController extends ChangeNotifier {
   String? _activeConversationId;
   Conversation? _activeConversation;
   List<ChatMessage> _activeMessages = const [];
+  List<ChatMessage> _pendingRecordedMessages = const [];
   List<OutboxMessage> _activeOutbox = const [];
   List<ChatTimelineEntry> _activeTimeline = const [];
   Set<String> _activeTurnConversations;
+  Set<String> _stoppingConversations;
+  Map<String, StreamingDraft> _streamingDrafts;
   ChatGatewayConnectionState _connectionState;
   String? _composerError;
   bool _isDisposed = false;
@@ -60,6 +83,14 @@ final class ChatController extends ChangeNotifier {
   bool get isActiveConversationWorking =>
       _activeConversationId != null &&
       _activeTurnConversations.contains(_activeConversationId);
+
+  bool get isActiveConversationStopping =>
+      _activeConversationId != null &&
+      _stoppingConversations.contains(_activeConversationId);
+
+  String? get activeStreamingText => _activeConversationId == null
+      ? null
+      : _streamingDrafts[_activeConversationId]?.text;
 
   DateTime now() => _service.now();
 
@@ -97,6 +128,7 @@ final class ChatController extends ChangeNotifier {
     });
     _activeMessagesSub = _service.watchMessages(validatedId).listen((messages) {
       _activeMessages = messages;
+      _prunePendingRecordedMessages();
       _rebuildTimeline();
       notifyListeners();
     });
@@ -137,6 +169,26 @@ final class ChatController extends ChangeNotifier {
     return true;
   }
 
+  Future<bool> stopActiveTurn() async {
+    final activeId = _activeConversationId;
+    if (activeId == null) {
+      return false;
+    }
+    if (_composerError != null) {
+      _composerError = null;
+      notifyListeners();
+    }
+    try {
+      return await _service.stopTurn(activeId);
+    } on ChatException catch (error) {
+      if (!_isDisposed) {
+        _composerError = error.message;
+        notifyListeners();
+      }
+      return false;
+    }
+  }
+
   Future<void> clearLocalData() async {
     _clearActiveConversationState();
     _composerError = null;
@@ -146,9 +198,41 @@ final class ChatController extends ChangeNotifier {
     }
   }
 
+  void _handleRecordedMessage(ChatMessage recorded) {
+    if (recorded.conversationId != _activeConversationId) {
+      return;
+    }
+    if (_activeMessages.any((message) => message.localId == recorded.localId)) {
+      return;
+    }
+    _pendingRecordedMessages = [
+      for (final existing in _pendingRecordedMessages)
+        if (existing.localId != recorded.localId) existing,
+      recorded,
+    ];
+    _rebuildTimeline();
+    notifyListeners();
+  }
+
+  void _prunePendingRecordedMessages() {
+    if (_pendingRecordedMessages.isEmpty) {
+      return;
+    }
+    final persistedIds = <int>{
+      for (final message in _activeMessages) message.localId,
+    };
+    _pendingRecordedMessages = [
+      for (final pending in _pendingRecordedMessages)
+        if (!persistedIds.contains(pending.localId)) pending,
+    ];
+  }
+
   void _rebuildTimeline() {
+    final messages = _pendingRecordedMessages.isEmpty
+        ? _activeMessages
+        : <ChatMessage>[..._activeMessages, ..._pendingRecordedMessages];
     _activeTimeline = mergeConversationTimeline(
-      messages: _activeMessages,
+      messages: messages,
       outbox: _activeOutbox,
     );
   }
@@ -163,6 +247,7 @@ final class ChatController extends ChangeNotifier {
     _activeConversationId = null;
     _activeConversation = null;
     _activeMessages = const [];
+    _pendingRecordedMessages = const [];
     _activeOutbox = const [];
     _activeTimeline = const [];
   }
@@ -172,6 +257,9 @@ final class ChatController extends ChangeNotifier {
     _isDisposed = true;
     unawaited(_conversationsSub.cancel());
     unawaited(_activeTurnsSub.cancel());
+    unawaited(_stoppingTurnsSub.cancel());
+    unawaited(_streamingDraftsSub.cancel());
+    unawaited(_recordedMessagesSub.cancel());
     unawaited(_connectionStateSub.cancel());
     _clearActiveConversationState();
     super.dispose();

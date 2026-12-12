@@ -53,14 +53,8 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required String conversationId,
     required String clientMessageId,
     required String text,
-  }) async {
-    await _ensureConnected();
-    final session = _session;
-    if (session == null) {
-      throw const ChatGatewayUnavailableException('Not connected to Hermes');
-    }
-
-    try {
+  }) {
+    return _runSessionCall((session) async {
       final receipt = await session.client.send(
         conversationId: conversationId,
         clientMessageId: clientMessageId,
@@ -71,6 +65,31 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         clientMessageId: receipt.clientMessageId,
         deduplicated: receipt.deduplicated,
       );
+    });
+  }
+
+  @override
+  Future<ChatStopReceipt> stopTurn({required String conversationId}) {
+    return _runSessionCall((session) async {
+      final receipt = await session.client.stop(conversationId: conversationId);
+      return ChatStopReceipt(
+        conversationId: receipt.conversationId,
+        stopped: receipt.stopped,
+      );
+    });
+  }
+
+  Future<T> _runSessionCall<T>(
+    Future<T> Function(ConnectedGateway session) action,
+  ) async {
+    await _ensureConnected();
+    final session = _session;
+    if (session == null) {
+      throw const ChatGatewayUnavailableException('Not connected to Hermes');
+    }
+
+    try {
+      return await action(session);
     } on InvalidRpcParamsException catch (error) {
       throw ChatSendRejectedException(error.message);
     } on UnauthorizedRpcException catch (error) {
@@ -171,8 +190,24 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     return switch (event) {
       TurnServerEvent() => _mapTurnEvent(event),
       MessageServerEvent() => _mapMessageEvent(event),
+      DeltaServerEvent() => _mapDeltaEvent(event),
       UnknownServerEvent() => null,
     };
+  }
+
+  ChatDeltaEvent? _mapDeltaEvent(DeltaServerEvent event) {
+    if (!isValidConversationId(event.conversationId)) {
+      return null;
+    }
+    return ChatDeltaEvent(
+      conversationId: event.conversationId,
+      delta: event.delta,
+      timestamp: DateTime.fromMillisecondsSinceEpoch(
+        event.timestampMs,
+        isUtc: true,
+      ),
+      reset: event.reset,
+    );
   }
 
   ChatTurnEvent? _mapTurnEvent(TurnServerEvent event) {

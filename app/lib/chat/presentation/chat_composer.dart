@@ -8,6 +8,9 @@ class ChatComposer extends StatefulWidget {
   const new({
     required this.placeholder,
     required this.onSubmit,
+    this.isWorking = false,
+    this.isStopping = false,
+    this.onStop,
     this.errorText,
     this.autofocus = false,
     super.key,
@@ -15,6 +18,9 @@ class ChatComposer extends StatefulWidget {
 
   final String placeholder;
   final Future<bool> Function(String text) onSubmit;
+  final bool isWorking;
+  final bool isStopping;
+  final Future<void> Function()? onStop;
   final String? errorText;
   final bool autofocus;
 
@@ -129,14 +135,66 @@ class _ChatComposerState extends State<ChatComposer> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  _SendButton(
-                    enabled: canSend,
-                    onPressed: canSend ? () => unawaited(_submit()) : null,
-                  ),
+                  if (widget.isWorking && widget.onStop != null)
+                    _StopButton(
+                      enabled: !widget.isStopping,
+                      onPressed: widget.isStopping
+                          ? null
+                          : () => unawaited(widget.onStop!()),
+                    )
+                  else
+                    _SendButton(
+                      enabled: canSend,
+                      onPressed: canSend ? () => unawaited(_submit()) : null,
+                    ),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StopButton extends StatelessWidget {
+  const new({required this.enabled, required this.onPressed});
+
+  final bool enabled;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final background = enabled ? colors.bubble : colors.line2;
+    final foreground = enabled ? colors.bubbleInk : colors.ink3;
+
+    return Tooltip(
+      message: 'Stop response',
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: 'Stop response',
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Material(
+            color: background,
+            shape: const CircleBorder(),
+            child: InkWell(
+              onTap: onPressed,
+              customBorder: const CircleBorder(),
+              child: Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: foreground,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: const SizedBox(width: 12, height: 12),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

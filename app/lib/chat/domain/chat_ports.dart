@@ -60,6 +60,26 @@ final class ChatSendReceipt {
 }
 
 @immutable
+final class ChatStopReceipt {
+  new({required String conversationId, required this.stopped})
+    : conversationId = validateConversationId(conversationId);
+
+  final String conversationId;
+  final bool stopped;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatStopReceipt &&
+            other.conversationId == conversationId &&
+            other.stopped == stopped);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, stopped);
+}
+
+@immutable
 sealed class ChatGatewayEvent {
   const new();
 }
@@ -116,6 +136,35 @@ final class ChatIncomingMessageEvent extends ChatGatewayEvent {
   int get hashCode => message.hashCode;
 }
 
+@immutable
+final class ChatDeltaEvent extends ChatGatewayEvent {
+  new({
+    required String conversationId,
+    required this.delta,
+    required DateTime timestamp,
+    this.reset = false,
+  }) : conversationId = validateConversationId(conversationId),
+       timestamp = timestamp.toUtc();
+
+  final String conversationId;
+  final String delta;
+  final DateTime timestamp;
+  final bool reset;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatDeltaEvent &&
+            other.conversationId == conversationId &&
+            other.delta == delta &&
+            other.timestamp == timestamp &&
+            other.reset == reset);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, delta, timestamp, reset);
+}
+
 abstract interface class ChatGatewayClient {
   Stream<ChatGatewayEvent> get events;
 
@@ -130,6 +179,8 @@ abstract interface class ChatGatewayClient {
     required String clientMessageId,
     required String text,
   });
+
+  Future<ChatStopReceipt> stopTurn({required String conversationId});
 
   Future<void> disconnect();
 }

@@ -1,7 +1,18 @@
+import 'dart:collection';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:re_highlight/languages/all.dart';
 import 'package:re_highlight/re_highlight.dart';
+
+const defaultHighlightCacheCapacity = 64;
+
+typedef _HighlightCacheKey = ({
+  String code,
+  String language,
+  Brightness brightness,
+  TextStyle baseStyle,
+});
 
 enum _CatppuccinSyntaxPalette {
   mocha(
@@ -152,11 +163,16 @@ Map<String, TextStyle> buildCatppuccinCodeTheme({
 }
 
 final class ApolloCodeHighlighter {
-  new() : _engine = Highlight()..registerLanguages(builtinAllLanguages);
+  new({int cacheCapacity = defaultHighlightCacheCapacity})
+    : _cacheCapacity = cacheCapacity < 1 ? 1 : cacheCapacity,
+      _engine = Highlight()..registerLanguages(builtinAllLanguages);
 
   static final ApolloCodeHighlighter shared = ApolloCodeHighlighter();
 
+  final int _cacheCapacity;
   final Highlight _engine;
+  final LinkedHashMap<_HighlightCacheKey, TextSpan> _cache =
+      LinkedHashMap<_HighlightCacheKey, TextSpan>();
 
   bool supportsLanguage(String? language) {
     final normalized = normalizeLanguageName(language);
@@ -184,6 +200,18 @@ final class ApolloCodeHighlighter {
       return TextSpan(text: code, style: resolvedBase);
     }
 
+    final cacheKey = (
+      code: code,
+      language: normalized,
+      brightness: brightness,
+      baseStyle: resolvedBase,
+    );
+    final cached = _cache.remove(cacheKey);
+    if (cached != null) {
+      _cache[cacheKey] = cached;
+      return cached;
+    }
+
     final theme = buildCatppuccinCodeTheme(
       brightness: brightness,
       baseStyle: resolvedBase,
@@ -191,7 +219,12 @@ final class ApolloCodeHighlighter {
     final result = _engine.highlight(code: code, language: normalized);
     final renderer = TextSpanRenderer(resolvedBase, theme);
     result.render(renderer);
-    return renderer.span ?? TextSpan(text: code, style: resolvedBase);
+    final span = renderer.span ?? TextSpan(text: code, style: resolvedBase);
+    if (_cache.length >= _cacheCapacity) {
+      _cache.remove(_cache.keys.first);
+    }
+    _cache[cacheKey] = span;
+    return span;
   }
 
   static String? normalizeLanguageName(String? raw) {

@@ -10,6 +10,10 @@ import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:material_ui/material_ui.dart';
 
+bool _hasVisibleStreamingText(String? text) {
+  return text != null && text.trim().isNotEmpty;
+}
+
 class ConversationScreen extends StatefulWidget {
   const new({
     required this.conversation,
@@ -18,6 +22,9 @@ class ConversationScreen extends StatefulWidget {
     required this.onOpenMenu,
     required this.onStartNewConversation,
     required this.onSubmitMessage,
+    this.streamingText,
+    this.isStopping = false,
+    this.onStopTurn,
     this.composerError,
     this.onTapLink,
     super.key,
@@ -25,10 +32,13 @@ class ConversationScreen extends StatefulWidget {
 
   final Conversation? conversation;
   final List<ChatTimelineEntry> timeline;
+  final String? streamingText;
   final bool isWorking;
+  final bool isStopping;
   final VoidCallback onOpenMenu;
   final VoidCallback onStartNewConversation;
   final Future<bool> Function(String text) onSubmitMessage;
+  final Future<void> Function()? onStopTurn;
   final String? composerError;
   final ApolloMarkdownLinkHandler? onTapLink;
 
@@ -40,11 +50,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
   static const double _autoScrollThreshold = 180;
 
   final ScrollController _scrollController = ScrollController();
+  bool _scrollScheduled = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.timeline.isNotEmpty) {
+    if (widget.timeline.isNotEmpty ||
+        _hasVisibleStreamingText(widget.streamingText)) {
       _scheduleScrollToBottom();
     }
   }
@@ -57,7 +69,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final grew =
         widget.timeline.length > oldWidget.timeline.length ||
         (widget.isWorking && !oldWidget.isWorking);
-    if (switchedConversation || (grew && _isNearBottom())) {
+    final streamingGrew =
+        widget.streamingText != oldWidget.streamingText &&
+        _hasVisibleStreamingText(widget.streamingText);
+    if (switchedConversation || ((grew || streamingGrew) && _isNearBottom())) {
       _scheduleScrollToBottom();
     }
   }
@@ -77,7 +92,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   void _scheduleScrollToBottom() {
+    if (_scrollScheduled) {
+      return;
+    }
+    _scrollScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollScheduled = false;
       if (!mounted || !_scrollController.hasClients) {
         return;
       }
@@ -93,9 +113,29 @@ class _ConversationScreenState extends State<ConversationScreen> {
     return accepted;
   }
 
+  Widget _buildTailItem(String? streamingText) {
+    if (streamingText != null && streamingText.trim().isNotEmpty) {
+      return Padding(
+        padding: EdgeInsets.only(top: widget.timeline.isEmpty ? 0 : 16),
+        child: ApolloMarkdownBody(
+          key: const ValueKey<String>('streaming-reply'),
+          data: streamingText,
+          selectable: false,
+          onTapLink: widget.onTapLink,
+        ),
+      );
+    }
+    return const Padding(
+      padding: EdgeInsets.only(top: 12),
+      child: _WorkingIndicator(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = resolveConversationDisplayTitle(widget.conversation);
+    final hasStreamingText = _hasVisibleStreamingText(widget.streamingText);
+    final showTailSlot = hasStreamingText || widget.isWorking;
 
     return Scaffold(
       body: Column(
@@ -113,13 +153,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
             child: ListView.builder(
               controller: _scrollController,
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-              itemCount: widget.timeline.length + (widget.isWorking ? 1 : 0),
+              itemCount: widget.timeline.length + (showTailSlot ? 1 : 0),
               itemBuilder: (context, index) {
                 if (index == widget.timeline.length) {
-                  return const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: _WorkingIndicator(),
-                  );
+                  return _buildTailItem(widget.streamingText);
                 }
                 final entry = widget.timeline[index];
                 final previous = index > 0 ? widget.timeline[index - 1] : null;
@@ -138,6 +175,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ChatComposer(
             placeholder: 'Ask a follow-up',
             onSubmit: _handleSubmitMessage,
+            isWorking: widget.isWorking,
+            isStopping: widget.isStopping,
+            onStop: widget.onStopTurn,
             errorText: widget.composerError,
           ),
         ],

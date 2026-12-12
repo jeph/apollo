@@ -26,9 +26,20 @@ final class ChatService {
   final ChatClock _clock;
 
   final Set<String> _activeTurnConversations = <String>{};
+  final Set<String> _stoppingConversations = <String>{};
+  final Map<String, StreamingDraft> _streamingDrafts =
+      <String, StreamingDraft>{};
   final StreamController<Set<String>> _activeTurnsController =
       StreamController<Set<String>>.broadcast();
+  final StreamController<Set<String>> _stoppingTurnsController =
+      StreamController<Set<String>>.broadcast();
+  final StreamController<Map<String, StreamingDraft>>
+  _streamingDraftsController =
+      StreamController<Map<String, StreamingDraft>>.broadcast();
+  final StreamController<ChatMessage> _recordedMessagesController =
+      StreamController<ChatMessage>.broadcast();
   StreamSubscription<ChatGatewayEvent>? _eventsSubscription;
+  StreamSubscription<ChatGatewayConnectionState>? _connectionSubscription;
   Future<void>? _pendingEventQueue;
   bool _disposed = false;
 
@@ -48,6 +59,21 @@ final class ChatService {
 
   Set<String> get activeTurnConversations =>
       Set<String>.unmodifiable(_activeTurnConversations);
+
+  Stream<Set<String>> watchStoppingConversations() =>
+      _stoppingTurnsController.stream;
+
+  Set<String> get stoppingConversations =>
+      Set<String>.unmodifiable(_stoppingConversations);
+
+  Stream<Map<String, StreamingDraft>> watchStreamingDrafts() =>
+      _streamingDraftsController.stream;
+
+  Map<String, StreamingDraft> get streamingDrafts =>
+      Map<String, StreamingDraft>.unmodifiable(_streamingDrafts);
+
+  Stream<ChatMessage> watchRecordedMessages() =>
+      _recordedMessagesController.stream;
 
   Stream<ChatGatewayConnectionState> get connectionStates =>
       _gatewayClient.connectionStates;
@@ -70,11 +96,13 @@ final class ChatService {
   Future<void> disconnect() async {
     await _eventsSubscription?.cancel();
     _eventsSubscription = null;
+    await _connectionSubscription?.cancel();
+    _connectionSubscription = null;
     final pending = _pendingEventQueue;
     if (pending != null) {
       await pending;
     }
-    _clearActiveTurns();
+    _clearAllLiveState();
     await _gatewayClient.disconnect();
   }
 
@@ -126,8 +154,29 @@ final class ChatService {
     }
   }
 
+  Future<bool> stopTurn(String conversationId) async {
+    final validatedId = validateConversationId(conversationId);
+    if (!_stoppingConversations.add(validatedId)) {
+      return true;
+    }
+    _emitStoppingConversations();
+    try {
+      final receipt = await _gatewayClient.stopTurn(
+        conversationId: validatedId,
+      );
+      if (!receipt.stopped) {
+        _clearConversationLiveState(validatedId);
+      }
+      return receipt.stopped;
+    } finally {
+      if (_stoppingConversations.remove(validatedId)) {
+        _emitStoppingConversations();
+      }
+    }
+  }
+
   Future<void> clearAllLocalData() async {
-    _clearActiveTurns();
+    _clearAllLiveState();
     await _localStore.clearAll();
   }
 
@@ -138,6 +187,9 @@ final class ChatService {
     _disposed = true;
     await disconnect();
     await _activeTurnsController.close();
+    await _stoppingTurnsController.close();
+    await _streamingDraftsController.close();
+    await _recordedMessagesController.close();
   }
 
   Future<OutboxMessage> _enqueueValidatedMessage({
@@ -163,10 +215,16 @@ final class ChatService {
   }
 
   void _ensureEventsSubscribed() {
-    if (_eventsSubscription != null) {
-      return;
+    _eventsSubscription ??= _gatewayClient.events.listen(_enqueueEvent);
+    _connectionSubscription ??= _gatewayClient.connectionStates.listen(
+      _handleConnectionStateChanged,
+    );
+  }
+
+  void _handleConnectionStateChanged(ChatGatewayConnectionState state) {
+    if (state == ChatGatewayConnectionState.disconnected) {
+      _clearAllLiveState();
     }
-    _eventsSubscription = _gatewayClient.events.listen(_enqueueEvent);
   }
 
   void _enqueueEvent(ChatGatewayEvent event) {
@@ -183,31 +241,107 @@ final class ChatService {
   Future<void> _handleGatewayEvent(ChatGatewayEvent event) async {
     switch (event) {
       case ChatIncomingMessageEvent(:final message):
-        await _localStore.recordServerMessage(message);
+        final stored = await _localStore.recordServerMessage(message);
+        if (!_recordedMessagesController.isClosed) {
+          _recordedMessagesController.add(stored);
+        }
+        if (message.role == ChatMessageRole.assistant) {
+          _clearStreamingDraft(message.conversationId);
+        }
       case ChatTurnEvent(:final conversationId, :final status):
         _updateTurnActivity(conversationId, status);
+      case ChatDeltaEvent(
+        :final conversationId,
+        :final delta,
+        :final timestamp,
+        :final reset,
+      ):
+        _applyDelta(
+          conversationId: conversationId,
+          delta: delta,
+          timestamp: timestamp,
+          reset: reset,
+        );
     }
   }
 
   void _updateTurnActivity(String conversationId, ChatTurnStatus status) {
-    final changed = switch (status) {
-      ChatTurnStatus.started => _activeTurnConversations.add(conversationId),
-      ChatTurnStatus.finished ||
-      ChatTurnStatus.stopped ||
-      ChatTurnStatus.failed => _activeTurnConversations.remove(conversationId),
-    };
-    if (changed && !_activeTurnsController.isClosed) {
+    if (status == ChatTurnStatus.started) {
+      final added = _activeTurnConversations.add(conversationId);
+      _clearStreamingDraft(conversationId);
+      if (added) {
+        _emitActiveTurns();
+      }
+      return;
+    }
+    _clearConversationLiveState(conversationId);
+  }
+
+  void _applyDelta({
+    required String conversationId,
+    required String delta,
+    required DateTime timestamp,
+    required bool reset,
+  }) {
+    if (!_activeTurnConversations.contains(conversationId)) {
+      return;
+    }
+    if (delta.isEmpty) {
+      if (reset) {
+        _clearStreamingDraft(conversationId);
+      }
+      return;
+    }
+    final text = reset
+        ? delta
+        : '${_streamingDrafts[conversationId]?.text ?? ''}$delta';
+    _streamingDrafts[conversationId] = StreamingDraft(
+      conversationId: conversationId,
+      text: text,
+      updatedAt: timestamp,
+    );
+    _emitStreamingDrafts();
+  }
+
+  void _clearConversationLiveState(String conversationId) {
+    if (_activeTurnConversations.remove(conversationId)) {
+      _emitActiveTurns();
+    }
+    _clearStreamingDraft(conversationId);
+  }
+
+  void _clearStreamingDraft(String conversationId) {
+    if (_streamingDrafts.remove(conversationId) != null) {
+      _emitStreamingDrafts();
+    }
+  }
+
+  void _clearAllLiveState() {
+    if (_activeTurnConversations.isNotEmpty) {
+      _activeTurnConversations.clear();
+      _emitActiveTurns();
+    }
+    if (_streamingDrafts.isNotEmpty) {
+      _streamingDrafts.clear();
+      _emitStreamingDrafts();
+    }
+  }
+
+  void _emitActiveTurns() {
+    if (!_activeTurnsController.isClosed) {
       _activeTurnsController.add(activeTurnConversations);
     }
   }
 
-  void _clearActiveTurns() {
-    if (_activeTurnConversations.isEmpty) {
-      return;
+  void _emitStoppingConversations() {
+    if (!_stoppingTurnsController.isClosed) {
+      _stoppingTurnsController.add(stoppingConversations);
     }
-    _activeTurnConversations.clear();
-    if (!_activeTurnsController.isClosed) {
-      _activeTurnsController.add(const <String>{});
+  }
+
+  void _emitStreamingDrafts() {
+    if (!_streamingDraftsController.isClosed) {
+      _streamingDraftsController.add(streamingDrafts);
     }
   }
 }

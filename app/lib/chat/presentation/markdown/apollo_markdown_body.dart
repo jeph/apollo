@@ -11,9 +11,16 @@ import 'package:material_ui/material_ui.dart';
 typedef ApolloMarkdownLinkHandler = void Function(String text, String? href);
 
 class ApolloMarkdownBody extends StatelessWidget {
-  const new({required this.data, this.onTapLink, this.highlighter, super.key});
+  const new({
+    required this.data,
+    this.selectable = true,
+    this.onTapLink,
+    this.highlighter,
+    super.key,
+  });
 
   final String data;
+  final bool selectable;
   final ApolloMarkdownLinkHandler? onTapLink;
   final ApolloCodeHighlighter? highlighter;
 
@@ -25,7 +32,7 @@ class ApolloMarkdownBody extends StatelessWidget {
 
     return MarkdownBody(
       data: data,
-      selectable: true,
+      selectable: selectable,
       extensionSet: md.ExtensionSet.gitHubFlavored,
       styleSheet: _buildStyleSheet(colors),
       onTapLink: (text, href, _) => onTapLink?.call(text, href),
@@ -34,6 +41,7 @@ class ApolloMarkdownBody extends StatelessWidget {
           colors: colors,
           brightness: brightness,
           highlighter: codeHighlighter,
+          selectable: selectable,
         ),
       },
     );
@@ -115,11 +123,13 @@ final class _CodeBlockElementBuilder extends MarkdownElementBuilder {
     required this.colors,
     required this.brightness,
     required this.highlighter,
+    required this.selectable,
   });
 
   final ApolloColors colors;
   final Brightness brightness;
   final ApolloCodeHighlighter highlighter;
+  final bool selectable;
 
   @override
   bool isBlockElement() => true;
@@ -138,6 +148,7 @@ final class _CodeBlockElementBuilder extends MarkdownElementBuilder {
       colors: colors,
       brightness: brightness,
       highlighter: highlighter,
+      selectable: selectable,
     );
   }
 
@@ -182,6 +193,7 @@ class _ApolloCodeBlockCard extends StatefulWidget {
     required this.colors,
     required this.brightness,
     required this.highlighter,
+    required this.selectable,
   });
 
   final String code;
@@ -189,6 +201,7 @@ class _ApolloCodeBlockCard extends StatefulWidget {
   final ApolloColors colors;
   final Brightness brightness;
   final ApolloCodeHighlighter highlighter;
+  final bool selectable;
 
   @override
   State<_ApolloCodeBlockCard> createState() => _ApolloCodeBlockCardState();
@@ -255,7 +268,9 @@ class _ApolloCodeBlockCardState extends State<_ApolloCodeBlockCard> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-            child: SelectableText.rich(highlighted),
+            child: widget.selectable
+                ? SelectableText.rich(highlighted)
+                : Text.rich(highlighted),
           ),
         ],
       ),

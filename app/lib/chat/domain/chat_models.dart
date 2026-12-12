@@ -258,6 +258,37 @@ final class OutboxMessage {
 }
 
 @immutable
+final class StreamingDraft {
+  new({
+    required String conversationId,
+    required this.text,
+    required DateTime updatedAt,
+  }) : conversationId = validateConversationId(conversationId),
+       updatedAt = updatedAt.toUtc();
+
+  final String conversationId;
+  final String text;
+  final DateTime updatedAt;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is StreamingDraft &&
+            other.conversationId == conversationId &&
+            other.text == text &&
+            other.updatedAt == updatedAt);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, text, updatedAt);
+
+  @override
+  String toString() =>
+      'StreamingDraft(conversationId: $conversationId, '
+      'length: ${text.length}, updatedAt: $updatedAt)';
+}
+
+@immutable
 sealed class ChatTimelineEntry {
   const new();
 
