@@ -6,6 +6,14 @@ import os
 from typing import TYPE_CHECKING
 
 from apollo_plugin import config as plugin_config
+from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.chat import (
+    event_broadcaster,
+    hermes_platform_adapter,
+    hermes_transcript_adapter,
+    rpc_adapter,
+    sqlalchemy_store,
+)
 from apollo_plugin.credentials import crypto_adapter, file_store
 from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.lifecycle import domain as lifecycle_domain
@@ -19,6 +27,7 @@ from apollo_plugin.relay import status_store, ws_adapter
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import jsonrpc_adapter, session_handler
 from apollo_plugin.status import domain as status_domain
+from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -36,9 +45,12 @@ def _utc_now() -> dt.datetime:
 def _compose_surfaces(
     env: Mapping[str, str],
 ) -> hermes_adapter.HermesSurfaces:
+    default_home = hermes_adapter.default_hermes_home()
+    hermes_home = plugin_config.resolve_hermes_home(env, default_home)
     runtime_config = plugin_config.resolve_runtime_config(
         env,
-        hermes_adapter.default_hermes_home(),
+        default_home,
+        default_data_dir=hermes_adapter.default_plugin_data_dir(),
     )
     key_generator = crypto_adapter.X25519KeyPairGenerator()
     secrets_repo = file_store.FileSecretsRepository(
@@ -78,18 +90,58 @@ def _compose_surfaces(
         else relay_domain.DEFAULT_CONNECT_TIMEOUT_SECONDS
     )
 
-    def _build_rpc_server(
-        pair_handler: rpc_domain.PairHandler | None,
-    ) -> rpc_domain.RpcSessionServer:
-        rpc_service = rpc_domain.CoreRpcService(
-            plugin_version=PLUGIN_METADATA.version,
-            pair_handler=pair_handler,
+    def _build_platform_runtime(
+        dispatcher: chat_domain.ChatTurnDispatcher,
+    ) -> hermes_platform_adapter.PlatformAdapterRuntime:
+        event_hub = event_broadcaster.SessionEventHub()
+        event_publisher = event_broadcaster.RpcChatEventPublisher(event_hub)
+        engine = sqlalchemy_db.create_sqlite_engine(runtime_config.database_path)
+        dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
+        transcript_reader = hermes_transcript_adapter.HermesTranscriptReader(
+            hermes_home,
         )
-        return jsonrpc_adapter.JsonRpcNoiseServer(
-            jsonrpc_adapter.build_rpc_methods(rpc_service),
+        chat_service = chat_domain.ChatService(
+            dedup_store=dedup_store,
+            dispatcher=dispatcher,
+            event_publisher=event_publisher,
+            transcript_reader=transcript_reader,
+            clock=_utc_now,
         )
 
-    def _build_session() -> lifecycle_domain.ApolloGatewaySession:
+        def _build_session_handlers(
+            context: rpc_domain.RpcSessionContext,
+        ) -> tuple[
+            rpc_domain.SendHandler | None,
+            rpc_domain.SessionEventObserver | None,
+        ]:
+            if context.authenticated_device is None:
+                return None, None
+            sender = chat_domain.AuthenticatedSender(
+                device_id=context.authenticated_device.device_id,
+                device_name=context.authenticated_device.device_name,
+            )
+            return (
+                rpc_adapter.ChatRpcSendAdapter(
+                    chat_service=chat_service,
+                    sender=sender,
+                ),
+                event_hub,
+            )
+
+        def _build_rpc_server(
+            context: rpc_domain.RpcSessionContext,
+        ) -> rpc_domain.RpcSessionServer:
+            send_handler, observer = _build_session_handlers(context)
+            rpc_service = rpc_domain.CoreRpcService(
+                plugin_version=PLUGIN_METADATA.version,
+                pair_handler=context.pair_handler,
+                send_handler=send_handler,
+            )
+            return jsonrpc_adapter.JsonRpcNoiseServer(
+                jsonrpc_adapter.build_rpc_methods(rpc_service),
+                event_observer=observer,
+            )
+
         transport = ws_adapter.WebsocketsRelayTransport(
             connect_timeout_seconds=connect_timeout,
         )
@@ -105,12 +157,17 @@ def _compose_surfaces(
             rpc_server_factory=_build_rpc_server,
             pairing_challenge_provider=pairing_service,
         )
-        return lifecycle_domain.ApolloGatewaySession(
+        session = lifecycle_domain.ApolloGatewaySession(
             runtime_config=runtime_config,
             secrets_service=secrets_service,
             transport=transport,
             runtime=runtime,
             session_handler=handler,
+        )
+        return hermes_platform_adapter.PlatformAdapterRuntime(
+            session=session,
+            chat_service=chat_service,
+            close_resources=dedup_store.close,
         )
 
     def _build_status_reporter() -> status_domain.StatusService:
@@ -122,7 +179,7 @@ def _compose_surfaces(
 
     return hermes_adapter.HermesSurfaces(
         runtime_config=runtime_config,
-        session_factory=_build_session,
+        platform_runtime_factory=_build_platform_runtime,
         status_reporter_factory=_build_status_reporter,
         pairing_controller_factory=lambda: pairing_service,
         qr_renderer=qr_renderer,

@@ -25,6 +25,8 @@ JSONRPC_METHOD_NOT_FOUND_CODE = -32601
 JSONRPC_INVALID_PARAMS_CODE = -32602
 ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION = -32001
 ERROR_CODE_PAIRING_UNAVAILABLE = -32002
+ERROR_CODE_UNAUTHORIZED = -32003
+ERROR_CODE_GATEWAY_UNAVAILABLE = -32004
 
 _ParamsT = TypeVar("_ParamsT", bound=wire_models.ApolloWireModel)
 _ResultT = TypeVar("_ResultT", bound=wire_models.ApolloWireModel)
@@ -54,6 +56,31 @@ def _parse_error_payload(details: str) -> bytes:
     return json.dumps(payload).encode("utf-8")
 
 
+_SIMPLE_ERROR_SPECS: tuple[
+    tuple[type[rpc_domain.RpcDomainError], int, str, str],
+    ...,
+] = (
+    (
+        rpc_domain.PairingUnavailableError,
+        ERROR_CODE_PAIRING_UNAVAILABLE,
+        "Pairing unavailable",
+        wire_models.REASON_PAIRING_UNAVAILABLE,
+    ),
+    (
+        rpc_domain.UnauthorizedError,
+        ERROR_CODE_UNAUTHORIZED,
+        "Unauthorized",
+        wire_models.REASON_UNAUTHORIZED,
+    ),
+    (
+        rpc_domain.GatewayUnavailableError,
+        ERROR_CODE_GATEWAY_UNAVAILABLE,
+        "Gateway unavailable",
+        wire_models.REASON_GATEWAY_UNAVAILABLE,
+    ),
+)
+
+
 def _domain_error_result(error: rpc_domain.RpcDomainError) -> object:
     if isinstance(error, rpc_domain.UnsupportedProtocolVersionError):
         data = wire_models.RpcErrorData(
@@ -67,16 +94,11 @@ def _domain_error_result(error: rpc_domain.RpcDomainError) -> object:
             "Unsupported protocol version",
             data=data.model_dump(mode="json"),
         )
-    if isinstance(error, rpc_domain.PairingUnavailableError):
-        data = wire_models.RpcErrorData(
-            reason=wire_models.REASON_PAIRING_UNAVAILABLE,
-            details=error.details,
-        )
-        return _error_result(
-            ERROR_CODE_PAIRING_UNAVAILABLE,
-            "Pairing unavailable",
-            data=data.model_dump(mode="json"),
-        )
+    for error_type, code, message, reason in _SIMPLE_ERROR_SPECS:
+        if isinstance(error, error_type):
+            data = wire_models.RpcErrorData(reason=reason, details=error.details)
+            return _error_result(code, message, data=data.model_dump(mode="json"))
+
     data = wire_models.RpcErrorData(
         reason=wire_models.REASON_INVALID_PARAMS,
         details=error.details,
@@ -127,6 +149,14 @@ def build_rpc_methods(
         )
         return wire_models.pair_result_from_domain(response)
 
+    async def _handle_send(
+        params: wire_models.SendParams,
+    ) -> wire_models.SendResult:
+        response = await service.handle_send(
+            wire_models.send_params_to_domain(params),
+        )
+        return wire_models.send_result_from_domain(response)
+
     methods: dict[str, JsonRpcMethod] = {
         rpc_domain.METHOD_HELLO: _make_typed_method(
             wire_models.HelloParams,
@@ -135,6 +165,10 @@ def build_rpc_methods(
         rpc_domain.METHOD_PAIR: _make_typed_method(
             wire_models.PairParams,
             _handle_pair,
+        ),
+        rpc_domain.METHOD_SEND: _make_typed_method(
+            wire_models.SendParams,
+            _handle_send,
         ),
     }
     if extra_methods is not None:
@@ -193,12 +227,24 @@ class JsonRpcNoiseSession:
 
 
 class JsonRpcNoiseServer:
-    def __init__(self, methods: Mapping[str, JsonRpcMethod]) -> None:
+    def __init__(
+        self,
+        methods: Mapping[str, JsonRpcMethod],
+        *,
+        event_observer: rpc_domain.SessionEventObserver | None = None,
+    ) -> None:
         self._methods = dict(methods)
+        self._event_observer = event_observer
 
     async def serve_channel(
         self,
         channel: rpc_domain.EncryptedMessageChannel,
     ) -> None:
         session = JsonRpcNoiseSession(channel, self._methods)
-        await session.serve()
+        if self._event_observer is not None:
+            self._event_observer.register(session)
+        try:
+            await session.serve()
+        finally:
+            if self._event_observer is not None:
+                self._event_observer.unregister(session)

@@ -1,0 +1,337 @@
+from __future__ import annotations
+
+import dataclasses
+import importlib
+from typing import TYPE_CHECKING, Any, Protocol
+
+from apollo_plugin import config as plugin_config
+from apollo_plugin.chat import domain as chat_domain
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable, Mapping
+
+APOLLO_MAX_MESSAGE_LENGTH = chat_domain.MAX_MESSAGE_TEXT_BYTES
+
+
+class GatewaySessionController(Protocol):
+    async def connect(self, relay_url_override: str | None = None) -> bool: ...
+
+    async def disconnect(self) -> None: ...
+
+
+class _AdapterHost(Protocol):
+    def is_ready_for_dispatch(self) -> bool: ...
+
+    def build_inbound_source(
+        self,
+        message: chat_domain.InboundChatMessage,
+    ) -> object: ...
+
+    def handle_message(self, event: object) -> Awaitable[object]: ...
+
+
+@dataclasses.dataclass(frozen=True)
+class PlatformAdapterRuntime:
+    session: GatewaySessionController
+    chat_service: chat_domain.ChatService
+    close_resources: Callable[[], None] | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class HermesPlatformSymbols:
+    base_adapter_cls: Any
+    send_result_cls: Callable[..., object]
+    platform_factory: Callable[[str], object]
+    message_event_cls: Callable[..., object]
+    text_message_type: object
+    command_message_type: object
+
+
+class LateBoundTurnDispatcher:
+    def __init__(self) -> None:
+        self._target: chat_domain.ChatTurnDispatcher | None = None
+
+    def bind(self, target: chat_domain.ChatTurnDispatcher) -> None:
+        self._target = target
+
+    async def dispatch_message(
+        self,
+        message: chat_domain.InboundChatMessage,
+    ) -> None:
+        if self._target is None:
+            raise chat_domain.GatewayUnavailableError
+        await self._target.dispatch_message(message)
+
+
+def extract_relay_url_override(platform_config: object) -> str | None:
+    extra = getattr(platform_config, "extra", None)
+    if not isinstance(extra, dict):
+        return None
+    candidate = extra.get("relay_url")
+    return candidate if isinstance(candidate, str) else None
+
+
+def map_processing_outcome(outcome: object) -> chat_domain.TurnStatus:
+    raw_value = getattr(outcome, "value", outcome)
+    if raw_value == "success":
+        return chat_domain.TurnStatus.FINISHED
+    if raw_value == "cancelled":
+        return chat_domain.TurnStatus.STOPPED
+    return chat_domain.TurnStatus.FAILED
+
+
+def _load_hermes_symbols(
+    symbols: HermesPlatformSymbols | None,
+) -> HermesPlatformSymbols:
+    if symbols is not None:
+        return symbols
+    base_mod: Any = importlib.import_module("gateway.platforms.base")
+    config_mod: Any = importlib.import_module("gateway.config")
+    event_mod: Any = importlib.import_module("gateway.platforms.event")
+    return HermesPlatformSymbols(
+        base_adapter_cls=base_mod.BasePlatformAdapter,
+        send_result_cls=base_mod.SendResult,
+        platform_factory=config_mod.Platform,
+        message_event_cls=event_mod.MessageEvent,
+        text_message_type=event_mod.MessageType.TEXT,
+        command_message_type=event_mod.MessageType.COMMAND,
+    )
+
+
+class _ApolloAdapterCore:
+    def __init__(
+        self,
+        *,
+        runtime: PlatformAdapterRuntime,
+        symbols: HermesPlatformSymbols,
+        relay_url_override: str | None,
+    ) -> None:
+        self._runtime = runtime
+        self._symbols = symbols
+        self._relay_url_override = relay_url_override
+
+    async def connect(self) -> bool:
+        return await self._runtime.session.connect(self._relay_url_override)
+
+    async def disconnect(self) -> None:
+        try:
+            await self._runtime.session.disconnect()
+        finally:
+            if self._runtime.close_resources is not None:
+                self._runtime.close_resources()
+
+    async def dispatch_message(
+        self,
+        host: _AdapterHost,
+        message: chat_domain.InboundChatMessage,
+    ) -> None:
+        if not host.is_ready_for_dispatch():
+            raise chat_domain.GatewayUnavailableError
+
+        source = host.build_inbound_source(message)
+        msg_type = (
+            self._symbols.command_message_type
+            if message.text.lstrip().startswith("/")
+            else self._symbols.text_message_type
+        )
+        event = self._symbols.message_event_cls(
+            text=message.text,
+            message_type=msg_type,
+            user_id=message.sender.device_id,
+            user_name=message.sender.device_name,
+            source=source,
+            message_id=message.client_message_id,
+        )
+        await host.handle_message(event)
+
+    async def on_processing_start(self, event: object) -> None:
+        conversation_id = _extract_conversation_id(event)
+        if conversation_id is None:
+            return
+        await self._runtime.chat_service.on_turn_started(
+            conversation_id,
+            client_message_id=_extract_client_message_id(event),
+        )
+
+    async def send(
+        self,
+        chat_id: str,
+        content: str,
+        *,
+        reply_to: str | None = None,
+        metadata: Mapping[str, object] | None = None,
+    ) -> object:
+        conversation_id = _resolve_send_conversation_id(chat_id, metadata)
+        if conversation_id is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="missing Apollo conversation_id",
+            )
+        message_id = await self._runtime.chat_service.on_assistant_reply(
+            conversation_id,
+            content,
+            reply_to_client_message_id=reply_to,
+        )
+        return self._symbols.send_result_cls(
+            success=True,
+            message_id=message_id,
+        )
+
+    async def on_processing_complete(
+        self,
+        event: object,
+        outcome: object,
+    ) -> None:
+        conversation_id = _extract_conversation_id(event)
+        if conversation_id is None:
+            return
+        await self._runtime.chat_service.on_turn_completed(
+            conversation_id,
+            map_processing_outcome(outcome),
+            client_message_id=_extract_client_message_id(event),
+        )
+
+
+class _ApolloAdapterMixin:
+    MAX_MESSAGE_LENGTH = APOLLO_MAX_MESSAGE_LENGTH
+    _apollo_core: _ApolloAdapterCore
+    _running: bool
+    _message_handler: object | None
+
+    @property
+    def authorization_is_upstream(self) -> bool:
+        return True
+
+    def is_ready_for_dispatch(self) -> bool:
+        return bool(self._running and self._message_handler is not None)
+
+    def build_inbound_source(
+        self,
+        message: chat_domain.InboundChatMessage,
+    ) -> object:
+        build_source_fn: Any = getattr(self, "build_source", None)
+        if not callable(build_source_fn):
+            msg = "Hermes BasePlatformAdapter missing build_source"
+            raise TypeError(msg)
+        return build_source_fn(
+            chat_id=message.conversation_id,
+            chat_name=message.conversation_id,
+            chat_type="dm",
+            user_id=message.sender.device_id,
+            user_name=message.sender.device_name,
+            message_id=message.client_message_id,
+        )
+
+    async def connect(self, *, is_reconnect: bool = False) -> bool:
+        del is_reconnect
+        connected = await self._apollo_core.connect()
+        self._running = connected
+        if connected:
+            _call_optional(self, "_mark_connected")
+        return connected
+
+    async def disconnect(self) -> None:
+        try:
+            await self._apollo_core.disconnect()
+        finally:
+            self._running = False
+            _call_optional(self, "_mark_disconnected")
+
+    async def dispatch_message(
+        self,
+        message: chat_domain.InboundChatMessage,
+    ) -> None:
+        host: Any = self
+        await self._apollo_core.dispatch_message(host, message)
+
+    async def on_processing_start(self, event: object) -> None:
+        await self._apollo_core.on_processing_start(event)
+
+    async def send(
+        self,
+        chat_id: str,
+        content: str,
+        reply_to: str | None = None,
+        metadata: Mapping[str, object] | None = None,
+    ) -> object:
+        return await self._apollo_core.send(
+            chat_id,
+            content,
+            reply_to=reply_to,
+            metadata=metadata,
+        )
+
+    async def on_processing_complete(
+        self,
+        event: object,
+        outcome: object,
+    ) -> None:
+        await self._apollo_core.on_processing_complete(event, outcome)
+
+    async def get_chat_info(self, chat_id: str) -> dict[str, object]:
+        return {"name": chat_id, "type": "dm"}
+
+
+def create_apollo_platform_adapter(
+    platform_config: object,
+    runtime_factory: Callable[[chat_domain.ChatTurnDispatcher], PlatformAdapterRuntime],
+    *,
+    symbols: HermesPlatformSymbols | None = None,
+) -> object:
+    resolved = _load_hermes_symbols(symbols)
+    dispatcher_proxy = LateBoundTurnDispatcher()
+    core = _ApolloAdapterCore(
+        runtime=runtime_factory(dispatcher_proxy),
+        symbols=resolved,
+        relay_url_override=extract_relay_url_override(platform_config),
+    )
+    base_adapter_cls = resolved.base_adapter_cls
+    platform_value = resolved.platform_factory(plugin_config.PLUGIN_NAME)
+
+    class _ApolloPlatformAdapter(_ApolloAdapterMixin, base_adapter_cls):
+        def __init__(self) -> None:
+            super().__init__(platform_config, platform_value)
+            self._apollo_core = core
+
+    adapter = _ApolloPlatformAdapter()
+    dispatcher_proxy.bind(adapter)
+    return adapter
+
+
+def _call_optional(target: object, method_name: str) -> None:
+    method = getattr(target, method_name, None)
+    if callable(method):
+        method()
+
+
+def _extract_conversation_id(event: object) -> str | None:
+    source = getattr(event, "source", None)
+    if source is None:
+        return None
+    chat_id = getattr(source, "chat_id", None)
+    if isinstance(chat_id, str) and chat_id:
+        return chat_id
+    thread_id = getattr(source, "thread_id", None)
+    if isinstance(thread_id, str) and thread_id:
+        return thread_id
+    return None
+
+
+def _extract_client_message_id(event: object) -> str | None:
+    raw = getattr(event, "message_id", None)
+    if isinstance(raw, str) and raw:
+        return raw
+    return None
+
+
+def _resolve_send_conversation_id(
+    chat_id: str,
+    metadata: Mapping[str, object] | None,
+) -> str | None:
+    if chat_id:
+        return chat_id
+    if metadata is not None:
+        thread_id = metadata.get("thread_id")
+        if isinstance(thread_id, str) and thread_id:
+            return thread_id
+    return None

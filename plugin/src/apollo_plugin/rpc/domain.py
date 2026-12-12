@@ -14,6 +14,10 @@ MAX_DEVICE_NAME_LENGTH = 128
 
 METHOD_HELLO = "hello"
 METHOD_PAIR = "pair"
+METHOD_SEND = "send"
+
+EVENT_TURN = "turn"
+EVENT_MESSAGE = "message"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -39,6 +43,32 @@ class PairResponse:
     device_id: str
     device_secret: str
     preview_key: str
+
+
+@dataclasses.dataclass(frozen=True)
+class SendRequest:
+    conversation_id: str
+    client_message_id: str
+    text: str
+
+
+@dataclasses.dataclass(frozen=True)
+class SendResponse:
+    conversation_id: str
+    client_message_id: str
+    deduplicated: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class AuthenticatedDevice:
+    device_id: str
+    device_name: str
+
+
+@dataclasses.dataclass(frozen=True)
+class RpcSessionContext:
+    authenticated_device: AuthenticatedDevice | None = None
+    pair_handler: PairHandler | None = None
 
 
 class RpcDomainError(Exception):
@@ -73,6 +103,18 @@ class PairingUnavailableError(RpcDomainError):
         super().__init__(details)
 
 
+class UnauthorizedError(RpcDomainError):
+    def __init__(
+        self,
+        details: str = "paired device authentication is required for this call",
+    ) -> None:
+        super().__init__(details)
+
+
+class GatewayUnavailableError(RpcDomainError):
+    pass
+
+
 class InvalidParamsError(RpcDomainError):
     @classmethod
     def empty_device_name(cls) -> InvalidParamsError:
@@ -99,6 +141,10 @@ class PairHandler(Protocol):
     async def handle_pair(self, request: PairRequest) -> PairResponse: ...
 
 
+class SendHandler(Protocol):
+    async def handle_send(self, request: SendRequest) -> SendResponse: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class ActivePairingChallenge:
     psk: bytes
@@ -117,6 +163,12 @@ class EventSender(Protocol):
     ) -> None: ...
 
 
+class SessionEventObserver(Protocol):
+    def register(self, sender: EventSender) -> None: ...
+
+    def unregister(self, sender: EventSender) -> None: ...
+
+
 class RpcSessionServer(Protocol):
     async def serve_channel(self, channel: EncryptedMessageChannel) -> None: ...
 
@@ -129,6 +181,7 @@ class CoreRpcService:
         min_protocol_version: int = MIN_SUPPORTED_PROTOCOL_VERSION,
         max_protocol_version: int = MAX_SUPPORTED_PROTOCOL_VERSION,
         pair_handler: PairHandler | None = None,
+        send_handler: SendHandler | None = None,
     ) -> None:
         if min_protocol_version < 1 or max_protocol_version < min_protocol_version:
             msg = (
@@ -140,6 +193,7 @@ class CoreRpcService:
         self._min_protocol_version = min_protocol_version
         self._max_protocol_version = max_protocol_version
         self._pair_handler = pair_handler
+        self._send_handler = send_handler
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if (
@@ -165,6 +219,11 @@ class CoreRpcService:
         return await self._pair_handler.handle_pair(
             PairRequest(device_name=device_name),
         )
+
+    async def handle_send(self, request: SendRequest) -> SendResponse:
+        if self._send_handler is None:
+            raise UnauthorizedError
+        return await self._send_handler.handle_send(request)
 
 
 def _normalize_device_name(raw_name: str) -> str:

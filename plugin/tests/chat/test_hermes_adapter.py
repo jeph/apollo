@@ -1,0 +1,374 @@
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import dataclasses
+import datetime as dt
+import enum
+import types
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.chat import hermes_platform_adapter, hermes_transcript_adapter
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Generator, Sequence
+
+_FIXED_TIME = dt.datetime(2026, 12, 11, 17, 0, tzinfo=dt.UTC)
+
+
+class _FakePlatform(enum.StrEnum):
+    APOLLO = "apollo"
+
+
+class _FakeMessageType(enum.StrEnum):
+    TEXT = "text"
+    COMMAND = "command"
+
+
+class _FakeOutcome(enum.StrEnum):
+    SUCCESS = "success"
+    FAILURE = "failure"
+    CANCELLED = "cancelled"
+
+
+@dataclasses.dataclass
+class _FakeSendResult:
+    success: bool
+    message_id: str | None = None
+    error: str | None = None
+
+
+@dataclasses.dataclass
+class _FakeSource:
+    chat_id: str
+    chat_name: str | None
+    chat_type: str
+    user_id: str | None
+    user_name: str | None
+    message_id: str | None
+
+
+@dataclasses.dataclass
+class _FakeMessageEvent:
+    text: str
+    message_type: _FakeMessageType
+    user_id: str | None
+    user_name: str | None
+    source: _FakeSource
+    message_id: str | None
+
+
+class _FakeBasePlatformAdapter:
+    def __init__(self, config: object, platform: object) -> None:
+        self.config = config
+        self.platform = platform
+        self._running = False
+        self._message_handler: object | None = None
+        self.handled_events: list[_FakeMessageEvent] = []
+        self.marked_connected = False
+        self.marked_disconnected = False
+
+    def set_message_handler(self, handler: object) -> None:
+        self._message_handler = handler
+
+    def _mark_connected(self) -> None:
+        self.marked_connected = True
+
+    def _mark_disconnected(self) -> None:
+        self.marked_disconnected = True
+
+    def build_source(self, **kwargs: str | None) -> _FakeSource:
+        return _FakeSource(
+            chat_id=str(kwargs["chat_id"]),
+            chat_name=kwargs.get("chat_name"),
+            chat_type=str(kwargs.get("chat_type") or "dm"),
+            user_id=kwargs.get("user_id"),
+            user_name=kwargs.get("user_name"),
+            message_id=kwargs.get("message_id"),
+        )
+
+    async def handle_message(self, event: _FakeMessageEvent) -> None:
+        self.handled_events.append(event)
+
+
+class _FakeGatewaySession:
+    def __init__(self) -> None:
+        self.connect_overrides: list[str | None] = []
+        self.disconnected = False
+
+    async def connect(self, relay_url_override: str | None = None) -> bool:
+        self.connect_overrides.append(relay_url_override)
+        return True
+
+    async def disconnect(self) -> None:
+        self.disconnected = True
+
+
+class _InMemoryDedupStore:
+    def __init__(self) -> None:
+        self._seen: set[str] = set()
+
+    def try_record(
+        self,
+        client_message_id: str,
+        conversation_id: str,
+        created_at: dt.datetime,
+    ) -> bool:
+        del conversation_id, created_at
+        if client_message_id in self._seen:
+            return False
+        self._seen.add(client_message_id)
+        return True
+
+    def delete(self, client_message_id: str) -> None:
+        self._seen.discard(client_message_id)
+
+    def prune_older_than(self, cutoff: dt.datetime) -> int:
+        del cutoff
+        return 0
+
+
+class _RecordingPublisher:
+    def __init__(self) -> None:
+        self.turns: list[chat_domain.TurnEvent] = []
+        self.messages: list[chat_domain.ChatMessageEvent] = []
+
+    async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
+        self.turns.append(event)
+
+    async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
+        self.messages.append(event)
+
+
+class _EmptyTranscriptReader:
+    async def find_recent_messages(
+        self,
+        conversation_id: str,
+        *,
+        limit: int = chat_domain.DEFAULT_TRANSCRIPT_LOOKUP_LIMIT,
+    ) -> tuple[chat_domain.PersistedMessage, ...]:
+        del conversation_id, limit
+        return ()
+
+
+def _create_test_adapter(
+    *,
+    relay_url: str | None = "wss://r.example",
+) -> tuple[Any, _FakeGatewaySession, _RecordingPublisher, list[bool]]:
+    fake_session = _FakeGatewaySession()
+    publisher = _RecordingPublisher()
+    closed_flag: list[bool] = []
+
+    def _runtime_factory(
+        dispatcher: chat_domain.ChatTurnDispatcher,
+    ) -> hermes_platform_adapter.PlatformAdapterRuntime:
+        chat_service = chat_domain.ChatService(
+            dedup_store=_InMemoryDedupStore(),
+            dispatcher=dispatcher,
+            event_publisher=publisher,
+            transcript_reader=_EmptyTranscriptReader(),
+            clock=lambda: _FIXED_TIME,
+        )
+        return hermes_platform_adapter.PlatformAdapterRuntime(
+            session=fake_session,
+            chat_service=chat_service,
+            close_resources=lambda: closed_flag.append(True),
+        )
+
+    symbols = hermes_platform_adapter.HermesPlatformSymbols(
+        base_adapter_cls=_FakeBasePlatformAdapter,
+        send_result_cls=_FakeSendResult,
+        platform_factory=_FakePlatform,
+        message_event_cls=_FakeMessageEvent,
+        text_message_type=_FakeMessageType.TEXT,
+        command_message_type=_FakeMessageType.COMMAND,
+    )
+    extra = {"relay_url": relay_url} if relay_url is not None else {}
+    adapter: Any = hermes_platform_adapter.create_apollo_platform_adapter(
+        types.SimpleNamespace(extra=extra),
+        _runtime_factory,
+        symbols=symbols,
+    )
+    return adapter, fake_session, publisher, closed_flag
+
+
+class TestHermesPlatformAdapter:
+    def test_should_declare_upstream_auth_and_shared_max_message_length(self) -> None:
+        adapter, _, _, _ = _create_test_adapter()
+
+        assert adapter.authorization_is_upstream is True
+        assert adapter.MAX_MESSAGE_LENGTH == chat_domain.MAX_MESSAGE_TEXT_BYTES
+
+    def test_should_reject_dispatch_before_connect_and_close_resources_on_disconnect(
+        self,
+    ) -> None:
+        adapter, fake_session, _, closed_flag = _create_test_adapter()
+
+        async def _exercise() -> None:
+            with pytest.raises(chat_domain.GatewayUnavailableError):
+                await adapter.dispatch_message(
+                    chat_domain.InboundChatMessage(
+                        conversation_id="conv-1",
+                        client_message_id="msg-0",
+                        text="before connect",
+                        sender=chat_domain.AuthenticatedSender("dev-1", "Phone"),
+                    ),
+                )
+
+            assert await adapter.connect() is True
+            await adapter.disconnect()
+
+        asyncio.run(_exercise())
+
+        assert fake_session.connect_overrides == ["wss://r.example"]
+        assert fake_session.disconnected is True
+        assert adapter.marked_connected is True
+        assert adapter.marked_disconnected is True
+        assert closed_flag == [True]
+
+    def test_should_dispatch_commands_and_emit_turn_and_reply_events(self) -> None:
+        adapter, _, publisher, _ = _create_test_adapter()
+
+        async def _exercise() -> _FakeSendResult:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage(
+                    conversation_id="conv-1",
+                    client_message_id="msg-1",
+                    text="/help",
+                    sender=chat_domain.AuthenticatedSender("dev-1", "Phone"),
+                ),
+            )
+            dispatched_event = adapter.handled_events[0]
+            await adapter.on_processing_start(dispatched_event)
+            raw_send_result = await adapter.send(
+                "conv-1",
+                "Help reply",
+                reply_to="msg-1",
+            )
+            assert isinstance(raw_send_result, _FakeSendResult)
+            await adapter.on_processing_complete(
+                dispatched_event,
+                _FakeOutcome.CANCELLED,
+            )
+            await adapter.disconnect()
+            return raw_send_result
+
+        send_result = asyncio.run(_exercise())
+
+        assert adapter.handled_events[0].message_type is _FakeMessageType.COMMAND
+        assert adapter.handled_events[0].source.chat_id == "conv-1"
+        assert adapter.handled_events[0].source.chat_type == "dm"
+        assert send_result.success is True
+        assert send_result.message_id is not None
+        assert [turn.status for turn in publisher.turns] == [
+            chat_domain.TurnStatus.STARTED,
+            chat_domain.TurnStatus.STOPPED,
+        ]
+        assert [msg.content for msg in publisher.messages] == ["Help reply"]
+
+
+class TestHermesTranscriptReader:
+    def test_should_map_user_and_assistant_rows_from_hermes_persistence_store(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        fake_rows = [
+            types.SimpleNamespace(
+                id=1,
+                role="user",
+                content="Hello",
+                timestamp=1_700_000_001.25,
+                platform_message_id="client-1",
+            ),
+            types.SimpleNamespace(
+                id=2,
+                role="tool",
+                content="tool output",
+                timestamp=1_700_000_001.5,
+                platform_message_id=None,
+            ),
+            types.SimpleNamespace(
+                id=3,
+                role="assistant",
+                content=[
+                    {"type": "text", "text": "Hi "},
+                    {"type": "text", "text": "there!"},
+                ],
+                timestamp=1_700_000_002.0,
+                platform_message_id=None,
+            ),
+        ]
+        fake_session_entry = types.SimpleNamespace(
+            session=types.SimpleNamespace(
+                session_id="sess-1",
+                chat_id="conv-abc",
+                thread_id=None,
+            ),
+        )
+
+        class _FakeSessionsRepo:
+            def list_gateway_sessions(
+                self,
+                *,
+                platform: str | None = None,
+                active_only: bool = True,
+            ) -> Sequence[object]:
+                if platform == "apollo" and active_only:
+                    return (fake_session_entry,)
+                return ()
+
+        class _FakeMessagesRepo:
+            def read_transcript(
+                self,
+                session_id: object,
+                *args: object,
+            ) -> Sequence[object]:
+                del args
+                return tuple(fake_rows) if session_id == "sess-1" else ()
+
+        class _FakeStore:
+            @property
+            def sessions(self) -> _FakeSessionsRepo:
+                return _FakeSessionsRepo()
+
+            @property
+            def messages(self) -> _FakeMessagesRepo:
+                return _FakeMessagesRepo()
+
+        fake_store = _FakeStore()
+
+        @contextlib.contextmanager
+        def _fake_opener(
+            _path: pathlib.Path,
+        ) -> Generator[hermes_transcript_adapter.PersistenceHandle]:
+            yield fake_store
+
+        reader = hermes_transcript_adapter.HermesTranscriptReader(
+            tmp_path,
+            persistence_opener=_fake_opener,
+        )
+
+        actual = asyncio.run(reader.find_recent_messages("conv-abc"))
+
+        assert actual == (
+            chat_domain.PersistedMessage(
+                message_id=1,
+                role=chat_domain.MessageRole.USER,
+                content="Hello",
+                timestamp_ms=1_700_000_001_250,
+                platform_message_id="client-1",
+            ),
+            chat_domain.PersistedMessage(
+                message_id=3,
+                role=chat_domain.MessageRole.ASSISTANT,
+                content="Hi there!",
+                timestamp_ms=1_700_000_002_000,
+                platform_message_id=None,
+            ),
+        )

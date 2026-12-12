@@ -5,13 +5,13 @@ import logging
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin.noise import domain as noise_domain
+from apollo_plugin.rpc import domain as rpc_domain
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from apollo_plugin.credentials import domain as credentials_domain
     from apollo_plugin.relay import domain as relay_domain
-    from apollo_plugin.rpc import domain as rpc_domain
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ class DeviceSecretsProvider(Protocol):
 @dataclasses.dataclass(frozen=True)
 class _ResolvedSessionAuth:
     psk: bytes
-    pair_handler: rpc_domain.PairHandler | None
+    context: rpc_domain.RpcSessionContext
 
 
 class NoiseRpcSessionHandler:
@@ -37,7 +37,7 @@ class NoiseRpcSessionHandler:
         secrets_provider: DeviceSecretsProvider,
         cipher_factory: noise_domain.NoiseCipherFactory,
         rpc_server_factory: Callable[
-            [rpc_domain.PairHandler | None],
+            [rpc_domain.RpcSessionContext],
             rpc_domain.RpcSessionServer,
         ],
         framing_config: noise_domain.FramingConfig = (
@@ -79,7 +79,7 @@ class NoiseRpcSessionHandler:
         if signal.device_id is not None:
             self._secrets_provider.touch_device_last_seen(signal.device_id)
 
-        rpc_server = self._rpc_server_factory(auth.pair_handler)
+        rpc_server = self._rpc_server_factory(auth.context)
         try:
             await rpc_server.serve_channel(encrypted_channel)
         finally:
@@ -123,7 +123,15 @@ class NoiseRpcSessionHandler:
             device = self._secrets_provider.get_device(signal.device_id)
             if device is None:
                 return None
-            return _ResolvedSessionAuth(psk=device.shared_secret, pair_handler=None)
+            return _ResolvedSessionAuth(
+                psk=device.shared_secret,
+                context=rpc_domain.RpcSessionContext(
+                    authenticated_device=rpc_domain.AuthenticatedDevice(
+                        device_id=device.device_id,
+                        device_name=device.name,
+                    ),
+                ),
+            )
 
         if self._pairing_challenge_provider is None:
             return None
@@ -132,5 +140,7 @@ class NoiseRpcSessionHandler:
             return None
         return _ResolvedSessionAuth(
             psk=challenge.psk,
-            pair_handler=challenge.pair_handler,
+            context=rpc_domain.RpcSessionContext(
+                pair_handler=challenge.pair_handler,
+            ),
         )

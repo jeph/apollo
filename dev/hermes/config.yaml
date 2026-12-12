@@ -4,3 +4,6 @@ model:
   base_url: http://fake-llm:8000/v1
   api_mode: chat_completions
   context_length: 128000
+plugins:
+  enabled:
+    - apollo

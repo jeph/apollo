@@ -41,6 +41,59 @@
       "title": "HelloResult",
       "type": "object"
     },
+    "MessageEventParams": {
+      "properties": {
+        "client_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Message Id"
+        },
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "message_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message Id"
+        },
+        "role": {
+          "$ref": "#/$defs/WireMessageRole"
+        },
+        "timestamp_ms": {
+          "title": "Timestamp Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "role",
+        "content",
+        "timestamp_ms",
+        "message_id",
+        "client_message_id"
+      ],
+      "title": "MessageEventParams",
+      "type": "object"
+    },
     "PairParams": {
       "properties": {
         "device_name": {
@@ -120,6 +173,118 @@
       ],
       "title": "RpcErrorData",
       "type": "object"
+    },
+    "SendParams": {
+      "properties": {
+        "client_message_id": {
+          "title": "Client Message Id",
+          "type": "string"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "client_message_id",
+        "text"
+      ],
+      "title": "SendParams",
+      "type": "object"
+    },
+    "SendResult": {
+      "properties": {
+        "client_message_id": {
+          "title": "Client Message Id",
+          "type": "string"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "deduplicated": {
+          "title": "Deduplicated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "client_message_id",
+        "deduplicated"
+      ],
+      "title": "SendResult",
+      "type": "object"
+    },
+    "TurnEventParams": {
+      "properties": {
+        "client_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Message Id"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "status": {
+          "$ref": "#/$defs/WireTurnStatus"
+        },
+        "timestamp_ms": {
+          "title": "Timestamp Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "status",
+        "timestamp_ms",
+        "client_message_id",
+        "error"
+      ],
+      "title": "TurnEventParams",
+      "type": "object"
+    },
+    "WireMessageRole": {
+      "enum": [
+        "user",
+        "assistant"
+      ],
+      "title": "WireMessageRole",
+      "type": "string"
+    },
+    "WireTurnStatus": {
+      "enum": [
+        "started",
+        "finished",
+        "stopped",
+        "failed"
+      ],
+      "title": "WireTurnStatus",
+      "type": "string"
     }
   },
   "properties": {
@@ -129,6 +294,9 @@
     "hello_result": {
       "$ref": "#/$defs/HelloResult"
     },
+    "message_event_params": {
+      "$ref": "#/$defs/MessageEventParams"
+    },
     "pair_params": {
       "$ref": "#/$defs/PairParams"
     },
@@ -137,6 +305,15 @@
     },
     "rpc_error_data": {
       "$ref": "#/$defs/RpcErrorData"
+    },
+    "send_params": {
+      "$ref": "#/$defs/SendParams"
+    },
+    "send_result": {
+      "$ref": "#/$defs/SendResult"
+    },
+    "turn_event_params": {
+      "$ref": "#/$defs/TurnEventParams"
     }
   },
   "required": [
@@ -144,6 +321,10 @@
     "hello_result",
     "pair_params",
     "pair_result",
+    "send_params",
+    "send_result",
+    "turn_event_params",
+    "message_event_params",
     "rpc_error_data"
   ],
   "title": "ApolloWireSchema",

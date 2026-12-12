@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import enum
+
 import pydantic
 
 from apollo_plugin.rpc import domain as rpc_domain
 
 REASON_UNSUPPORTED_PROTOCOL_VERSION = "unsupported_protocol_version"
 REASON_PAIRING_UNAVAILABLE = "pairing_unavailable"
+REASON_UNAUTHORIZED = "unauthorized"
+REASON_GATEWAY_UNAVAILABLE = "gateway_unavailable"
 REASON_INVALID_PARAMS = "invalid_params"
 
 
@@ -14,6 +18,18 @@ class ApolloWireModel(pydantic.BaseModel):
         strict=True,
         json_schema_serialization_defaults_required=True,
     )
+
+
+class WireTurnStatus(enum.StrEnum):
+    STARTED = "started"
+    FINISHED = "finished"
+    STOPPED = "stopped"
+    FAILED = "failed"
+
+
+class WireMessageRole(enum.StrEnum):
+    USER = "user"
+    ASSISTANT = "assistant"
 
 
 class HelloParams(ApolloWireModel):
@@ -37,6 +53,35 @@ class PairResult(ApolloWireModel):
     preview_key: str
 
 
+class SendParams(ApolloWireModel):
+    conversation_id: str
+    client_message_id: str
+    text: str
+
+
+class SendResult(ApolloWireModel):
+    conversation_id: str
+    client_message_id: str
+    deduplicated: bool
+
+
+class TurnEventParams(ApolloWireModel):
+    conversation_id: str
+    status: WireTurnStatus
+    timestamp_ms: int
+    client_message_id: str | None = None
+    error: str | None = None
+
+
+class MessageEventParams(ApolloWireModel):
+    conversation_id: str
+    role: WireMessageRole
+    content: str
+    timestamp_ms: int
+    message_id: int | None = None
+    client_message_id: str | None = None
+
+
 class RpcErrorData(ApolloWireModel):
     reason: str
     details: str
@@ -49,6 +94,10 @@ class ApolloWireSchema(ApolloWireModel):
     hello_result: HelloResult
     pair_params: PairParams
     pair_result: PairResult
+    send_params: SendParams
+    send_result: SendResult
+    turn_event_params: TurnEventParams
+    message_event_params: MessageEventParams
     rpc_error_data: RpcErrorData
 
 
@@ -74,4 +123,20 @@ def pair_result_from_domain(response: rpc_domain.PairResponse) -> PairResult:
         device_id=response.device_id,
         device_secret=response.device_secret,
         preview_key=response.preview_key,
+    )
+
+
+def send_params_to_domain(params: SendParams) -> rpc_domain.SendRequest:
+    return rpc_domain.SendRequest(
+        conversation_id=params.conversation_id,
+        client_message_id=params.client_message_id,
+        text=params.text,
+    )
+
+
+def send_result_from_domain(response: rpc_domain.SendResponse) -> SendResult:
+    return SendResult(
+        conversation_id=response.conversation_id,
+        client_message_id=response.client_message_id,
+        deduplicated=response.deduplicated,
     )

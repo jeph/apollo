@@ -21,6 +21,7 @@ PLUGIN_DATA_SUBDIR = "plugin-data"
 SECRETS_FILENAME = "secrets.json"
 STATUS_FILENAME = "relay_status.json"
 PAIRING_CHALLENGE_FILENAME = "pairing_challenge.json"
+DATABASE_FILENAME = "apollo.db"
 
 
 def plugin_version() -> str:
@@ -62,6 +63,10 @@ class PluginRuntimeConfig:
         return self.data_dir / PAIRING_CHALLENGE_FILENAME
 
     @property
+    def database_path(self) -> pathlib.Path:
+        return self.data_dir / DATABASE_FILENAME
+
+    @property
     def relay_url(self) -> str | None:
         if self.relay_config is None:
             return None
@@ -71,29 +76,46 @@ class PluginRuntimeConfig:
 def resolve_runtime_config(
     env: Mapping[str, str],
     default_hermes_home: pathlib.Path,
+    *,
+    default_data_dir: pathlib.Path | None = None,
 ) -> PluginRuntimeConfig:
-    data_dir = _resolve_data_dir(env, default_hermes_home)
-    raw_relay_url = non_blank(env.get(APOLLO_RELAY_URL_ENV))
-    relay_config = (
-        relay_domain.RelayConfig(relay_url=raw_relay_url)
-        if raw_relay_url is not None
-        else None
+    data_dir = _resolve_data_dir(
+        env,
+        default_hermes_home,
+        default_data_dir=default_data_dir,
     )
+    relay_config = try_parse_relay_config(env.get(APOLLO_RELAY_URL_ENV))
     return PluginRuntimeConfig(data_dir=data_dir, relay_config=relay_config)
+
+
+def plugin_data_dir_under(hermes_home: pathlib.Path) -> pathlib.Path:
+    return hermes_home / PLUGIN_DATA_SUBDIR / PLUGIN_NAME
+
+
+def resolve_hermes_home(
+    env: Mapping[str, str],
+    default_hermes_home: pathlib.Path,
+) -> pathlib.Path:
+    hermes_home_env = non_blank(env.get(HERMES_HOME_ENV))
+    if hermes_home_env is not None:
+        return pathlib.Path(hermes_home_env).expanduser()
+    return default_hermes_home
 
 
 def _resolve_data_dir(
     env: Mapping[str, str],
     default_hermes_home: pathlib.Path,
+    *,
+    default_data_dir: pathlib.Path | None = None,
 ) -> pathlib.Path:
     explicit_dir = non_blank(env.get(APOLLO_DATA_DIR_ENV))
     if explicit_dir is not None:
         return pathlib.Path(explicit_dir).expanduser()
 
-    configured_home = non_blank(env.get(HERMES_HOME_ENV))
-    hermes_home = (
-        pathlib.Path(configured_home).expanduser()
-        if configured_home is not None
-        else default_hermes_home
-    )
-    return hermes_home / PLUGIN_DATA_SUBDIR / PLUGIN_NAME
+    if non_blank(env.get(HERMES_HOME_ENV)) is not None:
+        return plugin_data_dir_under(resolve_hermes_home(env, default_hermes_home))
+
+    if default_data_dir is not None:
+        return default_data_dir
+
+    return plugin_data_dir_under(default_hermes_home)

@@ -5,7 +5,10 @@ import base64
 import datetime as dt
 import json
 import pathlib
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 import jsonrpcclient
 import pytest
@@ -135,16 +138,29 @@ def _make_session_handler(
     *,
     secrets_service: credentials_domain.SecretsService,
     pairing_challenge_provider: rpc_domain.PairingChallengeProvider | None = None,
+    send_handler_factory: (
+        Callable[[rpc_domain.AuthenticatedDevice], rpc_domain.SendHandler] | None
+    ) = None,
+    event_observer: rpc_domain.SessionEventObserver | None = None,
 ) -> session_handler.NoiseRpcSessionHandler:
     def _build_rpc_server(
-        pair_handler: rpc_domain.PairHandler | None,
+        context: rpc_domain.RpcSessionContext,
     ) -> rpc_domain.RpcSessionServer:
+        send_handler: rpc_domain.SendHandler | None = None
+        observer: rpc_domain.SessionEventObserver | None = None
+        if context.authenticated_device is not None:
+            if callable(send_handler_factory):
+                send_handler = send_handler_factory(context.authenticated_device)
+            observer = event_observer
+
         rpc_service = rpc_domain.CoreRpcService(
             plugin_version="0.1.0",
-            pair_handler=pair_handler,
+            pair_handler=context.pair_handler,
+            send_handler=send_handler,
         )
         return jsonrpc_adapter.JsonRpcNoiseServer(
             jsonrpc_adapter.build_rpc_methods(rpc_service),
+            event_observer=observer,
         )
 
     return session_handler.NoiseRpcSessionHandler(
@@ -257,9 +273,15 @@ class TestWireSchemaExport:
         assert set(defs.keys()) == {
             "HelloParams",
             "HelloResult",
+            "MessageEventParams",
             "PairParams",
             "PairResult",
             "RpcErrorData",
+            "SendParams",
+            "SendResult",
+            "TurnEventParams",
+            "WireMessageRole",
+            "WireTurnStatus",
         }
         assert set(defs["RpcErrorData"]["required"]) == {
             "reason",
