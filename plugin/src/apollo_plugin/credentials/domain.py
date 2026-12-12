@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-import base64
 import dataclasses
 import enum
 import hashlib
 from typing import TYPE_CHECKING, Protocol
+
+from apollo_plugin.shared import base64url
 
 if TYPE_CHECKING:
     import datetime as dt
@@ -19,6 +20,7 @@ class KeyField(enum.StrEnum):
     PRIVATE_KEY = "private_key"
     PUBLIC_KEY = "public_key"
     DEVICE_PSK = "device_psk"
+    PAIRING_PSK = "pairing_psk"
     PREVIEW_KEY = "preview_key"
 
 
@@ -48,7 +50,7 @@ def require_key_length(field: KeyField, value: bytes) -> None:
 def derive_mailbox_id(public_key: bytes) -> str:
     require_key_length(KeyField.PUBLIC_KEY, public_key)
     digest = hashlib.sha256(MAILBOX_ID_DOMAIN_SEPARATOR + public_key).digest()
-    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+    return base64url.encode_nopad(digest)
 
 
 def public_key_fingerprint(public_key: bytes) -> str:

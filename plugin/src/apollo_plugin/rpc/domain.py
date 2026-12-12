@@ -99,6 +99,16 @@ class PairHandler(Protocol):
     async def handle_pair(self, request: PairRequest) -> PairResponse: ...
 
 
+@dataclasses.dataclass(frozen=True)
+class ActivePairingChallenge:
+    psk: bytes
+    pair_handler: PairHandler
+
+
+class PairingChallengeProvider(Protocol):
+    def active_challenge(self) -> ActivePairingChallenge | None: ...
+
+
 class EventSender(Protocol):
     async def send_event(
         self,

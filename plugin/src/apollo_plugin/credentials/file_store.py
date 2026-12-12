@@ -1,20 +1,18 @@
 from __future__ import annotations
 
-import base64
-import binascii
 import datetime as dt
 import json
 from typing import TYPE_CHECKING, Any
 
 from apollo_plugin.credentials import domain
-from apollo_plugin.shared import atomic_file
+from apollo_plugin.shared import atomic_file, base64url
 
 if TYPE_CHECKING:
     import pathlib
 
 SECRETS_SCHEMA_VERSION = 1
-DIR_MODE = 0o700
-FILE_MODE = 0o600
+DIR_MODE = atomic_file.PRIVATE_DIR_MODE
+FILE_MODE = atomic_file.PRIVATE_FILE_MODE
 
 
 class FileSecretsRepository:
@@ -167,13 +165,13 @@ def _require_str(value: object, field_name: str) -> str:
 
 
 def _encode_bytes(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).decode("ascii")
+    return base64url.encode_padded(raw)
 
 
 def _decode_bytes(raw: str, field_name: str) -> bytes:
     try:
-        return base64.urlsafe_b64decode(raw.encode("ascii"))
-    except (UnicodeEncodeError, binascii.Error, ValueError) as exc:
+        return base64url.decode(raw)
+    except ValueError as exc:
         msg = f"{field_name} is not valid base64url: {exc}"
         raise domain.CorruptedSecretsStoreError(msg) from exc
 

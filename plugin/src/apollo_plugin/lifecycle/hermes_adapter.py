@@ -5,14 +5,17 @@ import importlib
 import pathlib
 from typing import TYPE_CHECKING, Protocol
 
+from apollo_plugin import cli as apollo_cli
 from apollo_plugin import config as plugin_config
-from apollo_plugin.status import cli_adapter
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
     from apollo_plugin.lifecycle import domain as lifecycle_domain
+    from apollo_plugin.pairing import cli_adapter as pairing_cli
+    from apollo_plugin.pairing import domain as pairing_domain
+    from apollo_plugin.status import cli_adapter as status_cli
 
 DEFAULT_FALLBACK_HERMES_HOME = pathlib.Path.home() / ".hermes"
 _REQUIRED_DEPENDENCIES: tuple[tuple[str, str], ...] = (
@@ -21,6 +24,7 @@ _REQUIRED_DEPENDENCIES: tuple[tuple[str, str], ...] = (
     ("jsonrpcserver", "jsonrpcserver"),
     ("noise.connection", "noiseprotocol"),
     ("pydantic", "pydantic"),
+    ("qrcode", "qrcode"),
     ("websockets", "websockets"),
 )
 
@@ -53,7 +57,9 @@ class HermesPluginContext(Protocol):
 class HermesSurfaces:
     runtime_config: plugin_config.PluginRuntimeConfig
     session_factory: Callable[[], lifecycle_domain.ApolloGatewaySession]
-    status_reporter_factory: Callable[[], cli_adapter.StatusReporter]
+    status_reporter_factory: Callable[[], status_cli.StatusReporter]
+    pairing_controller_factory: Callable[[], pairing_cli.PairingCliController]
+    qr_renderer: pairing_domain.QrCodeRenderer
 
 
 def default_hermes_home() -> pathlib.Path:
@@ -174,9 +180,11 @@ def register_hermes_surfaces(
     ctx.register_cli_command(
         plugin_config.PLUGIN_NAME,
         "Manage the Apollo mobile gateway",
-        setup_fn=lambda parser: cli_adapter.configure_apollo_parser(
+        setup_fn=lambda parser: apollo_cli.configure_apollo_parser(
             parser,
-            surfaces.status_reporter_factory,
+            status_reporter_factory=surfaces.status_reporter_factory,
+            pairing_controller_factory=surfaces.pairing_controller_factory,
+            qr_renderer=surfaces.qr_renderer,
         ),
     )
 

@@ -20,6 +20,7 @@ HERMES_HOME_ENV = "HERMES_HOME"
 PLUGIN_DATA_SUBDIR = "plugin-data"
 SECRETS_FILENAME = "secrets.json"
 STATUS_FILENAME = "relay_status.json"
+PAIRING_CHALLENGE_FILENAME = "pairing_challenge.json"
 
 
 def plugin_version() -> str:
@@ -55,6 +56,10 @@ class PluginRuntimeConfig:
     @property
     def status_path(self) -> pathlib.Path:
         return self.data_dir / STATUS_FILENAME
+
+    @property
+    def pairing_challenge_path(self) -> pathlib.Path:
+        return self.data_dir / PAIRING_CHALLENGE_FILENAME
 
     @property
     def relay_url(self) -> str | None:

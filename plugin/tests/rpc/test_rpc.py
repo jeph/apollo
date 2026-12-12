@@ -5,7 +5,7 @@ import base64
 import datetime as dt
 import json
 import pathlib
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import jsonrpcclient
 import pytest
@@ -14,6 +14,8 @@ from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.noise import noiseprotocol_adapter
+from apollo_plugin.pairing import domain as pairing_domain
+from apollo_plugin.pairing import file_store as pairing_file_store
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import (
@@ -22,9 +24,6 @@ from apollo_plugin.rpc import (
     session_handler,
     wire_models,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 _COMMITTED_SCHEMA_PATH = _REPO_ROOT / schema_export.DEFAULT_SCHEMA_RELATIVE_PATH
@@ -135,17 +134,24 @@ async def _send_rpc(
 def _make_session_handler(
     *,
     secrets_service: credentials_domain.SecretsService,
-    pairing_psk_resolver: Callable[[], bytes | None] | None = None,
+    pairing_challenge_provider: rpc_domain.PairingChallengeProvider | None = None,
 ) -> session_handler.NoiseRpcSessionHandler:
-    rpc_service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
-    rpc_server = jsonrpc_adapter.JsonRpcNoiseServer(
-        jsonrpc_adapter.build_rpc_methods(rpc_service),
-    )
+    def _build_rpc_server(
+        pair_handler: rpc_domain.PairHandler | None,
+    ) -> rpc_domain.RpcSessionServer:
+        rpc_service = rpc_domain.CoreRpcService(
+            plugin_version="0.1.0",
+            pair_handler=pair_handler,
+        )
+        return jsonrpc_adapter.JsonRpcNoiseServer(
+            jsonrpc_adapter.build_rpc_methods(rpc_service),
+        )
+
     return session_handler.NoiseRpcSessionHandler(
         secrets_provider=secrets_service,
         cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
-        rpc_server=rpc_server,
-        pairing_psk_resolver=pairing_psk_resolver,
+        rpc_server_factory=_build_rpc_server,
+        pairing_challenge_provider=pairing_challenge_provider,
     )
 
 
@@ -696,35 +702,203 @@ class TestNoiseRpcSessionHandler:
 
         asyncio.run(_scenario())
 
-    def test_should_accept_pairing_connection_via_pairing_psk_resolver(self) -> None:
+    def test_should_pair_burn_secret_and_allow_device_secret_reconnect(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
         async def _scenario() -> None:
+            now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
             keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-            pairing_psk = bytes([0x5A] * 32)
             repo = _InMemorySecretsRepo(
                 credentials_domain.SecretsBundle(keypair=keypair),
             )
             secrets_service = credentials_domain.SecretsService(
                 repository=repo,
                 key_generator=crypto_adapter.X25519KeyPairGenerator(),
-                clock=lambda: dt.datetime.now(tz=dt.UTC),
+                clock=lambda: now,
             )
+            token_store = pairing_file_store.FilePairingTokenStore(
+                tmp_path / "pairing_token.json",
+            )
+            pairing_service = pairing_domain.PairingService(
+                secrets_service=secrets_service,
+                token_store=token_store,
+                clock=lambda: now,
+                random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
+                relay_url_resolver=lambda: "wss://relay.example.com",
+            )
+            issued = pairing_service.create_pairing_session()
             handler = _make_session_handler(
                 secrets_service=secrets_service,
-                pairing_psk_resolver=lambda: pairing_psk,
+                pairing_challenge_provider=pairing_service,
             )
+
             init_transport, resp_transport = _make_channel_pair()
-            signal = relay_domain.AppConnectSignal(
-                session_id="sess-pair",
+            pair_signal = relay_domain.AppConnectSignal(
+                session_id="sess-pair-1",
                 mailbox_id=keypair.mailbox_id,
                 device_id=None,
             )
-            handler_task = asyncio.create_task(handler(signal, resp_transport))
+            handler_task = asyncio.create_task(handler(pair_signal, resp_transport))
 
             factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
             init_cipher = factory.create(
                 noise_domain.NoiseHandshakeConfig(
                     role=noise_domain.NoiseRole.INITIATOR,
-                    psk=pairing_psk,
+                    psk=issued.payload.pairing_secret,
+                    remote_static_public_key=issued.payload.public_key,
+                ),
+            )
+            init_ch, _ = await noise_domain.perform_initiator_handshake(
+                init_transport,
+                init_cipher,
+            )
+            hello_reply = await _send_rpc(
+                init_ch,
+                rpc_domain.METHOD_HELLO,
+                {"protocol_version": rpc_domain.PROTOCOL_VERSION},
+                request_id=1,
+            )
+            assert (
+                hello_reply["result"]["protocol_version"] == rpc_domain.PROTOCOL_VERSION
+            )
+
+            pair_reply = await _send_rpc(
+                init_ch,
+                rpc_domain.METHOD_PAIR,
+                {"device_name": "Jeph's iPhone 16 Pro 📱"},
+                request_id=2,
+            )
+            device_id = pair_reply["result"]["device_id"]
+            device_secret = base64.urlsafe_b64decode(
+                pair_reply["result"]["device_secret"],
+            )
+            preview_key = base64.urlsafe_b64decode(pair_reply["result"]["preview_key"])
+            assert len(device_secret) == credentials_domain.KEY_BYTE_LENGTH
+            assert len(preview_key) == credentials_domain.KEY_BYTE_LENGTH
+
+            second_pair = await _send_rpc(
+                init_ch,
+                rpc_domain.METHOD_PAIR,
+                {"device_name": "Duplicate Attempt"},
+                request_id=3,
+            )
+            assert (
+                second_pair["error"]["code"]
+                == jsonrpc_adapter.ERROR_CODE_PAIRING_UNAVAILABLE
+            )
+
+            await init_ch.close()
+            await handler_task
+
+            replay_init, replay_resp = _make_channel_pair()
+            await handler(
+                relay_domain.AppConnectSignal(
+                    session_id="sess-pair-replay",
+                    mailbox_id=keypair.mailbox_id,
+                    device_id=None,
+                ),
+                replay_resp,
+            )
+            assert replay_resp.closed is True
+            assert await replay_init.recv_bytes() is None
+
+            device_init, device_resp = _make_channel_pair()
+            device_task = asyncio.create_task(
+                handler(
+                    relay_domain.AppConnectSignal(
+                        session_id="sess-device-1",
+                        mailbox_id=keypair.mailbox_id,
+                        device_id=device_id,
+                    ),
+                    device_resp,
+                ),
+            )
+            device_cipher = factory.create(
+                noise_domain.NoiseHandshakeConfig(
+                    role=noise_domain.NoiseRole.INITIATOR,
+                    psk=device_secret,
+                    remote_static_public_key=keypair.public_key,
+                ),
+            )
+            device_ch, _ = await noise_domain.perform_initiator_handshake(
+                device_init,
+                device_cipher,
+            )
+            device_hello = await _send_rpc(
+                device_ch,
+                rpc_domain.METHOD_HELLO,
+                {"protocol_version": rpc_domain.PROTOCOL_VERSION},
+                request_id=4,
+            )
+            assert (
+                device_hello["result"]["protocol_version"]
+                == rpc_domain.PROTOCOL_VERSION
+            )
+
+            await device_ch.close()
+            await device_task
+
+        asyncio.run(_scenario())
+
+    def test_should_forbid_paired_device_from_calling_pair_even_with_active_code(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
+            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+            device_psk = bytes([0x33] * 32)
+            existing_device = credentials_domain.PairedDevice(
+                device_id="phone-existing",
+                name="Existing Phone",
+                shared_secret=device_psk,
+                preview_key=bytes([0x44] * 32),
+                paired_at=now,
+            )
+            repo = _InMemorySecretsRepo(
+                credentials_domain.SecretsBundle(
+                    keypair=keypair,
+                    devices=(existing_device,),
+                ),
+            )
+            secrets_service = credentials_domain.SecretsService(
+                repository=repo,
+                key_generator=crypto_adapter.X25519KeyPairGenerator(),
+                clock=lambda: now,
+            )
+            token_store = pairing_file_store.FilePairingTokenStore(
+                tmp_path / "pairing_token.json",
+            )
+            pairing_service = pairing_domain.PairingService(
+                secrets_service=secrets_service,
+                token_store=token_store,
+                clock=lambda: now,
+                random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
+                relay_url_resolver=lambda: "wss://relay.example.com",
+            )
+            active = pairing_service.create_pairing_session()
+            handler = _make_session_handler(
+                secrets_service=secrets_service,
+                pairing_challenge_provider=pairing_service,
+            )
+
+            init_transport, resp_transport = _make_channel_pair()
+            handler_task = asyncio.create_task(
+                handler(
+                    relay_domain.AppConnectSignal(
+                        session_id="sess-paired-abuse",
+                        mailbox_id=keypair.mailbox_id,
+                        device_id="phone-existing",
+                    ),
+                    resp_transport,
+                ),
+            )
+            factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
+            init_cipher = factory.create(
+                noise_domain.NoiseHandshakeConfig(
+                    role=noise_domain.NoiseRole.INITIATOR,
+                    psk=device_psk,
                     remote_static_public_key=keypair.public_key,
                 ),
             )
@@ -732,14 +906,123 @@ class TestNoiseRpcSessionHandler:
                 init_transport,
                 init_cipher,
             )
-            reply = await _send_rpc(
+            pair_reply = await _send_rpc(
                 init_ch,
-                rpc_domain.METHOD_HELLO,
-                {"protocol_version": rpc_domain.PROTOCOL_VERSION},
+                rpc_domain.METHOD_PAIR,
+                {"device_name": "Rogue Second Phone"},
+                request_id=1,
             )
-            assert reply["result"]["protocol_version"] == rpc_domain.PROTOCOL_VERSION
+            assert (
+                pair_reply["error"]["code"]
+                == jsonrpc_adapter.ERROR_CODE_PAIRING_UNAVAILABLE
+            )
+            assert pairing_service.active_token() == active.token
+            assert len(secrets_service.list_devices()) == 1
 
             await init_ch.close()
             await handler_task
+
+        asyncio.run(_scenario())
+
+    def test_should_keep_token_after_bad_psk_and_refuse_revoked_device(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
+            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+            repo = _InMemorySecretsRepo(
+                credentials_domain.SecretsBundle(keypair=keypair),
+            )
+            secrets_service = credentials_domain.SecretsService(
+                repository=repo,
+                key_generator=crypto_adapter.X25519KeyPairGenerator(),
+                clock=lambda: now,
+            )
+            token_store = pairing_file_store.FilePairingTokenStore(
+                tmp_path / "pairing_token.json",
+            )
+            pairing_service = pairing_domain.PairingService(
+                secrets_service=secrets_service,
+                token_store=token_store,
+                clock=lambda: now,
+                random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
+                relay_url_resolver=lambda: "wss://relay.example.com",
+            )
+            issued = pairing_service.create_pairing_session()
+            handler = _make_session_handler(
+                secrets_service=secrets_service,
+                pairing_challenge_provider=pairing_service,
+            )
+            factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
+
+            bad_init, bad_resp = _make_channel_pair()
+            bad_task = asyncio.create_task(
+                handler(
+                    relay_domain.AppConnectSignal(
+                        session_id="sess-wrong-psk",
+                        mailbox_id=keypair.mailbox_id,
+                        device_id=None,
+                    ),
+                    bad_resp,
+                ),
+            )
+            wrong_cipher = factory.create(
+                noise_domain.NoiseHandshakeConfig(
+                    role=noise_domain.NoiseRole.INITIATOR,
+                    psk=bytes([0xEE] * 32),
+                    remote_static_public_key=keypair.public_key,
+                ),
+            )
+            with pytest.raises(noise_domain.NoiseHandshakeFailedError):
+                await noise_domain.perform_initiator_handshake(bad_init, wrong_cipher)
+            await bad_task
+
+            assert pairing_service.active_token() == issued.token
+
+            good_init, good_resp = _make_channel_pair()
+            good_task = asyncio.create_task(
+                handler(
+                    relay_domain.AppConnectSignal(
+                        session_id="sess-good-pair",
+                        mailbox_id=keypair.mailbox_id,
+                        device_id=None,
+                    ),
+                    good_resp,
+                ),
+            )
+            good_cipher = factory.create(
+                noise_domain.NoiseHandshakeConfig(
+                    role=noise_domain.NoiseRole.INITIATOR,
+                    psk=issued.payload.pairing_secret,
+                    remote_static_public_key=keypair.public_key,
+                ),
+            )
+            good_ch, _ = await noise_domain.perform_initiator_handshake(
+                good_init,
+                good_cipher,
+            )
+            pair_reply = await _send_rpc(
+                good_ch,
+                rpc_domain.METHOD_PAIR,
+                {"device_name": "Pixel 9"},
+            )
+            paired_id = pair_reply["result"]["device_id"]
+            await good_ch.close()
+            await good_task
+
+            pairing_service.revoke_device("Pixel 9")
+
+            revoked_init, revoked_resp = _make_channel_pair()
+            await handler(
+                relay_domain.AppConnectSignal(
+                    session_id="sess-revoked",
+                    mailbox_id=keypair.mailbox_id,
+                    device_id=paired_id,
+                ),
+                revoked_resp,
+            )
+            assert revoked_resp.closed is True
+            assert await revoked_init.recv_bytes() is None
 
         asyncio.run(_scenario())

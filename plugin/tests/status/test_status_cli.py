@@ -125,8 +125,9 @@ class TestStatusCli:
         )
         text_output = io.StringIO()
         parser = argparse.ArgumentParser(prog="hermes apollo")
-        cli_adapter.configure_apollo_parser(
-            parser,
+        subparsers = parser.add_subparsers(dest="apollo_command")
+        cli_adapter.register_status_subcommand(
+            subparsers,
             lambda: StubStatusReporter(report),
             output=text_output,
         )
@@ -141,8 +142,9 @@ class TestStatusCli:
 
         json_output = io.StringIO()
         json_parser = argparse.ArgumentParser(prog="hermes apollo")
-        cli_adapter.configure_apollo_parser(
-            json_parser,
+        json_subparsers = json_parser.add_subparsers(dest="apollo_command")
+        cli_adapter.register_status_subcommand(
+            json_subparsers,
             lambda: StubStatusReporter(report),
             output=json_output,
         )

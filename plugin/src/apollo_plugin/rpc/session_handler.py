@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import logging
 from typing import TYPE_CHECKING, Protocol
 
@@ -23,30 +24,54 @@ class DeviceSecretsProvider(Protocol):
     def touch_device_last_seen(self, device_id: str) -> bool: ...
 
 
+@dataclasses.dataclass(frozen=True)
+class _ResolvedSessionAuth:
+    psk: bytes
+    pair_handler: rpc_domain.PairHandler | None
+
+
 class NoiseRpcSessionHandler:
     def __init__(
         self,
         *,
         secrets_provider: DeviceSecretsProvider,
         cipher_factory: noise_domain.NoiseCipherFactory,
-        rpc_server: rpc_domain.RpcSessionServer,
+        rpc_server_factory: Callable[
+            [rpc_domain.PairHandler | None],
+            rpc_domain.RpcSessionServer,
+        ],
         framing_config: noise_domain.FramingConfig = (
             noise_domain.DEFAULT_FRAMING_CONFIG
         ),
-        pairing_psk_resolver: Callable[[], bytes | None] | None = None,
+        pairing_challenge_provider: rpc_domain.PairingChallengeProvider | None = None,
     ) -> None:
         self._secrets_provider = secrets_provider
         self._cipher_factory = cipher_factory
-        self._rpc_server = rpc_server
+        self._rpc_server_factory = rpc_server_factory
         self._framing_config = framing_config
-        self._pairing_psk_resolver = pairing_psk_resolver
+        self._pairing_challenge_provider = pairing_challenge_provider
 
     async def __call__(
         self,
         signal: relay_domain.AppConnectSignal,
         data_channel: relay_domain.DataChannel,
     ) -> None:
-        encrypted_channel = await self._accept_encrypted_channel(signal, data_channel)
+        auth = self._resolve_auth(signal)
+        if auth is None:
+            _LOGGER.warning(
+                "refusing connection without recognized credentials "
+                "session_id=%s device_id=%s",
+                signal.session_id,
+                signal.device_id,
+            )
+            await data_channel.close()
+            return
+
+        encrypted_channel = await self._accept_encrypted_channel(
+            signal,
+            data_channel,
+            auth.psk,
+        )
         if encrypted_channel is None:
             await data_channel.close()
             return
@@ -54,8 +79,9 @@ class NoiseRpcSessionHandler:
         if signal.device_id is not None:
             self._secrets_provider.touch_device_last_seen(signal.device_id)
 
+        rpc_server = self._rpc_server_factory(auth.pair_handler)
         try:
-            await self._rpc_server.serve_channel(encrypted_channel)
+            await rpc_server.serve_channel(encrypted_channel)
         finally:
             await encrypted_channel.close()
 
@@ -63,17 +89,8 @@ class NoiseRpcSessionHandler:
         self,
         signal: relay_domain.AppConnectSignal,
         data_channel: relay_domain.DataChannel,
+        psk: bytes,
     ) -> noise_domain.NoiseEncryptedChannel | None:
-        psk = self._resolve_psk(signal)
-        if psk is None:
-            _LOGGER.warning(
-                "refusing connection without recognized credentials "
-                "session_id=%s device_id=%s",
-                signal.session_id,
-                signal.device_id,
-            )
-            return None
-
         bundle = self._secrets_provider.ensure_bundle()
         cipher = self._cipher_factory.create(
             noise_domain.NoiseHandshakeConfig(
@@ -98,10 +115,22 @@ class NoiseRpcSessionHandler:
             return None
         return encrypted_channel
 
-    def _resolve_psk(self, signal: relay_domain.AppConnectSignal) -> bytes | None:
+    def _resolve_auth(
+        self,
+        signal: relay_domain.AppConnectSignal,
+    ) -> _ResolvedSessionAuth | None:
         if signal.device_id is not None:
             device = self._secrets_provider.get_device(signal.device_id)
-            return device.shared_secret if device is not None else None
-        if self._pairing_psk_resolver is not None:
-            return self._pairing_psk_resolver()
-        return None
+            if device is None:
+                return None
+            return _ResolvedSessionAuth(psk=device.shared_secret, pair_handler=None)
+
+        if self._pairing_challenge_provider is None:
+            return None
+        challenge = self._pairing_challenge_provider.active_challenge()
+        if challenge is None:
+            return None
+        return _ResolvedSessionAuth(
+            psk=challenge.psk,
+            pair_handler=challenge.pair_handler,
+        )

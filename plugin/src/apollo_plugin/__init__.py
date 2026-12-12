@@ -11,6 +11,9 @@ from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.lifecycle import domain as lifecycle_domain
 from apollo_plugin.lifecycle import hermes_adapter
 from apollo_plugin.noise import noiseprotocol_adapter
+from apollo_plugin.pairing import domain as pairing_domain
+from apollo_plugin.pairing import file_store as pairing_file_store
+from apollo_plugin.pairing import qr_adapter
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.relay import status_store, ws_adapter
 from apollo_plugin.rpc import domain as rpc_domain
@@ -48,11 +51,43 @@ def _compose_surfaces(
         clock=_utc_now,
     )
     file_status = status_store.FileStatusStore(runtime_config.status_path)
+    pairing_token_store = pairing_file_store.FilePairingTokenStore(
+        runtime_config.pairing_challenge_path,
+    )
+    random_bytes = pairing_file_store.SecretsRandomBytesGenerator()
+    qr_renderer = qr_adapter.QrcodeTerminalRenderer()
+
+    def _resolve_relay_url() -> str | None:
+        if runtime_config.relay_url is not None:
+            return runtime_config.relay_url
+        snapshot, _ = file_status.read_status()
+        if snapshot is not None:
+            return snapshot.relay_url
+        return None
+
+    pairing_service = pairing_domain.PairingService(
+        secrets_service=secrets_service,
+        token_store=pairing_token_store,
+        clock=_utc_now,
+        random_bytes=random_bytes,
+        relay_url_resolver=_resolve_relay_url,
+    )
     connect_timeout = (
         runtime_config.relay_config.connect_timeout_seconds
         if runtime_config.relay_config is not None
         else relay_domain.DEFAULT_CONNECT_TIMEOUT_SECONDS
     )
+
+    def _build_rpc_server(
+        pair_handler: rpc_domain.PairHandler | None,
+    ) -> rpc_domain.RpcSessionServer:
+        rpc_service = rpc_domain.CoreRpcService(
+            plugin_version=PLUGIN_METADATA.version,
+            pair_handler=pair_handler,
+        )
+        return jsonrpc_adapter.JsonRpcNoiseServer(
+            jsonrpc_adapter.build_rpc_methods(rpc_service),
+        )
 
     def _build_session() -> lifecycle_domain.ApolloGatewaySession:
         transport = ws_adapter.WebsocketsRelayTransport(
@@ -64,16 +99,11 @@ def _compose_surfaces(
             sleep=asyncio.sleep,
             pid=os.getpid(),
         )
-        rpc_service = rpc_domain.CoreRpcService(
-            plugin_version=PLUGIN_METADATA.version,
-        )
-        rpc_server = jsonrpc_adapter.JsonRpcNoiseServer(
-            jsonrpc_adapter.build_rpc_methods(rpc_service),
-        )
         handler = session_handler.NoiseRpcSessionHandler(
             secrets_provider=secrets_service,
             cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
-            rpc_server=rpc_server,
+            rpc_server_factory=_build_rpc_server,
+            pairing_challenge_provider=pairing_service,
         )
         return lifecycle_domain.ApolloGatewaySession(
             runtime_config=runtime_config,
@@ -94,6 +124,8 @@ def _compose_surfaces(
         runtime_config=runtime_config,
         session_factory=_build_session,
         status_reporter_factory=_build_status_reporter,
+        pairing_controller_factory=lambda: pairing_service,
+        qr_renderer=qr_renderer,
     )
 
 

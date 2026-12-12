@@ -50,14 +50,12 @@ def format_status_json(report: status_domain.ApolloStatusReport) -> str:
     return json.dumps(payload, indent=2) + "\n"
 
 
-def configure_apollo_parser(
-    parser: argparse.ArgumentParser,
+def register_status_subcommand(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
     reporter_factory: Callable[[], StatusReporter],
     *,
     output: TextIO | None = None,
 ) -> None:
-    subparsers = parser.add_subparsers(dest="apollo_command")
-
     status_parser = subparsers.add_parser(
         "status",
         help="Show Apollo relay connection and identity status",
@@ -76,8 +74,6 @@ def configure_apollo_parser(
         )
     )
 
-    parser.set_defaults(func=lambda _args: _print_help(parser))
-
 
 def run_status_command(
     reporter: StatusReporter,
@@ -89,9 +85,4 @@ def run_status_command(
     report = reporter.collect_status()
     rendered = format_status_json(report) if as_json else format_status_text(report)
     stream.write(rendered)
-    return 0
-
-
-def _print_help(parser: argparse.ArgumentParser) -> int:
-    parser.print_help()
     return 0

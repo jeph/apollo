@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import os
 import tempfile
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Generator
+
+PRIVATE_DIR_MODE = 0o700
+PRIVATE_FILE_MODE = 0o600
 
 
 def write_text_atomic(
@@ -41,3 +47,28 @@ def write_text_atomic(
         if temp_path.exists():
             temp_path.unlink()
         raise
+
+
+@contextlib.contextmanager
+def file_lock(
+    lock_path: pathlib.Path,
+    *,
+    dir_mode: int = PRIVATE_DIR_MODE,
+    file_mode: int = PRIVATE_FILE_MODE,
+) -> Generator[None]:
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path.parent.chmod(dir_mode)
+    fd = os.open(
+        lock_path,
+        os.O_CREAT | os.O_RDWR,
+        file_mode,
+    )
+    try:
+        os.fchmod(fd, file_mode)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
