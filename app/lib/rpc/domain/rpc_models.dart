@@ -182,24 +182,66 @@ final class RpcConversationSummary {
       'latestMessageId: $latestMessageId, updatedAtMs: $updatedAtMs)';
 }
 
-@immutable
-final class SyncSnapshot {
-  new({required List<RpcConversationSummary> conversations})
-    : conversations = List<RpcConversationSummary>.unmodifiable(conversations);
+enum RpcPromptKind { question, approval }
 
-  final List<RpcConversationSummary> conversations;
+enum RpcPromptActionStyle { primary, secondary, danger }
+
+enum RpcPromptCloseReason { answered, skipped, timedOut, cancelled }
+
+@immutable
+final class RpcPromptChoice {
+  const new({required this.label, this.recommended = false});
+
+  final String label;
+  final bool recommended;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcPromptChoice &&
+            other.label == label &&
+            other.recommended == recommended);
+  }
+
+  @override
+  int get hashCode => Object.hash(label, recommended);
+
+  @override
+  String toString() =>
+      'RpcPromptChoice(label: $label, recommended: $recommended)';
+}
+
+@immutable
+final class RpcQuestionPrompt {
+  new({
+    required this.question,
+    List<RpcPromptChoice> choices = const [],
+    this.multiSelect = false,
+    this.allowFreeText = true,
+    this.allowSkip = true,
+  }) : choices = List<RpcPromptChoice>.unmodifiable(choices);
+
+  final String question;
+  final List<RpcPromptChoice> choices;
+  final bool multiSelect;
+  final bool allowFreeText;
+  final bool allowSkip;
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) {
       return true;
     }
-    if (other is! SyncSnapshot ||
-        other.conversations.length != conversations.length) {
+    if (other is! RpcQuestionPrompt ||
+        other.question != question ||
+        other.multiSelect != multiSelect ||
+        other.allowFreeText != allowFreeText ||
+        other.allowSkip != allowSkip ||
+        other.choices.length != choices.length) {
       return false;
     }
-    for (var i = 0; i < conversations.length; i++) {
-      if (other.conversations[i] != conversations[i]) {
+    for (var i = 0; i < choices.length; i++) {
+      if (other.choices[i] != choices[i]) {
         return false;
       }
     }
@@ -207,10 +249,219 @@ final class SyncSnapshot {
   }
 
   @override
-  int get hashCode => Object.hashAll(conversations);
+  int get hashCode => Object.hash(
+    question,
+    Object.hashAll(choices),
+    multiSelect,
+    allowFreeText,
+    allowSkip,
+  );
 
   @override
-  String toString() => 'SyncSnapshot(conversations: ${conversations.length})';
+  String toString() =>
+      'RpcQuestionPrompt(choices: ${choices.length}, '
+      'multiSelect: $multiSelect, allowFreeText: $allowFreeText, '
+      'allowSkip: $allowSkip)';
+}
+
+@immutable
+final class RpcApprovalAction {
+  const new({required this.label, required this.choice, required this.style});
+
+  final String label;
+  final String choice;
+  final RpcPromptActionStyle style;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcApprovalAction &&
+            other.label == label &&
+            other.choice == choice &&
+            other.style == style);
+  }
+
+  @override
+  int get hashCode => Object.hash(label, choice, style);
+
+  @override
+  String toString() =>
+      'RpcApprovalAction(label: $label, choice: $choice, style: $style)';
+}
+
+@immutable
+final class RpcApprovalPrompt {
+  new({
+    required this.command,
+    required List<RpcApprovalAction> actions,
+    this.reason,
+    this.smartDenied = false,
+    this.timeoutSeconds,
+  }) : actions = List<RpcApprovalAction>.unmodifiable(actions);
+
+  final String command;
+  final String? reason;
+  final List<RpcApprovalAction> actions;
+  final bool smartDenied;
+  final int? timeoutSeconds;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other is! RpcApprovalPrompt ||
+        other.command != command ||
+        other.reason != reason ||
+        other.smartDenied != smartDenied ||
+        other.timeoutSeconds != timeoutSeconds ||
+        other.actions.length != actions.length) {
+      return false;
+    }
+    for (var i = 0; i < actions.length; i++) {
+      if (other.actions[i] != actions[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    command,
+    reason,
+    Object.hashAll(actions),
+    smartDenied,
+    timeoutSeconds,
+  );
+
+  @override
+  String toString() =>
+      'RpcApprovalPrompt(reason: $reason, actions: ${actions.length}, '
+      'smartDenied: $smartDenied, timeoutSeconds: $timeoutSeconds)';
+}
+
+@immutable
+final class RpcActivePrompt {
+  const new({
+    required this.promptId,
+    required this.conversationId,
+    required this.kind,
+    required this.timestampMs,
+    this.question,
+    this.approval,
+  });
+
+  final String promptId;
+  final String conversationId;
+  final RpcPromptKind kind;
+  final int timestampMs;
+  final RpcQuestionPrompt? question;
+  final RpcApprovalPrompt? approval;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcActivePrompt &&
+            other.promptId == promptId &&
+            other.conversationId == conversationId &&
+            other.kind == kind &&
+            other.timestampMs == timestampMs &&
+            other.question == question &&
+            other.approval == approval);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    promptId,
+    conversationId,
+    kind,
+    timestampMs,
+    question,
+    approval,
+  );
+
+  @override
+  String toString() =>
+      'RpcActivePrompt(promptId: $promptId, conversationId: $conversationId, '
+      'kind: $kind, timestampMs: $timestampMs)';
+}
+
+@immutable
+final class RespondReceipt {
+  const new({
+    required this.promptId,
+    required this.conversationId,
+    required this.accepted,
+    required this.reason,
+  });
+
+  final String promptId;
+  final String conversationId;
+  final bool accepted;
+  final RpcPromptCloseReason reason;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RespondReceipt &&
+            other.promptId == promptId &&
+            other.conversationId == conversationId &&
+            other.accepted == accepted &&
+            other.reason == reason);
+  }
+
+  @override
+  int get hashCode => Object.hash(promptId, conversationId, accepted, reason);
+
+  @override
+  String toString() =>
+      'RespondReceipt(promptId: $promptId, conversationId: $conversationId, '
+      'accepted: $accepted, reason: $reason)';
+}
+
+@immutable
+final class SyncSnapshot {
+  new({
+    required List<RpcConversationSummary> conversations,
+    List<RpcActivePrompt> prompts = const [],
+  }) : conversations = List<RpcConversationSummary>.unmodifiable(conversations),
+       prompts = List<RpcActivePrompt>.unmodifiable(prompts);
+
+  final List<RpcConversationSummary> conversations;
+  final List<RpcActivePrompt> prompts;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other is! SyncSnapshot ||
+        other.conversations.length != conversations.length ||
+        other.prompts.length != prompts.length) {
+      return false;
+    }
+    for (var i = 0; i < conversations.length; i++) {
+      if (other.conversations[i] != conversations[i]) {
+        return false;
+      }
+    }
+    for (var i = 0; i < prompts.length; i++) {
+      if (other.prompts[i] != prompts[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(Object.hashAll(conversations), Object.hashAll(prompts));
+
+  @override
+  String toString() =>
+      'SyncSnapshot(conversations: ${conversations.length}, '
+      'prompts: ${prompts.length})';
 }
 
 @immutable
@@ -653,6 +904,69 @@ final class ConversationServerEvent extends RpcServerEvent {
   String toString() =>
       'ConversationServerEvent(conversationId: $conversationId, '
       'action: $action, title: $title, timestampMs: $timestampMs)';
+}
+
+@immutable
+final class PromptServerEvent extends RpcServerEvent {
+  const new({required this.prompt});
+
+  final RpcActivePrompt prompt;
+
+  @override
+  String get method => rpcEventPrompt;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is PromptServerEvent && other.prompt == prompt);
+  }
+
+  @override
+  int get hashCode => prompt.hashCode;
+
+  @override
+  String toString() => 'PromptServerEvent(prompt: $prompt)';
+}
+
+@immutable
+final class PromptClosedServerEvent extends RpcServerEvent {
+  const new({
+    required this.promptId,
+    required this.conversationId,
+    required this.kind,
+    required this.reason,
+    required this.timestampMs,
+  });
+
+  final String promptId;
+  final String conversationId;
+  final RpcPromptKind kind;
+  final RpcPromptCloseReason reason;
+  final int timestampMs;
+
+  @override
+  String get method => rpcEventPromptClosed;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is PromptClosedServerEvent &&
+            other.promptId == promptId &&
+            other.conversationId == conversationId &&
+            other.kind == kind &&
+            other.reason == reason &&
+            other.timestampMs == timestampMs);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(promptId, conversationId, kind, reason, timestampMs);
+
+  @override
+  String toString() =>
+      'PromptClosedServerEvent(promptId: $promptId, '
+      'conversationId: $conversationId, kind: $kind, reason: $reason, '
+      'timestampMs: $timestampMs)';
 }
 
 @immutable

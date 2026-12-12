@@ -3,14 +3,16 @@ import 'dart:async';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:material_ui/material_ui.dart';
 
 class LiveActivityLine extends StatefulWidget {
-  const new({required this.steps, super.key});
+  const new({required this.steps, this.activePrompt, super.key});
 
   final List<ActivityStep> steps;
+  final ChatActivePrompt? activePrompt;
 
   @override
   State<LiveActivityLine> createState() => _LiveActivityLineState();
@@ -66,18 +68,36 @@ class _LiveActivityLineState extends State<LiveActivityLine>
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    final activePrompt = widget.activePrompt;
     final currentStep = resolveCurrentLiveActivityStep(widget.steps);
-    final label = currentStep == null
-        ? defaultLiveActivityLabel
-        : formatLiveActivityLabel(currentStep);
-    final iconColor = currentStep?.status == ActivityStepStatus.failed
-        ? colors.alert
-        : colors.accent;
-    final switcherKey = ValueKey<String>(
-      currentStep == null
-          ? 'live-thinking'
-          : '${currentStep.stepId}:${currentStep.status.name}:$label',
-    );
+    final IconData icon;
+    final Color iconColor;
+    final String label;
+    final Key switcherKey;
+
+    if (activePrompt != null) {
+      icon = activityStepIconDataForKind(
+        resolveActivePromptIconKind(activePrompt),
+      );
+      iconColor = colors.accent;
+      label = formatActivePromptLiveLabel(activePrompt);
+      switcherKey = ValueKey<String>(
+        'live-prompt:${activePrompt.promptId}:${activePrompt.kind.name}',
+      );
+    } else {
+      icon = activityStepIconDataFor(currentStep);
+      iconColor = currentStep?.status == ActivityStepStatus.failed
+          ? colors.alert
+          : colors.accent;
+      label = currentStep == null
+          ? defaultLiveActivityLabel
+          : formatLiveActivityLabel(currentStep);
+      switcherKey = ValueKey<String>(
+        currentStep == null
+            ? 'live-thinking'
+            : '${currentStep.stepId}:${currentStep.status.name}:$label',
+      );
+    }
 
     return _ExpandableActivitySection(
       key: const ValueKey<String>('live-activity-line'),
@@ -85,7 +105,7 @@ class _LiveActivityLineState extends State<LiveActivityLine>
       expandHeader: true,
       header: _LiveActivityLabel(
         switcherKey: switcherKey,
-        icon: activityStepIconDataFor(currentStep),
+        icon: icon,
         iconColor: iconColor,
         label: label,
         breatheOpacity: _breatheOpacity,

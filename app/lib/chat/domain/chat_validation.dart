@@ -5,6 +5,9 @@ import 'package:apollo/chat/domain/chat_constants.dart';
 final RegExp _identifierPattern = RegExp(
   '^[A-Za-z0-9][A-Za-z0-9._-]{0,${maxChatIdentifierLength - 1}}\$',
 );
+final RegExp _promptIdPattern = RegExp(
+  '^[A-Za-z0-9][A-Za-z0-9._:-]{0,${maxChatIdentifierLength - 1}}\$',
+);
 final RegExp _whitespaceCollapsePattern = RegExp(r'\s+');
 final RegExp _invisibleTitleCharsPattern = RegExp(
   '[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]',
@@ -15,6 +18,8 @@ bool isValidConversationId(String raw) =>
 
 bool isValidClientMessageId(String raw) =>
     _identifierValidationError(raw) == null;
+
+bool isValidPromptId(String raw) => _promptIdValidationError(raw) == null;
 
 String validateConversationId(String raw) {
   final error = _conversationIdValidationError(raw);
@@ -28,6 +33,14 @@ String validateClientMessageId(String raw) {
   final error = _identifierValidationError(raw);
   if (error != null) {
     throw ArgumentError.value(raw, 'clientMessageId', error);
+  }
+  return raw;
+}
+
+String validatePromptId(String raw) {
+  final error = _promptIdValidationError(raw);
+  if (error != null) {
+    throw ArgumentError.value(raw, 'promptId', error);
   }
   return raw;
 }
@@ -117,11 +130,17 @@ String? _conversationIdValidationError(String raw) {
   return null;
 }
 
-String? _identifierValidationError(String raw) {
+String? _identifierValidationError(String raw) =>
+    _validatePatternIdentifier(raw, _identifierPattern);
+
+String? _promptIdValidationError(String raw) =>
+    _validatePatternIdentifier(raw, _promptIdPattern);
+
+String? _validatePatternIdentifier(String raw, RegExp pattern) {
   if (raw.isEmpty || raw.length > maxChatIdentifierLength) {
     return 'must be between 1 and $maxChatIdentifierLength characters';
   }
-  if (raw.contains('..') || !_identifierPattern.hasMatch(raw)) {
+  if (raw.contains('..') || !pattern.hasMatch(raw)) {
     return 'contains invalid characters';
   }
   return null;

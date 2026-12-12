@@ -79,6 +79,31 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
+  Future<RespondReceipt> respond({
+    required String promptId,
+    required String conversationId,
+    String? choice,
+    List<String>? choices,
+    String? text,
+    bool skip = false,
+    bool cancel = false,
+  }) {
+    return _callTyped(
+      method: rpcMethodRespond,
+      params: respondParamsToWireJson(
+        promptId: promptId,
+        conversationId: conversationId,
+        choice: choice,
+        choices: choices,
+        text: text,
+        skip: skip,
+        cancel: cancel,
+      ),
+      parse: (json) => respondReceiptFromWire(RespondResult.fromJson(json)),
+    );
+  }
+
+  @override
   Future<SyncSnapshot> sync() {
     return _callTyped(
       method: rpcMethodSync,

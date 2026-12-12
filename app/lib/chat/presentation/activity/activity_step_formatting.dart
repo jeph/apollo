@@ -1,9 +1,13 @@
 import 'dart:convert';
 
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:flutter/foundation.dart';
 
 const defaultLiveActivityLabel = 'Thinking';
+const waitingForAnswerActivityLabel = 'Waiting for your answer';
+const waitingForApprovalActivityLabel = 'Waiting for your OK';
 
 enum ActivityStepIconKind {
   thought,
@@ -14,6 +18,7 @@ enum ActivityStepIconKind {
   file,
   memory,
   image,
+  question,
   tool,
 }
 
@@ -29,6 +34,7 @@ enum _ToolCategory {
   sendMessage,
   schedule,
   clarify,
+  approval,
   image,
   other,
 }
@@ -110,9 +116,24 @@ ActivityStepIconKind resolveActivityStepIconKind(ActivityStep step) {
     _ToolCategory.editFile => ActivityStepIconKind.file,
     _ToolCategory.memory => ActivityStepIconKind.memory,
     _ToolCategory.image => ActivityStepIconKind.image,
+    _ToolCategory.clarify => ActivityStepIconKind.question,
+    _ToolCategory.approval => ActivityStepIconKind.terminal,
     _ToolCategory.sendMessage ||
-    _ToolCategory.clarify ||
     _ToolCategory.other => ActivityStepIconKind.tool,
+  };
+}
+
+ActivityStepIconKind resolveActivePromptIconKind(ChatActivePrompt prompt) {
+  return switch (prompt.kind) {
+    ChatPromptKind.question => ActivityStepIconKind.question,
+    ChatPromptKind.approval => ActivityStepIconKind.terminal,
+  };
+}
+
+String formatActivePromptLiveLabel(ChatActivePrompt prompt) {
+  return switch (prompt.kind) {
+    ChatPromptKind.question => waitingForAnswerActivityLabel,
+    ChatPromptKind.approval => waitingForApprovalActivityLabel,
   };
 }
 
@@ -153,7 +174,8 @@ String formatLiveActivityLabel(ActivityStep step) {
     _ToolCategory.memory => 'Checking memory',
     _ToolCategory.sendMessage => 'Sending message',
     _ToolCategory.schedule => 'Updating schedule',
-    _ToolCategory.clarify => 'Asking a question',
+    _ToolCategory.clarify => waitingForAnswerActivityLabel,
+    _ToolCategory.approval => waitingForApprovalActivityLabel,
     _ToolCategory.image || _ToolCategory.other => _formatFallbackLiveLabel(
       toolName: step.toolName,
       detail: detail,
@@ -181,7 +203,8 @@ String formatCompletedStepTitle(ActivityStep step) {
     _ToolCategory.memory => 'Checked memory',
     _ToolCategory.sendMessage => 'Sent message',
     _ToolCategory.schedule => 'Updated schedule',
-    _ToolCategory.clarify => 'Asked a question',
+    _ToolCategory.clarify => 'Asked you',
+    _ToolCategory.approval => _formatApprovalCompletedTitle(step),
     _ToolCategory.image ||
     _ToolCategory.other => _formatFallbackCompletedTitle(step.toolName),
   };
@@ -196,6 +219,13 @@ String? extractStepSummaryDetail(ActivityStep step) {
     if (errorSummary != null) {
       return errorSummary;
     }
+  }
+  final category = _classifyTool(step.toolName);
+  if (category == _ToolCategory.clarify) {
+    return _extractClarifySummaryDetail(step);
+  }
+  if (category == _ToolCategory.approval) {
+    return _extractApprovalSummaryDetail(step);
   }
   final rawArgs = step.arguments;
   if (!hasNonEmptyText(rawArgs)) {
@@ -286,18 +316,70 @@ ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
       return single;
     }
   }
-  if (_classifyTool(step.toolName) == _ToolCategory.webSearch &&
-      parsedMap['query'] is String &&
-      hasNonEmptyText(parsedMap['query']! as String)) {
-    return ActivityStepInputSection(
-      label: 'Query',
-      content: (parsedMap['query']! as String).trim(),
-    );
+  final categorySection = switch (_classifyTool(step.toolName)) {
+    _ToolCategory.webSearch => switch (_firstNonEmptyString(parsedMap, const [
+      'query',
+    ])) {
+      final query? => ActivityStepInputSection(label: 'Query', content: query),
+      null => null,
+    },
+    _ToolCategory.clarify => switch (_extractClarifyQuestion(parsedMap)) {
+      final question? => ActivityStepInputSection(
+        label: 'Question',
+        content: question,
+      ),
+      null => null,
+    },
+    _ToolCategory.approval => switch (_firstNonEmptyString(parsedMap, const [
+      stepFieldCommand,
+      'cmd',
+    ])) {
+      final command? => ActivityStepInputSection(
+        label: 'Command',
+        content: command,
+      ),
+      null => null,
+    },
+    _ => null,
+  };
+  return categorySection ??
+      ActivityStepInputSection(
+        label: 'Input',
+        content: formatPrettyJsonOrRaw(rawArgs!),
+      );
+}
+
+ActivityStepInputSection? extractStepPromptOutcomeSection(ActivityStep step) {
+  return switch (_classifyTool(step.toolName)) {
+    _ToolCategory.clarify => switch (_extractClarifyAnswer(step.result)) {
+      final answer? => ActivityStepInputSection(
+        label: 'Answer',
+        content: answer,
+      ),
+      null => null,
+    },
+    _ToolCategory.approval => switch (_extractApprovalDecisionLabel(
+      step.result,
+    )) {
+      final decision? => ActivityStepInputSection(
+        label: 'Decision',
+        content: decision,
+      ),
+      null => null,
+    },
+    _ => null,
+  };
+}
+
+String? extractStepApprovalReason(ActivityStep step) {
+  if (_classifyTool(step.toolName) != _ToolCategory.approval) {
+    return null;
   }
-  return ActivityStepInputSection(
-    label: 'Input',
-    content: formatPrettyJsonOrRaw(rawArgs!),
-  );
+  final parsedArgs = _tryDecodeJsonMap(step.arguments);
+  if (parsedArgs == null) {
+    return null;
+  }
+  return _firstNonEmptyString(parsedArgs, const [stepFieldReason]);
 }
 
 ActivityStepStructuredResults? extractStructuredResults(String? rawResult) {
@@ -381,7 +463,14 @@ String buildStepCopyPayload(ActivityStep step, {required bool raw}) {
   if (hasNonEmptyText(step.error)) {
     lines.add('\nError:\n${step.error!.trim()}');
   }
-  if (hasNonEmptyText(step.result)) {
+  final reason = extractStepApprovalReason(step);
+  if (reason != null) {
+    lines.add('\nWhy it was flagged:\n$reason');
+  }
+  final outcome = extractStepPromptOutcomeSection(step);
+  if (outcome != null) {
+    lines.add('\n${outcome.label}:\n${outcome.content}');
+  } else if (hasNonEmptyText(step.result)) {
     lines.add(_formatResultForCopy(step.result!));
   }
   return lines.join('\n');
@@ -435,8 +524,11 @@ _ToolCategory _classifyTool(String? toolName) {
   if (normalized == 'send_message') {
     return _ToolCategory.sendMessage;
   }
-  if (normalized == 'clarify') {
+  if (normalized == clarifyToolName) {
     return _ToolCategory.clarify;
+  }
+  if (normalized == approvalToolName || normalized == 'exec_approval') {
+    return _ToolCategory.approval;
   }
   if (_matchesAny(normalized, const ['image', 'vision', 'photo'])) {
     return _ToolCategory.image;
@@ -478,6 +570,10 @@ ActivityStepInputSection? _singleArgumentInputSection(
       'q' => ActivityStepInputSection(label: 'Query', content: trimmed),
       'command' ||
       'cmd' => ActivityStepInputSection(label: 'Command', content: trimmed),
+      'question' => ActivityStepInputSection(
+        label: 'Question',
+        content: trimmed,
+      ),
       'url' => ActivityStepInputSection(label: 'URL', content: trimmed),
       'path' ||
       'file_path' => ActivityStepInputSection(label: 'Path', content: trimmed),
@@ -710,6 +806,127 @@ String? _extractUrlSummary(Map<String, Object?>? args) {
     return _extractHost(url.trim()) ?? url.trim();
   }
   return null;
+}
+
+String _formatApprovalCompletedTitle(ActivityStep step) {
+  final parsedResult = _tryDecodeJsonMap(step.result);
+  final choice = _firstNonEmptyString(parsedResult ?? const {}, const [
+    stepFieldChoice,
+  ]);
+  if (choice?.toLowerCase() == denyApprovalChoice) {
+    return 'Denied command';
+  }
+  return 'Approved command';
+}
+
+String? _extractClarifySummaryDetail(ActivityStep step) {
+  final parsedArgs = _tryDecodeJsonMap(step.arguments);
+  final question = parsedArgs == null
+      ? _collapseWhitespace(step.arguments)
+      : _extractClarifyQuestion(parsedArgs);
+  final answer = _extractClarifyAnswer(step.result);
+  if (question != null && answer != null) {
+    return '$question $answer';
+  }
+  return question ?? answer;
+}
+
+String? _extractApprovalSummaryDetail(ActivityStep step) {
+  final parsedArgs = _tryDecodeJsonMap(step.arguments);
+  final command = parsedArgs == null
+      ? _collapseWhitespace(step.arguments)
+      : _firstNonEmptyString(parsedArgs, const [stepFieldCommand, 'cmd']);
+  final decision = _extractApprovalDecisionLabel(step.result);
+  if (decision != null && command != null) {
+    return '$decision · $command';
+  }
+  return command ?? decision;
+}
+
+String? _extractClarifyQuestion(Map<String, Object?> args) {
+  final direct = _firstNonEmptyString(args, const [
+    stepFieldQuestion,
+    'prompt',
+  ]);
+  if (direct != null) {
+    return direct;
+  }
+  if (args['questions'] case final List<Object?> questions) {
+    for (final item in questions) {
+      final nested = _extractQuestionEntry(item);
+      if (nested != null) {
+        return nested;
+      }
+    }
+  }
+  return null;
+}
+
+String? _extractQuestionEntry(Object? item) {
+  if (item is! Map<Object?, Object?>) {
+    return null;
+  }
+  return _firstNonEmptyString(_castStringKeyMap(item), const [
+    stepFieldQuestion,
+    'prompt',
+  ]);
+}
+
+String? _extractClarifyAnswer(String? rawResult) {
+  if (!hasNonEmptyText(rawResult)) {
+    return null;
+  }
+  final parsed = _tryDecodeJsonMap(rawResult);
+  if (parsed == null) {
+    return _collapseWhitespace(rawResult);
+  }
+  if (parsed[stepFieldSkipped] == true) {
+    return skippedPromptAnswerLabel;
+  }
+  final direct = _firstNonEmptyString(parsed, const [
+    stepFieldAnswer,
+    'user_response',
+    'response',
+  ]);
+  if (direct != null) {
+    return direct;
+  }
+  if (parsed[stepFieldChoices] case final List<Object?> choices) {
+    final labels = [for (final item in choices) ?_formatScalarValue(item)];
+    if (labels.isNotEmpty) {
+      return labels.join(', ');
+    }
+  }
+  if (parsed['answers'] case final List<Object?> answers) {
+    final parts = [for (final item in answers) ?_extractAnswerEntry(item)];
+    if (parts.isNotEmpty) {
+      return parts.join(', ');
+    }
+  }
+  return null;
+}
+
+String? _extractAnswerEntry(Object? item) {
+  if (item is Map<Object?, Object?>) {
+    return _firstNonEmptyString(_castStringKeyMap(item), const [
+      stepFieldAnswer,
+      'response',
+      'user_response',
+    ]);
+  }
+  return _formatScalarValue(item);
+}
+
+String? _extractApprovalDecisionLabel(String? rawResult) {
+  final parsed = _tryDecodeJsonMap(rawResult);
+  if (parsed == null) {
+    return _collapseWhitespace(rawResult);
+  }
+  return _firstNonEmptyString(parsed, const [
+    stepFieldDecision,
+    'label',
+    stepFieldChoice,
+  ]);
 }
 
 String? _extractHost(String candidate) {

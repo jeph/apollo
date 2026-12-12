@@ -93,7 +93,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Store steps in Drift, animate the single live activity line, collapse to "Done · N steps", expand step list, and show tool-call/thought detail popups (08–11).
 - [x] **23. `plugin` — Questions (`clarify`) & exec approval hooks**
   Wire `send_clarify` (extract Recommended flag, strip skip hint) and `_send_exec_approval_prompt` (omit generic `"dangerous command"`), emit `prompt`/`prompt_closed`, and handle `respond` RPC (pick one, pick several, free text, Skip, approval buttons).
-- [ ] **24. `app` — Question & approval panels**
+- [x] **24. `app` — Question & approval panels**
   Replace composer with Question panel (single/multi-select, wrapping rows, Recommended label, free text, Skip) and Approval panel (full command, optional reason, Hermes's exact buttons), recording answered prompts as activity steps (28–33).
 - [ ] **25. `plugin` — Slash command registry & menu hooks**
   Implement `commands` RPC from Hermes's command registry plus `send_model_picker`, `send_choice_picker`, `send_slash_confirm`, and usage-limit model offers.

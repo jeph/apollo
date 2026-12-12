@@ -16,6 +16,16 @@ abstract interface class ApolloRpcClient {
 
   Future<StopReceipt> stop({required String conversationId});
 
+  Future<RespondReceipt> respond({
+    required String promptId,
+    required String conversationId,
+    String? choice,
+    List<String>? choices,
+    String? text,
+    bool skip = false,
+    bool cancel = false,
+  });
+
   Future<SyncSnapshot> sync();
 
   Future<RenameReceipt> rename({

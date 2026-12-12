@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -295,5 +296,133 @@ void main() {
         expect(splitThoughtParagraphs('   '), isEmpty);
       },
     );
+
+    test('should format answered clarify and approval steps and live prompt '
+        'waiting labels', () {
+      final questionPrompt = ChatActivePrompt(
+        promptId: 'clarify:q-1',
+        conversationId: 'conv-1',
+        kind: ChatPromptKind.question,
+        timestamp: DateTime.utc(2026, 12, 12, 10),
+        question: ChatQuestionPrompt(question: 'Which time should I book?'),
+      );
+      expect(
+        resolveActivePromptIconKind(questionPrompt),
+        equals(ActivityStepIconKind.question),
+      );
+      expect(
+        formatActivePromptLiveLabel(questionPrompt),
+        equals('Waiting for your answer'),
+      );
+
+      final approvalPrompt = ChatActivePrompt(
+        promptId: 'approval:req-1',
+        conversationId: 'conv-1',
+        kind: ChatPromptKind.approval,
+        timestamp: DateTime.utc(2026, 12, 12, 10),
+        approval: ChatApprovalPrompt(
+          command: 'rm -rf /volume1/backups/2025-11-*',
+          actions: const [],
+        ),
+      );
+      expect(
+        resolveActivePromptIconKind(approvalPrompt),
+        equals(ActivityStepIconKind.terminal),
+      );
+      expect(
+        formatActivePromptLiveLabel(approvalPrompt),
+        equals('Waiting for your OK'),
+      );
+
+      final clarifyStep = _step(
+        stepId: 'clarify:q-1',
+        toolName: 'clarify',
+        durationMs: 4000,
+        arguments: jsonEncode({'question': 'Which time?'}),
+        result: jsonEncode({'answer': '7:30 PM'}),
+      );
+      expect(
+        resolveActivityStepIconKind(clarifyStep),
+        equals(ActivityStepIconKind.question),
+      );
+      expect(formatCompletedStepTitle(clarifyStep), equals('Asked you'));
+      expect(
+        extractStepSummaryDetail(clarifyStep),
+        equals('Which time? 7:30 PM'),
+      );
+      expect(
+        extractStepInputSection(clarifyStep),
+        equals(
+          const ActivityStepInputSection(
+            label: 'Question',
+            content: 'Which time?',
+          ),
+        ),
+      );
+      expect(
+        extractStepPromptOutcomeSection(clarifyStep),
+        equals(
+          const ActivityStepInputSection(label: 'Answer', content: '7:30 PM'),
+        ),
+      );
+
+      final hermesHistoryClarify = _step(
+        stepId: 'call_clarify',
+        toolName: 'clarify',
+        arguments: jsonEncode({
+          'question': 'How many people?',
+          'choices': ['Two', 'Four'],
+        }),
+        result: jsonEncode({'user_response': 'Four'}),
+      );
+      expect(
+        extractStepSummaryDetail(hermesHistoryClarify),
+        equals('How many people? Four'),
+      );
+
+      final approvedStep = _step(
+        stepId: 'approval:req-1',
+        toolName: 'approval',
+        durationMs: 3200,
+        arguments: jsonEncode({
+          'command': 'rm -rf /volume1/backups/2025-11-*',
+          'reason': 'recursive delete',
+        }),
+        result: jsonEncode({'decision': 'Allow Once', 'choice': 'once'}),
+      );
+      expect(
+        resolveActivityStepIconKind(approvedStep),
+        equals(ActivityStepIconKind.terminal),
+      );
+      expect(
+        formatCompletedStepTitle(approvedStep),
+        equals('Approved command'),
+      );
+      expect(
+        extractStepSummaryDetail(approvedStep),
+        equals('Allow Once · rm -rf /volume1/backups/2025-11-*'),
+      );
+      expect(
+        extractStepApprovalReason(approvedStep),
+        equals('recursive delete'),
+      );
+      expect(
+        extractStepPromptOutcomeSection(approvedStep),
+        equals(
+          const ActivityStepInputSection(
+            label: 'Decision',
+            content: 'Allow Once',
+          ),
+        ),
+      );
+
+      final deniedStep = _step(
+        stepId: 'approval:req-2',
+        toolName: 'approval',
+        arguments: jsonEncode({'command': 'docker system prune --force'}),
+        result: jsonEncode({'decision': 'Deny', 'choice': 'deny'}),
+      );
+      expect(formatCompletedStepTitle(deniedStep), equals('Denied command'));
+    });
   });
 }

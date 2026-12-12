@@ -4,6 +4,7 @@ const rpcMethodHello = 'hello';
 const rpcMethodPair = 'pair';
 const rpcMethodSend = 'send';
 const rpcMethodStop = 'stop';
+const rpcMethodRespond = 'respond';
 const rpcMethodSync = 'sync';
 const rpcMethodRename = 'rename';
 const rpcMethodDelete = 'delete';
@@ -14,6 +15,8 @@ const rpcEventMessage = 'message';
 const rpcEventDelta = 'delta';
 const rpcEventStep = 'step';
 const rpcEventConversation = 'conversation';
+const rpcEventPrompt = 'prompt';
+const rpcEventPromptClosed = 'prompt_closed';
 
 const relayAppPathPrefix = '/v1/app';
 const relayDeviceIdQueryParam = 'device_id';

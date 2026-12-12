@@ -1,0 +1,475 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/chat_fakes.dart';
+
+ChatGatewayTarget _gatewayTarget() {
+  return ChatGatewayTarget(
+    relayUri: Uri.parse('wss://relay.example.com'),
+    mailboxId: 'mailbox-1',
+    deviceId: 'device-1',
+    deviceSecret: Uint8List.fromList(List<int>.filled(32, 1)),
+    pluginPublicKey: Uint8List.fromList(List<int>.filled(32, 2)),
+  );
+}
+
+ChatActivePrompt _questionPrompt({
+  required String promptId,
+  required String question,
+  String conversationId = 'conv-1',
+  DateTime? timestamp,
+  List<ChatPromptChoice> choices = const [
+    ChatPromptChoice(label: '7:30 PM', recommended: true),
+    ChatPromptChoice(label: '7:15 PM'),
+  ],
+  bool multiSelect = false,
+}) {
+  return ChatActivePrompt(
+    promptId: promptId,
+    conversationId: conversationId,
+    kind: ChatPromptKind.question,
+    timestamp: timestamp ?? DateTime.utc(2026, 12, 12, 18),
+    question: ChatQuestionPrompt(
+      question: question,
+      choices: choices,
+      multiSelect: multiSelect,
+    ),
+  );
+}
+
+ChatActivePrompt _approvalPrompt({
+  String promptId = 'approval:req-1',
+  String conversationId = 'conv-1',
+  DateTime? timestamp,
+  String command = 'rm -rf /volume1/backups/2025-11-*',
+  String? reason = 'recursive delete',
+}) {
+  return ChatActivePrompt(
+    promptId: promptId,
+    conversationId: conversationId,
+    kind: ChatPromptKind.approval,
+    timestamp: timestamp ?? DateTime.utc(2026, 12, 12, 18),
+    approval: ChatApprovalPrompt(
+      command: command,
+      reason: reason,
+      actions: const [
+        ChatApprovalAction(
+          label: 'Allow Once',
+          choice: 'once',
+          style: ChatPromptActionStyle.primary,
+        ),
+        ChatApprovalAction(
+          label: 'Allow Session',
+          choice: 'session',
+          style: ChatPromptActionStyle.secondary,
+        ),
+        ChatApprovalAction(
+          label: 'Always Allow',
+          choice: 'always',
+          style: ChatPromptActionStyle.secondary,
+        ),
+        ChatApprovalAction(
+          label: 'Deny',
+          choice: 'deny',
+          style: ChatPromptActionStyle.danger,
+        ),
+      ],
+      timeoutSeconds: 300,
+    ),
+  );
+}
+
+void main() {
+  group('ChatService prompt handling and answered activity steps', () {
+    test(
+      'should replace umbrella clarify step with per-question answered steps '
+      'and persist them on the assistant reply',
+      () async {
+        final stack = await TestChatStack.open(
+          initialTime: DateTime.utc(2026, 12, 12, 18),
+        );
+        addTearDown(stack.dispose);
+        await stack.service.connect(_gatewayTarget());
+
+        stack.gatewayClient.emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: DateTime.utc(2026, 12, 12, 18),
+          ),
+        );
+        stack.gatewayClient.emitEvent(
+          ChatStepEvent(
+            conversationId: 'conv-1',
+            step: ActivityStep(
+              stepId: 'call_clarify_1',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.running,
+              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 1),
+              toolName: 'clarify',
+              arguments: '{"question":"How many people?"}',
+            ),
+          ),
+        );
+        stack.gatewayClient.emitEvent(
+          ChatPromptEvent(
+            _questionPrompt(
+              promptId: 'clarify:q1',
+              question: 'How many people?',
+              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 2),
+            ),
+          ),
+        );
+        await pumpEventQueue();
+
+        stack.clock.advance(const Duration(seconds: 8));
+        await stack.service.respondToPrompt(
+          conversationId: 'conv-1',
+          response: const ChatFreeTextResponse('Four'),
+        );
+
+        stack.gatewayClient.emitEvent(
+          ChatPromptEvent(
+            _questionPrompt(
+              promptId: 'clarify:q2',
+              question: 'Which time?',
+              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 10),
+            ),
+          ),
+        );
+        await pumpEventQueue();
+
+        stack.clock.advance(const Duration(seconds: 4));
+        await stack.service.respondToPrompt(
+          conversationId: 'conv-1',
+          response: const ChatSingleChoiceResponse('7:30 PM'),
+        );
+
+        stack.gatewayClient.emitEvent(
+          ChatStepEvent(
+            conversationId: 'conv-1',
+            step: ActivityStep(
+              stepId: 'call_clarify_1',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.completed,
+              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 15),
+              toolName: 'clarify',
+              result: '{"answers":["Four","7:30 PM"]}',
+            ),
+          ),
+        );
+        stack.gatewayClient.emitEvent(
+          ChatIncomingMessageEvent(
+            IncomingChatMessage(
+              conversationId: 'conv-1',
+              serverMessageId: 2,
+              role: ChatMessageRole.assistant,
+              content: 'Booked Via Tessa for four at 7:30 PM.',
+              createdAt: DateTime.utc(2026, 12, 12, 18, 0, 16),
+            ),
+          ),
+        );
+        stack.gatewayClient.emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.finished,
+            timestamp: DateTime.utc(2026, 12, 12, 18, 0, 16),
+          ),
+        );
+        await pumpEventQueue();
+
+        final messages = await stack.messages.listByConversation('conv-1');
+        expect(messages, hasLength(1));
+        expect(
+          messages.single.steps,
+          equals([
+            ActivityStep(
+              stepId: 'clarify:q1',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.completed,
+              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 2),
+              durationMs: 6000,
+              toolName: 'clarify',
+              arguments: '{"question":"How many people?"}',
+              result: '{"answer":"Four"}',
+            ),
+            ActivityStep(
+              stepId: 'clarify:q2',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.completed,
+              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 10),
+              durationMs: 2000,
+              toolName: 'clarify',
+              arguments: '{"question":"Which time?"}',
+              result: '{"answer":"7:30 PM"}',
+            ),
+          ]),
+        );
+      },
+    );
+
+    test('should preserve a newly arrived follow-up prompt when an earlier '
+        'respond RPC resolves afterward', () async {
+      final respondCompleter = Completer<ChatRespondReceipt>();
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      stack.gatewayClient.onRespondToPrompt = (_) => respondCompleter.future;
+      await stack.service.connect(_gatewayTarget());
+
+      final firstPrompt = _questionPrompt(
+        promptId: 'clarify:q1',
+        question: 'First question?',
+      );
+      final secondPrompt = _questionPrompt(
+        promptId: 'clarify:q2',
+        question: 'Second question?',
+      );
+      stack.gatewayClient.emitEvent(ChatPromptEvent(firstPrompt));
+      await pumpEventQueue();
+
+      final respondFuture = stack.service.respondToPrompt(
+        conversationId: 'conv-1',
+        response: const ChatSingleChoiceResponse('7:30 PM'),
+      );
+      stack.gatewayClient.emitEvent(ChatPromptEvent(secondPrompt));
+      await pumpEventQueue();
+
+      respondCompleter.complete(
+        ChatRespondReceipt(
+          accepted: true,
+          promptId: 'clarify:q1',
+          conversationId: 'conv-1',
+          reason: ChatPromptCloseReason.answered,
+        ),
+      );
+      await respondFuture;
+
+      expect(stack.service.activePrompts['conv-1'], equals(secondPrompt));
+    });
+
+    test(
+      'should submit multi-select choices and record choices step',
+      () async {
+        final stack = await TestChatStack.open(
+          initialTime: DateTime.utc(2026, 12, 12, 18, 0, 5),
+        );
+        addTearDown(stack.dispose);
+        await stack.service.connect(_gatewayTarget());
+
+        stack.gatewayClient.emitEvent(
+          ChatPromptEvent(
+            _questionPrompt(
+              promptId: 'clarify:multi',
+              question: 'What should the digest include?',
+              multiSelect: true,
+              choices: const [
+                ChatPromptChoice(label: 'Calendar', recommended: true),
+                ChatPromptChoice(label: 'Weather'),
+              ],
+            ),
+          ),
+        );
+        await pumpEventQueue();
+
+        final receipt = await stack.service.respondToPrompt(
+          conversationId: 'conv-1',
+          response: ChatMultiChoiceResponse(const ['Calendar', 'Weather']),
+        );
+
+        expect(receipt?.accepted, isTrue);
+        expect(stack.service.activePrompts['conv-1'], isNull);
+        expect(
+          stack.gatewayClient.promptResponses,
+          equals([
+            RecordedPromptResponse(
+              promptId: 'clarify:multi',
+              conversationId: 'conv-1',
+              choices: const ['Calendar', 'Weather'],
+            ),
+          ]),
+        );
+        expect(
+          jsonDecode(stack.service.liveActivitySteps['conv-1']!.single.result!),
+          equals({
+            'answer': 'Calendar, Weather',
+            'choices': ['Calendar', 'Weather'],
+          }),
+        );
+      },
+    );
+
+    test(
+      'should submit skip response and record skipped clarify step',
+      () async {
+        final stack = await TestChatStack.open(
+          initialTime: DateTime.utc(2026, 12, 12, 18, 0, 5),
+        );
+        addTearDown(stack.dispose);
+        await stack.service.connect(_gatewayTarget());
+
+        stack.gatewayClient.emitEvent(
+          ChatPromptEvent(
+            _questionPrompt(
+              promptId: 'clarify:skip',
+              question: 'Anything else?',
+            ),
+          ),
+        );
+        await pumpEventQueue();
+
+        await stack.service.respondToPrompt(
+          conversationId: 'conv-1',
+          response: const ChatSkipQuestionResponse(),
+        );
+
+        expect(
+          stack.gatewayClient.promptResponses,
+          equals([
+            RecordedPromptResponse(
+              promptId: 'clarify:skip',
+              conversationId: 'conv-1',
+              skip: true,
+            ),
+          ]),
+        );
+        expect(
+          jsonDecode(stack.service.liveActivitySteps['conv-1']!.single.result!),
+          equals({'answer': 'Skipped', 'skipped': true}),
+        );
+      },
+    );
+
+    test(
+      'should submit approval decision while preserving running terminal step',
+      () async {
+        final stack = await TestChatStack.open(
+          initialTime: DateTime.utc(2026, 12, 12, 18, 0, 5),
+        );
+        addTearDown(stack.dispose);
+        await stack.service.connect(_gatewayTarget());
+
+        stack.gatewayClient.emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: DateTime.utc(2026, 12, 12, 18, 0, 4),
+          ),
+        );
+        stack.gatewayClient.emitEvent(
+          ChatStepEvent(
+            conversationId: 'conv-1',
+            step: ActivityStep(
+              stepId: 'call_term_1',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.running,
+              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 5),
+              toolName: 'terminal',
+              arguments: '{"command":"rm -rf /volume1/backups/2025-11-*"}',
+            ),
+          ),
+        );
+        stack.gatewayClient.emitEvent(ChatPromptEvent(_approvalPrompt()));
+        await pumpEventQueue();
+
+        await stack.service.respondToPrompt(
+          conversationId: 'conv-1',
+          response: const ChatApprovalDecisionResponse(
+            choice: 'once',
+            label: 'Allow Once',
+          ),
+        );
+
+        expect(
+          stack.gatewayClient.promptResponses,
+          equals([
+            RecordedPromptResponse(
+              promptId: 'approval:req-1',
+              conversationId: 'conv-1',
+              choice: 'once',
+            ),
+          ]),
+        );
+        final recordedSteps = stack.service.liveActivitySteps['conv-1']!;
+        expect(
+          recordedSteps.map((step) => step.stepId).toList(),
+          equals(['call_term_1', 'approval:req-1']),
+        );
+        expect(
+          jsonDecode(recordedSteps.last.result!),
+          equals({'decision': 'Allow Once', 'choice': 'once'}),
+        );
+      },
+    );
+
+    test(
+      'should restore waiting prompt on sync and mark turn active',
+      () async {
+        final syncedPrompt = _approvalPrompt(promptId: 'approval:synced');
+        final stack = await TestChatStack.open(syncedPrompts: [syncedPrompt]);
+        addTearDown(stack.dispose);
+
+        await stack.service.connect(_gatewayTarget());
+
+        expect(stack.service.activePrompts['conv-1'], equals(syncedPrompt));
+        expect(stack.service.activeTurnConversations, contains('conv-1'));
+      },
+    );
+
+    test('should clear stale prompt when respond RPC returns conversation '
+        'conflict', () async {
+      final syncedPrompt = _approvalPrompt(promptId: 'approval:synced');
+      final stack = await TestChatStack.open(syncedPrompts: [syncedPrompt]);
+      addTearDown(stack.dispose);
+      await stack.service.connect(_gatewayTarget());
+
+      stack.gatewayClient.respondError =
+          const ChatConversationConflictException('prompt already answered');
+      final staleResult = await stack.service.respondToPrompt(
+        conversationId: 'conv-1',
+        response: const ChatApprovalDecisionResponse(
+          choice: 'once',
+          label: 'Allow Once',
+        ),
+      );
+
+      expect(staleResult, isNull);
+      expect(stack.service.activePrompts['conv-1'], isNull);
+    });
+
+    test(
+      'should clear active prompt when prompt_closed event arrives',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        await stack.service.connect(_gatewayTarget());
+
+        final livePrompt = _questionPrompt(
+          promptId: 'clarify:remote',
+          question: 'Pick one?',
+        );
+        stack.gatewayClient.emitEvent(ChatPromptEvent(livePrompt));
+        await pumpEventQueue();
+        expect(stack.service.activePrompts['conv-1'], equals(livePrompt));
+
+        stack.gatewayClient.emitEvent(
+          ChatPromptClosedEvent(
+            promptId: 'clarify:remote',
+            conversationId: 'conv-1',
+            kind: ChatPromptKind.question,
+            reason: ChatPromptCloseReason.answered,
+            timestamp: DateTime.utc(2026, 12, 12, 18, 1),
+          ),
+        );
+        await pumpEventQueue();
+        expect(stack.service.activePrompts['conv-1'], isNull);
+      },
+    );
+  });
+}

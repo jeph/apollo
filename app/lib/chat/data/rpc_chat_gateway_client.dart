@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
@@ -80,7 +81,36 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
-  Future<List<ChatConversationSummary>> syncConversations() {
+  Future<ChatRespondReceipt> respondToPrompt({
+    required String promptId,
+    required String conversationId,
+    String? choice,
+    List<String>? choices,
+    String? text,
+    bool skip = false,
+    bool cancel = false,
+  }) {
+    return _runSessionCall((session) async {
+      final receipt = await session.client.respond(
+        promptId: promptId,
+        conversationId: conversationId,
+        choice: choice,
+        choices: choices,
+        text: text,
+        skip: skip,
+        cancel: cancel,
+      );
+      return ChatRespondReceipt(
+        promptId: receipt.promptId,
+        conversationId: receipt.conversationId,
+        accepted: receipt.accepted,
+        reason: _mapPromptCloseReason(receipt.reason),
+      );
+    });
+  }
+
+  @override
+  Future<ChatSyncSnapshot> sync() {
     return _runSessionCall((session) async {
       final snapshot = await session.client.sync();
       final summaries = <ChatConversationSummary>[];
@@ -105,7 +135,10 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           ),
         );
       }
-      return List<ChatConversationSummary>.unmodifiable(summaries);
+      final prompts = <ChatActivePrompt>[
+        for (final prompt in snapshot.prompts) ?_mapActivePrompt(prompt),
+      ];
+      return ChatSyncSnapshot(conversations: summaries, prompts: prompts);
     });
   }
 
@@ -316,7 +349,122 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       DeltaServerEvent() => _mapDeltaEvent(event),
       StepServerEvent() => _mapStepEvent(event),
       ConversationServerEvent() => _mapConversationEvent(event),
+      PromptServerEvent() => _mapPromptEvent(event),
+      PromptClosedServerEvent() => _mapPromptClosedEvent(event),
       UnknownServerEvent() => null,
+    };
+  }
+
+  ChatPromptEvent? _mapPromptEvent(PromptServerEvent event) {
+    final mapped = _mapActivePrompt(event.prompt);
+    return mapped == null ? null : ChatPromptEvent(mapped);
+  }
+
+  ChatPromptClosedEvent? _mapPromptClosedEvent(PromptClosedServerEvent event) {
+    if (!isValidConversationId(event.conversationId) ||
+        !isValidPromptId(event.promptId)) {
+      return null;
+    }
+    return ChatPromptClosedEvent(
+      promptId: event.promptId,
+      conversationId: event.conversationId,
+      kind: _mapPromptKind(event.kind),
+      reason: _mapPromptCloseReason(event.reason),
+      timestamp: DateTime.fromMillisecondsSinceEpoch(
+        event.timestampMs,
+        isUtc: true,
+      ),
+    );
+  }
+
+  ChatActivePrompt? _mapActivePrompt(RpcActivePrompt prompt) {
+    if (!isValidConversationId(prompt.conversationId) ||
+        !isValidPromptId(prompt.promptId)) {
+      return null;
+    }
+    final timestamp = DateTime.fromMillisecondsSinceEpoch(
+      prompt.timestampMs,
+      isUtc: true,
+    );
+    return switch (prompt.kind) {
+      RpcPromptKind.question => switch (prompt.question) {
+        final question? => ChatActivePrompt(
+          promptId: prompt.promptId,
+          conversationId: prompt.conversationId,
+          kind: ChatPromptKind.question,
+          timestamp: timestamp,
+          question: _mapQuestionPrompt(question),
+        ),
+        null => null,
+      },
+      RpcPromptKind.approval => switch (prompt.approval) {
+        final approval? => ChatActivePrompt(
+          promptId: prompt.promptId,
+          conversationId: prompt.conversationId,
+          kind: ChatPromptKind.approval,
+          timestamp: timestamp,
+          approval: _mapApprovalPrompt(approval),
+        ),
+        null => null,
+      },
+    };
+  }
+
+  ChatQuestionPrompt _mapQuestionPrompt(RpcQuestionPrompt question) {
+    return ChatQuestionPrompt(
+      question: question.question,
+      choices: question.choices
+          .map(
+            (choice) => ChatPromptChoice(
+              label: choice.label,
+              recommended: choice.recommended,
+            ),
+          )
+          .toList(growable: false),
+      multiSelect: question.multiSelect,
+      allowFreeText: question.allowFreeText,
+      allowSkip: question.allowSkip,
+    );
+  }
+
+  ChatApprovalPrompt _mapApprovalPrompt(RpcApprovalPrompt approval) {
+    return ChatApprovalPrompt(
+      command: approval.command,
+      reason: approval.reason,
+      actions: approval.actions
+          .map(
+            (action) => ChatApprovalAction(
+              label: action.label,
+              choice: action.choice,
+              style: _mapPromptActionStyle(action.style),
+            ),
+          )
+          .toList(growable: false),
+      timeoutSeconds: approval.timeoutSeconds,
+    );
+  }
+
+  ChatPromptKind _mapPromptKind(RpcPromptKind kind) {
+    return switch (kind) {
+      RpcPromptKind.question => ChatPromptKind.question,
+      RpcPromptKind.approval => ChatPromptKind.approval,
+    };
+  }
+
+  ChatPromptActionStyle _mapPromptActionStyle(RpcPromptActionStyle style) {
+    return switch (style) {
+      RpcPromptActionStyle.primary => ChatPromptActionStyle.primary,
+      RpcPromptActionStyle.secondary => ChatPromptActionStyle.secondary,
+      RpcPromptActionStyle.danger => ChatPromptActionStyle.danger,
+    };
+  }
+
+  ChatPromptCloseReason _mapPromptCloseReason(RpcPromptCloseReason reason) {
+    return switch (reason) {
+      RpcPromptCloseReason.answered => ChatPromptCloseReason.answered,
+      RpcPromptCloseReason.skipped => ChatPromptCloseReason.skipped,
+      RpcPromptCloseReason.timedOut => ChatPromptCloseReason.timedOut,
+      RpcPromptCloseReason.cancelled => ChatPromptCloseReason.cancelled,
     };
   }
 

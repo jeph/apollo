@@ -7,6 +7,7 @@ import 'package:apollo/chat/data/drift_outbox_repository.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
@@ -148,37 +149,111 @@ final class RecordedChatRename {
   int get hashCode => Object.hash(conversationId, title);
 }
 
+@immutable
+final class RecordedPromptResponse {
+  new({
+    required this.promptId,
+    required this.conversationId,
+    this.choice,
+    List<String>? choices,
+    this.text,
+    this.skip = false,
+    this.cancel = false,
+  }) : choices = choices == null ? null : List<String>.unmodifiable(choices);
+
+  final String promptId;
+  final String conversationId;
+  final String? choice;
+  final List<String>? choices;
+  final String? text;
+  final bool skip;
+  final bool cancel;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other is! RecordedPromptResponse ||
+        other.promptId != promptId ||
+        other.conversationId != conversationId ||
+        other.choice != choice ||
+        other.text != text ||
+        other.skip != skip ||
+        other.cancel != cancel ||
+        (other.choices == null) != (choices == null)) {
+      return false;
+    }
+    if (choices != null) {
+      if (other.choices!.length != choices!.length) {
+        return false;
+      }
+      for (var i = 0; i < choices!.length; i++) {
+        if (other.choices![i] != choices![i]) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    promptId,
+    conversationId,
+    choice,
+    choices == null ? null : Object.hashAll(choices!),
+    text,
+    skip,
+    cancel,
+  );
+}
+
+typedef PromptRespondHandler = Future<ChatRespondReceipt> Function(
+  RecordedPromptResponse request,
+);
+
 final class FakeChatGatewayClient implements ChatGatewayClient {
   new({
     this.sendError,
     this.connectError,
     this.stopError,
+    this.respondError,
     this.syncError,
     this.renameError,
     this.deleteError,
     this.stopResult = true,
     this.deleteResult = true,
     List<ChatConversationSummary>? syncedConversations,
+    List<ChatActivePrompt>? syncedPrompts,
   }) : syncedConversations = syncedConversations == null
            ? <ChatConversationSummary>[]
-           : List<ChatConversationSummary>.of(syncedConversations);
+           : List<ChatConversationSummary>.of(syncedConversations),
+       syncedPrompts = syncedPrompts == null
+           ? <ChatActivePrompt>[]
+           : List<ChatActivePrompt>.of(syncedPrompts);
 
   ChatException? sendError;
   ChatException? connectError;
   ChatException? stopError;
+  ChatException? respondError;
   ChatException? syncError;
   ChatException? renameError;
   ChatException? deleteError;
   ChatException? historyError;
   HistoryFetchHandler? onFetchHistory;
   SendMessageHandler? onSendMessage;
+  PromptRespondHandler? onRespondToPrompt;
   bool stopResult;
   bool deleteResult;
   List<ChatConversationSummary> syncedConversations;
+  List<ChatActivePrompt> syncedPrompts;
   Completer<ChatStopReceipt>? pendingStopCompleter;
 
   final List<RecordedChatSend> sentMessages = <RecordedChatSend>[];
   final List<String> stopRequests = <String>[];
+  final List<RecordedPromptResponse> promptResponses =
+      <RecordedPromptResponse>[];
   final List<RecordedChatRename> renameRequests = <RecordedChatRename>[];
   final List<String> deleteRequests = <String>[];
   final List<RecordedHistoryFetch> historyRequests = <RecordedHistoryFetch>[];
@@ -263,12 +338,52 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
-  Future<List<ChatConversationSummary>> syncConversations() async {
+  Future<ChatRespondReceipt> respondToPrompt({
+    required String promptId,
+    required String conversationId,
+    String? choice,
+    List<String>? choices,
+    String? text,
+    bool skip = false,
+    bool cancel = false,
+  }) async {
+    final recorded = RecordedPromptResponse(
+      promptId: promptId,
+      conversationId: conversationId,
+      choice: choice,
+      choices: choices,
+      text: text,
+      skip: skip,
+      cancel: cancel,
+    );
+    promptResponses.add(recorded);
+    final handler = onRespondToPrompt;
+    if (handler != null) {
+      return await handler(recorded);
+    }
+    if (respondError != null) {
+      throw respondError!;
+    }
+    return ChatRespondReceipt(
+      promptId: promptId,
+      conversationId: conversationId,
+      accepted: true,
+      reason: skip
+          ? ChatPromptCloseReason.skipped
+          : ChatPromptCloseReason.answered,
+    );
+  }
+
+  @override
+  Future<ChatSyncSnapshot> sync() async {
     syncCount += 1;
     if (syncError != null) {
       throw syncError!;
     }
-    return List<ChatConversationSummary>.unmodifiable(syncedConversations);
+    return ChatSyncSnapshot(
+      conversations: syncedConversations,
+      prompts: syncedPrompts,
+    );
   }
 
   @override
@@ -398,6 +513,7 @@ final class TestChatStack {
     DateTime? initialTime,
     ChatException? sendError,
     ChatException? connectError,
+    List<ChatActivePrompt>? syncedPrompts,
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
     int historyPageSize = defaultMessagePageSize,
   }) {
@@ -419,6 +535,7 @@ final class TestChatStack {
     final gatewayClient = FakeChatGatewayClient(
       sendError: sendError,
       connectError: connectError,
+      syncedPrompts: syncedPrompts,
     );
     final idGenerator = SequentialChatIdGenerator();
     final clock = FixedChatClock(initialTime);
@@ -457,6 +574,7 @@ final class TestChatStack {
     DateTime? initialTime,
     ChatException? sendError,
     ChatException? connectError,
+    List<ChatActivePrompt>? syncedPrompts,
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
     int historyPageSize = defaultMessagePageSize,
   }) async {
@@ -464,6 +582,7 @@ final class TestChatStack {
       initialTime: initialTime,
       sendError: sendError,
       connectError: connectError,
+      syncedPrompts: syncedPrompts,
       reconnectPolicy: reconnectPolicy,
       historyPageSize: historyPageSize,
     );

@@ -83,11 +83,135 @@ RpcConversationSummary conversationSummaryFromWire(
   );
 }
 
+RpcPromptKind _promptKindFromWire(WirePromptKind kind) {
+  return switch (kind) {
+    WirePromptKind.QUESTION => RpcPromptKind.question,
+    WirePromptKind.APPROVAL => RpcPromptKind.approval,
+  };
+}
+
+RpcPromptActionStyle _promptActionStyleFromWire(WirePromptActionStyle style) {
+  return switch (style) {
+    WirePromptActionStyle.PRIMARY => RpcPromptActionStyle.primary,
+    WirePromptActionStyle.SECONDARY => RpcPromptActionStyle.secondary,
+    WirePromptActionStyle.DANGER => RpcPromptActionStyle.danger,
+  };
+}
+
+RpcPromptCloseReason _promptCloseReasonFromWire(WirePromptCloseReason reason) {
+  return switch (reason) {
+    WirePromptCloseReason.ANSWERED => RpcPromptCloseReason.answered,
+    WirePromptCloseReason.SKIPPED => RpcPromptCloseReason.skipped,
+    WirePromptCloseReason.TIMED_OUT => RpcPromptCloseReason.timedOut,
+    WirePromptCloseReason.CANCELLED => RpcPromptCloseReason.cancelled,
+  };
+}
+
+RpcQuestionPrompt _questionPromptFromWire(QuestionPromptWire wire) {
+  return RpcQuestionPrompt(
+    question: wire.question,
+    choices: wire.choices
+        .map(
+          (choice) => RpcPromptChoice(
+            label: choice.label,
+            recommended: choice.recommended,
+          ),
+        )
+        .toList(growable: false),
+    multiSelect: wire.multiSelect,
+    allowFreeText: wire.allowFreeText,
+    allowSkip: wire.allowSkip,
+  );
+}
+
+RpcApprovalPrompt _approvalPromptFromWire(ApprovalPromptWire wire) {
+  return RpcApprovalPrompt(
+    command: wire.command,
+    reason: wire.reason,
+    actions: wire.actions
+        .map(
+          (action) => RpcApprovalAction(
+            label: action.label,
+            choice: action.choice,
+            style: _promptActionStyleFromWire(action.style),
+          ),
+        )
+        .toList(growable: false),
+    smartDenied: wire.smartDenied,
+    timeoutSeconds: wire.timeoutSeconds,
+  );
+}
+
+RpcActivePrompt activePromptFromWire(PromptEventParams wire) {
+  return RpcActivePrompt(
+    promptId: wire.promptId,
+    conversationId: wire.conversationId,
+    kind: _promptKindFromWire(wire.kind),
+    timestampMs: wire.timestampMs,
+    question: wire.question == null
+        ? null
+        : _questionPromptFromWire(wire.question!),
+    approval: wire.approval == null
+        ? null
+        : _approvalPromptFromWire(wire.approval!),
+  );
+}
+
+PromptServerEvent promptServerEventFromWire(PromptEventParams wire) {
+  return PromptServerEvent(prompt: activePromptFromWire(wire));
+}
+
+PromptClosedServerEvent promptClosedServerEventFromWire(
+  PromptClosedEventParams wire,
+) {
+  return PromptClosedServerEvent(
+    promptId: wire.promptId,
+    conversationId: wire.conversationId,
+    kind: _promptKindFromWire(wire.kind),
+    reason: _promptCloseReasonFromWire(wire.reason),
+    timestampMs: wire.timestampMs,
+  );
+}
+
+Map<String, dynamic> respondParamsToWireJson({
+  required String promptId,
+  required String conversationId,
+  String? choice,
+  List<String>? choices,
+  String? text,
+  bool skip = false,
+  bool cancel = false,
+}) {
+  final wire = RespondParams(
+    promptId: promptId,
+    conversationId: conversationId,
+    choice: choice,
+    choices: choices,
+    text: text,
+    skip: skip,
+    cancel: cancel,
+  ).toJson();
+  if (choices == null) {
+    wire['choices'] = null;
+  }
+  return wire;
+}
+
+RespondReceipt respondReceiptFromWire(RespondResult wire) {
+  return RespondReceipt(
+    promptId: wire.promptId,
+    conversationId: wire.conversationId,
+    accepted: wire.accepted,
+    reason: _promptCloseReasonFromWire(wire.reason),
+  );
+}
+
 SyncSnapshot syncSnapshotFromWire(SyncResult wire) {
   return SyncSnapshot(
     conversations: wire.conversations
         .map(conversationSummaryFromWire)
         .toList(growable: false),
+    prompts: wire.prompts.map(activePromptFromWire).toList(growable: false),
   );
 }
 
@@ -264,6 +388,16 @@ RpcServerEvent? tryParseServerEvent({
       parsed,
       (json) => conversationServerEventFromWire(
         ConversationEventParams.fromJson(json),
+      ),
+    ),
+    rpcEventPrompt => _tryParseJson(
+      parsed,
+      (json) => promptServerEventFromWire(PromptEventParams.fromJson(json)),
+    ),
+    rpcEventPromptClosed => _tryParseJson(
+      parsed,
+      (json) => promptClosedServerEventFromWire(
+        PromptClosedEventParams.fromJson(json),
       ),
     ),
     _ => UnknownServerEvent(

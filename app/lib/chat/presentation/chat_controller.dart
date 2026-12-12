@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,8 @@ final class ChatController extends ChangeNotifier {
       _stoppingConversations = _service.stoppingConversations,
       _streamingDrafts = _service.streamingDrafts,
       _liveActivitySteps = _service.liveActivitySteps,
+      _activePrompts = _service.activePrompts,
+      _respondingPromptIds = _service.respondingPromptIds,
       _failedTurns = _service.failedTurns,
       _historyStates = _service.historyStates {
     _conversationsSub = _service.watchConversations().listen((items) {
@@ -36,6 +39,18 @@ final class ChatController extends ChangeNotifier {
     });
     _liveActivityStepsSub = _service.watchLiveActivitySteps().listen((steps) {
       _liveActivitySteps = steps;
+      notifyListeners();
+    });
+    _activePromptsSub = _service.watchActivePrompts().listen((prompts) {
+      final previousPromptId = activePrompt?.promptId;
+      _activePrompts = prompts;
+      if (activePrompt?.promptId != previousPromptId) {
+        _promptError = null;
+      }
+      notifyListeners();
+    });
+    _respondingPromptIdsSub = _service.watchRespondingPromptIds().listen((ids) {
+      _respondingPromptIds = ids;
       notifyListeners();
     });
     _failedTurnsSub = _service.watchFailedTurns().listen((failed) {
@@ -76,6 +91,9 @@ final class ChatController extends ChangeNotifier {
   _streamingDraftsSub;
   late final StreamSubscription<Map<String, List<ActivityStep>>>
   _liveActivityStepsSub;
+  late final StreamSubscription<Map<String, ChatActivePrompt>>
+  _activePromptsSub;
+  late final StreamSubscription<Set<String>> _respondingPromptIdsSub;
   late final StreamSubscription<Map<String, FailedTurnState>> _failedTurnsSub;
   late final StreamSubscription<Map<String, ConversationHistoryState>>
   _historyStatesSub;
@@ -98,10 +116,13 @@ final class ChatController extends ChangeNotifier {
   Set<String> _stoppingConversations;
   Map<String, StreamingDraft> _streamingDrafts;
   Map<String, List<ActivityStep>> _liveActivitySteps;
+  Map<String, ChatActivePrompt> _activePrompts;
+  Set<String> _respondingPromptIds;
   Map<String, FailedTurnState> _failedTurns;
   Map<String, ConversationHistoryState> _historyStates;
   ChatConnectionSnapshot _connectionSnapshot;
   String? _composerError;
+  String? _promptError;
   bool _isSyncing = false;
   bool _isDisposed = false;
 
@@ -119,6 +140,8 @@ final class ChatController extends ChangeNotifier {
 
   String? get composerError => _composerError;
 
+  String? get promptError => _promptError;
+
   bool get isSyncing => _isSyncing;
 
   Set<String> get activeTurnConversations => _activeTurnConversations;
@@ -133,6 +156,20 @@ final class ChatController extends ChangeNotifier {
 
   List<ActivityStep> liveActivityStepsFor(String conversationId) =>
       _liveActivitySteps[conversationId] ?? const [];
+
+  Map<String, ChatActivePrompt> get activePrompts => _activePrompts;
+
+  ChatActivePrompt? activePromptFor(String conversationId) =>
+      _activePrompts[conversationId];
+
+  ChatActivePrompt? get activePrompt => _activeConversationId == null
+      ? null
+      : _activePrompts[_activeConversationId];
+
+  bool get isActivePromptResponding {
+    final prompt = activePrompt;
+    return prompt != null && _respondingPromptIds.contains(prompt.promptId);
+  }
 
   bool get isActiveConversationWorking =>
       _activeConversationId != null &&
@@ -233,11 +270,14 @@ final class ChatController extends ChangeNotifier {
   }
 
   void startNewConversation() {
-    if (_activeConversationId == null && _composerError == null) {
+    if (_activeConversationId == null &&
+        _composerError == null &&
+        _promptError == null) {
       return;
     }
     _clearActiveConversationState();
     _composerError = null;
+    _promptError = null;
     notifyListeners();
   }
 
@@ -264,6 +304,7 @@ final class ChatController extends ChangeNotifier {
     _clearActiveConversationState();
     _activeConversationId = validatedId;
     _composerError = null;
+    _promptError = null;
 
     _activeConversationSub = _service.watchConversation(validatedId).listen((
       conversation,
@@ -357,9 +398,34 @@ final class ChatController extends ChangeNotifier {
     }
   }
 
+  Future<bool> respondToActivePrompt(ChatPromptResponse response) async {
+    final activeId = _activeConversationId;
+    if (activeId == null || activePrompt == null) {
+      return false;
+    }
+    if (_promptError != null) {
+      _promptError = null;
+      notifyListeners();
+    }
+    try {
+      final receipt = await _service.respondToPrompt(
+        conversationId: activeId,
+        response: response,
+      );
+      return receipt?.accepted ?? false;
+    } on ChatException catch (error) {
+      if (!_isDisposed) {
+        _promptError = error.message;
+        notifyListeners();
+      }
+      return false;
+    }
+  }
+
   Future<void> clearLocalData() async {
     _clearActiveConversationState();
     _composerError = null;
+    _promptError = null;
     await _service.clearAllLocalData();
     if (!_isDisposed) {
       notifyListeners();
@@ -372,6 +438,7 @@ final class ChatController extends ChangeNotifier {
     }
     _clearActiveConversationState();
     _composerError = null;
+    _promptError = null;
     if (!_isDisposed) {
       notifyListeners();
     }
@@ -439,6 +506,8 @@ final class ChatController extends ChangeNotifier {
     unawaited(_stoppingTurnsSub.cancel());
     unawaited(_streamingDraftsSub.cancel());
     unawaited(_liveActivityStepsSub.cancel());
+    unawaited(_activePromptsSub.cancel());
+    unawaited(_respondingPromptIdsSub.cancel());
     unawaited(_failedTurnsSub.cancel());
     unawaited(_historyStatesSub.cancel());
     unawaited(_recordedMessagesSub.cancel());

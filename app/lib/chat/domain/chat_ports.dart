@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:meta/meta.dart';
 
@@ -532,6 +533,56 @@ final class ChatConversationEvent extends ChatGatewayEvent {
   );
 }
 
+@immutable
+final class ChatPromptEvent extends ChatGatewayEvent {
+  const new(this.prompt);
+
+  final ChatActivePrompt prompt;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatPromptEvent && other.prompt == prompt);
+  }
+
+  @override
+  int get hashCode => prompt.hashCode;
+}
+
+@immutable
+final class ChatPromptClosedEvent extends ChatGatewayEvent {
+  new({
+    required String promptId,
+    required String conversationId,
+    required this.kind,
+    required this.reason,
+    required DateTime timestamp,
+  }) : promptId = validatePromptId(promptId),
+       conversationId = validateConversationId(conversationId),
+       timestamp = timestamp.toUtc();
+
+  final String promptId;
+  final String conversationId;
+  final ChatPromptKind kind;
+  final ChatPromptCloseReason reason;
+  final DateTime timestamp;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatPromptClosedEvent &&
+            other.promptId == promptId &&
+            other.conversationId == conversationId &&
+            other.kind == kind &&
+            other.reason == reason &&
+            other.timestamp == timestamp);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(promptId, conversationId, kind, reason, timestamp);
+}
+
 abstract interface class ChatGatewayClient {
   Stream<ChatGatewayEvent> get events;
 
@@ -549,7 +600,17 @@ abstract interface class ChatGatewayClient {
 
   Future<ChatStopReceipt> stopTurn({required String conversationId});
 
-  Future<List<ChatConversationSummary>> syncConversations();
+  Future<ChatRespondReceipt> respondToPrompt({
+    required String promptId,
+    required String conversationId,
+    String? choice,
+    List<String>? choices,
+    String? text,
+    bool skip = false,
+    bool cancel = false,
+  });
+
+  Future<ChatSyncSnapshot> sync();
 
   Future<ChatRenameReceipt> renameConversation({
     required String conversationId,

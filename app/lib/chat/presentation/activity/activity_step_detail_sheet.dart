@@ -10,8 +10,8 @@ import 'package:material_ui/material_ui.dart';
 
 const IconData defaultActivityStepIcon = Icons.auto_awesome_rounded;
 
-IconData activityStepIconData(ActivityStep step) {
-  return switch (resolveActivityStepIconKind(step)) {
+IconData activityStepIconDataForKind(ActivityStepIconKind kind) {
+  return switch (kind) {
     ActivityStepIconKind.thought => defaultActivityStepIcon,
     ActivityStepIconKind.search => Icons.search_rounded,
     ActivityStepIconKind.web => Icons.language_rounded,
@@ -20,8 +20,13 @@ IconData activityStepIconData(ActivityStep step) {
     ActivityStepIconKind.file => Icons.description_outlined,
     ActivityStepIconKind.memory => Icons.psychology_alt_outlined,
     ActivityStepIconKind.image => Icons.image_outlined,
+    ActivityStepIconKind.question => Icons.help_outline_rounded,
     ActivityStepIconKind.tool => Icons.build_outlined,
   };
+}
+
+IconData activityStepIconData(ActivityStep step) {
+  return activityStepIconDataForKind(resolveActivityStepIconKind(step));
 }
 
 IconData activityStepIconDataFor(ActivityStep? step) {
@@ -264,13 +269,19 @@ class _ToolDetailBody extends StatelessWidget {
     }
 
     final inputSection = extractStepInputSection(step);
+    final approvalReason = extractStepApprovalReason(step);
+    final promptOutcome = extractStepPromptOutcomeSection(step);
     final hasError = hasNonEmptyText(step.error);
     final hasResult = hasNonEmptyText(step.result);
-    final structuredResults = hasResult
+    final structuredResults = hasResult && promptOutcome == null
         ? extractStructuredResults(step.result)
         : null;
 
-    if (inputSection == null && !hasError && !hasResult) {
+    if (inputSection == null &&
+        approvalReason == null &&
+        promptOutcome == null &&
+        !hasError &&
+        !hasResult) {
       return Text(
         step.status == ActivityStepStatus.running
             ? 'Running…'
@@ -278,6 +289,8 @@ class _ToolDetailBody extends StatelessWidget {
         style: ApolloTypography.rowValue(colors).copyWith(color: colors.ink3),
       );
     }
+
+    final hasPrecedingSection = inputSection != null || approvalReason != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -287,14 +300,25 @@ class _ToolDetailBody extends StatelessWidget {
           const SizedBox(height: 7),
           _PopupCodeBox(text: inputSection.content),
         ],
-        if (hasError) ...[
+        if (approvalReason != null) ...[
           if (inputSection != null) const SizedBox(height: 16),
+          const _SectionHeading(label: 'Why it was flagged'),
+          const SizedBox(height: 7),
+          _PopupCodeBox(text: approvalReason),
+        ],
+        if (hasError) ...[
+          if (hasPrecedingSection) const SizedBox(height: 16),
           _SectionHeading(label: 'Error', color: colors.alert),
           const SizedBox(height: 7),
           _PopupCodeBox(text: step.error!.trim(), textColor: colors.alert),
         ],
-        if (hasResult) ...[
-          if (inputSection != null || hasError) const SizedBox(height: 16),
+        if (promptOutcome != null) ...[
+          if (hasPrecedingSection || hasError) const SizedBox(height: 16),
+          _SectionHeading(label: promptOutcome.label),
+          const SizedBox(height: 7),
+          _PopupCodeBox(text: promptOutcome.content),
+        ] else if (hasResult) ...[
+          if (hasPrecedingSection || hasError) const SizedBox(height: 16),
           if (structuredResults != null) ...[
             _SectionHeading(
               label: 'Result · ${structuredResults.displayCount} found',

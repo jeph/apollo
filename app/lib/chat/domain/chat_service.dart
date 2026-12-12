@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
@@ -44,6 +46,11 @@ final class ChatService {
       <String, StreamingDraft>{};
   final Map<String, List<ActivityStep>> _liveActivitySteps =
       <String, List<ActivityStep>>{};
+  final Map<String, ChatActivePrompt> _activePrompts =
+      <String, ChatActivePrompt>{};
+  final Set<String> _respondingPromptIds = <String>{};
+  final Map<String, Set<String>> _suppressedClarifyStepIds =
+      <String, Set<String>>{};
   final Map<String, FailedTurnState> _failedTurns = <String, FailedTurnState>{};
   final Map<String, ConversationHistoryState> _historyStates =
       <String, ConversationHistoryState>{};
@@ -59,6 +66,11 @@ final class ChatService {
   final StreamController<Map<String, List<ActivityStep>>>
   _liveActivityStepsController =
       StreamController<Map<String, List<ActivityStep>>>.broadcast();
+  final StreamController<Map<String, ChatActivePrompt>>
+  _activePromptsController =
+      StreamController<Map<String, ChatActivePrompt>>.broadcast();
+  final StreamController<Set<String>> _respondingPromptIdsController =
+      StreamController<Set<String>>.broadcast();
   final StreamController<Map<String, FailedTurnState>> _failedTurnsController =
       StreamController<Map<String, FailedTurnState>>.broadcast();
   final StreamController<Map<String, ConversationHistoryState>>
@@ -120,6 +132,18 @@ final class ChatService {
 
   Map<String, List<ActivityStep>> get liveActivitySteps =>
       Map<String, List<ActivityStep>>.unmodifiable(_liveActivitySteps);
+
+  Stream<Map<String, ChatActivePrompt>> watchActivePrompts() =>
+      _activePromptsController.stream;
+
+  Map<String, ChatActivePrompt> get activePrompts =>
+      Map<String, ChatActivePrompt>.unmodifiable(_activePrompts);
+
+  Stream<Set<String>> watchRespondingPromptIds() =>
+      _respondingPromptIdsController.stream;
+
+  Set<String> get respondingPromptIds =>
+      Set<String>.unmodifiable(_respondingPromptIds);
 
   Stream<Map<String, FailedTurnState>> watchFailedTurns() =>
       _failedTurnsController.stream;
@@ -189,9 +213,9 @@ final class ChatService {
   }
 
   Future<void> syncConversations() async {
-    final summaries = await _gatewayClient.syncConversations();
+    final snapshot = await _gatewayClient.sync();
     final deletedIds = await _localStore.reconcileSyncedConversations(
-      summaries,
+      snapshot.conversations,
     );
     for (final conversationId in deletedIds) {
       _clearConversationLiveState(conversationId);
@@ -199,7 +223,8 @@ final class ChatService {
       _clearConversationHistoryState(conversationId);
       _emitDeletedConversation(conversationId);
     }
-    _scheduleBackgroundDeltaSync(summaries);
+    _reconcileSyncedPrompts(snapshot.prompts, deletedIds: deletedIds);
+    _scheduleBackgroundDeltaSync(snapshot.conversations);
   }
 
   Future<void> reconcileConversationOnOpen(String conversationId) async {
@@ -373,6 +398,43 @@ final class ChatService {
     }
   }
 
+  Future<ChatRespondReceipt?> respondToPrompt({
+    required String conversationId,
+    required ChatPromptResponse response,
+  }) async {
+    final validatedId = validateConversationId(conversationId);
+    final prompt = _activePrompts[validatedId];
+    if (prompt == null) {
+      return null;
+    }
+    if (!_respondingPromptIds.add(prompt.promptId)) {
+      return null;
+    }
+    _emitRespondingPromptIds();
+    try {
+      final receipt = await _dispatchPromptResponse(prompt, response);
+      if (receipt.accepted) {
+        _recordAnsweredPromptStep(
+          prompt: prompt,
+          response: response,
+          answeredAt: _clock.now().toUtc(),
+        );
+        _clearActivePromptIfMatches(validatedId, prompt.promptId);
+      }
+      return receipt;
+    } on ChatConversationNotFoundException {
+      _clearActivePromptIfMatches(validatedId, prompt.promptId);
+      return null;
+    } on ChatConversationConflictException {
+      _clearActivePromptIfMatches(validatedId, prompt.promptId);
+      return null;
+    } finally {
+      if (_respondingPromptIds.remove(prompt.promptId)) {
+        _emitRespondingPromptIds();
+      }
+    }
+  }
+
   Future<void> clearAllLocalData() async {
     _invalidateHistoryOperations();
     _clearAllLiveState();
@@ -391,6 +453,8 @@ final class ChatService {
     await _stoppingTurnsController.close();
     await _streamingDraftsController.close();
     await _liveActivityStepsController.close();
+    await _activePromptsController.close();
+    await _respondingPromptIdsController.close();
     await _failedTurnsController.close();
     await _historyStatesController.close();
     await _recordedMessagesController.close();
@@ -1082,6 +1146,10 @@ final class ChatService {
           _clearConversationHistoryState(event.conversationId);
           _emitDeletedConversation(event.conversationId);
         }
+      case ChatPromptEvent(:final prompt):
+        _applyActivePrompt(prompt);
+      case ChatPromptClosedEvent(:final conversationId, :final promptId):
+        _clearActivePromptIfMatches(conversationId, promptId);
     }
   }
 
@@ -1169,26 +1237,41 @@ final class ChatService {
     if (!_activeTurnConversations.contains(conversationId)) {
       return;
     }
-    final existingSteps =
-        _liveActivitySteps[conversationId] ?? const <ActivityStep>[];
-    final nextSteps = List<ActivityStep>.of(existingSteps);
+    if (_suppressedClarifyStepIds[conversationId]?.contains(step.stepId) ??
+        false) {
+      return;
+    }
+    _upsertLiveStep(conversationId, step, mergeExisting: true);
+  }
+
+  void _upsertLiveStep(
+    String conversationId,
+    ActivityStep step, {
+    required bool mergeExisting,
+    List<ActivityStep>? baseSteps,
+  }) {
+    final nextSteps = List<ActivityStep>.of(
+      baseSteps ?? _liveActivitySteps[conversationId] ?? const <ActivityStep>[],
+    );
     final existingIndex = nextSteps.indexWhere(
       (candidate) => candidate.stepId == step.stepId,
     );
     if (existingIndex >= 0) {
       final previous = nextSteps[existingIndex];
-      nextSteps[existingIndex] = ActivityStep(
-        stepId: step.stepId,
-        kind: step.kind,
-        status: step.status,
-        timestamp: step.timestamp,
-        durationMs: step.durationMs ?? previous.durationMs,
-        text: step.text ?? previous.text,
-        toolName: step.toolName ?? previous.toolName,
-        arguments: step.arguments ?? previous.arguments,
-        result: step.result ?? previous.result,
-        error: step.error ?? previous.error,
-      );
+      nextSteps[existingIndex] = mergeExisting
+          ? ActivityStep(
+              stepId: step.stepId,
+              kind: step.kind,
+              status: step.status,
+              timestamp: step.timestamp,
+              durationMs: step.durationMs ?? previous.durationMs,
+              text: step.text ?? previous.text,
+              toolName: step.toolName ?? previous.toolName,
+              arguments: step.arguments ?? previous.arguments,
+              result: step.result ?? previous.result,
+              error: step.error ?? previous.error,
+            )
+          : step;
     } else {
       nextSteps.add(step);
     }
@@ -1204,6 +1287,11 @@ final class ChatService {
     }
     _clearStreamingDraft(conversationId);
     _clearLiveActivitySteps(conversationId);
+    _suppressedClarifyStepIds.remove(conversationId);
+    final removedPrompt = _activePrompts.remove(conversationId);
+    if (removedPrompt != null) {
+      _emitActivePrompts();
+    }
   }
 
   void _setFailedTurn(FailedTurnState next) {
@@ -1252,6 +1340,237 @@ final class ChatService {
       _liveActivitySteps.clear();
       _emitLiveActivitySteps();
     }
+    _suppressedClarifyStepIds.clear();
+    if (_activePrompts.isNotEmpty) {
+      _activePrompts.clear();
+      _emitActivePrompts();
+    }
+    if (_respondingPromptIds.isNotEmpty) {
+      _respondingPromptIds.clear();
+      _emitRespondingPromptIds();
+    }
+  }
+
+  Future<ChatRespondReceipt> _dispatchPromptResponse(
+    ChatActivePrompt prompt,
+    ChatPromptResponse response,
+  ) {
+    return switch (response) {
+      ChatSingleChoiceResponse(:final choice) => _gatewayClient.respondToPrompt(
+        promptId: prompt.promptId,
+        conversationId: prompt.conversationId,
+        choice: choice,
+      ),
+      ChatMultiChoiceResponse(:final choices) => _gatewayClient.respondToPrompt(
+        promptId: prompt.promptId,
+        conversationId: prompt.conversationId,
+        choices: choices,
+      ),
+      ChatFreeTextResponse(:final text) => _gatewayClient.respondToPrompt(
+        promptId: prompt.promptId,
+        conversationId: prompt.conversationId,
+        text: text.trim(),
+      ),
+      ChatSkipQuestionResponse() => _gatewayClient.respondToPrompt(
+        promptId: prompt.promptId,
+        conversationId: prompt.conversationId,
+        skip: true,
+      ),
+      ChatApprovalDecisionResponse(:final choice) =>
+        _gatewayClient.respondToPrompt(
+          promptId: prompt.promptId,
+          conversationId: prompt.conversationId,
+          choice: choice,
+        ),
+    };
+  }
+
+  void _reconcileSyncedPrompts(
+    List<ChatActivePrompt> prompts, {
+    required Set<String> deletedIds,
+  }) {
+    final nextPrompts = <String, ChatActivePrompt>{};
+    var turnsChanged = false;
+    for (final prompt in prompts) {
+      if (deletedIds.contains(prompt.conversationId)) {
+        continue;
+      }
+      nextPrompts[prompt.conversationId] = prompt;
+      if (_activeTurnConversations.add(prompt.conversationId)) {
+        turnsChanged = true;
+      }
+      _clearFailedTurn(prompt.conversationId);
+    }
+    if (turnsChanged) {
+      _emitActiveTurns();
+    }
+    if (_promptMapsEqual(_activePrompts, nextPrompts)) {
+      return;
+    }
+    _activePrompts
+      ..clear()
+      ..addAll(nextPrompts);
+    _emitActivePrompts();
+  }
+
+  void _applyActivePrompt(ChatActivePrompt prompt) {
+    if (_activeTurnConversations.add(prompt.conversationId)) {
+      _emitActiveTurns();
+    }
+    _clearFailedTurn(prompt.conversationId);
+    if (_activePrompts[prompt.conversationId] == prompt) {
+      return;
+    }
+    _activePrompts[prompt.conversationId] = prompt;
+    _emitActivePrompts();
+  }
+
+  void _clearActivePromptIfMatches(String conversationId, String promptId) {
+    final current = _activePrompts[conversationId];
+    if (current == null || current.promptId != promptId) {
+      return;
+    }
+    _activePrompts.remove(conversationId);
+    _emitActivePrompts();
+  }
+
+  void _recordAnsweredPromptStep({
+    required ChatActivePrompt prompt,
+    required ChatPromptResponse response,
+    required DateTime answeredAt,
+  }) {
+    final step = _buildAnsweredPromptStep(
+      prompt: prompt,
+      response: response,
+      answeredAt: answeredAt,
+    );
+    if (step == null) {
+      return;
+    }
+    final conversationId = prompt.conversationId;
+    if (_activeTurnConversations.add(conversationId)) {
+      _emitActiveTurns();
+    }
+    final baseSteps = prompt.kind == ChatPromptKind.question
+        ? _suppressRunningClarifySteps(conversationId)
+        : null;
+    _upsertLiveStep(
+      conversationId,
+      step,
+      mergeExisting: false,
+      baseSteps: baseSteps,
+    );
+  }
+
+  List<ActivityStep> _suppressRunningClarifySteps(String conversationId) {
+    final existing =
+        _liveActivitySteps[conversationId] ?? const <ActivityStep>[];
+    final retained = <ActivityStep>[];
+    for (final candidate in existing) {
+      if (_isRunningRawClarifyStep(candidate)) {
+        _suppressedClarifyStepIds
+            .putIfAbsent(conversationId, () => <String>{})
+            .add(candidate.stepId);
+        continue;
+      }
+      retained.add(candidate);
+    }
+    return retained;
+  }
+
+  ActivityStep? _buildAnsweredPromptStep({
+    required ChatActivePrompt prompt,
+    required ChatPromptResponse response,
+    required DateTime answeredAt,
+  }) {
+    final elapsedMs = answeredAt.difference(prompt.timestamp).inMilliseconds;
+    final durationMs = elapsedMs < 0 ? 0 : elapsedMs;
+
+    return switch (prompt.kind) {
+      ChatPromptKind.question => _buildAnsweredQuestionStep(
+        prompt: prompt,
+        response: response,
+        durationMs: durationMs,
+      ),
+      ChatPromptKind.approval => _buildAnsweredApprovalStep(
+        prompt: prompt,
+        response: response,
+        durationMs: durationMs,
+      ),
+    };
+  }
+
+  ActivityStep? _buildAnsweredQuestionStep({
+    required ChatActivePrompt prompt,
+    required ChatPromptResponse response,
+    required int durationMs,
+  }) {
+    final question = prompt.question;
+    if (question == null) {
+      return null;
+    }
+    final answerResult = switch (response) {
+      ChatSingleChoiceResponse(:final choice) => <String, Object?>{
+        stepFieldAnswer: choice,
+      },
+      ChatMultiChoiceResponse(:final choices) => <String, Object?>{
+        stepFieldAnswer: choices.join(', '),
+        stepFieldChoices: choices,
+      },
+      ChatFreeTextResponse(:final text) => <String, Object?>{
+        stepFieldAnswer: text.trim(),
+      },
+      ChatSkipQuestionResponse() => <String, Object?>{
+        stepFieldAnswer: skippedPromptAnswerLabel,
+        stepFieldSkipped: true,
+      },
+      ChatApprovalDecisionResponse() => null,
+    };
+    if (answerResult == null) {
+      return null;
+    }
+    return ActivityStep(
+      stepId: prompt.promptId,
+      kind: ActivityStepKind.tool,
+      status: ActivityStepStatus.completed,
+      timestamp: prompt.timestamp,
+      durationMs: durationMs,
+      toolName: clarifyToolName,
+      arguments: jsonEncode(<String, Object?>{
+        stepFieldQuestion: question.question,
+      }),
+      result: jsonEncode(answerResult),
+    );
+  }
+
+  ActivityStep? _buildAnsweredApprovalStep({
+    required ChatActivePrompt prompt,
+    required ChatPromptResponse response,
+    required int durationMs,
+  }) {
+    final approval = prompt.approval;
+    if (approval == null || response is! ChatApprovalDecisionResponse) {
+      return null;
+    }
+    final trimmedReason = approval.reason?.trim();
+    final arguments = <String, Object?>{
+      stepFieldCommand: approval.command,
+      if (trimmedReason != null && trimmedReason.isNotEmpty)
+        stepFieldReason: trimmedReason,
+    };
+    return ActivityStep(
+      stepId: prompt.promptId,
+      kind: ActivityStepKind.tool,
+      status: ActivityStepStatus.completed,
+      timestamp: prompt.timestamp,
+      durationMs: durationMs,
+      toolName: approvalToolName,
+      arguments: jsonEncode(arguments),
+      result: jsonEncode(<String, Object?>{
+        stepFieldDecision: response.label,
+        stepFieldChoice: response.choice,
+      }),
+    );
   }
 
   void _emitActiveTurns() {
@@ -1278,6 +1597,18 @@ final class ChatService {
     }
   }
 
+  void _emitActivePrompts() {
+    if (!_activePromptsController.isClosed) {
+      _activePromptsController.add(activePrompts);
+    }
+  }
+
+  void _emitRespondingPromptIds() {
+    if (!_respondingPromptIdsController.isClosed) {
+      _respondingPromptIdsController.add(respondingPromptIds);
+    }
+  }
+
   void _emitFailedTurns() {
     if (!_failedTurnsController.isClosed) {
       _failedTurnsController.add(failedTurns);
@@ -1295,6 +1626,28 @@ final class ChatService {
       _deletedConversationsController.add(conversationId);
     }
   }
+}
+
+bool _isRunningRawClarifyStep(ActivityStep step) {
+  return step.kind == ActivityStepKind.tool &&
+      step.status == ActivityStepStatus.running &&
+      step.toolName?.trim().toLowerCase() == clarifyToolName &&
+      !step.stepId.startsWith(clarifyPromptIdPrefix);
+}
+
+bool _promptMapsEqual(
+  Map<String, ChatActivePrompt> left,
+  Map<String, ChatActivePrompt> right,
+) {
+  if (left.length != right.length) {
+    return false;
+  }
+  for (final entry in left.entries) {
+    if (right[entry.key] != entry.value) {
+      return false;
+    }
+  }
+  return true;
 }
 
 int _validateHistoryPageSize(int pageSize) {

@@ -824,5 +824,238 @@ void main() {
       await connected.close();
       await server.done;
     });
+
+    test('should exchange prompt events, sync active prompts, and serialize '
+        'respond RPC cleanly', () async {
+      final keyPair = await generateX25519KeyPair();
+      final psk = Uint8List.fromList(List<int>.filled(32, 0x55));
+      final (clientTransport, serverTransport) = makeChannelPair();
+      final connector = _FakeConnector(clientTransport);
+      final observedRespondCalls = <Map<String, Object?>>[];
+
+      final serverFuture = _startFakeNoiseRpcServer(
+        transport: serverTransport,
+        responderPrivateKey: keyPair.privateKey,
+        psk: psk,
+        registerHandlers: (peer) {
+          peer
+            ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters params) {
+              return {
+                'protocol_version': 1,
+                'plugin_version': '0.1.0',
+                'min_protocol_version': 1,
+                'max_protocol_version': 1,
+              };
+            })
+            ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
+              return {
+                'conversations': const <Object?>[],
+                'prompts': [
+                  {
+                    'prompt_id': 'clarify:q-sync',
+                    'conversation_id': 'conv-1',
+                    'kind': 'question',
+                    'timestamp_ms': 1700000000000,
+                    'question': {
+                      'question': 'Which time should I book?',
+                      'choices': [
+                        {'label': '7:30 PM', 'recommended': true},
+                        {'label': '7:45 PM', 'recommended': false},
+                      ],
+                      'multi_select': false,
+                      'allow_free_text': true,
+                      'allow_skip': true,
+                    },
+                    'approval': null,
+                  },
+                ],
+              };
+            })
+            ..registerMethod(rpcMethodRespond, (json_rpc_2.Parameters params) {
+              final payload = Map<String, Object?>.from(
+                params.asMap.cast<String, Object?>(),
+              );
+              observedRespondCalls.add(payload);
+              return {
+                'prompt_id': payload['prompt_id'],
+                'conversation_id': payload['conversation_id'],
+                'accepted': true,
+                'reason': payload['skip'] == true ? 'skipped' : 'answered',
+              };
+            });
+        },
+      );
+
+      final service = GatewayConnectionService(
+        connector: connector,
+        cipherFactory: CryptographyNoiseCipherFactory(),
+        rpcClientFactory: const JsonRpcClientFactory(),
+      );
+      final connected = await service.connectAndNegotiate(
+        target: RelayConnectionTarget(
+          relayUri: Uri.parse('https://relay.example.com'),
+          mailboxId: 'mbx-prompts',
+          deviceId: 'dev-1',
+        ),
+        psk: psk,
+        remoteStaticPublicKey: keyPair.publicKey,
+      );
+      final server = await serverFuture;
+
+      final synced = await connected.client.sync();
+      expect(
+        synced.prompts,
+        equals([
+          RpcActivePrompt(
+            promptId: 'clarify:q-sync',
+            conversationId: 'conv-1',
+            kind: RpcPromptKind.question,
+            timestampMs: 1700000000000,
+            question: RpcQuestionPrompt(
+              question: 'Which time should I book?',
+              choices: const [
+                RpcPromptChoice(label: '7:30 PM', recommended: true),
+                RpcPromptChoice(label: '7:45 PM'),
+              ],
+            ),
+          ),
+        ]),
+      );
+
+      final singleReceipt = await connected.client.respond(
+        promptId: 'clarify:q-sync',
+        conversationId: 'conv-1',
+        choice: '7:30 PM',
+      );
+      expect(
+        singleReceipt,
+        equals(
+          const RespondReceipt(
+            promptId: 'clarify:q-sync',
+            conversationId: 'conv-1',
+            accepted: true,
+            reason: RpcPromptCloseReason.answered,
+          ),
+        ),
+      );
+
+      final multiReceipt = await connected.client.respond(
+        promptId: 'clarify:q-multi',
+        conversationId: 'conv-1',
+        choices: const ['Calendar', 'Weather'],
+      );
+      expect(multiReceipt.reason, equals(RpcPromptCloseReason.answered));
+
+      final skipReceipt = await connected.client.respond(
+        promptId: 'clarify:q-skip',
+        conversationId: 'conv-1',
+        skip: true,
+      );
+      expect(skipReceipt.reason, equals(RpcPromptCloseReason.skipped));
+
+      expect(
+        observedRespondCalls,
+        equals([
+          {
+            'prompt_id': 'clarify:q-sync',
+            'conversation_id': 'conv-1',
+            'choice': '7:30 PM',
+            'choices': null,
+            'text': null,
+            'skip': false,
+            'cancel': false,
+          },
+          {
+            'prompt_id': 'clarify:q-multi',
+            'conversation_id': 'conv-1',
+            'choice': null,
+            'choices': ['Calendar', 'Weather'],
+            'text': null,
+            'skip': false,
+            'cancel': false,
+          },
+          {
+            'prompt_id': 'clarify:q-skip',
+            'conversation_id': 'conv-1',
+            'choice': null,
+            'choices': null,
+            'text': null,
+            'skip': true,
+            'cancel': false,
+          },
+        ]),
+      );
+
+      final receivedEvents = <RpcServerEvent>[];
+      final sub = connected.client.events.listen(receivedEvents.add);
+
+      server.peer.sendNotification(rpcEventPrompt, {
+        'prompt_id': 'approval:req-1',
+        'conversation_id': 'conv-1',
+        'kind': 'approval',
+        'timestamp_ms': 1700000005000,
+        'question': null,
+        'approval': {
+          'command': 'rm -rf /volume1/backups/2025-11-*',
+          'reason': 'recursive delete',
+          'actions': [
+            {'label': 'Allow Once', 'choice': 'once', 'style': 'primary'},
+            {'label': 'Deny', 'choice': 'deny', 'style': 'danger'},
+          ],
+          'smart_denied': false,
+          'timeout_seconds': 300,
+        },
+      });
+      server.peer.sendNotification(rpcEventPromptClosed, {
+        'prompt_id': 'approval:req-1',
+        'conversation_id': 'conv-1',
+        'kind': 'approval',
+        'reason': 'answered',
+        'timestamp_ms': 1700000009000,
+      });
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(
+        receivedEvents,
+        equals([
+          PromptServerEvent(
+            prompt: RpcActivePrompt(
+              promptId: 'approval:req-1',
+              conversationId: 'conv-1',
+              kind: RpcPromptKind.approval,
+              timestampMs: 1700000005000,
+              approval: RpcApprovalPrompt(
+                command: 'rm -rf /volume1/backups/2025-11-*',
+                reason: 'recursive delete',
+                actions: const [
+                  RpcApprovalAction(
+                    label: 'Allow Once',
+                    choice: 'once',
+                    style: RpcPromptActionStyle.primary,
+                  ),
+                  RpcApprovalAction(
+                    label: 'Deny',
+                    choice: 'deny',
+                    style: RpcPromptActionStyle.danger,
+                  ),
+                ],
+                timeoutSeconds: 300,
+              ),
+            ),
+          ),
+          const PromptClosedServerEvent(
+            promptId: 'approval:req-1',
+            conversationId: 'conv-1',
+            kind: RpcPromptKind.approval,
+            reason: RpcPromptCloseReason.answered,
+            timestampMs: 1700000009000,
+          ),
+        ]),
+      );
+
+      await sub.cancel();
+      await connected.close();
+      await server.done;
+    });
   });
 }

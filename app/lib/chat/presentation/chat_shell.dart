@@ -177,6 +177,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           connectionSnapshot: widget.chatController.connectionSnapshot,
           streamingText: widget.chatController.activeStreamingText,
           liveActivitySteps: widget.chatController.activeLiveActivitySteps,
+          activePrompt: widget.chatController.activePrompt,
+          isRespondingToPrompt: widget.chatController.isActivePromptResponding,
+          promptError: widget.chatController.promptError,
           failedTurn: widget.chatController.activeFailedTurn,
           isWorking: widget.chatController.isActiveConversationWorking,
           isStopping: widget.chatController.isActiveConversationStopping,
@@ -189,6 +192,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           onStopTurn: () async {
             await widget.chatController.stopActiveTurn();
           },
+          onRespondToPrompt: widget.chatController.respondToActivePrompt,
           onRetryOutboxMessage: widget.chatController.retryOutboxMessage,
           onRetryFailedTurn: widget.chatController.retryActiveFailedTurn,
           composerError: widget.chatController.composerError,

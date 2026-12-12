@@ -6,11 +6,13 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
+import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 bool _hasVisibleStreamingText(String? text) {
@@ -28,12 +30,16 @@ class ConversationScreen extends StatefulWidget {
     this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.streamingText,
     this.liveActivitySteps = const [],
+    this.activePrompt,
+    this.isRespondingToPrompt = false,
+    this.promptError,
     this.failedTurn,
     this.isStopping = false,
     this.isLoadingOlderHistory = false,
     this.canLoadOlderHistory = false,
     this.onLoadOlderHistory,
     this.onStopTurn,
+    this.onRespondToPrompt,
     this.onRetryOutboxMessage,
     this.onRetryFailedTurn,
     this.composerError,
@@ -46,6 +52,9 @@ class ConversationScreen extends StatefulWidget {
   final ChatConnectionSnapshot connectionSnapshot;
   final String? streamingText;
   final List<ActivityStep> liveActivitySteps;
+  final ChatActivePrompt? activePrompt;
+  final bool isRespondingToPrompt;
+  final String? promptError;
   final FailedTurnState? failedTurn;
   final bool isWorking;
   final bool isStopping;
@@ -56,6 +65,7 @@ class ConversationScreen extends StatefulWidget {
   final VoidCallback onStartNewConversation;
   final Future<bool> Function(String text) onSubmitMessage;
   final Future<void> Function()? onStopTurn;
+  final ChatPromptResponseHandler? onRespondToPrompt;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final Future<void> Function()? onRetryFailedTurn;
   final String? composerError;
@@ -112,6 +122,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final grew =
         widget.timeline.length > oldWidget.timeline.length ||
         widget.liveActivitySteps.length > oldWidget.liveActivitySteps.length ||
+        widget.activePrompt?.promptId != oldWidget.activePrompt?.promptId ||
         (widget.isWorking && !oldWidget.isWorking) ||
         (widget.failedTurn != null && oldWidget.failedTurn == null) ||
         (widget.connectionSnapshot.isUnreachable &&
@@ -243,10 +254,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
           style: ApolloTypography.caption(context.apolloColors),
         ),
       ),
-      _LiveActivityTailRow(:final steps, :final isFirst) => Padding(
-        padding: EdgeInsets.only(top: isFirst ? 0 : 12),
-        child: LiveActivityLine(steps: steps),
-      ),
+      _LiveActivityTailRow(:final steps, :final activePrompt, :final isFirst) =>
+        Padding(
+          padding: EdgeInsets.only(top: isFirst ? 0 : 12),
+          child: LiveActivityLine(steps: steps, activePrompt: activePrompt),
+        ),
       _StreamingTailRow(:final streamingText, :final isFirst) => Padding(
         padding: EdgeInsets.only(top: isFirst ? 0 : 12),
         child: ApolloMarkdownBody(
@@ -280,6 +292,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       connectionSnapshot: widget.connectionSnapshot,
       streamingText: widget.streamingText,
       liveActivitySteps: widget.liveActivitySteps,
+      activePrompt: widget.activePrompt,
       failedTurn: widget.failedTurn,
       isWorking: widget.isWorking,
       isLoadingOlderHistory: widget.isLoadingOlderHistory,
@@ -300,26 +313,57 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ),
           ),
           Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _handleScrollNotification,
-              child: ListView.builder(
-                controller: _scrollController,
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-                itemCount: rows.length,
-                itemBuilder: (context, index) => _buildRow(rows[index]),
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final availableHeight = constraints.maxHeight;
+                final maxPromptHeight = math.min<double>(
+                  availableHeight,
+                  math.max<double>(availableHeight * 0.72, 380),
+                );
+                return Column(
+                  children: [
+                    Expanded(
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: _handleScrollNotification,
+                        child: ListView.builder(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                          itemCount: rows.length,
+                          itemBuilder: (context, index) =>
+                              _buildRow(rows[index]),
+                        ),
+                      ),
+                    ),
+                    _buildBottomPanel(maxPromptHeight),
+                  ],
+                );
+              },
             ),
-          ),
-          ChatComposer(
-            placeholder: 'Ask a follow-up',
-            onSubmit: _handleSubmitMessage,
-            isWorking: widget.isWorking,
-            isStopping: widget.isStopping,
-            onStop: widget.onStopTurn,
-            errorText: widget.composerError,
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildBottomPanel(double maxPromptHeight) {
+    final activePrompt = widget.activePrompt;
+    final onRespondToPrompt = widget.onRespondToPrompt;
+    if (activePrompt != null && onRespondToPrompt != null) {
+      return PromptPanel(
+        prompt: activePrompt,
+        isSubmitting: widget.isRespondingToPrompt,
+        errorText: widget.promptError,
+        maxHeight: maxPromptHeight,
+        onRespond: onRespondToPrompt,
+      );
+    }
+    return ChatComposer(
+      placeholder: 'Ask a follow-up',
+      onSubmit: _handleSubmitMessage,
+      isWorking: widget.isWorking,
+      isStopping: widget.isStopping,
+      onStop: widget.onStopTurn,
+      errorText: widget.composerError,
     );
   }
 }
@@ -359,9 +403,10 @@ final class _StreamingTailRow extends _ConversationListRow {
 }
 
 final class _LiveActivityTailRow extends _ConversationListRow {
-  const new({required this.steps, required this.isFirst});
+  const new({required this.steps, required this.isFirst, this.activePrompt});
 
   final List<ActivityStep> steps;
+  final ChatActivePrompt? activePrompt;
   final bool isFirst;
 }
 
@@ -387,6 +432,7 @@ List<_ConversationListRow> _buildConversationRows({
   required ChatConnectionSnapshot connectionSnapshot,
   required String? streamingText,
   required List<ActivityStep> liveActivitySteps,
+  required ChatActivePrompt? activePrompt,
   required FailedTurnState? failedTurn,
   required bool isWorking,
   required bool isLoadingOlderHistory,
@@ -421,9 +467,13 @@ List<_ConversationListRow> _buildConversationRows({
 
   final hasStreamingText = _hasVisibleStreamingText(streamingText);
   if (hasStreamingText) {
-    if (liveActivitySteps.isNotEmpty) {
+    if (liveActivitySteps.isNotEmpty || activePrompt != null) {
       rows.add(
-        _LiveActivityTailRow(steps: liveActivitySteps, isFirst: rows.isEmpty),
+        _LiveActivityTailRow(
+          steps: liveActivitySteps,
+          activePrompt: activePrompt,
+          isFirst: rows.isEmpty,
+        ),
       );
     }
     rows.add(
@@ -431,9 +481,13 @@ List<_ConversationListRow> _buildConversationRows({
     );
     return rows;
   }
-  if (isWorking) {
+  if (isWorking || activePrompt != null) {
     rows.add(
-      _LiveActivityTailRow(steps: liveActivitySteps, isFirst: rows.isEmpty),
+      _LiveActivityTailRow(
+        steps: liveActivitySteps,
+        activePrompt: activePrompt,
+        isFirst: rows.isEmpty,
+      ),
     );
     return rows;
   }
