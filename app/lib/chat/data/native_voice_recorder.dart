@@ -10,11 +10,13 @@ final class NativeVoiceRecorder implements VoiceRecorder {
     required this.clock,
     required this.temporaryDirectory,
     required this.createRecorder,
+    required this.pausePlayback,
   });
 
   final ChatClock clock;
   final Future<Directory> Function() temporaryDirectory;
   final AudioRecorder Function() createRecorder;
+  final Future<void> Function() pausePlayback;
 
   @override
   Future<({VoiceRecording? recording, MicrophoneAccess access})> start() async {
@@ -29,8 +31,9 @@ final class NativeVoiceRecorder implements VoiceRecorder {
           access: allowed ? MicrophoneAccess.enabled : MicrophoneAccess.denied,
         );
       }
+      await pausePlayback();
       folder = await (await temporaryDirectory()).createTemp('voice-');
-      final name = 'voice-${clock.now().millisecondsSinceEpoch}.m4a';
+      final name = voiceMemoName(clock.now());
       final file = File.fromUri(folder.uri.resolve(name));
       await recorder.start(
         const RecordConfig(bitRate: 64000, numChannels: 1),
@@ -63,7 +66,7 @@ final class _NativeRecording implements VoiceRecording {
       }
       return OutgoingAttachment(
         name: name,
-        mimeType: 'audio/mp4',
+        mimeType: voiceMemoMimeType,
         bytes: await file.readAsBytes(),
       );
     } finally {

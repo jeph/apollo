@@ -150,10 +150,7 @@ final class DriftMessageRepository implements MessageRepository {
     await syncConversationActivity(
       _db,
       conversationId: message.conversationId,
-      content: messagePreviewSource(
-        message.content,
-        message.attachments.firstOrNull?.name,
-      ),
+      content: messagePreviewSource(message.content, message.attachments),
       activityAt: message.createdAt,
       serverMessageId: message.serverMessageId,
     );
@@ -321,10 +318,15 @@ final class DriftMessageRepository implements MessageRepository {
 
   String? _preview(MessageRow? row) {
     if (row == null) return null;
-    final file = row.content.trimLeft().isEmpty
-        ? decodeMessageAttachments(row.attachmentsJson).firstOrNull
-        : null;
-    return deriveMessagePreview(messagePreviewSource(row.content, file?.name));
+    if (row.content.trimLeft().isNotEmpty) {
+      return deriveMessagePreview(row.content);
+    }
+    return deriveMessagePreview(
+      messagePreviewSource(
+        row.content,
+        decodeMessageAttachments(row.attachmentsJson),
+      ),
+    );
   }
 
   Future<MessageRow?> _findByServerId(

@@ -1,11 +1,31 @@
 import 'dart:convert';
 
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Chat validation', () {
+    test('should label only standalone voice recordings as voice messages', () {
+      const memo = ChatAttachment(
+        id: 'aabbccddeeff00112233445566778899',
+        name: 'voice-123.m4a',
+        mimeType: 'audio/mp4',
+        sizeBytes: 8192,
+      );
+      const file = ChatAttachment(
+        id: '00112233445566778899aabbccddeeff',
+        name: 'voice-567.m4a',
+        mimeType: 'application/octet-stream',
+        sizeBytes: 200,
+      );
+      expect(messagePreviewSource('', [memo]), 'Voice message');
+      expect(messagePreviewSource('Notes', [memo]), 'Notes');
+      expect(messagePreviewSource('', [memo, file]), memo.name);
+      expect(messagePreviewSource('', [file]), file.name);
+    });
+
     test('should accept valid conversation and client message identifiers '
         'including 128-character boundary', () {
       final maxLenId = 'a' * maxChatIdentifierLength;

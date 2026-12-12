@@ -164,7 +164,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
         conversationId: outboxMessage.conversationId,
         content: messagePreviewSource(
           outboxMessage.text,
-          outboxMessage.attachments.firstOrNull?.name,
+          outboxMessage.attachments,
         ),
         activityAt: outboxMessage.createdAt,
         conversationCreatedAt: conversationCreatedAt,

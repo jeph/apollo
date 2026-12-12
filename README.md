@@ -19,6 +19,8 @@ Tap **+** in a chat, choose **Photos** or **Files**, and send with or without a 
 
 With an empty composer, hold the microphone to record and release to send. Slide left to cancel. Recordings shorter than half a second or reaching ten minutes are discarded. After granting microphone access for the first time, hold again to record. Hermes handles transcription according to its speech settings.
 
+Play a voice message in the conversation. Tap or drag the waveform to seek, tap the speed to cycle through 1×, 1.5× and 2×, or tap the speaker to mute. Long-press the player to open the file and save a copy.
+
 ## Repository layout
 
 - `app/` — Flutter mobile client (iOS and Android, Drift local storage).

@@ -918,6 +918,12 @@ class _UserMessageBubble extends StatelessWidget {
       296,
       MediaQuery.sizeOf(context).width * 0.78,
     );
+    if (isVoiceMessage(text, attachments)) {
+      return _withStatus(
+        attachments.first.voicePlayer(context),
+        maxBubbleWidth,
+      );
+    }
     final isQueued = outboxStatus == OutboxMessageStatus.pending;
     final isFailed = outboxStatus == OutboxMessageStatus.failed;
     final isOutlined = isQueued || isFailed;
@@ -962,6 +968,10 @@ class _UserMessageBubble extends StatelessWidget {
       );
     }
 
+    return _withStatus(bubble, maxBubbleWidth);
+  }
+
+  Widget _withStatus(Widget bubble, double maxBubbleWidth) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -1152,7 +1162,10 @@ class _AssistantMessageBlock extends StatelessWidget {
           ),
         if (message.content.isNotEmpty)
           ApolloMarkdownBody(data: message.content, onTapLink: onTapLink),
-        for (final file in message.attachments) AttachmentCard.remote(file),
+        if (isVoiceMessage(message.content, message.attachments))
+          AttachmentCard.remote(message.attachments.single).voicePlayer(context)
+        else
+          for (final file in message.attachments) AttachmentCard.remote(file),
       ],
     );
   }

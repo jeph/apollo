@@ -5,9 +5,10 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_preview.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
+import 'package:apollo/chat/presentation/attachments/voice_memo.dart';
 import 'package:material_ui/material_ui.dart';
 
-class AttachmentCard extends StatelessWidget {
+class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
   new remote(ChatAttachment file, {super.key})
     : name = file.name,
       mimeType = file.mimeType,
@@ -23,26 +24,39 @@ class AttachmentCard extends StatelessWidget {
       _remote = null,
       _bytes = file.bytes;
 
+  @override
   final String name;
+  @override
   final String mimeType;
   final int size;
   final ChatAttachment? _remote;
   final Uint8List? _bytes;
   final VoidCallback? onRemove;
 
+  Widget voicePlayer(BuildContext context) {
+    final scope = AttachmentScope.of(context);
+    return VoiceMemo(
+      key: ValueKey(_remote?.id ?? name),
+      playback: scope.playback,
+      load: () => _load(scope),
+      onOpen: () => _open(context),
+    );
+  }
+
+  Future<Uint8List> _load(AttachmentScope scope) async {
+    final remote = _remote;
+    return remote == null ? _bytes! : await scope.download(remote);
+  }
+
   Future<void> _open(BuildContext context) {
     final scope = AttachmentScope.of(context);
-    final remote = _remote;
-    final bytes = _bytes;
     return Navigator.of(context).push<void>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => AttachmentPreview(
           name: name,
           mimeType: mimeType,
-          load: remote == null
-              ? () async => bytes!
-              : () => scope.download(remote),
+          load: () => _load(scope),
           files: scope.files,
         ),
       ),

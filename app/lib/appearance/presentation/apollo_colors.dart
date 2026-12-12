@@ -23,6 +23,9 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
     required this.scrim,
   });
 
+  static const voicePlay = Color(0xFF5865F2);
+  static const Color voicePlayInk = Colors.white;
+
   static const mocha = ApolloColors(
     paletteName: 'Catppuccin Mocha',
     bg: Color(0xFF1E1E2E),

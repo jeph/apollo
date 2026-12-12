@@ -111,8 +111,10 @@ bool _containsDisallowedControlChar(String raw) {
   return false;
 }
 
-String messagePreviewSource(String content, String? attachmentName) =>
-    attachmentName != null && content.trim().isEmpty ? attachmentName : content;
+String messagePreviewSource(String content, List<AttachmentMetadata> files) {
+  if (files.isEmpty || content.trim().isNotEmpty) return content;
+  return isVoiceMessage(content, files) ? 'Voice message' : files.first.name;
+}
 
 String deriveMessagePreview(String content) {
   final collapsed = content.replaceAll(_whitespaceCollapsePattern, ' ').trim();

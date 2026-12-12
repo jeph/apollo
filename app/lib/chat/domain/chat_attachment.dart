@@ -14,6 +14,27 @@ const attachmentsTooLarge =
     'Attachments must total $attachmentSizeLimit or less.';
 const _maxMetadataLength = 255;
 
+const voiceMemoMimeType = 'audio/mp4';
+const _voicePrefix = 'voice-';
+const _voiceExtension = '.m4a';
+final _voiceName = RegExp(
+  '^$_voicePrefix[0-9]+${RegExp.escape(_voiceExtension)}\$',
+);
+
+String voiceMemoName(DateTime recordedAt) =>
+    '$_voicePrefix${recordedAt.millisecondsSinceEpoch}$_voiceExtension';
+
+abstract interface class AttachmentMetadata {
+  String get name;
+  String get mimeType;
+}
+
+bool isVoiceMessage(String text, Iterable<AttachmentMetadata> files) {
+  if (files.length != 1 || text.trim().isNotEmpty) return false;
+  final file = files.first;
+  return file.mimeType == voiceMemoMimeType && _voiceName.hasMatch(file.name);
+}
+
 final _unsafeName = RegExp(r'[/\\:\x00-\x1f\x7f-\x9f]');
 final _attachmentId = RegExp(r'^[0-9a-f]{32}$');
 final _mimeType = RegExp(r'^[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+$');
@@ -30,7 +51,7 @@ bool isValidAttachmentMimeType(String mimeType) =>
     mimeType.length <= _maxMetadataLength && _mimeType.hasMatch(mimeType);
 
 @immutable
-final class ChatAttachment {
+final class ChatAttachment implements AttachmentMetadata {
   const new({
     required this.id,
     required this.name,
@@ -39,7 +60,9 @@ final class ChatAttachment {
   });
 
   final String id;
+  @override
   final String name;
+  @override
   final String mimeType;
   final int sizeBytes;
 
@@ -64,11 +87,13 @@ final class ChatAttachment {
 }
 
 @immutable
-final class OutgoingAttachment {
+final class OutgoingAttachment implements AttachmentMetadata {
   new({required this.name, required this.mimeType, required Uint8List bytes})
     : bytes = bytes.asUnmodifiableView();
 
+  @override
   final String name;
+  @override
   final String mimeType;
   final Uint8List bytes;
 

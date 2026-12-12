@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,6 +8,7 @@ import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
@@ -18,6 +20,39 @@ import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
+
+final class _Playback implements VoicePlayback, VoiceTrack {
+  final _positions = StreamController<Duration>.broadcast();
+  final _playing = StreamController<bool>.broadcast();
+  double speed = 1;
+  bool muted = false;
+
+  @override
+  Duration get duration => const Duration(seconds: 12);
+  @override
+  List<double> get samples => const [0, 0, 0, 0.5, 1, 0.75, 0.9];
+  @override
+  Stream<Duration> get positions => _positions.stream;
+  @override
+  Stream<bool> get playing => _playing.stream;
+  @override
+  Future<VoiceTrack> open(Uint8List bytes) async => this;
+  @override
+  Future<void> play() async => _playing.add(true);
+  @override
+  Future<void> pause() async => _playing.add(false);
+  @override
+  Future<void> seek(Duration position) async => _positions.add(position);
+  @override
+  Future<void> setSpeed(double speed) async => this.speed = speed;
+  @override
+  Future<void> setMuted({required bool muted}) async => this.muted = muted;
+  @override
+  Future<void> close() async {
+    await _playing.close();
+    await _positions.close();
+  }
+}
 
 final class _Microphone implements VoiceRecorder, VoiceRecording {
   final clip = OutgoingAttachment(
@@ -69,6 +104,7 @@ void main() {
   group('Chat attachments', () {
     late TestChatStack stack;
     late _Files files;
+    late _Playback playback;
     final microphone = _Microphone();
     const skillText = '---\nname: calendar\n---\n# Find free time';
     final skill = OutgoingAttachment(
@@ -95,6 +131,7 @@ void main() {
     setUp(() async {
       stack = await TestChatStack.open();
       files = _Files();
+      playback = _Playback();
     });
     tearDown(() => stack.dispose());
 
@@ -107,6 +144,7 @@ void main() {
         AttachmentScope(
           files: files,
           recorder: microphone,
+          playback: playback,
           download: stack.controller.downloadAttachment,
           child: MaterialApp(
             theme: ApolloTheme.dark(),
@@ -148,6 +186,50 @@ void main() {
       );
       await settleLiveStreams(tester);
     }
+
+    testWidgets('should retry an unavailable memo and play it inline', (
+      tester,
+    ) async {
+      await launch(tester);
+      stack.controller.openConversation('calendar');
+      final memo = ChatAttachment(
+        id: received.id,
+        name: microphone.clip.name,
+        mimeType: microphone.clip.mimeType,
+        sizeBytes: microphone.clip.bytes.length,
+      );
+      stack.gatewayClient.emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'calendar',
+            serverMessageId: 1,
+            role: ChatMessageRole.user,
+            content: '',
+            createdAt: stack.clock.now(),
+            attachments: [memo],
+          ),
+        ),
+      );
+      await settleLiveStreams(tester);
+      stack.gatewayClient.downloads[memo.id] = microphone.clip.bytes;
+      await tester.tap(find.byTooltip('Retry voice message'));
+      await tester.pumpAndSettle();
+      expect(find.text(memo.name), findsNothing);
+      expect(find.text('0:12'), findsOneWidget);
+      await tester.tap(find.byTooltip('Play voice message'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Voice message position'));
+      await tester.pumpAndSettle();
+      expect(find.text('0:06'), findsOneWidget);
+      await tester.tap(find.text('1X'));
+      await tester.tap(find.byTooltip('Mute'));
+      await tester.pumpAndSettle();
+      expect((playback.speed, playback.muted), (1.5, true));
+      await tester.tap(find.byTooltip('Pause voice message'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Play voice message'), findsOneWidget);
+      expect(find.text('0:06'), findsOneWidget);
+    });
 
     testWidgets('should send on release after removing text and files', (
       tester,

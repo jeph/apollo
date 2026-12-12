@@ -7,6 +7,7 @@ import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
 import 'package:apollo/chat/data/native_attachment_files.dart';
+import 'package:apollo/chat/data/native_voice_playback.dart';
 import 'package:apollo/chat/data/native_voice_recorder.dart';
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
@@ -38,6 +39,7 @@ import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
+import 'package:audio_waveforms/audio_waveforms.dart' show PlayerController;
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -152,6 +154,11 @@ Future<void> main() async {
   final bubbles = android
       ? BubbleController(const AndroidBubbles(bubbleChannel))
       : null;
+  final playback = NativeVoicePlayback(
+    temporaryDirectory: await getTemporaryDirectory(),
+    createPlayer: PlayerController.new,
+  );
+  await playback.clearInterruptedPlayback();
   final files = NativeAttachmentFiles(
     FilePickerPlatform.instance,
     onPickerVisibility: android
@@ -167,8 +174,10 @@ Future<void> main() async {
     AttachmentScope(
       files: files,
       download: chatController.downloadAttachment,
-      recorder: const NativeVoiceRecorder(
-        clock: SystemChatClock(),
+      playback: playback,
+      recorder: NativeVoiceRecorder(
+        pausePlayback: playback.pause,
+        clock: const SystemChatClock(),
         temporaryDirectory: getTemporaryDirectory,
         createRecorder: AudioRecorder.new,
       ),
