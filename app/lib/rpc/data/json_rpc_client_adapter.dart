@@ -57,15 +57,30 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String conversationId,
     required String clientMessageId,
     required String text,
+    int? inboxCardId,
   }) {
+    final params = SendParams(
+      conversationId: conversationId,
+      clientMessageId: clientMessageId,
+      text: text,
+      inboxCardId: inboxCardId,
+    ).toJson();
+    if (inboxCardId == null) {
+      params.remove('inbox_card_id');
+    }
     return _callTyped(
       method: rpcMethodSend,
-      params: SendParams(
-        conversationId: conversationId,
-        clientMessageId: clientMessageId,
-        text: text,
-      ).toJson(),
+      params: params,
       parse: (json) => sendReceiptFromWire(SendResult.fromJson(json)),
+    );
+  }
+
+  @override
+  Future<void> readInbox({required int throughId}) async {
+    await _callTyped(
+      method: rpcMethodReadInbox,
+      params: ReadInboxParams(throughId: throughId).toJson(),
+      parse: ReadInboxResult.fromJson,
     );
   }
 
@@ -110,7 +125,10 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     return _callTyped(
       method: rpcMethodSync,
       params: const <String, dynamic>{},
-      parse: (json) => syncSnapshotFromWire(SyncResult.fromJson(json)),
+      parse: (json) {
+        json.putIfAbsent('inbox', () => const <Object?>[]);
+        return syncSnapshotFromWire(SyncResult.fromJson(json));
+      },
     );
   }
 

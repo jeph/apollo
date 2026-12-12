@@ -11,15 +11,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
+import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
-
-Future<void> _settleLiveStreams(WidgetTester tester) async {
-  for (var i = 0; i < 4; i++) {
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-  }
-  await tester.pumpAndSettle();
-}
 
 Widget _buildShell({
   required TestChatStack stack,
@@ -91,7 +84,7 @@ void main() {
         ];
 
         await tester.pumpWidget(_buildShell(stack: stack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         stack.gatewayClient
           ..emitEvent(
@@ -119,10 +112,10 @@ void main() {
               timestamp: now,
             ),
           );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         await tester.tap(find.byTooltip('Conversations'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.byType(ConversationsScreen), findsOneWidget);
         expect(find.text('Conversations'), findsOneWidget);
@@ -153,7 +146,7 @@ void main() {
         expect(find.text('Lease renewal questions'), findsOneWidget);
 
         await tester.tap(find.text('Sprinkler schedule'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.byType(ConversationsScreen), findsNothing);
         expect(stack.controller.activeConversationId, equals('conv-yesterday'));
@@ -177,10 +170,10 @@ void main() {
         ];
 
         await tester.pumpWidget(_buildShell(stack: stack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         await tester.tap(find.byTooltip('Conversations'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         await tester.longPress(
           find.byKey(const ValueKey<String>('conversation-row-conv-1')),
@@ -219,7 +212,7 @@ void main() {
         stack.gatewayClient.renameError = null;
         await tester.enterText(dialogField, '  Lisbon   Spring 🇵🇹  ');
         await tester.tap(find.text('Save'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.text('Lisbon Spring 🇵🇹'), findsOneWidget);
@@ -251,14 +244,14 @@ void main() {
         ];
 
         await tester.pumpWidget(_buildShell(stack: stack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         stack.controller.openConversation('conv-open');
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
         expect(stack.controller.activeConversationId, equals('conv-open'));
 
         await tester.tap(find.byTooltip('Conversations'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         await tester.longPress(
           find.byKey(const ValueKey<String>('conversation-row-conv-open')),
@@ -282,7 +275,7 @@ void main() {
 
         stack.gatewayClient.deleteError = null;
         await tester.tap(find.text('Delete').last);
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.text('No conversations yet'), findsOneWidget);
@@ -315,10 +308,10 @@ void main() {
             child: _buildShell(stack: stack, theme: ApolloTheme.light()),
           ),
         );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         await tester.tap(find.byTooltip('Conversations'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Conversations'), findsOneWidget);
         expect(tester.takeException(), isNull);

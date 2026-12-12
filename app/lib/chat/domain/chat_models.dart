@@ -314,6 +314,7 @@ final class OutboxMessage {
     required String text,
     required DateTime createdAt,
     required DateTime updatedAt,
+    this.inboxCardId,
     this.status = OutboxMessageStatus.pending,
     this.attemptCount = 0,
     this.errorMessage,
@@ -322,6 +323,9 @@ final class OutboxMessage {
        text = validateOutgoingMessageText(text),
        createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc() {
+    if (inboxCardId case final id? when id <= 0) {
+      throw ArgumentError.value(id, 'inboxCardId', 'must be positive');
+    }
     if (attemptCount < 0) {
       throw ArgumentError.value(
         attemptCount,
@@ -334,6 +338,7 @@ final class OutboxMessage {
   final String clientMessageId;
   final String conversationId;
   final String text;
+  final int? inboxCardId;
   final OutboxMessageStatus status;
   final int attemptCount;
   final String? errorMessage;
@@ -347,6 +352,7 @@ final class OutboxMessage {
             other.clientMessageId == clientMessageId &&
             other.conversationId == conversationId &&
             other.text == text &&
+            other.inboxCardId == inboxCardId &&
             other.status == status &&
             other.attemptCount == attemptCount &&
             other.errorMessage == errorMessage &&
@@ -359,6 +365,7 @@ final class OutboxMessage {
     clientMessageId,
     conversationId,
     text,
+    inboxCardId,
     status,
     attemptCount,
     errorMessage,
@@ -369,7 +376,8 @@ final class OutboxMessage {
   @override
   String toString() =>
       'OutboxMessage(clientMessageId: $clientMessageId, '
-      'conversationId: $conversationId, status: $status, '
+      'conversationId: $conversationId, inboxCardId: $inboxCardId, '
+      'status: $status, '
       'attemptCount: $attemptCount, errorMessage: $errorMessage)';
 }
 

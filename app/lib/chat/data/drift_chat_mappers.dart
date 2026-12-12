@@ -166,6 +166,7 @@ OutboxMessage outboxMessageFromRow(OutboxMessageRow row) {
   return OutboxMessage(
     clientMessageId: row.clientMessageId,
     conversationId: row.conversationId,
+    inboxCardId: row.inboxCardId,
     text: row.content,
     status: outboxStatusFromStorage(row.status),
     attemptCount: row.attemptCount,
@@ -179,6 +180,7 @@ OutboxMessagesTableCompanion outboxMessageToCompanion(OutboxMessage message) {
   return OutboxMessagesTableCompanion.insert(
     clientMessageId: message.clientMessageId,
     conversationId: message.conversationId,
+    inboxCardId: Value(message.inboxCardId),
     content: message.text,
     status: outboxStatusToStorage(message.status),
     errorMessage: Value(message.errorMessage),

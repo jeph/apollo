@@ -1,20 +1,50 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import importlib
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
 
 from apollo_plugin import config as plugin_config
+from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.chat import history
+from apollo_plugin.inbox import hermes_adapter as inbox_hermes
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Generator, Sequence
     from typing import TypeAlias
 
+    from apollo_plugin.inbox import domain as inbox_domain
+
 HERMES_STATE_DB_FILENAME = "state.db"
 SESSION_QUERY_PAGE_SIZE = 500
 _MAX_PARENT_CHAIN_HOPS = 100
 _COMPRESSION_END_REASON = "compression"
+
+
+_Message = TypeVar("_Message", chat_domain.PersistedMessage, history.HistoryMessage)
+
+
+def without_inbox_quote(
+    conversation_id: str,
+    messages: tuple[_Message, ...],
+    lookup_card: Callable[[str], inbox_domain.InboxCard | None] | None,
+) -> tuple[_Message, ...]:
+    if not messages or lookup_card is None:
+        return messages
+    first = messages[0]
+    if first.role != chat_domain.MessageRole.USER or not first.content.startswith(
+        "[Replying to"
+    ):
+        return messages
+    card = lookup_card(conversation_id)
+    if card is None:
+        return messages
+    text = inbox_hermes.without_card_quote(first.content, card)
+    if text == first.content:
+        return messages
+    return (dataclasses.replace(first, content=text), *messages[1:])
 
 
 class SessionStoreHandle(Protocol):

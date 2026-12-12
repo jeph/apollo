@@ -68,7 +68,6 @@ class _CompositionContext:
     file_status: status_store.FileStatusStore
     pairing_service: pairing_domain.PairingService
     connect_timeout: float
-    transcript_reader: hermes_transcript_adapter.HermesTranscriptReader
     turn_hook_bridge: hermes_turn_hooks.HermesTurnHookBridge
 
 
@@ -187,7 +186,9 @@ def _build_platform_runtime(
             dedup_store=dedup_store,
             dispatcher=dispatcher,
             event_publisher=event_publisher,
-            transcript_reader=ctx.transcript_reader,
+            transcript_reader=hermes_transcript_adapter.HermesTranscriptReader(
+                ctx.hermes_home, lookup_card=inbox.for_conversation
+            ),
             clock=_utc_now,
             flush_scheduler=flush_scheduler,
             turn_lifecycle_listener=conversation_service,
@@ -361,7 +362,6 @@ def _compose_surfaces(
         file_status=file_status,
         pairing_service=pairing_service,
         connect_timeout=connect_timeout,
-        transcript_reader=transcript_reader,
         turn_hook_bridge=turn_hook_bridge,
     )
     return hermes_adapter.HermesSurfaces(

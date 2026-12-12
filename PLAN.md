@@ -106,7 +106,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 - [x] **27. `plugin` — Inbox home channel, cron titles & `hermes send` bridge**
   Register Inbox as home channel, persist Inbox cards (read/replied) in SQLAlchemy, look up cron job names via `cron.jobs.get_job`, bridge out-of-process `standalone_sender_fn` into the running plugin, emit `inbox` events + include in `sync`, and pass `reply_to_message_id`/`reply_to_text` on card replies.
-- [ ] **28. `app` — Inbox view & reply-to-thread**
+- [x] **28. `app` — Inbox view & reply-to-thread**
   Inbox card list (07) and replying to a card to start a new conversation seeded with that card (07b).
 - [ ] **29. `app` — In-app banners, unread marks & foreground `ack`**
   Unread badges in conversation list (38), top in-app banners for replies/waiting prompts in other threads (36–37), and foreground-only `ack` calls to the plugin.
@@ -139,5 +139,6 @@ This file is a **general guideline** for building Apollo incrementally in small,
 ## Ordering Notes
 
 - Once **Task 20** lands, the pairs **21–22** (activity), **23–24** (prompts), **25–26** (commands/menus), and **27–28** (Inbox) are independent and can be reordered freely.
+- Run **30 → 31 → 29 → 32** so the plugin exports the `ack` and `set_push_token` wire contracts before the app generates their clients.
 - **Task 33** (`ios`) and **Task 34** (`android`) are independent once **Task 32** is done.
 - **Task 35** (wide screens) and **Tasks 36–37** (Android overlay) depend only on the chat/list screens and can be scheduled anytime after Phase 4/5.

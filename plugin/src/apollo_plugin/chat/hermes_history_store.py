@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import json
 import logging
 from collections.abc import Mapping, Sequence
@@ -9,7 +8,6 @@ from typing import TYPE_CHECKING
 
 from apollo_plugin.chat import activity, hermes_persistence, history
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.inbox import hermes_adapter as inbox_hermes
 
 if TYPE_CHECKING:
     import pathlib
@@ -69,9 +67,11 @@ class HermesHistoryStore:
                     transcript_read_factory=self._transcript_read_factory,
                     transcript_view_all=self._transcript_view_all,
                 )
-            if messages is None or not messages:
-                return messages
-            return self._without_inbox_quote(conversation_id, messages)
+            if messages is None:
+                return None
+            return hermes_persistence.without_inbox_quote(
+                conversation_id, messages, self._lookup_card
+            )
         except FileNotFoundError:
             return None
         except OSError as exc:
@@ -82,26 +82,6 @@ class HermesHistoryStore:
             )
             msg = f"failed to read history for conversation {conversation_id!r}: {exc}"
             raise chat_domain.GatewayUnavailableError(msg) from exc
-
-    def _without_inbox_quote(
-        self,
-        conversation_id: str,
-        messages: tuple[history.HistoryMessage, ...],
-    ) -> tuple[history.HistoryMessage, ...]:
-        first = messages[0]
-        if (
-            self._lookup_card is None
-            or first.role != chat_domain.MessageRole.USER
-            or not first.content.startswith("[Replying to")
-        ):
-            return messages
-        card = self._lookup_card(conversation_id)
-        if card is None:
-            return messages
-        text = inbox_hermes.without_card_quote(first.content, card)
-        if text == first.content:
-            return messages
-        return (dataclasses.replace(first, content=text), *messages[1:])
 
 
 def read_conversation_history_in_store(

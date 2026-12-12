@@ -6,6 +6,7 @@ const rpcMethodSend = 'send';
 const rpcMethodStop = 'stop';
 const rpcMethodRespond = 'respond';
 const rpcMethodSync = 'sync';
+const rpcMethodReadInbox = 'read_inbox';
 const rpcMethodRename = 'rename';
 const rpcMethodDelete = 'delete';
 const rpcMethodHistory = 'history';
@@ -16,6 +17,7 @@ const rpcEventMessage = 'message';
 const rpcEventDelta = 'delta';
 const rpcEventStep = 'step';
 const rpcEventConversation = 'conversation';
+const rpcEventInbox = 'inbox';
 const rpcEventPrompt = 'prompt';
 const rpcEventPromptClosed = 'prompt_closed';
 

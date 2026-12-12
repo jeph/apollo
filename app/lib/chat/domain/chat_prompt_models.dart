@@ -1,5 +1,6 @@
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
@@ -632,38 +633,32 @@ final class ChatSyncSnapshot {
   new({
     required List<ChatConversationSummary> conversations,
     List<ChatActivePrompt> prompts = const [],
+    List<InboxCard> inbox = const [],
   }) : conversations = List<ChatConversationSummary>.unmodifiable(
          conversations,
        ),
-       prompts = List<ChatActivePrompt>.unmodifiable(prompts);
+       prompts = List<ChatActivePrompt>.unmodifiable(prompts),
+       inbox = List<InboxCard>.unmodifiable(inbox);
 
   final List<ChatConversationSummary> conversations;
   final List<ChatActivePrompt> prompts;
+  final List<InboxCard> inbox;
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) {
       return true;
     }
-    if (other is! ChatSyncSnapshot ||
-        other.conversations.length != conversations.length ||
-        other.prompts.length != prompts.length) {
-      return false;
-    }
-    for (var i = 0; i < conversations.length; i++) {
-      if (other.conversations[i] != conversations[i]) {
-        return false;
-      }
-    }
-    for (var i = 0; i < prompts.length; i++) {
-      if (other.prompts[i] != prompts[i]) {
-        return false;
-      }
-    }
-    return true;
+    return other is ChatSyncSnapshot &&
+        listsEqual(conversations, other.conversations) &&
+        listsEqual(prompts, other.prompts) &&
+        listsEqual(inbox, other.inbox);
   }
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(conversations), Object.hashAll(prompts));
+  int get hashCode => Object.hash(
+    Object.hashAll(conversations),
+    Object.hashAll(prompts),
+    Object.hashAll(inbox),
+  );
 }

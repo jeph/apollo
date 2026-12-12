@@ -21,11 +21,14 @@ class ApolloWireSchema {
   final HelloResult helloResult;
   final HistoryParams historyParams;
   final HistoryResult historyResult;
+  final InboxCardWire inboxEventParams;
   final MessageEventParams messageEventParams;
   final PairParams pairParams;
   final PairResult pairResult;
   final PromptClosedEventParams promptClosedEventParams;
   final PromptEventParams promptEventParams;
+  final ReadInboxParams readInboxParams;
+  final ReadInboxResult readInboxResult;
   final RenameParams renameParams;
   final RenameResult renameResult;
   final RespondParams respondParams;
@@ -51,11 +54,14 @@ class ApolloWireSchema {
     required this.helloResult,
     required this.historyParams,
     required this.historyResult,
+    required this.inboxEventParams,
     required this.messageEventParams,
     required this.pairParams,
     required this.pairResult,
     required this.promptClosedEventParams,
     required this.promptEventParams,
+    required this.readInboxParams,
+    required this.readInboxResult,
     required this.renameParams,
     required this.renameResult,
     required this.respondParams,
@@ -86,6 +92,7 @@ class ApolloWireSchema {
         helloResult: HelloResult.fromJson(json["hello_result"]),
         historyParams: HistoryParams.fromJson(json["history_params"]),
         historyResult: HistoryResult.fromJson(json["history_result"]),
+        inboxEventParams: InboxCardWire.fromJson(json["inbox_event_params"]),
         messageEventParams: MessageEventParams.fromJson(
           json["message_event_params"],
         ),
@@ -97,6 +104,8 @@ class ApolloWireSchema {
         promptEventParams: PromptEventParams.fromJson(
           json["prompt_event_params"],
         ),
+        readInboxParams: ReadInboxParams.fromJson(json["read_inbox_params"]),
+        readInboxResult: ReadInboxResult.fromJson(json["read_inbox_result"]),
         renameParams: RenameParams.fromJson(json["rename_params"]),
         renameResult: RenameResult.fromJson(json["rename_result"]),
         respondParams: RespondParams.fromJson(json["respond_params"]),
@@ -125,11 +134,14 @@ class ApolloWireSchema {
     "hello_result": helloResult.toJson(),
     "history_params": historyParams.toJson(),
     "history_result": historyResult.toJson(),
+    "inbox_event_params": inboxEventParams.toJson(),
     "message_event_params": messageEventParams.toJson(),
     "pair_params": pairParams.toJson(),
     "pair_result": pairResult.toJson(),
     "prompt_closed_event_params": promptClosedEventParams.toJson(),
     "prompt_event_params": promptEventParams.toJson(),
+    "read_inbox_params": readInboxParams.toJson(),
+    "read_inbox_result": readInboxResult.toJson(),
     "rename_params": renameParams.toJson(),
     "rename_result": renameResult.toJson(),
     "respond_params": respondParams.toJson(),
@@ -536,6 +548,42 @@ final wireStepStatusValues = EnumValues({
   "failed": WireStepStatus.FAILED,
   "running": WireStepStatus.RUNNING,
 });
+
+class InboxCardWire {
+  final int cardId;
+  final String content;
+  final String? conversationId;
+  final int createdAtMs;
+  final bool isRead;
+  final String? title;
+
+  InboxCardWire({
+    required this.cardId,
+    required this.content,
+    required this.conversationId,
+    required this.createdAtMs,
+    required this.isRead,
+    required this.title,
+  });
+
+  factory InboxCardWire.fromJson(Map<String, dynamic> json) => InboxCardWire(
+    cardId: json["card_id"],
+    content: json["content"],
+    conversationId: json["conversation_id"],
+    createdAtMs: json["created_at_ms"],
+    isRead: json["is_read"],
+    title: json["title"],
+  );
+
+  Map<String, dynamic> toJson() => {
+    "card_id": cardId,
+    "content": content,
+    "conversation_id": conversationId,
+    "created_at_ms": createdAtMs,
+    "is_read": isRead,
+    "title": title,
+  };
+}
 
 class MessageEventParams {
   final String? clientMessageId;
@@ -1064,6 +1112,28 @@ class SlashConfirmActionWire {
   };
 }
 
+class ReadInboxParams {
+  final int throughId;
+
+  ReadInboxParams({required this.throughId});
+
+  factory ReadInboxParams.fromJson(Map<String, dynamic> json) =>
+      ReadInboxParams(throughId: json["through_id"]);
+
+  Map<String, dynamic> toJson() => {"through_id": throughId};
+}
+
+class ReadInboxResult {
+  final int throughId;
+
+  ReadInboxResult({required this.throughId});
+
+  factory ReadInboxResult.fromJson(Map<String, dynamic> json) =>
+      ReadInboxResult(throughId: json["through_id"]);
+
+  Map<String, dynamic> toJson() => {"through_id": throughId};
+}
+
 class RenameParams {
   final String conversationId;
   final String title;
@@ -1212,23 +1282,27 @@ class RpcErrorData {
 class SendParams {
   final String clientMessageId;
   final String conversationId;
+  final int? inboxCardId;
   final String text;
 
   SendParams({
     required this.clientMessageId,
     required this.conversationId,
+    required this.inboxCardId,
     required this.text,
   });
 
   factory SendParams.fromJson(Map<String, dynamic> json) => SendParams(
     clientMessageId: json["client_message_id"],
     conversationId: json["conversation_id"],
+    inboxCardId: json["inbox_card_id"],
     text: json["text"],
   );
 
   Map<String, dynamic> toJson() => {
     "client_message_id": clientMessageId,
     "conversation_id": conversationId,
+    "inbox_card_id": inboxCardId,
     "text": text,
   };
 }
@@ -1344,13 +1418,21 @@ class StopResult {
 
 class SyncResult {
   final List<ConversationSummaryWire> conversations;
+  final List<InboxCardWire> inbox;
   final List<PromptEventParams> prompts;
 
-  SyncResult({required this.conversations, required this.prompts});
+  SyncResult({
+    required this.conversations,
+    required this.inbox,
+    required this.prompts,
+  });
 
   factory SyncResult.fromJson(Map<String, dynamic> json) => SyncResult(
     conversations: List<ConversationSummaryWire>.from(
       json["conversations"].map((x) => ConversationSummaryWire.fromJson(x)),
+    ),
+    inbox: List<InboxCardWire>.from(
+      json["inbox"].map((x) => InboxCardWire.fromJson(x)),
     ),
     prompts: List<PromptEventParams>.from(
       json["prompts"].map((x) => PromptEventParams.fromJson(x)),
@@ -1359,6 +1441,7 @@ class SyncResult {
 
   Map<String, dynamic> toJson() => {
     "conversations": List<dynamic>.from(conversations.map((x) => x.toJson())),
+    "inbox": List<dynamic>.from(inbox.map((x) => x.toJson())),
     "prompts": List<dynamic>.from(prompts.map((x) => x.toJson())),
   };
 }

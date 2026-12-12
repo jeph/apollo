@@ -1791,6 +1791,18 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _inboxCardIdMeta = const VerificationMeta(
+    'inboxCardId',
+  );
+  @override
+  late final GeneratedColumn<int> inboxCardId = GeneratedColumn<int>(
+    'inbox_card_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
   static const VerificationMeta _contentMeta = const VerificationMeta(
     'content',
   );
@@ -1860,6 +1872,7 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
   List<GeneratedColumn> get $columns => [
     clientMessageId,
     conversationId,
+    inboxCardId,
     content,
     status,
     errorMessage,
@@ -1900,6 +1913,15 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
       );
     } else if (isInserting) {
       context.missing(_conversationIdMeta);
+    }
+    if (data.containsKey('inbox_card_id')) {
+      context.handle(
+        _inboxCardIdMeta,
+        inboxCardId.isAcceptableOrUnknown(
+          data['inbox_card_id']!,
+          _inboxCardIdMeta,
+        ),
+      );
     }
     if (data.containsKey('content')) {
       context.handle(
@@ -1974,6 +1996,10 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         DriftSqlType.string,
         data['${effectivePrefix}conversation_id'],
       )!,
+      inboxCardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}inbox_card_id'],
+      ),
       content: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}content'],
@@ -2011,6 +2037,7 @@ class OutboxMessageRow extends DataClass
     implements Insertable<OutboxMessageRow> {
   final String clientMessageId;
   final String conversationId;
+  final int? inboxCardId;
   final String content;
   final String status;
   final String? errorMessage;
@@ -2020,6 +2047,7 @@ class OutboxMessageRow extends DataClass
   const OutboxMessageRow({
     required this.clientMessageId,
     required this.conversationId,
+    this.inboxCardId,
     required this.content,
     required this.status,
     this.errorMessage,
@@ -2032,6 +2060,9 @@ class OutboxMessageRow extends DataClass
     final map = <String, Expression>{};
     map['client_message_id'] = Variable<String>(clientMessageId);
     map['conversation_id'] = Variable<String>(conversationId);
+    if (!nullToAbsent || inboxCardId != null) {
+      map['inbox_card_id'] = Variable<int>(inboxCardId);
+    }
     map['content'] = Variable<String>(content);
     map['status'] = Variable<String>(status);
     if (!nullToAbsent || errorMessage != null) {
@@ -2047,6 +2078,9 @@ class OutboxMessageRow extends DataClass
     return OutboxMessagesTableCompanion(
       clientMessageId: Value(clientMessageId),
       conversationId: Value(conversationId),
+      inboxCardId: inboxCardId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(inboxCardId),
       content: Value(content),
       status: Value(status),
       errorMessage: errorMessage == null && nullToAbsent
@@ -2066,6 +2100,7 @@ class OutboxMessageRow extends DataClass
     return OutboxMessageRow(
       clientMessageId: serializer.fromJson<String>(json['clientMessageId']),
       conversationId: serializer.fromJson<String>(json['conversationId']),
+      inboxCardId: serializer.fromJson<int?>(json['inboxCardId']),
       content: serializer.fromJson<String>(json['content']),
       status: serializer.fromJson<String>(json['status']),
       errorMessage: serializer.fromJson<String?>(json['errorMessage']),
@@ -2080,6 +2115,7 @@ class OutboxMessageRow extends DataClass
     return <String, dynamic>{
       'clientMessageId': serializer.toJson<String>(clientMessageId),
       'conversationId': serializer.toJson<String>(conversationId),
+      'inboxCardId': serializer.toJson<int?>(inboxCardId),
       'content': serializer.toJson<String>(content),
       'status': serializer.toJson<String>(status),
       'errorMessage': serializer.toJson<String?>(errorMessage),
@@ -2092,6 +2128,7 @@ class OutboxMessageRow extends DataClass
   OutboxMessageRow copyWith({
     String? clientMessageId,
     String? conversationId,
+    Value<int?> inboxCardId = const Value.absent(),
     String? content,
     String? status,
     Value<String?> errorMessage = const Value.absent(),
@@ -2101,6 +2138,7 @@ class OutboxMessageRow extends DataClass
   }) => OutboxMessageRow(
     clientMessageId: clientMessageId ?? this.clientMessageId,
     conversationId: conversationId ?? this.conversationId,
+    inboxCardId: inboxCardId.present ? inboxCardId.value : this.inboxCardId,
     content: content ?? this.content,
     status: status ?? this.status,
     errorMessage: errorMessage.present ? errorMessage.value : this.errorMessage,
@@ -2116,6 +2154,9 @@ class OutboxMessageRow extends DataClass
       conversationId: data.conversationId.present
           ? data.conversationId.value
           : this.conversationId,
+      inboxCardId: data.inboxCardId.present
+          ? data.inboxCardId.value
+          : this.inboxCardId,
       content: data.content.present ? data.content.value : this.content,
       status: data.status.present ? data.status.value : this.status,
       errorMessage: data.errorMessage.present
@@ -2138,6 +2179,7 @@ class OutboxMessageRow extends DataClass
     return (StringBuffer('OutboxMessageRow(')
           ..write('clientMessageId: $clientMessageId, ')
           ..write('conversationId: $conversationId, ')
+          ..write('inboxCardId: $inboxCardId, ')
           ..write('content: $content, ')
           ..write('status: $status, ')
           ..write('errorMessage: $errorMessage, ')
@@ -2152,6 +2194,7 @@ class OutboxMessageRow extends DataClass
   int get hashCode => Object.hash(
     clientMessageId,
     conversationId,
+    inboxCardId,
     content,
     status,
     errorMessage,
@@ -2165,6 +2208,7 @@ class OutboxMessageRow extends DataClass
       (other is OutboxMessageRow &&
           other.clientMessageId == this.clientMessageId &&
           other.conversationId == this.conversationId &&
+          other.inboxCardId == this.inboxCardId &&
           other.content == this.content &&
           other.status == this.status &&
           other.errorMessage == this.errorMessage &&
@@ -2176,6 +2220,7 @@ class OutboxMessageRow extends DataClass
 class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   final Value<String> clientMessageId;
   final Value<String> conversationId;
+  final Value<int?> inboxCardId;
   final Value<String> content;
   final Value<String> status;
   final Value<String?> errorMessage;
@@ -2186,6 +2231,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   const OutboxMessagesTableCompanion({
     this.clientMessageId = const Value.absent(),
     this.conversationId = const Value.absent(),
+    this.inboxCardId = const Value.absent(),
     this.content = const Value.absent(),
     this.status = const Value.absent(),
     this.errorMessage = const Value.absent(),
@@ -2197,6 +2243,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   OutboxMessagesTableCompanion.insert({
     required String clientMessageId,
     required String conversationId,
+    this.inboxCardId = const Value.absent(),
     required String content,
     required String status,
     this.errorMessage = const Value.absent(),
@@ -2213,6 +2260,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   static Insertable<OutboxMessageRow> custom({
     Expression<String>? clientMessageId,
     Expression<String>? conversationId,
+    Expression<int>? inboxCardId,
     Expression<String>? content,
     Expression<String>? status,
     Expression<String>? errorMessage,
@@ -2224,6 +2272,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     return RawValuesInsertable({
       if (clientMessageId != null) 'client_message_id': clientMessageId,
       if (conversationId != null) 'conversation_id': conversationId,
+      if (inboxCardId != null) 'inbox_card_id': inboxCardId,
       if (content != null) 'content': content,
       if (status != null) 'status': status,
       if (errorMessage != null) 'error_message': errorMessage,
@@ -2237,6 +2286,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   OutboxMessagesTableCompanion copyWith({
     Value<String>? clientMessageId,
     Value<String>? conversationId,
+    Value<int?>? inboxCardId,
     Value<String>? content,
     Value<String>? status,
     Value<String?>? errorMessage,
@@ -2248,6 +2298,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     return OutboxMessagesTableCompanion(
       clientMessageId: clientMessageId ?? this.clientMessageId,
       conversationId: conversationId ?? this.conversationId,
+      inboxCardId: inboxCardId ?? this.inboxCardId,
       content: content ?? this.content,
       status: status ?? this.status,
       errorMessage: errorMessage ?? this.errorMessage,
@@ -2266,6 +2317,9 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     }
     if (conversationId.present) {
       map['conversation_id'] = Variable<String>(conversationId.value);
+    }
+    if (inboxCardId.present) {
+      map['inbox_card_id'] = Variable<int>(inboxCardId.value);
     }
     if (content.present) {
       map['content'] = Variable<String>(content.value);
@@ -2296,6 +2350,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     return (StringBuffer('OutboxMessagesTableCompanion(')
           ..write('clientMessageId: $clientMessageId, ')
           ..write('conversationId: $conversationId, ')
+          ..write('inboxCardId: $inboxCardId, ')
           ..write('content: $content, ')
           ..write('status: $status, ')
           ..write('errorMessage: $errorMessage, ')
@@ -2303,6 +2358,668 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
           ..write('createdAtMs: $createdAtMs, ')
           ..write('updatedAtMs: $updatedAtMs, ')
           ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $InboxCardsTableTable extends InboxCardsTable
+    with TableInfo<$InboxCardsTableTable, InboxCardRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $InboxCardsTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _cardIdMeta = const VerificationMeta('cardId');
+  @override
+  late final GeneratedColumn<int> cardId = GeneratedColumn<int>(
+    'card_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isReadMeta = const VerificationMeta('isRead');
+  @override
+  late final GeneratedColumn<bool> isRead = GeneratedColumn<bool>(
+    'is_read',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_read" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _conversationIdMeta = const VerificationMeta(
+    'conversationId',
+  );
+  @override
+  late final GeneratedColumn<String> conversationId = GeneratedColumn<String>(
+    'conversation_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    cardId,
+    title,
+    content,
+    createdAtMs,
+    isRead,
+    conversationId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'inbox_cards';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<InboxCardRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('card_id')) {
+      context.handle(
+        _cardIdMeta,
+        cardId.isAcceptableOrUnknown(data['card_id']!, _cardIdMeta),
+      );
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    if (data.containsKey('created_at_ms')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at_ms']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    if (data.containsKey('is_read')) {
+      context.handle(
+        _isReadMeta,
+        isRead.isAcceptableOrUnknown(data['is_read']!, _isReadMeta),
+      );
+    }
+    if (data.containsKey('conversation_id')) {
+      context.handle(
+        _conversationIdMeta,
+        conversationId.isAcceptableOrUnknown(
+          data['conversation_id']!,
+          _conversationIdMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {cardId};
+  @override
+  InboxCardRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return InboxCardRow(
+      cardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}card_id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      ),
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content'],
+      )!,
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_ms'],
+      )!,
+      isRead: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_read'],
+      )!,
+      conversationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conversation_id'],
+      ),
+    );
+  }
+
+  @override
+  $InboxCardsTableTable createAlias(String alias) {
+    return $InboxCardsTableTable(attachedDatabase, alias);
+  }
+}
+
+class InboxCardRow extends DataClass implements Insertable<InboxCardRow> {
+  final int cardId;
+  final String? title;
+  final String content;
+  final int createdAtMs;
+  final bool isRead;
+  final String? conversationId;
+  const InboxCardRow({
+    required this.cardId,
+    this.title,
+    required this.content,
+    required this.createdAtMs,
+    required this.isRead,
+    this.conversationId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['card_id'] = Variable<int>(cardId);
+    if (!nullToAbsent || title != null) {
+      map['title'] = Variable<String>(title);
+    }
+    map['content'] = Variable<String>(content);
+    map['created_at_ms'] = Variable<int>(createdAtMs);
+    map['is_read'] = Variable<bool>(isRead);
+    if (!nullToAbsent || conversationId != null) {
+      map['conversation_id'] = Variable<String>(conversationId);
+    }
+    return map;
+  }
+
+  InboxCardsTableCompanion toCompanion(bool nullToAbsent) {
+    return InboxCardsTableCompanion(
+      cardId: Value(cardId),
+      title: title == null && nullToAbsent
+          ? const Value.absent()
+          : Value(title),
+      content: Value(content),
+      createdAtMs: Value(createdAtMs),
+      isRead: Value(isRead),
+      conversationId: conversationId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(conversationId),
+    );
+  }
+
+  factory InboxCardRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return InboxCardRow(
+      cardId: serializer.fromJson<int>(json['cardId']),
+      title: serializer.fromJson<String?>(json['title']),
+      content: serializer.fromJson<String>(json['content']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+      isRead: serializer.fromJson<bool>(json['isRead']),
+      conversationId: serializer.fromJson<String?>(json['conversationId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'cardId': serializer.toJson<int>(cardId),
+      'title': serializer.toJson<String?>(title),
+      'content': serializer.toJson<String>(content),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+      'isRead': serializer.toJson<bool>(isRead),
+      'conversationId': serializer.toJson<String?>(conversationId),
+    };
+  }
+
+  InboxCardRow copyWith({
+    int? cardId,
+    Value<String?> title = const Value.absent(),
+    String? content,
+    int? createdAtMs,
+    bool? isRead,
+    Value<String?> conversationId = const Value.absent(),
+  }) => InboxCardRow(
+    cardId: cardId ?? this.cardId,
+    title: title.present ? title.value : this.title,
+    content: content ?? this.content,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+    isRead: isRead ?? this.isRead,
+    conversationId: conversationId.present
+        ? conversationId.value
+        : this.conversationId,
+  );
+  InboxCardRow copyWithCompanion(InboxCardsTableCompanion data) {
+    return InboxCardRow(
+      cardId: data.cardId.present ? data.cardId.value : this.cardId,
+      title: data.title.present ? data.title.value : this.title,
+      content: data.content.present ? data.content.value : this.content,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+      isRead: data.isRead.present ? data.isRead.value : this.isRead,
+      conversationId: data.conversationId.present
+          ? data.conversationId.value
+          : this.conversationId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InboxCardRow(')
+          ..write('cardId: $cardId, ')
+          ..write('title: $title, ')
+          ..write('content: $content, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('isRead: $isRead, ')
+          ..write('conversationId: $conversationId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(cardId, title, content, createdAtMs, isRead, conversationId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is InboxCardRow &&
+          other.cardId == this.cardId &&
+          other.title == this.title &&
+          other.content == this.content &&
+          other.createdAtMs == this.createdAtMs &&
+          other.isRead == this.isRead &&
+          other.conversationId == this.conversationId);
+}
+
+class InboxCardsTableCompanion extends UpdateCompanion<InboxCardRow> {
+  final Value<int> cardId;
+  final Value<String?> title;
+  final Value<String> content;
+  final Value<int> createdAtMs;
+  final Value<bool> isRead;
+  final Value<String?> conversationId;
+  const InboxCardsTableCompanion({
+    this.cardId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.content = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+    this.isRead = const Value.absent(),
+    this.conversationId = const Value.absent(),
+  });
+  InboxCardsTableCompanion.insert({
+    this.cardId = const Value.absent(),
+    this.title = const Value.absent(),
+    required String content,
+    required int createdAtMs,
+    this.isRead = const Value.absent(),
+    this.conversationId = const Value.absent(),
+  }) : content = Value(content),
+       createdAtMs = Value(createdAtMs);
+  static Insertable<InboxCardRow> custom({
+    Expression<int>? cardId,
+    Expression<String>? title,
+    Expression<String>? content,
+    Expression<int>? createdAtMs,
+    Expression<bool>? isRead,
+    Expression<String>? conversationId,
+  }) {
+    return RawValuesInsertable({
+      if (cardId != null) 'card_id': cardId,
+      if (title != null) 'title': title,
+      if (content != null) 'content': content,
+      if (createdAtMs != null) 'created_at_ms': createdAtMs,
+      if (isRead != null) 'is_read': isRead,
+      if (conversationId != null) 'conversation_id': conversationId,
+    });
+  }
+
+  InboxCardsTableCompanion copyWith({
+    Value<int>? cardId,
+    Value<String?>? title,
+    Value<String>? content,
+    Value<int>? createdAtMs,
+    Value<bool>? isRead,
+    Value<String?>? conversationId,
+  }) {
+    return InboxCardsTableCompanion(
+      cardId: cardId ?? this.cardId,
+      title: title ?? this.title,
+      content: content ?? this.content,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+      isRead: isRead ?? this.isRead,
+      conversationId: conversationId ?? this.conversationId,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (cardId.present) {
+      map['card_id'] = Variable<int>(cardId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at_ms'] = Variable<int>(createdAtMs.value);
+    }
+    if (isRead.present) {
+      map['is_read'] = Variable<bool>(isRead.value);
+    }
+    if (conversationId.present) {
+      map['conversation_id'] = Variable<String>(conversationId.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InboxCardsTableCompanion(')
+          ..write('cardId: $cardId, ')
+          ..write('title: $title, ')
+          ..write('content: $content, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('isRead: $isRead, ')
+          ..write('conversationId: $conversationId')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $InboxReadStateTableTable extends InboxReadStateTable
+    with TableInfo<$InboxReadStateTableTable, InboxReadStateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $InboxReadStateTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _throughIdMeta = const VerificationMeta(
+    'throughId',
+  );
+  @override
+  late final GeneratedColumn<int> throughId = GeneratedColumn<int>(
+    'through_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pendingMeta = const VerificationMeta(
+    'pending',
+  );
+  @override
+  late final GeneratedColumn<bool> pending = GeneratedColumn<bool>(
+    'pending',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("pending" IN (0, 1))',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, throughId, pending];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'inbox_read_state';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<InboxReadStateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('through_id')) {
+      context.handle(
+        _throughIdMeta,
+        throughId.isAcceptableOrUnknown(data['through_id']!, _throughIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_throughIdMeta);
+    }
+    if (data.containsKey('pending')) {
+      context.handle(
+        _pendingMeta,
+        pending.isAcceptableOrUnknown(data['pending']!, _pendingMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pendingMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  InboxReadStateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return InboxReadStateRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      throughId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}through_id'],
+      )!,
+      pending: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}pending'],
+      )!,
+    );
+  }
+
+  @override
+  $InboxReadStateTableTable createAlias(String alias) {
+    return $InboxReadStateTableTable(attachedDatabase, alias);
+  }
+}
+
+class InboxReadStateRow extends DataClass
+    implements Insertable<InboxReadStateRow> {
+  final int id;
+  final int throughId;
+  final bool pending;
+  const InboxReadStateRow({
+    required this.id,
+    required this.throughId,
+    required this.pending,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['through_id'] = Variable<int>(throughId);
+    map['pending'] = Variable<bool>(pending);
+    return map;
+  }
+
+  InboxReadStateTableCompanion toCompanion(bool nullToAbsent) {
+    return InboxReadStateTableCompanion(
+      id: Value(id),
+      throughId: Value(throughId),
+      pending: Value(pending),
+    );
+  }
+
+  factory InboxReadStateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return InboxReadStateRow(
+      id: serializer.fromJson<int>(json['id']),
+      throughId: serializer.fromJson<int>(json['throughId']),
+      pending: serializer.fromJson<bool>(json['pending']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'throughId': serializer.toJson<int>(throughId),
+      'pending': serializer.toJson<bool>(pending),
+    };
+  }
+
+  InboxReadStateRow copyWith({int? id, int? throughId, bool? pending}) =>
+      InboxReadStateRow(
+        id: id ?? this.id,
+        throughId: throughId ?? this.throughId,
+        pending: pending ?? this.pending,
+      );
+  InboxReadStateRow copyWithCompanion(InboxReadStateTableCompanion data) {
+    return InboxReadStateRow(
+      id: data.id.present ? data.id.value : this.id,
+      throughId: data.throughId.present ? data.throughId.value : this.throughId,
+      pending: data.pending.present ? data.pending.value : this.pending,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InboxReadStateRow(')
+          ..write('id: $id, ')
+          ..write('throughId: $throughId, ')
+          ..write('pending: $pending')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, throughId, pending);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is InboxReadStateRow &&
+          other.id == this.id &&
+          other.throughId == this.throughId &&
+          other.pending == this.pending);
+}
+
+class InboxReadStateTableCompanion extends UpdateCompanion<InboxReadStateRow> {
+  final Value<int> id;
+  final Value<int> throughId;
+  final Value<bool> pending;
+  const InboxReadStateTableCompanion({
+    this.id = const Value.absent(),
+    this.throughId = const Value.absent(),
+    this.pending = const Value.absent(),
+  });
+  InboxReadStateTableCompanion.insert({
+    this.id = const Value.absent(),
+    required int throughId,
+    required bool pending,
+  }) : throughId = Value(throughId),
+       pending = Value(pending);
+  static Insertable<InboxReadStateRow> custom({
+    Expression<int>? id,
+    Expression<int>? throughId,
+    Expression<bool>? pending,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (throughId != null) 'through_id': throughId,
+      if (pending != null) 'pending': pending,
+    });
+  }
+
+  InboxReadStateTableCompanion copyWith({
+    Value<int>? id,
+    Value<int>? throughId,
+    Value<bool>? pending,
+  }) {
+    return InboxReadStateTableCompanion(
+      id: id ?? this.id,
+      throughId: throughId ?? this.throughId,
+      pending: pending ?? this.pending,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (throughId.present) {
+      map['through_id'] = Variable<int>(throughId.value);
+    }
+    if (pending.present) {
+      map['pending'] = Variable<bool>(pending.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InboxReadStateTableCompanion(')
+          ..write('id: $id, ')
+          ..write('throughId: $throughId, ')
+          ..write('pending: $pending')
           ..write(')'))
         .toString();
   }
@@ -2318,6 +3035,11 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
       $ActivityStepsTableTable(this);
   late final $OutboxMessagesTableTable outboxMessagesTable =
       $OutboxMessagesTableTable(this);
+  late final $InboxCardsTableTable inboxCardsTable = $InboxCardsTableTable(
+    this,
+  );
+  late final $InboxReadStateTableTable inboxReadStateTable =
+      $InboxReadStateTableTable(this);
   late final Index idxConversationsUpdatedAt = Index(
     'idx_conversations_updated_at',
     'CREATE INDEX idx_conversations_updated_at ON conversations (updated_at_ms)',
@@ -2347,6 +3069,8 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
     messagesTable,
     activityStepsTable,
     outboxMessagesTable,
+    inboxCardsTable,
+    inboxReadStateTable,
     idxConversationsUpdatedAt,
     idxMessagesConversationOrder,
     idxActivityStepsMessageOrder,
@@ -3690,6 +4414,7 @@ typedef $$OutboxMessagesTableTableCreateCompanionBuilder =
     OutboxMessagesTableCompanion Function({
       required String clientMessageId,
       required String conversationId,
+      Value<int?> inboxCardId,
       required String content,
       required String status,
       Value<String?> errorMessage,
@@ -3702,6 +4427,7 @@ typedef $$OutboxMessagesTableTableUpdateCompanionBuilder =
     OutboxMessagesTableCompanion Function({
       Value<String> clientMessageId,
       Value<String> conversationId,
+      Value<int?> inboxCardId,
       Value<String> content,
       Value<String> status,
       Value<String?> errorMessage,
@@ -3727,6 +4453,11 @@ class $$OutboxMessagesTableTableFilterComposer
 
   ColumnFilters<String> get conversationId => $composableBuilder(
     column: $table.conversationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get inboxCardId => $composableBuilder(
+    column: $table.inboxCardId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3780,6 +4511,11 @@ class $$OutboxMessagesTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get inboxCardId => $composableBuilder(
+    column: $table.inboxCardId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get content => $composableBuilder(
     column: $table.content,
     builder: (column) => ColumnOrderings(column),
@@ -3827,6 +4563,11 @@ class $$OutboxMessagesTableTableAnnotationComposer
 
   GeneratedColumn<String> get conversationId => $composableBuilder(
     column: $table.conversationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get inboxCardId => $composableBuilder(
+    column: $table.inboxCardId,
     builder: (column) => column,
   );
 
@@ -3902,6 +4643,7 @@ class $$OutboxMessagesTableTableTableManager
               ({
                 Value<String> clientMessageId = const Value.absent(),
                 Value<String> conversationId = const Value.absent(),
+                Value<int?> inboxCardId = const Value.absent(),
                 Value<String> content = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> errorMessage = const Value.absent(),
@@ -3912,6 +4654,7 @@ class $$OutboxMessagesTableTableTableManager
               }) => OutboxMessagesTableCompanion(
                 clientMessageId: clientMessageId,
                 conversationId: conversationId,
+                inboxCardId: inboxCardId,
                 content: content,
                 status: status,
                 errorMessage: errorMessage,
@@ -3924,6 +4667,7 @@ class $$OutboxMessagesTableTableTableManager
               ({
                 required String clientMessageId,
                 required String conversationId,
+                Value<int?> inboxCardId = const Value.absent(),
                 required String content,
                 required String status,
                 Value<String?> errorMessage = const Value.absent(),
@@ -3934,6 +4678,7 @@ class $$OutboxMessagesTableTableTableManager
               }) => OutboxMessagesTableCompanion.insert(
                 clientMessageId: clientMessageId,
                 conversationId: conversationId,
+                inboxCardId: inboxCardId,
                 content: content,
                 status: status,
                 errorMessage: errorMessage,
@@ -3982,6 +4727,421 @@ typedef $$OutboxMessagesTableTableProcessedTableManager =
       OutboxMessageRow,
       PrefetchHooks Function()
     >;
+typedef $$InboxCardsTableTableCreateCompanionBuilder =
+    InboxCardsTableCompanion Function({
+      Value<int> cardId,
+      Value<String?> title,
+      required String content,
+      required int createdAtMs,
+      Value<bool> isRead,
+      Value<String?> conversationId,
+    });
+typedef $$InboxCardsTableTableUpdateCompanionBuilder =
+    InboxCardsTableCompanion Function({
+      Value<int> cardId,
+      Value<String?> title,
+      Value<String> content,
+      Value<int> createdAtMs,
+      Value<bool> isRead,
+      Value<String?> conversationId,
+    });
+
+class $$InboxCardsTableTableFilterComposer
+    extends Composer<_$ApolloDatabase, $InboxCardsTableTable> {
+  $$InboxCardsTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get cardId => $composableBuilder(
+    column: $table.cardId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isRead => $composableBuilder(
+    column: $table.isRead,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get conversationId => $composableBuilder(
+    column: $table.conversationId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$InboxCardsTableTableOrderingComposer
+    extends Composer<_$ApolloDatabase, $InboxCardsTableTable> {
+  $$InboxCardsTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get cardId => $composableBuilder(
+    column: $table.cardId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isRead => $composableBuilder(
+    column: $table.isRead,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get conversationId => $composableBuilder(
+    column: $table.conversationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$InboxCardsTableTableAnnotationComposer
+    extends Composer<_$ApolloDatabase, $InboxCardsTableTable> {
+  $$InboxCardsTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get cardId =>
+      $composableBuilder(column: $table.cardId, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isRead =>
+      $composableBuilder(column: $table.isRead, builder: (column) => column);
+
+  GeneratedColumn<String> get conversationId => $composableBuilder(
+    column: $table.conversationId,
+    builder: (column) => column,
+  );
+}
+
+class $$InboxCardsTableTableTableManager
+    extends
+        RootTableManager<
+          _$ApolloDatabase,
+          $InboxCardsTableTable,
+          InboxCardRow,
+          $$InboxCardsTableTableFilterComposer,
+          $$InboxCardsTableTableOrderingComposer,
+          $$InboxCardsTableTableAnnotationComposer,
+          $$InboxCardsTableTableCreateCompanionBuilder,
+          $$InboxCardsTableTableUpdateCompanionBuilder,
+          (
+            InboxCardRow,
+            BaseReferences<
+              _$ApolloDatabase,
+              $InboxCardsTableTable,
+              InboxCardRow
+            >,
+          ),
+          InboxCardRow,
+          PrefetchHooks Function()
+        > {
+  $$InboxCardsTableTableTableManager(
+    _$ApolloDatabase db,
+    $InboxCardsTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$InboxCardsTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$InboxCardsTableTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$InboxCardsTableTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> cardId = const Value.absent(),
+                Value<String?> title = const Value.absent(),
+                Value<String> content = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+                Value<bool> isRead = const Value.absent(),
+                Value<String?> conversationId = const Value.absent(),
+              }) => InboxCardsTableCompanion(
+                cardId: cardId,
+                title: title,
+                content: content,
+                createdAtMs: createdAtMs,
+                isRead: isRead,
+                conversationId: conversationId,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> cardId = const Value.absent(),
+                Value<String?> title = const Value.absent(),
+                required String content,
+                required int createdAtMs,
+                Value<bool> isRead = const Value.absent(),
+                Value<String?> conversationId = const Value.absent(),
+              }) => InboxCardsTableCompanion.insert(
+                cardId: cardId,
+                title: title,
+                content: content,
+                createdAtMs: createdAtMs,
+                isRead: isRead,
+                conversationId: conversationId,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$InboxCardsTableTable, InboxCardRow>(table),
+                  BaseReferences<
+                    _$ApolloDatabase,
+                    $InboxCardsTableTable,
+                    InboxCardRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$InboxCardsTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$ApolloDatabase,
+      $InboxCardsTableTable,
+      InboxCardRow,
+      $$InboxCardsTableTableFilterComposer,
+      $$InboxCardsTableTableOrderingComposer,
+      $$InboxCardsTableTableAnnotationComposer,
+      $$InboxCardsTableTableCreateCompanionBuilder,
+      $$InboxCardsTableTableUpdateCompanionBuilder,
+      (
+        InboxCardRow,
+        BaseReferences<_$ApolloDatabase, $InboxCardsTableTable, InboxCardRow>,
+      ),
+      InboxCardRow,
+      PrefetchHooks Function()
+    >;
+typedef $$InboxReadStateTableTableCreateCompanionBuilder =
+    InboxReadStateTableCompanion Function({
+      Value<int> id,
+      required int throughId,
+      required bool pending,
+    });
+typedef $$InboxReadStateTableTableUpdateCompanionBuilder =
+    InboxReadStateTableCompanion Function({
+      Value<int> id,
+      Value<int> throughId,
+      Value<bool> pending,
+    });
+
+class $$InboxReadStateTableTableFilterComposer
+    extends Composer<_$ApolloDatabase, $InboxReadStateTableTable> {
+  $$InboxReadStateTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get throughId => $composableBuilder(
+    column: $table.throughId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get pending => $composableBuilder(
+    column: $table.pending,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$InboxReadStateTableTableOrderingComposer
+    extends Composer<_$ApolloDatabase, $InboxReadStateTableTable> {
+  $$InboxReadStateTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get throughId => $composableBuilder(
+    column: $table.throughId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get pending => $composableBuilder(
+    column: $table.pending,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$InboxReadStateTableTableAnnotationComposer
+    extends Composer<_$ApolloDatabase, $InboxReadStateTableTable> {
+  $$InboxReadStateTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get throughId =>
+      $composableBuilder(column: $table.throughId, builder: (column) => column);
+
+  GeneratedColumn<bool> get pending =>
+      $composableBuilder(column: $table.pending, builder: (column) => column);
+}
+
+class $$InboxReadStateTableTableTableManager
+    extends
+        RootTableManager<
+          _$ApolloDatabase,
+          $InboxReadStateTableTable,
+          InboxReadStateRow,
+          $$InboxReadStateTableTableFilterComposer,
+          $$InboxReadStateTableTableOrderingComposer,
+          $$InboxReadStateTableTableAnnotationComposer,
+          $$InboxReadStateTableTableCreateCompanionBuilder,
+          $$InboxReadStateTableTableUpdateCompanionBuilder,
+          (
+            InboxReadStateRow,
+            BaseReferences<
+              _$ApolloDatabase,
+              $InboxReadStateTableTable,
+              InboxReadStateRow
+            >,
+          ),
+          InboxReadStateRow,
+          PrefetchHooks Function()
+        > {
+  $$InboxReadStateTableTableTableManager(
+    _$ApolloDatabase db,
+    $InboxReadStateTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$InboxReadStateTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$InboxReadStateTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$InboxReadStateTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> throughId = const Value.absent(),
+                Value<bool> pending = const Value.absent(),
+              }) => InboxReadStateTableCompanion(
+                id: id,
+                throughId: throughId,
+                pending: pending,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int throughId,
+                required bool pending,
+              }) => InboxReadStateTableCompanion.insert(
+                id: id,
+                throughId: throughId,
+                pending: pending,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$InboxReadStateTableTable, InboxReadStateRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$ApolloDatabase,
+                    $InboxReadStateTableTable,
+                    InboxReadStateRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$InboxReadStateTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$ApolloDatabase,
+      $InboxReadStateTableTable,
+      InboxReadStateRow,
+      $$InboxReadStateTableTableFilterComposer,
+      $$InboxReadStateTableTableOrderingComposer,
+      $$InboxReadStateTableTableAnnotationComposer,
+      $$InboxReadStateTableTableCreateCompanionBuilder,
+      $$InboxReadStateTableTableUpdateCompanionBuilder,
+      (
+        InboxReadStateRow,
+        BaseReferences<
+          _$ApolloDatabase,
+          $InboxReadStateTableTable,
+          InboxReadStateRow
+        >,
+      ),
+      InboxReadStateRow,
+      PrefetchHooks Function()
+    >;
 
 class $ApolloDatabaseManager {
   final _$ApolloDatabase _db;
@@ -3994,4 +5154,8 @@ class $ApolloDatabaseManager {
       $$ActivityStepsTableTableTableManager(_db, _db.activityStepsTable);
   $$OutboxMessagesTableTableTableManager get outboxMessagesTable =>
       $$OutboxMessagesTableTableTableManager(_db, _db.outboxMessagesTable);
+  $$InboxCardsTableTableTableManager get inboxCardsTable =>
+      $$InboxCardsTableTableTableManager(_db, _db.inboxCardsTable);
+  $$InboxReadStateTableTableTableManager get inboxReadStateTable =>
+      $$InboxReadStateTableTableTableManager(_db, _db.inboxReadStateTable);
 }

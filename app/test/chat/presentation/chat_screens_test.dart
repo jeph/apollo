@@ -9,28 +9,15 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
+import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
-
-Future<void> _settleLiveStreams(
-  WidgetTester tester, {
-  bool settleAnimations = true,
-}) async {
-  for (var i = 0; i < 4; i++) {
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-  }
-  if (settleAnimations) {
-    await tester.pumpAndSettle();
-  } else {
-    await tester.pump(const Duration(milliseconds: 300));
-  }
-}
 
 Widget _buildShell({
   required TestChatStack stack,
@@ -69,11 +56,64 @@ void main() {
     });
 
     testWidgets(
+      'should open a card, seed its reply and return to the same thread',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final card = InboxCard(
+          cardId: 42,
+          title: 'Backup check',
+          content: 'NAS unreachable',
+          createdAt: stack.clock.now(),
+          isRead: false,
+          conversationId: null,
+        );
+        stack.gatewayClient.syncedInbox = [card];
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester);
+
+        Future<void> openInbox() async {
+          await tester.tap(find.byTooltip('Conversations'));
+          await settleLiveStreams(tester);
+          await tester.tap(find.byKey(const ValueKey<String>('inbox-row')));
+          await settleLiveStreams(tester);
+        }
+
+        await openInbox();
+        expect(find.byType(TextField), findsNothing);
+        expect(stack.gatewayClient.readInboxThroughIds, [42]);
+        final action = find.byKey(const ValueKey<String>('inbox-open-42'));
+        final seed = find.byKey(const ValueKey<String>('inbox-thread-seed'));
+        await tester.tap(action);
+        await settleLiveStreams(tester);
+        expect(seed, findsOneWidget);
+        expect(stack.controller.activeConversationId, isNull);
+        expect(stack.controller.conversations, isEmpty);
+        await tester.enterText(find.byType(TextField), 'Can you retry?');
+        await tester.pump();
+        await tester.tap(find.byTooltip('Send message'));
+        await settleLiveStreams(tester);
+        final sent = stack.gatewayClient.sentMessages.single;
+        expect(sent.inboxCardId, 42);
+        expect(sent.text, 'Can you retry?');
+        expect(seed, findsOneWidget);
+        await openInbox();
+        expect(find.text('Continued in a thread'), findsOneWidget);
+        await tester.tap(action);
+        await settleLiveStreams(tester);
+        expect(stack.controller.activeConversationId, sent.conversationId);
+        expect(seed, findsOneWidget);
+        expect(stack.gatewayClient.sentMessages, [sent]);
+      },
+    );
+
+    testWidgets(
       'should create conversation from New Conversation, show live Drift '
       'updates, render Markdown replies, and reopen from recent list',
       (tester) async {
         await tester.pumpWidget(_buildShell(stack: stack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Thursday 10 December'), findsOneWidget);
         expect(find.text('Good evening'), findsOneWidget);
@@ -86,7 +126,7 @@ void main() {
         );
         await tester.pump();
         await tester.tap(find.byTooltip('Send message'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(stack.controller.activeConversationId, equals('conv-1'));
         expect(
@@ -103,7 +143,7 @@ void main() {
             clientMessageId: 'msg-1',
           ),
         );
-        await _settleLiveStreams(tester, settleAnimations: false);
+        await settleLiveStreams(tester, settleAnimations: false);
         expect(find.text('Thinking'), findsOneWidget);
 
         stack.gatewayClient
@@ -140,7 +180,7 @@ void main() {
               clientMessageId: 'msg-1',
             ),
           );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Thinking'), findsNothing);
         expect(
@@ -154,7 +194,7 @@ void main() {
           'conv-1',
           title: 'Dinner on Saturday',
         );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
         expect(find.text('Dinner on Saturday'), findsOneWidget);
         expect(
           find.text('Find a table for four on Saturday 🍝'),
@@ -162,13 +202,13 @@ void main() {
         );
 
         await tester.tap(find.byTooltip('New conversation'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Pick up where you left off'), findsOneWidget);
         expect(find.text('Dinner on Saturday'), findsOneWidget);
 
         await tester.tap(find.text('Dinner on Saturday'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(stack.controller.activeConversationId, equals('conv-1'));
         expect(find.text('dart'), findsOneWidget);
@@ -183,12 +223,12 @@ void main() {
       );
 
       await tester.pumpWidget(_buildShell(stack: stack));
-      await _settleLiveStreams(tester);
+      await settleLiveStreams(tester);
 
       await tester.enterText(find.byType(TextField), 'Queued offline note');
       await tester.pump();
       await tester.tap(find.byTooltip('Send message'));
-      await _settleLiveStreams(tester);
+      await settleLiveStreams(tester);
 
       expect(find.text('Queued offline note'), findsNWidgets(2));
       expect(find.text('Sends when Hermes is back'), findsOneWidget);
@@ -198,11 +238,11 @@ void main() {
       'should show validation error when outgoing message exceeds UTF-8 limit',
       (tester) async {
         await tester.pumpWidget(_buildShell(stack: stack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         final oversized = 'a' * (maxOutgoingMessageTextBytes + 1);
         final accepted = await stack.controller.submitMessage(oversized);
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(accepted, isFalse);
         expect(
@@ -217,7 +257,7 @@ void main() {
       'cleanly on final message, and switch Send to Stop while Hermes works',
       (tester) async {
         await tester.pumpWidget(_buildShell(stack: stack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         await tester.enterText(
           find.byType(TextField),
@@ -225,7 +265,7 @@ void main() {
         );
         await tester.pump();
         await tester.tap(find.byTooltip('Send message'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.byTooltip('Send message'), findsOneWidget);
         expect(find.byTooltip('Stop response'), findsNothing);
@@ -239,7 +279,7 @@ void main() {
             clientMessageId: 'msg-1',
           ),
         );
-        await _settleLiveStreams(tester, settleAnimations: false);
+        await settleLiveStreams(tester, settleAnimations: false);
 
         expect(find.text('Thinking'), findsOneWidget);
         expect(find.byTooltip('Stop response'), findsOneWidget);
@@ -252,7 +292,7 @@ void main() {
             timestamp: t0.add(const Duration(milliseconds: 80)),
           ),
         );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Thinking'), findsNothing);
         expect(find.byKey(const ValueKey<String>('streaming-reply')), findsOne);
@@ -265,7 +305,7 @@ void main() {
             timestamp: t0.add(const Duration(milliseconds: 160)),
           ),
         );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.textContaining('Done 🚀'), findsOneWidget);
 
@@ -292,7 +332,7 @@ void main() {
               clientMessageId: 'msg-1',
             ),
           );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(
           find.byKey(const ValueKey<String>('streaming-reply')),
@@ -316,12 +356,12 @@ void main() {
       'should send stop RPC when tapping Stop and restore Send on turn stopped',
       (tester) async {
         await tester.pumpWidget(_buildShell(stack: stack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         await tester.enterText(find.byType(TextField), 'Run long task');
         await tester.pump();
         await tester.tap(find.byTooltip('Send message'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         final t0 = stack.clock.now();
         stack.gatewayClient
@@ -340,7 +380,7 @@ void main() {
               timestamp: t0.add(const Duration(milliseconds: 80)),
             ),
           );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         final stopCompleter = Completer<ChatStopReceipt>();
         stack.gatewayClient.pendingStopCompleter = stopCompleter;
@@ -365,7 +405,7 @@ void main() {
             clientMessageId: 'msg-1',
           ),
         );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(stack.controller.isActiveConversationWorking, isFalse);
         expect(stack.controller.isActiveConversationStopping, isFalse);
@@ -399,7 +439,7 @@ void main() {
       });
 
       await tester.pumpWidget(_buildShell(stack: stack));
-      await _settleLiveStreams(tester);
+      await settleLiveStreams(tester);
 
       final t0 = stack.clock.now();
       stack.gatewayClient
@@ -417,15 +457,15 @@ void main() {
             timestamp: t0,
           ),
         );
-      await _settleLiveStreams(tester);
+      await settleLiveStreams(tester);
 
       stack.controller.openConversation('conv-a');
-      await _settleLiveStreams(tester);
+      await settleLiveStreams(tester);
       expect(find.textContaining('Streaming inside Thread A'), findsOneWidget);
       expect(find.byTooltip('Stop response'), findsOneWidget);
 
       stack.controller.openConversation('conv-b');
-      await _settleLiveStreams(tester);
+      await settleLiveStreams(tester);
       expect(find.textContaining('Streaming inside Thread A'), findsNothing);
       expect(find.byTooltip('Send message'), findsOneWidget);
       expect(find.byTooltip('Stop response'), findsNothing);
@@ -436,12 +476,12 @@ void main() {
       'Stop button actionable',
       (tester) async {
         await tester.pumpWidget(_buildShell(stack: stack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         await tester.enterText(find.byType(TextField), 'Stop error check');
         await tester.pump();
         await tester.tap(find.byTooltip('Send message'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         stack.gatewayClient
           ..emitEvent(
@@ -454,10 +494,10 @@ void main() {
           ..stopError = const ChatGatewayUnavailableException(
             'Hermes is unreachable',
           );
-        await _settleLiveStreams(tester, settleAnimations: false);
+        await settleLiveStreams(tester, settleAnimations: false);
 
         await tester.tap(find.byTooltip('Stop response'));
-        await _settleLiveStreams(tester, settleAnimations: false);
+        await settleLiveStreams(tester, settleAnimations: false);
 
         expect(find.text('Hermes is unreachable'), findsOneWidget);
         expect(find.byTooltip('Stop response'), findsOneWidget);
@@ -504,11 +544,11 @@ void main() {
               child: _buildShell(stack: stack, theme: theme),
             ),
           );
-          await _settleLiveStreams(tester);
+          await settleLiveStreams(tester);
           expect(tester.takeException(), isNull);
 
           stack.controller.openConversation('conv-scale');
-          await _settleLiveStreams(tester);
+          await settleLiveStreams(tester);
           expect(tester.takeException(), isNull);
 
           stack.gatewayClient
@@ -526,7 +566,7 @@ void main() {
                 timestamp: stack.clock.now(),
               ),
             );
-          await _settleLiveStreams(tester);
+          await settleLiveStreams(tester);
           expect(find.byTooltip('Stop response'), findsOneWidget);
           expect(tester.takeException(), isNull);
 
@@ -537,7 +577,7 @@ void main() {
               timestamp: stack.clock.now(),
             ),
           );
-          await _settleLiveStreams(tester);
+          await settleLiveStreams(tester);
         }
       },
     );
@@ -618,10 +658,10 @@ void main() {
       addTearDown(tester.view.reset);
 
       await tester.pumpWidget(_buildShell(stack: paginatedStack));
-      await _settleLiveStreams(tester);
+      await settleLiveStreams(tester);
 
       paginatedStack.controller.openConversation('conv-scroll');
-      await _settleLiveStreams(tester);
+      await settleLiveStreams(tester);
 
       expect(paginatedStack.gatewayClient.historyRequests, hasLength(1));
       expect(
@@ -680,7 +720,7 @@ void main() {
           ],
         ),
       );
-      await _settleLiveStreams(tester);
+      await settleLiveStreams(tester);
 
       expect(
         find.byKey(const ValueKey<String>('loading-older-history')),
@@ -737,12 +777,12 @@ void main() {
         ]);
 
         await tester.pumpWidget(_buildShell(stack: offlineStack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Hermes is out of reach'), findsOneWidget);
 
         offlineStack.controller.openConversation('conv-lisbon');
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Lisbon in March'), findsOneWidget);
         expect(find.text('Hermes is out of reach'), findsOneWidget);
@@ -754,7 +794,7 @@ void main() {
         );
         await tester.pump();
         await tester.tap(find.byTooltip('Send message'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(
           find.text('Add a checked bag for the way back.'),
@@ -769,7 +809,7 @@ void main() {
               reason: ChatUnreachableReason.relay,
             );
         expect(offlineStack.delayScheduler.fireNext(), isTrue);
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text("Can't reach the relay"), findsOneWidget);
         expect(
@@ -779,7 +819,7 @@ void main() {
 
         offlineStack.gatewayClient.connectError = null;
         expect(offlineStack.delayScheduler.fireNext(), isTrue);
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text("Can't reach the relay"), findsNothing);
         expect(find.text('Hermes is out of reach'), findsNothing);
@@ -802,7 +842,7 @@ void main() {
         );
 
         await tester.pumpWidget(_buildShell(stack: stack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         await tester.enterText(
           find.byType(TextField),
@@ -810,14 +850,14 @@ void main() {
         );
         await tester.pump();
         await tester.tap(find.byTooltip('Send message'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Not sent'), findsOneWidget);
         expect(find.text('Try again'), findsOneWidget);
 
         stack.gatewayClient.sendError = null;
         await tester.tap(find.text('Try again'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Not sent'), findsNothing);
         expect(stack.gatewayClient.sentMessages, hasLength(2));
@@ -828,7 +868,7 @@ void main() {
       'should show Try again button on failed turn and send /retry on tap',
       (tester) async {
         await tester.pumpWidget(_buildShell(stack: stack));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         await tester.enterText(
           find.byType(TextField),
@@ -836,7 +876,7 @@ void main() {
         );
         await tester.pump();
         await tester.tap(find.byTooltip('Send message'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         const failureText =
             "Something went wrong and I couldn't finish this reply. "
@@ -885,7 +925,7 @@ void main() {
               error: 'HTTP 500: upstream rejected',
             ),
           );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text(failureText), findsOneWidget);
         expect(
@@ -897,7 +937,7 @@ void main() {
         await tester.tap(
           find.byKey(const ValueKey<String>('retry-failed-turn-button')),
         );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(
           find.byKey(const ValueKey<String>('retry-failed-turn-button')),
@@ -989,14 +1029,14 @@ void main() {
               child: _buildShell(stack: scaledStack, theme: theme),
             ),
           );
-          await _settleLiveStreams(tester);
+          await settleLiveStreams(tester);
           expect(tester.takeException(), isNull);
 
           scaledStack.controller.openConversation('conv-scale');
-          await _settleLiveStreams(tester);
+          await settleLiveStreams(tester);
           expect(tester.takeException(), isNull);
           scaledStack.controller.startNewConversation();
-          await _settleLiveStreams(tester);
+          await settleLiveStreams(tester);
         }
       },
     );

@@ -1,6 +1,7 @@
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 
 abstract interface class ConversationRepository {
   Stream<List<Conversation>> watchAll();
@@ -94,6 +95,16 @@ abstract interface class OutboxRepository {
 }
 
 abstract interface class ChatLocalStore {
+  Stream<List<InboxCard>> watchInbox();
+
+  Future<void> upsertInboxCards(List<InboxCard> cards);
+
+  Future<void> markInboxRead(int throughId);
+
+  Future<int?> pendingInboxRead();
+
+  Future<void> confirmInboxRead(int throughId);
+
   Future<ChatMessage> recordServerMessage(IncomingChatMessage message);
 
   Future<void> recordHistoryBatch(List<IncomingChatMessage> messages);

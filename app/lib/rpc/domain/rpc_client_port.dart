@@ -12,7 +12,10 @@ abstract interface class ApolloRpcClient {
     required String conversationId,
     required String clientMessageId,
     required String text,
+    int? inboxCardId,
   });
+
+  Future<void> readInbox({required int throughId});
 
   Future<StopReceipt> stop({required String conversationId});
 

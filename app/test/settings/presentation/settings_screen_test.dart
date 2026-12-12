@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
+import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
 
 PairingController _readyPairingController({
@@ -40,15 +41,8 @@ PairingController _readyPairingController({
   );
 }
 
-Future<void> _settleLiveStreams(WidgetTester tester) async {
-  for (var i = 0; i < 4; i++) {
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-  }
-  await tester.pumpAndSettle();
-}
-
 Future<void> _openSettingsFromNewConversation(WidgetTester tester) async {
+  await settleLiveStreams(tester);
   await tester.tap(find.byTooltip('Conversations'));
   await tester.pumpAndSettle();
   await tester.tap(find.byTooltip('Settings'));
@@ -139,6 +133,7 @@ void main() {
       );
 
       expect(find.text('Ask Hermes anything'), findsOneWidget);
+      await settleLiveStreams(tester);
       expect(find.byType(CheckedModeBanner), findsNothing);
     });
 
@@ -269,7 +264,7 @@ void main() {
             scannerViewBuilder: (_, _) => const SizedBox.shrink(),
           ),
         );
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
         expect(
           await tester.runAsync(() => chatStack.conversations.listAll()),
           hasLength(1),
@@ -284,7 +279,7 @@ void main() {
           findsOneWidget,
         );
         await tester.tap(find.byTooltip('Close'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Ask Hermes anything'), findsOneWidget);
         expect(
@@ -307,7 +302,7 @@ void main() {
         await tester.enterText(find.byType(EditableText), newGatewayCode!);
         await tester.pump();
         await tester.tap(find.text('Pair with Hermes').last);
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Paired with Hermes'), findsOneWidget);
         expect(
@@ -370,7 +365,7 @@ void main() {
         await tester.tap(find.text('Unpair this phone'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Unpair'));
-        await _settleLiveStreams(tester);
+        await settleLiveStreams(tester);
 
         expect(find.text('Pair with Hermes'), findsOneWidget);
         expect(credentials.stored, isNull);

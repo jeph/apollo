@@ -114,6 +114,8 @@ class OutboxMessagesTable extends Table {
 
   TextColumn get conversationId => text()();
 
+  IntColumn get inboxCardId => integer().nullable().unique()();
+
   TextColumn get content => text()();
 
   TextColumn get status => text()();
@@ -128,4 +130,40 @@ class OutboxMessagesTable extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {clientMessageId};
+}
+
+@DataClassName('InboxCardRow')
+class InboxCardsTable extends Table {
+  @override
+  String get tableName => 'inbox_cards';
+
+  IntColumn get cardId => integer()();
+
+  TextColumn get title => text().nullable()();
+
+  TextColumn get content => text()();
+
+  IntColumn get createdAtMs => integer()();
+
+  BoolColumn get isRead => boolean().withDefault(const Constant(false))();
+
+  TextColumn get conversationId => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {cardId};
+}
+
+@DataClassName('InboxReadStateRow')
+class InboxReadStateTable extends Table {
+  @override
+  String get tableName => 'inbox_read_state';
+
+  IntColumn get id => integer().withDefault(const Constant(1))();
+
+  IntColumn get throughId => integer()();
+
+  BoolColumn get pending => boolean()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
 }

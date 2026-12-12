@@ -10,6 +10,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 
@@ -41,6 +42,7 @@ final class ChatService {
   final ChatDelayScheduler _delayScheduler;
   final ChatReconnectPolicy _reconnectPolicy;
   final int _historyPageSize;
+  Set<int>? _inboxUpdatesDuringSync;
 
   final Set<String> _activeTurnConversations = <String>{};
   final Set<String> _stoppingConversations = <String>{};
@@ -102,6 +104,32 @@ final class ChatService {
   int _connectionGeneration = 0;
   int _backgroundSyncGeneration = 0;
   bool _disposed = false;
+
+  Stream<List<InboxCard>> watchInbox() => _localStore.watchInbox();
+
+  Future<void> markInboxRead(int throughId) async {
+    await _localStore.markInboxRead(throughId);
+    await _flushInboxRead();
+  }
+
+  Future<void> _flushInboxRead() async {
+    if (!_isGatewayConnected) {
+      return;
+    }
+    final generation = _connectionGeneration;
+    final throughId = await _localStore.pendingInboxRead();
+    if (throughId == null || generation != _connectionGeneration) {
+      return;
+    }
+    try {
+      await _gatewayClient.readInbox(throughId: throughId);
+    } on ChatException {
+      return;
+    }
+    if (generation == _connectionGeneration) {
+      await _localStore.confirmInboxRead(throughId);
+    }
+  }
 
   Stream<List<Conversation>> watchConversations() => _conversations.watchAll();
 
@@ -222,7 +250,29 @@ final class ChatService {
   }
 
   Future<void> syncConversations() async {
-    final snapshot = await _gatewayClient.sync();
+    final generation = _connectionGeneration;
+    final updates = _inboxUpdatesDuringSync = <int>{};
+    final ChatSyncSnapshot snapshot;
+    try {
+      snapshot = await _gatewayClient.sync();
+      if (_disposed ||
+          generation != _connectionGeneration ||
+          !identical(_inboxUpdatesDuringSync, updates)) {
+        return;
+      }
+    } finally {
+      if (identical(_inboxUpdatesDuringSync, updates)) {
+        _inboxUpdatesDuringSync = null;
+      }
+    }
+    if (snapshot.inbox.isNotEmpty) {
+      final cards = updates.isEmpty
+          ? snapshot.inbox
+          : snapshot.inbox
+                .where((card) => !updates.contains(card.cardId))
+                .toList(growable: false);
+      await _localStore.upsertInboxCards(cards);
+    }
     final deletedIds = await _localStore.reconcileSyncedConversations(
       snapshot.conversations,
     );
@@ -234,6 +284,7 @@ final class ChatService {
     }
     _reconcileSyncedPrompts(snapshot.prompts, deletedIds: deletedIds);
     _scheduleBackgroundDeltaSync(snapshot.conversations);
+    await _flushInboxRead();
   }
 
   Future<void> reconcileConversationOnOpen(String conversationId) async {
@@ -313,12 +364,19 @@ final class ChatService {
     await _gatewayClient.disconnect();
   }
 
-  Future<OutboxMessage> enqueueNewConversation(String rawText) {
+  Future<OutboxMessage> enqueueNewConversation(
+    String rawText, {
+    int? inboxCardId,
+  }) {
     final text = validateOutgoingMessageText(rawText);
     final conversationId = validateConversationId(
       _idGenerator.nextConversationId(),
     );
-    return _enqueueValidatedMessage(conversationId: conversationId, text: text);
+    return _enqueueValidatedMessage(
+      conversationId: conversationId,
+      text: text,
+      inboxCardId: inboxCardId,
+    );
   }
 
   Future<OutboxMessage> enqueueMessage({
@@ -562,6 +620,10 @@ final class ChatService {
           return;
         }
         final outcome = await _dispatchSingleOutboxMessage(message);
+        if (message.inboxCardId != null &&
+            outcome == _OutboxDispatchOutcome.sent) {
+          _outboxFlushPending = true;
+        }
         if (outcome == _OutboxDispatchOutcome.unavailable) {
           return;
         }
@@ -578,6 +640,7 @@ final class ChatService {
         conversationId: message.conversationId,
         clientMessageId: message.clientMessageId,
         text: message.text,
+        inboxCardId: message.inboxCardId,
       );
       if (receipt.deduplicated) {
         await _localStore.recordServerMessage(
@@ -992,12 +1055,14 @@ final class ChatService {
   Future<OutboxMessage> _enqueueValidatedMessage({
     required String conversationId,
     required String text,
+    int? inboxCardId,
   }) async {
     final clientMessageId = validateClientMessageId(
       _idGenerator.nextClientMessageId(),
     );
     final timestamp = _clock.now().toUtc();
     final outboxMessage = OutboxMessage(
+      inboxCardId: inboxCardId,
       clientMessageId: clientMessageId,
       conversationId: conversationId,
       text: text,
@@ -1008,6 +1073,12 @@ final class ChatService {
       outboxMessage: outboxMessage,
       conversationCreatedAt: timestamp,
     );
+    if (inboxCardId != null) {
+      _setConversationHistoryState(
+        conversationId,
+        const ConversationHistoryState(hasMoreOlder: false),
+      );
+    }
     return outboxMessage;
   }
 
@@ -1054,6 +1125,7 @@ final class ChatService {
 
   Future<void> _flushAfterExternalReconnect() async {
     await _outbox.resetInFlightToPending(updatedAt: _clock.now());
+    await _flushInboxRead();
     unawaited(refreshCommands());
     await flushOutbox();
   }
@@ -1134,6 +1206,9 @@ final class ChatService {
 
   Future<void> _handleGatewayEvent(ChatGatewayEvent event) async {
     switch (event) {
+      case ChatInboxEvent(:final card):
+        _inboxUpdatesDuringSync?.add(card.cardId);
+        await _localStore.upsertInboxCards([card]);
       case ChatIncomingMessageEvent(:final message):
         final liveSteps = message.role == ChatMessageRole.assistant
             ? _liveActivitySteps[message.conversationId]

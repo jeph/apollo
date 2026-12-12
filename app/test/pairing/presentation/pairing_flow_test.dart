@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
+import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
 
 Widget _buildApp({
@@ -100,7 +101,7 @@ void main() {
 
         await tester.ensureVisible(find.text('Continue'));
         await tester.tap(find.text('Continue'));
-        await tester.pumpAndSettle();
+        await settleLiveStreams(tester);
 
         expect(find.text('Ask Hermes anything'), findsOneWidget);
       },
@@ -225,7 +226,7 @@ void main() {
         expect(find.text('Erase conversations on this phone'), findsOneWidget);
 
         await tester.tap(find.text('Erase conversations on this phone'));
-        await tester.pumpAndSettle();
+        await settleLiveStreams(tester);
 
         expect(repo.stored, isNull);
         expect(find.text('A direct line to your Hermes.'), findsOneWidget);
@@ -255,6 +256,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Ask Hermes anything'), findsOneWidget);
+        await settleLiveStreams(tester);
         expect(find.text('This phone is no longer paired'), findsNothing);
 
         await tester.tap(find.byTooltip('Conversations'));

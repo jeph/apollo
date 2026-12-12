@@ -1,3 +1,4 @@
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
@@ -740,43 +741,37 @@ final class SyncSnapshot {
   new({
     required List<RpcConversationSummary> conversations,
     List<RpcActivePrompt> prompts = const [],
+    List<InboxCard> inbox = const [],
   }) : conversations = List<RpcConversationSummary>.unmodifiable(conversations),
-       prompts = List<RpcActivePrompt>.unmodifiable(prompts);
+       prompts = List<RpcActivePrompt>.unmodifiable(prompts),
+       inbox = List<InboxCard>.unmodifiable(inbox);
 
   final List<RpcConversationSummary> conversations;
   final List<RpcActivePrompt> prompts;
+  final List<InboxCard> inbox;
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) {
       return true;
     }
-    if (other is! SyncSnapshot ||
-        other.conversations.length != conversations.length ||
-        other.prompts.length != prompts.length) {
-      return false;
-    }
-    for (var i = 0; i < conversations.length; i++) {
-      if (other.conversations[i] != conversations[i]) {
-        return false;
-      }
-    }
-    for (var i = 0; i < prompts.length; i++) {
-      if (other.prompts[i] != prompts[i]) {
-        return false;
-      }
-    }
-    return true;
+    return other is SyncSnapshot &&
+        listsEqual(conversations, other.conversations) &&
+        listsEqual(prompts, other.prompts) &&
+        listsEqual(inbox, other.inbox);
   }
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(conversations), Object.hashAll(prompts));
+  int get hashCode => Object.hash(
+    Object.hashAll(conversations),
+    Object.hashAll(prompts),
+    Object.hashAll(inbox),
+  );
 
   @override
   String toString() =>
       'SyncSnapshot(conversations: ${conversations.length}, '
-      'prompts: ${prompts.length})';
+      'prompts: ${prompts.length}, inbox: ${inbox.length})';
 }
 
 @immutable
@@ -1009,6 +1004,23 @@ sealed class RpcServerEvent {
   const new();
 
   String get method;
+}
+
+@immutable
+final class InboxServerEvent extends RpcServerEvent {
+  const new({required this.card});
+
+  final InboxCard card;
+
+  @override
+  String get method => rpcEventInbox;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is InboxServerEvent && other.card == card;
+
+  @override
+  int get hashCode => card.hashCode;
 }
 
 @immutable

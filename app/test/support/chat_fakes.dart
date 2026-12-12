@@ -11,6 +11,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
@@ -23,11 +24,13 @@ final class RecordedChatSend {
     required this.conversationId,
     required this.clientMessageId,
     required this.text,
+    this.inboxCardId,
   });
 
   final String conversationId;
   final String clientMessageId;
   final String text;
+  final int? inboxCardId;
 
   @override
   bool operator ==(Object other) =>
@@ -35,10 +38,12 @@ final class RecordedChatSend {
       other is RecordedChatSend &&
           conversationId == other.conversationId &&
           clientMessageId == other.clientMessageId &&
-          text == other.text;
+          text == other.text &&
+          inboxCardId == other.inboxCardId;
 
   @override
-  int get hashCode => Object.hash(conversationId, clientMessageId, text);
+  int get hashCode =>
+      Object.hash(conversationId, clientMessageId, text, inboxCardId);
 }
 
 @immutable
@@ -232,6 +237,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
     this.deleteResult = true,
     List<ChatConversationSummary>? syncedConversations,
     List<ChatActivePrompt>? syncedPrompts,
+    List<InboxCard> syncedInbox = const [],
     List<SlashCommand>? availableCommands,
   }) : syncedConversations = syncedConversations == null
            ? <ChatConversationSummary>[]
@@ -239,6 +245,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
        syncedPrompts = syncedPrompts == null
            ? <ChatActivePrompt>[]
            : List<ChatActivePrompt>.of(syncedPrompts),
+       syncedInbox = List<InboxCard>.of(syncedInbox),
        availableCommands = availableCommands == null
            ? <SlashCommand>[]
            : List<SlashCommand>.of(availableCommands);
@@ -248,6 +255,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   ChatException? stopError;
   ChatException? respondError;
   ChatException? syncError;
+  Completer<ChatSyncSnapshot>? pendingSync;
   ChatException? commandsError;
   ChatException? renameError;
   ChatException? deleteError;
@@ -259,6 +267,9 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   bool deleteResult;
   List<ChatConversationSummary> syncedConversations;
   List<ChatActivePrompt> syncedPrompts;
+  List<InboxCard> syncedInbox;
+  final readInboxThroughIds = <int>[];
+  ChatException? readInboxError;
   List<SlashCommand> availableCommands;
   Completer<ChatStopReceipt>? pendingStopCompleter;
   int fetchCommandsCount = 0;
@@ -316,8 +327,10 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
     required String conversationId,
     required String clientMessageId,
     required String text,
+    int? inboxCardId,
   }) async {
     final recorded = RecordedChatSend(
+      inboxCardId: inboxCardId,
       conversationId: conversationId,
       clientMessageId: clientMessageId,
       text: text,
@@ -402,14 +415,26 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
+  Future<void> readInbox({required int throughId}) async {
+    readInboxThroughIds.add(throughId);
+    if (readInboxError case final error?) {
+      throw error;
+    }
+  }
+
+  @override
   Future<ChatSyncSnapshot> sync() async {
     syncCount += 1;
+    if (pendingSync case final pending?) {
+      return await pending.future;
+    }
     if (syncError != null) {
       throw syncError!;
     }
     return ChatSyncSnapshot(
       conversations: syncedConversations,
       prompts: syncedPrompts,
+      inbox: syncedInbox,
     );
   }
 
@@ -541,6 +566,7 @@ final class TestChatStack {
     ChatException? sendError,
     ChatException? connectError,
     List<ChatActivePrompt>? syncedPrompts,
+    List<InboxCard> syncedInbox = const [],
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
     int historyPageSize = defaultMessagePageSize,
   }) {
@@ -563,6 +589,7 @@ final class TestChatStack {
       sendError: sendError,
       connectError: connectError,
       syncedPrompts: syncedPrompts,
+      syncedInbox: syncedInbox,
     );
     final idGenerator = SequentialChatIdGenerator();
     final clock = FixedChatClock(initialTime);
@@ -602,6 +629,7 @@ final class TestChatStack {
     ChatException? sendError,
     ChatException? connectError,
     List<ChatActivePrompt>? syncedPrompts,
+    List<InboxCard> syncedInbox = const [],
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
     int historyPageSize = defaultMessagePageSize,
   }) async {
@@ -610,6 +638,7 @@ final class TestChatStack {
       sendError: sendError,
       connectError: connectError,
       syncedPrompts: syncedPrompts,
+      syncedInbox: syncedInbox,
       reconnectPolicy: reconnectPolicy,
       historyPageSize: historyPageSize,
     );

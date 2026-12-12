@@ -1,3 +1,4 @@
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
@@ -301,12 +302,22 @@ RespondReceipt respondReceiptFromWire(RespondResult wire) {
   );
 }
 
+InboxCard _inboxCardFromWire(InboxCardWire wire) => InboxCard(
+  cardId: wire.cardId,
+  title: wire.title,
+  content: wire.content,
+  createdAt: DateTime.fromMillisecondsSinceEpoch(wire.createdAtMs, isUtc: true),
+  isRead: wire.isRead,
+  conversationId: wire.conversationId,
+);
+
 SyncSnapshot syncSnapshotFromWire(SyncResult wire) {
   return SyncSnapshot(
     conversations: wire.conversations
         .map(conversationSummaryFromWire)
         .toList(growable: false),
     prompts: wire.prompts.map(activePromptFromWire).toList(growable: false),
+    inbox: wire.inbox.map(_inboxCardFromWire).toList(growable: false),
   );
 }
 
@@ -463,6 +474,12 @@ RpcServerEvent? tryParseServerEvent({
 }) {
   final parsed = tryAsStringKeyedMap(rawParams);
   return switch (method) {
+    rpcEventInbox => _tryParseJson(
+      parsed,
+      (json) => InboxServerEvent(
+        card: _inboxCardFromWire(InboxCardWire.fromJson(json)),
+      ),
+    ),
     rpcEventTurn => _tryParseJson(
       parsed,
       (json) => turnServerEventFromWire(TurnEventParams.fromJson(json)),

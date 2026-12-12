@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
@@ -56,7 +60,146 @@ Future<({json_rpc_2.Peer peer, Future<void> done})> _startFakeNoiseRpcServer({
   return (peer: peer, done: done);
 }
 
+Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
+  void Function(json_rpc_2.Peer peer) registerHandlers,
+) async {
+  final keyPair = await generateX25519KeyPair();
+  final psk = Uint8List(32);
+  final (clientTransport, serverTransport) = makeChannelPair();
+  final serverFuture = _startFakeNoiseRpcServer(
+    transport: serverTransport,
+    responderPrivateKey: keyPair.privateKey,
+    psk: psk,
+    registerHandlers: (peer) {
+      peer.registerMethod(
+        'hello',
+        (json_rpc_2.Parameters _) => {
+          'protocol_version': 1,
+          'plugin_version': '0.1.0',
+          'min_protocol_version': 1,
+          'max_protocol_version': 1,
+        },
+      );
+      registerHandlers(peer);
+    },
+  );
+  final client = RpcChatGatewayClient(
+    connectionService: GatewayConnectionService(
+      connector: _FakeConnector(clientTransport),
+      cipherFactory: CryptographyNoiseCipherFactory(),
+      rpcClientFactory: const JsonRpcClientFactory(),
+    ),
+  );
+  await client.connect(
+    ChatGatewayTarget(
+      relayUri: Uri.parse('ws://127.0.0.1:8080'),
+      mailboxId: 'mbx-inbox',
+      deviceId: 'dev-1',
+      deviceSecret: psk,
+      pluginPublicKey: keyPair.publicKey,
+    ),
+  );
+  final server = await serverFuture;
+  addTearDown(() async {
+    await client.disconnect();
+    await server.done;
+  });
+  return (client: client, peer: server.peer);
+}
+
 void main() {
+  group('Inbox over Noise', () {
+    const card = {
+      'card_id': 42,
+      'title': 'Forecast',
+      'content': 'Rain tomorrow',
+      'created_at_ms': 1700000000123,
+      'is_read': true,
+      'conversation_id': 'conv-42',
+    };
+    final expected = InboxCard(
+      cardId: 42,
+      title: 'Forecast',
+      content: 'Rain tomorrow',
+      createdAt: DateTime.utc(2023, 11, 14, 22, 13, 20, 123),
+      isRead: true,
+      conversationId: 'conv-42',
+    );
+
+    test('should sync read cards with their linked conversation', () async {
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod(
+          'sync',
+          (json_rpc_2.Parameters _) => const {
+            'conversations': <Object?>[],
+            'prompts': <Object?>[],
+            'inbox': [card],
+          },
+        );
+      });
+      expect((await gateway.client.sync()).inbox, [expected]);
+    });
+
+    test(
+      'should skip malformed notifications and deliver inbox cards',
+      () async {
+        final gateway = await _connectChat((_) {});
+        final event = gateway.client.events.first;
+        gateway.peer
+          ..sendNotification('inbox', {'card_id': 1})
+          ..sendNotification('inbox', card);
+        expect(await event, ChatInboxEvent(card: expected));
+      },
+    );
+
+    test('should acknowledge only through the requested card', () async {
+      final calls = <Object?>[];
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('read_inbox', (json_rpc_2.Parameters params) {
+          calls.add(params.asMap);
+          return {'through_id': 42};
+        });
+      });
+      await gateway.client.readInbox(throughId: 42);
+      expect(calls, [
+        {'through_id': 42},
+      ]);
+    });
+
+    for (final reason in ['invalid_params', 'not_found', 'conflict']) {
+      test('should reject a card reply when send returns $reason', () async {
+        final calls = <Object?>[];
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod('send', (json_rpc_2.Parameters params) {
+            calls.add(params.asMap);
+            throw json_rpc_2.RpcException(
+              -32006,
+              'Rejected',
+              data: {'reason': reason, 'details': 'Cannot reply to this card'},
+            );
+          });
+        });
+        await expectLater(
+          gateway.client.sendMessage(
+            conversationId: 'conv-42',
+            clientMessageId: 'msg-7',
+            text: 'When?',
+            inboxCardId: 42,
+          ),
+          throwsA(isA<ChatSendRejectedException>()),
+        );
+        expect(calls, [
+          {
+            'conversation_id': 'conv-42',
+            'client_message_id': 'msg-7',
+            'text': 'When?',
+            'inbox_card_id': 42,
+          },
+        ]);
+      });
+    }
+  });
+
   group('GatewayConnectionService and JsonRpcClientAdapter', () {
     test(
       'should negotiate hello and exchange pair and server events over Noise',
@@ -186,6 +329,7 @@ void main() {
               expect(params['conversation_id'].asString, equals('conv-alpha'));
               expect(params['client_message_id'].asString, equals('msg-1'));
               expect(params['text'].asString, equals('Hello Hermes! 🚀'));
+              expect(params.asMap, isNot(contains('inbox_card_id')));
               return {
                 'conversation_id': 'conv-alpha',
                 'client_message_id': 'msg-1',

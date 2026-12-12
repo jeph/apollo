@@ -55,13 +55,23 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required String conversationId,
     required String clientMessageId,
     required String text,
+    int? inboxCardId,
   }) {
     return _runSessionCall((session) async {
-      final receipt = await session.client.send(
-        conversationId: conversationId,
-        clientMessageId: clientMessageId,
-        text: text,
-      );
+      final SendReceipt receipt;
+      try {
+        receipt = await session.client.send(
+          conversationId: conversationId,
+          clientMessageId: clientMessageId,
+          text: text,
+          inboxCardId: inboxCardId,
+        );
+      } on NotFoundRpcException catch (error) {
+        if (inboxCardId == null) rethrow;
+        throw ChatSendRejectedException(error.message);
+      } on ConflictRpcException catch (error) {
+        throw ChatSendRejectedException(error.message);
+      }
       return ChatSendReceipt(
         conversationId: receipt.conversationId,
         clientMessageId: receipt.clientMessageId,
@@ -69,6 +79,11 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       );
     });
   }
+
+  @override
+  Future<void> readInbox({required int throughId}) => _runSessionCall(
+    (session) => session.client.readInbox(throughId: throughId),
+  );
 
   @override
   Future<ChatStopReceipt> stopTurn({required String conversationId}) {
@@ -141,7 +156,11 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       final prompts = <ChatActivePrompt>[
         for (final prompt in snapshot.prompts) ?_mapActivePrompt(prompt),
       ];
-      return ChatSyncSnapshot(conversations: summaries, prompts: prompts);
+      return ChatSyncSnapshot(
+        conversations: summaries,
+        prompts: prompts,
+        inbox: snapshot.inbox,
+      );
     });
   }
 
@@ -366,6 +385,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
 
   ChatGatewayEvent? _mapServerEvent(RpcServerEvent event) {
     return switch (event) {
+      InboxServerEvent(:final card) => ChatInboxEvent(card: card),
       TurnServerEvent() => _mapTurnEvent(event),
       MessageServerEvent() => _mapMessageEvent(event),
       DeltaServerEvent() => _mapDeltaEvent(event),

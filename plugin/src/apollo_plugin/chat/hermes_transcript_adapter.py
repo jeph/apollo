@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Sequence
 
+    from apollo_plugin.inbox import domain as inbox_domain
+
 _LOGGER = logging.getLogger(__name__)
 PersistenceHandle = hermes_persistence.PersistenceHandle
 
@@ -22,10 +24,12 @@ class HermesTranscriptReader:
         hermes_home: pathlib.Path,
         *,
         persistence_opener: hermes_persistence.PersistenceOpener | None = None,
+        lookup_card: Callable[[str], inbox_domain.InboxCard | None] | None = None,
         transcript_read_factory: Callable[..., object] | None = None,
     ) -> None:
         self._hermes_home = hermes_home
         self._persistence_opener = persistence_opener
+        self._lookup_card = lookup_card
         self._transcript_read_factory = transcript_read_factory
 
     async def find_recent_messages(
@@ -81,10 +85,13 @@ class HermesTranscriptReader:
             )
             return ()
 
-        return tuple(
+        messages = tuple(
             mapped
             for row in raw_rows
             if (mapped := _map_transcript_row(row)) is not None
+        )
+        return hermes_persistence.without_inbox_quote(
+            conversation_id, messages, self._lookup_card
         )
 
     def resolve_conversation_id(self, session_id: str) -> str | None:

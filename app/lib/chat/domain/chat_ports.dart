@@ -5,6 +5,7 @@ import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:meta/meta.dart';
 
 enum ChatTurnStatus { started, finished, stopped, failed }
@@ -382,6 +383,20 @@ sealed class ChatGatewayEvent {
 }
 
 @immutable
+final class ChatInboxEvent extends ChatGatewayEvent {
+  const new({required this.card});
+
+  final InboxCard card;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is ChatInboxEvent && other.card == card;
+
+  @override
+  int get hashCode => card.hashCode;
+}
+
+@immutable
 final class ChatTurnEvent extends ChatGatewayEvent {
   new({
     required String conversationId,
@@ -597,7 +612,10 @@ abstract interface class ChatGatewayClient {
     required String conversationId,
     required String clientMessageId,
     required String text,
+    int? inboxCardId,
   });
+
+  Future<void> readInbox({required int throughId});
 
   Future<ChatStopReceipt> stopTurn({required String conversationId});
 

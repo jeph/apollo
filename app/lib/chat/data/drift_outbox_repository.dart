@@ -30,8 +30,22 @@ final class DriftOutboxRepository implements OutboxRepository {
   @override
   Future<List<OutboxMessage>> listPending() async {
     final pendingStatus = outboxStatusToStorage(OutboxMessageStatus.pending);
+    final table = _db.outboxMessagesTable;
+    final unacceptedReplies = _db.selectOnly(table)
+      ..addColumns([table.conversationId])
+      ..where(
+        table.inboxCardId.isNotNull() &
+            table.status
+                .equals(outboxStatusToStorage(OutboxMessageStatus.sending))
+                .not(),
+      );
     final query = _selectOrderedOutbox()
-      ..where((table) => table.status.equals(pendingStatus));
+      ..where(
+        (row) =>
+            row.status.equals(pendingStatus) &
+            (row.inboxCardId.isNotNull() |
+                row.conversationId.isNotInQuery(unacceptedReplies)),
+      );
     final rows = await query.get();
     return rows.map(outboxMessageFromRow).toList(growable: false);
   }

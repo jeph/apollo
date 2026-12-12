@@ -5,6 +5,7 @@ import contextlib
 import dataclasses
 import datetime as dt
 import enum
+import sys
 import types
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ from apollo_plugin.chat import (
     hermes_transcript_adapter,
 )
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.inbox import domain as inbox_domain
 
 if TYPE_CHECKING:
     import pathlib
@@ -365,15 +367,37 @@ class TestHermesPlatformAdapter:
 
 
 class TestHermesTranscriptReader:
-    def test_should_map_user_and_assistant_rows_from_hermes_persistence_store(
+    def test_should_strip_the_linked_inbox_quote_from_the_live_user_message(
         self,
         tmp_path: pathlib.Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        module = types.ModuleType("gateway.inbound_reply_context")
+        monkeypatch.setattr(
+            module,
+            "reply_pointer",
+            lambda text: f"[Replying to: {text}]",
+            raising=False,
+        )
+        monkeypatch.setitem(sys.modules, "gateway.inbound_reply_context", module)
+        card = inbox_domain.InboxCard(
+            card_id=1, title=None, content="Report", created_at_ms=1
+        )
+        reader = self._reader(tmp_path, "[Replying to: Report]\n\nHello", card)
+        messages = asyncio.run(reader.find_recent_messages("conv-abc"))
+        assert messages[0].content == "Hello"
+
+    @staticmethod
+    def _reader(
+        tmp_path: pathlib.Path,
+        user_text: str,
+        card: inbox_domain.InboxCard | None = None,
+    ) -> hermes_transcript_adapter.HermesTranscriptReader:
         fake_rows = [
             types.SimpleNamespace(
                 id=1,
                 role="user",
-                content="Hello",
+                content=user_text,
                 timestamp=1_700_000_001.25,
                 platform_message_id="client-1",
             ),
@@ -440,11 +464,17 @@ class TestHermesTranscriptReader:
         ) -> Generator[hermes_transcript_adapter.PersistenceHandle]:
             yield fake_store
 
-        reader = hermes_transcript_adapter.HermesTranscriptReader(
+        return hermes_transcript_adapter.HermesTranscriptReader(
             tmp_path,
             persistence_opener=_fake_opener,
+            lookup_card=lambda conv: card if conv == "conv-abc" else None,
         )
 
+    def test_should_map_user_and_assistant_rows_from_hermes_persistence_store(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        reader = self._reader(tmp_path, "Hello")
         actual = asyncio.run(reader.find_recent_messages("conv-abc"))
 
         assert actual == (

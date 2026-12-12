@@ -8,6 +8,8 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/inbox/data/drift_inbox_store.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
@@ -16,12 +18,31 @@ final class DriftChatLocalStore implements ChatLocalStore {
     this._db, {
     DriftMessageRepository? messages,
     DriftOutboxRepository? outbox,
-  }) : _messages = messages ?? DriftMessageRepository(_db),
+  }) : _inbox = DriftInboxStore(_db),
+       _messages = messages ?? DriftMessageRepository(_db),
        _outbox = outbox ?? DriftOutboxRepository(_db);
 
   final ApolloDatabase _db;
+  final DriftInboxStore _inbox;
   final DriftMessageRepository _messages;
   final DriftOutboxRepository _outbox;
+
+  @override
+  Stream<List<InboxCard>> watchInbox() => _inbox.watchInbox();
+
+  @override
+  Future<void> upsertInboxCards(List<InboxCard> cards) =>
+      _inbox.upsertInboxCards(cards);
+
+  @override
+  Future<void> markInboxRead(int throughId) => _inbox.markInboxRead(throughId);
+
+  @override
+  Future<int?> pendingInboxRead() => _inbox.pendingInboxRead();
+
+  @override
+  Future<void> confirmInboxRead(int throughId) =>
+      _inbox.confirmInboxRead(throughId);
 
   @override
   Future<ChatMessage> recordServerMessage(IncomingChatMessage message) {
@@ -134,6 +155,9 @@ final class DriftChatLocalStore implements ChatLocalStore {
     required DateTime conversationCreatedAt,
   }) {
     return _db.transaction(() async {
+      if (outboxMessage.inboxCardId case final cardId?) {
+        await _inbox.linkReply(cardId, outboxMessage.conversationId);
+      }
       await _outbox.enqueue(outboxMessage);
       await syncConversationActivity(
         _db,
@@ -185,6 +209,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
             outboxConversationIds.contains(existingId)) {
           continue;
         }
+        await _inbox.unlinkConversation(existingId);
         await (_db.delete(
           _db.conversationsTable,
         )..where((table) => table.id.equals(existingId))).go();
@@ -272,6 +297,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
 
   Future<void> _deleteConversationInTransaction(String conversationId) async {
     await _outbox.deleteByConversation(conversationId);
+    await _inbox.unlinkConversation(conversationId);
     await (_db.delete(
       _db.conversationsTable,
     )..where((table) => table.id.equals(conversationId))).go();

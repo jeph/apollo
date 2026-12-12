@@ -11,6 +11,7 @@ import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dar
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,11 +29,13 @@ class ConversationsScreen extends StatefulWidget {
     required this.onSelectConversation,
     required this.onStartNewConversation,
     required this.onOpenSettings,
+    this.onOpenInbox,
     super.key,
   });
 
   final ChatController chatController;
   final ValueChanged<String> onSelectConversation;
+  final VoidCallback? onOpenInbox;
   final VoidCallback onStartNewConversation;
   final VoidCallback onOpenSettings;
 
@@ -181,6 +184,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   hasQuery: _searchQuery.isNotEmpty,
                   onClear: _clearSearch,
                 ),
+                if (widget.onOpenInbox case final open?)
+                  _InboxTile(
+                    cards: widget.chatController.inboxCards,
+                    onTap: open,
+                  ),
                 const SizedBox(height: 6),
                 Expanded(
                   child: _buildBody(
@@ -370,6 +378,100 @@ class _ConversationsSearchBar extends StatelessWidget {
                 icon: Icon(Icons.close_rounded, size: 18, color: colors.ink3),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InboxTile extends StatelessWidget {
+  const new({required this.cards, required this.onTap});
+
+  final List<InboxCard> cards;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final latest = cards.lastOrNull;
+    final unread = cards.where((card) => !card.isRead).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+      child: Material(
+        color: colors.wash,
+        borderRadius: ApolloRadii.cardBorder,
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            key: const ValueKey<String>('inbox-row'),
+            borderRadius: ApolloRadii.cardBorder,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: ApolloColors.mocha.bg,
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: ApolloColors.mocha.line),
+                    ),
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: ApolloColors.mocha.accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Inbox', style: ApolloTypography.barTitle(colors)),
+                        if (latest != null)
+                          _ConversationPreviewLine(
+                            text:
+                                '${latest.displayTitle} · '
+                                '${deriveMessagePreview(latest.content)}',
+                            isWorking: false,
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (unread > 0) ...[
+                    const SizedBox(width: 13),
+                    Container(
+                      constraints: const BoxConstraints(
+                        minWidth: 24,
+                        minHeight: 24,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 7),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colors.accent,
+                        borderRadius: ApolloRadii.buttonBorder,
+                      ),
+                      child: Text(
+                        '$unread',
+                        key: const ValueKey<String>('inbox-unread-count'),
+                        semanticsLabel: '$unread unread',
+                        style: ApolloTypography.caption(colors).copyWith(
+                          color: colors.accentInk,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

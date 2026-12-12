@@ -14,6 +14,8 @@ import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/inbox/presentation/inbox_card_view.dart';
 import 'package:material_ui/material_ui.dart';
 
 bool _hasVisibleStreamingText(String? text) {
@@ -28,6 +30,8 @@ class ConversationScreen extends StatefulWidget {
     required this.onOpenMenu,
     required this.onStartNewConversation,
     required this.onSubmitMessage,
+    this.inboxCard,
+    this.now,
     this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.streamingText,
     this.liveActivitySteps = const [],
@@ -50,6 +54,8 @@ class ConversationScreen extends StatefulWidget {
   });
 
   final Conversation? conversation;
+  final InboxCard? inboxCard;
+  final DateTime? now;
   final List<ChatTimelineEntry> timeline;
   final ChatConnectionSnapshot connectionSnapshot;
   final String? streamingText;
@@ -235,6 +241,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Widget _buildRow(_ConversationListRow row) {
     return switch (row) {
       _OlderHistoryRow() => const _OlderHistoryLoadingIndicator(),
+      _InboxSeedRow(:final card) => Column(
+        key: const ValueKey<String>('inbox-thread-seed'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InboxDayHeader(createdAt: card.createdAt, now: widget.now),
+          InboxCardView(card: card, onTapLink: widget.onTapLink),
+        ],
+      ),
       _UsageLimitRow() => Padding(
         padding: const EdgeInsets.only(top: 14),
         child: Row(
@@ -308,9 +322,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = resolveConversationDisplayTitle(widget.conversation);
+    final name = widget.conversation?.title?.trim() ?? '';
+    final card = widget.inboxCard;
+    final title = card != null && name.isEmpty
+        ? card.displayTitle
+        : resolveConversationDisplayTitle(widget.conversation);
     final rows = _buildConversationRows(
       timeline: widget.timeline,
+      seed: widget.canLoadOlderHistory || widget.isLoadingOlderHistory
+          ? null
+          : widget.inboxCard,
       connectionSnapshot: widget.connectionSnapshot,
       streamingText: widget.streamingText,
       liveActivitySteps: widget.liveActivitySteps,
@@ -380,7 +401,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
       );
     }
     return ChatComposer(
-      placeholder: 'Ask a follow-up',
+      placeholder: widget.inboxCard == null
+          ? 'Ask a follow-up'
+          : 'Reply to Hermes',
       slashCommands: widget.slashCommands,
       onSubmit: _handleSubmitMessage,
       isWorking: widget.isWorking,
@@ -397,6 +420,12 @@ sealed class _ConversationListRow {
 
 final class _OlderHistoryRow extends _ConversationListRow {
   const new();
+}
+
+final class _InboxSeedRow extends _ConversationListRow {
+  const new(this.card);
+
+  final InboxCard card;
 }
 
 final class _UsageLimitRow extends _ConversationListRow {
@@ -456,6 +485,7 @@ bool _isQueuedOutboxEntry(ChatTimelineEntry entry) {
 
 List<_ConversationListRow> _buildConversationRows({
   required List<ChatTimelineEntry> timeline,
+  required InboxCard? seed,
   required ChatConnectionSnapshot connectionSnapshot,
   required String? streamingText,
   required List<ActivityStep> liveActivitySteps,
@@ -466,6 +496,7 @@ List<_ConversationListRow> _buildConversationRows({
 }) {
   final rows = <_ConversationListRow>[
     if (isLoadingOlderHistory) const _OlderHistoryRow(),
+    if (seed != null) _InboxSeedRow(seed),
   ];
   final statusLine = formatConnectionStatusLine(connectionSnapshot);
   var statusInserted = false;
@@ -476,14 +507,13 @@ List<_ConversationListRow> _buildConversationRows({
       rows.add(_ConnectionStatusRow(label: statusLine, isFirst: rows.isEmpty));
       statusInserted = true;
     }
-    final previous = i > 0 ? timeline[i - 1] : null;
+    final previous = i > 0 ? timeline[i - 1].createdAt : seed?.createdAt;
     rows.add(
       _TimelineEntryRow(
         entry: entry,
         isFirst: rows.isEmpty,
         showDaySeparator:
-            previous == null ||
-            !isSameLocalDay(previous.createdAt, entry.createdAt),
+            previous == null || !isSameLocalDay(previous, entry.createdAt),
       ),
     );
   }

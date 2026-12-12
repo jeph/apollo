@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter/foundation.dart';
 
 final class ChatController extends ChangeNotifier {
@@ -21,6 +22,14 @@ final class ChatController extends ChangeNotifier {
       _slashCommands = _service.commands,
       _failedTurns = _service.failedTurns,
       _historyStates = _service.historyStates {
+    _inboxSub = _service.watchInbox().listen((cards) {
+      _inboxCards = cards;
+      _threadCards = {
+        for (final card in cards)
+          if (card.conversationId case final String id) id: card,
+      };
+      notifyListeners();
+    });
     _conversationsSub = _service.watchConversations().listen((items) {
       _conversations = items;
       notifyListeners();
@@ -90,6 +99,7 @@ final class ChatController extends ChangeNotifier {
 
   final ChatService _service;
 
+  late final StreamSubscription<List<InboxCard>> _inboxSub;
   late final StreamSubscription<List<Conversation>> _conversationsSub;
   late final StreamSubscription<Set<String>> _activeTurnsSub;
   late final StreamSubscription<Set<String>> _stoppingTurnsSub;
@@ -112,6 +122,10 @@ final class ChatController extends ChangeNotifier {
   StreamSubscription<List<ChatMessage>>? _activeMessagesSub;
   StreamSubscription<List<OutboxMessage>>? _activeOutboxSub;
 
+  List<InboxCard> _inboxCards = const [];
+  Map<String, InboxCard> _threadCards = const {};
+  InboxCard? _replyDraft;
+  bool _showingInbox = false;
   List<Conversation> _conversations = const [];
   String? _activeConversationId;
   Conversation? _activeConversation;
@@ -133,6 +147,13 @@ final class ChatController extends ChangeNotifier {
   String? _promptError;
   bool _isSyncing = false;
   bool _isDisposed = false;
+
+  List<InboxCard> get inboxCards => _inboxCards;
+
+  bool get showingInbox => _showingInbox;
+
+  InboxCard? get activeInboxCard =>
+      _replyDraft ?? _threadCards[_activeConversationId];
 
   List<Conversation> get conversations => _conversations;
 
@@ -279,15 +300,35 @@ final class ChatController extends ChangeNotifier {
     }
   }
 
+  Future<void> markInboxRead(int throughId) =>
+      _service.markInboxRead(throughId);
+
+  void openInbox() {
+    _clearActiveConversationState();
+    _showingInbox = true;
+    notifyListeners();
+  }
+
+  void openInboxCard(InboxCard card) {
+    final thread = card.conversationId;
+    if (thread != null) {
+      openConversation(thread);
+      return;
+    }
+    _clearActiveConversationState();
+    _replyDraft = card;
+    notifyListeners();
+  }
+
   void startNewConversation() {
-    if (_activeConversationId == null &&
+    if (!_showingInbox &&
+        _replyDraft == null &&
+        _activeConversationId == null &&
         _composerError == null &&
         _promptError == null) {
       return;
     }
     _clearActiveConversationState();
-    _composerError = null;
-    _promptError = null;
     notifyListeners();
   }
 
@@ -313,8 +354,6 @@ final class ChatController extends ChangeNotifier {
     }
     _clearActiveConversationState();
     _activeConversationId = validatedId;
-    _composerError = null;
-    _promptError = null;
 
     _activeConversationSub = _service.watchConversation(validatedId).listen((
       conversation,
@@ -341,6 +380,9 @@ final class ChatController extends ChangeNotifier {
   }
 
   Future<bool> submitMessage(String rawText) async {
+    if (_showingInbox) {
+      return false;
+    }
     final validationError = outgoingMessageValidationError(rawText);
     if (validationError != null) {
       _composerError = validationError;
@@ -350,21 +392,43 @@ final class ChatController extends ChangeNotifier {
 
     _composerError = null;
     final currentId = _activeConversationId;
-    final OutboxMessage enqueued;
-    if (currentId == null) {
-      enqueued = await _service.enqueueNewConversation(rawText);
-      if (_isDisposed) {
-        return true;
-      }
-      _openConversation(enqueued.conversationId, reconcileOnOpen: false);
-    } else {
-      enqueued = await _service.enqueueMessage(
+    if (currentId != null) {
+      await _service.enqueueMessage(
         conversationId: currentId,
         rawText: rawText,
       );
+    } else if (!await _startThread(rawText)) {
+      return false;
     }
+    if (!_isDisposed) {
+      unawaited(_service.flushOutbox());
+    }
+    return true;
+  }
 
-    unawaited(_service.flushOutbox());
+  Future<bool> _startThread(String rawText) async {
+    final OutboxMessage enqueued;
+    final draft = _replyDraft;
+    try {
+      enqueued = await _service.enqueueNewConversation(
+        rawText,
+        inboxCardId: draft?.cardId,
+      );
+    } on InboxReplyUnavailableException {
+      if (!_isDisposed && identical(_replyDraft, draft)) {
+        _composerError =
+            'This card is no longer available to reply to. '
+            'Open the Inbox to see its thread.';
+        notifyListeners();
+      }
+      return false;
+    }
+    if (!_isDisposed &&
+        identical(_replyDraft, draft) &&
+        !_showingInbox &&
+        _activeConversationId == null) {
+      _openConversation(enqueued.conversationId, reconcileOnOpen: false);
+    }
     return true;
   }
 
@@ -434,8 +498,6 @@ final class ChatController extends ChangeNotifier {
 
   Future<void> clearLocalData() async {
     _clearActiveConversationState();
-    _composerError = null;
-    _promptError = null;
     await _service.clearAllLocalData();
     if (!_isDisposed) {
       notifyListeners();
@@ -447,8 +509,6 @@ final class ChatController extends ChangeNotifier {
       return;
     }
     _clearActiveConversationState();
-    _composerError = null;
-    _promptError = null;
     if (!_isDisposed) {
       notifyListeners();
     }
@@ -494,6 +554,10 @@ final class ChatController extends ChangeNotifier {
   }
 
   void _clearActiveConversationState() {
+    _showingInbox = false;
+    _replyDraft = null;
+    _composerError = null;
+    _promptError = null;
     unawaited(_activeConversationSub?.cancel());
     unawaited(_activeMessagesSub?.cancel());
     unawaited(_activeOutboxSub?.cancel());
@@ -511,6 +575,7 @@ final class ChatController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    unawaited(_inboxSub.cancel());
     unawaited(_conversationsSub.cancel());
     unawaited(_activeTurnsSub.cancel());
     unawaited(_stoppingTurnsSub.cancel());

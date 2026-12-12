@@ -6,6 +6,7 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
+import 'package:apollo/inbox/presentation/inbox_screen.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
@@ -111,6 +112,10 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       MaterialPageRoute<void>(
         builder: (routeContext) => ConversationsScreen(
           chatController: widget.chatController,
+          onOpenInbox: () {
+            widget.chatController.openInbox();
+            Navigator.of(routeContext).pop();
+          },
           onSelectConversation: (conversationId) {
             widget.chatController.openConversation(conversationId);
             Navigator.of(routeContext).pop();
@@ -158,8 +163,21 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     return ListenableBuilder(
       listenable: widget.chatController,
       builder: (context, _) {
-        final activeId = widget.chatController.activeConversationId;
-        if (activeId == null) {
+        final controller = widget.chatController;
+        if (controller.showingInbox) {
+          return InboxScreen(
+            cards: controller.inboxCards,
+            now: controller.now(),
+            onOpenMenu: () => _openConversations(context),
+            onStartNewConversation: controller.startNewConversation,
+            onOpenCard: controller.openInboxCard,
+            onRead: (throughId) =>
+                unawaited(controller.markInboxRead(throughId)),
+          );
+        }
+        final activeId = controller.activeConversationId;
+        final card = controller.activeInboxCard;
+        if (activeId == null && card == null) {
           return NewConversationScreen(
             now: widget.chatController.now(),
             recentConversations: widget.chatController.conversations,
@@ -173,6 +191,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         }
 
         return ConversationScreen(
+          key: ValueKey<Object?>(activeId ?? card?.cardId),
+          inboxCard: card,
+          now: controller.now(),
           conversation: widget.chatController.activeConversation,
           timeline: widget.chatController.activeTimeline,
           connectionSnapshot: widget.chatController.connectionSnapshot,

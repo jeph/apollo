@@ -11,6 +11,8 @@ part 'apollo_database.g.dart';
     MessagesTable,
     ActivityStepsTable,
     OutboxMessagesTable,
+    InboxCardsTable,
+    InboxReadStateTable,
   ],
 )
 class ApolloDatabase extends _$ApolloDatabase {
@@ -21,29 +23,29 @@ class ApolloDatabase extends _$ApolloDatabase {
   }
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (migrator) => migrator.createAll(),
+    onUpgrade: destructiveFallback.onUpgrade,
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
 
-  Future<void> clearCache() {
-    return transaction(() async {
-      await delete(activityStepsTable).go();
-      await delete(messagesTable).go();
-      await delete(conversationsTable).go();
-    });
+  Future<void> clearCache() => transaction(_clearCache);
+
+  Future<void> _clearCache() async {
+    await delete(activityStepsTable).go();
+    await delete(messagesTable).go();
+    await delete(conversationsTable).go();
+    await delete(inboxCardsTable).go();
   }
 
   Future<void> clearAll() {
     return transaction(() async {
-      await delete(activityStepsTable).go();
-      await delete(messagesTable).go();
-      await delete(conversationsTable).go();
+      await _clearCache();
+      await delete(inboxReadStateTable).go();
       await delete(outboxMessagesTable).go();
     });
   }

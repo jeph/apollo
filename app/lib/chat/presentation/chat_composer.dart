@@ -174,6 +174,7 @@ class _ChatComposerState extends State<ChatComposer> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: TextField(
+                        key: const ValueKey<String>('chat-composer-input'),
                         controller: _textController,
                         focusNode: _focusNode,
                         autofocus: widget.autofocus,
