@@ -371,7 +371,7 @@ Why `jsonrpcserver`, from PyPI and the projects' READMEs on 2026-12-11:
 - Version 5.2.0 depends on `jsonschema` and on `oslash`, pinned to a 2020 release. Version 6.0 has no dependencies and is at release candidate. Use 6.0 once it is final.
 - Not chosen: `json-rpc` 1.15.3, the most downloaded by far, because async handlers are only in its unreleased 2.0. `pjrpc` 2.2.0 fits but has a small user base (10,000 downloads last month).
 
-`web_socket_channel` 3.0.3 and `websockets` 15.0.1 were used in the Noise test recorded under Security. The JSON-RPC libraries have not been tried.
+`web_socket_channel` 3.0.3 and `websockets` 15.0.1 were used in the Noise test recorded under Security. The JSON-RPC libraries were tried in the test recorded under Message definitions below.
 
 Calls from the app:
 
@@ -420,10 +420,28 @@ Message definitions:
 - The plugin checks what it receives against the same classes.
 - These are wire types. Each side maps them to its own domain types at the edge, as `AGENTS.md` requires.
 - The relay cannot read the messages it forwards, so it needs none of this. Its own few messages with the plugin belong to the relay's interface.
-- Proposed: a check that fails when the schema file or the Dart classes are out of date with the Pydantic classes.
+- Proposed: a check that fails when the schema file or the Dart classes are out of date with the Pydantic classes. Generating twice gave identical files, so the check can be a plain comparison.
 - `quicktype` is a Node tool, so generating the Dart needs Node on the developer's machine. It is not part of the app.
 - Not chosen: a JSON Schema file written by hand, with code generated for both sides. Neither side would own the protocol, but it is a third thing to maintain.
-- Decided, not built or tried. `quicktype` has about 14,000 stars on GitHub and its latest release is v26.0.0, from July 2026 (read 2026-12-11).
+- `quicktype` has about 14,000 stars on GitHub and its latest release is v26.0.0, from July 2026 (read 2026-12-11).
+
+Tried on 2026-12-11, as a throwaway outside the repository. Ten sample messages were written as Pydantic classes (2.14.4), exported, and turned into Dart by `quicktype` 26.0.0 (Dart 3.14.3):
+
+- The generated Dart is null-safe: 445 lines for the ten messages.
+- Fifteen sample messages went from Python to Dart and back and came out equal, including text with emoji, quotes and line breaks. A field the app does not know is ignored.
+- A Dart client and a Python server exchanged three calls and four events over a WebSocket, typed at both ends, using `json_rpc_2` 4.1.0 with `jsonrpcserver` 5.2.0 and `jsonrpcclient` 4.2.1. A call with wrong fields was refused with the standard "invalid params" error, and an unknown call with "method not found".
+- App code using the generated classes passed `dart analyze --fatal-infos` under the app's lint rules.
+
+What the test showed must be done:
+
+- **The generated file is kept out of analysis.** On its own it fails the app's lint rules: 279 findings, 53 of them strict-cast errors. `quicktype`'s `json_serializable` and `freezed` modes fail too. It is named `*.g.dart`, which the app's analysis settings already exclude as generated code. It still has to be run through `dart format` after generating.
+- **Export for sending, with defaults required.** The schema is exported in Pydantic's serialization mode with `json_schema_serialization_defaults_required` set. Without it, a field with a default becomes optional in Dart, the app sends `null` for it, and Pydantic refuses the message.
+- **The plugin sends every field,** including ones at their default. A message with one left out could not be read by the app.
+- **No "one of several shapes" in a message.** `quicktype` merges the shapes into a single class with every field optional. So a question, an approval and a menu each need their own event name or their own slot, not one field that can hold any of them.
+- **A fixed set of values cannot grow quietly.** A value the app does not know, such as a new turn state, makes that whole message unreadable to it. Proposed: the app drops a message it cannot read instead of failing, and a field expected to gain values is a plain string.
+- Fixed values come out in capitals in Dart, such as `TurnState.FINISHED`.
+
+Not tried: inside the Flutter app, through Noise and the relay, and `jsonrpcserver` 6.0.
 
 Considered and not chosen:
 
@@ -646,8 +664,8 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 - **Activity events.** The Hermes plugin guide lists hooks a plugin can register, among them `on_tool_start`, `post_tool_call`, `on_stream_delta` and `on_interim_message`. Not tried: that they fire for a turn on the plugin's own platform, and that they carry arguments and results.
 - **Session store.** That the storage interface works as read from inside a running plugin. That the sessions behind one thread can be listed in order, including after Hermes compacts a conversation; the guide says the session ID can change then and the first session's ID is the stable one. That steps and answered questions can be rebuilt from stored rows. Whether an approval's outcome and a `send_message` delivery are stored anywhere.
 - **Threads.** Whether a conversation is best given to Hermes as a chat ID or as a thread ID inside one chat. What the app should do with `/new` and `/reset` typed into a conversation. What delete does to the sessions behind a thread.
-- **Protocol plumbing.** The Noise handshake was tested between Dart and Python directly, on a Mac. Not tried: through the relay and Caddy, on a phone, and with messages over Noise's size limit. Nor have the JSON-RPC libraries, including whether Dart's `json_rpc_2` and `jsonrpcserver` accept each other's messages.
-- **Generated Dart.** That `quicktype`'s Dart output is null-safe and passes the app's lint rules without suppressions. That it handles what Pydantic exports: optional fields, enums, and one event type out of several. How the generated classes plug into `json_rpc_2`, and the Pydantic ones into `jsonrpcserver`.
+- **Protocol plumbing.** The Noise handshake was tested between Dart and Python directly, on a Mac. Dart's `json_rpc_2` and `jsonrpcserver` 5.2.0 exchanged calls and events over a plain WebSocket, also on a Mac. Not tried: the two together, through the relay and Caddy, on a phone, with messages over Noise's size limit, and `jsonrpcserver` 6.0.
+- **Generated Dart.** Tried outside the app, as recorded under Message definitions. Not tried: inside the Flutter app, and with the real messages once their fields are settled.
 - **Relay.** Which Rust libraries it uses for WebSocket and JSON-RPC; none has been evaluated. That Caddy keeps long-lived WebSockets open, and that the plugin reconnects cleanly when Caddy reloads its configuration.
 - **`noiseprotocol` inside Hermes.** That it installs cleanly into Hermes's environment. It was tested with Hermes's pinned `cryptography` and `websockets`, but not inside Hermes.
 - **Overlay.** Whether Android's Bubbles API allows a permanent bubble, an app-drawn "+" bubble and a bottom prompt. If not, this needs the "display over other apps" permission and a custom overlay, which is native Android code outside Flutter.
