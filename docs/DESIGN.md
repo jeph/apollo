@@ -409,7 +409,21 @@ Rules:
 - **Streaming.** The plugin batches `delta` chunks instead of sending one per token. The finished answer arrives once more as a single `message`. An app that connects mid-answer first gets the text so far.
 - **Versions.** `hello` carries a protocol version and the plugin refuses one it does not support. The app ignores events and fields it does not know.
 - **Errors.** Failures are JSON-RPC error replies. A handshake with an unknown device ID or the wrong secret is refused before any call is accepted.
-- The exact fields of each call and event are settled when building.
+- The exact fields of each call and event are settled when building, as the Pydantic classes described next.
+
+Message definitions:
+
+- **One definition, in the plugin.** Every call, reply and event is a Pydantic class in the plugin. Those classes are the source of truth for the protocol. Hermes already ships Pydantic.
+- **JSON Schema in between.** Pydantic exports the classes as a JSON Schema file, which is kept in the repository.
+- **The Dart classes are generated** from that file with `quicktype`. Nobody edits them by hand.
+- **A change starts in the plugin:** change the Pydantic class, export the schema, regenerate the Dart. If either side still uses the old shape, its type checker fails.
+- The plugin checks what it receives against the same classes.
+- These are wire types. Each side maps them to its own domain types at the edge, as `AGENTS.md` requires.
+- The relay cannot read the messages it forwards, so it needs none of this. Its own few messages with the plugin belong to the relay's interface.
+- Proposed: a check that fails when the schema file or the Dart classes are out of date with the Pydantic classes.
+- `quicktype` is a Node tool, so generating the Dart needs Node on the developer's machine. It is not part of the app.
+- Not chosen: a JSON Schema file written by hand, with code generated for both sides. Neither side would own the protocol, but it is a third thing to maintain.
+- Decided, not built or tried. `quicktype` has about 14,000 stars on GitHub and its latest release is v26.0.0, from July 2026 (read 2026-12-11).
 
 Considered and not chosen:
 
@@ -418,7 +432,7 @@ Considered and not chosen:
 - **Matrix.** Does everything, and Hermes has an adapter for it, but it needs a homeserver.
 - **A2A and ACP.** Built for agent-to-agent and editor-to-agent use. From memory, not re-read.
 - **gRPC.** A large compiled dependency inside the Hermes process, and it expects to listen on a port while the plugin dials out. Its real benefit is a typed schema, not size.
-- **Protocol Buffers over the same WebSocket.** The fallback if a typed schema or smaller messages are wanted later. It changes the encoding only.
+- **Protocol Buffers over the same WebSocket.** It has official generators for Dart and Python, but it is built around its own binary format and sits awkwardly inside JSON-RPC. The typed schema now comes from Pydantic instead. Still the fallback if smaller messages are wanted later; it changes the encoding only.
 - **Hermes's own relay.** Hermes can reach chat platforms through a "connector" service (`GATEWAY_RELAY_URL`). That service reads the messages, which breaks the rule that our relay never sees content.
 
 ### One agent
@@ -633,6 +647,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 - **Session store.** That the storage interface works as read from inside a running plugin. That the sessions behind one thread can be listed in order, including after Hermes compacts a conversation; the guide says the session ID can change then and the first session's ID is the stable one. That steps and answered questions can be rebuilt from stored rows. Whether an approval's outcome and a `send_message` delivery are stored anywhere.
 - **Threads.** Whether a conversation is best given to Hermes as a chat ID or as a thread ID inside one chat. What the app should do with `/new` and `/reset` typed into a conversation. What delete does to the sessions behind a thread.
 - **Protocol plumbing.** The Noise handshake was tested between Dart and Python directly, on a Mac. Not tried: through the relay and Caddy, on a phone, and with messages over Noise's size limit. Nor have the JSON-RPC libraries, including whether Dart's `json_rpc_2` and `jsonrpcserver` accept each other's messages.
+- **Generated Dart.** That `quicktype`'s Dart output is null-safe and passes the app's lint rules without suppressions. That it handles what Pydantic exports: optional fields, enums, and one event type out of several. How the generated classes plug into `json_rpc_2`, and the Pydantic ones into `jsonrpcserver`.
 - **Relay.** Which Rust libraries it uses for WebSocket and JSON-RPC; none has been evaluated. That Caddy keeps long-lived WebSockets open, and that the plugin reconnects cleanly when Caddy reloads its configuration.
 - **`noiseprotocol` inside Hermes.** That it installs cleanly into Hermes's environment. It was tested with Hermes's pinned `cryptography` and `websockets`, but not inside Hermes.
 - **Overlay.** Whether Android's Bubbles API allows a permanent bubble, an app-drawn "+" bubble and a bottom prompt. If not, this needs the "display over other apps" permission and a custom overlay, which is native Android code outside Flutter.
