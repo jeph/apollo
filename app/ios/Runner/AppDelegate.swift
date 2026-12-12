@@ -1,4 +1,6 @@
 import Flutter
+import Foundation
+import Security
 import UIKit
 import firebase_messaging
 
@@ -8,8 +10,59 @@ import firebase_messaging
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    excludeAppDataFromBackup(using: .default)
+    if application.isProtectedDataAvailable {
+      Self.makeCredentialsDeviceOnly()
+    } else {
+      NotificationCenter.default.addObserver(
+        self,
+        selector: #selector(protectedDataAvailable(_:)),
+        name: UIApplication.protectedDataDidBecomeAvailableNotification,
+        object: application
+      )
+    }
     FLTFirebaseMessagingPlugin.configureNotificationCenterDelegate()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func excludeAppDataFromBackup(using files: FileManager) {
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    for directory in [FileManager.SearchPathDirectory.documentDirectory, .libraryDirectory] {
+      do {
+        var url = try files.url(
+          for: directory,
+          in: .userDomainMask,
+          appropriateFor: nil,
+          create: true
+        )
+        try url.setResourceValues(values)
+      } catch {
+        NSLog("Could not exclude \(directory) from backup: \(error)")
+      }
+    }
+  }
+
+  @objc private func protectedDataAvailable(_ notification: Notification) {
+    NotificationCenter.default.removeObserver(
+      self,
+      name: notification.name,
+      object: notification.object
+    )
+    Self.makeCredentialsDeviceOnly()
+  }
+
+  static func makeCredentialsDeviceOnly(service: String = "flutter_secure_storage_service") {
+    let query: [CFString: Any] = [
+      kSecClass: kSecClassGenericPassword,
+      kSecAttrService: service,
+      kSecAttrAccessible: kSecAttrAccessibleWhenUnlocked,
+    ]
+    let attributes = [kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+    let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+    if status != errSecSuccess && status != errSecItemNotFound {
+      NSLog("Could not restrict existing credentials to this device: \(status)")
+    }
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {

@@ -94,7 +94,11 @@ Future<void> main() async {
       : null;
   final pairingService = PairingService(
     credentialRepository: SecureStorageCredentialRepository(
-      storage: const FlutterSecureStorage(),
+      storage: const FlutterSecureStorage(
+        iOptions: IOSOptions(
+          accessibility: KeychainAccessibility.unlocked_this_device,
+        ),
+      ),
       previewGroup: previewGroup,
     ),
     gatewayConnector: RpcPairingGatewayConnector(
