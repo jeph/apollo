@@ -184,6 +184,7 @@ class _BubblePanelState extends State<BubblePanel> {
           ),
         Flexible(
           child: BubbleThread(
+            key: ObjectKey(_chat.page),
             controller: _chat,
             expanded: _full && limit > 200,
           ),

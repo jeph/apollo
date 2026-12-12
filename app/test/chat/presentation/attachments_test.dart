@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
@@ -17,6 +18,24 @@ import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
+
+final class _Microphone implements VoiceRecorder, VoiceRecording {
+  final clip = OutgoingAttachment(
+    name: 'voice-123.m4a',
+    mimeType: 'audio/mp4',
+    bytes: Uint8List.fromList([7, 9, 1]),
+  );
+
+  @override
+  Future<({VoiceRecording? recording, MicrophoneAccess access})>
+  start() async => (recording: this, access: MicrophoneAccess.enabled);
+
+  @override
+  Future<OutgoingAttachment> finish() async => clip;
+
+  @override
+  Future<void> cancel() async => throw StateError('Unexpected cancellation');
+}
 
 final class _Files implements AttachmentFiles {
   final photos = <OutgoingAttachment>[];
@@ -50,6 +69,7 @@ void main() {
   group('Chat attachments', () {
     late TestChatStack stack;
     late _Files files;
+    final microphone = _Microphone();
     const skillText = '---\nname: calendar\n---\n# Find free time';
     final skill = OutgoingAttachment(
       name: 'SKILL.md',
@@ -86,6 +106,7 @@ void main() {
       await tester.pumpWidget(
         AttachmentScope(
           files: files,
+          recorder: microphone,
           download: stack.controller.downloadAttachment,
           child: MaterialApp(
             theme: ApolloTheme.dark(),
@@ -127,6 +148,37 @@ void main() {
       );
       await settleLiveStreams(tester);
     }
+
+    testWidgets('should send on release after removing text and files', (
+      tester,
+    ) async {
+      files.documents.add(skill);
+      await launch(tester);
+      final mic = find.bySemanticsLabel('Hold to record a voice message');
+      await tester.enterText(find.byType(TextField), 'Caption');
+      await tester.pump();
+      expect(mic, findsNothing);
+      await pick(tester, 'Files');
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump();
+      expect(find.byTooltip('Send message'), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove SKILL.md'));
+      await tester.pumpAndSettle();
+      final hold = await tester.startGesture(tester.getCenter(mic));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(stack.gatewayClient.sentMessages, isEmpty);
+      await hold.up();
+      await settleLiveStreams(tester);
+      expect(stack.gatewayClient.sentMessages, [
+        RecordedChatSend(
+          conversationId: 'conv-1',
+          clientMessageId: 'msg-1',
+          text: '',
+          attachments: [microphone.clip],
+        ),
+      ]);
+    });
 
     testWidgets('should send only remaining files without a caption', (
       tester,

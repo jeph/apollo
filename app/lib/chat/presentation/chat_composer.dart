@@ -12,6 +12,7 @@ import 'package:apollo/chat/presentation/attachments/attachment_source_sheet.dar
 import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
+import 'package:apollo/chat/presentation/voice_button.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -169,6 +170,15 @@ class _ChatComposerState extends State<ChatComposer> {
       _page?.draftAttachments = _attachments;
       _localError = null;
     });
+  }
+
+  void _sendRecording(OutgoingAttachment clip) {
+    if (_busy || _hasNonBlankText || _attachments.isNotEmpty) return;
+    setState(() {
+      _attachments = [clip];
+      _page?.draftAttachments = _attachments;
+    });
+    unawaited(_submit());
   }
 
   Future<void> _submit() async {
@@ -338,6 +348,13 @@ class _ChatComposerState extends State<ChatComposer> {
             _StopButton(
               enabled: canStop,
               onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
+            )
+          else if (!_hasNonBlankText && _attachments.isEmpty)
+            VoiceButton(
+              enabled: !_busy && !widget.connectionSnapshot.isRelayUnreachable,
+              recorder: () => AttachmentScope.of(context).recorder,
+              onRecorded: _sendRecording,
+              onError: (message) => setState(() => _localError = message),
             )
           else
             _SendButton(

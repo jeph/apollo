@@ -7,6 +7,7 @@ import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
 import 'package:apollo/chat/data/native_attachment_files.dart';
+import 'package:apollo/chat/data/native_voice_recorder.dart';
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/data/system_chat_clock.dart';
@@ -44,6 +45,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> main() async {
@@ -164,6 +167,11 @@ Future<void> main() async {
     AttachmentScope(
       files: files,
       download: chatController.downloadAttachment,
+      recorder: const NativeVoiceRecorder(
+        clock: SystemChatClock(),
+        temporaryDirectory: getTemporaryDirectory,
+        createRecorder: AudioRecorder.new,
+      ),
       child: ApolloApp(
         config: config,
         appInfoRepository: repository,

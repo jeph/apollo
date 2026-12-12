@@ -30,6 +30,8 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record voice messages while you hold the microphone button in chat.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Apollo uses the camera to scan the pairing QR code shown by Hermes.</string>
 	<key>UIApplicationSceneManifest</key>

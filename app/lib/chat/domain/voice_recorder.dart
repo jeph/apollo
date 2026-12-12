@@ -1,0 +1,12 @@
+import 'package:apollo/chat/domain/chat_attachment.dart';
+
+enum MicrophoneAccess { enabled, denied }
+
+abstract interface class VoiceRecorder {
+  Future<({VoiceRecording? recording, MicrophoneAccess access})> start();
+}
+
+abstract interface class VoiceRecording {
+  Future<OutgoingAttachment> finish();
+  Future<void> cancel();
+}

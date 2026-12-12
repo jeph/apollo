@@ -1,0 +1,122 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/voice_recorder.dart';
+import 'package:apollo/chat/presentation/voice_button.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _Recorder implements VoiceRecorder, VoiceRecording {
+  final clip = OutgoingAttachment(
+    name: 'voice-1.m4a',
+    mimeType: 'audio/mp4',
+    bytes: Uint8List.fromList([1, 2, 3]),
+  );
+  final sent = <OutgoingAttachment>[];
+  final errors = <String>[];
+  bool discarded = false;
+  Completer<void>? pending;
+  bool denied = false;
+
+  @override
+  Future<({VoiceRecording? recording, MicrophoneAccess access})> start() async {
+    await pending?.future;
+    return denied
+        ? (recording: null, access: MicrophoneAccess.denied)
+        : (recording: this, access: MicrophoneAccess.enabled);
+  }
+
+  @override
+  Future<OutgoingAttachment> finish() async => clip;
+
+  @override
+  Future<void> cancel() async => discarded = true;
+
+  Future<TestGesture> hold(WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ApolloTheme.dark(),
+        home: Scaffold(
+          body: Center(
+            child: VoiceButton(
+              enabled: true,
+              recorder: () => this,
+              onRecorded: sent.add,
+              onError: (error) {
+                if (error != null) errors.add(error);
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(VoiceButton)),
+    );
+    await tester.pump();
+    return gesture;
+  }
+}
+
+void main() {
+  group('Voice messages', () {
+    testWidgets('should send one recording on release after half a second', (
+      tester,
+    ) async {
+      final recorder = _Recorder();
+      final hold = await recorder.hold(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(recorder.sent, isEmpty);
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(recorder.sent, [recorder.clip]);
+    });
+
+    testWidgets('should discard a short press without sending', (tester) async {
+      final recorder = _Recorder();
+      final hold = await recorder.hold(tester);
+      await tester.pump(const Duration(milliseconds: 499));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(recorder.discarded, isTrue);
+      expect(recorder.sent, isEmpty);
+    });
+
+    testWidgets('should cancel a recording when sliding left', (tester) async {
+      final recorder = _Recorder();
+      final hold = await recorder.hold(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await hold.moveBy(const Offset(-80, 0));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(recorder.discarded, isTrue);
+      expect(recorder.sent, isEmpty);
+    });
+
+    testWidgets('should discard late microphone startup after release', (
+      tester,
+    ) async {
+      final recorder = _Recorder()..pending = Completer<void>();
+      final hold = await recorder.hold(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await hold.up();
+      recorder.pending!.complete();
+      await tester.pumpAndSettle();
+      expect(recorder.discarded, isTrue);
+      expect(recorder.sent, isEmpty);
+    });
+
+    testWidgets('should explain denied permission without sending', (
+      tester,
+    ) async {
+      final recorder = _Recorder()..denied = true;
+      final hold = await recorder.hold(tester);
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(recorder.errors.single, contains('microphone access'));
+      expect(recorder.sent, isEmpty);
+    });
+  });
+}

@@ -256,7 +256,7 @@ void main() {
 
     testWidgets(
       'should render streaming Markdown deltas incrementally, reconcile '
-      'cleanly on final message, and switch Send to Stop while Hermes works',
+      'cleanly on final message, and show Stop while Hermes works',
       (tester) async {
         await tester.pumpWidget(_buildShell(stack: stack));
         await settleLiveStreams(tester);
@@ -269,7 +269,10 @@ void main() {
         await tester.tap(find.byTooltip('Send message'));
         await settleLiveStreams(tester);
 
-        expect(find.byTooltip('Send message'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Hold to record a voice message'),
+          findsOneWidget,
+        );
         expect(find.byTooltip('Stop response'), findsNothing);
 
         final t0 = stack.clock.now();
@@ -349,13 +352,16 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.byTooltip('Send message'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Hold to record a voice message'),
+          findsOneWidget,
+        );
         expect(find.byTooltip('Stop response'), findsNothing);
       },
     );
 
     testWidgets(
-      'should send stop RPC when tapping Stop and restore Send on turn stopped',
+      'should send stop RPC and restore the microphone when the turn stops',
       (tester) async {
         await tester.pumpWidget(_buildShell(stack: stack));
         await settleLiveStreams(tester);
@@ -412,7 +418,10 @@ void main() {
         expect(stack.controller.isActiveConversationWorking, isFalse);
         expect(stack.controller.isActiveConversationStopping, isFalse);
         expect(stack.controller.activeStreamingText, isNull);
-        expect(find.byTooltip('Send message'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Hold to record a voice message'),
+          findsOneWidget,
+        );
         expect(find.byTooltip('Stop response'), findsNothing);
       },
     );
@@ -469,7 +478,10 @@ void main() {
       stack.controller.openConversation('conv-b');
       await settleLiveStreams(tester);
       expect(find.textContaining('Streaming inside Thread A'), findsNothing);
-      expect(find.byTooltip('Send message'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Hold to record a voice message'),
+        findsOneWidget,
+      );
       expect(find.byTooltip('Stop response'), findsNothing);
     });
 

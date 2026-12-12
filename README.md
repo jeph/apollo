@@ -17,6 +17,8 @@ Apollo is a personal mobile chat app for a self-hosted [Hermes Agent](https://gi
 
 Tap **+** in a chat, choose **Photos** or **Files**, and send with or without a caption. You can attach up to eight files totaling 8 MiB per message. Tap a file from Hermes to download it, preview an image or text document, or save it to open in another app. Both the app and the Hermes plugin need attachment support.
 
+With an empty composer, hold the microphone to record and release to send. Slide left to cancel. Recordings shorter than half a second or reaching ten minutes are discarded. After granting microphone access for the first time, hold again to record. Hermes handles transcription according to its speech settings.
+
 ## Repository layout
 
 - `app/` — Flutter mobile client (iOS and Android, Drift local storage).
