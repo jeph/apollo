@@ -120,7 +120,7 @@ class _WelcomeChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+      padding: const EdgeInsets.fromLTRB(13, 6, 13, 8),
       decoration: BoxDecoration(
         color: colors.sunk,
         borderRadius: const BorderRadius.all(Radius.circular(16)),

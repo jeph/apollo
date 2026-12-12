@@ -186,13 +186,14 @@ class _ChatComposerState extends State<ChatComposer> {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
               child: TextField(
                 key: const ValueKey<String>('chat-composer-input'),
                 controller: _textController,
                 focusNode: _focusNode,
                 autofocus: widget.autofocus,
+                textAlignVertical: TextAlignVertical.center,
                 minLines: 1,
                 maxLines: 5,
                 keyboardType: TextInputType.multiline,
@@ -208,7 +209,7 @@ class _ChatComposerState extends State<ChatComposer> {
                   disabledBorder: InputBorder.none,
                   errorBorder: InputBorder.none,
                   focusedErrorBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.zero,
+                  contentPadding: const EdgeInsets.only(top: 5, bottom: 7),
                   hintText: widget.placeholder,
                   hintStyle: ApolloTypography.body(colors)
                       .copyWith(color: colors.ink3),

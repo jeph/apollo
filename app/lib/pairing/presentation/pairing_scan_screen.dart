@@ -389,10 +389,14 @@ class _PastePairingCodeSheetState extends State<_PastePairingCodeSheet> {
               TextField(
                 controller: _controller,
                 autofocus: true,
-                minLines: 2,
+                minLines: 1,
                 maxLines: 4,
+                textAlignVertical: TextAlignVertical.center,
                 style: ApolloTypography.mono(colors),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
+                  contentPadding: const EdgeInsets.all(16),
+                  hintStyle: ApolloTypography.mono(colors)
+                      .copyWith(color: colors.ink3),
                   hintText: 'apollo://pair?v=1&relay=...',
                 ),
                 onChanged: (_) => setState(() {}),

@@ -136,6 +136,39 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 ---
 
+## Phase 8 — Everyday chat and navigation
+
+- [x] **39. `app` — Input and pill alignment**
+  Center pairing hints and wrapped codes, chat drafts and landing screen labels.
+- [ ] **40. `app` — Chat performance**
+  Reduce work during history scrolling and typing.
+- [ ] **41. `app` — Stacked navigation**
+  Animate the sidebar and support Android Back across the menu, new chats and existing conversations.
+- [ ] **42. `app` — Relay availability**
+  Show a banner in chat and block sends until the relay reconnects.
+- [ ] **43. `android` — Floating chat gestures and transitions**
+  Trail open threads during drags, support swipe dismissal and animate opening Conversations from the main bubble.
+- [ ] **44. `app` — Settings before pairing**
+  Offer Auto, Light and Dark from the landing screen.
+## Phase 9 — Attachments
+
+- [ ] **45. `plugin` — Encrypted file and photo delivery**
+  Accept uploads into Hermes, handle returned files and make them available in history.
+- [ ] **46. `app` — Attachment transport and storage**
+  Send photos and documents, retain pending uploads and retrieve Hermes files.
+- [ ] **47. `app` — Photo and file controls**
+  Pick and remove photos and files, preview received attachments and save a copy.
+
+## Phase 10 — Typography, activity and actions
+
+- [ ] **48. `app` — Chat typography**
+  Reduce ordinary body text while keeping emphasis and headings legible at their existing sizes.
+- [x] **49. `plugin` — Hindsight recall classification**
+  Check whether Hermes reports recall as a tool or thinking step and group only structured activity.
+- [ ] **50. `app` — New conversation icon**
+  Use a recognizable new chat action across conversation surfaces.
+
+---
 ## Ordering Notes
 
 - Once **Task 20** lands, the pairs **21–22** (activity), **23–24** (prompts), **25–26** (commands/menus), and **27–28** (Inbox) are independent and can be reordered freely.
