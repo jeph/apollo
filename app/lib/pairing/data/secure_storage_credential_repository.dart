@@ -27,9 +27,38 @@ const List<String> _allCredentialKeys = [
 
 final class SecureStorageCredentialRepository
     implements GatewayCredentialRepository {
-  const new({required this._storage});
+  const new({required this._storage, this._previewGroup});
 
   final FlutterSecureStorage _storage;
+  final String? _previewGroup;
+
+  IOSOptions? get _previewOptions {
+    final group = _previewGroup;
+    if (group == null) return null;
+    return IOSOptions(
+      groupId: group,
+      accountName: group,
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    );
+  }
+
+  Future<String?> _readPreviewKey() async {
+    final options = _previewOptions;
+    final stored = await _storage.read(
+      key: secureStorageKeyPreviewKey,
+      iOptions: options,
+    );
+    if (stored != null || options == null) return stored;
+    final original = await _storage.read(key: secureStorageKeyPreviewKey);
+    if (original == null) return null;
+    await _storage.write(
+      key: secureStorageKeyPreviewKey,
+      value: original,
+      iOptions: options,
+    );
+    await _storage.delete(key: secureStorageKeyPreviewKey);
+    return original;
+  }
 
   @override
   Future<PairedGateway?> load() async {
@@ -39,7 +68,7 @@ final class SecureStorageCredentialRepository
       _storage.read(key: secureStorageKeyPluginPublicKey),
       _storage.read(key: secureStorageKeyDeviceId),
       _storage.read(key: secureStorageKeyDeviceSecret),
-      _storage.read(key: secureStorageKeyPreviewKey),
+      _readPreviewKey(),
       _storage.read(key: secureStorageKeyGatewayFingerprint),
       _storage.read(key: secureStorageKeyDeviceName),
     ]);
@@ -121,6 +150,7 @@ final class SecureStorageCredentialRepository
       _storage.write(
         key: secureStorageKeyPreviewKey,
         value: encodeBase64UrlPadded(gateway.previewKey),
+        iOptions: _previewOptions,
       ),
       _storage.write(
         key: secureStorageKeyGatewayFingerprint,
@@ -137,6 +167,8 @@ final class SecureStorageCredentialRepository
   Future<void> clear() async {
     await Future.wait([
       for (final key in _allCredentialKeys) _storage.delete(key: key),
+      if (_previewOptions case final options?)
+        _storage.delete(key: secureStorageKeyPreviewKey, iOptions: options),
     ]);
   }
 }

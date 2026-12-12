@@ -74,9 +74,14 @@ Future<void> main() async {
     cipherFactory: CryptographyNoiseCipherFactory(),
     rpcClientFactory: const JsonRpcClientFactory(),
   );
+  final previewGroup = defaultTargetPlatform == TargetPlatform.iOS
+      ? await const MethodChannel('apollo/preview-keychain')
+            .invokeMethod<String>('accessGroup')
+      : null;
   final pairingService = PairingService(
-    credentialRepository: const SecureStorageCredentialRepository(
-      storage: FlutterSecureStorage(),
+    credentialRepository: SecureStorageCredentialRepository(
+      storage: const FlutterSecureStorage(),
+      previewGroup: previewGroup,
     ),
     gatewayConnector: RpcPairingGatewayConnector(
       connectionService: gatewayConnectionService,

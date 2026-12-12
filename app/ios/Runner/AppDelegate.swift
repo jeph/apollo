@@ -14,5 +14,16 @@ import firebase_messaging
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let channel = FlutterMethodChannel(
+      name: "apollo/preview-keychain",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "accessGroup" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(Bundle.main.object(forInfoDictionaryKey: "ApolloPreviewGroup"))
+    }
   }
 }

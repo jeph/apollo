@@ -149,6 +149,8 @@ Both Android and iOS define `dev` and `prod` flavors with distinct application/b
 
 To enable notifications, register each flavor's application ID with the Firebase project used by the relay. Put the downloaded Android config in `app/android/app/src/<flavor>/google-services.json` and the Apple config in `app/ios/Firebase/<flavor>/GoogleService-Info.plist`. Replace `<flavor>` with `dev` or `prod`. Both paths are ignored by Git. For iOS, enable Push Notifications on the App ID, use a matching provisioning profile and upload the APNs authentication key to Firebase. Builds without the platform's config skip notification onboarding and still support chat.
 
+For signed iOS builds, register the notification extension with the app's bundle ID plus `.previews`. Sign both targets with the same team and allow the preview Keychain group in both provisioning profiles. The group uses the app identifier prefix and the extension bundle ID. Each flavor has its own group. Until the first unlock after a restart, alerts show the fixed text.
+
 ### Static checks and unit tests
 
 ```bash
