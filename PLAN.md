@@ -4,10 +4,16 @@
 
 This file is a **general guideline** for building Apollo incrementally in small, focused, single-component commits.
 
-- **One numbered item = one task.** Work through tasks in dependency order (see ordering notes at the bottom where tasks are independent).
-- **Track progress here only.** Keep this file up to date with where the project currently stands: mark each task complete (`- [x]`) when finished, and leave unfinished tasks unchecked (`- [ ]`).
-- **Use `docs/` for context, not progress tracking.** Refer to `docs/DESIGN.md`, `docs/mockups/`, and `AGENTS.md` for architecture, visual design, and engineering rules. Do **not** edit `docs/DESIGN.md` or other files in `docs/` to track task progress.
-- **Verify and review at the end of every task.** Before marking a task done or committing, complete the full verification required by `AGENTS.md` (static checks, tests, end-to-end proof with realistic edge cases) and run the read-only `AGENTS.md` compliance review subagent (skipped only for pure documentation changes, per `AGENTS.md`).
+- **One numbered item = one task.** Work through tasks in dependency order (see ordering notes at the bottom where tasks are independent) on a loop.
+- **Per-task loop:** For every individual task:
+  1. Create a **new, dedicated `git worktree`** for the task.
+  2. Implement the task using `docs/DESIGN.md`, `docs/mockups/`, and `AGENTS.md` for context.
+  3. Run full verification per `AGENTS.md` (static checks, unit tests, and end-to-end proof with realistic edge cases) and clean up ephemeral verification resources (`apollo-dev` stacks, simulators/emulators, processes).
+  4. Run the read-only `AGENTS.md` compliance review subagent (skipped only for pure documentation changes, per `AGENTS.md`) and fix any genuine findings in the task's changes (re-verifying after fixes).
+  5. Mark the task complete (`- [x]`) in `PLAN.md`.
+  6. Commit (unsigned, Conventional Commits), integrate onto the branch, and **push** to the remote once confident the changes are correct.
+  7. Delete the task's `git worktree` (and temporary branch), then start the next task in a fresh worktree and repeat.
+- **Track progress here only.** Keep `PLAN.md` up to date with which tasks are done (`- [x]`) and which remain (`- [ ]`). Do **not** edit `docs/DESIGN.md` or other files in `docs/` to track task progress.
 - **Update the plan or design when reality changes.** This plan is a living guide, not a rigid script:
   - If a task no longer makes sense as written (already covered, needs reordering, needs splitting, or requires a missing prerequisite), update `PLAN.md` to reflect the real sequence.
   - If implementation reveals that part of `docs/DESIGN.md` no longer makes sense or is inaccurate, update `docs/DESIGN.md` so the design stays true.
