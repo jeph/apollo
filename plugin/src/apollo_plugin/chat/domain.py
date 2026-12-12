@@ -17,6 +17,9 @@ DEFAULT_DEDUP_RETENTION = dt.timedelta(days=7)
 DEFAULT_TRANSCRIPT_LOOKUP_LIMIT = 20
 DEFAULT_DELTA_BATCH_INTERVAL = dt.timedelta(milliseconds=50)
 DEFAULT_DELTA_BATCH_MAX_BYTES = 4096
+MAX_TURN_ERROR_LENGTH = 512
+DEFAULT_API_ERROR_MESSAGE = "API request failed"
+DEFAULT_STREAM_ERROR_MESSAGE = "Response stream interrupted"
 _COMPLETED_TURN_ID_HISTORY_SIZE = 128
 
 _IDENTIFIER_PATTERN = re.compile(
@@ -34,6 +37,22 @@ class TurnStatus(enum.StrEnum):
 class MessageRole(enum.StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
+
+
+class TurnFailureSource(enum.StrEnum):
+    API_REQUEST_ERROR = "api_request_error"
+    STREAM_END_ERROR = "stream_end_error"
+
+
+@dataclasses.dataclass(frozen=True)
+class TurnFailure:
+    source: TurnFailureSource
+    message: str
+    reason: str | None = None
+    status_code: int | None = None
+    retryable: bool | None = None
+    turn_id: str | None = None
+    api_call_count: int | None = None
 
 
 class ChatError(Exception):
@@ -231,6 +250,9 @@ class _ActiveTurnState:
     flush_in_progress: bool = False
     stream_sealed: bool = False
     stop_requested: bool = False
+    reset_next_delta: bool = False
+    last_succeeded_api_call: int = 0
+    pending_failure: TurnFailure | None = None
 
 
 def _validate_identifier(raw: str, field_name: str) -> str:
@@ -267,6 +289,17 @@ def validate_message_text(raw: str) -> str:
 
 def datetime_to_epoch_ms(value: dt.datetime) -> int:
     return round(value.timestamp() * 1000)
+
+
+def normalize_turn_error_message(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    collapsed = " ".join(raw.split())
+    if not collapsed:
+        return None
+    if len(collapsed) <= MAX_TURN_ERROR_LENGTH:
+        return collapsed
+    return f"{collapsed[: MAX_TURN_ERROR_LENGTH - 1].rstrip()}…"
 
 
 class ChatService:
@@ -442,13 +475,12 @@ class ChatService:
     ) -> None:
         if not delta:
             return
-        if turn_id is not None and turn_id in self._completed_turn_ids:
-            return
-        turn = self._active_turns.get(conversation_id)
+        turn = self._resolve_active_turn_for_hook(
+            conversation_id,
+            turn_id=turn_id,
+        )
         if turn is None or turn.stream_sealed:
             return
-        if turn_id is not None and turn.hermes_turn_id is None:
-            turn.hermes_turn_id = turn_id
 
         turn.pending_chunks.append(delta)
         turn.pending_bytes += len(delta.encode("utf-8"))
@@ -463,6 +495,82 @@ class ChatService:
 
         if turn.flush_timer is None and not turn.flush_in_progress:
             self._arm_flush_timer(conversation_id, turn)
+
+    def on_stream_end(
+        self,
+        conversation_id: str,
+        *,
+        finished: bool,
+        error: str | None = None,
+        turn_id: str | None = None,
+        iteration: int | None = None,
+    ) -> None:
+        turn = self._resolve_active_turn_for_hook(
+            conversation_id,
+            turn_id=turn_id,
+        )
+        if turn is None or turn.stop_requested:
+            return
+
+        normalized_error = normalize_turn_error_message(error)
+        if finished and normalized_error is None:
+            self._clear_stream_failure_if_superseded(turn, iteration)
+            return
+
+        if iteration is not None and iteration <= turn.last_succeeded_api_call:
+            return
+
+        self._discard_stream_buffer_for_retry(turn)
+        if not _should_record_stream_failure(turn.pending_failure, iteration):
+            return
+        turn.pending_failure = TurnFailure(
+            source=TurnFailureSource.STREAM_END_ERROR,
+            message=normalized_error or DEFAULT_STREAM_ERROR_MESSAGE,
+            turn_id=turn_id,
+            api_call_count=iteration,
+        )
+
+    def on_api_request_error(
+        self,
+        conversation_id: str,
+        failure: TurnFailure,
+    ) -> None:
+        turn = self._resolve_active_turn_for_hook(
+            conversation_id,
+            turn_id=failure.turn_id,
+        )
+        if turn is None or turn.stop_requested:
+            return
+        if (
+            failure.api_call_count is not None
+            and failure.api_call_count <= turn.last_succeeded_api_call
+        ):
+            return
+        normalized_message = (
+            normalize_turn_error_message(failure.message) or DEFAULT_API_ERROR_MESSAGE
+        )
+        turn.pending_failure = dataclasses.replace(
+            failure,
+            message=normalized_message,
+        )
+
+    def on_api_request_succeeded(
+        self,
+        conversation_id: str,
+        *,
+        turn_id: str | None = None,
+        api_call_count: int | None = None,
+    ) -> None:
+        turn = self._resolve_active_turn_for_hook(
+            conversation_id,
+            turn_id=turn_id,
+        )
+        if turn is None:
+            return
+        if api_call_count is not None and api_call_count > turn.last_succeeded_api_call:
+            turn.last_succeeded_api_call = api_call_count
+        if _failure_superseded_by_success(turn.pending_failure, api_call_count):
+            turn.pending_failure = None
 
     async def on_assistant_reply(
         self,
@@ -571,11 +679,13 @@ class ChatService:
         error: str | None = None,
     ) -> None:
         turn = self._active_turns.pop(conversation_id, None)
-        effective_status = status
         if turn is not None:
             self._seal_turn_stream(turn)
-            if turn.stop_requested and status is TurnStatus.FINISHED:
-                effective_status = TurnStatus.STOPPED
+        effective_status, effective_error = _resolve_completion_outcome(
+            turn,
+            status,
+            error=error,
+        )
 
         await self._event_publisher.publish_turn(
             TurnEvent(
@@ -583,7 +693,7 @@ class ChatService:
                 status=effective_status,
                 timestamp_ms=self._now_ms(),
                 client_message_id=client_message_id,
-                error=error,
+                error=effective_error,
             ),
         )
         if self._turn_lifecycle_listener is not None:
@@ -616,13 +726,17 @@ class ChatService:
                 batch = "".join(turn.pending_chunks)
                 turn.pending_chunks.clear()
                 turn.pending_bytes = 0
+                reset = turn.reset_next_delta
+                turn.reset_next_delta = False
+                if reset:
+                    turn.emitted_chunks.clear()
                 turn.emitted_chunks.append(batch)
                 await self._event_publisher.publish_delta(
                     DeltaEvent(
                         conversation_id=conversation_id,
                         delta=batch,
                         timestamp_ms=self._now_ms(),
-                        reset=False,
+                        reset=reset,
                     ),
                 )
                 if not self._has_drainable_deltas(conversation_id, turn):
@@ -643,6 +757,45 @@ class ChatService:
             delay_seconds,
             lambda: self._drain_pending_deltas(conversation_id, turn),
         )
+
+    def _resolve_active_turn_for_hook(
+        self,
+        conversation_id: str,
+        *,
+        turn_id: str | None,
+    ) -> _ActiveTurnState | None:
+        if turn_id is not None and turn_id in self._completed_turn_ids:
+            return None
+        turn = self._active_turns.get(conversation_id)
+        if turn is None:
+            return None
+        if turn_id is None:
+            return turn
+        if turn.hermes_turn_id is None:
+            turn.hermes_turn_id = turn_id
+            return turn
+        if turn.hermes_turn_id != turn_id:
+            return None
+        return turn
+
+    def _discard_stream_buffer_for_retry(self, turn: _ActiveTurnState) -> None:
+        self._cancel_flush_timer(turn)
+        turn.pending_chunks.clear()
+        turn.pending_bytes = 0
+        if turn.emitted_chunks:
+            turn.emitted_chunks.clear()
+            turn.reset_next_delta = True
+
+    def _clear_stream_failure_if_superseded(
+        self,
+        turn: _ActiveTurnState,
+        iteration: int | None,
+    ) -> None:
+        pending = turn.pending_failure
+        if pending is None or pending.source is not TurnFailureSource.STREAM_END_ERROR:
+            return
+        if _failure_superseded_by_success(pending, iteration):
+            turn.pending_failure = None
 
     def _seal_turn_stream(self, turn: _ActiveTurnState) -> None:
         turn.stream_sealed = True
@@ -667,6 +820,54 @@ class ChatService:
 
     def _now_ms(self) -> int:
         return datetime_to_epoch_ms(self._clock())
+
+
+def _failure_superseded_by_success(
+    pending: TurnFailure | None,
+    succeeded_call: int | None,
+) -> bool:
+    if pending is None:
+        return False
+    if succeeded_call is None or pending.api_call_count is None:
+        return True
+    return pending.api_call_count <= succeeded_call
+
+
+def _should_record_stream_failure(
+    existing: TurnFailure | None,
+    iteration: int | None,
+) -> bool:
+    if existing is None or existing.source is not TurnFailureSource.API_REQUEST_ERROR:
+        return True
+    if iteration is None or existing.api_call_count is None:
+        return False
+    return iteration > existing.api_call_count
+
+
+def _resolve_completion_outcome(
+    turn: _ActiveTurnState | None,
+    status: TurnStatus,
+    *,
+    error: str | None,
+) -> tuple[TurnStatus, str | None]:
+    normalized_error = normalize_turn_error_message(error)
+    if status is TurnStatus.STOPPED or (
+        turn is not None and turn.stop_requested and status is TurnStatus.FINISHED
+    ):
+        return TurnStatus.STOPPED, None
+
+    pending_error = (
+        turn.pending_failure.message
+        if turn is not None and turn.pending_failure is not None
+        else None
+    )
+    if status is TurnStatus.FAILED:
+        return TurnStatus.FAILED, normalized_error or pending_error
+
+    if pending_error is not None:
+        return TurnStatus.FAILED, normalized_error or pending_error
+
+    return status, normalized_error
 
 
 def _is_final_turn_reply(

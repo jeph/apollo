@@ -143,7 +143,12 @@ class TestRegister:
         assert ctx.registered_platforms[0]["required_env"] == ["APOLLO_RELAY_URL"]
         assert len(ctx.registered_cli_commands) == 1
         assert ctx.registered_cli_commands[0]["name"] == "apollo"
-        assert [name for name, _ in ctx.registered_hooks] == ["on_stream_delta"]
+        assert [name for name, _ in ctx.registered_hooks] == [
+            "on_stream_delta",
+            "on_stream_end",
+            "api_request_error",
+            "post_api_request",
+        ]
 
 
 class TestRuntimeConfig:

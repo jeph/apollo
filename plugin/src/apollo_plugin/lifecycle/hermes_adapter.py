@@ -19,6 +19,10 @@ if TYPE_CHECKING:
     from apollo_plugin.status import cli_adapter as status_cli
 
 DEFAULT_FALLBACK_HERMES_HOME = pathlib.Path.home() / ".hermes"
+HOOK_ON_STREAM_DELTA = "on_stream_delta"
+HOOK_ON_STREAM_END = "on_stream_end"
+HOOK_API_REQUEST_ERROR = "api_request_error"
+HOOK_POST_API_REQUEST = "post_api_request"
 _REQUIRED_DEPENDENCIES: tuple[tuple[str, str], ...] = (
     ("cryptography", "cryptography"),
     ("jsonrpcclient", "jsonrpcclient"),
@@ -62,6 +66,14 @@ class HermesPluginContext(Protocol):
 
 
 @dataclasses.dataclass(frozen=True)
+class TurnHookCallbacks:
+    on_stream_delta: Callable[..., object]
+    on_stream_end: Callable[..., object]
+    api_request_error: Callable[..., object]
+    post_api_request: Callable[..., object]
+
+
+@dataclasses.dataclass(frozen=True)
 class HermesSurfaces:
     runtime_config: plugin_config.PluginRuntimeConfig
     platform_runtime_factory: Callable[
@@ -71,7 +83,7 @@ class HermesSurfaces:
     status_reporter_factory: Callable[[], status_cli.StatusReporter]
     pairing_controller_factory: Callable[[], pairing_cli.PairingCliController]
     qr_renderer: pairing_domain.QrCodeRenderer
-    stream_delta_hook: Callable[..., object]
+    turn_hooks: TurnHookCallbacks
 
 
 def default_hermes_home() -> pathlib.Path:
@@ -172,7 +184,10 @@ def register_hermes_surfaces(
         ),
     )
 
-    ctx.register_hook("on_stream_delta", surfaces.stream_delta_hook)
+    ctx.register_hook(HOOK_ON_STREAM_DELTA, surfaces.turn_hooks.on_stream_delta)
+    ctx.register_hook(HOOK_ON_STREAM_END, surfaces.turn_hooks.on_stream_end)
+    ctx.register_hook(HOOK_API_REQUEST_ERROR, surfaces.turn_hooks.api_request_error)
+    ctx.register_hook(HOOK_POST_API_REQUEST, surfaces.turn_hooks.post_api_request)
 
 
 class HermesLifecycleAdapter:

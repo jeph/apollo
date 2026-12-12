@@ -1,0 +1,393 @@
+from __future__ import annotations
+
+import collections
+import dataclasses
+import importlib
+import threading
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Protocol
+
+from apollo_plugin import config as plugin_config
+from apollo_plugin.chat import domain as chat_domain
+
+if TYPE_CHECKING:
+    import asyncio
+    from collections.abc import Callable
+
+DEFAULT_SESSION_CACHE_CAPACITY = 256
+_TEXT_DELTA_KIND = "text"
+
+
+class TurnHookSink(Protocol):
+    def on_stream_delta(
+        self,
+        conversation_id: str,
+        delta: str,
+        *,
+        turn_id: str | None = None,
+    ) -> None: ...
+
+    def on_stream_end(
+        self,
+        conversation_id: str,
+        *,
+        finished: bool,
+        error: str | None = None,
+        turn_id: str | None = None,
+        iteration: int | None = None,
+    ) -> None: ...
+
+    def on_api_request_error(
+        self,
+        conversation_id: str,
+        failure: chat_domain.TurnFailure,
+    ) -> None: ...
+
+    def on_api_request_succeeded(
+        self,
+        conversation_id: str,
+        *,
+        turn_id: str | None = None,
+        api_call_count: int | None = None,
+    ) -> None: ...
+
+
+class SessionConversationResolver(Protocol):
+    def resolve_conversation_id(self, session_id: str) -> str | None: ...
+
+
+def read_hermes_session_env(name: str) -> str | None:
+    try:
+        module = importlib.import_module("gateway.session_context")
+    except ImportError:
+        return None
+    getter = getattr(module, "get_session_env", None)
+    if not callable(getter):
+        return None
+    raw = getter(name, "")
+    return raw if isinstance(raw, str) and raw else None
+
+
+class HermesTurnHookBridge:
+    def __init__(
+        self,
+        *,
+        session_resolver: SessionConversationResolver | None = None,
+        session_env_reader: Callable[[str], str | None] = read_hermes_session_env,
+        cache_capacity: int = DEFAULT_SESSION_CACHE_CAPACITY,
+    ) -> None:
+        self._session_resolver = session_resolver
+        self._session_env_reader = session_env_reader
+        self._cache_capacity = max(1, cache_capacity)
+        self._lock = threading.Lock()
+        self._binding: tuple[asyncio.AbstractEventLoop, TurnHookSink] | None = None
+        self._session_cache: collections.OrderedDict[str, str] = (
+            collections.OrderedDict()
+        )
+
+    def bind(
+        self,
+        loop: asyncio.AbstractEventLoop,
+        sink: TurnHookSink,
+    ) -> None:
+        with self._lock:
+            self._binding = (loop, sink)
+
+    def unbind(self, sink: TurnHookSink) -> None:
+        with self._lock:
+            if self._binding is not None and self._binding[1] is sink:
+                self._binding = None
+
+    def handle_stream_delta(self, **payload: object) -> None:
+        if not _is_apollo_text_delta(payload):
+            return
+        delta = payload.get("delta")
+        if not isinstance(delta, str) or not delta:
+            return
+
+        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        if conversation_id is None:
+            return
+
+        turn_id = _extract_non_empty_str(payload.get("turn_id"))
+        self._dispatch(
+            _dispatch_delta,
+            conversation_id,
+            delta,
+            turn_id,
+        )
+
+    def handle_stream_end(self, **payload: object) -> None:
+        if not _is_apollo_surface(payload.get("surface")):
+            return
+        error = _extract_non_empty_str(payload.get("error"))
+        raw_finished = payload.get("finished")
+        if isinstance(raw_finished, bool):
+            finished = raw_finished
+        elif error is not None:
+            finished = False
+        else:
+            return
+
+        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        if conversation_id is None:
+            return
+
+        turn_id = _extract_non_empty_str(payload.get("turn_id"))
+        iteration = _extract_positive_int(payload.get("iteration"))
+        event = _StreamEndArgs(
+            conversation_id=conversation_id,
+            finished=finished,
+            error=error,
+            turn_id=turn_id,
+            iteration=iteration,
+        )
+        self._dispatch(_dispatch_stream_end, event)
+
+    def handle_api_request_error(self, **payload: object) -> None:
+        if not self._is_apollo_platform(payload.get("platform")):
+            return
+
+        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        if conversation_id is None:
+            return
+
+        reason = _extract_non_empty_str(payload.get("reason"))
+        status_code = _extract_optional_int(payload.get("status_code"))
+        raw_retryable = payload.get("retryable")
+        retryable = raw_retryable if isinstance(raw_retryable, bool) else None
+        turn_id = _extract_non_empty_str(payload.get("turn_id"))
+        api_call_count = _extract_positive_int(payload.get("api_call_count"))
+        message = _format_api_error_message(
+            error_obj=payload.get("error"),
+            reason=reason,
+            status_code=status_code,
+        )
+        failure = chat_domain.TurnFailure(
+            source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+            message=message,
+            reason=reason,
+            status_code=status_code,
+            retryable=retryable,
+            turn_id=turn_id,
+            api_call_count=api_call_count,
+        )
+        self._dispatch(
+            _dispatch_api_request_error,
+            conversation_id,
+            failure,
+        )
+
+    def handle_post_api_request(self, **payload: object) -> None:
+        if not self._is_apollo_platform(payload.get("platform")):
+            return
+
+        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        if conversation_id is None:
+            return
+
+        turn_id = _extract_non_empty_str(payload.get("turn_id"))
+        api_call_count = _extract_positive_int(payload.get("api_call_count"))
+        self._dispatch(
+            _dispatch_api_request_succeeded,
+            conversation_id,
+            turn_id,
+            api_call_count,
+        )
+
+    def _dispatch(
+        self,
+        callback: Callable[..., None],
+        *args: object,
+    ) -> None:
+        with self._lock:
+            binding = self._binding
+        if binding is None:
+            return
+
+        loop, sink = binding
+        if loop.is_closed():
+            return
+        try:
+            loop.call_soon_threadsafe(callback, sink, *args)
+        except RuntimeError:
+            return
+
+    def _is_apollo_platform(self, raw_platform: object) -> bool:
+        platform = _extract_non_empty_str(raw_platform)
+        if platform is not None:
+            return platform.lower() == plugin_config.PLUGIN_NAME
+        env_platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
+        return (
+            env_platform is not None
+            and env_platform.lower() == plugin_config.PLUGIN_NAME
+        )
+
+    def _resolve_conversation_id(self, raw_session_id: object) -> str | None:
+        session_id = _extract_non_empty_str(raw_session_id)
+        from_context = self._read_conversation_from_context()
+        if from_context is not None:
+            if session_id is not None:
+                self._remember_session(session_id, from_context)
+            return from_context
+
+        if session_id is None:
+            return None
+
+        cached = self._lookup_cached_session(session_id)
+        if cached is not None:
+            return cached
+
+        if self._session_resolver is None:
+            return None
+        resolved = self._session_resolver.resolve_conversation_id(session_id)
+        if resolved is not None:
+            self._remember_session(session_id, resolved)
+        return resolved
+
+    def _read_conversation_from_context(self) -> str | None:
+        platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
+        if platform is not None and platform.lower() != plugin_config.PLUGIN_NAME:
+            return None
+        chat_id = self._session_env_reader("HERMES_SESSION_CHAT_ID")
+        if chat_id is not None:
+            return chat_id
+        return self._session_env_reader("HERMES_SESSION_THREAD_ID")
+
+    def _lookup_cached_session(self, session_id: str) -> str | None:
+        with self._lock:
+            cached = self._session_cache.get(session_id)
+            if cached is not None:
+                self._session_cache.move_to_end(session_id)
+            return cached
+
+    def _remember_session(self, session_id: str, conversation_id: str) -> None:
+        with self._lock:
+            self._session_cache[session_id] = conversation_id
+            self._session_cache.move_to_end(session_id)
+            while len(self._session_cache) > self._cache_capacity:
+                self._session_cache.popitem(last=False)
+
+
+def _is_apollo_surface(raw_surface: object) -> bool:
+    return (
+        isinstance(raw_surface, str)
+        and raw_surface.lower() == plugin_config.PLUGIN_NAME
+    )
+
+
+def _is_apollo_text_delta(payload: Mapping[str, object]) -> bool:
+    if not _is_apollo_surface(payload.get("surface")):
+        return False
+    kind = payload.get("kind")
+    return kind is None or kind == _TEXT_DELTA_KIND
+
+
+def _extract_non_empty_str(raw: object) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    stripped = raw.strip()
+    return stripped or None
+
+
+def _extract_optional_int(raw: object) -> int | None:
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return raw
+    return None
+
+
+def _extract_positive_int(raw: object) -> int | None:
+    value = _extract_optional_int(raw)
+    if value is None or value <= 0:
+        return None
+    return value
+
+
+def _extract_error_text(error_obj: object) -> str | None:
+    if isinstance(error_obj, str):
+        return chat_domain.normalize_turn_error_message(error_obj)
+    if not isinstance(error_obj, Mapping):
+        return None
+    for key in ("message", "type"):
+        raw = error_obj.get(key)
+        if not isinstance(raw, str):
+            continue
+        normalized = chat_domain.normalize_turn_error_message(raw)
+        if normalized is not None:
+            return normalized
+    return None
+
+
+def _format_api_error_message(
+    *,
+    error_obj: object,
+    reason: str | None,
+    status_code: int | None,
+) -> str:
+    extracted = _extract_error_text(error_obj)
+    if extracted is not None:
+        return extracted
+
+    parts: list[str] = []
+    if status_code is not None:
+        parts.append(f"HTTP {status_code}")
+    if reason is not None:
+        parts.append(reason)
+    if parts:
+        return (
+            chat_domain.normalize_turn_error_message(": ".join(parts))
+            or chat_domain.DEFAULT_API_ERROR_MESSAGE
+        )
+    return chat_domain.DEFAULT_API_ERROR_MESSAGE
+
+
+def _dispatch_delta(
+    sink: TurnHookSink,
+    conversation_id: str,
+    delta: str,
+    turn_id: str | None,
+) -> None:
+    sink.on_stream_delta(conversation_id, delta, turn_id=turn_id)
+
+
+@dataclasses.dataclass(frozen=True)
+class _StreamEndArgs:
+    conversation_id: str
+    finished: bool
+    error: str | None
+    turn_id: str | None
+    iteration: int | None
+
+
+def _dispatch_stream_end(
+    sink: TurnHookSink,
+    event: _StreamEndArgs,
+) -> None:
+    sink.on_stream_end(
+        event.conversation_id,
+        finished=event.finished,
+        error=event.error,
+        turn_id=event.turn_id,
+        iteration=event.iteration,
+    )
+
+
+def _dispatch_api_request_error(
+    sink: TurnHookSink,
+    conversation_id: str,
+    failure: chat_domain.TurnFailure,
+) -> None:
+    sink.on_api_request_error(conversation_id, failure)
+
+
+def _dispatch_api_request_succeeded(
+    sink: TurnHookSink,
+    conversation_id: str,
+    turn_id: str | None,
+    api_call_count: int | None,
+) -> None:
+    sink.on_api_request_succeeded(
+        conversation_id,
+        turn_id=turn_id,
+        api_call_count=api_call_count,
+    )

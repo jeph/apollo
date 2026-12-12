@@ -706,6 +706,81 @@ class TestChatRpcOverNoise:
 
         asyncio.run(_scenario())
 
+    def test_should_broadcast_failed_turn_event_with_error_over_noise_rpc(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            ch_a, task_a = await _connect_client(
+                harness,
+                psk=_PHONE_A_PSK,
+                device_id="phone-a",
+                session_id="sess-a",
+            )
+            try:
+                await harness.chat_service.on_turn_started(
+                    "conv-fail",
+                    client_message_id="msg-fail",
+                )
+                start_event = await _recv_json(ch_a)
+                assert start_event["params"]["status"] == "started"
+
+                harness.chat_service.on_api_request_error(
+                    "conv-fail",
+                    chat_domain.TurnFailure(
+                        source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                        message="HTTP 500: upstream model failure",
+                        reason="server_error",
+                        status_code=500,
+                        retryable=False,
+                        turn_id="turn-fail-1",
+                        api_call_count=1,
+                    ),
+                )
+                await harness.chat_service.on_assistant_reply(
+                    "conv-fail",
+                    "⚠️ Upstream model failed. Your request was not processed.",
+                    reply_to_client_message_id="msg-fail",
+                )
+                msg_event = await _recv_json(ch_a)
+                assert msg_event == {
+                    "jsonrpc": "2.0",
+                    "method": rpc_domain.EVENT_MESSAGE,
+                    "params": {
+                        "conversation_id": "conv-fail",
+                        "role": "assistant",
+                        "content": (
+                            "⚠️ Upstream model failed. Your request was not processed."
+                        ),
+                        "timestamp_ms": chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
+                        "message_id": None,
+                        "client_message_id": None,
+                    },
+                }
+
+                await harness.chat_service.on_turn_completed(
+                    "conv-fail",
+                    chat_domain.TurnStatus.FINISHED,
+                    client_message_id="msg-fail",
+                )
+                turn_end = await _recv_json(ch_a)
+                assert turn_end == {
+                    "jsonrpc": "2.0",
+                    "method": rpc_domain.EVENT_TURN,
+                    "params": {
+                        "conversation_id": "conv-fail",
+                        "status": "failed",
+                        "timestamp_ms": chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
+                        "client_message_id": "msg-fail",
+                        "error": "HTTP 500: upstream model failure",
+                    },
+                }
+            finally:
+                await _close_sessions(harness, [(ch_a, task_a)])
+
+        asyncio.run(_scenario())
+
     def test_should_reject_unpaired_invalid_and_unavailable_stop_calls(
         self,
         tmp_path: pathlib.Path,

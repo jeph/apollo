@@ -685,3 +685,409 @@ class TestChatServiceStreamingAndStop:
                     sender=_DEFAULT_SENDER,
                 ),
             )
+
+
+class TestChatServiceTurnFailure:
+    def test_should_emit_failed_turn_alongside_hermes_failure_text_on_api_error(
+        self,
+    ) -> None:
+        reader = _FakeTranscriptReader()
+        service, _, _, publisher, _ = _build_service(transcript_reader=reader)
+        failure_text = (
+            "⚠️ The model call failed (HTTP 500). Your request was not processed. "
+            "Send it again if you still want me to carry it out."
+        )
+
+        async def _scenario() -> None:
+            await service.on_turn_started("conv-fail", client_message_id="msg-1")
+            service.on_api_request_error(
+                "conv-fail",
+                chat_domain.TurnFailure(
+                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                    message="Error code: 500 - Internal Server Error",
+                    reason="server_error",
+                    status_code=500,
+                    retryable=False,
+                    turn_id="turn-1",
+                    api_call_count=1,
+                ),
+            )
+            reader.by_conversation["conv-fail"] = [
+                chat_domain.PersistedMessage(
+                    message_id=10,
+                    role=chat_domain.MessageRole.USER,
+                    content="hello",
+                    timestamp_ms=1_700_000_001_000,
+                    platform_message_id="msg-1",
+                ),
+                chat_domain.PersistedMessage(
+                    message_id=11,
+                    role=chat_domain.MessageRole.ASSISTANT,
+                    content=(
+                        "Your request was not processed. "
+                        "Send it again if you still want me to carry it out."
+                    ),
+                    timestamp_ms=1_700_000_002_000,
+                ),
+            ]
+            await service.on_assistant_reply(
+                "conv-fail",
+                failure_text,
+                reply_to_client_message_id="msg-1",
+            )
+            await service.on_turn_completed(
+                "conv-fail",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-1",
+            )
+
+        asyncio.run(_scenario())
+
+        assert publisher.messages == [
+            chat_domain.ChatMessageEvent(
+                conversation_id="conv-fail",
+                role=chat_domain.MessageRole.USER,
+                content="hello",
+                timestamp_ms=1_700_000_001_000,
+                message_id=10,
+                client_message_id="msg-1",
+            ),
+            chat_domain.ChatMessageEvent(
+                conversation_id="conv-fail",
+                role=chat_domain.MessageRole.ASSISTANT,
+                content=failure_text,
+                timestamp_ms=1_700_000_002_000,
+                message_id=11,
+                client_message_id=None,
+            ),
+        ]
+        assert publisher.turns == [
+            chat_domain.TurnEvent(
+                conversation_id="conv-fail",
+                status=chat_domain.TurnStatus.STARTED,
+                timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+            ),
+            chat_domain.TurnEvent(
+                conversation_id="conv-fail",
+                status=chat_domain.TurnStatus.FAILED,
+                timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+                error="Error code: 500 - Internal Server Error",
+            ),
+        ]
+
+    def test_should_emit_failed_turn_from_stream_end_error_and_prefer_api_error_detail(
+        self,
+    ) -> None:
+        service, _, _, publisher, _ = _build_service()
+
+        async def _scenario() -> None:
+            await service.on_turn_started("conv-1", client_message_id="msg-1")
+            service.on_stream_end(
+                "conv-1",
+                finished=False,
+                error="   ",
+                turn_id="turn-1",
+                iteration=1,
+            )
+            await service.on_turn_completed(
+                "conv-1",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-1",
+            )
+
+            await service.on_turn_started("conv-1", client_message_id="msg-2")
+            service.on_api_request_error(
+                "conv-1",
+                chat_domain.TurnFailure(
+                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                    message="HTTP 502: Bad Gateway",
+                    status_code=502,
+                    turn_id="turn-2",
+                    api_call_count=1,
+                ),
+            )
+            service.on_stream_end(
+                "conv-1",
+                finished=False,
+                error="generic stream drop",
+                turn_id="turn-2",
+                iteration=1,
+            )
+            await service.on_turn_completed(
+                "conv-1",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-2",
+            )
+
+        asyncio.run(_scenario())
+
+        assert publisher.turns[1] == chat_domain.TurnEvent(
+            conversation_id="conv-1",
+            status=chat_domain.TurnStatus.FAILED,
+            timestamp_ms=_FIXED_TIME_MS,
+            client_message_id="msg-1",
+            error=chat_domain.DEFAULT_STREAM_ERROR_MESSAGE,
+        )
+        assert publisher.turns[3] == chat_domain.TurnEvent(
+            conversation_id="conv-1",
+            status=chat_domain.TurnStatus.FAILED,
+            timestamp_ms=_FIXED_TIME_MS,
+            client_message_id="msg-2",
+            error="HTTP 502: Bad Gateway",
+        )
+
+    def test_should_clear_transient_failure_and_reset_stream_when_retry_succeeds(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+
+        async def _scenario() -> tuple[chat_domain.ActiveTurnSnapshot, ...]:
+            await service.on_turn_started("conv-retry", client_message_id="msg-1")
+            service.on_stream_delta("conv-retry", "Partial ", turn_id="turn-1")
+            await scheduler.run_delayed()
+            service.on_stream_delta("conv-retry", "buffered", turn_id="turn-1")
+
+            service.on_api_request_error(
+                "conv-retry",
+                chat_domain.TurnFailure(
+                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                    message="HTTP 503: transient outage",
+                    status_code=503,
+                    retryable=True,
+                    turn_id="turn-1",
+                    api_call_count=1,
+                ),
+            )
+            service.on_stream_end(
+                "conv-retry",
+                finished=False,
+                error="connection reset",
+                turn_id="turn-1",
+                iteration=1,
+            )
+            mid_snapshot = service.snapshot_active_turns()
+
+            service.on_stream_delta("conv-retry", "Clean retry", turn_id="turn-1")
+            await scheduler.run_delayed()
+            service.on_api_request_succeeded(
+                "conv-retry",
+                turn_id="turn-1",
+                api_call_count=1,
+            )
+            service.on_stream_end(
+                "conv-retry",
+                finished=False,
+                error="late stale stream end from attempt 1",
+                turn_id="turn-1",
+                iteration=1,
+            )
+            await service.on_turn_completed(
+                "conv-retry",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-1",
+            )
+            return mid_snapshot
+
+        mid_snapshot = asyncio.run(_scenario())
+
+        assert mid_snapshot == (
+            chat_domain.ActiveTurnSnapshot(
+                conversation_id="conv-retry",
+                started_timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+                accumulated_text="",
+            ),
+        )
+        assert publisher.deltas == [
+            chat_domain.DeltaEvent(
+                conversation_id="conv-retry",
+                delta="Partial ",
+                timestamp_ms=_FIXED_TIME_MS,
+                reset=False,
+            ),
+            chat_domain.DeltaEvent(
+                conversation_id="conv-retry",
+                delta="Clean retry",
+                timestamp_ms=_FIXED_TIME_MS,
+                reset=True,
+            ),
+        ]
+        assert publisher.turns == [
+            chat_domain.TurnEvent(
+                conversation_id="conv-retry",
+                status=chat_domain.TurnStatus.STARTED,
+                timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+            ),
+            chat_domain.TurnEvent(
+                conversation_id="conv-retry",
+                status=chat_domain.TurnStatus.FINISHED,
+                timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+                error=None,
+            ),
+        ]
+
+    def test_should_report_failure_on_second_iteration_and_preserve_content_refusal(
+        self,
+    ) -> None:
+        service, _, _, publisher, _ = _build_service()
+
+        async def _scenario() -> None:
+            await service.on_turn_started("conv-multi", client_message_id="msg-1")
+            service.on_api_request_succeeded(
+                "conv-multi",
+                turn_id="turn-1",
+                api_call_count=1,
+            )
+            service.on_api_request_error(
+                "conv-multi",
+                chat_domain.TurnFailure(
+                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                    message="model declined to respond (content_filter)",
+                    reason="content_policy_blocked",
+                    retryable=False,
+                    turn_id="turn-1",
+                    api_call_count=2,
+                ),
+            )
+            service.on_stream_end(
+                "conv-multi",
+                finished=True,
+                error=None,
+                turn_id="turn-1",
+                iteration=2,
+            )
+            await service.on_turn_completed(
+                "conv-multi",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-1",
+            )
+
+        asyncio.run(_scenario())
+
+        assert publisher.turns[1] == chat_domain.TurnEvent(
+            conversation_id="conv-multi",
+            status=chat_domain.TurnStatus.FAILED,
+            timestamp_ms=_FIXED_TIME_MS,
+            client_message_id="msg-1",
+            error="model declined to respond (content_filter)",
+        )
+
+    def test_should_keep_stopped_status_when_user_stops_failing_turn(self) -> None:
+        service, _, _, publisher, _ = _build_service()
+
+        async def _scenario() -> None:
+            await service.on_turn_started("conv-stop", client_message_id="msg-1")
+            service.on_api_request_error(
+                "conv-stop",
+                chat_domain.TurnFailure(
+                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                    message="HTTP 500: transient",
+                    status_code=500,
+                    retryable=True,
+                    turn_id="turn-1",
+                    api_call_count=1,
+                ),
+            )
+            await service.stop_turn(
+                chat_domain.StopTurnRequest(conversation_id="conv-stop"),
+                sender=_DEFAULT_SENDER,
+            )
+            service.on_stream_end(
+                "conv-stop",
+                finished=False,
+                error="cancelled",
+                turn_id="turn-1",
+                iteration=1,
+            )
+            await service.on_turn_completed(
+                "conv-stop",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-1",
+            )
+
+        asyncio.run(_scenario())
+
+        assert publisher.turns == [
+            chat_domain.TurnEvent(
+                conversation_id="conv-stop",
+                status=chat_domain.TurnStatus.STARTED,
+                timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+            ),
+            chat_domain.TurnEvent(
+                conversation_id="conv-stop",
+                status=chat_domain.TurnStatus.STOPPED,
+                timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+                error=None,
+            ),
+        ]
+
+    def test_should_ignore_stale_turn_errors_and_truncate_overlong_messages(
+        self,
+    ) -> None:
+        service, _, _, publisher, _ = _build_service()
+        long_error = "错误 🚨 " + ("x" * (chat_domain.MAX_TURN_ERROR_LENGTH + 40))
+
+        async def _scenario() -> None:
+            await service.on_turn_started("conv-edge", client_message_id="msg-1")
+            service.on_api_request_error(
+                "conv-edge",
+                chat_domain.TurnFailure(
+                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                    message=long_error,
+                    turn_id="turn-1",
+                    api_call_count=1,
+                ),
+            )
+            await service.on_turn_completed(
+                "conv-edge",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-1",
+            )
+
+            await service.on_turn_started("conv-edge", client_message_id="msg-2")
+            service.on_api_request_error(
+                "conv-edge",
+                chat_domain.TurnFailure(
+                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                    message="stale error from turn 1",
+                    turn_id="turn-1",
+                    api_call_count=1,
+                ),
+            )
+            service.on_stream_end(
+                "conv-edge",
+                finished=False,
+                error="stale stream error from turn 1",
+                turn_id="turn-1",
+                iteration=1,
+            )
+            await service.on_turn_completed(
+                "conv-edge",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-2",
+            )
+
+        asyncio.run(_scenario())
+
+        assert publisher.turns[1] == chat_domain.TurnEvent(
+            conversation_id="conv-edge",
+            status=chat_domain.TurnStatus.FAILED,
+            timestamp_ms=_FIXED_TIME_MS,
+            client_message_id="msg-1",
+            error="错误 🚨 " + ("x" * (chat_domain.MAX_TURN_ERROR_LENGTH - 6)) + "…",
+        )
+
+        assert publisher.turns[3] == chat_domain.TurnEvent(
+            conversation_id="conv-edge",
+            status=chat_domain.TurnStatus.FINISHED,
+            timestamp_ms=_FIXED_TIME_MS,
+            client_message_id="msg-2",
+            error=None,
+        )

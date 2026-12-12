@@ -13,8 +13,8 @@ from apollo_plugin.chat import (
     hermes_conversation_store,
     hermes_history_store,
     hermes_platform_adapter,
-    hermes_stream_hook,
     hermes_transcript_adapter,
+    hermes_turn_hooks,
     history,
     rpc_adapter,
     sqlalchemy_store,
@@ -98,7 +98,7 @@ def _compose_surfaces(
     transcript_reader = hermes_transcript_adapter.HermesTranscriptReader(
         hermes_home,
     )
-    stream_bridge = hermes_stream_hook.StreamDeltaBridge(
+    turn_hook_bridge = hermes_turn_hooks.HermesTurnHookBridge(
         session_resolver=transcript_reader,
     )
 
@@ -242,8 +242,8 @@ def _compose_surfaces(
             session=session,
             chat_service=chat_service,
             stop_anchor_id_factory=lambda: uuid.uuid4().hex,
-            on_connected=lambda loop: stream_bridge.bind(loop, chat_service),
-            on_disconnected=lambda: stream_bridge.unbind(chat_service),
+            on_connected=lambda loop: turn_hook_bridge.bind(loop, chat_service),
+            on_disconnected=lambda: turn_hook_bridge.unbind(chat_service),
             close_resources=_close_resources,
         )
 
@@ -260,7 +260,12 @@ def _compose_surfaces(
         status_reporter_factory=_build_status_reporter,
         pairing_controller_factory=lambda: pairing_service,
         qr_renderer=qr_renderer,
-        stream_delta_hook=stream_bridge.handle_stream_delta,
+        turn_hooks=hermes_adapter.TurnHookCallbacks(
+            on_stream_delta=turn_hook_bridge.handle_stream_delta,
+            on_stream_end=turn_hook_bridge.handle_stream_end,
+            api_request_error=turn_hook_bridge.handle_api_request_error,
+            post_api_request=turn_hook_bridge.handle_post_api_request,
+        ),
     )
 
 
