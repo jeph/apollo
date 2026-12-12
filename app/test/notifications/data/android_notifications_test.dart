@@ -1,4 +1,5 @@
 import 'package:apollo/notifications/data/android_notifications.dart';
+import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/system_notice.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ void main() {
   AndroidFlutterLocalNotificationsPlugin.registerWith();
 
   group('AndroidNotifications', () {
+    const pairing = 'YdrCrJsz1LoQzrL_7dirNHTGB1cD-XzgWNePbzuaATY';
     const channel = MethodChannel('dexterous.com/flutter/local_notifications');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -80,8 +82,8 @@ void main() {
         waiting: false,
       );
 
-      await notifications.show(waiting);
-      await notifications.show(timeout);
+      await notifications.show(waiting, pairing);
+      await notifications.show(timeout, pairing);
 
       final prompt =
           posted.first['platformSpecifics']! as Map<Object?, Object?>;
@@ -89,14 +91,14 @@ void main() {
       expect(posted, [
         {
           'id': 702,
-          'payload': 'chat-7',
+          'payload': '$pairing:chat-7',
           'title': waiting.title,
           'body': waiting.body,
           'platformSpecifics': prompt,
         },
         {
           'id': 702,
-          'payload': 'chat-7',
+          'payload': '$pairing:chat-7',
           'title': timeout.title,
           'body': timeout.body,
           'platformSpecifics': expiry,
@@ -126,7 +128,7 @@ void main() {
     });
 
     test('should clear posted notifications', () async {
-      await notifications.show(waiting);
+      await notifications.show(waiting, pairing);
       expect(posted, isNotEmpty);
 
       await notifications.clear();
@@ -135,7 +137,7 @@ void main() {
     });
 
     test('should open only inbox and valid chat taps while running', () async {
-      final opened = <String>[];
+      final opened = <PushTap>[];
       final subscription = notifications.opened.listen(opened.add);
       addTearDown(subscription.cancel);
 
@@ -145,13 +147,21 @@ void main() {
       await tap('inbox');
       await tap('chat-7');
 
-      expect(opened, ['inbox', 'chat-7']);
+      await tap('$pairing:../settings');
+      await tap('wrong:inbox');
+      await tap('$pairing:inbox');
+      await tap('$pairing:chat-7');
+
+      expect(opened, [
+        (pairing: pairing, destination: 'inbox'),
+        (pairing: pairing, destination: 'chat-7'),
+      ]);
     });
 
     test('should consume a launch tap once across concurrent reads', () async {
       launch = {
         'notificationLaunchedApp': true,
-        'notificationResponse': response('chat-7'),
+        'notificationResponse': response('$pairing:chat-7'),
       };
 
       final destinations = await Future.wait([
@@ -159,13 +169,13 @@ void main() {
         notifications.initialDestination(),
       ]);
 
-      expect(destinations, ['chat-7', null]);
+      expect(destinations, [(pairing: pairing, destination: 'chat-7'), null]);
     });
 
     test('should discard a malformed launch destination', () async {
       launch = {
         'notificationLaunchedApp': true,
-        'notificationResponse': response(' chat-7'),
+        'notificationResponse': response('$pairing: chat-7'),
       };
 
       expect(await notifications.initialDestination(), isNull);
@@ -174,7 +184,7 @@ void main() {
     test('should ignore stale tap data on a normal launch', () async {
       launch = {
         'notificationLaunchedApp': false,
-        'notificationResponse': response('chat-7'),
+        'notificationResponse': response('$pairing:chat-7'),
       };
 
       expect(await notifications.initialDestination(), isNull);

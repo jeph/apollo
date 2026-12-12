@@ -329,59 +329,102 @@ void main() {
     });
   });
 
-  group('Push token updates over Noise', () {
-    test('should send an opaque token and clear it with null', () async {
-      final calls = <Object?>[];
-      final gateway = await _connectChat((peer) {
-        peer.registerMethod('set_push_token', (json_rpc_2.Parameters params) {
-          calls.add(params.asMap);
-          return {'ok': true};
-        });
-      });
+  group('Push authorization over Noise', () {
+    const fid = 'cABCDEFGHIJKLMNOPQRSTU';
+    final requestId = 'A' * 43;
+    final challenge = 'B' * 42 + 'E';
 
-      await gateway.client.setPushToken(token: 'fcm:Ab_C-d+7/=');
-      await gateway.client.setPushToken(token: null);
+    PushChannel channel(RpcChatGatewayClient client) =>
+        client.pushChannel(mailboxId: 'mbx-inbox', deviceId: 'dev-1')!;
 
-      expect(calls, [
-        {'token': 'fcm:Ab_C-d+7/='},
-        {'token': null},
-      ]);
-    });
-
-    for (final (reason, ok) in [('negative', false), ('malformed', 'true')]) {
-      test('should fail on a $reason push token acknowledgement', () async {
+    test(
+      'should verify a phone and clear its authorization on the same session',
+      () async {
+        final calls = <Object?>[];
         final gateway = await _connectChat((peer) {
-          peer.registerMethod(
-            'set_push_token',
-            (json_rpc_2.Parameters _) => {'ok': ok},
-          );
+          peer
+            ..registerMethod('begin_push', (json_rpc_2.Parameters p) {
+              calls.add(p.asMap);
+              return {'authorized': false};
+            })
+            ..registerMethod('confirm_push', (json_rpc_2.Parameters p) {
+              calls.add(p.asMap);
+              return <String, Object?>{};
+            })
+            ..registerMethod('clear_push', (json_rpc_2.Parameters p) {
+              calls.add(p.asMap);
+              return <String, Object?>{};
+            });
         });
-        await expectLater(
-          gateway.client.setPushToken(token: 'fcm:registration'),
-          throwsA(isA<ChatGatewayUnavailableException>()),
+        final push = channel(gateway.client);
+        expect(await push.beginPush(fid: fid, requestId: requestId), isFalse);
+        await push.confirmPush(
+          fid: fid,
+          requestId: requestId,
+          challenge: challenge,
+        );
+        await push.clearPush();
+        expect(calls, [
+          {'fid': fid, 'request_id': requestId},
+          {'fid': fid, 'request_id': requestId, 'challenge': challenge},
+          <String, Object?>{},
+        ]);
+      },
+    );
+
+    test(
+      'should never give another pairing access to a push session',
+      () async {
+        final gateway = await _connectChat((_) {});
+        expect(
+          gateway.client.pushChannel(mailboxId: 'mbx-other', deviceId: 'dev-1'),
+          isNull,
+        );
+        expect(
+          gateway.client.pushChannel(mailboxId: 'mbx-inbox', deviceId: 'dev-2'),
+          isNull,
+        );
+      },
+    );
+
+    test('should reject a malformed answer without closing chat', () async {
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod(
+          'begin_push',
+          (json_rpc_2.Parameters _) => {'authorized': 'true'},
         );
       });
-    }
+      await expectLater(
+        channel(gateway.client).beginPush(fid: fid, requestId: requestId),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+      expect(
+        gateway.client.connectionState,
+        ChatGatewayConnectionState.connected,
+      );
+    });
 
-    test('should keep a rejected token out of error details', () async {
-      const token = 'fcm:sensitive';
+    test('should keep a rejected challenge out of error details', () async {
       final gateway = await _connectChat((peer) {
-        peer.registerMethod('set_push_token', (json_rpc_2.Parameters _) {
+        peer.registerMethod('confirm_push', (json_rpc_2.Parameters _) {
           throw json_rpc_2.RpcException(
             -32602,
-            'Invalid $token',
-            data: {'reason': 'invalid_params', 'details': 'Rejected $token'},
+            'Invalid $challenge',
+            data: {
+              'reason': 'invalid_params',
+              'details': 'Rejected $challenge',
+            },
           );
         });
       });
-
       await expectLater(
-        gateway.client.setPushToken(token: token),
+        channel(gateway.client)
+            .confirmPush(fid: fid, requestId: requestId, challenge: challenge),
         throwsA(
-          isA<ChatSendRejectedException>().having(
-            (error) => error.toString(),
+          isA<ChatGatewayUnavailableException>().having(
+            (error) => error.message,
             'description',
-            isNot(contains(token)),
+            isNot(contains(challenge)),
           ),
         ),
       );
@@ -414,7 +457,7 @@ void main() {
         registerHandlers: (peer) {
           peer
             ..registerMethod('hello', _hello)
-            ..registerMethod('set_push_token', (json_rpc_2.Parameters p) {
+            ..registerMethod('clear_push', (json_rpc_2.Parameters p) {
               calls.add(p.asMap);
               return reply();
             });
@@ -437,15 +480,13 @@ void main() {
           '?device_id=old-device',
         ),
       );
-      expect(calls, [
-        {'token': null},
-      ]);
+      expect(calls, [<String, Object?>{}]);
       await (await server).done;
       expect(clientTransport.closed, isTrue);
     }
 
     test('should close the session after removing the registration', () async {
-      await revoke(() => {'ok': true}, completes);
+      await revoke(() => {}, completes);
     });
     test('should close the session after denial', () async {
       await revoke(

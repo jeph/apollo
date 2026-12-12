@@ -13,12 +13,12 @@ final class RpcPushRevocation {
 
   Future<void> unregister(PairedGateway gateway) async {
     try {
-      await _clearToken(gateway);
+      await _clearGrant(gateway);
     } on UnauthorizedRpcException catch (error) {
       throw ChatUnauthorizedException(error.message);
     } on RpcTransportException catch (error) {
       throw ChatGatewayUnavailableException(
-        'Could not connect to the gateway to clear the push token',
+        'Could not connect to the gateway to clear push authorization',
         reason: isHermesUnavailableRelayCloseCode(error.errorCode)
             ? ChatUnreachableReason.hermes
             : ChatUnreachableReason.relay,
@@ -27,19 +27,19 @@ final class RpcPushRevocation {
       throw ChatGatewayUnavailableException(error.message);
     } on NoiseSessionException {
       throw const ChatGatewayUnavailableException(
-        'Could not establish a secure session to clear the push token',
+        'Could not establish a secure session to clear push authorization',
       );
     }
   }
 
-  Future<void> _clearToken(PairedGateway gateway) async {
+  Future<void> _clearGrant(PairedGateway gateway) async {
     final connected = await _connectionService.connectAndNegotiate(
       target: gateway.toConnectionTarget(),
       psk: gateway.deviceSecret,
       remoteStaticPublicKey: gateway.pluginPublicKey,
     );
     try {
-      await connected.client.setPushToken(token: null);
+      await connected.client.clearPush();
     } finally {
       await connected.close();
     }

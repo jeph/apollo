@@ -57,17 +57,43 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
-  Future<void> setPushToken({required String? token}) async {
-    final result = await _callTyped(
-      method: rpcMethodSetPushToken,
-      params: SetPushTokenParams(token: token).toJson(),
-      parse: SetPushTokenResult.fromJson,
-      failureMessage: 'Could not update the push token',
-    );
-    if (!result.ok) {
-      throw const GatewayUnavailableRpcException(
-        'Hermes did not accept the push token update',
+  Future<bool> beginPush({required String fid, required String requestId}) =>
+      _callTyped(
+        method: rpcMethodBeginPush,
+        params: BeginPushParams(fid: fid, requestId: requestId).toJson(),
+        parse: (json) => BeginPushResult.fromJson(json).authorized,
+        failureMessage: 'Could not begin push authorization',
       );
+
+  @override
+  Future<void> confirmPush({
+    required String fid,
+    required String requestId,
+    required String challenge,
+  }) => _acknowledgePush(
+    rpcMethodConfirmPush,
+    ConfirmPushParams(
+      fid: fid,
+      requestId: requestId,
+      challenge: challenge,
+    ).toJson(),
+  );
+
+  @override
+  Future<void> clearPush() =>
+      _acknowledgePush(rpcMethodClearPush, ClearPushParams().toJson());
+
+  Future<void> _acknowledgePush(
+    String method,
+    Map<String, dynamic> params,
+  ) async {
+    final result = await _sendMapRequest(
+      method,
+      params,
+      'Could not update push authorization',
+    );
+    if (result.isNotEmpty) {
+      throw const RpcTransportException('Invalid push acknowledgement');
     }
   }
 

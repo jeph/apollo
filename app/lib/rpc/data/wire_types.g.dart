@@ -13,8 +13,14 @@ String apolloWireSchemaToJson(ApolloWireSchema data) =>
 class ApolloWireSchema {
   final AckParams ackParams;
   final AckResult ackResult;
+  final BeginPushParams beginPushParams;
+  final BeginPushResult beginPushResult;
+  final ClearPushParams clearPushParams;
+  final Map<String, dynamic> clearPushResult;
   final Map<String, dynamic> commandsParams;
   final CommandsResult commandsResult;
+  final ConfirmPushParams confirmPushParams;
+  final Map<String, dynamic> confirmPushResult;
   final ConversationEventParams conversationEventParams;
   final DeleteParams deleteParams;
   final DeleteResult deleteResult;
@@ -40,8 +46,6 @@ class ApolloWireSchema {
   final RpcErrorData rpcErrorData;
   final SendParams sendParams;
   final SendResult sendResult;
-  final SetPushTokenParams setPushTokenParams;
-  final SetPushTokenResult setPushTokenResult;
   final StepEventParams stepEventParams;
   final StopParams stopParams;
   final StopResult stopResult;
@@ -52,8 +56,14 @@ class ApolloWireSchema {
   ApolloWireSchema({
     required this.ackParams,
     required this.ackResult,
+    required this.beginPushParams,
+    required this.beginPushResult,
+    required this.clearPushParams,
+    required this.clearPushResult,
     required this.commandsParams,
     required this.commandsResult,
+    required this.confirmPushParams,
+    required this.confirmPushResult,
     required this.conversationEventParams,
     required this.deleteParams,
     required this.deleteResult,
@@ -79,8 +89,6 @@ class ApolloWireSchema {
     required this.rpcErrorData,
     required this.sendParams,
     required this.sendResult,
-    required this.setPushTokenParams,
-    required this.setPushTokenResult,
     required this.stepEventParams,
     required this.stopParams,
     required this.stopResult,
@@ -89,71 +97,80 @@ class ApolloWireSchema {
     required this.turnEventParams,
   });
 
-  factory ApolloWireSchema.fromJson(Map<String, dynamic> json) =>
-      ApolloWireSchema(
-        ackParams: AckParams.fromJson(json["ack_params"]),
-        ackResult: AckResult.fromJson(json["ack_result"]),
-        commandsParams: Map.from(json["commands_params"])
-            .map((k, v) => MapEntry<String, dynamic>(k, v)),
-        commandsResult: CommandsResult.fromJson(json["commands_result"]),
-        conversationEventParams: ConversationEventParams.fromJson(
-          json["conversation_event_params"],
-        ),
-        deleteParams: DeleteParams.fromJson(json["delete_params"]),
-        deleteResult: DeleteResult.fromJson(json["delete_result"]),
-        deltaEventParams: DeltaEventParams.fromJson(json["delta_event_params"]),
-        getAttachmentParams: GetAttachmentParams.fromJson(
-          json["get_attachment_params"],
-        ),
-        getAttachmentResult: GetAttachmentResult.fromJson(
-          json["get_attachment_result"],
-        ),
-        helloParams: HelloParams.fromJson(json["hello_params"]),
-        helloResult: HelloResult.fromJson(json["hello_result"]),
-        historyParams: HistoryParams.fromJson(json["history_params"]),
-        historyResult: HistoryResult.fromJson(json["history_result"]),
-        inboxEventParams: InboxCardWire.fromJson(json["inbox_event_params"]),
-        messageEventParams: MessageEventParams.fromJson(
-          json["message_event_params"],
-        ),
-        pairParams: PairParams.fromJson(json["pair_params"]),
-        pairResult: PairResult.fromJson(json["pair_result"]),
-        promptClosedEventParams: PromptClosedEventParams.fromJson(
-          json["prompt_closed_event_params"],
-        ),
-        promptEventParams: PromptEventParams.fromJson(
-          json["prompt_event_params"],
-        ),
-        readInboxParams: ReadInboxParams.fromJson(json["read_inbox_params"]),
-        readInboxResult: ReadInboxResult.fromJson(json["read_inbox_result"]),
-        renameParams: RenameParams.fromJson(json["rename_params"]),
-        renameResult: RenameResult.fromJson(json["rename_result"]),
-        respondParams: RespondParams.fromJson(json["respond_params"]),
-        respondResult: RespondResult.fromJson(json["respond_result"]),
-        rpcErrorData: RpcErrorData.fromJson(json["rpc_error_data"]),
-        sendParams: SendParams.fromJson(json["send_params"]),
-        sendResult: SendResult.fromJson(json["send_result"]),
-        setPushTokenParams: SetPushTokenParams.fromJson(
-          json["set_push_token_params"],
-        ),
-        setPushTokenResult: SetPushTokenResult.fromJson(
-          json["set_push_token_result"],
-        ),
-        stepEventParams: StepEventParams.fromJson(json["step_event_params"]),
-        stopParams: StopParams.fromJson(json["stop_params"]),
-        stopResult: StopResult.fromJson(json["stop_result"]),
-        syncParams: Map.from(json["sync_params"])
-            .map((k, v) => MapEntry<String, dynamic>(k, v)),
-        syncResult: SyncResult.fromJson(json["sync_result"]),
-        turnEventParams: TurnEventParams.fromJson(json["turn_event_params"]),
-      );
+  factory ApolloWireSchema.fromJson(
+    Map<String, dynamic> json,
+  ) => ApolloWireSchema(
+    ackParams: AckParams.fromJson(json["ack_params"]),
+    ackResult: AckResult.fromJson(json["ack_result"]),
+    beginPushParams: BeginPushParams.fromJson(json["begin_push_params"]),
+    beginPushResult: BeginPushResult.fromJson(json["begin_push_result"]),
+    clearPushParams: ClearPushParams.fromJson(json["clear_push_params"]),
+    clearPushResult: Map.from(json["clear_push_result"])
+        .map((k, v) => MapEntry<String, dynamic>(k, v)),
+    commandsParams: Map.from(json["commands_params"])
+        .map((k, v) => MapEntry<String, dynamic>(k, v)),
+    commandsResult: CommandsResult.fromJson(json["commands_result"]),
+    confirmPushParams: ConfirmPushParams.fromJson(json["confirm_push_params"]),
+    confirmPushResult: Map.from(json["confirm_push_result"])
+        .map((k, v) => MapEntry<String, dynamic>(k, v)),
+    conversationEventParams: ConversationEventParams.fromJson(
+      json["conversation_event_params"],
+    ),
+    deleteParams: DeleteParams.fromJson(json["delete_params"]),
+    deleteResult: DeleteResult.fromJson(json["delete_result"]),
+    deltaEventParams: DeltaEventParams.fromJson(json["delta_event_params"]),
+    getAttachmentParams: GetAttachmentParams.fromJson(
+      json["get_attachment_params"],
+    ),
+    getAttachmentResult: GetAttachmentResult.fromJson(
+      json["get_attachment_result"],
+    ),
+    helloParams: HelloParams.fromJson(json["hello_params"]),
+    helloResult: HelloResult.fromJson(json["hello_result"]),
+    historyParams: HistoryParams.fromJson(json["history_params"]),
+    historyResult: HistoryResult.fromJson(json["history_result"]),
+    inboxEventParams: InboxCardWire.fromJson(json["inbox_event_params"]),
+    messageEventParams: MessageEventParams.fromJson(
+      json["message_event_params"],
+    ),
+    pairParams: PairParams.fromJson(json["pair_params"]),
+    pairResult: PairResult.fromJson(json["pair_result"]),
+    promptClosedEventParams: PromptClosedEventParams.fromJson(
+      json["prompt_closed_event_params"],
+    ),
+    promptEventParams: PromptEventParams.fromJson(json["prompt_event_params"]),
+    readInboxParams: ReadInboxParams.fromJson(json["read_inbox_params"]),
+    readInboxResult: ReadInboxResult.fromJson(json["read_inbox_result"]),
+    renameParams: RenameParams.fromJson(json["rename_params"]),
+    renameResult: RenameResult.fromJson(json["rename_result"]),
+    respondParams: RespondParams.fromJson(json["respond_params"]),
+    respondResult: RespondResult.fromJson(json["respond_result"]),
+    rpcErrorData: RpcErrorData.fromJson(json["rpc_error_data"]),
+    sendParams: SendParams.fromJson(json["send_params"]),
+    sendResult: SendResult.fromJson(json["send_result"]),
+    stepEventParams: StepEventParams.fromJson(json["step_event_params"]),
+    stopParams: StopParams.fromJson(json["stop_params"]),
+    stopResult: StopResult.fromJson(json["stop_result"]),
+    syncParams: Map.from(json["sync_params"])
+        .map((k, v) => MapEntry<String, dynamic>(k, v)),
+    syncResult: SyncResult.fromJson(json["sync_result"]),
+    turnEventParams: TurnEventParams.fromJson(json["turn_event_params"]),
+  );
 
   Map<String, dynamic> toJson() => {
     "ack_params": ackParams.toJson(),
     "ack_result": ackResult.toJson(),
+    "begin_push_params": beginPushParams.toJson(),
+    "begin_push_result": beginPushResult.toJson(),
+    "clear_push_params": clearPushParams.toJson(),
+    "clear_push_result": Map.from(clearPushResult)
+        .map((k, v) => MapEntry<String, dynamic>(k, v)),
     "commands_params": Map.from(commandsParams)
         .map((k, v) => MapEntry<String, dynamic>(k, v)),
     "commands_result": commandsResult.toJson(),
+    "confirm_push_params": confirmPushParams.toJson(),
+    "confirm_push_result": Map.from(confirmPushResult)
+        .map((k, v) => MapEntry<String, dynamic>(k, v)),
     "conversation_event_params": conversationEventParams.toJson(),
     "delete_params": deleteParams.toJson(),
     "delete_result": deleteResult.toJson(),
@@ -179,8 +196,6 @@ class ApolloWireSchema {
     "rpc_error_data": rpcErrorData.toJson(),
     "send_params": sendParams.toJson(),
     "send_result": sendResult.toJson(),
-    "set_push_token_params": setPushTokenParams.toJson(),
-    "set_push_token_result": setPushTokenResult.toJson(),
     "step_event_params": stepEventParams.toJson(),
     "stop_params": stopParams.toJson(),
     "stop_result": stopResult.toJson(),
@@ -211,6 +226,38 @@ class AckResult {
       AckResult(ok: json["ok"]);
 
   Map<String, dynamic> toJson() => {"ok": ok};
+}
+
+class BeginPushParams {
+  final String fid;
+  final String requestId;
+
+  BeginPushParams({required this.fid, required this.requestId});
+
+  factory BeginPushParams.fromJson(Map<String, dynamic> json) =>
+      BeginPushParams(fid: json["fid"], requestId: json["request_id"]);
+
+  Map<String, dynamic> toJson() => {"fid": fid, "request_id": requestId};
+}
+
+class BeginPushResult {
+  final bool authorized;
+
+  BeginPushResult({required this.authorized});
+
+  factory BeginPushResult.fromJson(Map<String, dynamic> json) =>
+      BeginPushResult(authorized: json["authorized"]);
+
+  Map<String, dynamic> toJson() => {"authorized": authorized};
+}
+
+class ClearPushParams {
+  ClearPushParams();
+
+  factory ClearPushParams.fromJson(Map<String, dynamic> json) =>
+      ClearPushParams();
+
+  Map<String, dynamic> toJson() => {};
 }
 
 class CommandsResult {
@@ -263,6 +310,31 @@ class SlashCommandWire {
     "description": description,
     "name": name,
     "subcommands": List<dynamic>.from(subcommands.map((x) => x)),
+  };
+}
+
+class ConfirmPushParams {
+  final String challenge;
+  final String fid;
+  final String requestId;
+
+  ConfirmPushParams({
+    required this.challenge,
+    required this.fid,
+    required this.requestId,
+  });
+
+  factory ConfirmPushParams.fromJson(Map<String, dynamic> json) =>
+      ConfirmPushParams(
+        challenge: json["challenge"],
+        fid: json["fid"],
+        requestId: json["request_id"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "challenge": challenge,
+    "fid": fid,
+    "request_id": requestId,
   };
 }
 
@@ -1509,28 +1581,6 @@ class SendResult {
     "conversation_id": conversationId,
     "deduplicated": deduplicated,
   };
-}
-
-class SetPushTokenParams {
-  final String? token;
-
-  SetPushTokenParams({required this.token});
-
-  factory SetPushTokenParams.fromJson(Map<String, dynamic> json) =>
-      SetPushTokenParams(token: json["token"]);
-
-  Map<String, dynamic> toJson() => {"token": token};
-}
-
-class SetPushTokenResult {
-  final bool ok;
-
-  SetPushTokenResult({required this.ok});
-
-  factory SetPushTokenResult.fromJson(Map<String, dynamic> json) =>
-      SetPushTokenResult(ok: json["ok"]);
-
-  Map<String, dynamic> toJson() => {"ok": ok};
 }
 
 class StepEventParams {

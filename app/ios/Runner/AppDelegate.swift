@@ -2,6 +2,7 @@ import Flutter
 import Foundation
 import Security
 import UIKit
+import UserNotifications
 import firebase_messaging
 
 @main
@@ -67,6 +68,20 @@ import firebase_messaging
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let notifications = FlutterMethodChannel(
+      name: "apollo/notifications",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    notifications.setMethodCallHandler { call, result in
+      guard call.method == "clear" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let center = UNUserNotificationCenter.current()
+      center.removeAllDeliveredNotifications()
+      center.removeAllPendingNotificationRequests()
+      result(nil)
+    }
     let channel = FlutterMethodChannel(
       name: "apollo/preview-keychain",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()

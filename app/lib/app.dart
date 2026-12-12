@@ -54,6 +54,10 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.push?.setForeground(
+      active:
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
     widget.pairingController.addListener(_handlePairingStateChanged);
     widget.bubbles?.addListener(_onBubbleVisibility);
     _handlePairingStateChanged();
@@ -79,14 +83,14 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(widget.push?.refresh());
+    widget.push?.setForeground(active: state == AppLifecycleState.resumed);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.bubbles?.removeListener(_onBubbleVisibility);
-    widget.push?.detach();
+    widget.push?.dispose();
     widget.pairingController.removeListener(_handlePairingStateChanged);
     super.dispose();
   }
@@ -115,6 +119,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     }
     _askingPermission = false;
     widget.push?.detach();
+    if (state is PairingRevoked) unawaited(widget.push?.forget(state.gateway));
     _navigatorKey.currentState?.popUntil((route) => route.isFirst);
   }
 
@@ -148,9 +153,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     final paired = await widget.pairingController.submitPairingCode(code);
     if (paired == null || previous == null || !mounted) return;
     _replacement = Future.wait<void>([
-      if (widget.push case final push?
-          when previous.deviceId != paired.deviceId)
-        push.forget(previous),
+      if (widget.push case final push?) push.forget(previous),
       if (previous.mailboxId != paired.mailboxId)
         widget.chatController.clearLocalData(),
     ]);
@@ -186,8 +189,11 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     _erasing = true;
     try {
       final gateway = widget.pairingController.currentGateway;
-      await widget.bubbles?.disable();
-      if (gateway != null) await widget.push?.forget(gateway);
+      await Future.wait<void>([
+        if (widget.push case final push? when gateway != null)
+          push.forget(gateway),
+        if (widget.bubbles case final bubbles?) bubbles.disable(),
+      ]);
       await widget.chatController.clearLocalData();
       await widget.pairingController.unpairAndReset();
     } finally {

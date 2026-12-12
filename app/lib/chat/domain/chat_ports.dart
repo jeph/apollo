@@ -629,6 +629,18 @@ final class ChatPromptClosedEvent extends ChatGatewayEvent {
       Object.hash(promptId, conversationId, kind, reason, timestamp);
 }
 
+abstract interface class PushChannel {
+  Future<bool> beginPush({required String fid, required String requestId});
+
+  Future<void> confirmPush({
+    required String fid,
+    required String requestId,
+    required String challenge,
+  });
+
+  Future<void> clearPush();
+}
+
 abstract interface class ChatGatewayClient {
   Stream<ChatGatewayEvent> get events;
 
@@ -638,7 +650,10 @@ abstract interface class ChatGatewayClient {
 
   Future<void> connect(ChatGatewayTarget target);
 
-  Future<void> setPushToken({required String? token});
+  PushChannel? pushChannel({
+    required String mailboxId,
+    required String deviceId,
+  });
 
   Future<ChatSendReceipt> sendMessage({
     required String conversationId,

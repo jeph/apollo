@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/data/shared_preferences_appearance_repository.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
@@ -25,7 +27,11 @@ import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
 import 'package:apollo/notifications/data/android_push_handler.dart';
 import 'package:apollo/notifications/data/firebase_push_messaging.dart';
+import 'package:apollo/notifications/data/push_consent.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
+import 'package:apollo/notifications/domain/push_binding.dart';
+import 'package:apollo/notifications/domain/push_installation.dart';
+import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/push_service.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
@@ -126,18 +132,32 @@ Future<void> main() async {
   if (android && messaging != null) {
     FirebaseMessaging.onBackgroundMessage(receiveBackgroundPush);
   }
-  final consent = PushConsent(preferences);
-  final push = messaging == null
-      ? null
-      : PushService(
+  PushService? push;
+  if (messaging != null) {
+    final random = Random.secure();
+    final binding = PushBinding(sha256);
+    final consent = PushConsent(preferences, binding);
+    final gateway = pairingController.currentGateway;
+    try {
+      push = PushService(
+        installation: PushInstallation(
           messaging: messaging,
-          client: gatewayClient,
-          unregister: RpcPushRevocation(
-            connectionService: gatewayConnectionService,
-          ).unregister,
-          enabledDevice: await consent.load(),
-          saveDevice: consent.save,
-        );
+          binding: binding,
+          state: await consent.load(gateway: gateway),
+          save: consent.save,
+        ),
+        client: gatewayClient,
+        unregister: RpcPushRevocation(
+          connectionService: gatewayConnectionService,
+        ).unregister,
+        newRequestId: () => newPushRequestId(random),
+        now: const SystemChatClock().now,
+      );
+      await push.restore(gateway);
+    } on MessagingUnavailable {
+      push = null;
+    }
+  }
   final chatService = ChatService(
     conversations: DriftConversationRepository(database),
     messages: messageRepository,

@@ -32,6 +32,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       ChatGatewayConnectionState.disconnected;
   ChatGatewayTarget? _target;
   ConnectedGateway? _session;
+  PushChannel? _pushChannel;
   StreamSubscription<RpcServerEvent>? _sessionEventsSub;
   Future<void>? _pendingConnect;
 
@@ -53,8 +54,18 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
-  Future<void> setPushToken({required String? token}) =>
-      _runSessionCall((session) => session.client.setPushToken(token: token));
+  PushChannel? pushChannel({
+    required String mailboxId,
+    required String deviceId,
+  }) {
+    final target = _target;
+    if (target == null ||
+        target.mailboxId != mailboxId ||
+        target.deviceId != deviceId) {
+      return null;
+    }
+    return _pushChannel;
+  }
 
   @override
   Future<ChatSendReceipt> sendMessage({
@@ -366,13 +377,14 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         remoteStaticPublicKey: target.pluginPublicKey,
         protocolVersion: _protocolVersion,
       );
-      if (_target?.deviceId != target.deviceId) {
+      if (_target != target) {
         await session.close();
         _setConnectionState(ChatGatewayConnectionState.disconnected);
         return;
       }
 
       _session = session;
+      _pushChannel = _RpcPushChannel(session);
       _sessionEventsSub = session.client.events.listen(
         _forwardServerEvent,
         onDone: () => unawaited(_handleSessionClosed(session)),
@@ -834,6 +846,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   Future<void> _closeActiveSession() async {
+    _pushChannel = null;
     await _sessionEventsSub?.cancel();
     _sessionEventsSub = null;
 
@@ -852,6 +865,42 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     _connectionState = next;
     if (!_connectionController.isClosed) {
       _connectionController.add(next);
+    }
+  }
+}
+
+final class _RpcPushChannel implements PushChannel {
+  const new(this._session);
+
+  final ConnectedGateway _session;
+
+  @override
+  Future<bool> beginPush({required String fid, required String requestId}) =>
+      _call(_session.client.beginPush(fid: fid, requestId: requestId));
+
+  @override
+  Future<void> confirmPush({
+    required String fid,
+    required String requestId,
+    required String challenge,
+  }) => _call(
+    _session.client.confirmPush(
+      fid: fid,
+      requestId: requestId,
+      challenge: challenge,
+    ),
+  );
+
+  @override
+  Future<void> clearPush() => _call(_session.client.clearPush());
+
+  Future<T> _call<T>(Future<T> operation) async {
+    try {
+      return await operation;
+    } on UnauthorizedRpcException catch (error) {
+      throw ChatUnauthorizedException(error.message);
+    } on ApolloRpcException catch (error) {
+      throw ChatGatewayUnavailableException(error.message);
     }
   }
 }

@@ -241,9 +241,9 @@ final class PairingController extends ChangeNotifier {
 
   bool _isDifferentGatewayActive(PairedGateway expected) {
     return switch (_state) {
-      PairingReady(:final gateway) => gateway.deviceId != expected.deviceId,
+      PairingReady(:final gateway) => gateway != expected,
       PairingVersionMismatchState(:final pairedGateway) =>
-        pairedGateway?.deviceId != expected.deviceId,
+        pairedGateway != expected,
       _ => true,
     };
   }

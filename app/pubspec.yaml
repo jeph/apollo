@@ -12,6 +12,7 @@ dependencies:
   drift: ^2.36.0
   drift_flutter: ^0.3.1
   file_picker: ^13.6.1
+  firebase_app_installations: ^0.5.2
   firebase_core: ^5.2.0
   firebase_messaging: ^17.1.0
   flutter:

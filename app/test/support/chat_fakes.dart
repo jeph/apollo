@@ -233,7 +233,7 @@ typedef PromptRespondHandler = Future<ChatRespondReceipt> Function(
   RecordedPromptResponse request,
 );
 
-final class FakeChatGatewayClient implements ChatGatewayClient {
+final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   new({
     this.sendError,
     this.connectError,
@@ -278,8 +278,13 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   List<ChatConversationSummary> syncedConversations;
   List<ChatActivePrompt> syncedPrompts;
   List<InboxCard> syncedInbox;
-  final pushTokens = <String?>[];
-  ChatException? pushTokenError;
+  final pushRequests = <({String fid, String requestId})>[];
+  final pushConfirmations =
+      <({String fid, String requestId, String challenge})>[];
+  int pushClears = 0;
+  bool pushAuthorized = false;
+  Future<bool>? pendingBegin;
+  ChatException? pushError;
   final acknowledgedEventIds = <String>[];
   final readInboxThroughIds = <int>[];
   ChatException? readInboxError;
@@ -336,11 +341,49 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
-  Future<void> setPushToken({required String? token}) async {
-    pushTokens.add(token);
-    if (pushTokenError case final error?) {
-      throw error;
+  PushChannel? pushChannel({
+    required String mailboxId,
+    required String deviceId,
+  }) {
+    final target = connectedTargets.lastOrNull;
+    if (connectionState != ChatGatewayConnectionState.connected ||
+        target?.mailboxId != mailboxId ||
+        target?.deviceId != deviceId) {
+      return null;
     }
+    return this;
+  }
+
+  @override
+  Future<bool> beginPush({
+    required String fid,
+    required String requestId,
+  }) async {
+    pushRequests.add((fid: fid, requestId: requestId));
+    if (pushError case final error?) throw error;
+    if (pendingBegin case final result?) return await result;
+    return pushAuthorized;
+  }
+
+  @override
+  Future<void> confirmPush({
+    required String fid,
+    required String requestId,
+    required String challenge,
+  }) async {
+    pushConfirmations.add((
+      fid: fid,
+      requestId: requestId,
+      challenge: challenge,
+    ));
+    if (pushError case final error?) throw error;
+    pushAuthorized = true;
+  }
+
+  @override
+  Future<void> clearPush() async {
+    pushClears++;
+    pushAuthorized = false;
   }
 
   final downloads = <String, Uint8List>{};
