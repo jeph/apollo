@@ -148,7 +148,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Show a banner in chat and block sends until the relay reconnects.
 - [ ] **43. `android` — Floating chat gestures and transitions**
   Trail open threads during drags, support swipe dismissal and animate opening Conversations from the main bubble.
-- [ ] **44. `app` — Settings before pairing**
+- [x] **44. `app` — Settings before pairing**
   Offer Auto, Light and Dark from the landing screen.
 ## Phase 9 — Attachments
 

@@ -11,6 +11,17 @@ import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
+class UnpairedSettingsScreen extends StatelessWidget {
+  const new({required this.appearanceController, super.key});
+
+  final AppearanceController appearanceController;
+
+  @override
+  Widget build(BuildContext context) => _SettingsScaffold(
+    children: [_AppearanceSection(controller: appearanceController)],
+  );
+}
+
 class SettingsScreen extends StatelessWidget {
   const new({
     required this.appearanceController,
@@ -78,6 +89,53 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    return _SettingsScaffold(
+      children: [
+        _HermesGatewaySection(
+          gateway: gateway,
+          connectionStatus: connectionStatus,
+          statusDetail: statusDetail,
+          onCheckConnection: onCheckConnection,
+        ),
+        _AppearanceSection(controller: appearanceController),
+        if (bubbles case final controller?)
+          _BubbleSection(controller: controller),
+        const SizedBox(height: 22),
+        ApolloButton(
+          label: 'Pair a different Hermes',
+          variant: ApolloButtonVariant.soft,
+          onPressed: onPairDifferentGateway,
+        ),
+        const SizedBox(height: 6),
+        ApolloButton(
+          label: 'Unpair this phone',
+          variant: ApolloButtonVariant.danger,
+          onPressed: () => unawaited(_confirmUnpair(context)),
+        ),
+        if (statusDetail != null &&
+            connectionStatus == GatewayConnectionStatus.unreachable) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              statusDetail!,
+              style: ApolloTypography.caption(colors),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _SettingsScaffold extends StatelessWidget {
+  const new({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -92,42 +150,7 @@ class SettingsScreen extends StatelessWidget {
                   14,
                   MediaQuery.paddingOf(context).bottom + 24,
                 ),
-                children: [
-                  _HermesGatewaySection(
-                    gateway: gateway,
-                    connectionStatus: connectionStatus,
-                    statusDetail: statusDetail,
-                    onCheckConnection: onCheckConnection,
-                  ),
-                  _AppearanceSection(controller: appearanceController),
-                  if (bubbles case final controller?)
-                    _BubbleSection(controller: controller),
-                  const SizedBox(height: 22),
-                  ApolloButton(
-                    label: 'Pair a different Hermes',
-                    variant: ApolloButtonVariant.soft,
-                    onPressed: onPairDifferentGateway,
-                  ),
-                  const SizedBox(height: 6),
-                  ApolloButton(
-                    label: 'Unpair this phone',
-                    variant: ApolloButtonVariant.danger,
-                    onPressed: () => unawaited(_confirmUnpair(context)),
-                  ),
-                  if (statusDetail != null &&
-                      connectionStatus ==
-                          GatewayConnectionStatus.unreachable) ...[
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Text(
-                        statusDetail!,
-                        style: ApolloTypography.caption(colors),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
-                ],
+                children: children,
               ),
             ),
           ],

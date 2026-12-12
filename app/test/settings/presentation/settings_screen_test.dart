@@ -59,6 +59,71 @@ void main() {
       await chatStack.dispose();
     });
 
+    testWidgets('should save appearance before pairing on a small screen', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 480);
+      addTearDown(tester.view.reset);
+      final repository = MemoryAppearanceRepository();
+      final controller = AppearanceController(repository: repository);
+      final pairing = PairingController(service: buildTestPairingService());
+      await tester.pumpWidget(
+        ApolloApp(
+          config: AppConfig.forEnvironment(
+            AppEnvironment.prod,
+            isReleaseMode: true,
+          ),
+          appInfoRepository: const FakeAppInfoRepository(
+            AppInfo(title: 'Apollo', message: 'Ready'),
+          ),
+          appearanceController: controller,
+          pairingController: pairing,
+          chatController: chatStack.controller,
+        ),
+      );
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Appearance'), findsOneWidget);
+      expect(find.text('Hermes'), findsNothing);
+      expect(find.text('Chat bubbles'), findsNothing);
+      expect(find.text('Pair a different Hermes'), findsNothing);
+      expect(find.text('Unpair this phone'), findsNothing);
+
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dark'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.element(find.text('Appearance')).apolloColors.paletteName,
+        'Catppuccin Mocha',
+      );
+      await tester.tap(find.text('Auto'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.element(find.text('Appearance')).apolloColors.paletteName,
+        'Catppuccin Latte',
+      );
+      await tester.tap(find.text('Light'));
+      await tester.pumpAndSettle();
+      expect(repository.savedModes, [
+        AppearanceMode.dark,
+        AppearanceMode.auto,
+        AppearanceMode.light,
+      ]);
+
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Pair with Hermes'));
+      await tester.tap(find.text('Pair with Hermes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Paste pairing code'), findsOneWidget);
+    });
+
     testWidgets(
       'should open New Conversation when paired, show debug banner in dev, '
       'and display Hermes gateway info in Settings',

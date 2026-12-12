@@ -28,10 +28,32 @@ class AppearanceModeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ApolloSegmentedControl<AppearanceMode>(
-      options: _options,
-      selected: selected,
-      onChanged: onChanged,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textWidth = MediaQuery.textScalerOf(context).scale(15) * 3;
+        if (constraints.maxWidth / _options.length < textWidth + 30) {
+          return RadioGroup<AppearanceMode>(
+            groupValue: selected,
+            onChanged: (mode) {
+              if (mode != null) onChanged(mode);
+            },
+            child: Column(
+              children: [
+                for (final option in _options)
+                  RadioListTile<AppearanceMode>(
+                    value: option.value,
+                    title: Text(option.label),
+                  ),
+              ],
+            ),
+          );
+        }
+        return ApolloSegmentedControl<AppearanceMode>(
+          options: _options,
+          selected: selected,
+          onChanged: onChanged,
+        );
+      },
     );
   }
 }

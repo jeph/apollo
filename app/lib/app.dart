@@ -221,6 +221,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   Widget _buildCurrentScreen() {
     return switch (widget.pairingController.state) {
       PairingWelcome() => WelcomeScreen(
+        appearanceController: widget.appearanceController,
         onStartPairing: widget.pairingController.openScanner,
       ),
       PairingScanner(:final inlineError, :final isPairing) => PairingScanScreen(
