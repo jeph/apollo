@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import base64
+import binascii
+import datetime as dt
+import json
+from typing import TYPE_CHECKING, Any
+
+from apollo_plugin.credentials import domain
+from apollo_plugin.shared import atomic_file
+
+if TYPE_CHECKING:
+    import pathlib
+
+SECRETS_SCHEMA_VERSION = 1
+DIR_MODE = 0o700
+FILE_MODE = 0o600
+
+
+class FileSecretsRepository:
+    def __init__(
+        self,
+        path: pathlib.Path,
+        key_generator: domain.KeyPairGenerator,
+    ) -> None:
+        self._path = path
+        self._key_generator = key_generator
+
+    def load(self) -> domain.SecretsBundle | None:
+        if not self._path.exists():
+            return None
+        try:
+            raw_text = self._path.read_text(encoding="utf-8")
+            payload = json.loads(raw_text)
+        except (OSError, json.JSONDecodeError) as exc:
+            msg = f"failed to read secrets file '{self._path}': {exc}"
+            raise domain.CorruptedSecretsStoreError(msg) from exc
+        return self._decode_bundle(payload)
+
+    def save(self, bundle: domain.SecretsBundle) -> None:
+        encoded = json.dumps(self._encode_bundle(bundle), indent=2, sort_keys=True)
+        atomic_file.write_text_atomic(
+            self._path,
+            encoded + "\n",
+            dir_mode=DIR_MODE,
+            file_mode=FILE_MODE,
+            fsync_file=True,
+        )
+
+    def _encode_bundle(self, bundle: domain.SecretsBundle) -> dict[str, Any]:
+        return {
+            "version": SECRETS_SCHEMA_VERSION,
+            "keypair": {
+                "private_key": _encode_bytes(bundle.keypair.private_key),
+                "public_key": _encode_bytes(bundle.keypair.public_key),
+            },
+            "devices": [
+                {
+                    "device_id": device.device_id,
+                    "name": device.name,
+                    "shared_secret": _encode_bytes(device.shared_secret),
+                    "preview_key": _encode_bytes(device.preview_key),
+                    "paired_at": device.paired_at.isoformat(),
+                    "last_seen_at": (
+                        device.last_seen_at.isoformat()
+                        if device.last_seen_at is not None
+                        else None
+                    ),
+                }
+                for device in bundle.devices
+            ],
+        }
+
+    def _decode_bundle(self, payload: object) -> domain.SecretsBundle:
+        root = _require_dict(payload, "secrets root")
+        version = root.get("version")
+        if version != SECRETS_SCHEMA_VERSION:
+            msg = f"unsupported secrets schema version: {version!r}"
+            raise domain.CorruptedSecretsStoreError(msg)
+        keypair = self._decode_keypair(root.get("keypair"))
+        devices = _decode_devices(root.get("devices"))
+        return domain.SecretsBundle(keypair=keypair, devices=devices)
+
+    def _decode_keypair(self, raw_keypair: object) -> domain.KeyPair:
+        keypair_dict = _require_dict(raw_keypair, "keypair")
+        private_key = _decode_bytes(
+            _require_str(keypair_dict.get("private_key"), "keypair.private_key"),
+            "keypair.private_key",
+        )
+        public_key = _decode_bytes(
+            _require_str(keypair_dict.get("public_key"), "keypair.public_key"),
+            "keypair.public_key",
+        )
+        try:
+            derived_public = self._key_generator.derive_public_key(private_key)
+        except ValueError as exc:
+            msg = f"invalid stored private_key: {exc}"
+            raise domain.CorruptedSecretsStoreError(msg) from exc
+        if derived_public != public_key:
+            msg = "stored public_key does not match private_key"
+            raise domain.CorruptedSecretsStoreError(msg)
+        return domain.KeyPair(private_key=private_key, public_key=public_key)
+
+
+def _decode_devices(raw_devices: object) -> tuple[domain.PairedDevice, ...]:
+    if not isinstance(raw_devices, list):
+        msg = "devices must be a list"
+        raise domain.CorruptedSecretsStoreError(msg)
+    return tuple(_decode_device(item) for item in raw_devices)
+
+
+def _decode_device(item: object) -> domain.PairedDevice:
+    record = _require_dict(item, "device entry")
+    device_id = _require_str(record.get("device_id"), "device.device_id")
+    name = _require_str(record.get("name"), "device.name")
+    shared_secret = _decode_bytes(
+        _require_str(record.get("shared_secret"), "device.shared_secret"),
+        "device.shared_secret",
+    )
+    preview_key = _decode_bytes(
+        _require_str(record.get("preview_key"), "device.preview_key"),
+        "device.preview_key",
+    )
+    paired_at = _decode_timestamp(
+        _require_str(record.get("paired_at"), "device.paired_at"),
+        "device.paired_at",
+    )
+    last_seen_at = _decode_optional_timestamp(
+        record.get("last_seen_at"),
+        "device.last_seen_at",
+    )
+    try:
+        return domain.PairedDevice(
+            device_id=device_id,
+            name=name,
+            shared_secret=shared_secret,
+            preview_key=preview_key,
+            paired_at=paired_at,
+            last_seen_at=last_seen_at,
+        )
+    except ValueError as exc:
+        msg = f"invalid device record '{device_id}': {exc}"
+        raise domain.CorruptedSecretsStoreError(msg) from exc
+
+
+def _decode_optional_timestamp(
+    value: object,
+    field_name: str,
+) -> dt.datetime | None:
+    if value is None:
+        return None
+    return _decode_timestamp(_require_str(value, field_name), field_name)
+
+
+def _require_dict(value: object, field_name: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        msg = f"{field_name} must be an object"
+        raise domain.CorruptedSecretsStoreError(msg)
+    return value
+
+
+def _require_str(value: object, field_name: str) -> str:
+    if not isinstance(value, str):
+        msg = f"{field_name} must be a string"
+        raise domain.CorruptedSecretsStoreError(msg)
+    return value
+
+
+def _encode_bytes(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode("ascii")
+
+
+def _decode_bytes(raw: str, field_name: str) -> bytes:
+    try:
+        return base64.urlsafe_b64decode(raw.encode("ascii"))
+    except (UnicodeEncodeError, binascii.Error, ValueError) as exc:
+        msg = f"{field_name} is not valid base64url: {exc}"
+        raise domain.CorruptedSecretsStoreError(msg) from exc
+
+
+def _decode_timestamp(raw: str, field_name: str) -> dt.datetime:
+    try:
+        parsed = dt.datetime.fromisoformat(raw)
+    except ValueError as exc:
+        msg = f"{field_name} is not a valid ISO-8601 timestamp: {exc}"
+        raise domain.CorruptedSecretsStoreError(msg) from exc
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=dt.UTC)
+    return parsed

@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+import base64
+import dataclasses
+import enum
+import hashlib
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    import datetime as dt
+    from collections.abc import Callable
+
+KEY_BYTE_LENGTH = 32
+MAILBOX_ID_DOMAIN_SEPARATOR = b"apollo-mailbox-v1:"
+FINGERPRINT_HEX_LENGTH = 16
+
+
+class KeyField(enum.StrEnum):
+    PRIVATE_KEY = "private_key"
+    PUBLIC_KEY = "public_key"
+    DEVICE_PSK = "device_psk"
+    PREVIEW_KEY = "preview_key"
+
+
+class InvalidKeyLengthError(ValueError):
+    def __init__(self, field: KeyField, actual: int) -> None:
+        super().__init__(f"{field.value} must be {KEY_BYTE_LENGTH} bytes, got {actual}")
+
+
+class InvalidDeviceRecordError(ValueError):
+    pass
+
+
+class DuplicateDeviceError(ValueError):
+    def __init__(self, device_id: str) -> None:
+        super().__init__(f"device '{device_id}' is already paired")
+
+
+class CorruptedSecretsStoreError(ValueError):
+    pass
+
+
+def require_key_length(field: KeyField, value: bytes) -> None:
+    if len(value) != KEY_BYTE_LENGTH:
+        raise InvalidKeyLengthError(field, len(value))
+
+
+def derive_mailbox_id(public_key: bytes) -> str:
+    require_key_length(KeyField.PUBLIC_KEY, public_key)
+    digest = hashlib.sha256(MAILBOX_ID_DOMAIN_SEPARATOR + public_key).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+def public_key_fingerprint(public_key: bytes) -> str:
+    require_key_length(KeyField.PUBLIC_KEY, public_key)
+    return hashlib.sha256(public_key).hexdigest()[:FINGERPRINT_HEX_LENGTH]
+
+
+@dataclasses.dataclass(frozen=True)
+class KeyPair:
+    private_key: bytes
+    public_key: bytes
+
+    def __post_init__(self) -> None:
+        require_key_length(KeyField.PRIVATE_KEY, self.private_key)
+        require_key_length(KeyField.PUBLIC_KEY, self.public_key)
+
+    @property
+    def mailbox_id(self) -> str:
+        return derive_mailbox_id(self.public_key)
+
+    @property
+    def fingerprint(self) -> str:
+        return public_key_fingerprint(self.public_key)
+
+
+@dataclasses.dataclass(frozen=True)
+class PairedDevice:
+    device_id: str
+    name: str
+    shared_secret: bytes
+    preview_key: bytes
+    paired_at: dt.datetime
+    last_seen_at: dt.datetime | None = None
+
+    def __post_init__(self) -> None:
+        if not self.device_id.strip():
+            msg = "device_id must not be empty"
+            raise InvalidDeviceRecordError(msg)
+        if not self.name.strip():
+            msg = "device name must not be empty"
+            raise InvalidDeviceRecordError(msg)
+        require_key_length(KeyField.DEVICE_PSK, self.shared_secret)
+        require_key_length(KeyField.PREVIEW_KEY, self.preview_key)
+        if self.paired_at.tzinfo is None:
+            msg = "paired_at must be timezone-aware"
+            raise InvalidDeviceRecordError(msg)
+        if self.last_seen_at is not None and self.last_seen_at.tzinfo is None:
+            msg = "last_seen_at must be timezone-aware"
+            raise InvalidDeviceRecordError(msg)
+
+
+@dataclasses.dataclass(frozen=True)
+class SecretsBundle:
+    keypair: KeyPair
+    devices: tuple[PairedDevice, ...] = ()
+
+
+class KeyPairGenerator(Protocol):
+    def generate(self) -> KeyPair: ...
+
+    def derive_public_key(self, private_key: bytes) -> bytes: ...
+
+
+class SecretsRepository(Protocol):
+    def load(self) -> SecretsBundle | None: ...
+
+    def save(self, bundle: SecretsBundle) -> None: ...
+
+
+class SecretsService:
+    def __init__(
+        self,
+        repository: SecretsRepository,
+        key_generator: KeyPairGenerator,
+        clock: Callable[[], dt.datetime],
+    ) -> None:
+        self._repository = repository
+        self._key_generator = key_generator
+        self._clock = clock
+
+    def load_bundle(self) -> SecretsBundle | None:
+        return self._repository.load()
+
+    def ensure_identity(self) -> KeyPair:
+        return self.ensure_bundle().keypair
+
+    def ensure_bundle(self) -> SecretsBundle:
+        existing = self._repository.load()
+        if existing is not None:
+            return existing
+        created = SecretsBundle(keypair=self._key_generator.generate())
+        self._repository.save(created)
+        return created
+
+    def list_devices(self) -> tuple[PairedDevice, ...]:
+        existing = self._repository.load()
+        if existing is None:
+            return ()
+        return existing.devices
+
+    def get_device(self, device_id: str) -> PairedDevice | None:
+        for device in self.list_devices():
+            if device.device_id == device_id:
+                return device
+        return None
+
+    def add_device(self, device: PairedDevice) -> SecretsBundle:
+        bundle = self.ensure_bundle()
+        if any(existing.device_id == device.device_id for existing in bundle.devices):
+            raise DuplicateDeviceError(device.device_id)
+        updated = SecretsBundle(
+            keypair=bundle.keypair,
+            devices=(*bundle.devices, device),
+        )
+        self._repository.save(updated)
+        return updated
+
+    def revoke_device(self, device_id: str) -> bool:
+        existing = self._repository.load()
+        if existing is None:
+            return False
+        remaining = tuple(
+            device for device in existing.devices if device.device_id != device_id
+        )
+        if len(remaining) == len(existing.devices):
+            return False
+        self._repository.save(
+            SecretsBundle(keypair=existing.keypair, devices=remaining)
+        )
+        return True
+
+    def touch_device_last_seen(self, device_id: str) -> bool:
+        existing = self._repository.load()
+        if existing is None:
+            return False
+        now = self._clock()
+        found = False
+        updated_devices: list[PairedDevice] = []
+        for device in existing.devices:
+            if device.device_id == device_id:
+                found = True
+                updated_devices.append(dataclasses.replace(device, last_seen_at=now))
+            else:
+                updated_devices.append(device)
+        if not found:
+            return False
+        self._repository.save(
+            SecretsBundle(
+                keypair=existing.keypair,
+                devices=tuple(updated_devices),
+            )
+        )
+        return True

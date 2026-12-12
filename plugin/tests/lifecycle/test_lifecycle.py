@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import pathlib
+from typing import TYPE_CHECKING, Any
 
 import apollo_plugin
+from apollo_plugin import config as plugin_config
 from apollo_plugin.lifecycle import domain
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Callable
 
 
@@ -20,10 +23,50 @@ class FakeLifecycleRegistrar:
 class FakeHermesContext:
     def __init__(self) -> None:
         self.unload_callbacks: list[Callable[[], None]] = []
+        self.registered_platforms: list[dict[str, Any]] = []
+        self.registered_cli_commands: list[dict[str, Any]] = []
 
     def on_unload(self, callback: Callable[[], None]) -> object:
         self.unload_callbacks.append(callback)
         return callback
+
+    def register_platform(
+        self,
+        *,
+        name: str,
+        label: str,
+        adapter_factory: Callable[[object], object],
+        check_fn: Callable[[], bool],
+        **entry_kwargs: object,
+    ) -> object:
+        record: dict[str, object] = {
+            "name": name,
+            "label": label,
+            "adapter_factory": adapter_factory,
+            "check_fn": check_fn,
+            **entry_kwargs,
+        }
+        self.registered_platforms.append(record)
+        return record
+
+    def register_cli_command(
+        self,
+        name: str,
+        help_text: str,
+        /,
+        setup_fn: Callable[[argparse.ArgumentParser], None],
+        handler_fn: Callable[[Any], Any] | None = None,
+        description: str = "",
+    ) -> object:
+        record = {
+            "name": name,
+            "help": help_text,
+            "setup_fn": setup_fn,
+            "handler_fn": handler_fn,
+            "description": description,
+        }
+        self.registered_cli_commands.append(record)
+        return record
 
 
 class TestPluginLifecycle:
@@ -73,7 +116,7 @@ class TestPluginLifecycle:
 
 
 class TestRegister:
-    def test_should_register_apollo_plugin_with_hermes_context(self) -> None:
+    def test_should_register_apollo_plugin_platform_and_cli_command(self) -> None:
         ctx = FakeHermesContext()
         expected = domain.RegistrationStatus(
             plugin_name="apollo",
@@ -85,3 +128,43 @@ class TestRegister:
 
         assert actual == expected
         assert len(ctx.unload_callbacks) == 1
+        assert len(ctx.registered_platforms) == 1
+        assert ctx.registered_platforms[0]["name"] == "apollo"
+        assert ctx.registered_platforms[0]["required_env"] == ["APOLLO_RELAY_URL"]
+        assert len(ctx.registered_cli_commands) == 1
+        assert ctx.registered_cli_commands[0]["name"] == "apollo"
+
+
+class TestRuntimeConfig:
+    def test_should_resolve_data_dir_under_hermes_home_when_not_overridden(
+        self,
+    ) -> None:
+        default_home = pathlib.Path("/opt/default-hermes")
+        resolved = plugin_config.resolve_runtime_config(
+            {
+                "HERMES_HOME": "/opt/custom-hermes",
+                "APOLLO_RELAY_URL": "wss://relay.example.com/",
+            },
+            default_home,
+        )
+
+        assert resolved.data_dir == pathlib.Path(
+            "/opt/custom-hermes/plugin-data/apollo"
+        )
+        assert resolved.relay_url == "wss://relay.example.com"
+        assert resolved.secrets_path == pathlib.Path(
+            "/opt/custom-hermes/plugin-data/apollo/secrets.json"
+        )
+
+    def test_should_prefer_explicit_apollo_data_dir_and_allow_missing_relay_url(
+        self,
+    ) -> None:
+        default_home = pathlib.Path("/opt/default-hermes")
+        resolved = plugin_config.resolve_runtime_config(
+            {"APOLLO_DATA_DIR": "/var/lib/apollo-test"},
+            default_home,
+        )
+
+        assert resolved.data_dir == pathlib.Path("/var/lib/apollo-test")
+        assert resolved.relay_url is None
+        assert resolved.relay_config is None
