@@ -8,6 +8,7 @@ from apollo_plugin.credentials import domain
 from apollo_plugin.shared import atomic_file, base64url
 
 if TYPE_CHECKING:
+    import contextlib
     import pathlib
 
 SECRETS_SCHEMA_VERSION = 1
@@ -22,7 +23,11 @@ class FileSecretsRepository:
         key_generator: domain.KeyPairGenerator,
     ) -> None:
         self._path = path
+        self._lock_path = path.with_name(f".{path.name}.lock")
         self._key_generator = key_generator
+
+    def lock(self) -> contextlib.AbstractContextManager[None]:
+        return atomic_file.file_lock(self._lock_path)
 
     def load(self) -> domain.SecretsBundle | None:
         if not self._path.exists():
@@ -58,6 +63,7 @@ class FileSecretsRepository:
                     "name": device.name,
                     "shared_secret": _encode_bytes(device.shared_secret),
                     "preview_key": _encode_bytes(device.preview_key),
+                    "push_token": device.push_token,
                     "paired_at": device.paired_at.isoformat(),
                     "last_seen_at": (
                         device.last_seen_at.isoformat()
@@ -127,6 +133,9 @@ def _decode_device(item: object) -> domain.PairedDevice:
         record.get("last_seen_at"),
         "device.last_seen_at",
     )
+    push_token = record.get("push_token")
+    if push_token is not None:
+        push_token = _require_str(push_token, "device.push_token")
     try:
         return domain.PairedDevice(
             device_id=device_id,
@@ -135,6 +144,7 @@ def _decode_device(item: object) -> domain.PairedDevice:
             preview_key=preview_key,
             paired_at=paired_at,
             last_seen_at=last_seen_at,
+            push_token=push_token,
         )
     except ValueError as exc:
         msg = f"invalid device record '{device_id}': {exc}"

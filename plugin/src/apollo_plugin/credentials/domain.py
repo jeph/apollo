@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import enum
 import hashlib
@@ -84,6 +85,7 @@ class PairedDevice:
     preview_key: bytes
     paired_at: dt.datetime
     last_seen_at: dt.datetime | None = None
+    push_token: str | None = dataclasses.field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if not self.device_id.strip():
@@ -126,10 +128,15 @@ class SecretsService:
         repository: SecretsRepository,
         key_generator: KeyPairGenerator,
         clock: Callable[[], dt.datetime],
+        *,
+        lock: Callable[
+            [], contextlib.AbstractContextManager[None]
+        ] = contextlib.nullcontext,
     ) -> None:
         self._repository = repository
         self._key_generator = key_generator
         self._clock = clock
+        self._lock = lock
 
     def load_bundle(self) -> SecretsBundle | None:
         return self._repository.load()
@@ -138,6 +145,10 @@ class SecretsService:
         return self.ensure_bundle().keypair
 
     def ensure_bundle(self) -> SecretsBundle:
+        with self._lock():
+            return self._ensure_bundle_unlocked()
+
+    def _ensure_bundle_unlocked(self) -> SecretsBundle:
         existing = self._repository.load()
         if existing is not None:
             return existing
@@ -152,55 +163,83 @@ class SecretsService:
         return existing.devices
 
     def get_device(self, device_id: str) -> PairedDevice | None:
-        for device in self.list_devices():
+        found = self._find_device(device_id)
+        if found is None:
+            return None
+        bundle, index = found
+        return bundle.devices[index]
+
+    def _find_device(self, device_id: str) -> tuple[SecretsBundle, int] | None:
+        bundle = self._repository.load()
+        if bundle is None:
+            return None
+        for index, device in enumerate(bundle.devices):
             if device.device_id == device_id:
-                return device
+                return bundle, index
         return None
 
     def add_device(self, device: PairedDevice) -> SecretsBundle:
-        bundle = self.ensure_bundle()
-        if any(existing.device_id == device.device_id for existing in bundle.devices):
-            raise DuplicateDeviceError(device.device_id)
-        updated = SecretsBundle(
-            keypair=bundle.keypair,
-            devices=(*bundle.devices, device),
-        )
-        self._repository.save(updated)
-        return updated
+        with self._lock():
+            bundle = self._ensure_bundle_unlocked()
+            if any(paired.device_id == device.device_id for paired in bundle.devices):
+                raise DuplicateDeviceError(device.device_id)
+            updated = dataclasses.replace(bundle, devices=(*bundle.devices, device))
+            self._repository.save(updated)
+            return updated
 
     def revoke_device(self, device_id: str) -> bool:
-        existing = self._repository.load()
-        if existing is None:
-            return False
-        remaining = tuple(
-            device for device in existing.devices if device.device_id != device_id
-        )
-        if len(remaining) == len(existing.devices):
-            return False
-        self._repository.save(
-            SecretsBundle(keypair=existing.keypair, devices=remaining)
-        )
-        return True
+        with self._lock():
+            existing = self._repository.load()
+            if existing is None:
+                return False
+            remaining = tuple(
+                device for device in existing.devices if device.device_id != device_id
+            )
+            if len(remaining) == len(existing.devices):
+                return False
+            self._repository.save(dataclasses.replace(existing, devices=remaining))
+            return True
 
     def touch_device_last_seen(self, device_id: str) -> bool:
-        existing = self._repository.load()
-        if existing is None:
-            return False
-        now = self._clock()
-        found = False
-        updated_devices: list[PairedDevice] = []
-        for device in existing.devices:
-            if device.device_id == device_id:
-                found = True
-                updated_devices.append(dataclasses.replace(device, last_seen_at=now))
-            else:
-                updated_devices.append(device)
-        if not found:
-            return False
-        self._repository.save(
-            SecretsBundle(
-                keypair=existing.keypair,
-                devices=tuple(updated_devices),
+        with self._lock():
+            found = self._find_device(device_id)
+            if found is None:
+                return False
+            bundle, index = found
+            devices = list(bundle.devices)
+            devices[index] = dataclasses.replace(
+                devices[index], last_seen_at=self._clock()
             )
-        )
-        return True
+            self._repository.save(dataclasses.replace(bundle, devices=tuple(devices)))
+            return True
+
+    def set_push_token(self, device_id: str, token: str | None) -> bool:
+        return self._update_push_token(device_id, token)
+
+    def clear_dead_token(self, device_id: str, token: str) -> None:
+        self._update_push_token(device_id, None, expected=token)
+
+    def _update_push_token(
+        self,
+        device_id: str,
+        token: str | None,
+        *,
+        expected: str | None = None,
+    ) -> bool:
+        with self._lock():
+            found = self._find_device(device_id)
+            if found is None:
+                return False
+            bundle, index = found
+            current = bundle.devices[index]
+            if expected is not None and current.push_token != expected:
+                return False
+            if current.push_token == token:
+                return True
+            devices = list(bundle.devices)
+            for other, device in enumerate(devices):
+                if token is not None and device.push_token == token:
+                    devices[other] = dataclasses.replace(device, push_token=None)
+            devices[index] = dataclasses.replace(current, push_token=token)
+            self._repository.save(dataclasses.replace(bundle, devices=tuple(devices)))
+            return True

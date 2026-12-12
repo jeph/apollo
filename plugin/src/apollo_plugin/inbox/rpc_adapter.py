@@ -3,12 +3,14 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from apollo_plugin.inbox import domain
+from apollo_plugin.push import domain as push_domain
+from apollo_plugin.push import service as push_service
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import wire_models
 
 if TYPE_CHECKING:
     from apollo_plugin.chat.event_broadcaster import SessionEventHub
-    from apollo_plugin.inbox import domain
 
 
 def to_rpc(card: domain.InboxCard) -> rpc_domain.InboxCard:
@@ -31,9 +33,22 @@ class InboxEventPublisher:
         async with self._lock:
             for card in cards:
                 payload = wire_models.inbox_card_from_domain(to_rpc(card))
+                payload.event_id = self._notify(card)
                 await self._hub.broadcast(
                     rpc_domain.EVENT_INBOX, payload.model_dump(mode="json")
                 )
+
+    def _notify(self, card: domain.InboxCard) -> str | None:
+        if card.is_read or card.conversation_id is not None:
+            return None
+        return self._hub.notify(
+            push_service.Notice(
+                domain.INBOX_CHAT_ID,
+                push_domain.Kind.INBOX,
+                card.content,
+                title=card.title or "Inbox",
+            )
+        )
 
 
 class InboxRpcAdapter:

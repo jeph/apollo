@@ -19,6 +19,7 @@ from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
+from apollo_plugin.push import domain as push_domain
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import (
@@ -88,6 +89,28 @@ class _ReadInboxHandler:
         return rpc_domain.ReadInboxResponse(through_id=request.through_id)
 
 
+class _PushHandler:
+    def __init__(self) -> None:
+        self.registration: str | None = "previous"
+        self.pending = {"e" * 128}
+
+    async def handle_set_push_token(
+        self,
+        request: rpc_domain.SetPushTokenRequest,
+    ) -> rpc_domain.SetPushTokenResponse:
+        self.registration = request.token
+        return rpc_domain.SetPushTokenResponse(ok=True)
+
+    async def handle_ack(
+        self,
+        request: rpc_domain.AckRequest,
+    ) -> rpc_domain.AckResponse:
+        if request.event_id not in self.pending:
+            return rpc_domain.AckResponse(ok=False)
+        self.pending.remove(request.event_id)
+        return rpc_domain.AckResponse(ok=True)
+
+
 class _InMemorySecretsRepo:
     def __init__(self, bundle: credentials_domain.SecretsBundle) -> None:
         self._bundle: credentials_domain.SecretsBundle | None = bundle
@@ -144,6 +167,28 @@ async def _send_rpc(
     assert raw_resp is not None
     parsed: dict[str, Any] = json.loads(raw_resp.decode("utf-8"))
     return parsed
+
+
+async def _push_rpc(
+    handler: rpc_domain.PushHandler | None,
+    method: str,
+    params: dict[str, object],
+) -> dict[str, Any]:
+    init_ch, resp_ch = await _open_noise_pair()
+    service = rpc_domain.CoreRpcService(
+        plugin_version="0.1.0",
+        handlers=rpc_domain.RpcHandlers(push_handler=handler),
+    )
+    server = jsonrpc_adapter.JsonRpcNoiseSession(
+        resp_ch,
+        jsonrpc_adapter.build_rpc_methods(service),
+    )
+    server_task = asyncio.create_task(server.serve())
+    try:
+        return await _send_rpc(init_ch, method, params)
+    finally:
+        await init_ch.close()
+        await server_task
 
 
 def _make_session_handler(
@@ -287,6 +332,8 @@ class TestWireSchemaExport:
         defs = schema["$defs"]
 
         assert set(defs.keys()) == {
+            "AckParams",
+            "AckResult",
             "ActivityStepWire",
             "ApprovalActionWire",
             "ApprovalPromptWire",
@@ -324,6 +371,8 @@ class TestWireSchemaExport:
             "RpcErrorData",
             "SendParams",
             "SendResult",
+            "SetPushTokenParams",
+            "SetPushTokenResult",
             "SlashCommandWire",
             "SlashConfirmActionWire",
             "SlashConfirmPromptWire",
@@ -348,6 +397,35 @@ class TestWireSchemaExport:
             "details",
             "min_protocol_version",
             "max_protocol_version",
+        }
+
+    @pytest.mark.parametrize(
+        "name",
+        ["TurnEventParams", "MessageEventParams", "PromptEventParams", "InboxCardWire"],
+    )
+    def test_should_allow_events_without_an_acknowledgement_id(self, name: str) -> None:
+        event = schema_export.build_wire_schema()["$defs"][name]
+
+        assert "event_id" in event["properties"]
+        assert "event_id" not in event["required"]
+
+    def test_should_include_the_acknowledgement_id_on_a_live_message(self) -> None:
+        message = wire_models.MessageEventParams(
+            conversation_id="thread-1",
+            role=wire_models.WireMessageRole.ASSISTANT,
+            content="Ready",
+            timestamp_ms=42,
+            event_id="event-3",
+        )
+
+        assert message.model_dump(mode="json") == {
+            "conversation_id": "thread-1",
+            "role": "assistant",
+            "content": "Ready",
+            "timestamp_ms": 42,
+            "event_id": "event-3",
+            "message_id": None,
+            "client_message_id": None,
         }
 
     def test_should_serialize_default_fields_explicitly_when_dumping(self) -> None:
@@ -580,6 +658,21 @@ class TestJsonRpcNoiseSession:
         ("method", "params"),
         [
             ("hello", {"protocol_version": "1"}),
+            ("ack", {}),
+            ("ack", {"event_id": ""}),
+            ("ack", {"event_id": "e" * 129}),
+            ("ack", {"event_id": 1}),
+            ("ack", {"event_id": "e", "device_id": "other"}),
+            ("set_push_token", {}),
+            ("set_push_token", {"token": ""}),
+            ("set_push_token", {"token": "sensitive value"}),
+            ("set_push_token", {"token": "sensitive\n"}),
+            ("set_push_token", {"token": "sensitive\x7f"}),
+            ("set_push_token", {"token": "sensitivé"}),
+            ("set_push_token", {"token": "t" * (push_domain.MAX_TOKEN_BYTES + 1)}),
+            ("set_push_token", {"token": True}),
+            ("set_push_token", {"token": "sensitive", "device_id": "other"}),
+            ("set_push_token", {"sensitive": "value"}),
             ("read_inbox", {}),
             ("read_inbox", {"through_id": None}),
             ("read_inbox", {"through_id": 0}),
@@ -616,11 +709,80 @@ class TestJsonRpcNoiseSession:
             reply = await _send_rpc(init_ch, method, params)
             assert reply["error"]["code"] == jsonrpc_adapter.JSONRPC_INVALID_PARAMS_CODE
             assert reply["error"]["data"]["reason"] == "invalid_params"
+            assert "sensitive" not in json.dumps(reply)
 
             await init_ch.close()
             await server_task
 
         asyncio.run(_scenario())
+
+    @pytest.mark.parametrize("token", [None, "!", "~" * push_domain.MAX_TOKEN_BYTES])
+    def test_should_register_or_clear_a_push_token_without_echoing_it(
+        self,
+        token: str | None,
+    ) -> None:
+        handler = _PushHandler()
+
+        reply = asyncio.run(_push_rpc(handler, "set_push_token", {"token": token}))
+
+        assert handler.registration == token
+        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"ok": True}}
+
+    @pytest.mark.parametrize(
+        ("event_id", "ok"),
+        [("e" * 128, True), ("unknown", False)],
+    )
+    def test_should_return_whether_the_event_was_acknowledged(
+        self,
+        event_id: str,
+        *,
+        ok: bool,
+    ) -> None:
+        handler = _PushHandler()
+
+        reply = asyncio.run(_push_rpc(handler, "ack", {"event_id": event_id}))
+
+        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"ok": ok}}
+
+    @pytest.mark.parametrize(
+        ("method", "params"),
+        [("ack", {"event_id": "e"}), ("set_push_token", {"token": "sensitive"})],
+    )
+    def test_should_require_an_authenticated_device_for_push_requests(
+        self,
+        method: str,
+        params: dict[str, object],
+    ) -> None:
+        reply = asyncio.run(_push_rpc(None, method, params))
+
+        assert reply["error"]["code"] == jsonrpc_adapter.ERROR_CODE_UNAUTHORIZED
+        assert reply["error"]["data"]["reason"] == "unauthorized"
+        assert "sensitive" not in json.dumps(reply)
+
+    @pytest.mark.parametrize(
+        ("error_type", "code"),
+        [(rpc_domain.GatewayUnavailableError, -32004), (OSError, -32603)],
+    )
+    def test_should_keep_tokens_out_of_handler_errors_and_logs(
+        self,
+        error_type: type[Exception],
+        code: int,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        class _FailingHandler(_PushHandler):
+            async def handle_set_push_token(
+                self,
+                request: rpc_domain.SetPushTokenRequest,
+            ) -> rpc_domain.SetPushTokenResponse:
+                raise error_type(request.token)
+
+        reply = asyncio.run(
+            _push_rpc(_FailingHandler(), "set_push_token", {"token": "sensitive"}),
+        )
+
+        assert reply["error"]["code"] == code
+        assert "sensitive" not in json.dumps(reply)
+        assert "sensitive" not in caplog.text
 
     def test_should_apply_the_read_boundary_and_return_it_to_the_client(self) -> None:
         async def _scenario() -> None:

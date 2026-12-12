@@ -1,5 +1,34 @@
 {
   "$defs": {
+    "AckParams": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id"
+      ],
+      "title": "AckParams",
+      "type": "object"
+    },
+    "AckResult": {
+      "properties": {
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "title": "AckResult",
+      "type": "object"
+    },
     "ActivityStepWire": {
       "properties": {
         "arguments": {
@@ -708,6 +737,20 @@
           "title": "Created At Ms",
           "type": "integer"
         },
+        "event_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
         "is_read": {
           "title": "Is Read",
           "type": "boolean"
@@ -757,6 +800,20 @@
         "conversation_id": {
           "title": "Conversation Id",
           "type": "string"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
         },
         "message_id": {
           "anyOf": [
@@ -1058,6 +1115,20 @@
         "conversation_id": {
           "title": "Conversation Id",
           "type": "string"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
         },
         "kind": {
           "$ref": "#/$defs/WirePromptKind"
@@ -1444,6 +1515,43 @@
       "title": "SendResult",
       "type": "object"
     },
+    "SetPushTokenParams": {
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "^[!-~]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Token"
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "title": "SetPushTokenParams",
+      "type": "object"
+    },
+    "SetPushTokenResult": {
+      "properties": {
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "title": "SetPushTokenResult",
+      "type": "object"
+    },
     "SlashCommandWire": {
       "properties": {
         "aliases": {
@@ -1772,6 +1880,20 @@
           "default": null,
           "title": "Error"
         },
+        "event_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
         "status": {
           "$ref": "#/$defs/WireTurnStatus"
         },
@@ -1875,6 +1997,12 @@
     }
   },
   "properties": {
+    "ack_params": {
+      "$ref": "#/$defs/AckParams"
+    },
+    "ack_result": {
+      "$ref": "#/$defs/AckResult"
+    },
     "commands_params": {
       "$ref": "#/$defs/CommandsParams"
     },
@@ -1950,6 +2078,12 @@
     "send_result": {
       "$ref": "#/$defs/SendResult"
     },
+    "set_push_token_params": {
+      "$ref": "#/$defs/SetPushTokenParams"
+    },
+    "set_push_token_result": {
+      "$ref": "#/$defs/SetPushTokenResult"
+    },
     "step_event_params": {
       "$ref": "#/$defs/StepEventParams"
     },
@@ -1974,6 +2108,10 @@
     "hello_result",
     "pair_params",
     "pair_result",
+    "set_push_token_params",
+    "set_push_token_result",
+    "ack_params",
+    "ack_result",
     "send_params",
     "send_result",
     "stop_params",

@@ -1,18 +1,47 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 
+from apollo_plugin.push import domain as push_domain
 from apollo_plugin.relay import domain
 
 JSONRPC_VERSION = "2.0"
 METHOD_APP_CONNECT = "app_connect"
+METHOD_PUSH = "push"
 
 
 class ControlProtocolError(ValueError):
     pass
 
 
-def parse_control_message(raw: str) -> domain.AppConnectSignal | None:
+@dataclasses.dataclass(frozen=True)
+class PushReply:
+    request_id: int
+    delivery: push_domain.Delivery
+
+
+def encode_push(request_id: int, push: push_domain.Push) -> str:
+    params = {
+        "token": push.token,
+        "conversation_id": push.conversation_id,
+        "kind": push.kind.value,
+    }
+    if push.preview is not None:
+        params["preview"] = push.preview
+    return json.dumps(
+        {
+            "jsonrpc": JSONRPC_VERSION,
+            "id": request_id,
+            "method": METHOD_PUSH,
+            "params": params,
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
+def parse_control_message(raw: str) -> domain.AppConnectSignal | PushReply | None:
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -23,12 +52,12 @@ def parse_control_message(raw: str) -> domain.AppConnectSignal | None:
         msg = "control message must be a JSON object"
         raise ControlProtocolError(msg)
     if payload.get("jsonrpc") != JSONRPC_VERSION:
-        msg = f"unsupported jsonrpc version: {payload.get('jsonrpc')!r}"
+        msg = "unsupported jsonrpc version"
         raise ControlProtocolError(msg)
 
-    method = payload.get("method")
-    if method is None:
-        return None
+    if "method" not in payload:
+        return _parse_push_reply(payload)
+    method = payload["method"]
     if not isinstance(method, str):
         msg = "control message method must be a string"
         raise ControlProtocolError(msg)
@@ -36,6 +65,22 @@ def parse_control_message(raw: str) -> domain.AppConnectSignal | None:
         return None
 
     return _parse_app_connect_params(payload.get("params"))
+
+
+def _parse_push_reply(payload: dict[str, object]) -> PushReply | None:
+    request_id = payload.get("id")
+    if not isinstance(request_id, int) or isinstance(request_id, bool):
+        return None
+    if "error" in payload:
+        return PushReply(request_id, push_domain.Delivery.FAILED)
+    result = payload.get("result")
+    if not isinstance(result, dict) or "status" not in result:
+        return None
+    try:
+        delivery = push_domain.Delivery(result["status"])
+    except ValueError:
+        delivery = push_domain.Delivery.FAILED
+    return PushReply(request_id, delivery)
 
 
 def _parse_app_connect_params(raw_params: object) -> domain.AppConnectSignal:

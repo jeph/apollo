@@ -133,6 +133,7 @@ class ChatMessageEvent:
     timestamp_ms: int
     message_id: int | None = None
     client_message_id: str | None = None
+    is_failure: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -748,6 +749,8 @@ class ChatService:
             conversation_id,
             content,
             assistant_row=assistant_row,
+            is_failure=active_turn is not None
+            and active_turn.pending_failure is not None,
         )
 
     async def _publish_persisted_user_row(
@@ -777,31 +780,28 @@ class ChatService:
         content: str,
         *,
         assistant_row: PersistedMessage | None,
+        is_failure: bool,
     ) -> str:
         if assistant_row is not None:
             self._advance_watermark(conversation_id, assistant_row.message_id)
-            await self._event_publisher.publish_message(
-                ChatMessageEvent(
-                    conversation_id=conversation_id,
-                    role=MessageRole.ASSISTANT,
-                    content=content,
-                    timestamp_ms=assistant_row.timestamp_ms,
-                    message_id=assistant_row.message_id,
-                ),
-            )
-            return str(assistant_row.message_id)
-
-        now_ms = self._now_ms()
+        timestamp = (
+            assistant_row.timestamp_ms if assistant_row is not None else self._now_ms()
+        )
         await self._event_publisher.publish_message(
             ChatMessageEvent(
                 conversation_id=conversation_id,
                 role=MessageRole.ASSISTANT,
                 content=content,
-                timestamp_ms=now_ms,
-                message_id=None,
+                timestamp_ms=timestamp,
+                message_id=assistant_row.message_id
+                if assistant_row is not None
+                else None,
+                is_failure=is_failure,
             ),
         )
-        return f"ephemeral-{now_ms}"
+        if assistant_row is not None:
+            return str(assistant_row.message_id)
+        return f"ephemeral-{timestamp}"
 
     async def on_turn_completed(
         self,

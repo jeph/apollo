@@ -97,11 +97,16 @@ _SIMPLE_ERROR_SPECS: tuple[
 )
 
 
-def _domain_error_result(error: rpc_domain.RpcDomainError) -> object:
+def _domain_error_result(
+    error: rpc_domain.RpcDomainError,
+    *,
+    hide_details: bool = False,
+) -> object:
+    details = "Request failed" if hide_details else error.details
     if isinstance(error, rpc_domain.UnsupportedProtocolVersionError):
         data = wire_models.RpcErrorData(
             reason=wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
-            details=error.details,
+            details=details,
             min_protocol_version=error.min_version,
             max_protocol_version=error.max_version,
         )
@@ -112,12 +117,12 @@ def _domain_error_result(error: rpc_domain.RpcDomainError) -> object:
         )
     for error_type, code, message, reason in _SIMPLE_ERROR_SPECS:
         if isinstance(error, error_type):
-            data = wire_models.RpcErrorData(reason=reason, details=error.details)
+            data = wire_models.RpcErrorData(reason=reason, details=details)
             return _error_result(code, message, data=data.model_dump(mode="json"))
 
     data = wire_models.RpcErrorData(
         reason=wire_models.REASON_INVALID_PARAMS,
-        details=error.details,
+        details=details,
     )
     return _error_result(
         JSONRPC_INVALID_PARAMS_CODE,
@@ -130,15 +135,23 @@ def _make_typed_method(
     params_cls: type[_ParamsT],
     handler: Callable[[_ParamsT], Awaitable[_ResultT]],
 ) -> JsonRpcMethod:
+    sensitive = params_cls.model_config.get("hide_input_in_errors", False)
+
     async def _method(**kwargs: object) -> object:
         try:
             params = params_cls.model_validate(kwargs)
         except pydantic.ValidationError as exc:
-            return _domain_error_result(rpc_domain.InvalidParamsError(str(exc)))
+            details = "Invalid request parameters" if sensitive else str(exc)
+            return _domain_error_result(rpc_domain.InvalidParamsError(details))
         try:
             result_model = await handler(params)
         except rpc_domain.RpcDomainError as exc:
-            return _domain_error_result(exc)
+            return _domain_error_result(exc, hide_details=sensitive)
+        except Exception as exc:
+            if not sensitive:
+                raise
+            message = f"Request failed ({type(exc).__name__})"
+            raise RuntimeError(message) from None
         return _success_result(result_model.model_dump(mode="json"))
 
     return _method
@@ -187,6 +200,18 @@ def build_rpc_methods(
             wire_models.pair_params_to_domain,
             service.handle_pair,
             wire_models.pair_result_from_domain,
+        ),
+        rpc_domain.METHOD_SET_PUSH_REGISTRATION: _bind_async_method(
+            wire_models.SetPushTokenParams,
+            wire_models.set_push_token_params_to_domain,
+            service.handle_set_push_token,
+            wire_models.set_push_token_result_from_domain,
+        ),
+        rpc_domain.METHOD_ACK: _bind_async_method(
+            wire_models.AckParams,
+            wire_models.ack_params_to_domain,
+            service.handle_ack,
+            wire_models.ack_result_from_domain,
         ),
         rpc_domain.METHOD_SEND: _bind_async_method(
             wire_models.SendParams,

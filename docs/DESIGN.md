@@ -384,8 +384,8 @@ Calls from the app:
 | `send` | A message for a conversation |
 | `respond` | The answer to a question, an approval or a menu, including Skip and Cancel |
 | `stop` | Stop the running task in a conversation |
-| `ack` | "I have this conversation up to message N". Sent only while the app is on screen, so its absence triggers a push |
-| `set_push_token` | Sent on launch and when the token changes |
+| `ack` | Acknowledge a live notification by `event_id` while the app is on screen. This also covers prompts, failures and Inbox arrivals without a chat message ID. |
+| `set_push_token` | Register this phone's token on launch and when it changes. Send null to unregister it. |
 | `rename`, `delete` | Manage a conversation |
 | `commands` | Hermes's commands with their descriptions, for the list shown when the user types `/` |
 

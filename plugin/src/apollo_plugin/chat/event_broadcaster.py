@@ -4,8 +4,12 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.noise import domain as noise_domain
+from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import rpc_adapter as prompt_rpc_adapter
+from apollo_plugin.push import domain as push_domain
+from apollo_plugin.push import service as push_service
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import wire_models
@@ -14,8 +18,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Mapping, Sequence
 
     from apollo_plugin.chat import activity, conversations
-    from apollo_plugin.chat import domain as chat_domain
-    from apollo_plugin.prompts import domain as prompts_domain
 
 _LOGGER = logging.getLogger(__name__)
 _BROADCAST_DELIVERY_ERRORS = (
@@ -36,10 +38,12 @@ class SessionEventHub:
     def __init__(
         self,
         *,
+        pushes: push_service.PushService | None = None,
         catchup_events_factory: (
             Callable[[], Sequence[tuple[str, Mapping[str, object]]]] | None
         ) = None,
     ) -> None:
+        self._pushes = pushes
         self._slots: list[_SessionSlot] = []
         self._catchup_events_factory = catchup_events_factory
 
@@ -64,6 +68,24 @@ class SessionEventHub:
 
     def unregister(self, sender: rpc_domain.EventSender) -> None:
         self._slots = [slot for slot in self._slots if slot.sender is not sender]
+
+    def notify(self, notice: push_service.Notice) -> str | None:
+        if self._pushes is None:
+            return None
+        return self._pushes.notify(notice, connected=bool(self._slots))
+
+    def close_prompt(self, event: prompts_domain.PromptClosedEvent) -> None:
+        if self._pushes is None:
+            return
+        timeout = None
+        if event.reason == prompts_domain.PromptCloseReason.TIMED_OUT:
+            timeout = {
+                prompts_domain.PromptKind.QUESTION: push_domain.Kind.QUESTION_TIMEOUT,
+                prompts_domain.PromptKind.APPROVAL: push_domain.Kind.APPROVAL_TIMEOUT,
+            }.get(event.kind)
+        self._pushes.close_prompt(
+            event.conversation_id, event.prompt_id, timeout=timeout
+        )
 
     async def broadcast(
         self,
@@ -180,7 +202,17 @@ class RpcChatEventPublisher:
         self._hub = hub
 
     async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
+        event_id = None
+        if event.status == chat_domain.TurnStatus.FAILED:
+            event_id = self._hub.notify(
+                push_service.Notice(
+                    event.conversation_id,
+                    push_domain.Kind.FAILURE,
+                    event.error or "Something went wrong",
+                )
+            )
         wire_payload = wire_models.TurnEventParams(
+            event_id=event_id,
             conversation_id=event.conversation_id,
             status=wire_models.WireTurnStatus(event.status.value),
             timestamp_ms=event.timestamp_ms,
@@ -193,7 +225,17 @@ class RpcChatEventPublisher:
         )
 
     async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
+        event_id = None
+        if event.role == chat_domain.MessageRole.ASSISTANT and not event.is_failure:
+            event_id = self._hub.notify(
+                push_service.Notice(
+                    event.conversation_id,
+                    push_domain.Kind.REPLY,
+                    event.content,
+                )
+            )
         wire_payload = wire_models.MessageEventParams(
+            event_id=event_id,
             conversation_id=event.conversation_id,
             role=wire_models.WireMessageRole(event.role.value),
             content=event.content,
@@ -250,6 +292,20 @@ class RpcChatEventPublisher:
 
     async def publish_prompt(self, prompt: prompts_domain.ActivePrompt) -> None:
         wire_payload = _prompt_event_wire_payload(prompt)
+        body = None
+        if prompt.question is not None:
+            body = prompt.question.question
+        elif prompt.approval is not None:
+            body = prompt.approval.command
+        if body is not None:
+            wire_payload.event_id = self._hub.notify(
+                push_service.Notice(
+                    prompt.conversation_id,
+                    push_domain.Kind.WAITING,
+                    body,
+                    prompt_id=prompt.prompt_id,
+                )
+            )
         await self._hub.broadcast(
             rpc_domain.EVENT_PROMPT,
             wire_payload.model_dump(mode="json"),
@@ -259,6 +315,7 @@ class RpcChatEventPublisher:
         self,
         event: prompts_domain.PromptClosedEvent,
     ) -> None:
+        self._hub.close_prompt(event)
         wire_payload = wire_models.PromptClosedEventParams(
             prompt_id=event.prompt_id,
             conversation_id=event.conversation_id,

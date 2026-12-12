@@ -5,6 +5,7 @@ from typing import Annotated, TypeAlias
 
 import pydantic
 
+from apollo_plugin.push import domain as push_domain
 from apollo_plugin.rpc import domain as rpc_domain
 
 REASON_UNSUPPORTED_PROTOCOL_VERSION = "unsupported_protocol_version"
@@ -16,6 +17,15 @@ REASON_NOT_FOUND = "not_found"
 REASON_CONFLICT = "conflict"
 
 _InboxCardId: TypeAlias = Annotated[int, pydantic.Field(gt=0, le=2**63 - 1)]
+_EventId: TypeAlias = Annotated[str, pydantic.Field(min_length=1, max_length=128)]
+_PushToken: TypeAlias = Annotated[
+    str,
+    pydantic.Field(
+        min_length=1,
+        max_length=push_domain.MAX_TOKEN_BYTES,
+        pattern="^[!-~]+$",
+    ),
+]
 
 
 class ApolloWireModel(pydantic.BaseModel):
@@ -100,6 +110,26 @@ class PairResult(ApolloWireModel):
     device_id: str
     device_secret: str
     preview_key: str
+
+
+class _PushParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+
+class SetPushTokenParams(_PushParams):
+    token: _PushToken | None = pydantic.Field(repr=False)
+
+
+class SetPushTokenResult(ApolloWireModel):
+    ok: bool
+
+
+class AckParams(_PushParams):
+    event_id: _EventId
+
+
+class AckResult(ApolloWireModel):
+    ok: bool
 
 
 class SendParams(ApolloWireModel):
@@ -216,7 +246,14 @@ class SlashConfirmPromptWire(ApolloWireModel):
     timeout_seconds: int | None = None
 
 
-class PromptEventParams(ApolloWireModel):
+class _AcknowledgableEvent(ApolloWireModel):
+    event_id: _EventId | None = pydantic.Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+
+
+class PromptEventParams(_AcknowledgableEvent):
     prompt_id: str
     conversation_id: str
     kind: WirePromptKind
@@ -271,7 +308,7 @@ class CommandsResult(ApolloWireModel):
     commands: list[SlashCommandWire] = pydantic.Field(default_factory=list)
 
 
-class InboxCardWire(ApolloWireModel):
+class InboxCardWire(_AcknowledgableEvent):
     card_id: _InboxCardId
     title: str | None = None
     content: str
@@ -352,7 +389,7 @@ class HistoryResult(ApolloWireModel):
     fingerprint: str
 
 
-class TurnEventParams(ApolloWireModel):
+class TurnEventParams(_AcknowledgableEvent):
     conversation_id: str
     status: WireTurnStatus
     timestamp_ms: int
@@ -360,7 +397,7 @@ class TurnEventParams(ApolloWireModel):
     error: str | None = None
 
 
-class MessageEventParams(ApolloWireModel):
+class MessageEventParams(_AcknowledgableEvent):
     conversation_id: str
     role: WireMessageRole
     content: str
@@ -413,6 +450,10 @@ class ApolloWireSchema(ApolloWireModel):
     hello_result: HelloResult
     pair_params: PairParams
     pair_result: PairResult
+    set_push_token_params: SetPushTokenParams
+    set_push_token_result: SetPushTokenResult
+    ack_params: AckParams
+    ack_result: AckResult
     send_params: SendParams
     send_result: SendResult
     stop_params: StopParams
@@ -465,6 +506,26 @@ def pair_result_from_domain(response: rpc_domain.PairResponse) -> PairResult:
         device_secret=response.device_secret,
         preview_key=response.preview_key,
     )
+
+
+def set_push_token_params_to_domain(
+    params: SetPushTokenParams,
+) -> rpc_domain.SetPushTokenRequest:
+    return rpc_domain.SetPushTokenRequest(token=params.token)
+
+
+def set_push_token_result_from_domain(
+    response: rpc_domain.SetPushTokenResponse,
+) -> SetPushTokenResult:
+    return SetPushTokenResult(ok=response.ok)
+
+
+def ack_params_to_domain(params: AckParams) -> rpc_domain.AckRequest:
+    return rpc_domain.AckRequest(event_id=params.event_id)
+
+
+def ack_result_from_domain(response: rpc_domain.AckResponse) -> AckResult:
+    return AckResult(ok=response.ok)
 
 
 def send_params_to_domain(params: SendParams) -> rpc_domain.SendRequest:

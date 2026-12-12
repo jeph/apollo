@@ -15,6 +15,8 @@ MAX_DEVICE_NAME_LENGTH = 128
 
 METHOD_HELLO = "hello"
 METHOD_PAIR = "pair"
+METHOD_SET_PUSH_REGISTRATION = "set_push_token"
+METHOD_ACK = "ack"
 METHOD_SEND = "send"
 METHOD_STOP = "stop"
 METHOD_SYNC = "sync"
@@ -101,6 +103,26 @@ class PairResponse:
     device_id: str
     device_secret: str
     preview_key: str
+
+
+@dataclasses.dataclass(frozen=True)
+class SetPushTokenRequest:
+    token: str | None = dataclasses.field(repr=False)
+
+
+@dataclasses.dataclass(frozen=True)
+class SetPushTokenResponse:
+    ok: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class AckRequest:
+    event_id: str
+
+
+@dataclasses.dataclass(frozen=True)
+class AckResponse:
+    ok: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -470,6 +492,15 @@ class PairHandler(Protocol):
     async def handle_pair(self, request: PairRequest) -> PairResponse: ...
 
 
+class PushHandler(Protocol):
+    async def handle_set_push_token(
+        self,
+        request: SetPushTokenRequest,
+    ) -> SetPushTokenResponse: ...
+
+    async def handle_ack(self, request: AckRequest) -> AckResponse: ...
+
+
 class SendHandler(Protocol):
     async def handle_send(self, request: SendRequest) -> SendResponse: ...
 
@@ -549,6 +580,7 @@ class RpcHandlers:
     respond_handler: RespondHandler | None = None
     commands_handler: CommandsHandler | None = None
     read_inbox_handler: ReadInboxHandler | None = None
+    push_handler: PushHandler | None = None
 
 
 class CoreRpcService:
@@ -571,6 +603,7 @@ class CoreRpcService:
         self._min_protocol_version = min_protocol_version
         self._max_protocol_version = max_protocol_version
         self._pair_handler = resolved.pair_handler
+        self._push_handler = resolved.push_handler
         self._send_handler = resolved.send_handler
         self._stop_handler = resolved.stop_handler
         self._sync_handler = resolved.sync_handler
@@ -605,6 +638,19 @@ class CoreRpcService:
         return await self._pair_handler.handle_pair(
             PairRequest(device_name=device_name),
         )
+
+    async def handle_set_push_token(
+        self,
+        request: SetPushTokenRequest,
+    ) -> SetPushTokenResponse:
+        if self._push_handler is None:
+            raise UnauthorizedError
+        return await self._push_handler.handle_set_push_token(request)
+
+    async def handle_ack(self, request: AckRequest) -> AckResponse:
+        if self._push_handler is None:
+            raise UnauthorizedError
+        return await self._push_handler.handle_ack(request)
 
     async def handle_send(self, request: SendRequest) -> SendResponse:
         if self._send_handler is None:

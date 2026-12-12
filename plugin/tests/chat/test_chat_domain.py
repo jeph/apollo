@@ -769,6 +769,7 @@ class TestChatServiceTurnFailure:
                 timestamp_ms=1_700_000_002_000,
                 message_id=11,
                 client_message_id=None,
+                is_failure=True,
             ),
         ]
         assert publisher.turns == [

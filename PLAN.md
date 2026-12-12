@@ -112,7 +112,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Unread badges in conversation list (38), top in-app banners for replies/waiting prompts in other threads (36–37), and foreground-only `ack` calls to the plugin.
 - [x] **30. `relay` — FCM push delivery**
   Accept push requests from plugins over the control WS, deliver through FCM with short retries, and return dead-token notifications to the plugin.
-- [ ] **31. `plugin` — Push tokens, `ack` timers & encrypted previews**
+- [x] **31. `plugin` — Push tokens, `ack` timers & encrypted previews**
   Store push tokens (`set_push_token`), track in-memory `ack` timers, encrypt previews with `preview_key` (`ChaCha20-Poly1305` + shared cross-platform test vector), and request relay pushes for reply/waiting/Inbox/failure (plus timeout replacement via `tag`/`apns-collapse-id`).
 - [ ] **32. `app` — Notification onboarding & FCM token lifecycle**
   Notification permission screen (04), `firebase_messaging` token registration/rotation sending `set_push_token`, and notification tap deep-linking.

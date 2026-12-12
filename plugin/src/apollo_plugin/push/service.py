@@ -1,0 +1,193 @@
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import functools
+import logging
+from typing import TYPE_CHECKING, Protocol
+
+from apollo_plugin.push import domain
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from apollo_plugin.chat import domain as chat_domain
+    from apollo_plugin.credentials import domain as credentials_domain
+
+_LOGGER = logging.getLogger(__name__)
+ACK_SECONDS = 3.0
+
+
+class DeviceStore(Protocol):
+    def list_devices(self) -> tuple[credentials_domain.PairedDevice, ...]: ...
+    def clear_dead_token(self, device_id: str, token: str) -> None: ...
+
+
+class PreviewCipher(Protocol):
+    def encrypt(
+        self,
+        *,
+        key: bytes,
+        conversation_id: str,
+        kind: domain.Kind,
+        title: str,
+        body: str,
+    ) -> str: ...
+
+
+@dataclasses.dataclass(frozen=True)
+class Dependencies:
+    devices: DeviceStore
+    cipher: PreviewCipher
+    send: Callable[[domain.Push], Awaitable[domain.Delivery]]
+    title: Callable[[str], Awaitable[str | None]]
+    scheduler: chat_domain.DeltaFlushScheduler
+    next_id: Callable[[], str]
+
+
+@dataclasses.dataclass(frozen=True)
+class Notice:
+    conversation_id: str
+    kind: domain.Kind
+    body: str
+    title: str | None = None
+    prompt_id: str | None = None
+
+
+@dataclasses.dataclass
+class _Waiting:
+    event_id: str
+    prompt_id: str
+    delivered: set[str] = dataclasses.field(default_factory=set, repr=False)
+    closed: bool = False
+    lock: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Pending:
+    conversation_id: str
+    timer: chat_domain.TimerHandle
+
+
+class PushService:
+    def __init__(self, deps: Dependencies) -> None:
+        self._deps = deps
+        self._pending: dict[str, _Pending] = {}
+        self._waiting: dict[str, _Waiting] = {}
+
+    def notify(self, notice: Notice, *, connected: bool) -> str:
+        event_id = self._deps.next_id()
+        waiting = None
+        if notice.prompt_id is not None:
+            waiting = _Waiting(event_id, notice.prompt_id)
+            self._waiting[notice.conversation_id] = waiting
+        timer = self._deps.scheduler.schedule_later(
+            ACK_SECONDS if connected else 0,
+            functools.partial(self._deliver, event_id, notice, waiting),
+        )
+        self._pending[event_id] = _Pending(notice.conversation_id, timer)
+        return event_id
+
+    def acknowledge(self, event_id: str) -> None:
+        entry = self._pending.pop(event_id, None)
+        if entry is not None:
+            entry.timer.cancel()
+
+    def close_prompt(
+        self, conversation_id: str, prompt_id: str, *, timeout: domain.Kind | None
+    ) -> None:
+        waiting = self._waiting.get(conversation_id)
+        if waiting is None or waiting.prompt_id != prompt_id:
+            return
+        del self._waiting[conversation_id]
+        waiting.closed = True
+        self.acknowledge(waiting.event_id)
+        if timeout is not None:
+            self._deps.scheduler.schedule_soon(
+                functools.partial(self._replace, waiting, conversation_id, timeout),
+            )
+
+    def forget(self, conversation_id: str) -> None:
+        for event_id, entry in tuple(self._pending.items()):
+            if entry.conversation_id == conversation_id:
+                self.acknowledge(event_id)
+        self._waiting.pop(conversation_id, None)
+
+    def close(self) -> None:
+        for pending in self._pending.values():
+            pending.timer.cancel()
+        self._pending.clear()
+        self._waiting.clear()
+
+    async def _deliver(
+        self, event_id: str, notice: Notice, waiting: _Waiting | None
+    ) -> None:
+        if self._pending.pop(event_id, None) is None:
+            return
+        if waiting is None:
+            await self._send_all(notice)
+            return
+        async with waiting.lock:
+            if self._waiting.get(notice.conversation_id) is waiting:
+                await self._send_all(notice, waiting)
+
+    async def _send_all(self, notice: Notice, waiting: _Waiting | None = None) -> None:
+        devices = self._deps.devices.list_devices()
+        if not any(device.push_token is not None for device in devices):
+            return
+        title = notice.title
+        if title is None:
+            title = await self._deps.title(notice.conversation_id)
+            devices = self._deps.devices.list_devices()
+        if waiting is not None and waiting.closed:
+            return
+        await asyncio.gather(
+            *(
+                self._send_preview(device, notice, title or "Hermes", waiting)
+                for device in devices
+                if device.push_token is not None
+            )
+        )
+
+    async def _send_preview(
+        self,
+        device: credentials_domain.PairedDevice,
+        notice: Notice,
+        title: str,
+        waiting: _Waiting | None,
+    ) -> None:
+        token = device.push_token
+        if token is None:
+            return
+        preview = self._deps.cipher.encrypt(
+            key=device.preview_key,
+            conversation_id=notice.conversation_id,
+            kind=notice.kind,
+            title=title,
+            body=notice.body,
+        )
+        push = domain.Push(token, notice.conversation_id, notice.kind, preview)
+        if await self._send(device.device_id, push) and waiting is not None:
+            waiting.delivered.add(token)
+
+    async def _replace(
+        self, waiting: _Waiting, conversation_id: str, kind: domain.Kind
+    ) -> None:
+        async with waiting.lock:
+            if not waiting.delivered or conversation_id in self._waiting:
+                return
+            for device in self._deps.devices.list_devices():
+                token = device.push_token
+                if token is not None and token in waiting.delivered:
+                    await self._send(
+                        device.device_id,
+                        domain.Push(token, conversation_id, kind, None),
+                    )
+
+    async def _send(self, device_id: str, push: domain.Push) -> bool:
+        result = await self._deps.send(push)
+        if result == domain.Delivery.UNREGISTERED:
+            self._deps.devices.clear_dead_token(device_id, push.token)
+        elif result == domain.Delivery.FAILED:
+            _LOGGER.warning("Relay could not deliver a %s notification", push.kind)
+        return result == domain.Delivery.SENT

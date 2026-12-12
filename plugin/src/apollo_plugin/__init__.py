@@ -4,6 +4,7 @@ import asyncio
 import dataclasses
 import datetime as dt
 import os
+import secrets
 import uuid
 from typing import TYPE_CHECKING
 
@@ -42,6 +43,10 @@ from apollo_plugin.pairing import qr_adapter
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 from apollo_plugin.prompts import rpc_adapter as prompts_rpc_adapter
+from apollo_plugin.push import domain as push_domain
+from apollo_plugin.push import preview
+from apollo_plugin.push import rpc_adapter as push_rpc
+from apollo_plugin.push import service as push_service
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.relay import status_store, ws_adapter
 from apollo_plugin.rpc import domain as rpc_domain
@@ -51,7 +56,7 @@ from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 
 PLUGIN_METADATA = lifecycle_domain.PluginMetadata(
@@ -118,12 +123,63 @@ def _build_inbox(
     )
 
 
+def _build_pushes(
+    devices: credentials_domain.SecretsService,
+    conversation_store: conversations.ConversationStore,
+    scheduler: chat_domain.DeltaFlushScheduler,
+    relay: Callable[[], relay_domain.RelayClient | None],
+) -> push_service.PushService:
+    async def _title(conversation_id: str) -> str | None:
+        summary = await conversation_store.get_conversation(conversation_id)
+        return summary.title if summary is not None else None
+
+    async def _send_push(push: push_domain.Push) -> push_domain.Delivery:
+        client = relay()
+        if client is None:
+            return push_domain.Delivery.FAILED
+        return await client.send_push(push)
+
+    return push_service.PushService(
+        push_service.Dependencies(
+            devices=devices,
+            cipher=preview.PreviewCipher(secrets.token_bytes),
+            send=_send_push,
+            title=_title,
+            scheduler=scheduler,
+            next_id=lambda: uuid.uuid4().hex,
+        )
+    )
+
+
+def _build_session(
+    ctx: _CompositionContext,
+    rpc_server: Callable[[rpc_domain.RpcSessionContext], rpc_domain.RpcSessionServer],
+) -> lifecycle_domain.ApolloGatewaySession:
+    return lifecycle_domain.ApolloGatewaySession(
+        runtime_config=ctx.runtime_config,
+        secrets_service=ctx.secrets_service,
+        transport=ws_adapter.WebsocketsRelayTransport(
+            connect_timeout_seconds=ctx.connect_timeout,
+        ),
+        runtime=relay_domain.RelayRuntime(
+            status_sink=ctx.file_status,
+            clock=_utc_now,
+            sleep=asyncio.sleep,
+            pid=os.getpid(),
+        ),
+        session_handler=session_handler.NoiseRpcSessionHandler(
+            secrets_provider=ctx.secrets_service,
+            cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
+            rpc_server_factory=rpc_server,
+            pairing_challenge_provider=ctx.pairing_service,
+        ),
+    )
+
+
 def _build_platform_runtime(
     ctx: _CompositionContext,
     dispatcher: chat_domain.ChatTurnDispatcher,
 ) -> hermes_platform_adapter.PlatformAdapterRuntime:
-    event_hub = event_broadcaster.SessionEventHub()
-    event_publisher = event_broadcaster.RpcChatEventPublisher(event_hub)
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     engine = sqlalchemy_db.create_sqlite_engine(ctx.runtime_config.database_path)
     dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
@@ -132,6 +188,19 @@ def _build_platform_runtime(
         if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
         else None
     )
+    conversation_store = hermes_conversation_store.HermesConversationStore(
+        ctx.hermes_home,
+        route_cleaner=route_cleaner,
+    )
+
+    pushes = _build_pushes(
+        ctx.secrets_service,
+        conversation_store,
+        flush_scheduler,
+        lambda: session.relay_client,
+    )
+    event_hub = event_broadcaster.SessionEventHub(pushes=pushes)
+    event_publisher = event_broadcaster.RpcChatEventPublisher(event_hub)
     chat_service_ref: list[chat_domain.ChatService] = []
     prompt_bridge = prompts_hermes.HermesPromptBridge()
     prompt_service = prompts_domain.PromptService(
@@ -155,11 +224,6 @@ def _build_platform_runtime(
             catalog=commands_hermes.HermesCommandRegistryAdapter(),
         ),
     )
-    conversation_store = hermes_conversation_store.HermesConversationStore(
-        ctx.hermes_home,
-        route_cleaner=route_cleaner,
-    )
-
     inbox = _build_inbox(engine, event_hub, conversation_store)
     read_inbox = inbox_rpc.InboxRpcAdapter(inbox)
     bridge = inbox_bridge.InboxBridge(inbox)
@@ -168,6 +232,7 @@ def _build_platform_runtime(
         if chat_service_ref:
             chat_service_ref[0].clear_conversation_state(conv_id)
         prompt_service.clear_conversation_prompts(conv_id)
+        pushes.forget(conv_id)
 
     conversation_service = conversations.ConversationService(
         conversations.ConversationDependencies(
@@ -243,6 +308,9 @@ def _build_platform_runtime(
                 respond_handler=prompt_rpc_adapter,
                 commands_handler=commands_rpc,
                 read_inbox_handler=read_inbox,
+                push_handler=push_rpc.PushRpcAdapter(
+                    sender.device_id, ctx.secrets_service, pushes
+                ),
             )
             observer = event_hub
         rpc_service = rpc_domain.CoreRpcService(
@@ -264,31 +332,11 @@ def _build_platform_runtime(
 
     def _close_resources() -> None:
         conversation_service.close()
+        pushes.close()
         flush_scheduler.close()
         dedup_store.close()
 
-    transport = ws_adapter.WebsocketsRelayTransport(
-        connect_timeout_seconds=ctx.connect_timeout,
-    )
-    runtime = relay_domain.RelayRuntime(
-        status_sink=ctx.file_status,
-        clock=_utc_now,
-        sleep=asyncio.sleep,
-        pid=os.getpid(),
-    )
-    handler = session_handler.NoiseRpcSessionHandler(
-        secrets_provider=ctx.secrets_service,
-        cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
-        rpc_server_factory=_build_rpc_server,
-        pairing_challenge_provider=ctx.pairing_service,
-    )
-    session = lifecycle_domain.ApolloGatewaySession(
-        runtime_config=ctx.runtime_config,
-        secrets_service=ctx.secrets_service,
-        transport=transport,
-        runtime=runtime,
-        session_handler=handler,
-    )
+    session = _build_session(ctx, _build_rpc_server)
     return hermes_platform_adapter.PlatformAdapterRuntime(
         session=session,
         chat_service=chat_service,
@@ -319,6 +367,7 @@ def _compose_surfaces(
     )
     secrets_service = credentials_domain.SecretsService(
         repository=secrets_repo,
+        lock=secrets_repo.lock,
         key_generator=key_generator,
         clock=_utc_now,
     )

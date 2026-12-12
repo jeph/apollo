@@ -1,16 +1,21 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
 import json
+import logging
 from typing import TYPE_CHECKING
 
 import pytest
+import websockets.asyncio.server
 
+from apollo_plugin.push import domain as push_domain
 from apollo_plugin.relay import control_rpc, domain, status_store, ws_adapter
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import AsyncGenerator
 
 UTC = dt.UTC
 
@@ -25,6 +30,7 @@ class FakeControlChannel:
         )
         for item in incoming:
             self._queue.put_nowait(item)
+        self.sent_pushes: list[push_domain.Push] = []
         self.closed = False
 
     def push(self, item: domain.AppConnectSignal | Exception | None) -> None:
@@ -35,6 +41,13 @@ class FakeControlChannel:
         if isinstance(item, Exception):
             raise item
         return item
+
+    async def send_push(self, push: push_domain.Push) -> push_domain.Delivery:
+        if self.closed:
+            msg = "control channel closed"
+            raise domain.RelayTransportError(msg)
+        self.sent_pushes.append(push)
+        return push_domain.Delivery.SENT
 
     async def close(self) -> None:
         self.closed = True
@@ -214,6 +227,226 @@ class TestControlMessageParser:
     def test_should_reject_malformed_control_message(self, invalid_raw: str) -> None:
         with pytest.raises(control_rpc.ControlProtocolError):
             control_rpc.parse_control_message(invalid_raw)
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            {"result": {"status": "failed"}},
+            {"result": {"status": "unknown"}},
+            {"error": {"code": -32001, "message": "push disabled"}},
+            {"error": {"code": -32002, "message": "busy"}},
+            {
+                "error": {"code": -32602, "message": "dead_token"},
+                "result": {"status": "dead_token"},
+            },
+        ],
+    )
+    def test_should_preserve_tokens_on_errors_and_unknown_results(
+        self, reply: dict[str, object]
+    ) -> None:
+        raw = json.dumps({"jsonrpc": "2.0", "id": 7, **reply})
+
+        assert control_rpc.parse_control_message(raw) == control_rpc.PushReply(
+            request_id=7, delivery=push_domain.Delivery.FAILED
+        )
+
+    @pytest.mark.parametrize("request_id", [None, True, 1.0, "1"])
+    def test_should_ignore_dead_token_replies_without_integer_ids(
+        self, request_id: object
+    ) -> None:
+        raw = json.dumps(
+            {"jsonrpc": "2.0", "id": request_id, "result": {"status": "dead_token"}}
+        )
+
+        assert control_rpc.parse_control_message(raw) is None
+
+
+@contextlib.asynccontextmanager
+async def _connected_relay(
+    *, push_timeout_seconds: float = domain.DEFAULT_PUSH_TIMEOUT_SECONDS
+) -> AsyncGenerator[
+    tuple[
+        domain.RelayClient, asyncio.Queue[websockets.asyncio.server.ServerConnection]
+    ],
+    None,
+]:
+    sockets: asyncio.Queue[websockets.asyncio.server.ServerConnection] = asyncio.Queue()
+
+    async def accept(socket: websockets.asyncio.server.ServerConnection) -> None:
+        sockets.put_nowait(socket)
+        await socket.wait_closed()
+
+    async with (
+        asyncio.timeout(2),
+        websockets.asyncio.server.serve(accept, "127.0.0.1", 0) as server,
+    ):
+        port = server.sockets[0].getsockname()[1]
+        config = domain.RelayConfig(
+            relay_url=f"ws://127.0.0.1:{port}",
+            push_timeout_seconds=push_timeout_seconds,
+        )
+        client = domain.RelayClient(
+            config=config,
+            mailbox_id="mb-01",
+            transport=ws_adapter.WebsocketsRelayTransport(
+                config.connect_timeout_seconds
+            ),
+            session_handler=domain.drain_data_session,
+            runtime=domain.RelayRuntime(
+                status_sink=RecordingStatusSink(),
+                clock=lambda: dt.datetime.now(UTC),
+                sleep=asyncio.sleep,
+                pid=12345,
+            ),
+        )
+        client.start()
+        try:
+            assert await client.wait_connected(wait_seconds=1)
+            yield client, sockets
+        finally:
+            await client.stop()
+
+
+_FIRST_DEVICE = "sample-device"
+_SECOND_DEVICE = "second-device"
+_PUSH = push_domain.Push(
+    token=_FIRST_DEVICE,
+    conversation_id="conv-a",
+    kind=push_domain.Kind.QUESTION_TIMEOUT,
+    preview=None,
+)
+
+
+class TestRelayPush:
+    def test_should_route_reversed_replies_while_accepting_app_connections(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG, logger="websockets.client")
+        reply = push_domain.Push(
+            token=_SECOND_DEVICE,
+            conversation_id="conv-b",
+            kind=push_domain.Kind.REPLY,
+            preview='réponse "你好"',
+        )
+
+        async def run() -> None:
+            async with _connected_relay() as (client, sockets):
+                control = await sockets.get()
+                first = asyncio.create_task(client.send_push(_PUSH))
+                request = json.loads(await control.recv())
+                second = asyncio.create_task(client.send_push(reply))
+                other = json.loads(await control.recv())
+                assert request == {
+                    "jsonrpc": "2.0",
+                    "method": "push",
+                    "id": request["id"],
+                    "params": {
+                        "token": "sample-device",
+                        "conversation_id": "conv-a",
+                        "kind": "question_timeout",
+                    },
+                }
+                assert other == {
+                    "jsonrpc": "2.0",
+                    "method": "push",
+                    "id": other["id"],
+                    "params": {
+                        "token": "second-device",
+                        "conversation_id": "conv-b",
+                        "kind": "reply",
+                        "preview": 'réponse "你好"',
+                    },
+                }
+                assert request["id"] < other["id"]
+
+                await _send_result(control, other["id"], "dead_token")
+                await control.send(
+                    '{"jsonrpc":"2.0","method":"app_connect",'
+                    '"params":{"session_id":"sess-1","mailbox_id":"mb-01"}}'
+                )
+                await _send_result(control, request["id"], "sent")
+
+                assert await asyncio.gather(first, second) == [
+                    push_domain.Delivery.SENT,
+                    push_domain.Delivery.UNREGISTERED,
+                ]
+                data = await sockets.get()
+                assert data.request is not None
+                assert data.request.path == "/v1/plugin/data/mb-01/sess-1"
+
+        asyncio.run(run())
+        assert _FIRST_DEVICE not in caplog.text
+        assert _SECOND_DEVICE not in caplog.text
+        assert "réponse" not in caplog.text
+
+    @pytest.mark.parametrize("code", [1000, 4409])
+    def test_should_fail_all_pending_pushes_when_disconnected_or_replaced(
+        self, code: int
+    ) -> None:
+        async def run() -> None:
+            async with _connected_relay() as (client, sockets):
+                control = await sockets.get()
+                first = asyncio.create_task(client.send_push(_PUSH))
+                second = asyncio.create_task(client.send_push(_PUSH))
+                await control.recv()
+                await control.recv()
+
+                await control.close(code=code)
+
+                assert await asyncio.gather(first, second) == [
+                    push_domain.Delivery.FAILED,
+                    push_domain.Delivery.FAILED,
+                ]
+
+        asyncio.run(run())
+
+    def test_should_ignore_a_late_dead_token_after_cancellation(self) -> None:
+        async def run() -> None:
+            async with _connected_relay() as (client, sockets):
+                control = await sockets.get()
+                cancelled = asyncio.create_task(client.send_push(_PUSH))
+                old_id = json.loads(await control.recv())["id"]
+                cancelled.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await cancelled
+
+                live = asyncio.create_task(client.send_push(_PUSH))
+                new_id = json.loads(await control.recv())["id"]
+                await _send_result(control, old_id, "dead_token")
+                await _send_result(control, new_id, "sent")
+
+                assert await live == push_domain.Delivery.SENT
+
+        asyncio.run(run())
+
+    def test_should_fail_if_the_relay_never_replies(self) -> None:
+        async def run() -> None:
+            async with _connected_relay(push_timeout_seconds=0.01) as (client, _):
+                assert await client.send_push(_PUSH) == push_domain.Delivery.FAILED
+
+        asyncio.run(run())
+
+    def test_should_fail_pending_and_new_pushes_when_stopped(self) -> None:
+        async def run() -> None:
+            async with _connected_relay() as (client, sockets):
+                control = await sockets.get()
+                pending = asyncio.create_task(client.send_push(_PUSH))
+                await control.recv()
+
+                await client.stop()
+
+                assert await pending == push_domain.Delivery.FAILED
+                assert await client.send_push(_PUSH) == push_domain.Delivery.FAILED
+
+        asyncio.run(run())
+
+
+async def _send_result(
+    control: websockets.asyncio.server.ServerConnection, request_id: int, status: str
+) -> None:
+    await control.send(
+        json.dumps({"jsonrpc": "2.0", "id": request_id, "result": {"status": status}})
+    )
 
 
 class TestRelayClient:

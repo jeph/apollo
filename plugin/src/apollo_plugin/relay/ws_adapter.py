@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import asyncio
+import itertools
 import logging
 
 import websockets.asyncio.client
 import websockets.exceptions
 
+from apollo_plugin.push import domain as push_domain
 from apollo_plugin.relay import control_rpc, domain
 
 CONTROL_WS_PATH_TEMPLATE = "/v1/plugin/control/{mailbox_id}"
@@ -17,6 +20,8 @@ CLOSE_CODE_SESSION_NOT_FOUND = 4410
 
 _CLEAN_CLOSE_CODES = frozenset({CLOSE_CODE_NORMAL, CLOSE_CODE_GOING_AWAY})
 _LOGGER = logging.getLogger(__name__)
+_CONTROL_LOGGER = logging.getLogger(f"{__name__}.control")
+_CONTROL_LOGGER.setLevel(logging.INFO)
 
 
 def build_control_ws_url(relay_url: str, mailbox_id: str) -> str:
@@ -32,6 +37,20 @@ def build_data_ws_url(relay_url: str, mailbox_id: str, session_id: str) -> str:
 class WebsocketsControlConnection:
     def __init__(self, connection: websockets.asyncio.client.ClientConnection) -> None:
         self._connection = connection
+        self._request_ids = itertools.count(1)
+        self._pending: dict[int, asyncio.Future[push_domain.Delivery]] = {}
+
+    async def send_push(self, push: push_domain.Push) -> push_domain.Delivery:
+        request_id = next(self._request_ids)
+        reply = asyncio.Future[push_domain.Delivery]()
+        self._pending[request_id] = reply
+        try:
+            await self._connection.send(control_rpc.encode_push(request_id, push))
+            return await reply
+        except websockets.exceptions.WebSocketException:
+            return push_domain.Delivery.FAILED
+        finally:
+            self._pending.pop(request_id, None)
 
     async def recv_signal(self) -> domain.AppConnectSignal | None:
         while True:
@@ -39,12 +58,16 @@ class WebsocketsControlConnection:
             if raw_text is None:
                 return None
             try:
-                signal = control_rpc.parse_control_message(raw_text)
+                message = control_rpc.parse_control_message(raw_text)
             except control_rpc.ControlProtocolError as exc:
                 _LOGGER.warning("ignoring invalid relay control message: %s", exc)
                 continue
-            if signal is not None:
-                return signal
+            if isinstance(message, domain.AppConnectSignal):
+                return message
+            if message is not None:
+                reply = self._pending.get(message.request_id)
+                if reply is not None and not reply.done():
+                    reply.set_result(message.delivery)
 
     async def _recv_text(self) -> str | None:
         try:
@@ -69,6 +92,10 @@ class WebsocketsControlConnection:
         return message
 
     async def close(self) -> None:
+        for reply in self._pending.values():
+            if not reply.done():
+                reply.set_result(push_domain.Delivery.FAILED)
+        self._pending.clear()
         try:
             await self._connection.close()
         except websockets.exceptions.WebSocketException as exc:
@@ -115,7 +142,7 @@ class WebsocketsRelayTransport:
         mailbox_id: str,
     ) -> WebsocketsControlConnection:
         url = build_control_ws_url(relay_url, mailbox_id)
-        connection = await self._open(url)
+        connection = await self._open(url, logger=_CONTROL_LOGGER)
         return WebsocketsControlConnection(connection)
 
     async def connect_data(
@@ -128,10 +155,13 @@ class WebsocketsRelayTransport:
         connection = await self._open(url)
         return WebsocketsDataConnection(connection)
 
-    async def _open(self, url: str) -> websockets.asyncio.client.ClientConnection:
+    async def _open(
+        self, url: str, *, logger: logging.Logger | None = None
+    ) -> websockets.asyncio.client.ClientConnection:
         try:
             return await websockets.asyncio.client.connect(
                 url,
+                logger=logger,
                 open_timeout=self._connect_timeout_seconds,
             )
         except (websockets.exceptions.WebSocketException, OSError, TimeoutError) as exc:

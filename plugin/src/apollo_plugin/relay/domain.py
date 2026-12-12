@@ -9,6 +9,8 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Protocol
 from urllib import parse as urllib_parse
 
+from apollo_plugin.push import domain as push_domain
+
 if TYPE_CHECKING:
     import datetime as dt
 
@@ -16,6 +18,8 @@ DEFAULT_INITIAL_BACKOFF_SECONDS = 0.5
 DEFAULT_MAX_BACKOFF_SECONDS = 30.0
 DEFAULT_BACKOFF_MULTIPLIER = 2.0
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 10.0
+DEFAULT_PUSH_TIMEOUT_SECONDS = 20.0
+_PUSH_CONCURRENCY = 4
 
 _ALLOWED_WS_SCHEMES = frozenset({"ws", "wss"})
 _LOGGER = logging.getLogger(__name__)
@@ -47,6 +51,7 @@ class RelayConfig:
     max_backoff_seconds: float = DEFAULT_MAX_BACKOFF_SECONDS
     backoff_multiplier: float = DEFAULT_BACKOFF_MULTIPLIER
     connect_timeout_seconds: float = DEFAULT_CONNECT_TIMEOUT_SECONDS
+    push_timeout_seconds: float = DEFAULT_PUSH_TIMEOUT_SECONDS
 
     def __post_init__(self) -> None:
         normalized = self.relay_url.strip().rstrip("/")
@@ -71,6 +76,9 @@ class RelayConfig:
             raise RelayConfigError(msg)
         if self.connect_timeout_seconds <= 0:
             msg = "connect_timeout_seconds must be positive"
+            raise RelayConfigError(msg)
+        if self.push_timeout_seconds <= 0:
+            msg = "push_timeout_seconds must be positive"
             raise RelayConfigError(msg)
 
     def backoff_delay_seconds(self, attempt: int) -> float:
@@ -101,6 +109,8 @@ class RelayStatusSnapshot:
 
 class ControlChannel(Protocol):
     async def recv_signal(self) -> AppConnectSignal | None: ...
+
+    async def send_push(self, push: push_domain.Push) -> push_domain.Delivery: ...
 
     async def close(self) -> None: ...
 
@@ -179,6 +189,7 @@ class RelayClient:
         self._connected_event = asyncio.Event()
         self._control_task: asyncio.Task[None] | None = None
         self._active_control: ControlChannel | None = None
+        self._push_slots = asyncio.Semaphore(_PUSH_CONCURRENCY)
         self._session_tasks: dict[str, asyncio.Task[None]] = {}
         self._active_sessions: set[str] = set()
 
@@ -219,6 +230,17 @@ class RelayClient:
         except TimeoutError:
             return False
         return True
+
+    async def send_push(self, push: push_domain.Push) -> push_domain.Delivery:
+        async with self._push_slots:
+            control = self._active_control
+            if control is None:
+                return push_domain.Delivery.FAILED
+            try:
+                async with asyncio.timeout(self._config.push_timeout_seconds):
+                    return await control.send_push(push)
+            except (RelayTransportError, OSError):
+                return push_domain.Delivery.FAILED
 
     async def stop(self) -> None:
         self._stop_event.set()
