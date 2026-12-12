@@ -75,6 +75,7 @@ class _StubDispatcher:
     def __init__(self, *, fail_unavailable: bool = False) -> None:
         self.fail_unavailable = fail_unavailable
         self.messages: list[chat_domain.InboundChatMessage] = []
+        self.stopped: list[tuple[str, chat_domain.AuthenticatedSender]] = []
 
     async def dispatch_message(
         self,
@@ -83,6 +84,17 @@ class _StubDispatcher:
         if self.fail_unavailable:
             raise chat_domain.GatewayUnavailableError
         self.messages.append(message)
+
+    async def stop_conversation(
+        self,
+        conversation_id: str,
+        *,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> bool:
+        if self.fail_unavailable:
+            raise chat_domain.GatewayUnavailableError
+        self.stopped.append((conversation_id, sender))
+        return True
 
 
 class _EmptyTranscriptReader:
@@ -101,6 +113,8 @@ class _RpcHarness:
     keypair: credentials_domain.KeyPair
     pairing_psk: bytes
     dispatcher: _StubDispatcher
+    chat_service: chat_domain.ChatService
+    flush_scheduler: event_broadcaster.AsyncioDeltaFlushScheduler
     dedup_store: sqlalchemy_store.SqlAlchemyClientMessageDedupStore
     handler: session_handler.NoiseRpcSessionHandler
 
@@ -147,22 +161,37 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
         sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db"),
     )
     hub = event_broadcaster.SessionEventHub()
+    publisher = event_broadcaster.RpcChatEventPublisher(hub)
+    flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     dispatcher = _StubDispatcher()
     chat_service = chat_domain.ChatService(
-        dedup_store=dedup_store,
-        dispatcher=dispatcher,
-        event_publisher=event_broadcaster.RpcChatEventPublisher(hub),
-        transcript_reader=_EmptyTranscriptReader(),
-        clock=lambda: _FIXED_TIME,
+        chat_domain.ChatDependencies(
+            dedup_store=dedup_store,
+            dispatcher=dispatcher,
+            event_publisher=publisher,
+            transcript_reader=_EmptyTranscriptReader(),
+            clock=lambda: _FIXED_TIME,
+            flush_scheduler=flush_scheduler,
+        ),
+        delta_batch_config=chat_domain.DeltaBatchConfig(
+            interval=dt.timedelta(milliseconds=10),
+            max_bytes=4096,
+        ),
+    )
+    hub.set_catchup_events_factory(
+        lambda: publisher.build_catchup_events(
+            chat_service.snapshot_active_turns(),
+            timestamp_ms=chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
+        ),
     )
 
     def _build_server(
         context: rpc_domain.RpcSessionContext,
     ) -> rpc_domain.RpcSessionServer:
-        send_handler: rpc_domain.SendHandler | None = None
+        chat_handler: rpc_adapter.ChatRpcAdapter | None = None
         observer: rpc_domain.SessionEventObserver | None = None
         if context.authenticated_device is not None:
-            send_handler = rpc_adapter.ChatRpcSendAdapter(
+            chat_handler = rpc_adapter.ChatRpcAdapter(
                 chat_service=chat_service,
                 sender=chat_domain.AuthenticatedSender(
                     device_id=context.authenticated_device.device_id,
@@ -172,8 +201,11 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
             observer = hub
         rpc_service = rpc_domain.CoreRpcService(
             plugin_version="0.1.0",
-            pair_handler=context.pair_handler,
-            send_handler=send_handler,
+            handlers=rpc_domain.RpcHandlers(
+                pair_handler=context.pair_handler,
+                send_handler=chat_handler,
+                stop_handler=chat_handler,
+            ),
         )
         return jsonrpc_adapter.JsonRpcNoiseServer(
             jsonrpc_adapter.build_rpc_methods(rpc_service),
@@ -190,6 +222,8 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
         keypair=keypair,
         pairing_psk=pairing_session.payload.pairing_secret,
         dispatcher=dispatcher,
+        chat_service=chat_service,
+        flush_scheduler=flush_scheduler,
         dedup_store=dedup_store,
         handler=handler,
     )
@@ -210,6 +244,7 @@ async def _connect_client(
     psk: bytes,
     device_id: str | None,
     session_id: str,
+    negotiate_hello: bool = True,
 ) -> tuple[noise_domain.NoiseEncryptedChannel, asyncio.Task[None]]:
     init_transport, resp_transport = _make_channel_pair()
     server_task = asyncio.create_task(
@@ -233,7 +268,35 @@ async def _connect_client(
         init_transport,
         cipher,
     )
+    if negotiate_hello:
+        hello_req = jsonrpcclient.request_json(
+            rpc_domain.METHOD_HELLO,
+            params={"protocol_version": rpc_domain.PROTOCOL_VERSION},
+            id="hello",
+        )
+        await client_channel.send_message(hello_req.encode("utf-8"))
+        hello_reply = await _recv_json(client_channel)
+        assert hello_reply["result"]["protocol_version"] == rpc_domain.PROTOCOL_VERSION
     return client_channel, server_task
+
+
+async def _close_sessions(
+    harness: _RpcHarness,
+    sessions: list[
+        tuple[noise_domain.NoiseEncryptedChannel | None, asyncio.Task[None] | None]
+    ],
+) -> None:
+    tasks: list[asyncio.Task[None]] = []
+    for channel, task in sessions:
+        if channel is not None:
+            await channel.close()
+        if task is not None:
+            tasks.append(task)
+    if tasks:
+        await asyncio.gather(*tasks)
+    harness.chat_service.close()
+    harness.flush_scheduler.close()
+    harness.dedup_store.close()
 
 
 class TestChatRpcOverNoise:
@@ -386,6 +449,220 @@ class TestChatRpcOverNoise:
                 await ch_unpaired.close()
                 await ch_paired.close()
                 await asyncio.gather(task_unpaired, task_paired)
+                harness.flush_scheduler.close()
+                harness.dedup_store.close()
+
+        asyncio.run(_scenario())
+
+    def test_should_catch_up_mid_turn_deltas_after_hello_and_skip_unsupported_hello(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            ch_a, task_a = await _connect_client(
+                harness,
+                psk=_PHONE_A_PSK,
+                device_id="phone-a",
+                session_id="sess-a",
+            )
+            ch_b: noise_domain.NoiseEncryptedChannel | None = None
+            task_b: asyncio.Task[None] | None = None
+            ch_bad_ver: noise_domain.NoiseEncryptedChannel | None = None
+            task_bad_ver: asyncio.Task[None] | None = None
+            try:
+                await harness.chat_service.on_turn_started(
+                    "conv-stream",
+                    client_message_id="msg-1",
+                )
+                turn_start_a = await _recv_json(ch_a)
+                assert turn_start_a["params"]["status"] == "started"
+
+                harness.chat_service.on_stream_delta(
+                    "conv-stream",
+                    "Hello ",
+                    turn_id="turn-1",
+                )
+                harness.chat_service.on_stream_delta(
+                    "conv-stream",
+                    "world",
+                    turn_id="turn-1",
+                )
+                delta_a = await _recv_json(ch_a)
+                assert delta_a == {
+                    "jsonrpc": "2.0",
+                    "method": rpc_domain.EVENT_DELTA,
+                    "params": {
+                        "conversation_id": "conv-stream",
+                        "delta": "Hello world",
+                        "timestamp_ms": chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
+                        "reset": False,
+                    },
+                }
+
+                ch_bad_ver, task_bad_ver = await _connect_client(
+                    harness,
+                    psk=_PHONE_B_PSK,
+                    device_id="phone-b",
+                    session_id="sess-bad-ver",
+                    negotiate_hello=False,
+                )
+                bad_hello = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_HELLO,
+                    params={"protocol_version": 999},
+                    id="bad-hello",
+                )
+                await ch_bad_ver.send_message(bad_hello.encode("utf-8"))
+                bad_reply = await _recv_json(ch_bad_ver)
+                assert (
+                    bad_reply["error"]["code"]
+                    == jsonrpc_adapter.ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION
+                )
+
+                ch_b, task_b = await _connect_client(
+                    harness,
+                    psk=_PHONE_B_PSK,
+                    device_id="phone-b",
+                    session_id="sess-b",
+                )
+                catchup_turn = await _recv_json(ch_b)
+                catchup_delta = await _recv_json(ch_b)
+                assert catchup_turn["params"]["status"] == "started"
+                assert catchup_delta == {
+                    "jsonrpc": "2.0",
+                    "method": rpc_domain.EVENT_DELTA,
+                    "params": {
+                        "conversation_id": "conv-stream",
+                        "delta": "Hello world",
+                        "timestamp_ms": chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
+                        "reset": True,
+                    },
+                }
+
+                harness.chat_service.on_stream_delta(
+                    "conv-stream",
+                    "!",
+                    turn_id="turn-1",
+                )
+                live_a = await _recv_json(ch_a)
+                live_b = await _recv_json(ch_b)
+                assert live_a["params"]["delta"] == "!"
+                assert live_a["params"]["reset"] is False
+                assert live_b == live_a
+            finally:
+                await _close_sessions(
+                    harness,
+                    [(ch_a, task_a), (ch_b, task_b), (ch_bad_ver, task_bad_ver)],
+                )
+
+        asyncio.run(_scenario())
+
+    def test_should_stop_active_conversation_over_noise_rpc(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            ch_b, task_b = await _connect_client(
+                harness,
+                psk=_PHONE_B_PSK,
+                device_id="phone-b",
+                session_id="sess-b",
+            )
+            try:
+                await harness.chat_service.on_turn_started(
+                    "conv-stream",
+                    client_message_id="msg-1",
+                )
+                turn_start = await _recv_json(ch_b)
+                assert turn_start["params"]["status"] == "started"
+
+                stop_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_STOP,
+                    params={"conversation_id": "conv-stream"},
+                    id=10,
+                )
+                await ch_b.send_message(stop_req.encode("utf-8"))
+                stop_reply = await _recv_json(ch_b)
+                assert stop_reply["result"] == {
+                    "conversation_id": "conv-stream",
+                    "stopped": True,
+                }
+                assert harness.dispatcher.stopped == [
+                    (
+                        "conv-stream",
+                        chat_domain.AuthenticatedSender(
+                            device_id="phone-b",
+                            device_name="Phone B",
+                        ),
+                    ),
+                ]
+            finally:
+                await _close_sessions(harness, [(ch_b, task_b)])
+
+        asyncio.run(_scenario())
+
+    def test_should_reject_unpaired_invalid_and_unavailable_stop_calls(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            ch_unpaired, task_unpaired = await _connect_client(
+                harness,
+                psk=harness.pairing_psk,
+                device_id=None,
+                session_id="sess-unpaired",
+            )
+            ch_paired, task_paired = await _connect_client(
+                harness,
+                psk=_PHONE_A_PSK,
+                device_id="phone-a",
+                session_id="sess-paired",
+            )
+            try:
+                unpaired_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_STOP,
+                    params={"conversation_id": "conv-1"},
+                    id=1,
+                )
+                await ch_unpaired.send_message(unpaired_req.encode("utf-8"))
+                unpaired_reply = await _recv_json(ch_unpaired)
+                assert (
+                    unpaired_reply["error"]["code"]
+                    == jsonrpc_adapter.ERROR_CODE_UNAUTHORIZED
+                )
+
+                bad_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_STOP,
+                    params={"conversation_id": "inbox"},
+                    id=2,
+                )
+                await ch_paired.send_message(bad_req.encode("utf-8"))
+                bad_reply = await _recv_json(ch_paired)
+                assert (
+                    bad_reply["error"]["code"]
+                    == jsonrpc_adapter.JSONRPC_INVALID_PARAMS_CODE
+                )
+
+                harness.dispatcher.fail_unavailable = True
+                unavail_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_STOP,
+                    params={"conversation_id": "conv-1"},
+                    id=3,
+                )
+                await ch_paired.send_message(unavail_req.encode("utf-8"))
+                unavail_reply = await _recv_json(ch_paired)
+                assert (
+                    unavail_reply["error"]["code"]
+                    == jsonrpc_adapter.ERROR_CODE_GATEWAY_UNAVAILABLE
+                )
+            finally:
+                await ch_unpaired.close()
+                await ch_paired.close()
+                await asyncio.gather(task_unpaired, task_paired)
+                harness.chat_service.close()
+                harness.flush_scheduler.close()
                 harness.dedup_store.close()
 
         asyncio.run(_scenario())

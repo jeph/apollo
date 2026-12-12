@@ -63,6 +63,7 @@ def _has_single_reply_flags(options: parser.LlmQueueOptions) -> bool:
             options.status_code is not None,
             options.error_message is not None,
             options.chunk_size is not None,
+            options.chunk_delay_ms is not None,
         ),
     )
 
@@ -101,6 +102,8 @@ def _build_single_reply_fields(options: parser.LlmQueueOptions) -> dict[str, obj
         fields["error_message"] = options.error_message
     if options.chunk_size is not None:
         fields["chunk_size"] = options.chunk_size
+    if options.chunk_delay_ms is not None:
+        fields["chunk_delay_ms"] = options.chunk_delay_ms
     return fields
 
 

@@ -56,6 +56,7 @@ class ScriptedReplyInputDto(pydantic.BaseModel):
     status_code: pydantic.StrictInt = pydantic.Field(default=_HTTP_OK, ge=100, le=599)
     error_message: pydantic.StrictStr = ""
     chunk_size: pydantic.StrictInt = pydantic.Field(default=0, ge=0)
+    chunk_delay_ms: pydantic.StrictInt = pydantic.Field(default=0, ge=0)
 
     @pydantic.model_validator(mode="after")
     def validate_reply_consistency(self) -> ScriptedReplyInputDto:
@@ -94,6 +95,7 @@ class ScriptedReplyInputDto(pydantic.BaseModel):
             status_code=self.status_code,
             error_message=self.error_message,
             chunk_size=self.chunk_size,
+            chunk_delay_ms=self.chunk_delay_ms,
         )
 
 
@@ -206,6 +208,7 @@ def serialize_queue_payload(
             "status_code": reply.status_code,
             "error_message": reply.error_message,
             "chunk_size": reply.chunk_size,
+            "chunk_delay_ms": reply.chunk_delay_ms,
         }
         if reply.tool_calls:
             entry["tool_calls"] = [

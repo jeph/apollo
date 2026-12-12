@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+from typing import TYPE_CHECKING
 
 import pytest
 
 from apollo_plugin.chat import domain as chat_domain
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Coroutine
 
 _FIXED_TIME = dt.datetime(2026, 12, 11, 15, 30, 0, tzinfo=dt.UTC)
 _FIXED_TIME_MS = round(_FIXED_TIME.timestamp() * 1000)
@@ -45,9 +49,16 @@ class _InMemoryDedupStore:
 
 
 class _RecordingDispatcher:
-    def __init__(self, *, error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        error: Exception | None = None,
+        stop_result: bool = True,
+    ) -> None:
         self.dispatched: list[chat_domain.InboundChatMessage] = []
+        self.stopped: list[tuple[str, chat_domain.AuthenticatedSender]] = []
         self.error = error
+        self.stop_result = stop_result
 
     async def dispatch_message(
         self,
@@ -57,17 +68,79 @@ class _RecordingDispatcher:
             raise self.error
         self.dispatched.append(message)
 
+    async def stop_conversation(
+        self,
+        conversation_id: str,
+        *,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> bool:
+        if self.error is not None:
+            raise self.error
+        self.stopped.append((conversation_id, sender))
+        return self.stop_result
+
 
 class _RecordingPublisher:
     def __init__(self) -> None:
         self.turns: list[chat_domain.TurnEvent] = []
         self.messages: list[chat_domain.ChatMessageEvent] = []
+        self.deltas: list[chat_domain.DeltaEvent] = []
 
     async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
         self.turns.append(event)
 
     async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
         self.messages.append(event)
+
+    async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
+        self.deltas.append(event)
+
+
+class _ManualTimerHandle:
+    def __init__(self) -> None:
+        self.cancelled = False
+
+    def cancel(self) -> None:
+        self.cancelled = True
+
+
+class _ManualFlushScheduler:
+    def __init__(self) -> None:
+        self.delayed: list[
+            tuple[
+                float,
+                Callable[[], Coroutine[object, object, None]],
+                _ManualTimerHandle,
+            ]
+        ] = []
+        self.immediate: list[Callable[[], Coroutine[object, object, None]]] = []
+
+    def schedule_later(
+        self,
+        delay_seconds: float,
+        callback: Callable[[], Coroutine[object, object, None]],
+    ) -> chat_domain.TimerHandle:
+        handle = _ManualTimerHandle()
+        self.delayed.append((delay_seconds, callback, handle))
+        return handle
+
+    def schedule_soon(
+        self,
+        callback: Callable[[], Coroutine[object, object, None]],
+    ) -> None:
+        self.immediate.append(callback)
+
+    async def run_immediate(self) -> None:
+        while self.immediate:
+            callback = self.immediate.pop(0)
+            await callback()
+
+    async def run_delayed(self) -> None:
+        pending = list(self.delayed)
+        self.delayed.clear()
+        for _, callback, handle in pending:
+            if not handle.cancelled:
+                await callback()
 
 
 class _FakeTranscriptReader:
@@ -93,9 +166,9 @@ def _build_service(
     *,
     dedup_store: _InMemoryDedupStore | None = None,
     dispatcher: _RecordingDispatcher | None = None,
-    publisher: _RecordingPublisher | None = None,
     transcript_reader: _FakeTranscriptReader | None = None,
-    now: dt.datetime = _FIXED_TIME,
+    scheduler: _ManualFlushScheduler | None = None,
+    delta_batch_config: chat_domain.DeltaBatchConfig | None = None,
 ) -> tuple[
     chat_domain.ChatService,
     _InMemoryDedupStore,
@@ -105,16 +178,21 @@ def _build_service(
 ]:
     store = dedup_store if dedup_store is not None else _InMemoryDedupStore()
     disp = dispatcher if dispatcher is not None else _RecordingDispatcher()
-    pub = publisher if publisher is not None else _RecordingPublisher()
+    pub = _RecordingPublisher()
     reader = (
         transcript_reader if transcript_reader is not None else _FakeTranscriptReader()
     )
+    flush_scheduler = scheduler if scheduler is not None else _ManualFlushScheduler()
     service = chat_domain.ChatService(
-        dedup_store=store,
-        dispatcher=disp,
-        event_publisher=pub,
-        transcript_reader=reader,
-        clock=lambda: now,
+        chat_domain.ChatDependencies(
+            dedup_store=store,
+            dispatcher=disp,
+            event_publisher=pub,
+            transcript_reader=reader,
+            clock=lambda: _FIXED_TIME,
+            flush_scheduler=flush_scheduler,
+        ),
+        delta_batch_config=delta_batch_config,
     )
     return service, store, disp, pub, reader
 
@@ -414,3 +492,196 @@ class TestChatService:
                 client_message_id=None,
             ),
         ]
+
+
+class TestChatServiceStreamingAndStop:
+    def test_should_batch_small_deltas_and_flush_immediately_at_byte_threshold(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(
+            scheduler=scheduler,
+            delta_batch_config=chat_domain.DeltaBatchConfig(
+                interval=dt.timedelta(milliseconds=50),
+                max_bytes=12,
+            ),
+        )
+
+        async def _scenario() -> tuple[chat_domain.ActiveTurnSnapshot, ...]:
+            await service.on_turn_started("conv-1", client_message_id="msg-1")
+            service.on_stream_delta("conv-1", "Hel", turn_id="turn-1")
+            service.on_stream_delta("conv-1", "lo ", turn_id="turn-1")
+            assert publisher.deltas == []
+            assert len(scheduler.delayed) == 1
+            assert scheduler.delayed[0][0] == 0.05
+
+            await scheduler.run_delayed()
+            snapshot = service.snapshot_active_turns()
+
+            service.on_stream_delta("conv-1", "🌍🌍🌍", turn_id="turn-1")
+            assert len(scheduler.immediate) == 1
+            await scheduler.run_immediate()
+            return snapshot
+
+        mid_snapshot = asyncio.run(_scenario())
+
+        assert mid_snapshot == (
+            chat_domain.ActiveTurnSnapshot(
+                conversation_id="conv-1",
+                started_timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+                accumulated_text="Hello ",
+            ),
+        )
+        assert publisher.deltas == [
+            chat_domain.DeltaEvent(
+                conversation_id="conv-1",
+                delta="Hello ",
+                timestamp_ms=_FIXED_TIME_MS,
+                reset=False,
+            ),
+            chat_domain.DeltaEvent(
+                conversation_id="conv-1",
+                delta="🌍🌍🌍",
+                timestamp_ms=_FIXED_TIME_MS,
+                reset=False,
+            ),
+        ]
+
+    def test_should_keep_stream_open_when_unpersisted_notice_arrives_mid_turn(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+
+        async def _scenario() -> None:
+            await service.on_turn_started("conv-1", client_message_id="msg-1")
+            await service.on_assistant_reply(
+                "conv-1",
+                "No home channel is set for Apollo.",
+                reply_to_client_message_id=None,
+                is_interim=False,
+            )
+            service.on_stream_delta("conv-1", "Hello ", turn_id="turn-1")
+            await scheduler.run_delayed()
+            service.on_stream_delta("conv-1", "world", turn_id="turn-1")
+            await scheduler.run_delayed()
+
+        asyncio.run(_scenario())
+
+        assert [event.delta for event in publisher.deltas] == ["Hello ", "world"]
+
+    def test_should_seal_stream_on_final_reply_and_drop_late_deltas(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+
+        async def _scenario() -> None:
+            await service.on_turn_started("conv-1", client_message_id="msg-1")
+            service.on_stream_delta("conv-1", "Checking...", turn_id="turn-1")
+            await scheduler.run_delayed()
+
+            await service.on_assistant_reply(
+                "conv-1",
+                "Checking...",
+                reply_to_client_message_id="msg-1",
+                is_interim=True,
+            )
+            service.on_stream_delta("conv-1", "\n\nFinal part", turn_id="turn-1")
+            await scheduler.run_delayed()
+
+            service.on_stream_delta("conv-1", " buffered tail", turn_id="turn-1")
+            assert len(scheduler.delayed) == 1
+            await service.on_assistant_reply(
+                "conv-1",
+                "Final part buffered tail",
+                reply_to_client_message_id="msg-1",
+                is_interim=False,
+            )
+            assert scheduler.delayed[0][2].cancelled is True
+            assert service.snapshot_active_turns() == ()
+
+            service.on_stream_delta("conv-1", "late after final", turn_id="turn-1")
+            await service.on_turn_completed(
+                "conv-1",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-1",
+            )
+
+            await service.on_turn_started("conv-1", client_message_id="msg-2")
+            service.on_stream_delta("conv-1", "stale from turn 1", turn_id="turn-1")
+            service.on_stream_delta("conv-1", "fresh turn 2", turn_id="turn-2")
+            await scheduler.run_delayed()
+
+        asyncio.run(_scenario())
+
+        assert [event.delta for event in publisher.deltas] == [
+            "Checking...",
+            "\n\nFinal part",
+            "fresh turn 2",
+        ]
+
+    def test_should_stop_active_turn_seal_deltas_and_report_stopped_status(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        dispatcher = _RecordingDispatcher(stop_result=True)
+        service, _, _, publisher, _ = _build_service(
+            dispatcher=dispatcher,
+            scheduler=scheduler,
+        )
+
+        async def _scenario() -> chat_domain.StopTurnResult:
+            await service.on_turn_started("conv-1", client_message_id="msg-1")
+            service.on_stream_delta("conv-1", "Draft...", turn_id="turn-1")
+            result = await service.stop_turn(
+                chat_domain.StopTurnRequest(conversation_id="conv-1"),
+                sender=_DEFAULT_SENDER,
+            )
+            await scheduler.run_delayed()
+            service.on_stream_delta("conv-1", "after stop", turn_id="turn-1")
+            await service.on_turn_completed(
+                "conv-1",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-1",
+            )
+            return result
+
+        result = asyncio.run(_scenario())
+
+        assert result == chat_domain.StopTurnResult(
+            conversation_id="conv-1",
+            stopped=True,
+        )
+        assert dispatcher.stopped == [("conv-1", _DEFAULT_SENDER)]
+        assert publisher.deltas == []
+        assert [turn.status for turn in publisher.turns] == [
+            chat_domain.TurnStatus.STARTED,
+            chat_domain.TurnStatus.STOPPED,
+        ]
+
+    def test_should_return_stopped_false_when_no_turn_is_active_and_validate_id(
+        self,
+    ) -> None:
+        dispatcher = _RecordingDispatcher(stop_result=False)
+        service, _, _, _, _ = _build_service(dispatcher=dispatcher)
+
+        result = asyncio.run(
+            service.stop_turn(
+                chat_domain.StopTurnRequest(conversation_id="conv-idle"),
+                sender=_DEFAULT_SENDER,
+            ),
+        )
+        assert result == chat_domain.StopTurnResult(
+            conversation_id="conv-idle",
+            stopped=False,
+        )
+
+        with pytest.raises(chat_domain.InvalidChatParamsError):
+            asyncio.run(
+                service.stop_turn(
+                    chat_domain.StopTurnRequest(conversation_id="inbox"),
+                    sender=_DEFAULT_SENDER,
+                ),
+            )

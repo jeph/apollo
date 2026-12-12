@@ -26,6 +26,23 @@ class _RecordingEventSender:
         self.events.append((method, dict(params)))
 
 
+class _SlowEventSender:
+    def __init__(self, first_event_gate: asyncio.Event) -> None:
+        self.events: list[tuple[str, dict[str, object]]] = []
+        self._first_event_gate = first_event_gate
+        self._delayed_once = False
+
+    async def send_event(
+        self,
+        method: str,
+        params: Mapping[str, object],
+    ) -> None:
+        if not self._delayed_once:
+            self._delayed_once = True
+            await self._first_event_gate.wait()
+        self.events.append((method, dict(params)))
+
+
 class TestSessionEventHubAndPublisher:
     def test_should_broadcast_turn_and_message_events_to_all_healthy_sessions(
         self,
@@ -36,12 +53,12 @@ class TestSessionEventHubAndPublisher:
         failing = _RecordingEventSender(fail_with=ConnectionResetError("closed"))
         healthy_two = _RecordingEventSender()
 
-        hub.register(healthy_one)
-        hub.register(failing)
-        hub.register(healthy_two)
-        assert hub.active_session_count == 3
-
         async def _emit() -> None:
+            await hub.register(healthy_one)
+            await hub.register(failing)
+            await hub.register(healthy_two)
+            assert hub.active_session_count == 3
+
             await publisher.publish_turn(
                 chat_domain.TurnEvent(
                     conversation_id="conv-1",
@@ -109,3 +126,103 @@ class TestSessionEventHubAndPublisher:
             ),
         ]
         assert hub.active_session_count == 2
+
+    def test_should_deliver_catchup_before_subsequent_live_deltas_on_register(
+        self,
+    ) -> None:
+        async def _scenario() -> list[tuple[str, dict[str, object]]]:
+            hub = event_broadcaster.SessionEventHub()
+            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            snapshots = [
+                chat_domain.ActiveTurnSnapshot(
+                    conversation_id="conv-stream",
+                    started_timestamp_ms=1_700_000_000_000,
+                    client_message_id="msg-1",
+                    accumulated_text="Partial answer ",
+                ),
+            ]
+            hub.set_catchup_events_factory(
+                lambda: publisher.build_catchup_events(
+                    snapshots,
+                    timestamp_ms=1_700_000_000_500,
+                ),
+            )
+
+            gate = asyncio.Event()
+            reconnecting = _SlowEventSender(gate)
+            register_task = asyncio.create_task(hub.register(reconnecting))
+            await asyncio.sleep(0)
+
+            broadcast_task = asyncio.create_task(
+                publisher.publish_delta(
+                    chat_domain.DeltaEvent(
+                        conversation_id="conv-stream",
+                        delta="continues.",
+                        timestamp_ms=1_700_000_000_600,
+                        reset=False,
+                    ),
+                ),
+            )
+            await asyncio.sleep(0)
+            gate.set()
+            await asyncio.gather(register_task, broadcast_task)
+            return reconnecting.events
+
+        events = asyncio.run(_scenario())
+
+        assert events == [
+            (
+                rpc_domain.EVENT_TURN,
+                {
+                    "conversation_id": "conv-stream",
+                    "status": "started",
+                    "timestamp_ms": 1_700_000_000_000,
+                    "client_message_id": "msg-1",
+                    "error": None,
+                },
+            ),
+            (
+                rpc_domain.EVENT_DELTA,
+                {
+                    "conversation_id": "conv-stream",
+                    "delta": "Partial answer ",
+                    "timestamp_ms": 1_700_000_000_500,
+                    "reset": True,
+                },
+            ),
+            (
+                rpc_domain.EVENT_DELTA,
+                {
+                    "conversation_id": "conv-stream",
+                    "delta": "continues.",
+                    "timestamp_ms": 1_700_000_000_600,
+                    "reset": False,
+                },
+            ),
+        ]
+
+    def test_should_schedule_and_cancel_delta_flush_tasks_cleanly(self) -> None:
+        async def _scenario() -> list[str]:
+            scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
+            ran: list[str] = []
+
+            async def _cancelled() -> None:
+                ran.append("cancelled")
+
+            async def _fired() -> None:
+                ran.append("fired")
+
+            async def _immediate() -> None:
+                ran.append("immediate")
+
+            handle = scheduler.schedule_later(10.0, _cancelled)
+            handle.cancel()
+            scheduler.schedule_later(0.0, _fired)
+            scheduler.schedule_soon(_immediate)
+            await asyncio.sleep(0.01)
+            scheduler.close()
+            return ran
+
+        ran = asyncio.run(_scenario())
+
+        assert sorted(ran) == ["fired", "immediate"]

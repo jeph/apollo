@@ -155,8 +155,10 @@ def _make_session_handler(
 
         rpc_service = rpc_domain.CoreRpcService(
             plugin_version="0.1.0",
-            pair_handler=context.pair_handler,
-            send_handler=send_handler,
+            handlers=rpc_domain.RpcHandlers(
+                pair_handler=context.pair_handler,
+                send_handler=send_handler,
+            ),
         )
         return jsonrpc_adapter.JsonRpcNoiseServer(
             jsonrpc_adapter.build_rpc_methods(rpc_service),
@@ -231,7 +233,7 @@ class TestCoreRpcService:
         pair_handler = _StubPairHandler(expected)
         service = rpc_domain.CoreRpcService(
             plugin_version="0.1.0",
-            pair_handler=pair_handler,
+            handlers=rpc_domain.RpcHandlers(pair_handler=pair_handler),
         )
 
         actual = asyncio.run(
@@ -256,8 +258,10 @@ class TestCoreRpcService:
     def test_should_reject_invalid_device_names(self, bad_name: str) -> None:
         service = rpc_domain.CoreRpcService(
             plugin_version="0.1.0",
-            pair_handler=_StubPairHandler(
-                rpc_domain.PairResponse("id", "sec", "prev"),
+            handlers=rpc_domain.RpcHandlers(
+                pair_handler=_StubPairHandler(
+                    rpc_domain.PairResponse("id", "sec", "prev"),
+                ),
             ),
         )
 
@@ -271,6 +275,7 @@ class TestWireSchemaExport:
         defs = schema["$defs"]
 
         assert set(defs.keys()) == {
+            "DeltaEventParams",
             "HelloParams",
             "HelloResult",
             "MessageEventParams",
@@ -279,6 +284,8 @@ class TestWireSchemaExport:
             "RpcErrorData",
             "SendParams",
             "SendResult",
+            "StopParams",
+            "StopResult",
             "TurnEventParams",
             "WireMessageRole",
             "WireTurnStatus",
@@ -379,7 +386,9 @@ class TestJsonRpcNoiseSession:
             )
             service = rpc_domain.CoreRpcService(
                 plugin_version="0.1.0",
-                pair_handler=_StubPairHandler(pair_response),
+                handlers=rpc_domain.RpcHandlers(
+                    pair_handler=_StubPairHandler(pair_response),
+                ),
             )
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,

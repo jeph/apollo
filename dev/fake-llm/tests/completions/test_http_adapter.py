@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import http.client
+import io
 import json
 import threading
 from typing import TYPE_CHECKING
@@ -295,3 +296,45 @@ class TestFakeLlmHttpAdapter:
 
         assert status == 503
         assert body == {"error": {"message": "Upstream overloaded"}}
+
+    def test_should_sleep_between_sse_chunks_when_chunk_delay_ms_is_set(self) -> None:
+        recorded_sleeps: list[float] = []
+        engine = domain.CompletionEngine(
+            clock=FixedClock(1_700_000_200),
+            id_generator=FixedIdGenerator(),
+        )
+        engine.enqueue(
+            (domain.ScriptedReply(content="abcd", chunk_size=2, chunk_delay_ms=75),),
+        )
+        app = http_adapter.FakeLlmApplication(
+            engine,
+            model_id="fake-gpt",
+            sleep=recorded_sleeps.append,
+        )
+        body = json.dumps(
+            {
+                "model": "fake-gpt",
+                "stream": True,
+                "messages": [{"role": "user", "content": "Slow"}],
+            },
+        ).encode("utf-8")
+        statuses: list[str] = []
+
+        def _start_response(status: str, _headers: list[tuple[str, str]]) -> None:
+            statuses.append(status)
+
+        chunks = list(
+            app(
+                {
+                    "REQUEST_METHOD": "POST",
+                    "PATH_INFO": "/v1/chat/completions",
+                    "CONTENT_LENGTH": str(len(body)),
+                    "wsgi.input": io.BytesIO(body),
+                },
+                _start_response,
+            ),
+        )
+
+        assert statuses == ["200 OK"]
+        assert len(chunks) == 5
+        assert recorded_sleeps == [0.075, 0.075, 0.075, 0.075]

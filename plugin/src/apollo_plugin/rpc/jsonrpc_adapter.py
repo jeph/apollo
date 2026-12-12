@@ -157,6 +157,14 @@ def build_rpc_methods(
         )
         return wire_models.send_result_from_domain(response)
 
+    async def _handle_stop(
+        params: wire_models.StopParams,
+    ) -> wire_models.StopResult:
+        response = await service.handle_stop(
+            wire_models.stop_params_to_domain(params),
+        )
+        return wire_models.stop_result_from_domain(response)
+
     methods: dict[str, JsonRpcMethod] = {
         rpc_domain.METHOD_HELLO: _make_typed_method(
             wire_models.HelloParams,
@@ -170,10 +178,21 @@ def build_rpc_methods(
             wire_models.SendParams,
             _handle_send,
         ),
+        rpc_domain.METHOD_STOP: _make_typed_method(
+            wire_models.StopParams,
+            _handle_stop,
+        ),
     }
     if extra_methods is not None:
         methods.update(extra_methods)
     return methods
+
+
+_SUCCESS_RESULT_TYPE: type[object] = type(_success_result(None))
+
+
+def _is_success_result(result: object) -> bool:
+    return isinstance(result, _SUCCESS_RESULT_TYPE)
 
 
 class JsonRpcNoiseSession:
@@ -181,10 +200,31 @@ class JsonRpcNoiseSession:
         self,
         channel: rpc_domain.EncryptedMessageChannel,
         methods: Mapping[str, JsonRpcMethod],
+        *,
+        event_observer: rpc_domain.SessionEventObserver | None = None,
     ) -> None:
         self._channel = channel
         self._methods = dict(methods)
+        self._event_observer = event_observer
         self._send_lock = asyncio.Lock()
+        self._pending_registration = False
+        self._registered = False
+        if (
+            self._event_observer is not None
+            and rpc_domain.METHOD_HELLO in self._methods
+        ):
+            self._methods[rpc_domain.METHOD_HELLO] = self._wrap_hello(
+                self._methods[rpc_domain.METHOD_HELLO],
+            )
+
+    def _wrap_hello(self, method: JsonRpcMethod) -> JsonRpcMethod:
+        async def _wrapped(**kwargs: object) -> object:
+            result = await method(**kwargs)
+            if _is_success_result(result) and not self._registered:
+                self._pending_registration = True
+            return result
+
+        return _wrapped
 
     async def handle_raw_message(self, raw_message: bytes) -> bytes | None:
         try:
@@ -220,6 +260,10 @@ class JsonRpcNoiseSession:
             reply = await self.handle_raw_message(raw_message)
             if reply is not None:
                 await self._send_bytes(reply)
+            if self._pending_registration and self._event_observer is not None:
+                self._pending_registration = False
+                self._registered = True
+                await self._event_observer.register(self)
 
     async def _send_bytes(self, payload: bytes) -> None:
         async with self._send_lock:
@@ -240,9 +284,11 @@ class JsonRpcNoiseServer:
         self,
         channel: rpc_domain.EncryptedMessageChannel,
     ) -> None:
-        session = JsonRpcNoiseSession(channel, self._methods)
-        if self._event_observer is not None:
-            self._event_observer.register(session)
+        session = JsonRpcNoiseSession(
+            channel,
+            self._methods,
+            event_observer=self._event_observer,
+        )
         try:
             await session.serve()
         finally:

@@ -11,6 +11,7 @@ String apolloWireSchemaToJson(ApolloWireSchema data) =>
     json.encode(data.toJson());
 
 class ApolloWireSchema {
+  final DeltaEventParams deltaEventParams;
   final HelloParams helloParams;
   final HelloResult helloResult;
   final MessageEventParams messageEventParams;
@@ -19,9 +20,12 @@ class ApolloWireSchema {
   final RpcErrorData rpcErrorData;
   final SendParams sendParams;
   final SendResult sendResult;
+  final StopParams stopParams;
+  final StopResult stopResult;
   final TurnEventParams turnEventParams;
 
   ApolloWireSchema({
+    required this.deltaEventParams,
     required this.helloParams,
     required this.helloResult,
     required this.messageEventParams,
@@ -30,11 +34,14 @@ class ApolloWireSchema {
     required this.rpcErrorData,
     required this.sendParams,
     required this.sendResult,
+    required this.stopParams,
+    required this.stopResult,
     required this.turnEventParams,
   });
 
   factory ApolloWireSchema.fromJson(Map<String, dynamic> json) =>
       ApolloWireSchema(
+        deltaEventParams: DeltaEventParams.fromJson(json["delta_event_params"]),
         helloParams: HelloParams.fromJson(json["hello_params"]),
         helloResult: HelloResult.fromJson(json["hello_result"]),
         messageEventParams: MessageEventParams.fromJson(
@@ -45,10 +52,13 @@ class ApolloWireSchema {
         rpcErrorData: RpcErrorData.fromJson(json["rpc_error_data"]),
         sendParams: SendParams.fromJson(json["send_params"]),
         sendResult: SendResult.fromJson(json["send_result"]),
+        stopParams: StopParams.fromJson(json["stop_params"]),
+        stopResult: StopResult.fromJson(json["stop_result"]),
         turnEventParams: TurnEventParams.fromJson(json["turn_event_params"]),
       );
 
   Map<String, dynamic> toJson() => {
+    "delta_event_params": deltaEventParams.toJson(),
     "hello_params": helloParams.toJson(),
     "hello_result": helloResult.toJson(),
     "message_event_params": messageEventParams.toJson(),
@@ -57,7 +67,38 @@ class ApolloWireSchema {
     "rpc_error_data": rpcErrorData.toJson(),
     "send_params": sendParams.toJson(),
     "send_result": sendResult.toJson(),
+    "stop_params": stopParams.toJson(),
+    "stop_result": stopResult.toJson(),
     "turn_event_params": turnEventParams.toJson(),
+  };
+}
+
+class DeltaEventParams {
+  final String conversationId;
+  final String delta;
+  final bool reset;
+  final int timestampMs;
+
+  DeltaEventParams({
+    required this.conversationId,
+    required this.delta,
+    required this.reset,
+    required this.timestampMs,
+  });
+
+  factory DeltaEventParams.fromJson(Map<String, dynamic> json) =>
+      DeltaEventParams(
+        conversationId: json["conversation_id"],
+        delta: json["delta"],
+        reset: json["reset"],
+        timestampMs: json["timestamp_ms"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "delta": delta,
+    "reset": reset,
+    "timestamp_ms": timestampMs,
   };
 }
 
@@ -252,6 +293,34 @@ class SendResult {
     "client_message_id": clientMessageId,
     "conversation_id": conversationId,
     "deduplicated": deduplicated,
+  };
+}
+
+class StopParams {
+  final String conversationId;
+
+  StopParams({required this.conversationId});
+
+  factory StopParams.fromJson(Map<String, dynamic> json) =>
+      StopParams(conversationId: json["conversation_id"]);
+
+  Map<String, dynamic> toJson() => {"conversation_id": conversationId};
+}
+
+class StopResult {
+  final String conversationId;
+  final bool stopped;
+
+  StopResult({required this.conversationId, required this.stopped});
+
+  factory StopResult.fromJson(Map<String, dynamic> json) => StopResult(
+    conversationId: json["conversation_id"],
+    stopped: json["stopped"],
+  );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "stopped": stopped,
   };
 }
 

@@ -1,5 +1,34 @@
 {
   "$defs": {
+    "DeltaEventParams": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "delta": {
+          "title": "Delta",
+          "type": "string"
+        },
+        "reset": {
+          "default": false,
+          "title": "Reset",
+          "type": "boolean"
+        },
+        "timestamp_ms": {
+          "title": "Timestamp Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "delta",
+        "timestamp_ms",
+        "reset"
+      ],
+      "title": "DeltaEventParams",
+      "type": "object"
+    },
     "HelloParams": {
       "properties": {
         "protocol_version": {
@@ -220,6 +249,37 @@
       "title": "SendResult",
       "type": "object"
     },
+    "StopParams": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id"
+      ],
+      "title": "StopParams",
+      "type": "object"
+    },
+    "StopResult": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "stopped": {
+          "title": "Stopped",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "stopped"
+      ],
+      "title": "StopResult",
+      "type": "object"
+    },
     "TurnEventParams": {
       "properties": {
         "client_message_id": {
@@ -288,6 +348,9 @@
     }
   },
   "properties": {
+    "delta_event_params": {
+      "$ref": "#/$defs/DeltaEventParams"
+    },
     "hello_params": {
       "$ref": "#/$defs/HelloParams"
     },
@@ -312,6 +375,12 @@
     "send_result": {
       "$ref": "#/$defs/SendResult"
     },
+    "stop_params": {
+      "$ref": "#/$defs/StopParams"
+    },
+    "stop_result": {
+      "$ref": "#/$defs/StopResult"
+    },
     "turn_event_params": {
       "$ref": "#/$defs/TurnEventParams"
     }
@@ -323,8 +392,11 @@
     "pair_result",
     "send_params",
     "send_result",
+    "stop_params",
+    "stop_result",
     "turn_event_params",
     "message_event_params",
+    "delta_event_params",
     "rpc_error_data"
   ],
   "title": "ApolloWireSchema",

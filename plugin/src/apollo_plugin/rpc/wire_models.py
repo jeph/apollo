@@ -65,6 +65,15 @@ class SendResult(ApolloWireModel):
     deduplicated: bool
 
 
+class StopParams(ApolloWireModel):
+    conversation_id: str
+
+
+class StopResult(ApolloWireModel):
+    conversation_id: str
+    stopped: bool
+
+
 class TurnEventParams(ApolloWireModel):
     conversation_id: str
     status: WireTurnStatus
@@ -82,6 +91,13 @@ class MessageEventParams(ApolloWireModel):
     client_message_id: str | None = None
 
 
+class DeltaEventParams(ApolloWireModel):
+    conversation_id: str
+    delta: str
+    timestamp_ms: int
+    reset: bool = False
+
+
 class RpcErrorData(ApolloWireModel):
     reason: str
     details: str
@@ -96,8 +112,11 @@ class ApolloWireSchema(ApolloWireModel):
     pair_result: PairResult
     send_params: SendParams
     send_result: SendResult
+    stop_params: StopParams
+    stop_result: StopResult
     turn_event_params: TurnEventParams
     message_event_params: MessageEventParams
+    delta_event_params: DeltaEventParams
     rpc_error_data: RpcErrorData
 
 
@@ -139,4 +158,15 @@ def send_result_from_domain(response: rpc_domain.SendResponse) -> SendResult:
         conversation_id=response.conversation_id,
         client_message_id=response.client_message_id,
         deduplicated=response.deduplicated,
+    )
+
+
+def stop_params_to_domain(params: StopParams) -> rpc_domain.StopRequest:
+    return rpc_domain.StopRequest(conversation_id=params.conversation_id)
+
+
+def stop_result_from_domain(response: rpc_domain.StopResponse) -> StopResult:
+    return StopResult(
+        conversation_id=response.conversation_id,
+        stopped=response.stopped,
     )

@@ -3,8 +3,9 @@ from __future__ import annotations
 import http
 import json
 import socketserver
+import time
 import wsgiref.simple_server
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import Any
 
 from apollo_fake_llm.completions import domain
@@ -149,6 +150,7 @@ def parse_scripted_replies(
                 status_code=_parse_int_field(item, "status_code", _HTTP_OK),
                 error_message=_parse_str_field(item, "error_message", ""),
                 chunk_size=_parse_int_field(item, "chunk_size", 0),
+                chunk_delay_ms=_parse_int_field(item, "chunk_delay_ms", 0),
             )
         )
     return tuple(replies)
@@ -267,10 +269,30 @@ def format_recorded_requests(
     }
 
 
+def _stream_sse_events(
+    events: tuple[bytes, ...],
+    *,
+    chunk_delay_ms: int,
+    sleep: Callable[[float], None],
+) -> Iterator[bytes]:
+    delay_seconds = chunk_delay_ms / 1000.0
+    for index, event in enumerate(events):
+        if delay_seconds > 0 and index > 0:
+            sleep(delay_seconds)
+        yield event
+
+
 class FakeLlmApplication:
-    def __init__(self, engine: domain.CompletionEngine, model_id: str) -> None:
+    def __init__(
+        self,
+        engine: domain.CompletionEngine,
+        model_id: str,
+        *,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._engine = engine
         self._model_id = model_id
+        self._sleep = sleep
         self._routes: dict[
             str,
             Callable[[str, WsgiEnviron, StartResponse], Iterable[bytes]],
@@ -371,7 +393,11 @@ class FakeLlmApplication:
                 ("Cache-Control", "no-cache"),
             ]
             start_response(_status_line(_HTTP_OK), headers)
-            return format_sse_events(result)
+            return _stream_sse_events(
+                format_sse_events(result),
+                chunk_delay_ms=result.reply.chunk_delay_ms,
+                sleep=self._sleep,
+            )
 
         return self._json_response(
             start_response,

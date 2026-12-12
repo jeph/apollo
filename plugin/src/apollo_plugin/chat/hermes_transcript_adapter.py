@@ -118,6 +118,30 @@ class HermesTranscriptReader:
             if (mapped := _map_transcript_row(row)) is not None
         )
 
+    def resolve_conversation_id(self, session_id: str) -> str | None:
+        if not session_id:
+            return None
+        opener = self._resolve_opener()
+        if opener is None:
+            return None
+        if (
+            self._persistence_opener is None
+            and not (self._hermes_home / _HERMES_STATE_DB_FILENAME).is_file()
+        ):
+            return None
+        try:
+            with opener(self._hermes_home) as store:
+                return _resolve_session_conversation_id(store, session_id)
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            _LOGGER.warning(
+                "failed to resolve Hermes session %s to Apollo conversation: %s",
+                session_id,
+                exc,
+            )
+            return None
+
     def _resolve_opener(
         self,
     ) -> (
@@ -186,6 +210,44 @@ def _find_conversation_session_id(
         thread_id = getattr(session, "thread_id", None)
         if conversation_id in (chat_id, thread_id):
             return getattr(session, "session_id", None)
+    return None
+
+
+def _extract_session_conversation_id(session: object) -> str | None:
+    raw_source = getattr(session, "source", None)
+    if (
+        isinstance(raw_source, str)
+        and raw_source
+        and raw_source.lower() != plugin_config.PLUGIN_NAME
+    ):
+        return None
+    chat_id = getattr(session, "chat_id", None)
+    if isinstance(chat_id, str) and chat_id:
+        return chat_id
+    thread_id = getattr(session, "thread_id", None)
+    if isinstance(thread_id, str) and thread_id:
+        return thread_id
+    return None
+
+
+def _resolve_session_conversation_id(
+    store: PersistenceHandle,
+    session_id: str,
+) -> str | None:
+    get_session = getattr(store.sessions, "get", None)
+    if callable(get_session):
+        record = get_session(session_id)
+        if record is not None:
+            return _extract_session_conversation_id(record)
+
+    entries = store.sessions.list_gateway_sessions(
+        platform=plugin_config.PLUGIN_NAME,
+        active_only=True,
+    )
+    for entry in entries:
+        session = getattr(entry, "session", entry)
+        if getattr(session, "session_id", None) == session_id:
+            return _extract_session_conversation_id(session)
     return None
 
 

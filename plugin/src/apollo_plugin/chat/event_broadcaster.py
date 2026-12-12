@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING
 
@@ -9,7 +10,7 @@ from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import wire_models
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Coroutine, Mapping, Sequence
 
     from apollo_plugin.chat import domain as chat_domain
 
@@ -22,36 +23,153 @@ _BROADCAST_DELIVERY_ERRORS = (
 )
 
 
+class _SessionSlot:
+    def __init__(self, sender: rpc_domain.EventSender) -> None:
+        self.sender = sender
+        self.lock = asyncio.Lock()
+
+
 class SessionEventHub:
-    def __init__(self) -> None:
-        self._senders: list[rpc_domain.EventSender] = []
+    def __init__(
+        self,
+        *,
+        catchup_events_factory: (
+            Callable[[], Sequence[tuple[str, Mapping[str, object]]]] | None
+        ) = None,
+    ) -> None:
+        self._slots: list[_SessionSlot] = []
+        self._catchup_events_factory = catchup_events_factory
+
+    def set_catchup_events_factory(
+        self,
+        factory: Callable[[], Sequence[tuple[str, Mapping[str, object]]]] | None,
+    ) -> None:
+        self._catchup_events_factory = factory
 
     @property
     def active_session_count(self) -> int:
-        return len(self._senders)
+        return len(self._slots)
 
-    def register(self, sender: rpc_domain.EventSender) -> None:
-        if sender not in self._senders:
-            self._senders.append(sender)
+    async def register(self, sender: rpc_domain.EventSender) -> None:
+        if any(slot.sender is sender for slot in self._slots):
+            return
+
+        slot = _SessionSlot(sender)
+        async with slot.lock:
+            self._slots.append(slot)
+            await self._send_catchup_events(slot)
 
     def unregister(self, sender: rpc_domain.EventSender) -> None:
-        if sender in self._senders:
-            self._senders.remove(sender)
+        self._slots = [slot for slot in self._slots if slot.sender is not sender]
 
     async def broadcast(
         self,
         method: str,
         params: Mapping[str, object],
     ) -> None:
-        for sender in list(self._senders):
-            try:
-                await sender.send_event(method, params)
-            except _BROADCAST_DELIVERY_ERRORS as exc:
-                _LOGGER.warning(
-                    "failed to broadcast %s event to a connected device: %s",
-                    method,
-                    exc,
-                )
+        slots = list(self._slots)
+        if not slots:
+            return
+        await asyncio.gather(
+            *(self._deliver_to_slot(slot, method, params) for slot in slots),
+        )
+
+    async def _send_catchup_events(self, slot: _SessionSlot) -> None:
+        if self._catchup_events_factory is None:
+            return
+        for method, params in tuple(self._catchup_events_factory()):
+            delivered = await self._try_send_locked(
+                slot,
+                method,
+                params,
+                kind="catch-up",
+            )
+            if not delivered:
+                return
+
+    async def _deliver_to_slot(
+        self,
+        slot: _SessionSlot,
+        method: str,
+        params: Mapping[str, object],
+    ) -> None:
+        async with slot.lock:
+            await self._try_send_locked(slot, method, params, kind="broadcast")
+
+    async def _try_send_locked(
+        self,
+        slot: _SessionSlot,
+        method: str,
+        params: Mapping[str, object],
+        *,
+        kind: str,
+    ) -> bool:
+        if slot not in self._slots:
+            return False
+        try:
+            await slot.sender.send_event(method, params)
+        except _BROADCAST_DELIVERY_ERRORS as exc:
+            _LOGGER.warning(
+                "failed to send %s %s event to a connected device: %s",
+                kind,
+                method,
+                exc,
+            )
+            return False
+        return True
+
+
+class _TaskTimerHandle:
+    def __init__(self, task: asyncio.Task[None]) -> None:
+        self._task = task
+
+    def cancel(self) -> None:
+        if not self._task.done():
+            self._task.cancel()
+
+
+class AsyncioDeltaFlushScheduler:
+    def __init__(self) -> None:
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def schedule_later(
+        self,
+        delay_seconds: float,
+        callback: Callable[[], Coroutine[object, object, None]],
+    ) -> chat_domain.TimerHandle:
+        async def _delayed() -> None:
+            if delay_seconds > 0:
+                await asyncio.sleep(delay_seconds)
+            await callback()
+
+        task = self._spawn(_delayed())
+        return _TaskTimerHandle(task)
+
+    def schedule_soon(
+        self,
+        callback: Callable[[], Coroutine[object, object, None]],
+    ) -> None:
+        self._spawn(callback())
+
+    def close(self) -> None:
+        for task in list(self._tasks):
+            if not task.done():
+                task.cancel()
+        self._tasks.clear()
+
+    def _spawn(self, coro: Coroutine[object, object, None]) -> asyncio.Task[None]:
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._on_task_done)
+        return task
+
+    def _on_task_done(self, task: asyncio.Task[None]) -> None:
+        self._tasks.discard(task)
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            _LOGGER.warning("delta flush task failed: %s", exc)
 
 
 class RpcChatEventPublisher:
@@ -84,3 +202,44 @@ class RpcChatEventPublisher:
             rpc_domain.EVENT_MESSAGE,
             wire_payload.model_dump(mode="json"),
         )
+
+    async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
+        wire_payload = wire_models.DeltaEventParams(
+            conversation_id=event.conversation_id,
+            delta=event.delta,
+            timestamp_ms=event.timestamp_ms,
+            reset=event.reset,
+        )
+        await self._hub.broadcast(
+            rpc_domain.EVENT_DELTA,
+            wire_payload.model_dump(mode="json"),
+        )
+
+    def build_catchup_events(
+        self,
+        snapshots: Sequence[chat_domain.ActiveTurnSnapshot],
+        *,
+        timestamp_ms: int,
+    ) -> tuple[tuple[str, dict[str, object]], ...]:
+        events: list[tuple[str, dict[str, object]]] = []
+        for snapshot in snapshots:
+            turn_payload = wire_models.TurnEventParams(
+                conversation_id=snapshot.conversation_id,
+                status=wire_models.WireTurnStatus.STARTED,
+                timestamp_ms=snapshot.started_timestamp_ms,
+                client_message_id=snapshot.client_message_id,
+            )
+            events.append(
+                (rpc_domain.EVENT_TURN, turn_payload.model_dump(mode="json")),
+            )
+            if snapshot.accumulated_text:
+                delta_payload = wire_models.DeltaEventParams(
+                    conversation_id=snapshot.conversation_id,
+                    delta=snapshot.accumulated_text,
+                    timestamp_ms=timestamp_ms,
+                    reset=True,
+                )
+                events.append(
+                    (rpc_domain.EVENT_DELTA, delta_payload.model_dump(mode="json")),
+                )
+        return tuple(events)

@@ -28,6 +28,7 @@ class ScriptedReply:
     status_code: int = 200
     error_message: str = ""
     chunk_size: int = 0
+    chunk_delay_ms: int = 0
 
 
 @dataclasses.dataclass(frozen=True)

@@ -94,6 +94,27 @@ void main() {
       expect(messageEvent.role, equals(WireMessageRole.ASSISTANT));
       expect(messageEvent.messageId, equals(42));
       expect(messageEvent.clientMessageId, isNull);
+
+      final stopParams = StopParams.fromJson({
+        'conversation_id': 'conv-alpha',
+        'unknown_field': true,
+      });
+      expect(stopParams.toJson(), equals({'conversation_id': 'conv-alpha'}));
+
+      final stopResult = StopResult.fromJson({
+        'conversation_id': 'conv-alpha',
+        'stopped': true,
+      });
+      expect(stopResult.stopped, isTrue);
+
+      final deltaEvent = DeltaEventParams.fromJson({
+        'conversation_id': 'conv-alpha',
+        'delta': 'Streaming 🚀\nline 2',
+        'timestamp_ms': 1700000001500,
+        'reset': true,
+      });
+      expect(deltaEvent.delta, equals('Streaming 🚀\nline 2'));
+      expect(deltaEvent.reset, isTrue);
     });
   });
 }

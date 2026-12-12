@@ -25,6 +25,7 @@ class FakeHermesContext:
         self.unload_callbacks: list[Callable[[], None]] = []
         self.registered_platforms: list[dict[str, Any]] = []
         self.registered_cli_commands: list[dict[str, Any]] = []
+        self.registered_hooks: list[tuple[str, Callable[..., object]]] = []
 
     def on_unload(self, callback: Callable[[], None]) -> object:
         self.unload_callbacks.append(callback)
@@ -66,6 +67,15 @@ class FakeHermesContext:
             "description": description,
         }
         self.registered_cli_commands.append(record)
+        return record
+
+    def register_hook(
+        self,
+        hook_name: str,
+        callback: Callable[..., object],
+    ) -> object:
+        record = (hook_name, callback)
+        self.registered_hooks.append(record)
         return record
 
 
@@ -133,6 +143,7 @@ class TestRegister:
         assert ctx.registered_platforms[0]["required_env"] == ["APOLLO_RELAY_URL"]
         assert len(ctx.registered_cli_commands) == 1
         assert ctx.registered_cli_commands[0]["name"] == "apollo"
+        assert [name for name, _ in ctx.registered_hooks] == ["on_stream_delta"]
 
 
 class TestRuntimeConfig:

@@ -15,9 +15,11 @@ MAX_DEVICE_NAME_LENGTH = 128
 METHOD_HELLO = "hello"
 METHOD_PAIR = "pair"
 METHOD_SEND = "send"
+METHOD_STOP = "stop"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
+EVENT_DELTA = "delta"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -57,6 +59,17 @@ class SendResponse:
     conversation_id: str
     client_message_id: str
     deduplicated: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class StopRequest:
+    conversation_id: str
+
+
+@dataclasses.dataclass(frozen=True)
+class StopResponse:
+    conversation_id: str
+    stopped: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -145,6 +158,10 @@ class SendHandler(Protocol):
     async def handle_send(self, request: SendRequest) -> SendResponse: ...
 
 
+class StopHandler(Protocol):
+    async def handle_stop(self, request: StopRequest) -> StopResponse: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class ActivePairingChallenge:
     psk: bytes
@@ -164,13 +181,20 @@ class EventSender(Protocol):
 
 
 class SessionEventObserver(Protocol):
-    def register(self, sender: EventSender) -> None: ...
+    async def register(self, sender: EventSender) -> None: ...
 
     def unregister(self, sender: EventSender) -> None: ...
 
 
 class RpcSessionServer(Protocol):
     async def serve_channel(self, channel: EncryptedMessageChannel) -> None: ...
+
+
+@dataclasses.dataclass(frozen=True)
+class RpcHandlers:
+    pair_handler: PairHandler | None = None
+    send_handler: SendHandler | None = None
+    stop_handler: StopHandler | None = None
 
 
 class CoreRpcService:
@@ -180,8 +204,7 @@ class CoreRpcService:
         plugin_version: str,
         min_protocol_version: int = MIN_SUPPORTED_PROTOCOL_VERSION,
         max_protocol_version: int = MAX_SUPPORTED_PROTOCOL_VERSION,
-        pair_handler: PairHandler | None = None,
-        send_handler: SendHandler | None = None,
+        handlers: RpcHandlers | None = None,
     ) -> None:
         if min_protocol_version < 1 or max_protocol_version < min_protocol_version:
             msg = (
@@ -189,11 +212,13 @@ class CoreRpcService:
                 f"{min_protocol_version}..{max_protocol_version}"
             )
             raise ValueError(msg)
+        resolved = handlers if handlers is not None else RpcHandlers()
         self._plugin_version = plugin_version
         self._min_protocol_version = min_protocol_version
         self._max_protocol_version = max_protocol_version
-        self._pair_handler = pair_handler
-        self._send_handler = send_handler
+        self._pair_handler = resolved.pair_handler
+        self._send_handler = resolved.send_handler
+        self._stop_handler = resolved.stop_handler
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if (
@@ -224,6 +249,11 @@ class CoreRpcService:
         if self._send_handler is None:
             raise UnauthorizedError
         return await self._send_handler.handle_send(request)
+
+    async def handle_stop(self, request: StopRequest) -> StopResponse:
+        if self._stop_handler is None:
+            raise UnauthorizedError
+        return await self._stop_handler.handle_stop(request)
 
 
 def _normalize_device_name(raw_name: str) -> str:

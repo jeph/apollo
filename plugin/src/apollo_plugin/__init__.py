@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import os
+import uuid
 from typing import TYPE_CHECKING
 
 from apollo_plugin import config as plugin_config
@@ -10,6 +11,7 @@ from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.chat import (
     event_broadcaster,
     hermes_platform_adapter,
+    hermes_stream_hook,
     hermes_transcript_adapter,
     rpc_adapter,
     sqlalchemy_store,
@@ -89,29 +91,42 @@ def _compose_surfaces(
         if runtime_config.relay_config is not None
         else relay_domain.DEFAULT_CONNECT_TIMEOUT_SECONDS
     )
+    transcript_reader = hermes_transcript_adapter.HermesTranscriptReader(
+        hermes_home,
+    )
+    stream_bridge = hermes_stream_hook.StreamDeltaBridge(
+        session_resolver=transcript_reader,
+    )
 
     def _build_platform_runtime(
         dispatcher: chat_domain.ChatTurnDispatcher,
     ) -> hermes_platform_adapter.PlatformAdapterRuntime:
         event_hub = event_broadcaster.SessionEventHub()
         event_publisher = event_broadcaster.RpcChatEventPublisher(event_hub)
+        flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
         engine = sqlalchemy_db.create_sqlite_engine(runtime_config.database_path)
         dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
-        transcript_reader = hermes_transcript_adapter.HermesTranscriptReader(
-            hermes_home,
-        )
         chat_service = chat_domain.ChatService(
-            dedup_store=dedup_store,
-            dispatcher=dispatcher,
-            event_publisher=event_publisher,
-            transcript_reader=transcript_reader,
-            clock=_utc_now,
+            chat_domain.ChatDependencies(
+                dedup_store=dedup_store,
+                dispatcher=dispatcher,
+                event_publisher=event_publisher,
+                transcript_reader=transcript_reader,
+                clock=_utc_now,
+                flush_scheduler=flush_scheduler,
+            ),
+        )
+        event_hub.set_catchup_events_factory(
+            lambda: event_publisher.build_catchup_events(
+                chat_service.snapshot_active_turns(),
+                timestamp_ms=chat_domain.datetime_to_epoch_ms(_utc_now()),
+            ),
         )
 
         def _build_session_handlers(
             context: rpc_domain.RpcSessionContext,
         ) -> tuple[
-            rpc_domain.SendHandler | None,
+            rpc_adapter.ChatRpcAdapter | None,
             rpc_domain.SessionEventObserver | None,
         ]:
             if context.authenticated_device is None:
@@ -121,7 +136,7 @@ def _compose_surfaces(
                 device_name=context.authenticated_device.device_name,
             )
             return (
-                rpc_adapter.ChatRpcSendAdapter(
+                rpc_adapter.ChatRpcAdapter(
                     chat_service=chat_service,
                     sender=sender,
                 ),
@@ -131,16 +146,23 @@ def _compose_surfaces(
         def _build_rpc_server(
             context: rpc_domain.RpcSessionContext,
         ) -> rpc_domain.RpcSessionServer:
-            send_handler, observer = _build_session_handlers(context)
+            chat_handler, observer = _build_session_handlers(context)
             rpc_service = rpc_domain.CoreRpcService(
                 plugin_version=PLUGIN_METADATA.version,
-                pair_handler=context.pair_handler,
-                send_handler=send_handler,
+                handlers=rpc_domain.RpcHandlers(
+                    pair_handler=context.pair_handler,
+                    send_handler=chat_handler,
+                    stop_handler=chat_handler,
+                ),
             )
             return jsonrpc_adapter.JsonRpcNoiseServer(
                 jsonrpc_adapter.build_rpc_methods(rpc_service),
                 event_observer=observer,
             )
+
+        def _close_resources() -> None:
+            flush_scheduler.close()
+            dedup_store.close()
 
         transport = ws_adapter.WebsocketsRelayTransport(
             connect_timeout_seconds=connect_timeout,
@@ -167,7 +189,10 @@ def _compose_surfaces(
         return hermes_platform_adapter.PlatformAdapterRuntime(
             session=session,
             chat_service=chat_service,
-            close_resources=dedup_store.close,
+            stop_anchor_id_factory=lambda: uuid.uuid4().hex,
+            on_connected=lambda loop: stream_bridge.bind(loop, chat_service),
+            on_disconnected=lambda: stream_bridge.unbind(chat_service),
+            close_resources=_close_resources,
         )
 
     def _build_status_reporter() -> status_domain.StatusService:
@@ -183,6 +208,7 @@ def _compose_surfaces(
         status_reporter_factory=_build_status_reporter,
         pairing_controller_factory=lambda: pairing_service,
         qr_renderer=qr_renderer,
+        stream_delta_hook=stream_bridge.handle_stream_delta,
     )
 
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import collections
 import dataclasses
 import importlib
 from typing import TYPE_CHECKING, Any, Protocol
@@ -11,6 +13,8 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
 
 APOLLO_MAX_MESSAGE_LENGTH = chat_domain.MAX_MESSAGE_TEXT_BYTES
+_INTERNAL_STOP_ANCHOR_PREFIX = "__apollo_stop__"
+_INTERNAL_STOP_ANCHOR_HISTORY_SIZE = 64
 
 
 class GatewaySessionController(Protocol):
@@ -21,6 +25,8 @@ class GatewaySessionController(Protocol):
 
 class _AdapterHost(Protocol):
     def is_ready_for_dispatch(self) -> bool: ...
+
+    def has_active_session(self, event: object) -> bool: ...
 
     def build_inbound_source(
         self,
@@ -34,6 +40,9 @@ class _AdapterHost(Protocol):
 class PlatformAdapterRuntime:
     session: GatewaySessionController
     chat_service: chat_domain.ChatService
+    stop_anchor_id_factory: Callable[[], str]
+    on_connected: Callable[[asyncio.AbstractEventLoop], None] | None = None
+    on_disconnected: Callable[[], None] | None = None
     close_resources: Callable[[], None] | None = None
 
 
@@ -61,6 +70,16 @@ class LateBoundTurnDispatcher:
         if self._target is None:
             raise chat_domain.GatewayUnavailableError
         await self._target.dispatch_message(message)
+
+    async def stop_conversation(
+        self,
+        conversation_id: str,
+        *,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> bool:
+        if self._target is None:
+            raise chat_domain.GatewayUnavailableError
+        return await self._target.stop_conversation(conversation_id, sender=sender)
 
 
 def extract_relay_url_override(platform_config: object) -> str | None:
@@ -109,14 +128,23 @@ class _ApolloAdapterCore:
         self._runtime = runtime
         self._symbols = symbols
         self._relay_url_override = relay_url_override
+        self._internal_stop_anchors: collections.deque[str] = collections.deque(
+            maxlen=_INTERNAL_STOP_ANCHOR_HISTORY_SIZE,
+        )
 
     async def connect(self) -> bool:
-        return await self._runtime.session.connect(self._relay_url_override)
+        connected = await self._runtime.session.connect(self._relay_url_override)
+        if connected and self._runtime.on_connected is not None:
+            self._runtime.on_connected(asyncio.get_running_loop())
+        return connected
 
     async def disconnect(self) -> None:
         try:
             await self._runtime.session.disconnect()
         finally:
+            if self._runtime.on_disconnected is not None:
+                self._runtime.on_disconnected()
+            self._runtime.chat_service.close()
             if self._runtime.close_resources is not None:
                 self._runtime.close_resources()
 
@@ -144,13 +172,66 @@ class _ApolloAdapterCore:
         )
         await host.handle_message(event)
 
+    async def stop_conversation(
+        self,
+        host: _AdapterHost,
+        conversation_id: str,
+        *,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> bool:
+        if not host.is_ready_for_dispatch():
+            raise chat_domain.GatewayUnavailableError
+
+        if not self._runtime.chat_service.has_active_turn(conversation_id):
+            probe = self._build_stop_event(host, conversation_id, sender, anchor="")
+            if not host.has_active_session(probe):
+                return False
+
+        anchor = (
+            f"{_INTERNAL_STOP_ANCHOR_PREFIX}{self._runtime.stop_anchor_id_factory()}"
+        )
+        event = self._build_stop_event(host, conversation_id, sender, anchor=anchor)
+        self._internal_stop_anchors.append(anchor)
+        await host.handle_message(event)
+        return True
+
+    def _build_stop_event(
+        self,
+        host: _AdapterHost,
+        conversation_id: str,
+        sender: chat_domain.AuthenticatedSender,
+        *,
+        anchor: str,
+    ) -> object:
+        stop_message = chat_domain.InboundChatMessage(
+            conversation_id=conversation_id,
+            client_message_id=anchor,
+            text="/stop",
+            sender=sender,
+        )
+        source = host.build_inbound_source(stop_message)
+        return self._symbols.message_event_cls(
+            text="/stop",
+            message_type=self._symbols.command_message_type,
+            user_id=sender.device_id,
+            user_name=sender.device_name,
+            source=source,
+            message_id=anchor,
+        )
+
+    def _is_internal_stop_anchor(self, message_id: str | None) -> bool:
+        return message_id is not None and message_id in self._internal_stop_anchors
+
     async def on_processing_start(self, event: object) -> None:
+        client_message_id = _extract_client_message_id(event)
+        if self._is_internal_stop_anchor(client_message_id):
+            return
         conversation_id = _extract_conversation_id(event)
         if conversation_id is None:
             return
         await self._runtime.chat_service.on_turn_started(
             conversation_id,
-            client_message_id=_extract_client_message_id(event),
+            client_message_id=client_message_id,
         )
 
     async def send(
@@ -161,16 +242,25 @@ class _ApolloAdapterCore:
         reply_to: str | None = None,
         metadata: Mapping[str, object] | None = None,
     ) -> object:
+        if self._is_internal_stop_anchor(reply_to):
+            return self._symbols.send_result_cls(
+                success=True,
+                message_id=f"stop-ack-{reply_to}",
+            )
         conversation_id = _resolve_send_conversation_id(chat_id, metadata)
         if conversation_id is None:
             return self._symbols.send_result_cls(
                 success=False,
                 error="missing Apollo conversation_id",
             )
+        is_interim = (
+            bool(metadata.get("_interim_send")) if metadata is not None else False
+        )
         message_id = await self._runtime.chat_service.on_assistant_reply(
             conversation_id,
             content,
             reply_to_client_message_id=reply_to,
+            is_interim=is_interim,
         )
         return self._symbols.send_result_cls(
             success=True,
@@ -182,13 +272,16 @@ class _ApolloAdapterCore:
         event: object,
         outcome: object,
     ) -> None:
+        client_message_id = _extract_client_message_id(event)
+        if self._is_internal_stop_anchor(client_message_id):
+            return
         conversation_id = _extract_conversation_id(event)
         if conversation_id is None:
             return
         await self._runtime.chat_service.on_turn_completed(
             conversation_id,
             map_processing_outcome(outcome),
-            client_message_id=_extract_client_message_id(event),
+            client_message_id=client_message_id,
         )
 
 
@@ -204,6 +297,14 @@ class _ApolloAdapterMixin:
 
     def is_ready_for_dispatch(self) -> bool:
         return bool(self._running and self._message_handler is not None)
+
+    def has_active_session(self, event: object) -> bool:
+        active_sessions = getattr(self, "_active_sessions", None)
+        session_key_fn = getattr(self, "_event_session_key", None)
+        if not isinstance(active_sessions, dict) or not callable(session_key_fn):
+            return False
+        session_key = session_key_fn(event)
+        return session_key in active_sessions
 
     def build_inbound_source(
         self,
@@ -243,6 +344,19 @@ class _ApolloAdapterMixin:
     ) -> None:
         host: Any = self
         await self._apollo_core.dispatch_message(host, message)
+
+    async def stop_conversation(
+        self,
+        conversation_id: str,
+        *,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> bool:
+        host: Any = self
+        return await self._apollo_core.stop_conversation(
+            host,
+            conversation_id,
+            sender=sender,
+        )
 
     async def on_processing_start(self, event: object) -> None:
         await self._apollo_core.on_processing_start(event)

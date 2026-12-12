@@ -87,6 +87,7 @@ class LlmQueueOptions:
     status_code: int | None = None
     error_message: str | None = None
     chunk_size: int | None = None
+    chunk_delay_ms: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -235,6 +236,7 @@ def _build_llm_subcommands(
     queue_parser.add_argument("--status-code", type=int, default=None)
     queue_parser.add_argument("--error-message", default=None)
     queue_parser.add_argument("--chunk-size", type=int, default=None)
+    queue_parser.add_argument("--chunk-delay-ms", type=int, default=None)
 
     requests_parser = llm_sub.add_parser(
         "requests",
@@ -415,6 +417,7 @@ def _parse_llm_command(
                 status_code=_optional_int(namespace, "status_code"),
                 error_message=_optional_str(namespace, "error_message"),
                 chunk_size=_optional_int(namespace, "chunk_size"),
+                chunk_delay_ms=_optional_int(namespace, "chunk_delay_ms"),
             ),
         )
     if action == "requests":

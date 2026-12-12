@@ -54,6 +54,12 @@ class HermesPluginContext(Protocol):
         description: str = "",
     ) -> object: ...
 
+    def register_hook(
+        self,
+        hook_name: str,
+        callback: Callable[..., object],
+    ) -> object: ...
+
 
 @dataclasses.dataclass(frozen=True)
 class HermesSurfaces:
@@ -65,6 +71,7 @@ class HermesSurfaces:
     status_reporter_factory: Callable[[], status_cli.StatusReporter]
     pairing_controller_factory: Callable[[], pairing_cli.PairingCliController]
     qr_renderer: pairing_domain.QrCodeRenderer
+    stream_delta_hook: Callable[..., object]
 
 
 def default_hermes_home() -> pathlib.Path:
@@ -164,6 +171,8 @@ def register_hermes_surfaces(
             qr_renderer=surfaces.qr_renderer,
         ),
     )
+
+    ctx.register_hook("on_stream_delta", surfaces.stream_delta_hook)
 
 
 class HermesLifecycleAdapter:

@@ -61,7 +61,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Drift schema and repositories for conversations, messages, and durable outbox, plus regenerated wire types for `send`/`turn`/`message`.
 - [x] **12. `app` — New conversation, chat screen & Markdown rendering**
   New Conversation (05) and Conversation view (06) driven by Drift live queries, client-generated IDs, Markdown (`flutter_markdown_plus`), and Catppuccin syntax highlighting (`re_highlight`).
-- [ ] **13. `plugin` — Live streaming deltas & turn cancellation**
+- [x] **13. `plugin` — Live streaming deltas & turn cancellation**
   Subscribe to `on_stream_delta`, batch `delta` events (including mid-turn partial-text catch-up on reconnect), and handle `stop` RPC.
 - [ ] **14. `app` — Streaming Markdown UI & Stop button**
   Render incoming `delta` chunks smoothly, reconcile cleanly on final `message`, and switch Send to Stop while Hermes is working (34).

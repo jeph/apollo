@@ -11,7 +11,11 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.chat import hermes_platform_adapter, hermes_transcript_adapter
+from apollo_plugin.chat import (
+    event_broadcaster,
+    hermes_platform_adapter,
+    hermes_transcript_adapter,
+)
 
 if TYPE_CHECKING:
     import pathlib
@@ -68,9 +72,13 @@ class _FakeBasePlatformAdapter:
         self.platform = platform
         self._running = False
         self._message_handler: object | None = None
+        self._active_sessions: dict[str, asyncio.Event] = {}
         self.handled_events: list[_FakeMessageEvent] = []
         self.marked_connected = False
         self.marked_disconnected = False
+
+    def _event_session_key(self, event: _FakeMessageEvent) -> str:
+        return f"apollo:dm:{event.source.chat_id}"
 
     def set_message_handler(self, handler: object) -> None:
         self._message_handler = handler
@@ -136,12 +144,16 @@ class _RecordingPublisher:
     def __init__(self) -> None:
         self.turns: list[chat_domain.TurnEvent] = []
         self.messages: list[chat_domain.ChatMessageEvent] = []
+        self.deltas: list[chat_domain.DeltaEvent] = []
 
     async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
         self.turns.append(event)
 
     async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
         self.messages.append(event)
+
+    async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
+        self.deltas.append(event)
 
 
 class _EmptyTranscriptReader:
@@ -162,21 +174,38 @@ def _create_test_adapter(
     fake_session = _FakeGatewaySession()
     publisher = _RecordingPublisher()
     closed_flag: list[bool] = []
+    scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
 
     def _runtime_factory(
         dispatcher: chat_domain.ChatTurnDispatcher,
     ) -> hermes_platform_adapter.PlatformAdapterRuntime:
         chat_service = chat_domain.ChatService(
-            dedup_store=_InMemoryDedupStore(),
-            dispatcher=dispatcher,
-            event_publisher=publisher,
-            transcript_reader=_EmptyTranscriptReader(),
-            clock=lambda: _FIXED_TIME,
+            chat_domain.ChatDependencies(
+                dedup_store=_InMemoryDedupStore(),
+                dispatcher=dispatcher,
+                event_publisher=publisher,
+                transcript_reader=_EmptyTranscriptReader(),
+                clock=lambda: _FIXED_TIME,
+                flush_scheduler=scheduler,
+            ),
         )
+
+        def _close() -> None:
+            scheduler.close()
+            closed_flag.append(True)
+
+        stop_counter = 0
+
+        def _next_stop_anchor() -> str:
+            nonlocal stop_counter
+            stop_counter += 1
+            return f"stop-{stop_counter}"
+
         return hermes_platform_adapter.PlatformAdapterRuntime(
             session=fake_session,
             chat_service=chat_service,
-            close_resources=lambda: closed_flag.append(True),
+            stop_anchor_id_factory=_next_stop_anchor,
+            close_resources=_close,
         )
 
     symbols = hermes_platform_adapter.HermesPlatformSymbols(
@@ -271,6 +300,61 @@ class TestHermesPlatformAdapter:
             chat_domain.TurnStatus.STOPPED,
         ]
         assert [msg.content for msg in publisher.messages] == ["Help reply"]
+
+    def test_should_dispatch_internal_stop_when_active_and_suppress_ephemeral_reply(
+        self,
+    ) -> None:
+        adapter, _, publisher, _ = _create_test_adapter()
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+
+        async def _exercise() -> tuple[bool, bool, _FakeSendResult]:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+
+            idle_stopped = bool(
+                await adapter.stop_conversation("conv-idle", sender=sender),
+            )
+
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage(
+                    conversation_id="conv-1",
+                    client_message_id="msg-1",
+                    text="Long running task",
+                    sender=sender,
+                ),
+            )
+            turn_event = adapter.handled_events[0]
+            await adapter.on_processing_start(turn_event)
+
+            active_stopped = bool(
+                await adapter.stop_conversation("conv-1", sender=sender),
+            )
+            stop_event = adapter.handled_events[1]
+            await adapter.on_processing_start(stop_event)
+            stop_ack = await adapter.send(
+                "conv-1",
+                "⏹ Stopped.",
+                reply_to="__apollo_stop__stop-1",
+            )
+            assert isinstance(stop_ack, _FakeSendResult)
+            await adapter.on_processing_complete(stop_event, _FakeOutcome.SUCCESS)
+            await adapter.on_processing_complete(turn_event, _FakeOutcome.CANCELLED)
+            await adapter.disconnect()
+            return idle_stopped, active_stopped, stop_ack
+
+        idle_stopped, active_stopped, stop_ack = asyncio.run(_exercise())
+
+        assert idle_stopped is False
+        assert active_stopped is True
+        assert stop_ack.success is True
+        assert adapter.handled_events[1].text == "/stop"
+        assert adapter.handled_events[1].message_id == "__apollo_stop__stop-1"
+        assert adapter.handled_events[1].message_type is _FakeMessageType.COMMAND
+        assert publisher.messages == []
+        assert [turn.status for turn in publisher.turns] == [
+            chat_domain.TurnStatus.STARTED,
+            chat_domain.TurnStatus.STOPPED,
+        ]
 
 
 class TestHermesTranscriptReader:
@@ -372,3 +456,70 @@ class TestHermesTranscriptReader:
                 platform_message_id=None,
             ),
         )
+
+    def test_should_resolve_apollo_conversation_id_from_session_id(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        records = {
+            "sess-apollo": types.SimpleNamespace(
+                session_id="sess-apollo",
+                source="apollo",
+                chat_id="conv-stream",
+                thread_id=None,
+            ),
+            "sess-discord": types.SimpleNamespace(
+                session_id="sess-discord",
+                source="discord",
+                chat_id="chan-99",
+                thread_id=None,
+            ),
+        }
+
+        class _FakeSessionsRepo:
+            def get(self, session_id: str) -> object | None:
+                return records.get(session_id)
+
+            def list_gateway_sessions(
+                self,
+                *,
+                platform: str | None = None,
+                active_only: bool = True,
+            ) -> Sequence[object]:
+                del platform, active_only
+                return ()
+
+        class _FakeMessagesRepo:
+            def read_transcript(
+                self,
+                session_id: object,
+                *args: object,
+            ) -> Sequence[object]:
+                del session_id, args
+                return ()
+
+        class _FakeStore:
+            @property
+            def sessions(self) -> _FakeSessionsRepo:
+                return _FakeSessionsRepo()
+
+            @property
+            def messages(self) -> _FakeMessagesRepo:
+                return _FakeMessagesRepo()
+
+        fake_store = _FakeStore()
+
+        @contextlib.contextmanager
+        def _fake_opener(
+            _path: pathlib.Path,
+        ) -> Generator[hermes_transcript_adapter.PersistenceHandle]:
+            yield fake_store
+
+        reader = hermes_transcript_adapter.HermesTranscriptReader(
+            tmp_path,
+            persistence_opener=_fake_opener,
+        )
+
+        assert reader.resolve_conversation_id("sess-apollo") == "conv-stream"
+        assert reader.resolve_conversation_id("sess-discord") is None
+        assert reader.resolve_conversation_id("sess-missing") is None

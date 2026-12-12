@@ -167,6 +167,7 @@ class TestHttpFakeLlmClient:
                             "status_code": 200,
                             "error_message": "",
                             "chunk_size": 0,
+                            "chunk_delay_ms": 0,
                         },
                     ],
                 },
