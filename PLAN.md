@@ -142,7 +142,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Center pairing hints and wrapped codes, chat drafts and landing screen labels.
 - [x] **40. `app` — Chat performance**
   Reduce work during history scrolling and typing.
-- [ ] **41. `app` — Stacked navigation**
+- [x] **41. `app` — Stacked navigation**
   Animate the sidebar and support Android Back across the menu, new chats and existing conversations.
 - [x] **42. `app` — Relay availability**
   Show a banner in chat and block sends until the relay reconnects.

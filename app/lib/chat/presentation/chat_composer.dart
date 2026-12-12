@@ -5,9 +5,19 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_connection_banner.dart';
+import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:material_ui/material_ui.dart';
+
+class ChatDraftScope extends InheritedWidget {
+  const new({required this.page, required super.child, super.key});
+
+  final ChatPage page;
+
+  @override
+  bool updateShouldNotify(ChatDraftScope oldWidget) => page != oldWidget.page;
+}
 
 class ChatComposer extends StatefulWidget {
   const new({
@@ -38,7 +48,8 @@ class ChatComposer extends StatefulWidget {
 }
 
 class _ChatComposerState extends State<ChatComposer> {
-  final TextEditingController _textController = TextEditingController();
+  late final ChatPage? _page;
+  late final TextEditingController _textController;
   final FocusNode _focusNode = FocusNode();
   String _previousText = '';
   bool _hasNonBlankText = false;
@@ -48,7 +59,10 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void initState() {
     super.initState();
+    _page = context.getInheritedWidgetOfExactType<ChatDraftScope>()?.page;
+    _textController = TextEditingController(text: _page?.draft);
     _textController.addListener(_handleTextChanged);
+    _handleTextChanged();
   }
 
   @override
@@ -81,6 +95,7 @@ class _ChatComposerState extends State<ChatComposer> {
     final isSlashModeChanged =
         nextText.startsWith('/') != _previousText.startsWith('/');
     _previousText = nextText;
+    _page?.draft = nextText;
     final nextHasText = nextText.trimLeft().isNotEmpty;
     final nextSuggestions = _suggestions(nextText);
     if (nextHasText != _hasNonBlankText ||
@@ -115,6 +130,7 @@ class _ChatComposerState extends State<ChatComposer> {
     setState(() => _isSubmitting = true);
     try {
       final accepted = await widget.onSubmit(text);
+      if (accepted && _page?.draft == text) _page?.draft = '';
       if (accepted && mounted && _textController.text == text) {
         _textController.clear();
       }

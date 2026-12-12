@@ -11,10 +11,22 @@ import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/domain/notice.dart';
 import 'package:flutter/foundation.dart';
 
-final class ChatController extends ChangeNotifier {
-  new({required ChatService service}) : this._(service, {}, {});
+final class ChatPage {
+  new _({this.conversationId, this.reply, this.inbox = false});
 
-  new _(this._service, this._transientUnread, this._seenPrompts)
+  final String? conversationId;
+  final InboxCard? reply;
+  final bool inbox;
+  String draft = '';
+
+  Object? get _draftId => conversationId ?? reply?.cardId;
+  bool get _isNew => _draftId == null && !inbox;
+}
+
+final class ChatController extends ChangeNotifier {
+  new({required ChatService service}) : this._(service, {}, {}, []);
+
+  new _(this._service, this._transientUnread, this._seenPrompts, this._history)
     : _connectionSnapshot = _service.connectionSnapshot,
       _activeTurnConversations = _service.activeTurnConversations,
       _stoppingConversations = _service.stoppingConversations,
@@ -134,14 +146,15 @@ final class ChatController extends ChangeNotifier {
 
   List<InboxCard> _inboxCards = const [];
   Map<String, InboxCard> _threadCards = const {};
-  InboxCard? _replyDraft;
-  bool _showingInbox = false;
+  final List<ChatPage>? _history;
+  final _savedDrafts = <Object, ChatPage>{};
+  ChatPage _page = ChatPage._();
   List<Conversation> _conversations = const [];
   Set<String> _unread = const {};
   final Set<String> _transientUnread;
   final Map<String, String> _seenPrompts;
   int? _lastVisibleMessage;
-  String? _activeConversationId;
+  String? get _activeConversationId => _page.conversationId;
   Conversation? _activeConversation;
   List<ChatMessage> _activeMessages = const [];
   List<ChatMessage> _pendingRecordedMessages = const [];
@@ -164,15 +177,19 @@ final class ChatController extends ChangeNotifier {
 
   List<InboxCard> get inboxCards => _inboxCards;
 
-  bool get showingInbox => _showingInbox;
+  ChatPage get page => _page;
+
+  Iterable<ChatPage> get previousPages => _history ?? const [];
+
+  bool get showingInbox => _page.inbox;
 
   InboxCard? get activeInboxCard =>
-      _replyDraft ?? _threadCards[_activeConversationId];
+      _page.reply ?? _threadCards[_activeConversationId];
 
   List<Conversation> get conversations => _conversations;
 
   ChatController createView() =>
-      ChatController._(_service, _transientUnread, _seenPrompts);
+      ChatController._(_service, _transientUnread, _seenPrompts, null);
 
   Stream<Notice> get notices => _service.watchNotices();
 
@@ -361,9 +378,8 @@ final class ChatController extends ChangeNotifier {
       _service.markInboxRead(throughId);
 
   void openInbox() {
-    _clearActiveConversationState();
-    _showingInbox = true;
-    notifyListeners();
+    if (showingInbox) return;
+    _push(ChatPage._(inbox: true));
   }
 
   void openInboxCard(InboxCard card) {
@@ -372,25 +388,58 @@ final class ChatController extends ChangeNotifier {
       openConversation(thread);
       return;
     }
-    _clearActiveConversationState();
-    _replyDraft = card;
-    notifyListeners();
+    if (_page.reply?.cardId == card.cardId) return;
+    _push(ChatPage._(reply: card));
   }
 
   void startNewConversation() {
-    if (!_showingInbox &&
-        _replyDraft == null &&
-        _activeConversationId == null &&
-        _composerError == null &&
-        _promptError == null) {
+    if (_page._isNew && _page.draft.isEmpty) {
+      if (_composerError != null || _promptError != null) _show(_page);
       return;
     }
-    _clearActiveConversationState();
-    notifyListeners();
+    _push(ChatPage._());
   }
 
   void openConversation(String conversationId) {
-    _openConversation(conversationId, reconcileOnOpen: true);
+    final id = validateConversationId(conversationId);
+    if (_activeConversationId == id) return;
+    _push(ChatPage._(conversationId: id));
+  }
+
+  void _push(ChatPage next) {
+    final history = _history;
+    if (history != null && !next._isNew) {
+      final id = next._draftId;
+      final index = history.indexWhere(
+        (page) => page._draftId == id && page.inbox == next.inbox,
+      );
+      final previous = index >= 0
+          ? history.removeAt(index)
+          : _savedDrafts.remove(id);
+      if (previous != null) next.draft = previous.draft;
+    }
+    history?.add(_page);
+    _show(next);
+  }
+
+  void goBack() {
+    final history = _history;
+    if (history == null || history.isEmpty) return;
+    if (_page._draftId case final id? when _page.draft.isNotEmpty) {
+      _savedDrafts[id] = _page;
+    }
+    final previous = history.removeLast();
+    final reply = previous.reply;
+    if (reply != null) {
+      final card = _inboxCards
+          .where((c) => c.cardId == reply.cardId)
+          .firstOrNull;
+      if (card?.conversationId case final thread?) {
+        _show(ChatPage._(conversationId: thread)..draft = previous.draft);
+        return;
+      }
+    }
+    _show(previous);
   }
 
   Future<void> loadOlderHistory() async {
@@ -401,16 +450,14 @@ final class ChatController extends ChangeNotifier {
     await _service.loadOlderHistory(activeId);
   }
 
-  void _openConversation(
-    String conversationId, {
-    required bool reconcileOnOpen,
-  }) {
-    final validatedId = validateConversationId(conversationId);
-    if (_activeConversationId == validatedId) {
+  void _show(ChatPage page, {bool reconcileOnOpen = true}) {
+    _clearActiveConversationState();
+    _page = page;
+    final validatedId = page.conversationId;
+    if (validatedId == null) {
+      notifyListeners();
       return;
     }
-    _clearActiveConversationState();
-    _activeConversationId = validatedId;
 
     _activeConversationSub = _service.watchConversation(validatedId).listen((
       conversation,
@@ -437,7 +484,7 @@ final class ChatController extends ChangeNotifier {
   }
 
   Future<bool> submitMessage(String rawText) async {
-    if (_showingInbox || _service.connectionSnapshot.isRelayUnreachable) {
+    if (showingInbox || _service.connectionSnapshot.isRelayUnreachable) {
       return false;
     }
     final validationError = outgoingMessageValidationError(rawText);
@@ -465,14 +512,15 @@ final class ChatController extends ChangeNotifier {
 
   Future<bool> _startThread(String rawText) async {
     final OutboxMessage enqueued;
-    final draft = _replyDraft;
+    final origin = _page;
+    final draft = origin.reply;
     try {
       enqueued = await _service.enqueueNewConversation(
         rawText,
         inboxCardId: draft?.cardId,
       );
     } on InboxReplyUnavailableException {
-      if (!_isDisposed && identical(_replyDraft, draft)) {
+      if (!_isDisposed && _page == origin) {
         _composerError =
             'This card is no longer available to reply to. '
             'Open the Inbox to see its thread.';
@@ -480,11 +528,15 @@ final class ChatController extends ChangeNotifier {
       }
       return false;
     }
-    if (!_isDisposed &&
-        identical(_replyDraft, draft) &&
-        !_showingInbox &&
-        _activeConversationId == null) {
-      _openConversation(enqueued.conversationId, reconcileOnOpen: false);
+    if (!_isDisposed && _page == origin) {
+      final history = _history;
+      if (origin._isNew && history != null && history.isEmpty) {
+        history.add(ChatPage._());
+      }
+      _show(
+        ChatPage._(conversationId: enqueued.conversationId),
+        reconcileOnOpen: false,
+      );
     }
     return true;
   }
@@ -559,6 +611,9 @@ final class ChatController extends ChangeNotifier {
   Future<void> clearLocalData() async {
     _transientUnread.clear();
     _seenPrompts.clear();
+    _history?.clear();
+    _savedDrafts.clear();
+    _page = ChatPage._();
     _clearActiveConversationState();
     await _service.clearAllLocalData();
     if (!_isDisposed) {
@@ -569,13 +624,19 @@ final class ChatController extends ChangeNotifier {
   void _handleDeletedConversation(String conversationId) {
     _transientUnread.remove(conversationId);
     _seenPrompts.remove(conversationId);
+    _savedDrafts.remove(conversationId);
+    final history = _history;
+    history?.removeWhere((page) => page.conversationId == conversationId);
     if (_activeConversationId != conversationId) {
+      notifyListeners();
       return;
     }
-    _clearActiveConversationState();
-    if (!_isDisposed) {
-      notifyListeners();
+    if (history != null && history.isNotEmpty) {
+      _page.draft = '';
+      goBack();
+      return;
     }
+    _show(ChatPage._());
   }
 
   void _handleRecordedMessage(ChatMessage recorded) {
@@ -618,8 +679,6 @@ final class ChatController extends ChangeNotifier {
   }
 
   void _clearActiveConversationState() {
-    _showingInbox = false;
-    _replyDraft = null;
     _composerError = null;
     _promptError = null;
     unawaited(_activeConversationSub?.cancel());
@@ -628,7 +687,6 @@ final class ChatController extends ChangeNotifier {
     _activeConversationSub = null;
     _activeMessagesSub = null;
     _activeOutboxSub = null;
-    _activeConversationId = null;
     _lastVisibleMessage = null;
     _activeConversation = null;
     _activeMessages = const [];

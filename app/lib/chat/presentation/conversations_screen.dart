@@ -31,6 +31,7 @@ class ConversationsScreen extends StatefulWidget {
     required this.onStartNewConversation,
     this.onOpenSettings,
     this.onOpenInbox,
+    this.onCloseMenu,
     this.onCollapseSidebar,
     super.key,
   });
@@ -38,6 +39,7 @@ class ConversationsScreen extends StatefulWidget {
   final ChatController chatController;
   final ValueChanged<String> onSelectConversation;
   final VoidCallback? onOpenInbox;
+  final VoidCallback? onCloseMenu;
   final VoidCallback? onCollapseSidebar;
   final VoidCallback onStartNewConversation;
   final VoidCallback? onOpenSettings;
@@ -183,6 +185,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 _ConversationsHeader(
                   onStartNewConversation: widget.onStartNewConversation,
                   onOpenSettings: widget.onOpenSettings,
+                  onCloseMenu: widget.onCloseMenu,
                   onCollapseSidebar: widget.onCollapseSidebar,
                 ),
                 const SizedBox(height: 6),
@@ -324,11 +327,13 @@ class _ConversationsHeader extends StatelessWidget {
   const new({
     required this.onStartNewConversation,
     required this.onOpenSettings,
+    required this.onCloseMenu,
     required this.onCollapseSidebar,
   });
 
   final VoidCallback onStartNewConversation;
   final VoidCallback? onOpenSettings;
+  final VoidCallback? onCloseMenu;
   final VoidCallback? onCollapseSidebar;
 
   @override
@@ -339,11 +344,28 @@ class _ConversationsHeader extends StatelessWidget {
     return SizedBox(
       height: 60,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(sidebar ? 22 : 24, 6, 14, 0),
+        padding: EdgeInsets.fromLTRB(
+          onCloseMenu != null
+              ? 14
+              : sidebar
+              ? 22
+              : 24,
+          6,
+          14,
+          0,
+        ),
         child: Row(
           children: [
+            if (onCloseMenu case final close?) ...[
+              ApolloRoundIconButton(
+                tooltip: 'Close conversations',
+                onPressed: close,
+                icon: const Icon(Icons.close_rounded),
+              ),
+              const SizedBox(width: 8),
+            ],
             Expanded(
-              child: sidebar
+              child: sidebar || onCloseMenu != null
                   ? FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,

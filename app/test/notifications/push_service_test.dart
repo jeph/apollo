@@ -12,7 +12,6 @@ import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/push_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../support/appearance_fakes.dart';
 import '../support/chat_fakes.dart';
@@ -231,10 +230,10 @@ void main() {
       messaging.taps.add('inbox');
       await settleLiveStreams(tester);
       expect(stack.controller.showingInbox, isTrue);
-      expect(
-        tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
-        isFalse,
-      );
+      await tester.binding.handlePopRoute();
+      await settleLiveStreams(tester);
+      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.byTooltip('Conversations'), findsOneWidget);
     });
     testWidgets('should prefer a newer tap over a delayed launch', (
       tester,

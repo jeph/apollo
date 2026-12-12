@@ -8,6 +8,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,7 +42,7 @@ Widget _buildShell({
 }
 
 void main() {
-  group('Resizing chat', () {
+  group('Chat navigation and resizing', () {
     late TestChatStack stack;
     final list = find.byType(ConversationsScreen);
     final input = find.byKey(const ValueKey('chat-composer-input'));
@@ -58,6 +59,223 @@ void main() {
       await tester.pumpWidget(_buildShell(stack: stack));
       await settleLiveStreams(tester);
     }
+
+    Future<void> back(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await settleLiveStreams(tester);
+    }
+
+    Future<void> tap(WidgetTester tester, Finder target) async {
+      await tester.tap(target);
+      await settleLiveStreams(tester);
+    }
+
+    void seedThreads() {
+      stack.gatewayClient.syncedConversations = [
+        for (final title in ['Dinner plans', 'Lease renewal'])
+          ChatConversationSummary(
+            conversationId: title.split(' ').first,
+            title: title,
+            titleSource: ChatConversationTitleSource.user,
+            latestMessageId: 1,
+            createdAt: stack.clock.now(),
+            updatedAt: stack.clock.now(),
+          ),
+      ];
+    }
+
+    testWidgets('should unwind Settings and a sliding phone menu before chat', (
+      tester,
+    ) async {
+      await launch(tester, const Size(390, 844));
+      await tester.enterText(input, 'Draft · 東京');
+      await tester.tap(find.byTooltip('Conversations'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.getRect(list).left, inExclusiveRange(-390, 0));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'My search');
+      await tap(tester, find.byTooltip('Settings'));
+      expect(find.text('Settings'), findsOneWidget);
+      await back(tester);
+      expect(find.text('My search'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.getRect(list).left, inExclusiveRange(-390, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Draft · 東京'), findsOneWidget);
+      expect(
+        tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+        isFalse,
+      );
+    });
+
+    testWidgets('should dismiss the phone menu without changing chats', (
+      tester,
+    ) async {
+      seedThreads();
+      await launch(tester, const Size(320, 600));
+      await tap(tester, find.text('Dinner plans'));
+      await tester.enterText(input, 'Before 9');
+      await tap(tester, find.byTooltip('Conversations'));
+      await tap(tester, find.byTooltip('Close conversations'));
+      expect(find.text('Before 9'), findsOneWidget);
+      await back(tester);
+      expect(find.text('Ask Hermes anything'), findsOneWidget);
+    });
+
+    testWidgets(
+      'should restore each draft when popping new and switched chats',
+      (tester) async {
+        seedThreads();
+        await launch(tester, const Size(390, 844));
+        await tester.enterText(input, 'Original question');
+        await tap(tester, find.text('Dinner plans'));
+        await tester.enterText(input, 'At eight?\nOr nine?');
+        await tap(tester, find.byTooltip('Conversations'));
+        await tap(tester, find.text('Lease renewal'));
+        await tester.enterText(input, 'Notice period');
+        await tap(tester, find.byTooltip('New conversation'));
+        expect(find.text('Notice period'), findsNothing);
+        await tester.enterText(input, 'A separate question');
+        await tester.pump();
+        await tap(tester, find.byTooltip('Send message'));
+        expect(find.text('Ask a follow-up'), findsOneWidget);
+        await back(tester);
+        expect(find.text('Notice period'), findsOneWidget);
+        expect(find.text('Lease renewal'), findsOneWidget);
+        Navigator.of(tester.element(input)).pop();
+        await settleLiveStreams(tester);
+        expect(find.text('At eight?\nOr nine?'), findsOneWidget);
+        expect(find.text('Dinner plans'), findsOneWidget);
+        await back(tester);
+        expect(find.text('Original question'), findsOneWidget);
+        expect(
+          tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+          isFalse,
+        );
+      },
+    );
+
+    testWidgets(
+      'should preserve drafts across repeated new and reopened chats',
+      (tester) async {
+        seedThreads();
+        await launch(tester, const Size(390, 844));
+        await tester.enterText(input, 'First idea');
+        await tap(tester, find.byTooltip('Conversations'));
+        await tap(tester, find.byTooltip('New conversation'));
+        expect(find.text('First idea'), findsNothing);
+        await tap(tester, find.text('Dinner plans'));
+        await tester.enterText(input, 'Four guests');
+        await back(tester);
+        expect(find.text('Four guests'), findsNothing);
+        await tap(tester, find.text('Dinner plans'));
+        expect(find.text('Four guests'), findsOneWidget);
+        await back(tester);
+        await back(tester);
+        expect(find.text('First idea'), findsOneWidget);
+      },
+    );
+
+    testWidgets('should collapse a reopened wide sidebar on Back', (
+      tester,
+    ) async {
+      await launch(tester, const Size(920, 760));
+      await tap(tester, find.byTooltip('Collapse sidebar'));
+      await tap(tester, find.byTooltip('Expand sidebar'));
+      await back(tester);
+      expect(find.byTooltip('Expand sidebar'), findsOneWidget);
+      expect(list, findsNothing);
+    });
+
+    testWidgets('should pop a card reply to Inbox then the previous chat', (
+      tester,
+    ) async {
+      seedThreads();
+      stack.gatewayClient.syncedInbox = [
+        InboxCard(
+          cardId: 42,
+          title: 'Backup check',
+          content: 'NAS unreachable',
+          createdAt: stack.clock.now(),
+          isRead: false,
+          conversationId: null,
+        ),
+      ];
+      await launch(tester, const Size(390, 844));
+      await tap(tester, find.text('Dinner plans'));
+      await tap(tester, find.byTooltip('Conversations'));
+      await tap(tester, find.byKey(const ValueKey('inbox-row')));
+      await tap(tester, find.byKey(const ValueKey('inbox-open-42')));
+      await tester.enterText(input, 'Retry later');
+      await tap(tester, find.byTooltip('New conversation'));
+      await back(tester);
+      expect(find.text('Retry later'), findsOneWidget);
+      await tap(tester, find.byTooltip('Send message'));
+      await back(tester);
+      expect(find.text('Inbox'), findsOneWidget);
+      expect(find.text('Continued in a thread'), findsOneWidget);
+      await back(tester);
+      expect(find.text('Dinner plans'), findsOneWidget);
+      expect(find.text('Retry later'), findsNothing);
+    });
+
+    testWidgets(
+      'should unwind tablet selections before sliding the menu away',
+      (tester) async {
+        seedThreads();
+        await launch(tester, const Size(720, 900));
+        await tester.tap(find.byTooltip('Expand sidebar'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.getRect(list).left, inExclusiveRange(-288, 0));
+        await tester.pumpAndSettle();
+        final dinner = find.byKey(const ValueKey('conversation-row-Dinner'));
+        await tap(tester, dinner);
+        await tester.enterText(input, 'For four');
+        await tap(tester, find.byKey(const ValueKey('conversation-row-Lease')));
+        await tap(tester, dinner);
+        expect(find.text('For four'), findsOneWidget);
+        await tap(tester, dinner);
+        await back(tester);
+        expect(find.text('Lease renewal'), findsNWidgets(2));
+        await back(tester);
+        expect(find.text('Ask Hermes anything'), findsOneWidget);
+        expect(list, findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.getRect(list).left, inExclusiveRange(-288, 0));
+        await tester.pumpAndSettle();
+        expect(list, findsNothing);
+        expect(
+          tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+          isFalse,
+        );
+      },
+    );
+
+    testWidgets('should skip deleted threads on Back across a resize', (
+      tester,
+    ) async {
+      seedThreads();
+      await launch(tester, const Size(920, 760));
+      final dinner = find.byKey(const ValueKey('conversation-row-Dinner'));
+      await tap(tester, dinner);
+      await tap(tester, find.byKey(const ValueKey('conversation-row-Lease')));
+      await tester.longPress(dinner);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Delete'));
+      await tap(tester, find.text('Delete').last);
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(find.text('Lease renewal'), findsOneWidget);
+      await back(tester);
+      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Dinner plans'), findsNothing);
+    });
 
     testWidgets(
       'should keep a draft through sidebar and split-screen changes',

@@ -22,11 +22,18 @@ class _Navigation extends InheritedWidget {
 }
 
 class ChatWorkspace extends StatelessWidget {
-  const new({required this.sidebar, required this.child, super.key});
+  const new({
+    required this.sidebar,
+    required this.showSidebar,
+    required this.child,
+    super.key,
+  });
 
-  final Widget? sidebar;
+  final Widget sidebar;
+  final bool showSidebar;
   final Widget child;
 
+  static const sidebarDuration = Duration(milliseconds: 240);
   static const sidebarBreakpoint = 600.0;
   static const splitBreakpoint = 800.0;
   static const _columnWidth = 720.0;
@@ -51,10 +58,38 @@ class ChatWorkspace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    final phone = media.size.width < sidebarBreakpoint;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: showSidebar ? 1 : 0),
+      duration: sidebarDuration,
+      curve: Curves.easeInOutCubic,
+      child: child,
+      builder: (context, value, pane) => _layout(
+        context,
+        media,
+        phone ? 0 : value,
+        _Navigation(
+          mode: phone
+              ? ChatNavigation.phone
+              : value > 0
+              ? ChatNavigation.split
+              : ChatNavigation.collapsed,
+          child: pane!,
+        ),
+      ),
+    );
+  }
+
+  Widget _layout(
+    BuildContext context,
+    MediaQueryData media,
+    double value,
+    Widget pane,
+  ) {
     final size = media.size;
     final hinge = size.width < sidebarBreakpoint ? null : fold(media);
     final width = hinge?.left ?? (size.width * 0.34).clamp(288.0, 360.0);
-    final left = hinge?.right ?? (sidebar == null ? 0.0 : width + 1);
+    final left = hinge?.right ?? (width + 1) * value;
     final contentWidth = (size.width - left).clamp(0.0, _columnWidth);
     final start = left + (size.width - left - contentWidth) / 2;
     final content = Rect.fromLTRB(
@@ -70,24 +105,29 @@ class ChatWorkspace extends StatelessWidget {
         textDirection: TextDirection.ltr,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (sidebar case final list?) ...[
-            SizedBox(
-              width: width,
-              child: MediaQuery(
-                data: media
-                    .removeDisplayFeatures(
-                      Rect.fromLTWH(0, 0, width, size.height),
-                    )
-                    .copyWith(size: Size(width, size.height)),
-                child: list,
+          if (value > 0)
+            ClipRect(
+              child: Align(
+                alignment: Alignment.centerRight,
+                widthFactor: value,
+                child: SizedBox(
+                  width: width,
+                  child: MediaQuery(
+                    data: media
+                        .removeDisplayFeatures(
+                          Rect.fromLTWH(0, 0, width, size.height),
+                        )
+                        .copyWith(size: Size(width, size.height)),
+                    child: sidebar,
+                  ),
+                ),
               ),
             ),
-            ColoredBox(
-              color: colors.line,
-              child: SizedBox(width: left - width),
-            ),
-          ] else if (hinge != null)
-            SizedBox(width: left),
+          if (hinge != null) SizedBox(width: width * (1 - value)),
+          ColoredBox(
+            color: colors.line,
+            child: SizedBox(width: hinge?.width ?? value),
+          ),
           Expanded(
             key: const ValueKey('chat-pane'),
             child: Center(
@@ -98,14 +138,7 @@ class ChatWorkspace extends StatelessWidget {
                   data: media
                       .removeDisplayFeatures(content)
                       .copyWith(size: content.size),
-                  child: _Navigation(
-                    mode: sidebar != null
-                        ? ChatNavigation.split
-                        : size.width < sidebarBreakpoint
-                        ? ChatNavigation.phone
-                        : ChatNavigation.collapsed,
-                    child: child,
-                  ),
+                  child: pane,
                 ),
               ),
             ),

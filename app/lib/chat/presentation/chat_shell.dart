@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
@@ -55,7 +57,10 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   bool _phone = true;
   bool _sidebar = false;
   bool _defaultSplit = false;
-  MaterialPageRoute<void>? _listRoute;
+  PageRoute<void>? _listRoute;
+  LocalHistoryEntry? _sidebarEntry;
+  final _entries = <ChatPage, LocalHistoryEntry>{};
+  ChatPage? _currentPage;
 
   @override
   void didChangeDependencies() {
@@ -71,6 +76,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     _defaultSplit = split;
     final route = _listRoute;
     _sidebar = split || (!phone && route != null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncSidebarEntry(_sidebar && !_defaultSplit);
+    });
     if (!phone && route != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_phone && route.isActive) {
@@ -85,6 +93,10 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _gatewaySnapshot = ValueNotifier<_GatewaySnapshot>(_currentSnapshot());
+    widget.chatController.addListener(_syncHistory);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncHistory();
+    });
     unawaited(_attachGateway(widget.gateway));
   }
 
@@ -99,6 +111,13 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant ChatShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.chatController != widget.chatController) {
+      oldWidget.chatController.removeListener(_syncHistory);
+      widget.chatController.addListener(_syncHistory);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncHistory();
+      });
+    }
     final next = _currentSnapshot();
     if (next != _gatewaySnapshot.value) {
       scheduleMicrotask(() {
@@ -117,6 +136,11 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.chatController.removeListener(_syncHistory);
+    _syncSidebarEntry(false);
+    while (_entries.isNotEmpty) {
+      _entries.remove(_entries.keys.first)!.remove();
+    }
     _gatewaySnapshot.dispose();
     unawaited(widget.chatController.detachGateway());
     super.dispose();
@@ -140,13 +164,90 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     );
   }
 
-  void _openConversations(BuildContext context) {
-    if (!_phone) {
-      setState(() => _sidebar = true);
+  void _syncHistory() {
+    final controller = widget.chatController;
+    final previous = controller.previousPages;
+    if (_currentPage == controller.page && previous.length == _entries.length) {
       return;
     }
-    final route = MaterialPageRoute<void>(
-      builder: (context) => _conversations(context, sidebar: false),
+    _currentPage = controller.page;
+    final pages = previous.toSet();
+    for (final page
+        in _entries.keys.where((p) => !pages.contains(p)).toList()) {
+      _entries.remove(page)!.remove();
+    }
+    for (final page in previous) {
+      if (_entries.containsKey(page)) continue;
+      final entry = LocalHistoryEntry(
+        onRemove: () {
+          if (!mounted || _entries.remove(page) == null) return;
+          FocusManager.instance.primaryFocus?.unfocus();
+          controller.goBack();
+        },
+      );
+      _entries[page] = entry;
+      ModalRoute.of(context)!.addLocalHistoryEntry(entry);
+    }
+    _notifyBackAvailability();
+  }
+
+  void _notifyBackAvailability() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+      NavigationNotification(canHandlePop: Navigator.of(context).canPop())
+          .dispatch(context);
+    });
+  }
+
+  void _syncSidebarEntry(bool expanded) {
+    if (!expanded) {
+      final entry = _sidebarEntry;
+      _sidebarEntry = null;
+      entry?.remove();
+      if (entry != null) _notifyBackAvailability();
+      return;
+    }
+    if (_sidebarEntry != null) return;
+    final entry = LocalHistoryEntry(
+      onRemove: () {
+        if (!mounted || _sidebarEntry == null) return;
+        _sidebarEntry = null;
+        setState(() => _sidebar = false);
+        _notifyBackAvailability();
+      },
+    );
+    _sidebarEntry = entry;
+    ModalRoute.of(context)!.addLocalHistoryEntry(entry);
+    _notifyBackAvailability();
+  }
+
+  void _setSidebar({required bool open}) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _sidebar = open);
+    _syncSidebarEntry(open);
+  }
+
+  void _openConversations(BuildContext context) {
+    if (!_phone) {
+      _setSidebar(open: true);
+      return;
+    }
+    if (_listRoute != null) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final route = PageRouteBuilder<void>(
+      barrierColor: context.apolloColors.scrim,
+      transitionDuration: ChatWorkspace.sidebarDuration,
+      reverseTransitionDuration: ChatWorkspace.sidebarDuration,
+      pageBuilder: (context, _, _) => _conversations(context, sidebar: false),
+      transitionsBuilder: (_, animation, _, child) => SlideTransition(
+        position: animation.drive(
+          Tween(
+            begin: const Offset(-1, 0),
+            end: Offset.zero,
+          ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        ),
+        child: child,
+      ),
     );
     _listRoute = route;
     unawaited(
@@ -171,9 +272,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           select(() => controller.openConversation(id)),
       onStartNewConversation: () => select(controller.startNewConversation),
       onOpenSettings: () => _openSettings(context),
-      onCollapseSidebar: sidebar
-          ? () => setState(() => _sidebar = false)
-          : null,
+      onCloseMenu: sidebar ? null : () => Navigator.of(context).pop(),
+      onCollapseSidebar: sidebar ? () => _setSidebar(open: false) : null,
     );
   }
 
@@ -209,10 +309,18 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final workspace = ChatWorkspace(
-      sidebar: _sidebar ? _conversations(context, sidebar: true) : null,
+      sidebar: _conversations(context, sidebar: true),
+      showSidebar: _sidebar,
       child: ListenableBuilder(
         listenable: widget.chatController,
-        builder: (context, _) => _buildPane(context),
+        builder: (context, _) {
+          final page = widget.chatController.page;
+          return ChatDraftScope(
+            key: ObjectKey(page),
+            page: page,
+            child: _buildPane(context),
+          );
+        },
       ),
     );
     final bubbles = widget.bubbles;
