@@ -120,105 +120,116 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final canSend = _hasNonBlankText && !_isSubmitting;
+    final showSuggestions = _slashSuggestions.isNotEmpty && !widget.isWorking;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14, showSuggestions ? 0 : 10, 14, 14),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final height = constraints.maxHeight;
+            final inputHeight = height < 52
+                ? height
+                : (height * 0.55).clamp(52.0, height);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showSuggestions)
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: SlashCommandAutocomplete(
+                        suggestions: _slashSuggestions,
+                        onSelect: _applySlashSuggestion,
+                      ),
+                    ),
+                  ),
+                if (widget.errorText case final error?)
+                  Flexible(
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Text(
+                        error,
+                        style: ApolloTypography.caption(colors)
+                            .copyWith(color: colors.alert),
+                      ),
+                    ),
+                  ),
+                _buildInput(context, inputHeight),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 
-    final showSlashAutocomplete =
-        _slashSuggestions.isNotEmpty && !widget.isWorking;
+  Widget _buildInput(BuildContext context, double maxHeight) {
+    final colors = context.apolloColors;
+    final canSend = _hasNonBlankText && !_isSubmitting;
     final isSlashInput = _textController.text.startsWith('/');
     final inputStyle = isSlashInput
         ? ApolloTypography.mono(colors)
               .copyWith(fontSize: 15, height: 22 / 15, color: colors.ink)
         : ApolloTypography.body(colors);
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          14,
-          showSlashAutocomplete ? 0 : 10,
-          14,
-          14,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showSlashAutocomplete) ...[
-              SlashCommandAutocomplete(
-                suggestions: _slashSuggestions,
-                onSelect: _applySlashSuggestion,
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (widget.errorText != null) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Text(
-                  widget.errorText!,
-                  style: ApolloTypography.caption(colors)
-                      .copyWith(color: colors.alert),
+    return Container(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      decoration: BoxDecoration(
+        color: colors.sunk,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 6, 6, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: TextField(
+                key: const ValueKey<String>('chat-composer-input'),
+                controller: _textController,
+                focusNode: _focusNode,
+                autofocus: widget.autofocus,
+                minLines: 1,
+                maxLines: 5,
+                keyboardType: TextInputType.multiline,
+                textCapitalization: TextCapitalization.sentences,
+                style: inputStyle,
+                cursorColor: colors.accent,
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                  hintText: widget.placeholder,
+                  hintStyle: ApolloTypography.body(colors)
+                      .copyWith(color: colors.ink3),
                 ),
               ),
-            ],
-            Container(
-              constraints: const BoxConstraints(minHeight: 52),
-              decoration: BoxDecoration(
-                color: colors.sunk,
-                borderRadius: BorderRadius.circular(28),
-              ),
-              padding: const EdgeInsets.fromLTRB(20, 6, 6, 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: TextField(
-                        key: const ValueKey<String>('chat-composer-input'),
-                        controller: _textController,
-                        focusNode: _focusNode,
-                        autofocus: widget.autofocus,
-                        minLines: 1,
-                        maxLines: 5,
-                        keyboardType: TextInputType.multiline,
-                        textCapitalization: TextCapitalization.sentences,
-                        style: inputStyle,
-                        cursorColor: colors.accent,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          disabledBorder: InputBorder.none,
-                          errorBorder: InputBorder.none,
-                          focusedErrorBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.zero,
-                          hintText: widget.placeholder,
-                          hintStyle: ApolloTypography.body(colors)
-                              .copyWith(color: colors.ink3),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  if (widget.isWorking && widget.onStop != null)
-                    _StopButton(
-                      enabled: !widget.isStopping,
-                      onPressed: widget.isStopping
-                          ? null
-                          : () => unawaited(widget.onStop!()),
-                    )
-                  else
-                    _SendButton(
-                      enabled: canSend,
-                      onPressed: canSend ? () => unawaited(_submit()) : null,
-                    ),
-                ],
-              ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 10),
+          if (widget.isWorking && widget.onStop != null)
+            _StopButton(
+              enabled: !widget.isStopping,
+              onPressed: widget.isStopping
+                  ? null
+                  : () => unawaited(widget.onStop!()),
+            )
+          else
+            _SendButton(
+              enabled: canSend,
+              onPressed: canSend ? () => unawaited(_submit()) : null,
+            ),
+        ],
       ),
     );
   }

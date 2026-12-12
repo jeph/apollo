@@ -31,12 +31,14 @@ class ConversationsScreen extends StatefulWidget {
     required this.onStartNewConversation,
     required this.onOpenSettings,
     this.onOpenInbox,
+    this.onCollapseSidebar,
     super.key,
   });
 
   final ChatController chatController;
   final ValueChanged<String> onSelectConversation;
   final VoidCallback? onOpenInbox;
+  final VoidCallback? onCollapseSidebar;
   final VoidCallback onStartNewConversation;
   final VoidCallback onOpenSettings;
 
@@ -46,6 +48,7 @@ class ConversationsScreen extends StatefulWidget {
 
 class _ConversationsScreenState extends State<ConversationsScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final GlobalKey<State<StatefulWidget>> _controlsKey = GlobalKey();
   String _searchQuery = '';
 
   @override
@@ -172,12 +175,15 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             final now = widget.chatController.now();
             final sections = groupConversationsByDate(filtered, now: now);
 
-            return Column(
+            final controls = Column(
+              key: _controlsKey,
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _ConversationsHeader(
                   onStartNewConversation: widget.onStartNewConversation,
                   onOpenSettings: widget.onOpenSettings,
+                  onCollapseSidebar: widget.onCollapseSidebar,
                 ),
                 const SizedBox(height: 6),
                 _ConversationsSearchBar(
@@ -188,56 +194,91 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 if (widget.onOpenInbox case final open?)
                   _InboxTile(
                     cards: widget.chatController.inboxCards,
+                    selected: widget.onCollapseSidebar == null
+                        ? null
+                        : widget.chatController.showingInbox,
                     onTap: open,
                   ),
                 const SizedBox(height: 6),
-                Expanded(
-                  child: _buildBody(
-                    allConversations: allConversations,
-                    sections: sections,
-                    now: now,
-                  ),
-                ),
               ],
             );
+            final content = _buildContent(
+              allConversations: allConversations,
+              sections: sections,
+              now: now,
+            );
+            return _buildLayout(controls, content);
           },
         ),
       ),
     );
   }
 
-  Widget _buildBody({
+  Widget _buildLayout(Widget controls, Widget content) {
+    final colors = context.apolloColors;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxHeight < 360;
+        return Column(
+          children: [
+            if (!compact) controls,
+            Expanded(
+              child: RefreshIndicator(
+                color: colors.accent,
+                backgroundColor: colors.raise,
+                onRefresh: _handleRefresh,
+                child: CustomScrollView(
+                  primary: widget.onCollapseSidebar == null ? null : false,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    if (compact) SliverToBoxAdapter(child: controls),
+                    content,
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildContent({
     required List<Conversation> allConversations,
     required List<ConversationDateSection> sections,
     required DateTime now,
   }) {
     if (allConversations.isEmpty) {
-      return _EmptyConversationsView(
-        onStartNewConversation: widget.onStartNewConversation,
-        onRefresh: _handleRefresh,
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: _EmptyConversationsMessage(
+          onStartNewConversation: widget.onStartNewConversation,
+        ),
       );
     }
     if (sections.isEmpty) {
-      return _NoSearchMatchesView(query: _searchQuery.trim());
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: _NoSearchMatchesView(query: _searchQuery.trim()),
+      );
     }
 
     final colors = context.apolloColors;
-    return RefreshIndicator(
-      color: colors.accent,
-      backgroundColor: colors.raise,
-      onRefresh: _handleRefresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          24,
-          0,
-          24,
-          MediaQuery.paddingOf(context).bottom + 20,
-        ),
+    final sidebar = widget.onCollapseSidebar != null;
+    final inset = sidebar ? 10.0 : 24.0;
+    final activeId = widget.chatController.activeConversationId;
+    return SliverPadding(
+      padding: EdgeInsets.fromLTRB(
+        inset,
+        0,
+        inset,
+        MediaQuery.paddingOf(context).bottom + 20,
+      ),
+      sliver: SliverList.list(
         children: [
           for (final section in sections) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(0, 22, 0, 6),
+              padding: EdgeInsets.fromLTRB(sidebar ? 12 : 0, 22, 0, 6),
               child: Text(
                 section.label,
                 style: ApolloTypography.sectionLabel(colors),
@@ -248,6 +289,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 key: ValueKey<String>('conversation-row-${conversation.id}'),
                 conversation: conversation,
                 now: now,
+                selected: sidebar ? activeId == conversation.id : null,
                 isUnread: widget.chatController.isConversationUnread(
                   conversation.id,
                 ),
@@ -282,33 +324,51 @@ class _ConversationsHeader extends StatelessWidget {
   const new({
     required this.onStartNewConversation,
     required this.onOpenSettings,
+    required this.onCollapseSidebar,
   });
 
   final VoidCallback onStartNewConversation;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onCollapseSidebar;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    final sidebar = onCollapseSidebar != null;
+    final heading = ApolloTypography.heading(colors);
     return SizedBox(
       height: 60,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 6, 14, 0),
+        padding: EdgeInsets.fromLTRB(sidebar ? 22 : 24, 6, 14, 0),
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                'Conversations',
-                style: ApolloTypography.heading(colors),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: sidebar
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Conversations',
+                        style: heading.copyWith(
+                          fontSize: 26,
+                          letterSpacing: -1,
+                        ),
+                      ),
+                    )
+                  : Text(
+                      'Conversations',
+                      style: heading,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
             ),
             const SizedBox(width: 8),
             ApolloRoundIconButton(
-              tooltip: 'New conversation',
-              onPressed: onStartNewConversation,
-              icon: const Icon(Icons.edit_outlined),
+              tooltip: sidebar ? 'Collapse sidebar' : 'New conversation',
+              onPressed: onCollapseSidebar ?? onStartNewConversation,
+              icon: sidebar
+                  ? const Icon(Icons.view_sidebar_outlined)
+                  : const Icon(Icons.edit_outlined),
             ),
             const SizedBox(width: 8),
             ApolloRoundIconButton(
@@ -392,9 +452,10 @@ class _ConversationsSearchBar extends StatelessWidget {
 }
 
 class _InboxTile extends StatelessWidget {
-  const new({required this.cards, required this.onTap});
+  const new({required this.cards, required this.selected, required this.onTap});
 
   final List<InboxCard> cards;
+  final bool? selected;
   final VoidCallback onTap;
 
   @override
@@ -405,10 +466,11 @@ class _InboxTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
       child: Material(
-        color: colors.wash,
+        color: (selected ?? false) ? colors.sunk : colors.wash,
         borderRadius: ApolloRadii.cardBorder,
         child: Semantics(
           button: true,
+          selected: selected,
           child: InkWell(
             key: const ValueKey<String>('inbox-row'),
             borderRadius: ApolloRadii.cardBorder,
@@ -440,7 +502,12 @@ class _InboxTile extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Inbox', style: ApolloTypography.barTitle(colors)),
+                        Text(
+                          'Inbox',
+                          style: ApolloTypography.barTitle(colors),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         if (latest != null)
                           _ConversationPreviewLine(
                             text:
@@ -488,6 +555,7 @@ class _ConversationListTile extends StatelessWidget {
   const new({
     required this.conversation,
     required this.now,
+    required this.selected,
     required this.isWorking,
     required this.isUnread,
     required this.activePrompt,
@@ -502,6 +570,7 @@ class _ConversationListTile extends StatelessWidget {
 
   final Conversation conversation;
   final DateTime now;
+  final bool? selected;
   final bool isWorking;
   final bool isUnread;
   final ChatActivePrompt? activePrompt;
@@ -554,24 +623,34 @@ class _ConversationListTile extends StatelessWidget {
       now: now,
     );
 
+    final radius = BorderRadius.circular(selected == null ? 14 : 18);
     return Semantics(
       button: true,
+      selected: selected,
       customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
         const CustomSemanticsAction(label: 'Rename conversation'): onRename,
         const CustomSemanticsAction(label: 'Delete conversation'): onDelete,
       },
       child: Material(
-        color: Colors.transparent,
+        color: (selected ?? false)
+            ? context.apolloColors.sunk
+            : Colors.transparent,
+        borderRadius: radius,
         child: InkWell(
           onTap: onTap,
           onLongPress: onOpenActions,
           onSecondaryTap: onOpenActions,
-          borderRadius: BorderRadius.circular(14),
-          child: _ConversationTileContent(
-            title: title,
-            preview: _buildPreview(),
-            timestamp: timestamp,
-            isUnread: isUnread,
+          borderRadius: radius,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: selected == null ? 0 : 12,
+            ),
+            child: _ConversationTileContent(
+              title: title,
+              preview: _buildPreview(),
+              timestamp: timestamp,
+              isUnread: isUnread,
+            ),
           ),
         ),
       ),
@@ -680,36 +759,6 @@ class _ConversationPreviewLine extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(child: label),
       ],
-    );
-  }
-}
-
-class _EmptyConversationsView extends StatelessWidget {
-  const new({required this.onStartNewConversation, required this.onRefresh});
-
-  final VoidCallback onStartNewConversation;
-  final Future<void> Function() onRefresh;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return RefreshIndicator(
-      color: colors.accent,
-      backgroundColor: colors.raise,
-      onRefresh: onRefresh,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: _EmptyConversationsMessage(
-                onStartNewConversation: onStartNewConversation,
-              ),
-            ),
-          );
-        },
-      ),
     );
   }
 }

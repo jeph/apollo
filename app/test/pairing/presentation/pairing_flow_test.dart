@@ -259,8 +259,6 @@ void main() {
         await settleLiveStreams(tester);
         expect(find.text('This phone is no longer paired'), findsNothing);
 
-        await tester.tap(find.byTooltip('Conversations'));
-        await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Settings'));
         await tester.pumpAndSettle();
         expect(find.text('Out of reach'), findsOneWidget);

@@ -1,4 +1,17 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
+
+void usePhoneSize() {
+  final view =
+      TestWidgetsFlutterBinding.ensureInitialized()
+          .platformDispatcher
+          .views
+          .single
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(390, 844);
+  addTearDown(view.reset);
+}
 
 Future<void> settleLiveStreams(
   WidgetTester tester, {

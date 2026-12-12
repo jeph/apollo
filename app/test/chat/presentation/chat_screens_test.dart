@@ -43,6 +43,7 @@ Widget _buildShell({
 
 void main() {
   group('New Conversation and Conversation screens', () {
+    setUp(usePhoneSize);
     late TestChatStack stack;
 
     setUp(() async {

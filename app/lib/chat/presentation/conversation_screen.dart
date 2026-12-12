@@ -92,6 +92,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _scrollScheduled = false;
   bool _didInitialScrollToBottom = false;
   bool _olderLoadInFlight = false;
+  Size? _timelineSize;
 
   @override
   void initState() {
@@ -341,43 +342,49 @@ class _ConversationScreenState extends State<ConversationScreen> {
       isLoadingOlderHistory: widget.isLoadingOlderHistory,
     );
 
+    final media = MediaQuery.of(context);
+    final compactInput =
+        media.viewInsets.bottom > 0 &&
+        media.size.height - media.viewInsets.bottom < 360;
     return Scaffold(
       body: Column(
         children: [
-          ChatTopBar(
-            onOpenMenu: widget.onOpenMenu,
-            title: title,
-            subtitle: formatConnectionBannerSubtitle(widget.connectionSnapshot),
-            showOfflineIndicator: widget.connectionSnapshot.isUnreachable,
-            trailing: ApolloRoundIconButton(
-              tooltip: 'New conversation',
-              onPressed: widget.onStartNewConversation,
-              icon: const Icon(Icons.edit_note_rounded),
+          if (compactInput)
+            SizedBox(height: media.padding.top)
+          else
+            ChatTopBar(
+              onOpenMenu: widget.onOpenMenu,
+              title: title,
+              subtitle: formatConnectionBannerSubtitle(
+                widget.connectionSnapshot,
+              ),
+              showOfflineIndicator: widget.connectionSnapshot.isUnreachable,
+              trailing: ApolloRoundIconButton(
+                tooltip: 'New conversation',
+                onPressed: widget.onStartNewConversation,
+                icon: const Icon(Icons.edit_note_rounded),
+              ),
             ),
-          ),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final availableHeight = constraints.maxHeight;
-                final maxPromptHeight = math.min<double>(
-                  availableHeight,
-                  math.max<double>(availableHeight * 0.72, 380),
-                );
+                final maxPanelHeight = compactInput
+                    ? availableHeight
+                    : math.min<double>(
+                        availableHeight -
+                            math.min(48.0, availableHeight * 0.25),
+                        math.max<double>(availableHeight * 0.72, 380),
+                      );
                 return Column(
                   children: [
                     Expanded(
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: _handleScrollNotification,
-                        child: ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-                          itemCount: rows.length,
-                          itemBuilder: (context, index) =>
-                              _buildRow(rows[index]),
-                        ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            _buildTimeline(rows, constraints.biggest),
                       ),
                     ),
-                    _buildBottomPanel(maxPromptHeight),
+                    _buildBottomPanel(maxPanelHeight),
                   ],
                 );
               },
@@ -388,7 +395,26 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
-  Widget _buildBottomPanel(double maxPromptHeight) {
+  Widget _buildTimeline(List<_ConversationListRow> rows, Size size) {
+    if (_timelineSize != size) {
+      _timelineSize = size;
+      if (_scrollController.hasClients &&
+          _scrollController.position.extentAfter == 0) {
+        _scheduleScrollToBottom();
+      }
+    }
+    return NotificationListener<ScrollNotification>(
+      onNotification: _handleScrollNotification,
+      child: ListView.builder(
+        controller: _scrollController,
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        itemCount: rows.length,
+        itemBuilder: (context, index) => _buildRow(rows[index]),
+      ),
+    );
+  }
+
+  Widget _buildBottomPanel(double maxHeight) {
     final activePrompt = widget.activePrompt;
     final onRespondToPrompt = widget.onRespondToPrompt;
     if (activePrompt != null && onRespondToPrompt != null) {
@@ -396,20 +422,23 @@ class _ConversationScreenState extends State<ConversationScreen> {
         prompt: activePrompt,
         isSubmitting: widget.isRespondingToPrompt,
         errorText: widget.promptError,
-        maxHeight: maxPromptHeight,
+        maxHeight: maxHeight,
         onRespond: onRespondToPrompt,
       );
     }
-    return ChatComposer(
-      placeholder: widget.inboxCard == null
-          ? 'Ask a follow-up'
-          : 'Reply to Hermes',
-      slashCommands: widget.slashCommands,
-      onSubmit: _handleSubmitMessage,
-      isWorking: widget.isWorking,
-      isStopping: widget.isStopping,
-      onStop: widget.onStopTurn,
-      errorText: widget.composerError,
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: ChatComposer(
+        placeholder: widget.inboxCard == null
+            ? 'Ask a follow-up'
+            : 'Reply to Hermes',
+        slashCommands: widget.slashCommands,
+        onSubmit: _handleSubmitMessage,
+        isWorking: widget.isWorking,
+        isStopping: widget.isStopping,
+        onStop: widget.onStopTurn,
+        errorText: widget.composerError,
+      ),
     );
   }
 }

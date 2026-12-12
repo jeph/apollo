@@ -1,6 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ChatTopBar extends StatelessWidget {
@@ -22,6 +23,8 @@ class ChatTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasCenter = title != null || subtitle != null;
+    final navigation = ChatNavigation.of(context);
+    final phone = navigation == ChatNavigation.phone;
     return SafeArea(
       bottom: false,
       child: ConstrainedBox(
@@ -30,11 +33,18 @@ class ChatTopBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           child: Row(
             children: [
-              ApolloRoundIconButton(
-                tooltip: 'Conversations',
-                onPressed: onOpenMenu,
-                icon: const Icon(Icons.drag_handle_rounded),
-              ),
+              if (navigation == ChatNavigation.split)
+                const SizedBox(width: 48)
+              else
+                ApolloRoundIconButton(
+                  tooltip: phone ? 'Conversations' : 'Expand sidebar',
+                  onPressed: onOpenMenu,
+                  icon: Icon(
+                    phone
+                        ? Icons.drag_handle_rounded
+                        : Icons.view_sidebar_outlined,
+                  ),
+                ),
               if (hasCenter) ...[
                 const SizedBox(width: 8),
                 Expanded(

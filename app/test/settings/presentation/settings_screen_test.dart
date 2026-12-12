@@ -43,8 +43,6 @@ PairingController _readyPairingController({
 
 Future<void> _openSettingsFromNewConversation(WidgetTester tester) async {
   await settleLiveStreams(tester);
-  await tester.tap(find.byTooltip('Conversations'));
-  await tester.pumpAndSettle();
   await tester.tap(find.byTooltip('Settings'));
   await tester.pumpAndSettle();
 }

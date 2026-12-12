@@ -18,6 +18,7 @@ import '../../support/pairing_fakes.dart';
 
 void main() {
   group('Foreground notifications', () {
+    setUp(usePhoneSize);
     late TestChatStack stack;
     final now = DateTime.utc(2026, 12, 12);
     final banner = find.byType(InAppBanner);

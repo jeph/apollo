@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
@@ -47,6 +48,33 @@ class ChatShell extends StatefulWidget {
 
 class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   late final ValueNotifier<_GatewaySnapshot> _gatewaySnapshot;
+  bool _phone = true;
+  bool _sidebar = false;
+  bool _defaultSplit = false;
+  MaterialPageRoute<void>? _listRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final media = MediaQuery.of(context);
+    final phone = media.size.width < ChatWorkspace.sidebarBreakpoint;
+    final split =
+        !phone &&
+        (media.size.width >= ChatWorkspace.splitBreakpoint ||
+            ChatWorkspace.fold(media) != null);
+    if (_phone == phone && _defaultSplit == split) return;
+    _phone = phone;
+    _defaultSplit = split;
+    final route = _listRoute;
+    _sidebar = split || (!phone && route != null);
+    if (!phone && route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_phone && route.isActive) {
+          route.navigator?.removeRoute(route);
+        }
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -109,25 +137,39 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   }
 
   void _openConversations(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (routeContext) => ConversationsScreen(
-          chatController: widget.chatController,
-          onOpenInbox: () {
-            widget.chatController.openInbox();
-            Navigator.of(routeContext).pop();
-          },
-          onSelectConversation: (conversationId) {
-            widget.chatController.openConversation(conversationId);
-            Navigator.of(routeContext).pop();
-          },
-          onStartNewConversation: () {
-            widget.chatController.startNewConversation();
-            Navigator.of(routeContext).pop();
-          },
-          onOpenSettings: () => _openSettings(routeContext),
-        ),
-      ),
+    if (!_phone) {
+      setState(() => _sidebar = true);
+      return;
+    }
+    final route = MaterialPageRoute<void>(
+      builder: (context) => _conversations(context, sidebar: false),
+    );
+    _listRoute = route;
+    unawaited(
+      Navigator.of(context).push(route).whenComplete(() {
+        if (_listRoute == route) _listRoute = null;
+      }),
+    );
+  }
+
+  Widget _conversations(BuildContext context, {required bool sidebar}) {
+    void select(VoidCallback open) {
+      FocusScope.of(context).unfocus();
+      open();
+      if (!sidebar) Navigator.of(context).pop();
+    }
+
+    final controller = widget.chatController;
+    return ConversationsScreen(
+      chatController: controller,
+      onOpenInbox: () => select(controller.openInbox),
+      onSelectConversation: (id) =>
+          select(() => controller.openConversation(id)),
+      onStartNewConversation: () => select(controller.startNewConversation),
+      onOpenSettings: () => _openSettings(context),
+      onCollapseSidebar: sidebar
+          ? () => setState(() => _sidebar = false)
+          : null,
     );
   }
 
@@ -164,69 +206,72 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     return NoticeHost(
       key: ObjectKey(widget.chatController),
       controller: widget.chatController,
-      child: ListenableBuilder(
-        listenable: widget.chatController,
-        builder: (context, _) {
-          final controller = widget.chatController;
-          if (controller.showingInbox) {
-            return InboxScreen(
-              cards: controller.inboxCards,
-              now: controller.now(),
-              onOpenMenu: () => _openConversations(context),
-              onStartNewConversation: controller.startNewConversation,
-              onOpenCard: controller.openInboxCard,
-              onRead: (throughId) =>
-                  unawaited(controller.markInboxRead(throughId)),
-            );
-          }
-          final activeId = controller.activeConversationId;
-          final card = controller.activeInboxCard;
-          if (activeId == null && card == null) {
-            return NewConversationScreen(
-              now: widget.chatController.now(),
-              recentConversations: widget.chatController.conversations,
-              slashCommands: widget.chatController.slashCommands,
-              connectionSnapshot: widget.chatController.connectionSnapshot,
-              onOpenMenu: () => _openConversations(context),
-              onOpenConversation: widget.chatController.openConversation,
-              onSubmitMessage: widget.chatController.submitMessage,
-              composerError: widget.chatController.composerError,
-            );
-          }
-
-          return ConversationScreen(
-            key: ValueKey<Object?>(activeId ?? card?.cardId),
-            inboxCard: card,
-            now: controller.now(),
-            conversation: widget.chatController.activeConversation,
-            timeline: widget.chatController.activeTimeline,
-            connectionSnapshot: widget.chatController.connectionSnapshot,
-            streamingText: widget.chatController.activeStreamingText,
-            liveActivitySteps: widget.chatController.activeLiveActivitySteps,
-            slashCommands: widget.chatController.slashCommands,
-            activePrompt: widget.chatController.activePrompt,
-            isRespondingToPrompt:
-                widget.chatController.isActivePromptResponding,
-            promptError: widget.chatController.promptError,
-            failedTurn: widget.chatController.activeFailedTurn,
-            isWorking: widget.chatController.isActiveConversationWorking,
-            isStopping: widget.chatController.isActiveConversationStopping,
-            isLoadingOlderHistory: widget.chatController.isLoadingOlderHistory,
-            canLoadOlderHistory: widget.chatController.canLoadOlderHistory,
-            onLoadOlderHistory: widget.chatController.loadOlderHistory,
-            onOpenMenu: () => _openConversations(context),
-            onStartNewConversation: widget.chatController.startNewConversation,
-            onSubmitMessage: widget.chatController.submitMessage,
-            onStopTurn: () async {
-              await widget.chatController.stopActiveTurn();
-            },
-            onRespondToPrompt: widget.chatController.respondToActivePrompt,
-            onRetryOutboxMessage: widget.chatController.retryOutboxMessage,
-            onRetryFailedTurn: widget.chatController.retryActiveFailedTurn,
-            composerError: widget.chatController.composerError,
-          );
-        },
+      child: ChatWorkspace(
+        sidebar: _sidebar ? _conversations(context, sidebar: true) : null,
+        child: ListenableBuilder(
+          listenable: widget.chatController,
+          builder: (context, _) => _buildPane(context),
+        ),
       ),
+    );
+  }
+
+  Widget _buildPane(BuildContext context) {
+    final controller = widget.chatController;
+    if (controller.showingInbox) {
+      return InboxScreen(
+        cards: controller.inboxCards,
+        now: controller.now(),
+        onOpenMenu: () => _openConversations(context),
+        onStartNewConversation: controller.startNewConversation,
+        onOpenCard: controller.openInboxCard,
+        onRead: (throughId) => unawaited(controller.markInboxRead(throughId)),
+      );
+    }
+    final activeId = controller.activeConversationId;
+    final card = controller.activeInboxCard;
+    if (activeId == null && card == null) {
+      return NewConversationScreen(
+        now: widget.chatController.now(),
+        recentConversations: widget.chatController.conversations,
+        slashCommands: widget.chatController.slashCommands,
+        connectionSnapshot: widget.chatController.connectionSnapshot,
+        onOpenMenu: () => _openConversations(context),
+        onOpenConversation: widget.chatController.openConversation,
+        onSubmitMessage: widget.chatController.submitMessage,
+        composerError: widget.chatController.composerError,
+      );
+    }
+
+    return ConversationScreen(
+      key: ValueKey<Object?>(activeId ?? card?.cardId),
+      inboxCard: card,
+      now: controller.now(),
+      conversation: widget.chatController.activeConversation,
+      timeline: widget.chatController.activeTimeline,
+      connectionSnapshot: widget.chatController.connectionSnapshot,
+      streamingText: widget.chatController.activeStreamingText,
+      liveActivitySteps: widget.chatController.activeLiveActivitySteps,
+      slashCommands: widget.chatController.slashCommands,
+      activePrompt: widget.chatController.activePrompt,
+      isRespondingToPrompt: widget.chatController.isActivePromptResponding,
+      promptError: widget.chatController.promptError,
+      failedTurn: widget.chatController.activeFailedTurn,
+      isWorking: widget.chatController.isActiveConversationWorking,
+      isStopping: widget.chatController.isActiveConversationStopping,
+      isLoadingOlderHistory: widget.chatController.isLoadingOlderHistory,
+      canLoadOlderHistory: widget.chatController.canLoadOlderHistory,
+      onLoadOlderHistory: widget.chatController.loadOlderHistory,
+      onOpenMenu: () => _openConversations(context),
+      onStartNewConversation: widget.chatController.startNewConversation,
+      onSubmitMessage: widget.chatController.submitMessage,
+      onStopTurn: () async {
+        await widget.chatController.stopActiveTurn();
+      },
+      onRespondToPrompt: widget.chatController.respondToActivePrompt,
+      onRetryOutboxMessage: widget.chatController.retryOutboxMessage,
+      onRetryFailedTurn: widget.chatController.retryActiveFailedTurn,
+      composerError: widget.chatController.composerError,
     );
   }
 }

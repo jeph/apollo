@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -39,7 +41,164 @@ Widget _buildShell({
 }
 
 void main() {
+  group('Resizing chat', () {
+    late TestChatStack stack;
+    final list = find.byType(ConversationsScreen);
+    final input = find.byKey(const ValueKey('chat-composer-input'));
+    setUp(() async {
+      stack = await TestChatStack.open();
+    });
+    tearDown(() => stack.dispose());
+
+    Future<void> launch(WidgetTester tester, Size size) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_buildShell(stack: stack));
+      await settleLiveStreams(tester);
+    }
+
+    testWidgets(
+      'should keep a draft through sidebar and split-screen changes',
+      (tester) async {
+        await launch(tester, const Size(599, 680));
+        await tester.enterText(input, 'Dinner · 東京');
+        expect(find.byTooltip('Conversations'), findsOneWidget);
+        tester.view.physicalSize = const Size(600, 680);
+        await tester.pumpAndSettle();
+        expect(list, findsNothing);
+        await tester.tap(find.byTooltip('Expand sidebar'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(list).right,
+          lessThan(tester.getRect(input).left),
+        );
+        await tester.tap(find.byTooltip('Collapse sidebar'));
+        await tester.pumpAndSettle();
+        tester.view.physicalSize = const Size(799, 680);
+        await tester.pumpAndSettle();
+        expect(list, findsNothing);
+        tester.view.physicalSize = const Size(800, 680);
+        await tester.pumpAndSettle();
+        expect(list, findsOneWidget);
+        tester.view.physicalSize = const Size(420, 680);
+        await tester.pumpAndSettle();
+        expect(list, findsNothing);
+        expect(find.text('Dinner · 東京'), findsOneWidget);
+      },
+    );
+
+    testWidgets('should center the chat after collapsing the sidebar', (
+      tester,
+    ) async {
+      await launch(tester, const Size(1366, 768));
+      await tester.tap(find.byTooltip('Collapse sidebar'));
+      await tester.pumpAndSettle();
+      final column = find.ancestor(of: input, matching: find.byType(Scaffold));
+      expect(tester.getCenter(column).dx, 683);
+      expect(tester.getSize(column).width, 720);
+    });
+
+    testWidgets(
+      'should keep multiline drafts above the keyboard on a short screen',
+      (tester) async {
+        await launch(tester, const Size(320, 480));
+        tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+        await tester.pumpAndSettle();
+        await tester.enterText(input, 'one\ntwo\nthree\nfour\nfive\nsix');
+        await tester.pumpAndSettle();
+        expect(tester.getRect(input).bottom, lessThan(260));
+        expect(find.byTooltip('Conversations'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'should replace an open list route and keep chat clear of a hinge',
+      (tester) async {
+        await launch(tester, const Size(390, 600));
+        await tester.tap(find.byTooltip('Conversations'));
+        await tester.pumpAndSettle();
+        tester.view
+          ..physicalSize = const Size(890, 626)
+          ..displayFeatures = const [
+            ui.DisplayFeature(
+              bounds: Rect.fromLTWH(432, 0, 26, 626),
+              type: ui.DisplayFeatureType.hinge,
+              state: ui.DisplayFeatureState.postureHalfOpened,
+            ),
+          ];
+        await tester.pumpAndSettle();
+        expect(tester.getRect(list).right, 432);
+        expect(tester.getRect(input).left, greaterThanOrEqualTo(458));
+        expect(
+          tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+          isFalse,
+        );
+      },
+    );
+
+    testWidgets(
+      'should keep the sidebar available when leaving Inbox for a new chat',
+      (tester) async {
+        await launch(tester, const Size(890, 626));
+        await tester.tap(find.byKey(const ValueKey('inbox-row')));
+        await settleLiveStreams(tester);
+        expect(stack.controller.showingInbox, isTrue);
+        expect(list, findsOneWidget);
+        await tester.tap(find.byTooltip('New conversation'));
+        await settleLiveStreams(tester);
+        expect(input, findsOneWidget);
+      },
+    );
+
+    Future<void> showQuestion(WidgetTester tester) async {
+      stack.controller.openConversation('dinner');
+      await settleLiveStreams(tester);
+      stack.gatewayClient.emitEvent(
+        ChatPromptEvent(
+          ChatActivePrompt(
+            promptId: 'clarify:q1',
+            conversationId: 'dinner',
+            kind: ChatPromptKind.question,
+            timestamp: stack.clock.now(),
+            question: ChatQuestionPrompt(question: 'Which time?'),
+          ),
+          eventId: 'question-1',
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+    }
+
+    testWidgets('should keep questions within the centered chat column', (
+      tester,
+    ) async {
+      await launch(tester, const Size(1440, 800));
+      await showQuestion(tester);
+      final panel = tester.getRect(find.byKey(const ValueKey('prompt-panel')));
+      expect(panel.width, lessThanOrEqualTo(720));
+      expect(
+        panel.center.dx,
+        closeTo((1440 + tester.getRect(list).right) / 2, 1),
+      );
+    });
+
+    testWidgets('should make room for a question above the cover keyboard', (
+      tester,
+    ) async {
+      await launch(tester, const Size(320, 480));
+      await showQuestion(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await settleLiveStreams(tester, settleAnimations: false);
+      final compact = tester.getRect(
+        find.byKey(const ValueKey('prompt-panel')),
+      );
+      expect(compact.bottom, lessThanOrEqualTo(220));
+      expect(compact.height, greaterThan(140));
+    });
+  });
   group('ConversationsScreen', () {
+    setUp(usePhoneSize);
     late TestChatStack stack;
 
     setUp(() async {
@@ -373,7 +532,8 @@ void main() {
 
         await tester.pumpWidget(
           MediaQuery(
-            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            data: MediaQueryData.fromView(tester.view)
+                .copyWith(textScaler: const TextScaler.linear(2)),
             child: _buildShell(stack: stack, theme: ApolloTheme.light()),
           ),
         );

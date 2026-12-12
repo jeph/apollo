@@ -82,6 +82,7 @@ void main() {
   });
 
   group('Push registration', () {
+    setUp(usePhoneSize);
     final gateway = buildTestPairedGateway();
     late TestMessaging messaging;
     late TestChatStack stack;

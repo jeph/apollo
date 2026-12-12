@@ -34,52 +34,78 @@ class NewConversationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Scaffold(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final shift = (592 - constraints.maxHeight).clamp(0.0, 100.0);
+          return Stack(
+            children: [
+              Positioned(
+                right: -104,
+                top: -84 - shift * 1.5,
+                child: const _AccentHalo(),
+              ),
+              Column(
+                children: [
+                  ChatTopBar(
+                    onOpenMenu: onOpenMenu,
+                    subtitle: formatConnectionBannerSubtitle(
+                      connectionSnapshot,
+                    ),
+                    showOfflineIndicator: connectionSnapshot.isUnreachable,
+                  ),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) =>
+                          _buildContent(constraints, 112 - shift),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildContent(BoxConstraints constraints, double spacing) {
     final localNow = now.toLocal();
     final visibleRecent = recentConversations
         .take(recentConversationsPreviewLimit)
         .toList(growable: false);
 
-    return Scaffold(
-      body: Stack(
-        children: [
-          const Positioned(right: -104, top: -84, child: _AccentHalo()),
-          Column(
-            children: [
-              ChatTopBar(
-                onOpenMenu: onOpenMenu,
-                subtitle: formatConnectionBannerSubtitle(connectionSnapshot),
-                showOfflineIndicator: connectionSnapshot.isUnreachable,
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 112),
-                      _GreetingHeader(localNow: localNow),
-                      if (visibleRecent.isNotEmpty) ...[
-                        const SizedBox(height: 32),
-                        _RecentConversationsSection(
-                          conversations: visibleRecent,
-                          now: localNow,
-                          onSelect: onOpenConversation,
-                        ),
-                      ],
-                    ],
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.only(top: spacing, bottom: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _GreetingHeader(localNow: localNow),
+                if (visibleRecent.isNotEmpty) ...[
+                  const SizedBox(height: 32),
+                  _RecentConversationsSection(
+                    conversations: visibleRecent,
+                    now: localNow,
+                    onSelect: onOpenConversation,
                   ),
-                ),
-              ),
-              ChatComposer(
-                placeholder: 'Ask Hermes anything',
-                slashCommands: slashCommands,
-                onSubmit: onSubmitMessage,
-                errorText: composerError,
-              ),
-            ],
+                ],
+              ],
+            ),
           ),
-        ],
-      ),
+        ),
+        ConstrainedBox(
+          constraints: constraints.loosen(),
+          child: ChatComposer(
+            placeholder: 'Ask Hermes anything',
+            slashCommands: slashCommands,
+            onSubmit: onSubmitMessage,
+            errorText: composerError,
+          ),
+        ),
+      ],
     );
   }
 }

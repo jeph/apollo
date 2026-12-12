@@ -34,18 +34,22 @@ class SlashCommandAutocomplete extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: _maxHeight),
-        child: ListView.builder(
-          padding: const EdgeInsets.all(6),
-          shrinkWrap: true,
-          itemCount: suggestions.length,
-          itemBuilder: (context, index) {
-            final suggestion = suggestions[index];
-            return _SlashCommandRow(
-              suggestion: suggestion,
-              highlighted: index == highlightedIndex,
-              onTap: () => onSelect(suggestion),
-            );
-          },
+        child: LayoutBuilder(
+          builder: (context, constraints) => ListView.builder(
+            padding: const EdgeInsets.all(6),
+            primary: false,
+            shrinkWrap: true,
+            itemCount: suggestions.length,
+            itemBuilder: (context, index) {
+              final suggestion = suggestions[index];
+              return _SlashCommandRow(
+                suggestion: suggestion,
+                maxCommandWidth: constraints.maxWidth * 0.5,
+                highlighted: index == highlightedIndex,
+                onTap: () => onSelect(suggestion),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -55,11 +59,13 @@ class SlashCommandAutocomplete extends StatelessWidget {
 class _SlashCommandRow extends StatelessWidget {
   const new({
     required this.suggestion,
+    required this.maxCommandWidth,
     required this.highlighted,
     required this.onTap,
   });
 
   final SlashCommandSuggestion suggestion;
+  final double maxCommandWidth;
   final bool highlighted;
   final VoidCallback onTap;
 
@@ -83,13 +89,18 @@ class _SlashCommandRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                Text(
-                  suggestion.displayCommand,
-                  style: ApolloTypography.mono(colors).copyWith(
-                    fontSize: 14,
-                    height: 20 / 14,
-                    fontWeight: FontWeight.w500,
-                    color: colors.accent,
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxCommandWidth),
+                  child: Text(
+                    suggestion.displayCommand,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ApolloTypography.mono(colors).copyWith(
+                      fontSize: 14,
+                      height: 20 / 14,
+                      fontWeight: FontWeight.w500,
+                      color: colors.accent,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
