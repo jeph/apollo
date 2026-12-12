@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin import config as plugin_config
+from apollo_plugin.chat import activity
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
 
 DEFAULT_SESSION_CACHE_CAPACITY = 256
 _TEXT_DELTA_KIND = "text"
+_HERMES_TOOL_STATUS_ERROR = "error"
 
 
 class TurnHookSink(Protocol):
@@ -49,6 +51,26 @@ class TurnHookSink(Protocol):
         *,
         turn_id: str | None = None,
         api_call_count: int | None = None,
+    ) -> None: ...
+
+    def on_interim_message(
+        self,
+        conversation_id: str,
+        text: str,
+        *,
+        turn_id: str | None = None,
+    ) -> None: ...
+
+    def on_tool_start(
+        self,
+        conversation_id: str,
+        tool_start: activity.ToolStartInput,
+    ) -> None: ...
+
+    def on_tool_finish(
+        self,
+        conversation_id: str,
+        tool_finish: activity.ToolFinishInput,
     ) -> None: ...
 
 
@@ -195,6 +217,64 @@ class HermesTurnHookBridge:
             api_call_count,
         )
 
+    def handle_interim_message(self, **payload: object) -> None:
+        if not _is_apollo_surface(payload.get("surface")):
+            return
+        text = payload.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return
+
+        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        if conversation_id is None:
+            return
+
+        turn_id = _extract_non_empty_str(payload.get("turn_id"))
+        self._dispatch(_dispatch_interim_message, conversation_id, text, turn_id)
+
+    def handle_tool_start(self, **payload: object) -> None:
+        conversation_id = self._resolve_tool_conversation_id(payload.get("session_id"))
+        if conversation_id is None:
+            return
+        tool_name = _extract_non_empty_str(payload.get("tool_name"))
+        if tool_name is None:
+            return
+
+        tool_start = activity.ToolStartInput(
+            tool_name=tool_name,
+            tool_call_id=_extract_non_empty_str(payload.get("tool_call_id")),
+            arguments=activity.serialize_tool_payload(payload.get("args")),
+            turn_id=_extract_non_empty_str(payload.get("turn_id")),
+        )
+        self._dispatch(_dispatch_tool_start, conversation_id, tool_start)
+
+    def handle_post_tool_call(self, **payload: object) -> None:
+        conversation_id = self._resolve_tool_conversation_id(payload.get("session_id"))
+        if conversation_id is None:
+            return
+        tool_name = _extract_non_empty_str(payload.get("tool_name"))
+        if tool_name is None:
+            return
+
+        raw_status = _extract_non_empty_str(payload.get("status"))
+        error_message = _extract_non_empty_str(payload.get("error_message"))
+        error_type = _extract_non_empty_str(payload.get("error_type"))
+        failed = (
+            raw_status is not None and raw_status.lower() == _HERMES_TOOL_STATUS_ERROR
+        ) or (
+            raw_status is None and (error_message is not None or error_type is not None)
+        )
+        tool_finish = activity.ToolFinishInput(
+            tool_name=tool_name,
+            tool_call_id=_extract_non_empty_str(payload.get("tool_call_id")),
+            arguments=activity.serialize_tool_payload(payload.get("args")),
+            result=activity.serialize_tool_payload(payload.get("result")),
+            duration_ms=_extract_non_negative_int(payload.get("duration_ms")),
+            failed=failed,
+            error=(error_message or error_type) if failed else None,
+            turn_id=_extract_non_empty_str(payload.get("turn_id")),
+        )
+        self._dispatch(_dispatch_tool_finish, conversation_id, tool_finish)
+
     def _dispatch(
         self,
         callback: Callable[..., None],
@@ -223,9 +303,28 @@ class HermesTurnHookBridge:
             and env_platform.lower() == plugin_config.PLUGIN_NAME
         )
 
-    def _resolve_conversation_id(self, raw_session_id: object) -> str | None:
+    def _resolve_tool_conversation_id(self, raw_session_id: object) -> str | None:
+        env_platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
+        if (
+            env_platform is not None
+            and env_platform.lower() != plugin_config.PLUGIN_NAME
+        ):
+            return None
+        return self._resolve_conversation_id(
+            raw_session_id,
+            require_explicit_platform=True,
+        )
+
+    def _resolve_conversation_id(
+        self,
+        raw_session_id: object,
+        *,
+        require_explicit_platform: bool = False,
+    ) -> str | None:
         session_id = _extract_non_empty_str(raw_session_id)
-        from_context = self._read_conversation_from_context()
+        from_context = self._read_conversation_from_context(
+            require_explicit_platform=require_explicit_platform,
+        )
         if from_context is not None:
             if session_id is not None:
                 self._remember_session(session_id, from_context)
@@ -245,8 +344,16 @@ class HermesTurnHookBridge:
             self._remember_session(session_id, resolved)
         return resolved
 
-    def _read_conversation_from_context(self) -> str | None:
+    def _read_conversation_from_context(
+        self,
+        *,
+        require_explicit_platform: bool = False,
+    ) -> str | None:
         platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
+        if require_explicit_platform and (
+            platform is None or platform.lower() != plugin_config.PLUGIN_NAME
+        ):
+            return None
         if platform is not None and platform.lower() != plugin_config.PLUGIN_NAME:
             return None
         chat_id = self._session_env_reader("HERMES_SESSION_CHAT_ID")
@@ -299,6 +406,13 @@ def _extract_optional_int(raw: object) -> int | None:
 def _extract_positive_int(raw: object) -> int | None:
     value = _extract_optional_int(raw)
     if value is None or value <= 0:
+        return None
+    return value
+
+
+def _extract_non_negative_int(raw: object) -> int | None:
+    value = _extract_optional_int(raw)
+    if value is None or value < 0:
         return None
     return value
 
@@ -391,3 +505,28 @@ def _dispatch_api_request_succeeded(
         turn_id=turn_id,
         api_call_count=api_call_count,
     )
+
+
+def _dispatch_interim_message(
+    sink: TurnHookSink,
+    conversation_id: str,
+    text: str,
+    turn_id: str | None,
+) -> None:
+    sink.on_interim_message(conversation_id, text, turn_id=turn_id)
+
+
+def _dispatch_tool_start(
+    sink: TurnHookSink,
+    conversation_id: str,
+    tool_start: activity.ToolStartInput,
+) -> None:
+    sink.on_tool_start(conversation_id, tool_start)
+
+
+def _dispatch_tool_finish(
+    sink: TurnHookSink,
+    conversation_id: str,
+    tool_finish: activity.ToolFinishInput,
+) -> None:
+    sink.on_tool_finish(conversation_id, tool_finish)

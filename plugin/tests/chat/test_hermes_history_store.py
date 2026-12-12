@@ -7,13 +7,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.chat import (
+    activity,
     hermes_conversation_store,
     hermes_history_store,
     hermes_persistence,
     history,
 )
+from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
     import pathlib
@@ -57,6 +58,14 @@ class _FakeRow:
     display_kind: str | None = None
     display_metadata: dict[str, object] | None = None
     tool_calls: object = None
+    tool_call_id: str | None = None
+    tool_call_uid: str | None = None
+    tool_call_uids: object = None
+    tool_name: str | None = None
+    reasoning: str | None = None
+    reasoning_content: str | None = None
+    reasoning_details: object = None
+    codex_reasoning_items: object = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -362,6 +371,15 @@ class TestHermesHistoryStore:
                 role=chat_domain.MessageRole.ASSISTANT,
                 content="second era reply",
                 timestamp_ms=205_000,
+                steps=(
+                    activity.ActivityStep(
+                        step_id="row-7-interim",
+                        kind=activity.StepKind.THOUGHT,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=203_000,
+                        text="calling tool",
+                    ),
+                ),
             ),
             history.HistoryMessage(
                 message_id=10,
@@ -576,3 +594,233 @@ class TestHermesHistoryStore:
 
         assert len(summaries) == 1
         assert summaries[0].latest_message_id == 2
+
+    def test_should_map_reasoning_variants_tool_calls_and_tool_results_from_hermes_rows(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        session = _FakeSession(
+            session_id="sess-steps",
+            chat_id="conv-steps",
+            started_at=100.0,
+        )
+        messages_repo = _FakeMessageRepo(
+            {
+                "sess-steps": [
+                    _FakeRow(
+                        id=1,
+                        role="user",
+                        content="Find pasta",
+                        timestamp=100.0,
+                        platform_message_id="c1",
+                    ),
+                    _FakeRow(
+                        id=2,
+                        role="assistant",
+                        content="Looking up restaurants.",
+                        timestamp=101.0,
+                        reasoning_content="User wants walkable pasta.",
+                        reasoning_details=(
+                            '[{"type": "reasoning.summary", '
+                            '"summary": "Check Saturday 7:30."}]'
+                        ),
+                        tool_calls=[
+                            {
+                                "id": "call_1",
+                                "type": "function",
+                                "function": {
+                                    "name": "web_search",
+                                    "arguments": '{"query": "pasta"}',
+                                },
+                            },
+                        ],
+                        tool_call_uids='{"call_1": "uid-call-1"}',
+                    ),
+                    _FakeRow(
+                        id=3,
+                        role="tool",
+                        content={"results": ["Via Tessa"]},
+                        timestamp=102.5,
+                        tool_call_id="call_1",
+                        tool_call_uid="uid-call-1",
+                        tool_name="web_search",
+                    ),
+                    _FakeRow(
+                        id=4,
+                        role="assistant",
+                        content=[
+                            {"type": "thinking", "thinking": "Via Tessa is closest."},
+                            {"type": "text", "text": "Try Via Tessa!"},
+                        ],
+                        timestamp=103.0,
+                    ),
+                ],
+            },
+        )
+        handle = _FakePersistenceHandle(
+            _FakeSessionRepo(entries=[_FakeEntry(session=session, last_active=104.0)]),
+            messages_repo,
+        )
+        store = hermes_history_store.HermesHistoryStore(
+            tmp_path,
+            reader_opener=_make_opener(handle),
+        )
+
+        projected = asyncio.run(store.read_conversation_history("conv-steps"))
+
+        assert projected == (
+            history.HistoryMessage(
+                message_id=1,
+                role=chat_domain.MessageRole.USER,
+                content="Find pasta",
+                timestamp_ms=100_000,
+                client_message_id="c1",
+            ),
+            history.HistoryMessage(
+                message_id=4,
+                role=chat_domain.MessageRole.ASSISTANT,
+                content="Try Via Tessa!",
+                timestamp_ms=103_000,
+                steps=(
+                    activity.ActivityStep(
+                        step_id="row-2-reasoning",
+                        kind=activity.StepKind.THOUGHT,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=101_000,
+                        text="User wants walkable pasta.\n\nCheck Saturday 7:30.",
+                    ),
+                    activity.ActivityStep(
+                        step_id="row-2-interim",
+                        kind=activity.StepKind.THOUGHT,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=101_000,
+                        text="Looking up restaurants.",
+                    ),
+                    activity.ActivityStep(
+                        step_id="call_1",
+                        kind=activity.StepKind.TOOL,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=101_000,
+                        duration_ms=1_500,
+                        tool_name="web_search",
+                        arguments='{"query": "pasta"}',
+                        result='{"results": ["Via Tessa"]}',
+                    ),
+                    activity.ActivityStep(
+                        step_id="row-4-reasoning",
+                        kind=activity.StepKind.THOUGHT,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=103_000,
+                        text="Via Tessa is closest.",
+                    ),
+                ),
+            ),
+        )
+
+    def test_should_detect_failed_tool_result_before_truncating_overlong_payload(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        oversized_output = "x" * (activity.MAX_STEP_TEXT_BYTES + 4096)
+        raw_json_result = (
+            f'{{"output": "{oversized_output}", "exit_code": 1, "error": null}}'
+        )
+        session = _FakeSession(
+            session_id="sess-big-fail",
+            chat_id="conv-big-fail",
+            started_at=100.0,
+        )
+        messages_repo = _FakeMessageRepo(
+            {
+                "sess-big-fail": [
+                    _FakeRow(
+                        id=1,
+                        role="user",
+                        content="Run big failing check",
+                        timestamp=100.0,
+                    ),
+                    _FakeRow(
+                        id=2,
+                        role="assistant",
+                        content="",
+                        timestamp=101.0,
+                        tool_calls=[
+                            {
+                                "id": "call_big_fail",
+                                "type": "function",
+                                "function": {
+                                    "name": "terminal",
+                                    "arguments": '{"command": "check"}',
+                                },
+                            },
+                        ],
+                    ),
+                    _FakeRow(
+                        id=3,
+                        role="tool",
+                        content=raw_json_result,
+                        timestamp=102.0,
+                        tool_call_id="call_big_fail",
+                        tool_name="terminal",
+                    ),
+                    _FakeRow(
+                        id=4,
+                        role="assistant",
+                        content="The check failed.",
+                        timestamp=103.0,
+                    ),
+                ],
+            },
+        )
+        handle = _FakePersistenceHandle(
+            _FakeSessionRepo(entries=[_FakeEntry(session=session, last_active=104.0)]),
+            messages_repo,
+        )
+        store = hermes_history_store.HermesHistoryStore(
+            tmp_path,
+            reader_opener=_make_opener(handle),
+        )
+
+        projected = asyncio.run(store.read_conversation_history("conv-big-fail"))
+
+        assert projected is not None
+        assert len(projected) == 2
+        assert len(projected[1].steps) == 1
+        step = projected[1].steps[0]
+        assert step.status is activity.StepStatus.FAILED
+        assert step.error == "exit 1"
+        assert step.result is not None
+        assert len(step.result.encode("utf-8")) <= activity.MAX_STEP_TEXT_BYTES
+        assert step.result.endswith(activity.TRUNCATION_SUFFIX)
+
+    def test_should_detect_hermes_tool_failure_shapes_and_ignore_successes(
+        self,
+    ) -> None:
+        assert hermes_history_store.detect_hermes_tool_result_failure(
+            "terminal",
+            '{"exit_code": 0, "output": "ok"}',
+        ) == (False, None)
+        assert hermes_history_store.detect_hermes_tool_result_failure(
+            "terminal",
+            '{"exit_code": 127, "output": "not found"}',
+        ) == (True, "exit 127")
+        assert hermes_history_store.detect_hermes_tool_result_failure(
+            "terminal",
+            '{"exit_code": 1, "error": "Permission denied"}',
+        ) == (True, "Permission denied")
+        assert hermes_history_store.detect_hermes_tool_result_failure(
+            "web_search",
+            '{"error": "rate limited"}',
+        ) == (True, "rate limited")
+        assert hermes_history_store.detect_hermes_tool_result_failure(
+            "read_file",
+            '{"success": false, "message": "File not found"}',
+        ) == (True, "File not found")
+        assert hermes_history_store.detect_hermes_tool_result_failure(
+            "terminal",
+            '{"blocked": true, "user_summary": "Denied by user"}',
+        ) == (True, "Denied by user")
+        assert hermes_history_store.detect_hermes_tool_result_failure(
+            "read_file",
+            "plain output",
+        ) == (False, None)

@@ -10,12 +10,13 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.chat import (
+    activity,
     event_broadcaster,
     hermes_platform_adapter,
     hermes_transcript_adapter,
 )
+from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
     import pathlib
@@ -145,6 +146,7 @@ class _RecordingPublisher:
         self.turns: list[chat_domain.TurnEvent] = []
         self.messages: list[chat_domain.ChatMessageEvent] = []
         self.deltas: list[chat_domain.DeltaEvent] = []
+        self.steps: list[activity.StepEvent] = []
 
     async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
         self.turns.append(event)
@@ -154,6 +156,9 @@ class _RecordingPublisher:
 
     async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
         self.deltas.append(event)
+
+    async def publish_step(self, event: activity.StepEvent) -> None:
+        self.steps.append(event)
 
 
 class _EmptyTranscriptReader:

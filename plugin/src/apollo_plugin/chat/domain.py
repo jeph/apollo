@@ -7,6 +7,8 @@ import enum
 import re
 from typing import TYPE_CHECKING, Protocol
 
+from apollo_plugin.chat import activity
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
@@ -17,7 +19,7 @@ DEFAULT_DEDUP_RETENTION = dt.timedelta(days=7)
 DEFAULT_TRANSCRIPT_LOOKUP_LIMIT = 20
 DEFAULT_DELTA_BATCH_INTERVAL = dt.timedelta(milliseconds=50)
 DEFAULT_DELTA_BATCH_MAX_BYTES = 4096
-MAX_TURN_ERROR_LENGTH = 512
+MAX_TURN_ERROR_LENGTH = activity.MAX_ERROR_MESSAGE_LENGTH
 DEFAULT_API_ERROR_MESSAGE = "API request failed"
 DEFAULT_STREAM_ERROR_MESSAGE = "Response stream interrupted"
 _COMPLETED_TURN_ID_HISTORY_SIZE = 128
@@ -145,6 +147,7 @@ class ActiveTurnSnapshot:
     started_timestamp_ms: int
     client_message_id: str | None
     accumulated_text: str
+    steps: tuple[activity.ActivityStep, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -195,6 +198,8 @@ class ChatEventPublisher(Protocol):
     async def publish_message(self, event: ChatMessageEvent) -> None: ...
 
     async def publish_delta(self, event: DeltaEvent) -> None: ...
+
+    async def publish_step(self, event: activity.StepEvent) -> None: ...
 
 
 class TimerHandle(Protocol):
@@ -253,6 +258,16 @@ class _ActiveTurnState:
     reset_next_delta: bool = False
     last_succeeded_api_call: int = 0
     pending_failure: TurnFailure | None = None
+    steps: list[activity.ActivityStep] = dataclasses.field(default_factory=list)
+    step_index_by_id: dict[str, int] = dataclasses.field(default_factory=dict)
+    next_step_seq: int = 0
+    pending_tool_ids_by_name: dict[str, collections.deque[str]] = dataclasses.field(
+        default_factory=dict,
+    )
+    pending_step_events: collections.deque[activity.StepEvent | DeltaEvent] = (
+        dataclasses.field(default_factory=collections.deque)
+    )
+    step_drain_in_progress: bool = False
 
 
 def _validate_identifier(raw: str, field_name: str) -> str:
@@ -292,14 +307,7 @@ def datetime_to_epoch_ms(value: dt.datetime) -> int:
 
 
 def normalize_turn_error_message(raw: str | None) -> str | None:
-    if raw is None:
-        return None
-    collapsed = " ".join(raw.split())
-    if not collapsed:
-        return None
-    if len(collapsed) <= MAX_TURN_ERROR_LENGTH:
-        return collapsed
-    return f"{collapsed[: MAX_TURN_ERROR_LENGTH - 1].rstrip()}…"
+    return activity.normalize_error_message(raw)
 
 
 class ChatService:
@@ -419,6 +427,7 @@ class ChatService:
                 started_timestamp_ms=turn.started_timestamp_ms,
                 client_message_id=turn.client_message_id,
                 accumulated_text="".join(turn.emitted_chunks),
+                steps=tuple(turn.steps),
             )
             for turn in self._active_turns.values()
             if not turn.stream_sealed
@@ -495,6 +504,94 @@ class ChatService:
 
         if turn.flush_timer is None and not turn.flush_in_progress:
             self._arm_flush_timer(conversation_id, turn)
+
+    def on_interim_message(
+        self,
+        conversation_id: str,
+        text: str,
+        *,
+        turn_id: str | None = None,
+    ) -> None:
+        trimmed = text.strip()
+        if not trimmed:
+            return
+        turn = self._resolve_active_turn_for_hook(
+            conversation_id,
+            turn_id=turn_id,
+        )
+        if turn is None or turn.stream_sealed:
+            return
+
+        now_ms = self._now_ms()
+        self._discard_stream_buffer_for_interim(conversation_id, turn, now_ms=now_ms)
+        step_id = _next_turn_step_id(turn, prefix="thought")
+        step = activity.ActivityStep(
+            step_id=step_id,
+            kind=activity.StepKind.THOUGHT,
+            status=activity.StepStatus.COMPLETED,
+            timestamp_ms=now_ms,
+            text=activity.truncate_utf8_text(trimmed),
+        )
+        self._record_and_enqueue_step(conversation_id, turn, step)
+
+    def on_tool_start(
+        self,
+        conversation_id: str,
+        tool_start: activity.ToolStartInput,
+    ) -> None:
+        tool_name = tool_start.tool_name.strip()
+        if not tool_name:
+            return
+        turn = self._resolve_active_turn_for_hook(
+            conversation_id,
+            turn_id=tool_start.turn_id,
+        )
+        if turn is None or turn.stream_sealed:
+            return
+
+        now_ms = self._now_ms()
+        self._discard_stream_buffer_for_interim(conversation_id, turn, now_ms=now_ms)
+        step_id = _resolve_tool_start_step_id(
+            turn,
+            tool_name=tool_name,
+            tool_call_id=tool_start.tool_call_id,
+        )
+        existing = _lookup_turn_step(turn, step_id)
+        if existing is not None and existing.status is not activity.StepStatus.RUNNING:
+            return
+
+        arguments = (
+            activity.truncate_utf8_text(tool_start.arguments)
+            if tool_start.arguments is not None
+            else None
+        )
+        step = activity.ActivityStep(
+            step_id=step_id,
+            kind=activity.StepKind.TOOL,
+            status=activity.StepStatus.RUNNING,
+            timestamp_ms=now_ms,
+            tool_name=tool_name,
+            arguments=arguments,
+        )
+        self._record_and_enqueue_step(conversation_id, turn, step)
+
+    def on_tool_finish(
+        self,
+        conversation_id: str,
+        tool_finish: activity.ToolFinishInput,
+    ) -> None:
+        tool_name = tool_finish.tool_name.strip()
+        if not tool_name:
+            return
+        turn = self._resolve_active_turn_for_hook(
+            conversation_id,
+            turn_id=tool_finish.turn_id,
+        )
+        if turn is None or turn.stream_sealed:
+            return
+
+        step = _build_finished_tool_step(turn, tool_finish, now_ms=self._now_ms())
+        self._record_and_enqueue_step(conversation_id, turn, step)
 
     def on_stream_end(
         self,
@@ -580,6 +677,9 @@ class ChatService:
         reply_to_client_message_id: str | None = None,
         is_interim: bool = False,
     ) -> str:
+        if is_interim:
+            return f"interim-{self._now_ms()}"
+
         recent = await self._transcript_reader.find_recent_messages(conversation_id)
         baseline_id = self._watermarks.get(conversation_id, 0)
         new_rows = tuple(row for row in recent if row.message_id > baseline_id)
@@ -600,9 +700,9 @@ class ChatService:
             active_turn,
             assistant_row=assistant_row,
             reply_to_client_message_id=reply_to_client_message_id,
-            is_interim=is_interim,
         ):
             self._seal_turn_stream(active_turn)
+            await self._drain_pending_step_events(active_turn)
 
         if user_row is not None:
             await self._publish_persisted_user_row(
@@ -681,6 +781,8 @@ class ChatService:
         turn = self._active_turns.pop(conversation_id, None)
         if turn is not None:
             self._seal_turn_stream(turn)
+            if not turn.stop_requested:
+                await self._drain_pending_step_events(turn)
         effective_status, effective_error = _resolve_completion_outcome(
             turn,
             status,
@@ -747,6 +849,50 @@ class ChatService:
         finally:
             turn.flush_in_progress = False
 
+    def _record_and_enqueue_step(
+        self,
+        conversation_id: str,
+        turn: _ActiveTurnState,
+        step: activity.ActivityStep,
+    ) -> None:
+        existing_idx = turn.step_index_by_id.get(step.step_id)
+        if existing_idx is None:
+            turn.step_index_by_id[step.step_id] = len(turn.steps)
+            turn.steps.append(step)
+        else:
+            turn.steps[existing_idx] = step
+        self._enqueue_step_stream_item(
+            turn,
+            activity.StepEvent(conversation_id=conversation_id, step=step),
+        )
+
+    def _enqueue_step_stream_item(
+        self,
+        turn: _ActiveTurnState,
+        item: activity.StepEvent | DeltaEvent,
+    ) -> None:
+        turn.pending_step_events.append(item)
+        if not turn.step_drain_in_progress:
+            self._flush_scheduler.schedule_soon(
+                lambda: self._drain_pending_step_events(turn),
+            )
+
+    async def _drain_pending_step_events(self, turn: _ActiveTurnState) -> None:
+        if turn.step_drain_in_progress:
+            return
+        turn.step_drain_in_progress = True
+        try:
+            while turn.pending_step_events:
+                item = turn.pending_step_events.popleft()
+                if turn.stop_requested:
+                    continue
+                if isinstance(item, DeltaEvent):
+                    await self._event_publisher.publish_delta(item)
+                else:
+                    await self._event_publisher.publish_step(item)
+        finally:
+            turn.step_drain_in_progress = False
+
     def _arm_flush_timer(
         self,
         conversation_id: str,
@@ -786,6 +932,30 @@ class ChatService:
             turn.emitted_chunks.clear()
             turn.reset_next_delta = True
 
+    def _discard_stream_buffer_for_interim(
+        self,
+        conversation_id: str,
+        turn: _ActiveTurnState,
+        *,
+        now_ms: int,
+    ) -> None:
+        self._cancel_flush_timer(turn)
+        turn.pending_chunks.clear()
+        turn.pending_bytes = 0
+        if not turn.emitted_chunks:
+            return
+        turn.emitted_chunks.clear()
+        turn.reset_next_delta = False
+        self._enqueue_step_stream_item(
+            turn,
+            DeltaEvent(
+                conversation_id=conversation_id,
+                delta="",
+                timestamp_ms=now_ms,
+                reset=True,
+            ),
+        )
+
     def _clear_stream_failure_if_superseded(
         self,
         turn: _ActiveTurnState,
@@ -802,6 +972,8 @@ class ChatService:
         self._cancel_flush_timer(turn)
         turn.pending_chunks.clear()
         turn.pending_bytes = 0
+        if turn.stop_requested:
+            turn.pending_step_events.clear()
         if (
             turn.hermes_turn_id is not None
             and turn.hermes_turn_id not in self._completed_turn_ids
@@ -820,6 +992,102 @@ class ChatService:
 
     def _now_ms(self) -> int:
         return datetime_to_epoch_ms(self._clock())
+
+
+def _next_turn_step_id(turn: _ActiveTurnState, *, prefix: str) -> str:
+    turn.next_step_seq += 1
+    turn_scope = turn.hermes_turn_id or f"t{turn.started_timestamp_ms}"
+    return f"{prefix}-{turn_scope}-{turn.next_step_seq}"
+
+
+def _lookup_turn_step(
+    turn: _ActiveTurnState,
+    step_id: str,
+) -> activity.ActivityStep | None:
+    existing_idx = turn.step_index_by_id.get(step_id)
+    if existing_idx is None:
+        return None
+    return turn.steps[existing_idx]
+
+
+def _resolve_tool_start_step_id(
+    turn: _ActiveTurnState,
+    *,
+    tool_name: str,
+    tool_call_id: str | None,
+) -> str:
+    if tool_call_id is not None and tool_call_id:
+        return tool_call_id
+    step_id = _next_turn_step_id(turn, prefix="tool")
+    turn.pending_tool_ids_by_name.setdefault(tool_name, collections.deque()).append(
+        step_id,
+    )
+    return step_id
+
+
+def _resolve_tool_finish_step_id(
+    turn: _ActiveTurnState,
+    *,
+    tool_name: str,
+    tool_call_id: str | None,
+) -> str:
+    if tool_call_id is not None and tool_call_id:
+        return tool_call_id
+    pending_ids = turn.pending_tool_ids_by_name.get(tool_name)
+    if pending_ids is not None and pending_ids:
+        return pending_ids.popleft()
+    return _next_turn_step_id(turn, prefix="tool")
+
+
+def _build_finished_tool_step(
+    turn: _ActiveTurnState,
+    tool_finish: activity.ToolFinishInput,
+    *,
+    now_ms: int,
+) -> activity.ActivityStep:
+    tool_name = tool_finish.tool_name.strip()
+    step_id = _resolve_tool_finish_step_id(
+        turn,
+        tool_name=tool_name,
+        tool_call_id=tool_finish.tool_call_id,
+    )
+    existing = _lookup_turn_step(turn, step_id)
+    started_ms = existing.timestamp_ms if existing is not None else now_ms
+    if tool_finish.duration_ms is not None and tool_finish.duration_ms >= 0:
+        duration_ms: int | None = tool_finish.duration_ms
+    elif existing is not None:
+        duration_ms = max(0, now_ms - started_ms)
+    else:
+        duration_ms = None
+    arguments = (
+        activity.truncate_utf8_text(tool_finish.arguments)
+        if tool_finish.arguments is not None
+        else (existing.arguments if existing is not None else None)
+    )
+    result = (
+        activity.truncate_utf8_text(tool_finish.result)
+        if tool_finish.result is not None
+        else None
+    )
+    status = (
+        activity.StepStatus.FAILED
+        if tool_finish.failed
+        else activity.StepStatus.COMPLETED
+    )
+    error = (
+        normalize_turn_error_message(tool_finish.error) if tool_finish.failed else None
+    )
+    return activity.ActivityStep(
+        step_id=step_id,
+        kind=activity.StepKind.TOOL,
+        status=status,
+        timestamp_ms=started_ms,
+        duration_ms=duration_ms,
+        tool_name=tool_name,
+        arguments=arguments,
+        result=result,
+        error=error,
+    )
 
 
 def _failure_superseded_by_success(
@@ -875,10 +1143,7 @@ def _is_final_turn_reply(
     *,
     assistant_row: PersistedMessage | None,
     reply_to_client_message_id: str | None,
-    is_interim: bool,
 ) -> bool:
-    if is_interim:
-        return False
     if assistant_row is not None:
         return True
     return (

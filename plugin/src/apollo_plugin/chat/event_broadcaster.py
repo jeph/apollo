@@ -12,7 +12,7 @@ from apollo_plugin.rpc import wire_models
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Mapping, Sequence
 
-    from apollo_plugin.chat import conversations
+    from apollo_plugin.chat import activity, conversations
     from apollo_plugin.chat import domain as chat_domain
 
 _LOGGER = logging.getLogger(__name__)
@@ -216,6 +216,13 @@ class RpcChatEventPublisher:
             wire_payload.model_dump(mode="json"),
         )
 
+    async def publish_step(self, event: activity.StepEvent) -> None:
+        wire_payload = _step_event_wire_payload(event.conversation_id, event.step)
+        await self._hub.broadcast(
+            rpc_domain.EVENT_STEP,
+            wire_payload.model_dump(mode="json"),
+        )
+
     async def publish_conversation(
         self,
         event: conversations.ConversationEvent,
@@ -256,6 +263,11 @@ class RpcChatEventPublisher:
             events.append(
                 (rpc_domain.EVENT_TURN, turn_payload.model_dump(mode="json")),
             )
+            for step in snapshot.steps:
+                step_payload = _step_event_wire_payload(snapshot.conversation_id, step)
+                events.append(
+                    (rpc_domain.EVENT_STEP, step_payload.model_dump(mode="json")),
+                )
             if snapshot.accumulated_text:
                 delta_payload = wire_models.DeltaEventParams(
                     conversation_id=snapshot.conversation_id,
@@ -267,3 +279,22 @@ class RpcChatEventPublisher:
                     (rpc_domain.EVENT_DELTA, delta_payload.model_dump(mode="json")),
                 )
         return tuple(events)
+
+
+def _step_event_wire_payload(
+    conversation_id: str,
+    step: activity.ActivityStep,
+) -> wire_models.StepEventParams:
+    return wire_models.StepEventParams(
+        conversation_id=conversation_id,
+        step_id=step.step_id,
+        kind=wire_models.WireStepKind(step.kind.value),
+        status=wire_models.WireStepStatus(step.status.value),
+        timestamp_ms=step.timestamp_ms,
+        duration_ms=step.duration_ms,
+        text=step.text,
+        tool_name=step.tool_name,
+        arguments=step.arguments,
+        result=step.result,
+        error=step.error,
+    )

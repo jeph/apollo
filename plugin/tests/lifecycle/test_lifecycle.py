@@ -148,6 +148,9 @@ class TestRegister:
             "on_stream_end",
             "api_request_error",
             "post_api_request",
+            "on_interim_message",
+            "on_tool_start",
+            "post_tool_call",
         ]
 
 

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from apollo_plugin.chat import activity
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
@@ -85,15 +86,24 @@ class _RecordingPublisher:
         self.turns: list[chat_domain.TurnEvent] = []
         self.messages: list[chat_domain.ChatMessageEvent] = []
         self.deltas: list[chat_domain.DeltaEvent] = []
+        self.steps: list[activity.StepEvent] = []
+        self.timeline: list[object] = []
 
     async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
         self.turns.append(event)
+        self.timeline.append(event)
 
     async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
         self.messages.append(event)
+        self.timeline.append(event)
 
     async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
         self.deltas.append(event)
+        self.timeline.append(event)
+
+    async def publish_step(self, event: activity.StepEvent) -> None:
+        self.steps.append(event)
+        self.timeline.append(event)
 
 
 class _ManualTimerHandle:
@@ -1091,3 +1101,244 @@ class TestChatServiceTurnFailure:
             client_message_id="msg-2",
             error=None,
         )
+
+    def test_should_emit_thought_and_tool_step_events_and_clear_interim_draft(
+        self,
+    ) -> None:
+        clock_ms = [_FIXED_TIME_MS]
+
+        def _clock() -> dt.datetime:
+            return dt.datetime.fromtimestamp(clock_ms[0] / 1000, tz=dt.UTC)
+
+        scheduler = _ManualFlushScheduler()
+        reader = _FakeTranscriptReader()
+        dedup = _InMemoryDedupStore()
+        dispatcher = _RecordingDispatcher()
+        publisher = _RecordingPublisher()
+        service = chat_domain.ChatService(
+            chat_domain.ChatDependencies(
+                dedup_store=dedup,
+                dispatcher=dispatcher,
+                event_publisher=publisher,
+                transcript_reader=reader,
+                clock=_clock,
+                flush_scheduler=scheduler,
+            ),
+        )
+        mid_turn_snapshot: list[chat_domain.ActiveTurnSnapshot] = []
+
+        async def _scenario() -> None:
+            await service.on_turn_started("conv-steps", client_message_id="msg-1")
+            reader.by_conversation["conv-steps"] = [
+                chat_domain.PersistedMessage(
+                    message_id=10,
+                    role=chat_domain.MessageRole.USER,
+                    content="Find pasta",
+                    timestamp_ms=_FIXED_TIME_MS,
+                    platform_message_id="msg-1",
+                ),
+                chat_domain.PersistedMessage(
+                    message_id=11,
+                    role=chat_domain.MessageRole.ASSISTANT,
+                    content="Try Via Tessa.",
+                    timestamp_ms=_FIXED_TIME_MS + 2_500,
+                ),
+            ]
+            service.on_stream_delta("conv-steps", "Checking places...", turn_id="t-1")
+            await scheduler.run_delayed()
+
+            clock_ms[0] = _FIXED_TIME_MS + 200
+            service.on_interim_message(
+                "conv-steps",
+                "Checking places...",
+                turn_id="t-1",
+            )
+            interim_id = await service.on_assistant_reply(
+                "conv-steps",
+                "Checking places...",
+                reply_to_client_message_id="msg-1",
+                is_interim=True,
+            )
+            assert interim_id.startswith("interim-")
+
+            clock_ms[0] = _FIXED_TIME_MS + 400
+            service.on_tool_start(
+                "conv-steps",
+                activity.ToolStartInput(
+                    tool_name="web_search",
+                    tool_call_id="call-1",
+                    arguments='{"query": "pasta"}',
+                    turn_id="t-1",
+                ),
+            )
+            await scheduler.run_immediate()
+            mid_turn_snapshot.extend(service.snapshot_active_turns())
+
+            clock_ms[0] = _FIXED_TIME_MS + 2_200
+            service.on_tool_finish(
+                "conv-steps",
+                activity.ToolFinishInput(
+                    tool_name="web_search",
+                    tool_call_id="call-1",
+                    result='{"results": ["Via Tessa"]}',
+                    duration_ms=1800,
+                    turn_id="t-1",
+                ),
+            )
+            await service.on_assistant_reply(
+                "conv-steps",
+                "Try Via Tessa.",
+                reply_to_client_message_id="msg-1",
+                is_interim=False,
+            )
+            await service.on_turn_completed(
+                "conv-steps",
+                chat_domain.TurnStatus.FINISHED,
+                client_message_id="msg-1",
+            )
+
+        asyncio.run(_scenario())
+
+        assert mid_turn_snapshot == [
+            chat_domain.ActiveTurnSnapshot(
+                conversation_id="conv-steps",
+                started_timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+                accumulated_text="",
+                steps=(
+                    activity.ActivityStep(
+                        step_id="thought-t-1-1",
+                        kind=activity.StepKind.THOUGHT,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=_FIXED_TIME_MS + 200,
+                        text="Checking places...",
+                    ),
+                    activity.ActivityStep(
+                        step_id="call-1",
+                        kind=activity.StepKind.TOOL,
+                        status=activity.StepStatus.RUNNING,
+                        timestamp_ms=_FIXED_TIME_MS + 400,
+                        tool_name="web_search",
+                        arguments='{"query": "pasta"}',
+                    ),
+                ),
+            ),
+        ]
+        assert publisher.deltas == [
+            chat_domain.DeltaEvent(
+                conversation_id="conv-steps",
+                delta="Checking places...",
+                timestamp_ms=_FIXED_TIME_MS,
+                reset=False,
+            ),
+            chat_domain.DeltaEvent(
+                conversation_id="conv-steps",
+                delta="",
+                timestamp_ms=_FIXED_TIME_MS + 200,
+                reset=True,
+            ),
+        ]
+        assert publisher.steps == [
+            activity.StepEvent(
+                conversation_id="conv-steps",
+                step=activity.ActivityStep(
+                    step_id="thought-t-1-1",
+                    kind=activity.StepKind.THOUGHT,
+                    status=activity.StepStatus.COMPLETED,
+                    timestamp_ms=_FIXED_TIME_MS + 200,
+                    text="Checking places...",
+                ),
+            ),
+            activity.StepEvent(
+                conversation_id="conv-steps",
+                step=activity.ActivityStep(
+                    step_id="call-1",
+                    kind=activity.StepKind.TOOL,
+                    status=activity.StepStatus.RUNNING,
+                    timestamp_ms=_FIXED_TIME_MS + 400,
+                    tool_name="web_search",
+                    arguments='{"query": "pasta"}',
+                ),
+            ),
+            activity.StepEvent(
+                conversation_id="conv-steps",
+                step=activity.ActivityStep(
+                    step_id="call-1",
+                    kind=activity.StepKind.TOOL,
+                    status=activity.StepStatus.COMPLETED,
+                    timestamp_ms=_FIXED_TIME_MS + 400,
+                    duration_ms=1800,
+                    tool_name="web_search",
+                    arguments='{"query": "pasta"}',
+                    result='{"results": ["Via Tessa"]}',
+                ),
+            ),
+        ]
+        assert [msg.content for msg in publisher.messages] == [
+            "Find pasta",
+            "Try Via Tessa.",
+        ]
+        final_step_idx = publisher.timeline.index(publisher.steps[-1])
+        final_msg_idx = publisher.timeline.index(publisher.messages[-1])
+        assert final_step_idx < final_msg_idx
+
+    def test_should_match_tool_calls_without_ids_and_report_failed_tool_steps(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+
+        async def _scenario() -> None:
+            await service.on_turn_started("conv-fail", client_message_id="msg-1")
+            service.on_tool_start(
+                "conv-fail",
+                activity.ToolStartInput(
+                    tool_name="terminal",
+                    tool_call_id=None,
+                    arguments='{"command": "false"}',
+                    turn_id="t-2",
+                ),
+            )
+            service.on_tool_finish(
+                "conv-fail",
+                activity.ToolFinishInput(
+                    tool_name="terminal",
+                    tool_call_id=None,
+                    result='{"exit_code": 1}',
+                    duration_ms=0,
+                    failed=True,
+                    error="exit 1",
+                    turn_id="t-2",
+                ),
+            )
+            await scheduler.run_immediate()
+
+        asyncio.run(_scenario())
+
+        assert publisher.steps == [
+            activity.StepEvent(
+                conversation_id="conv-fail",
+                step=activity.ActivityStep(
+                    step_id="tool-t-2-1",
+                    kind=activity.StepKind.TOOL,
+                    status=activity.StepStatus.RUNNING,
+                    timestamp_ms=_FIXED_TIME_MS,
+                    tool_name="terminal",
+                    arguments='{"command": "false"}',
+                ),
+            ),
+            activity.StepEvent(
+                conversation_id="conv-fail",
+                step=activity.ActivityStep(
+                    step_id="tool-t-2-1",
+                    kind=activity.StepKind.TOOL,
+                    status=activity.StepStatus.FAILED,
+                    timestamp_ms=_FIXED_TIME_MS,
+                    duration_ms=0,
+                    tool_name="terminal",
+                    arguments='{"command": "false"}',
+                    result='{"exit_code": 1}',
+                    error="exit 1",
+                ),
+            ),
+        ]

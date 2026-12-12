@@ -87,7 +87,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 ## Phase 5 — Activity, Prompts & Slash Commands (Sheets 03, 08, 10, 11 screen 48)
 
-- [ ] **21. `plugin` — Activity step events & history step reconstruction**
+- [x] **21. `plugin` — Activity step events & history step reconstruction**
   Forward `on_interim_message`, `on_tool_start`, and `post_tool_call` as `step` events and rebuild steps from Hermes history (`reasoning` + tool calls/results).
 - [ ] **22. `app` — Activity line & step inspection popups**
   Store steps in Drift, animate the single live activity line, collapse to "Done · N steps", expand step list, and show tool-call/thought detail popups (08–11).

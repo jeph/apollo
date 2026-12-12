@@ -46,6 +46,17 @@ class WireConversationAction(enum.StrEnum):
     DELETED = "deleted"
 
 
+class WireStepKind(enum.StrEnum):
+    THOUGHT = "thought"
+    TOOL = "tool"
+
+
+class WireStepStatus(enum.StrEnum):
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
 class HelloParams(ApolloWireModel):
     protocol_version: int
 
@@ -125,12 +136,26 @@ class DeleteResult(ApolloWireModel):
     deleted: bool
 
 
+class ActivityStepWire(ApolloWireModel):
+    step_id: str
+    kind: WireStepKind
+    status: WireStepStatus
+    timestamp_ms: int
+    duration_ms: int | None = None
+    text: str | None = None
+    tool_name: str | None = None
+    arguments: str | None = None
+    result: str | None = None
+    error: str | None = None
+
+
 class HistoryMessageWire(ApolloWireModel):
     message_id: int
     role: WireMessageRole
     content: str
     timestamp_ms: int
     client_message_id: str | None = None
+    steps: list[ActivityStepWire] = pydantic.Field(default_factory=list)
 
 
 class HistoryParams(ApolloWireModel):
@@ -173,6 +198,20 @@ class DeltaEventParams(ApolloWireModel):
     reset: bool = False
 
 
+class StepEventParams(ApolloWireModel):
+    conversation_id: str
+    step_id: str
+    kind: WireStepKind
+    status: WireStepStatus
+    timestamp_ms: int
+    duration_ms: int | None = None
+    text: str | None = None
+    tool_name: str | None = None
+    arguments: str | None = None
+    result: str | None = None
+    error: str | None = None
+
+
 class ConversationEventParams(ApolloWireModel):
     conversation_id: str
     action: WireConversationAction
@@ -211,6 +250,7 @@ class ApolloWireSchema(ApolloWireModel):
     turn_event_params: TurnEventParams
     message_event_params: MessageEventParams
     delta_event_params: DeltaEventParams
+    step_event_params: StepEventParams
     conversation_event_params: ConversationEventParams
     rpc_error_data: RpcErrorData
 
@@ -333,6 +373,21 @@ def history_params_to_domain(params: HistoryParams) -> rpc_domain.HistoryRequest
     )
 
 
+def _activity_step_from_domain(step: rpc_domain.ActivityStep) -> ActivityStepWire:
+    return ActivityStepWire(
+        step_id=step.step_id,
+        kind=WireStepKind(step.kind.value),
+        status=WireStepStatus(step.status.value),
+        timestamp_ms=step.timestamp_ms,
+        duration_ms=step.duration_ms,
+        text=step.text,
+        tool_name=step.tool_name,
+        arguments=step.arguments,
+        result=step.result,
+        error=step.error,
+    )
+
+
 def _history_message_from_domain(
     message: rpc_domain.HistoryMessage,
 ) -> HistoryMessageWire:
@@ -342,6 +397,7 @@ def _history_message_from_domain(
         content=message.content,
         timestamp_ms=message.timestamp_ms,
         client_message_id=message.client_message_id,
+        steps=[_activity_step_from_domain(step) for step in message.steps],
     )
 
 

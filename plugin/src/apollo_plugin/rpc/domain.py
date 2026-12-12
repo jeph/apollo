@@ -25,6 +25,7 @@ METHOD_HISTORY = "history"
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
 EVENT_DELTA = "delta"
+EVENT_STEP = "step"
 EVENT_CONVERSATION = "conversation"
 
 
@@ -37,6 +38,17 @@ class ConversationTitleSource(enum.StrEnum):
 class MessageRole(enum.StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
+
+
+class StepKind(enum.StrEnum):
+    THOUGHT = "thought"
+    TOOL = "tool"
+
+
+class StepStatus(enum.StrEnum):
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -134,12 +146,27 @@ class DeleteResponse:
 
 
 @dataclasses.dataclass(frozen=True)
+class ActivityStep:
+    step_id: str
+    kind: StepKind
+    status: StepStatus
+    timestamp_ms: int
+    duration_ms: int | None = None
+    text: str | None = None
+    tool_name: str | None = None
+    arguments: str | None = None
+    result: str | None = None
+    error: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class HistoryMessage:
     message_id: int
     role: MessageRole
     content: str
     timestamp_ms: int
     client_message_id: str | None = None
+    steps: tuple[ActivityStep, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)

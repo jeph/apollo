@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 import jsonrpcclient
 
 from apollo_plugin.chat import (
+    activity,
     conversations,
     event_broadcaster,
     history,
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     import pathlib
 
 _FIXED_TIME = dt.datetime(2026, 12, 11, 18, 0, tzinfo=dt.UTC)
+_FIXED_TIME_MS = chat_domain.datetime_to_epoch_ms(_FIXED_TIME)
 _PHONE_A_PSK = bytes([0x11] * 32)
 _PHONE_B_PSK = bytes([0x22] * 32)
 
@@ -1136,6 +1138,7 @@ class TestChatRpcOverNoise:
                             "content": large_text,
                             "timestamp_ms": 1_700_000_002_000,
                             "client_message_id": None,
+                            "steps": [],
                         },
                         {
                             "message_id": 3,
@@ -1143,6 +1146,7 @@ class TestChatRpcOverNoise:
                             "content": "latest",
                             "timestamp_ms": 1_700_000_003_000,
                             "client_message_id": "c2",
+                            "steps": [],
                         },
                     ],
                     "has_more": True,
@@ -1183,6 +1187,7 @@ class TestChatRpcOverNoise:
                         "content": "latest",
                         "timestamp_ms": 1_700_000_003_000,
                         "client_message_id": "c2",
+                        "steps": [],
                     },
                 ]
                 assert delta_reply["result"]["has_more"] is False
@@ -1222,5 +1227,151 @@ class TestChatRpcOverNoise:
             finally:
                 harness.conversation_service.close()
                 await _close_sessions(harness, [(ch_a, task_a)])
+
+        asyncio.run(_scenario())
+
+    def test_should_broadcast_step_events_catch_up_mid_turn_and_return_history_steps(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            ch_a, task_a = await _connect_client(
+                harness,
+                psk=_PHONE_A_PSK,
+                device_id="phone-a",
+                session_id="sess-step-a",
+            )
+            ch_b = None
+            task_b = None
+            try:
+                await harness.chat_service.on_turn_started(
+                    "conv-act",
+                    client_message_id="c-1",
+                )
+                turn_evt = await _recv_json(ch_a)
+                assert turn_evt["method"] == rpc_domain.EVENT_TURN
+
+                harness.chat_service.on_interim_message(
+                    "conv-act",
+                    "Checking Italian restaurants.",
+                    turn_id="turn-act",
+                )
+                harness.chat_service.on_tool_start(
+                    "conv-act",
+                    activity.ToolStartInput(
+                        tool_name="web_search",
+                        tool_call_id="call-1",
+                        arguments='{"query": "pasta"}',
+                        turn_id="turn-act",
+                    ),
+                )
+                thought_evt = await _recv_json(ch_a)
+                tool_start_evt = await _recv_json(ch_a)
+                assert thought_evt["method"] == rpc_domain.EVENT_STEP
+                assert thought_evt["params"] == {
+                    "conversation_id": "conv-act",
+                    "step_id": "thought-turn-act-1",
+                    "kind": "thought",
+                    "status": "completed",
+                    "timestamp_ms": _FIXED_TIME_MS,
+                    "duration_ms": None,
+                    "text": "Checking Italian restaurants.",
+                    "tool_name": None,
+                    "arguments": None,
+                    "result": None,
+                    "error": None,
+                }
+                assert tool_start_evt["method"] == rpc_domain.EVENT_STEP
+                assert tool_start_evt["params"] == {
+                    "conversation_id": "conv-act",
+                    "step_id": "call-1",
+                    "kind": "tool",
+                    "status": "running",
+                    "timestamp_ms": _FIXED_TIME_MS,
+                    "duration_ms": None,
+                    "text": None,
+                    "tool_name": "web_search",
+                    "arguments": '{"query": "pasta"}',
+                    "result": None,
+                    "error": None,
+                }
+
+                ch_b, task_b = await _connect_client(
+                    harness,
+                    psk=_PHONE_B_PSK,
+                    device_id="phone-b",
+                    session_id="sess-step-b",
+                )
+                catchup_turn = await _recv_json(ch_b)
+                catchup_thought = await _recv_json(ch_b)
+                catchup_tool = await _recv_json(ch_b)
+                assert catchup_turn["method"] == rpc_domain.EVENT_TURN
+                assert catchup_thought["params"] == thought_evt["params"]
+                assert catchup_tool["params"] == tool_start_evt["params"]
+
+                harness.chat_service.on_tool_finish(
+                    "conv-act",
+                    activity.ToolFinishInput(
+                        tool_name="web_search",
+                        tool_call_id="call-1",
+                        result='{"results": ["Via Tessa"]}',
+                        duration_ms=1200,
+                        turn_id="turn-act",
+                    ),
+                )
+                finish_a = await _recv_json(ch_a)
+                finish_b = await _recv_json(ch_b)
+                assert finish_a == finish_b
+                assert finish_a["params"]["status"] == "completed"
+                assert finish_a["params"]["duration_ms"] == 1200
+                assert finish_a["params"]["result"] == '{"results": ["Via Tessa"]}'
+
+                step = activity.ActivityStep(
+                    step_id="call-1",
+                    kind=activity.StepKind.TOOL,
+                    status=activity.StepStatus.COMPLETED,
+                    timestamp_ms=_FIXED_TIME_MS,
+                    duration_ms=1200,
+                    tool_name="web_search",
+                    arguments='{"query": "pasta"}',
+                    result='{"results": ["Via Tessa"]}',
+                )
+                harness.history_store.threads["conv-act"] = (
+                    history.HistoryMessage(
+                        message_id=2,
+                        role=chat_domain.MessageRole.ASSISTANT,
+                        content="Via Tessa has a table.",
+                        timestamp_ms=_FIXED_TIME_MS + 1500,
+                        steps=(step,),
+                    ),
+                )
+                hist_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_HISTORY,
+                    params={"conversation_id": "conv-act"},
+                    id=7,
+                )
+                await ch_a.send_message(hist_req.encode("utf-8"))
+                hist_reply = await _recv_json(ch_a)
+                assert hist_reply["result"]["messages"][0]["steps"] == [
+                    {
+                        "step_id": "call-1",
+                        "kind": "tool",
+                        "status": "completed",
+                        "timestamp_ms": _FIXED_TIME_MS,
+                        "duration_ms": 1200,
+                        "text": None,
+                        "tool_name": "web_search",
+                        "arguments": '{"query": "pasta"}',
+                        "result": '{"results": ["Via Tessa"]}',
+                        "error": None,
+                    },
+                ]
+            finally:
+                harness.conversation_service.close()
+                await _close_sessions(
+                    harness,
+                    [(ch_a, task_a), (ch_b, task_b)],
+                )
 
         asyncio.run(_scenario())

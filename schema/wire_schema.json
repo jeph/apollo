@@ -1,5 +1,109 @@
 {
   "$defs": {
+    "ActivityStepWire": {
+      "properties": {
+        "arguments": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arguments"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "kind": {
+          "$ref": "#/$defs/WireStepKind"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result"
+        },
+        "status": {
+          "$ref": "#/$defs/WireStepStatus"
+        },
+        "step_id": {
+          "title": "Step Id",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "timestamp_ms": {
+          "title": "Timestamp Ms",
+          "type": "integer"
+        },
+        "tool_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tool Name"
+        }
+      },
+      "required": [
+        "step_id",
+        "kind",
+        "status",
+        "timestamp_ms",
+        "duration_ms",
+        "text",
+        "tool_name",
+        "arguments",
+        "result",
+        "error"
+      ],
+      "title": "ActivityStepWire",
+      "type": "object"
+    },
     "ConversationEventParams": {
       "properties": {
         "action": {
@@ -273,6 +377,13 @@
         "role": {
           "$ref": "#/$defs/WireMessageRole"
         },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/ActivityStepWire"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
         "timestamp_ms": {
           "title": "Timestamp Ms",
           "type": "integer"
@@ -283,7 +394,8 @@
         "role",
         "content",
         "timestamp_ms",
-        "client_message_id"
+        "client_message_id",
+        "steps"
       ],
       "title": "HistoryMessageWire",
       "type": "object"
@@ -608,6 +720,115 @@
       "title": "SendResult",
       "type": "object"
     },
+    "StepEventParams": {
+      "properties": {
+        "arguments": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arguments"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "kind": {
+          "$ref": "#/$defs/WireStepKind"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result"
+        },
+        "status": {
+          "$ref": "#/$defs/WireStepStatus"
+        },
+        "step_id": {
+          "title": "Step Id",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "timestamp_ms": {
+          "title": "Timestamp Ms",
+          "type": "integer"
+        },
+        "tool_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tool Name"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "step_id",
+        "kind",
+        "status",
+        "timestamp_ms",
+        "duration_ms",
+        "text",
+        "tool_name",
+        "arguments",
+        "result",
+        "error"
+      ],
+      "title": "StepEventParams",
+      "type": "object"
+    },
     "StopParams": {
       "properties": {
         "conversation_id": {
@@ -725,6 +946,23 @@
       "title": "WireMessageRole",
       "type": "string"
     },
+    "WireStepKind": {
+      "enum": [
+        "thought",
+        "tool"
+      ],
+      "title": "WireStepKind",
+      "type": "string"
+    },
+    "WireStepStatus": {
+      "enum": [
+        "running",
+        "completed",
+        "failed"
+      ],
+      "title": "WireStepStatus",
+      "type": "string"
+    },
     "WireTitleSource": {
       "enum": [
         "derived",
@@ -794,6 +1032,9 @@
     "send_result": {
       "$ref": "#/$defs/SendResult"
     },
+    "step_event_params": {
+      "$ref": "#/$defs/StepEventParams"
+    },
     "stop_params": {
       "$ref": "#/$defs/StopParams"
     },
@@ -830,6 +1071,7 @@
     "turn_event_params",
     "message_event_params",
     "delta_event_params",
+    "step_event_params",
     "conversation_event_params",
     "rpc_error_data"
   ],

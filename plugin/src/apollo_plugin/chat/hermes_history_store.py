@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
+from apollo_plugin.chat import activity, hermes_persistence, history
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.chat import hermes_persistence, history
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable
 
 _LOGGER = logging.getLogger(__name__)
+_TERMINAL_TOOL_NAME = "terminal"
 
 
 class HermesHistoryStore:
@@ -174,14 +177,24 @@ def map_raw_transcript_row(
         if isinstance(raw_metadata, dict)
         else False
     )
+    raw_content = getattr(row, "content", None)
     raw_tool_calls = getattr(row, "tool_calls", None)
-    has_tool_calls = bool(raw_tool_calls)
+    tool_call_uid_map = _parse_tool_call_uid_map(getattr(row, "tool_call_uids", None))
+    tool_calls = _parse_tool_calls(raw_tool_calls, tool_call_uid_map=tool_call_uid_map)
+    has_tool_calls = bool(raw_tool_calls) or bool(tool_calls)
+    tool_name = _optional_nonempty_str(getattr(row, "tool_name", None))
+    tool_failed, tool_error = (
+        detect_hermes_tool_result_failure(tool_name, raw_content)
+        if raw_role == "tool"
+        else (False, None)
+    )
+    content = _extract_row_content(raw_role, raw_content)
 
     return history.StoredTranscriptRow(
         row_id=raw_id,
         session_index=session_index,
         role=raw_role,
-        content=hermes_persistence.extract_text_content(getattr(row, "content", None)),
+        content=content,
         timestamp_ms=timestamp_ms,
         visibility=_map_row_visibility(row),
         message_uid=message_uid,
@@ -190,7 +203,276 @@ def map_raw_transcript_row(
         display_kind=display_kind,
         model_only=model_only,
         has_tool_calls=has_tool_calls,
+        reasoning=_extract_reasoning_text(row),
+        tool_calls=tool_calls,
+        tool_call_id=_optional_nonempty_str(getattr(row, "tool_call_id", None)),
+        tool_call_uid=_optional_nonempty_str(getattr(row, "tool_call_uid", None)),
+        tool_name=tool_name,
+        tool_failed=tool_failed,
+        tool_error=tool_error,
     )
+
+
+def detect_hermes_tool_result_failure(
+    tool_name: str | None,
+    raw_content: object,
+) -> tuple[bool, str | None]:
+    payload = _parse_tool_result_object(raw_content)
+    if payload is None:
+        return False, None
+
+    user_summary = _trimmed_nonempty_str(payload.get("user_summary"))
+    if user_summary is not None:
+        return True, activity.normalize_error_message(user_summary)
+
+    if tool_name == _TERMINAL_TOOL_NAME or (
+        tool_name is None and "exit_code" in payload
+    ):
+        return _detect_terminal_failure(payload)
+
+    return _detect_generic_json_failure(payload)
+
+
+def _parse_tool_result_object(raw_content: object) -> dict[str, object] | None:
+    if isinstance(raw_content, Mapping):
+        return {str(key): value for key, value in raw_content.items()}
+    text = hermes_persistence.extract_text_content(raw_content)
+    stripped = text.strip()
+    if not stripped.startswith("{"):
+        return None
+    try:
+        loaded = json.loads(stripped)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if isinstance(loaded, dict):
+        return {str(key): value for key, value in loaded.items()}
+    return None
+
+
+def _detect_terminal_failure(
+    payload: Mapping[str, object],
+) -> tuple[bool, str | None]:
+    exit_code = payload.get("exit_code")
+    if not isinstance(exit_code, int) or isinstance(exit_code, bool) or exit_code == 0:
+        return False, None
+    error_text = _trimmed_nonempty_str(payload.get("error"))
+    if error_text is not None:
+        return True, activity.normalize_error_message(error_text)
+    return True, f"exit {exit_code}"
+
+
+def _detect_generic_json_failure(
+    payload: Mapping[str, object],
+) -> tuple[bool, str | None]:
+    explicit_error = _trimmed_nonempty_str(payload.get("error"))
+    if explicit_error is not None:
+        return True, activity.normalize_error_message(explicit_error)
+
+    if payload.get("success") is False:
+        fallback = _trimmed_nonempty_str(payload.get("message")) or "Tool failed"
+        return True, activity.normalize_error_message(fallback)
+
+    return False, None
+
+
+def _trimmed_nonempty_str(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
+def _extract_row_content(raw_role: str, raw_content: object) -> str:
+    text = hermes_persistence.extract_text_content(raw_content)
+    if text or raw_role != "tool" or raw_content is None:
+        return text
+    return activity.serialize_tool_payload(raw_content) or ""
+
+
+def _extract_reasoning_text(row: object) -> str | None:
+    parts: list[str] = []
+
+    def _add(raw_value: object) -> None:
+        text = _flatten_text(raw_value)
+        if text and text not in parts:
+            parts.append(text)
+
+    _add(getattr(row, "reasoning", None))
+    _add(getattr(row, "reasoning_content", None))
+    _collect_reasoning_details(getattr(row, "reasoning_details", None), _add)
+    if not parts:
+        _collect_codex_reasoning(getattr(row, "codex_reasoning_items", None), _add)
+    if not parts:
+        _collect_thinking_content_blocks(getattr(row, "content", None), _add)
+    if not parts:
+        return None
+    return activity.truncate_utf8_text("\n\n".join(parts))
+
+
+def _collect_reasoning_details(
+    raw_details: object,
+    add: Callable[[object], None],
+) -> None:
+    decoded = _decode_json_if_str(raw_details)
+    if not isinstance(decoded, list):
+        return
+    for item in decoded:
+        if not isinstance(item, Mapping):
+            continue
+        for key in ("summary", "thinking", "content", "text"):
+            value = item.get(key)
+            if value is not None:
+                add(value)
+                break
+
+
+def _collect_codex_reasoning(
+    raw_items: object,
+    add: Callable[[object], None],
+) -> None:
+    decoded = _decode_json_if_str(raw_items)
+    if not isinstance(decoded, list):
+        return
+    for item in decoded:
+        if not isinstance(item, Mapping) or item.get("type") != "reasoning":
+            continue
+        summary = item.get("summary")
+        entries = (
+            summary if isinstance(summary, list) else [summary or item.get("text")]
+        )
+        for entry in entries:
+            add(entry.get("text") if isinstance(entry, Mapping) else entry)
+
+
+def _collect_thinking_content_blocks(
+    raw_content: object,
+    add: Callable[[object], None],
+) -> None:
+    if not isinstance(raw_content, list):
+        return
+    for block in raw_content:
+        if isinstance(block, Mapping) and block.get("type") == "thinking":
+            add(block.get("thinking") or block.get("text"))
+
+
+def _flatten_text(raw: object) -> str:
+    if isinstance(raw, str):
+        return raw.strip()
+    if not isinstance(raw, list):
+        return ""
+    pieces: list[str] = []
+    for item in raw:
+        if isinstance(item, str):
+            pieces.append(item)
+        elif isinstance(item, Mapping):
+            candidate = item.get("text") or item.get("thinking")
+            if isinstance(candidate, str):
+                pieces.append(candidate)
+    return "".join(pieces).strip()
+
+
+def _decode_json_if_str(raw: object) -> object:
+    if not isinstance(raw, str):
+        return raw
+    stripped = raw.strip()
+    if not stripped:
+        return None
+    try:
+        return json.loads(stripped)
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
+def _parse_tool_call_uid_map(raw: object) -> dict[str, list[str]]:
+    decoded = _decode_json_if_str(raw)
+    if not isinstance(decoded, Mapping):
+        return {}
+    result: dict[str, list[str]] = {}
+    for key, value in decoded.items():
+        if not isinstance(key, str) or not key:
+            continue
+        if isinstance(value, str) and value:
+            result[key] = [value]
+        elif isinstance(value, list):
+            uids = [item for item in value if isinstance(item, str) and item]
+            if uids:
+                result[key] = uids
+    return result
+
+
+def _parse_tool_calls(
+    raw: object,
+    *,
+    tool_call_uid_map: dict[str, list[str]],
+) -> tuple[activity.ToolCallRecord, ...]:
+    decoded = _decode_json_if_str(raw)
+    if not isinstance(decoded, list):
+        return ()
+
+    consumed_counts: dict[str, int] = {}
+    records: list[activity.ToolCallRecord] = []
+    for entry in decoded:
+        if not isinstance(entry, Mapping):
+            continue
+        record = _parse_single_tool_call(
+            entry,
+            tool_call_uid_map=tool_call_uid_map,
+            consumed_counts=consumed_counts,
+        )
+        if record is not None:
+            records.append(record)
+    return tuple(records)
+
+
+def _parse_single_tool_call(
+    entry: Mapping[str, object],
+    *,
+    tool_call_uid_map: dict[str, list[str]],
+    consumed_counts: dict[str, int],
+) -> activity.ToolCallRecord | None:
+    function_block = entry.get("function")
+    if isinstance(function_block, Mapping):
+        raw_name = function_block.get("name")
+        raw_args = function_block.get("arguments")
+    else:
+        raw_name = entry.get("name")
+        raw_args = entry.get("arguments")
+
+    tool_name = _optional_nonempty_str(raw_name)
+    if tool_name is None:
+        return None
+    call_id = _optional_nonempty_str(entry.get("id")) or _optional_nonempty_str(
+        entry.get("call_id"),
+    )
+    call_uid = _resolve_tool_call_uid(
+        call_id,
+        tool_call_uid_map=tool_call_uid_map,
+        consumed_counts=consumed_counts,
+    )
+    return activity.ToolCallRecord(
+        tool_name=tool_name,
+        call_id=call_id,
+        call_uid=call_uid,
+        arguments=activity.serialize_tool_payload(raw_args),
+    )
+
+
+def _resolve_tool_call_uid(
+    call_id: str | None,
+    *,
+    tool_call_uid_map: dict[str, list[str]],
+    consumed_counts: dict[str, int],
+) -> str | None:
+    if call_id is None:
+        return None
+    uids = tool_call_uid_map.get(call_id)
+    if uids is None or not uids:
+        return None
+    idx = consumed_counts.get(call_id, 0)
+    if idx >= len(uids):
+        return None
+    consumed_counts[call_id] = idx + 1
+    return uids[idx]
 
 
 def _optional_nonempty_str(value: object) -> str | None:

@@ -275,6 +275,7 @@ class TestWireSchemaExport:
         defs = schema["$defs"]
 
         assert set(defs.keys()) == {
+            "ActivityStepWire",
             "ConversationEventParams",
             "ConversationSummaryWire",
             "DeleteParams",
@@ -293,6 +294,7 @@ class TestWireSchemaExport:
             "RpcErrorData",
             "SendParams",
             "SendResult",
+            "StepEventParams",
             "StopParams",
             "StopResult",
             "SyncParams",
@@ -300,6 +302,8 @@ class TestWireSchemaExport:
             "TurnEventParams",
             "WireConversationAction",
             "WireMessageRole",
+            "WireStepKind",
+            "WireStepStatus",
             "WireTitleSource",
             "WireTurnStatus",
         }

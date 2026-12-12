@@ -265,6 +265,9 @@ def _compose_surfaces(
             on_stream_end=turn_hook_bridge.handle_stream_end,
             api_request_error=turn_hook_bridge.handle_api_request_error,
             post_api_request=turn_hook_bridge.handle_post_api_request,
+            on_interim_message=turn_hook_bridge.handle_interim_message,
+            on_tool_start=turn_hook_bridge.handle_tool_start,
+            post_tool_call=turn_hook_bridge.handle_post_tool_call,
         ),
     )
 

@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 import threading
 
+from apollo_plugin.chat import activity, hermes_turn_hooks
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.chat import hermes_turn_hooks
 
 
 class _RecordingTurnHookSink:
@@ -15,6 +15,9 @@ class _RecordingTurnHookSink:
         ] = []
         self.api_errors: list[tuple[str, chat_domain.TurnFailure]] = []
         self.api_successes: list[tuple[str, str | None, int | None]] = []
+        self.interim_messages: list[tuple[str, str, str | None]] = []
+        self.tool_starts: list[tuple[str, activity.ToolStartInput]] = []
+        self.tool_finishes: list[tuple[str, activity.ToolFinishInput]] = []
 
     def on_stream_delta(
         self,
@@ -53,6 +56,29 @@ class _RecordingTurnHookSink:
         api_call_count: int | None = None,
     ) -> None:
         self.api_successes.append((conversation_id, turn_id, api_call_count))
+
+    def on_interim_message(
+        self,
+        conversation_id: str,
+        text: str,
+        *,
+        turn_id: str | None = None,
+    ) -> None:
+        self.interim_messages.append((conversation_id, text, turn_id))
+
+    def on_tool_start(
+        self,
+        conversation_id: str,
+        tool_start: activity.ToolStartInput,
+    ) -> None:
+        self.tool_starts.append((conversation_id, tool_start))
+
+    def on_tool_finish(
+        self,
+        conversation_id: str,
+        tool_finish: activity.ToolFinishInput,
+    ) -> None:
+        self.tool_finishes.append((conversation_id, tool_finish))
 
 
 class _CountingResolver:
@@ -417,3 +443,147 @@ class TestHermesTurnHookBridge:
         received = asyncio.run(_exercise())
 
         assert received == [("conv-ok", "turn-1", 2)]
+
+    def test_should_forward_interim_messages_only_for_apollo_surface(self) -> None:
+        async def _exercise() -> list[tuple[str, str, str | None]]:
+            sink = _RecordingTurnHookSink()
+            bridge = hermes_turn_hooks.HermesTurnHookBridge(
+                session_resolver=_CountingResolver({"sess-1": "conv-1"}),
+                session_env_reader=lambda _name: None,
+            )
+            bridge.bind(asyncio.get_running_loop(), sink)
+
+            bridge.handle_interim_message(
+                surface="discord",
+                session_id="sess-1",
+                text="ignore me",
+                turn_id="t-1",
+            )
+            bridge.handle_interim_message(
+                surface="apollo",
+                session_id="sess-1",
+                text="   ",
+                turn_id="t-1",
+            )
+            bridge.handle_interim_message(
+                surface="apollo",
+                session_id="sess-1",
+                text="Searching Italian spots…",
+                turn_id="t-1",
+                already_streamed=True,
+            )
+            await asyncio.sleep(0)
+            return sink.interim_messages
+
+        received = asyncio.run(_exercise())
+
+        assert received == [
+            ("conv-1", "Searching Italian spots…", "t-1"),
+        ]
+
+    def test_should_forward_tool_start_and_post_tool_call_ignoring_hermes_root_id(
+        self,
+    ) -> None:
+        async def _exercise() -> tuple[
+            list[tuple[str, activity.ToolStartInput]],
+            list[tuple[str, activity.ToolFinishInput]],
+        ]:
+            sink = _RecordingTurnHookSink()
+            env_values: dict[str, str] = {}
+            resolver = _CountingResolver({"sess-apollo": "conv-apollo"})
+            bridge = hermes_turn_hooks.HermesTurnHookBridge(
+                session_resolver=resolver,
+                session_env_reader=env_values.get,
+            )
+            bridge.bind(asyncio.get_running_loop(), sink)
+
+            env_values["HERMES_SESSION_PLATFORM"] = "discord"
+            env_values["HERMES_SESSION_CHAT_ID"] = "discord-chan"
+            bridge.handle_tool_start(
+                tool_name="web_search",
+                args={"query": "ignored"},
+                session_id="sess-apollo",
+                conversation_id="hermes-root-id",
+                tool_call_id="call-ignored",
+                turn_id="turn-ignored",
+            )
+
+            env_values.clear()
+            bridge.handle_tool_start(
+                tool_name="web_search",
+                args={"query": "pasta 🍝"},
+                session_id="sess-apollo",
+                conversation_id="hermes-root-id",
+                tool_call_id="call-1",
+                turn_id="turn-1",
+            )
+            bridge.handle_post_tool_call(
+                tool_name="web_search",
+                args={"query": "pasta 🍝"},
+                result={"results": ["Via Tessa"]},
+                session_id="sess-apollo",
+                conversation_id="hermes-root-id",
+                tool_call_id="call-1",
+                turn_id="turn-1",
+                duration_ms=0,
+                status="ok",
+                error_type=None,
+                error_message=None,
+            )
+            bridge.handle_post_tool_call(
+                tool_name="terminal",
+                args={"command": "ls /nope"},
+                result='{"exit_code": 2}',
+                session_id="sess-apollo",
+                conversation_id="hermes-root-id",
+                tool_call_id="call-2",
+                turn_id="turn-1",
+                duration_ms=45,
+                status="error",
+                error_type="tool_error",
+                error_message="exit 2",
+            )
+            await asyncio.sleep(0)
+            return sink.tool_starts, sink.tool_finishes
+
+        starts, finishes = asyncio.run(_exercise())
+
+        assert starts == [
+            (
+                "conv-apollo",
+                activity.ToolStartInput(
+                    tool_name="web_search",
+                    tool_call_id="call-1",
+                    arguments='{"query": "pasta 🍝"}',
+                    turn_id="turn-1",
+                ),
+            ),
+        ]
+        assert finishes == [
+            (
+                "conv-apollo",
+                activity.ToolFinishInput(
+                    tool_name="web_search",
+                    tool_call_id="call-1",
+                    arguments='{"query": "pasta 🍝"}',
+                    result='{"results": ["Via Tessa"]}',
+                    duration_ms=0,
+                    failed=False,
+                    error=None,
+                    turn_id="turn-1",
+                ),
+            ),
+            (
+                "conv-apollo",
+                activity.ToolFinishInput(
+                    tool_name="terminal",
+                    tool_call_id="call-2",
+                    arguments='{"command": "ls /nope"}',
+                    result='{"exit_code": 2}',
+                    duration_ms=45,
+                    failed=True,
+                    error="exit 2",
+                    turn_id="turn-1",
+                ),
+            ),
+        ]

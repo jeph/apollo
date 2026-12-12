@@ -181,6 +181,21 @@ class HistoryRpcAdapter:
                     content=item.content,
                     timestamp_ms=item.timestamp_ms,
                     client_message_id=item.client_message_id,
+                    steps=tuple(
+                        rpc_domain.ActivityStep(
+                            step_id=step.step_id,
+                            kind=rpc_domain.StepKind(step.kind.value),
+                            status=rpc_domain.StepStatus(step.status.value),
+                            timestamp_ms=step.timestamp_ms,
+                            duration_ms=step.duration_ms,
+                            text=step.text,
+                            tool_name=step.tool_name,
+                            arguments=step.arguments,
+                            result=step.result,
+                            error=step.error,
+                        )
+                        for step in item.steps
+                    ),
                 )
                 for item in page.messages
             ),

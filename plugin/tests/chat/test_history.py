@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from apollo_plugin.chat import conversations, history
+from apollo_plugin.chat import activity, conversations, history
 from apollo_plugin.chat import domain as chat_domain
 
 
@@ -390,6 +390,15 @@ class TestProjectVisibleHistory:
                 role=chat_domain.MessageRole.ASSISTANT,
                 content="It is 72F and sunny.",
                 timestamp_ms=107_000,
+                steps=(
+                    activity.ActivityStep(
+                        step_id="row-3-interim",
+                        kind=activity.StepKind.THOUGHT,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=102_000,
+                        text="Checking weather...",
+                    ),
+                ),
             ),
         )
 
@@ -722,3 +731,336 @@ class TestHistoryService:
 
         with pytest.raises(chat_domain.InvalidChatParamsError):
             asyncio.run(service.get_history(bad_request))
+
+
+class TestHistoryStepReconstruction:
+    def test_should_rebuild_reasoning_interim_and_parallel_tool_steps_on_final_reply(
+        self,
+    ) -> None:
+        rows = (
+            history.StoredTranscriptRow(
+                row_id=1,
+                session_index=0,
+                role="user",
+                content="Find pasta for Saturday",
+                timestamp_ms=100_000,
+                platform_message_id="c1",
+            ),
+            history.StoredTranscriptRow(
+                row_id=2,
+                session_index=0,
+                role="assistant",
+                content="Searching nearby spots.",
+                timestamp_ms=101_000,
+                has_tool_calls=True,
+                reasoning="Four people, Saturday 7:30.",
+                tool_calls=(
+                    activity.ToolCallRecord(
+                        tool_name="web_search",
+                        call_id="call-1",
+                        arguments='{"query": "pasta"}',
+                    ),
+                ),
+            ),
+            history.StoredTranscriptRow(
+                row_id=3,
+                session_index=0,
+                role="tool",
+                content='{"results": ["Via Tessa"]}',
+                timestamp_ms=102_800,
+                tool_call_id="call-1",
+                tool_name="web_search",
+            ),
+            history.StoredTranscriptRow(
+                row_id=4,
+                session_index=0,
+                role="assistant",
+                content="",
+                timestamp_ms=103_000,
+                has_tool_calls=True,
+                tool_calls=(
+                    activity.ToolCallRecord(
+                        tool_name="calendar",
+                        call_id="call-2",
+                        arguments='{"date": "2026-12-12"}',
+                    ),
+                    activity.ToolCallRecord(
+                        tool_name="terminal",
+                        call_id="call-3",
+                        arguments='{"command": "false"}',
+                    ),
+                ),
+            ),
+            history.StoredTranscriptRow(
+                row_id=5,
+                session_index=0,
+                role="tool",
+                content='{"free": true}',
+                timestamp_ms=103_600,
+                tool_call_id="call-2",
+                tool_name="calendar",
+            ),
+            history.StoredTranscriptRow(
+                row_id=6,
+                session_index=0,
+                role="tool",
+                content='{"exit_code": 1}',
+                timestamp_ms=104_100,
+                tool_call_id="call-3",
+                tool_name="terminal",
+                tool_failed=True,
+                tool_error="exit 1",
+            ),
+            history.StoredTranscriptRow(
+                row_id=7,
+                session_index=0,
+                role="assistant",
+                content="Try Via Tessa at 7:30.",
+                timestamp_ms=105_000,
+                reasoning="Rank by walk time.",
+            ),
+        )
+
+        projected = history.project_visible_history(rows)
+
+        assert projected == (
+            history.HistoryMessage(
+                message_id=1,
+                role=chat_domain.MessageRole.USER,
+                content="Find pasta for Saturday",
+                timestamp_ms=100_000,
+                client_message_id="c1",
+            ),
+            history.HistoryMessage(
+                message_id=7,
+                role=chat_domain.MessageRole.ASSISTANT,
+                content="Try Via Tessa at 7:30.",
+                timestamp_ms=105_000,
+                steps=(
+                    activity.ActivityStep(
+                        step_id="row-2-reasoning",
+                        kind=activity.StepKind.THOUGHT,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=101_000,
+                        text="Four people, Saturday 7:30.",
+                    ),
+                    activity.ActivityStep(
+                        step_id="row-2-interim",
+                        kind=activity.StepKind.THOUGHT,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=101_000,
+                        text="Searching nearby spots.",
+                    ),
+                    activity.ActivityStep(
+                        step_id="call-1",
+                        kind=activity.StepKind.TOOL,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=101_000,
+                        duration_ms=1_800,
+                        tool_name="web_search",
+                        arguments='{"query": "pasta"}',
+                        result='{"results": ["Via Tessa"]}',
+                    ),
+                    activity.ActivityStep(
+                        step_id="call-2",
+                        kind=activity.StepKind.TOOL,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=103_000,
+                        duration_ms=600,
+                        tool_name="calendar",
+                        arguments='{"date": "2026-12-12"}',
+                        result='{"free": true}',
+                    ),
+                    activity.ActivityStep(
+                        step_id="call-3",
+                        kind=activity.StepKind.TOOL,
+                        status=activity.StepStatus.FAILED,
+                        timestamp_ms=103_000,
+                        duration_ms=1_100,
+                        tool_name="terminal",
+                        arguments='{"command": "false"}',
+                        result='{"exit_code": 1}',
+                        error="exit 1",
+                    ),
+                    activity.ActivityStep(
+                        step_id="row-7-reasoning",
+                        kind=activity.StepKind.THOUGHT,
+                        status=activity.StepStatus.COMPLETED,
+                        timestamp_ms=105_000,
+                        text="Rank by walk time.",
+                    ),
+                ),
+            ),
+        )
+
+    def test_should_not_leak_abandoned_turn_steps_or_rewound_steps_into_next_turn(
+        self,
+    ) -> None:
+        rows = (
+            history.StoredTranscriptRow(
+                row_id=1,
+                session_index=0,
+                role="user",
+                content="Aborted question",
+                timestamp_ms=100_000,
+            ),
+            history.StoredTranscriptRow(
+                row_id=2,
+                session_index=0,
+                role="assistant",
+                content="",
+                timestamp_ms=101_000,
+                has_tool_calls=True,
+                tool_calls=(
+                    activity.ToolCallRecord(
+                        tool_name="web_search",
+                        call_id="aborted-call",
+                    ),
+                ),
+            ),
+            history.StoredTranscriptRow(
+                row_id=3,
+                session_index=0,
+                role="user",
+                content="Fresh question",
+                timestamp_ms=102_000,
+            ),
+            history.StoredTranscriptRow(
+                row_id=4,
+                session_index=0,
+                role="assistant",
+                content="",
+                timestamp_ms=103_000,
+                visibility=history.RowVisibility.REWOUND,
+                has_tool_calls=True,
+                tool_calls=(
+                    activity.ToolCallRecord(
+                        tool_name="terminal",
+                        call_id="rewound-call",
+                    ),
+                ),
+            ),
+            history.StoredTranscriptRow(
+                row_id=5,
+                session_index=0,
+                role="assistant",
+                content="Direct answer.",
+                timestamp_ms=104_000,
+            ),
+        )
+
+        projected = history.project_visible_history(rows)
+
+        assert [msg.message_id for msg in projected] == [1, 3, 5]
+        assert projected[2].steps == ()
+
+    def test_should_deduplicate_steps_across_compaction_and_hash_steps_in_fingerprint(
+        self,
+    ) -> None:
+        rows = (
+            history.StoredTranscriptRow(
+                row_id=1,
+                session_index=0,
+                role="user",
+                content="Check disk",
+                timestamp_ms=100_000,
+                visibility=history.RowVisibility.COMPACTION_ARCHIVED,
+                message_uid="uid-u1",
+            ),
+            history.StoredTranscriptRow(
+                row_id=2,
+                session_index=0,
+                role="assistant",
+                content="",
+                timestamp_ms=101_000,
+                visibility=history.RowVisibility.COMPACTION_ARCHIVED,
+                message_uid="uid-tc1",
+                has_tool_calls=True,
+                reasoning="Checking free space.",
+                tool_calls=(
+                    activity.ToolCallRecord(
+                        tool_name="terminal",
+                        call_id="call-df",
+                        arguments='{"command": "df -h"}',
+                    ),
+                ),
+            ),
+            history.StoredTranscriptRow(
+                row_id=3,
+                session_index=0,
+                role="tool",
+                content='{"exit_code": 0, "output": "50%"}',
+                timestamp_ms=101_500,
+                visibility=history.RowVisibility.COMPACTION_ARCHIVED,
+                message_uid="uid-tr1",
+                tool_call_id="call-df",
+                tool_name="terminal",
+            ),
+            history.StoredTranscriptRow(
+                row_id=4,
+                session_index=0,
+                role="assistant",
+                content="Disk is 50% full.",
+                timestamp_ms=102_000,
+                visibility=history.RowVisibility.COMPACTION_ARCHIVED,
+                message_uid="uid-a1",
+            ),
+            history.StoredTranscriptRow(
+                row_id=20,
+                session_index=1,
+                role="assistant",
+                content="",
+                timestamp_ms=101_000,
+                visibility=history.RowVisibility.ACTIVE,
+                message_uid="uid-tc1",
+                has_tool_calls=True,
+                tool_calls=(
+                    activity.ToolCallRecord(
+                        tool_name="terminal",
+                        call_id="call-df",
+                        arguments='{"command": "df -h"}',
+                    ),
+                ),
+            ),
+            history.StoredTranscriptRow(
+                row_id=21,
+                session_index=1,
+                role="tool",
+                content='{"exit_code": 0, "output": "50%"}',
+                timestamp_ms=101_500,
+                visibility=history.RowVisibility.ACTIVE,
+                message_uid="uid-tr1",
+                tool_call_id="call-df",
+                tool_name="terminal",
+            ),
+            history.StoredTranscriptRow(
+                row_id=22,
+                session_index=1,
+                role="assistant",
+                content="Disk is 50% full.",
+                timestamp_ms=102_000,
+                visibility=history.RowVisibility.ACTIVE,
+                message_uid="uid-a1",
+            ),
+        )
+
+        projected = history.project_visible_history(rows)
+
+        assert len(projected) == 2
+        assert len(projected[1].steps) == 2
+        assert projected[1].steps[0].text == "Checking free space."
+        assert projected[1].steps[1].step_id == "call-df"
+        assert projected[1].steps[1].result == '{"exit_code": 0, "output": "50%"}'
+
+        without_steps = (
+            projected[0],
+            history.HistoryMessage(
+                message_id=projected[1].message_id,
+                role=projected[1].role,
+                content=projected[1].content,
+                timestamp_ms=projected[1].timestamp_ms,
+            ),
+        )
+        assert history.compute_page_fingerprint(
+            projected,
+        ) != history.compute_page_fingerprint(without_steps)
