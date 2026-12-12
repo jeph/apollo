@@ -496,6 +496,7 @@ void main() {
                     'updated_at_ms': 1700000500000,
                   },
                 ],
+                'prompts': <Object>[],
               };
             })
             ..registerMethod(rpcMethodRename, (json_rpc_2.Parameters params) {

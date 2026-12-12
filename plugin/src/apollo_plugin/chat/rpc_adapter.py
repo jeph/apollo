@@ -1,8 +1,16 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from apollo_plugin.chat import conversations, history
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.prompts import rpc_adapter as prompt_rpc_adapter
 from apollo_plugin.rpc import domain as rpc_domain
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from apollo_plugin.prompts import domain as prompts_domain
 
 
 class ChatRpcAdapter:
@@ -64,8 +72,12 @@ class ConversationRpcAdapter:
         self,
         *,
         conversation_service: conversations.ConversationService,
+        active_prompts_provider: (
+            Callable[[], Sequence[prompts_domain.ActivePrompt]] | None
+        ) = None,
     ) -> None:
         self._conversation_service = conversation_service
+        self._active_prompts_provider = active_prompts_provider
 
     async def handle_sync(
         self,
@@ -76,6 +88,11 @@ class ConversationRpcAdapter:
             summaries = await self._conversation_service.sync_conversations()
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        active_prompts = (
+            self._active_prompts_provider()
+            if self._active_prompts_provider is not None
+            else ()
+        )
         return rpc_domain.SyncResponse(
             conversations=tuple(
                 rpc_domain.ConversationSummary(
@@ -91,6 +108,9 @@ class ConversationRpcAdapter:
                     updated_at_ms=item.updated_at_ms,
                 )
                 for item in summaries
+            ),
+            prompts=tuple(
+                prompt_rpc_adapter.active_prompt_to_rpc(item) for item in active_prompts
             ),
         )
 

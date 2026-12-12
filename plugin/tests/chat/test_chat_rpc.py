@@ -923,6 +923,7 @@ class TestChatRpcOverNoise:
                             "updated_at_ms": 1_700_000_005_000,
                         },
                     ],
+                    "prompts": [],
                 }
 
                 rename_req = jsonrpcclient.request_json(

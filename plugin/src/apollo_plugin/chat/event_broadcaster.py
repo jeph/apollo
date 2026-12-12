@@ -5,6 +5,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from apollo_plugin.noise import domain as noise_domain
+from apollo_plugin.prompts import rpc_adapter as prompt_rpc_adapter
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import wire_models
@@ -14,6 +15,7 @@ if TYPE_CHECKING:
 
     from apollo_plugin.chat import activity, conversations
     from apollo_plugin.chat import domain as chat_domain
+    from apollo_plugin.prompts import domain as prompts_domain
 
 _LOGGER = logging.getLogger(__name__)
 _BROADCAST_DELIVERY_ERRORS = (
@@ -246,10 +248,34 @@ class RpcChatEventPublisher:
             wire_payload.model_dump(mode="json"),
         )
 
+    async def publish_prompt(self, prompt: prompts_domain.ActivePrompt) -> None:
+        wire_payload = _prompt_event_wire_payload(prompt)
+        await self._hub.broadcast(
+            rpc_domain.EVENT_PROMPT,
+            wire_payload.model_dump(mode="json"),
+        )
+
+    async def publish_prompt_closed(
+        self,
+        event: prompts_domain.PromptClosedEvent,
+    ) -> None:
+        wire_payload = wire_models.PromptClosedEventParams(
+            prompt_id=event.prompt_id,
+            conversation_id=event.conversation_id,
+            kind=wire_models.WirePromptKind(event.kind.value),
+            reason=wire_models.WirePromptCloseReason(event.reason.value),
+            timestamp_ms=event.timestamp_ms,
+        )
+        await self._hub.broadcast(
+            rpc_domain.EVENT_PROMPT_CLOSED,
+            wire_payload.model_dump(mode="json"),
+        )
+
     def build_catchup_events(
         self,
         snapshots: Sequence[chat_domain.ActiveTurnSnapshot],
         *,
+        active_prompts: Sequence[prompts_domain.ActivePrompt] = (),
         timestamp_ms: int,
     ) -> tuple[tuple[str, dict[str, object]], ...]:
         events: list[tuple[str, dict[str, object]]] = []
@@ -278,7 +304,20 @@ class RpcChatEventPublisher:
                 events.append(
                     (rpc_domain.EVENT_DELTA, delta_payload.model_dump(mode="json")),
                 )
+        for prompt in active_prompts:
+            prompt_payload = _prompt_event_wire_payload(prompt)
+            events.append(
+                (rpc_domain.EVENT_PROMPT, prompt_payload.model_dump(mode="json")),
+            )
         return tuple(events)
+
+
+def _prompt_event_wire_payload(
+    prompt: prompts_domain.ActivePrompt,
+) -> wire_models.PromptEventParams:
+    return wire_models.pending_prompt_from_domain(
+        prompt_rpc_adapter.active_prompt_to_rpc(prompt),
+    )
 
 
 def _step_event_wire_payload(

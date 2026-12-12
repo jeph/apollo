@@ -21,12 +21,15 @@ METHOD_SYNC = "sync"
 METHOD_RENAME = "rename"
 METHOD_DELETE = "delete"
 METHOD_HISTORY = "history"
+METHOD_RESPOND = "respond"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
 EVENT_DELTA = "delta"
 EVENT_STEP = "step"
 EVENT_CONVERSATION = "conversation"
+EVENT_PROMPT = "prompt"
+EVENT_PROMPT_CLOSED = "prompt_closed"
 
 
 class ConversationTitleSource(enum.StrEnum):
@@ -49,6 +52,24 @@ class StepStatus(enum.StrEnum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+
+
+class PromptKind(enum.StrEnum):
+    QUESTION = "question"
+    APPROVAL = "approval"
+
+
+class PromptActionStyle(enum.StrEnum):
+    PRIMARY = "primary"
+    SECONDARY = "secondary"
+    DANGER = "danger"
+
+
+class PromptCloseReason(enum.StrEnum):
+    ANSWERED = "answered"
+    SKIPPED = "skipped"
+    TIMED_OUT = "timed_out"
+    CANCELLED = "cancelled"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -117,8 +138,69 @@ class SyncRequest:
 
 
 @dataclasses.dataclass(frozen=True)
+class PromptChoice:
+    label: str
+    recommended: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class QuestionPrompt:
+    question: str
+    choices: tuple[PromptChoice, ...] = ()
+    multi_select: bool = False
+    allow_free_text: bool = True
+    allow_skip: bool = True
+
+
+@dataclasses.dataclass(frozen=True)
+class ApprovalAction:
+    label: str
+    choice: str
+    style: PromptActionStyle
+
+
+@dataclasses.dataclass(frozen=True)
+class ApprovalPrompt:
+    command: str
+    reason: str | None = None
+    actions: tuple[ApprovalAction, ...] = ()
+    smart_denied: bool = False
+    timeout_seconds: int | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class PendingPrompt:
+    prompt_id: str
+    conversation_id: str
+    kind: PromptKind
+    timestamp_ms: int
+    question: QuestionPrompt | None = None
+    approval: ApprovalPrompt | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class SyncResponse:
     conversations: tuple[ConversationSummary, ...]
+    prompts: tuple[PendingPrompt, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class RespondRequest:
+    prompt_id: str
+    conversation_id: str
+    choice: str | None = None
+    choices: tuple[str, ...] | None = None
+    text: str | None = None
+    skip: bool = False
+    cancel: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class RespondResponse:
+    prompt_id: str
+    conversation_id: str
+    accepted: bool
+    reason: PromptCloseReason
 
 
 @dataclasses.dataclass(frozen=True)
@@ -301,6 +383,10 @@ class HistoryHandler(Protocol):
     async def handle_history(self, request: HistoryRequest) -> HistoryResponse: ...
 
 
+class RespondHandler(Protocol):
+    async def handle_respond(self, request: RespondRequest) -> RespondResponse: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class ActivePairingChallenge:
     psk: bytes
@@ -338,6 +424,7 @@ class RpcHandlers:
     rename_handler: RenameHandler | None = None
     delete_handler: DeleteHandler | None = None
     history_handler: HistoryHandler | None = None
+    respond_handler: RespondHandler | None = None
 
 
 class CoreRpcService:
@@ -366,6 +453,7 @@ class CoreRpcService:
         self._rename_handler = resolved.rename_handler
         self._delete_handler = resolved.delete_handler
         self._history_handler = resolved.history_handler
+        self._respond_handler = resolved.respond_handler
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if (
@@ -421,6 +509,11 @@ class CoreRpcService:
         if self._history_handler is None:
             raise UnauthorizedError
         return await self._history_handler.handle_history(request)
+
+    async def handle_respond(self, request: RespondRequest) -> RespondResponse:
+        if self._respond_handler is None:
+            raise UnauthorizedError
+        return await self._respond_handler.handle_respond(request)
 
 
 def _normalize_device_name(raw_name: str) -> str:

@@ -240,6 +240,7 @@ class ChatDependencies:
     clock: Callable[[], dt.datetime]
     flush_scheduler: DeltaFlushScheduler
     turn_lifecycle_listener: TurnLifecycleListener | None = None
+    has_active_prompt: Callable[[str], bool] | None = None
 
 
 @dataclasses.dataclass
@@ -324,6 +325,7 @@ class ChatService:
         self._clock = deps.clock
         self._flush_scheduler = deps.flush_scheduler
         self._turn_lifecycle_listener = deps.turn_lifecycle_listener
+        self._has_active_prompt = deps.has_active_prompt
         self._delta_batch_config = (
             delta_batch_config if delta_batch_config is not None else DeltaBatchConfig()
         )
@@ -419,6 +421,10 @@ class ChatService:
 
     def has_active_turn(self, conversation_id: str) -> bool:
         return conversation_id in self._active_turns
+
+    def is_stop_requested(self, conversation_id: str) -> bool:
+        turn = self._active_turns.get(conversation_id)
+        return turn is not None and turn.stop_requested
 
     def snapshot_active_turns(self) -> tuple[ActiveTurnSnapshot, ...]:
         return tuple(
@@ -696,6 +702,18 @@ class ChatService:
             require_user_anchor=require_user_anchor,
         )
         active_turn = self._active_turns.get(conversation_id)
+        if _is_mid_turn_progress_send(
+            active_turn,
+            assistant_row=assistant_row,
+            reply_to_client_message_id=reply_to_client_message_id,
+            has_active_prompt=(
+                self._has_active_prompt(conversation_id)
+                if self._has_active_prompt is not None
+                else False
+            ),
+        ):
+            return f"progress-{self._now_ms()}"
+
         if active_turn is not None and _is_final_turn_reply(
             active_turn,
             assistant_row=assistant_row,
@@ -1136,6 +1154,24 @@ def _resolve_completion_outcome(
         return TurnStatus.FAILED, normalized_error or pending_error
 
     return status, normalized_error
+
+
+def _is_mid_turn_progress_send(
+    active_turn: _ActiveTurnState | None,
+    *,
+    assistant_row: PersistedMessage | None,
+    reply_to_client_message_id: str | None,
+    has_active_prompt: bool,
+) -> bool:
+    if (
+        active_turn is None
+        or assistant_row is not None
+        or reply_to_client_message_id is not None
+    ):
+        return False
+    if has_active_prompt:
+        return True
+    return any(step.status is activity.StepStatus.RUNNING for step in active_turn.steps)
 
 
 def _is_final_turn_reply(

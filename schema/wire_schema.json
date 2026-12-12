@@ -104,6 +104,81 @@
       "title": "ActivityStepWire",
       "type": "object"
     },
+    "ApprovalActionWire": {
+      "properties": {
+        "choice": {
+          "title": "Choice",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/WirePromptActionStyle"
+        }
+      },
+      "required": [
+        "label",
+        "choice",
+        "style"
+      ],
+      "title": "ApprovalActionWire",
+      "type": "object"
+    },
+    "ApprovalPromptWire": {
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/ApprovalActionWire"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "smart_denied": {
+          "default": false,
+          "title": "Smart Denied",
+          "type": "boolean"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
+        }
+      },
+      "required": [
+        "command",
+        "reason",
+        "actions",
+        "smart_denied",
+        "timeout_seconds"
+      ],
+      "title": "ApprovalPromptWire",
+      "type": "object"
+    },
     "ConversationEventParams": {
       "properties": {
         "action": {
@@ -590,6 +665,146 @@
       "title": "PairResult",
       "type": "object"
     },
+    "PromptChoiceWire": {
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "recommended": {
+          "default": false,
+          "title": "Recommended",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "recommended"
+      ],
+      "title": "PromptChoiceWire",
+      "type": "object"
+    },
+    "PromptClosedEventParams": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/WirePromptKind"
+        },
+        "prompt_id": {
+          "title": "Prompt Id",
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/WirePromptCloseReason"
+        },
+        "timestamp_ms": {
+          "title": "Timestamp Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "prompt_id",
+        "conversation_id",
+        "kind",
+        "reason",
+        "timestamp_ms"
+      ],
+      "title": "PromptClosedEventParams",
+      "type": "object"
+    },
+    "PromptEventParams": {
+      "properties": {
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalPromptWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/WirePromptKind"
+        },
+        "prompt_id": {
+          "title": "Prompt Id",
+          "type": "string"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuestionPromptWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "timestamp_ms": {
+          "title": "Timestamp Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "prompt_id",
+        "conversation_id",
+        "kind",
+        "timestamp_ms",
+        "question",
+        "approval"
+      ],
+      "title": "PromptEventParams",
+      "type": "object"
+    },
+    "QuestionPromptWire": {
+      "properties": {
+        "allow_free_text": {
+          "default": true,
+          "title": "Allow Free Text",
+          "type": "boolean"
+        },
+        "allow_skip": {
+          "default": true,
+          "title": "Allow Skip",
+          "type": "boolean"
+        },
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/PromptChoiceWire"
+          },
+          "title": "Choices",
+          "type": "array"
+        },
+        "multi_select": {
+          "default": false,
+          "title": "Multi Select",
+          "type": "boolean"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "question",
+        "choices",
+        "multi_select",
+        "allow_free_text",
+        "allow_skip"
+      ],
+      "title": "QuestionPromptWire",
+      "type": "object"
+    },
     "RenameParams": {
       "properties": {
         "conversation_id": {
@@ -628,6 +843,105 @@
         "title_source"
       ],
       "title": "RenameResult",
+      "type": "object"
+    },
+    "RespondParams": {
+      "properties": {
+        "cancel": {
+          "default": false,
+          "title": "Cancel",
+          "type": "boolean"
+        },
+        "choice": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Choice"
+        },
+        "choices": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Choices"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "prompt_id": {
+          "title": "Prompt Id",
+          "type": "string"
+        },
+        "skip": {
+          "default": false,
+          "title": "Skip",
+          "type": "boolean"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "required": [
+        "prompt_id",
+        "conversation_id",
+        "choice",
+        "choices",
+        "text",
+        "skip",
+        "cancel"
+      ],
+      "title": "RespondParams",
+      "type": "object"
+    },
+    "RespondResult": {
+      "properties": {
+        "accepted": {
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "prompt_id": {
+          "title": "Prompt Id",
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/WirePromptCloseReason"
+        }
+      },
+      "required": [
+        "prompt_id",
+        "conversation_id",
+        "accepted",
+        "reason"
+      ],
+      "title": "RespondResult",
       "type": "object"
     },
     "RpcErrorData": {
@@ -873,10 +1187,18 @@
           },
           "title": "Conversations",
           "type": "array"
+        },
+        "prompts": {
+          "items": {
+            "$ref": "#/$defs/PromptEventParams"
+          },
+          "title": "Prompts",
+          "type": "array"
         }
       },
       "required": [
-        "conversations"
+        "conversations",
+        "prompts"
       ],
       "title": "SyncResult",
       "type": "object"
@@ -944,6 +1266,33 @@
         "assistant"
       ],
       "title": "WireMessageRole",
+      "type": "string"
+    },
+    "WirePromptActionStyle": {
+      "enum": [
+        "primary",
+        "secondary",
+        "danger"
+      ],
+      "title": "WirePromptActionStyle",
+      "type": "string"
+    },
+    "WirePromptCloseReason": {
+      "enum": [
+        "answered",
+        "skipped",
+        "timed_out",
+        "cancelled"
+      ],
+      "title": "WirePromptCloseReason",
+      "type": "string"
+    },
+    "WirePromptKind": {
+      "enum": [
+        "question",
+        "approval"
+      ],
+      "title": "WirePromptKind",
       "type": "string"
     },
     "WireStepKind": {
@@ -1017,11 +1366,23 @@
     "pair_result": {
       "$ref": "#/$defs/PairResult"
     },
+    "prompt_closed_event_params": {
+      "$ref": "#/$defs/PromptClosedEventParams"
+    },
+    "prompt_event_params": {
+      "$ref": "#/$defs/PromptEventParams"
+    },
     "rename_params": {
       "$ref": "#/$defs/RenameParams"
     },
     "rename_result": {
       "$ref": "#/$defs/RenameResult"
+    },
+    "respond_params": {
+      "$ref": "#/$defs/RespondParams"
+    },
+    "respond_result": {
+      "$ref": "#/$defs/RespondResult"
     },
     "rpc_error_data": {
       "$ref": "#/$defs/RpcErrorData"
@@ -1068,11 +1429,15 @@
     "delete_result",
     "history_params",
     "history_result",
+    "respond_params",
+    "respond_result",
     "turn_event_params",
     "message_event_params",
     "delta_event_params",
     "step_event_params",
     "conversation_event_params",
+    "prompt_event_params",
+    "prompt_closed_event_params",
     "rpc_error_data"
   ],
   "title": "ApolloWireSchema",

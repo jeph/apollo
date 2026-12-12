@@ -32,6 +32,8 @@ ERROR_CODE_CONFLICT = -32006
 
 _ParamsT = TypeVar("_ParamsT", bound=wire_models.ApolloWireModel)
 _ResultT = TypeVar("_ResultT", bound=wire_models.ApolloWireModel)
+_DomainReqT = TypeVar("_DomainReqT")
+_DomainRespT = TypeVar("_DomainRespT")
 
 # Indirect through Any so ty avoids oslash.Either recursion in jsonrpcserver 5.2.
 _RPC_SERVER_MODULE: Any = jsonrpcserver
@@ -142,107 +144,91 @@ def _make_typed_method(
     return _method
 
 
+def _bind_async_method(
+    params_cls: type[_ParamsT],
+    to_domain: Callable[[_ParamsT], _DomainReqT],
+    handler: Callable[[_DomainReqT], Awaitable[_DomainRespT]],
+    from_domain: Callable[[_DomainRespT], _ResultT],
+) -> JsonRpcMethod:
+    async def _invoke(params: _ParamsT) -> _ResultT:
+        response = await handler(to_domain(params))
+        return from_domain(response)
+
+    return _make_typed_method(params_cls, _invoke)
+
+
+def _bind_sync_method(
+    params_cls: type[_ParamsT],
+    to_domain: Callable[[_ParamsT], _DomainReqT],
+    handler: Callable[[_DomainReqT], _DomainRespT],
+    from_domain: Callable[[_DomainRespT], _ResultT],
+) -> JsonRpcMethod:
+    async def _invoke(params: _ParamsT) -> _ResultT:
+        response = handler(to_domain(params))
+        return from_domain(response)
+
+    return _make_typed_method(params_cls, _invoke)
+
+
 def build_rpc_methods(
     service: rpc_domain.CoreRpcService,
     *,
     extra_methods: Mapping[str, JsonRpcMethod] | None = None,
 ) -> dict[str, JsonRpcMethod]:
-    async def _handle_hello(
-        params: wire_models.HelloParams,
-    ) -> wire_models.HelloResult:
-        response = service.handle_hello(
-            wire_models.hello_params_to_domain(params),
-        )
-        return wire_models.hello_result_from_domain(response)
-
-    async def _handle_pair(
-        params: wire_models.PairParams,
-    ) -> wire_models.PairResult:
-        response = await service.handle_pair(
-            wire_models.pair_params_to_domain(params),
-        )
-        return wire_models.pair_result_from_domain(response)
-
-    async def _handle_send(
-        params: wire_models.SendParams,
-    ) -> wire_models.SendResult:
-        response = await service.handle_send(
-            wire_models.send_params_to_domain(params),
-        )
-        return wire_models.send_result_from_domain(response)
-
-    async def _handle_stop(
-        params: wire_models.StopParams,
-    ) -> wire_models.StopResult:
-        response = await service.handle_stop(
-            wire_models.stop_params_to_domain(params),
-        )
-        return wire_models.stop_result_from_domain(response)
-
-    async def _handle_sync(
-        params: wire_models.SyncParams,
-    ) -> wire_models.SyncResult:
-        response = await service.handle_sync(
-            wire_models.sync_params_to_domain(params),
-        )
-        return wire_models.sync_result_from_domain(response)
-
-    async def _handle_rename(
-        params: wire_models.RenameParams,
-    ) -> wire_models.RenameResult:
-        response = await service.handle_rename(
-            wire_models.rename_params_to_domain(params),
-        )
-        return wire_models.rename_result_from_domain(response)
-
-    async def _handle_delete(
-        params: wire_models.DeleteParams,
-    ) -> wire_models.DeleteResult:
-        response = await service.handle_delete(
-            wire_models.delete_params_to_domain(params),
-        )
-        return wire_models.delete_result_from_domain(response)
-
-    async def _handle_history(
-        params: wire_models.HistoryParams,
-    ) -> wire_models.HistoryResult:
-        response = await service.handle_history(
-            wire_models.history_params_to_domain(params),
-        )
-        return wire_models.history_result_from_domain(response)
-
     methods: dict[str, JsonRpcMethod] = {
-        rpc_domain.METHOD_HELLO: _make_typed_method(
+        rpc_domain.METHOD_HELLO: _bind_sync_method(
             wire_models.HelloParams,
-            _handle_hello,
+            wire_models.hello_params_to_domain,
+            service.handle_hello,
+            wire_models.hello_result_from_domain,
         ),
-        rpc_domain.METHOD_PAIR: _make_typed_method(
+        rpc_domain.METHOD_PAIR: _bind_async_method(
             wire_models.PairParams,
-            _handle_pair,
+            wire_models.pair_params_to_domain,
+            service.handle_pair,
+            wire_models.pair_result_from_domain,
         ),
-        rpc_domain.METHOD_SEND: _make_typed_method(
+        rpc_domain.METHOD_SEND: _bind_async_method(
             wire_models.SendParams,
-            _handle_send,
+            wire_models.send_params_to_domain,
+            service.handle_send,
+            wire_models.send_result_from_domain,
         ),
-        rpc_domain.METHOD_STOP: _make_typed_method(
+        rpc_domain.METHOD_STOP: _bind_async_method(
             wire_models.StopParams,
-            _handle_stop,
+            wire_models.stop_params_to_domain,
+            service.handle_stop,
+            wire_models.stop_result_from_domain,
         ),
-        rpc_domain.METHOD_SYNC: _make_typed_method(
+        rpc_domain.METHOD_SYNC: _bind_async_method(
             wire_models.SyncParams,
-            _handle_sync,
+            wire_models.sync_params_to_domain,
+            service.handle_sync,
+            wire_models.sync_result_from_domain,
         ),
-        rpc_domain.METHOD_RENAME: _make_typed_method(
+        rpc_domain.METHOD_RENAME: _bind_async_method(
             wire_models.RenameParams,
-            _handle_rename,
+            wire_models.rename_params_to_domain,
+            service.handle_rename,
+            wire_models.rename_result_from_domain,
         ),
-        rpc_domain.METHOD_DELETE: _make_typed_method(
+        rpc_domain.METHOD_DELETE: _bind_async_method(
             wire_models.DeleteParams,
-            _handle_delete,
+            wire_models.delete_params_to_domain,
+            service.handle_delete,
+            wire_models.delete_result_from_domain,
         ),
-        rpc_domain.METHOD_HISTORY: _make_typed_method(
+        rpc_domain.METHOD_HISTORY: _bind_async_method(
             wire_models.HistoryParams,
-            _handle_history,
+            wire_models.history_params_to_domain,
+            service.handle_history,
+            wire_models.history_result_from_domain,
+        ),
+        rpc_domain.METHOD_RESPOND: _bind_async_method(
+            wire_models.RespondParams,
+            wire_models.respond_params_to_domain,
+            service.handle_respond,
+            wire_models.respond_result_from_domain,
         ),
     }
     if extra_methods is not None:

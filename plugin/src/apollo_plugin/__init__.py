@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import datetime as dt
 import os
 import uuid
@@ -28,6 +29,9 @@ from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
 from apollo_plugin.pairing import qr_adapter
+from apollo_plugin.prompts import domain as prompts_domain
+from apollo_plugin.prompts import hermes_adapter as prompts_hermes
+from apollo_plugin.prompts import rpc_adapter as prompts_rpc_adapter
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.relay import status_store, ws_adapter
 from apollo_plugin.rpc import domain as rpc_domain
@@ -36,6 +40,7 @@ from apollo_plugin.status import domain as status_domain
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
+    import pathlib
     from collections.abc import Mapping
 
 PLUGIN_METADATA = lifecycle_domain.PluginMetadata(
@@ -44,8 +49,174 @@ PLUGIN_METADATA = lifecycle_domain.PluginMetadata(
 )
 
 
+@dataclasses.dataclass(frozen=True)
+class _CompositionContext:
+    hermes_home: pathlib.Path
+    runtime_config: plugin_config.PluginRuntimeConfig
+    secrets_service: credentials_domain.SecretsService
+    file_status: status_store.FileStatusStore
+    pairing_service: pairing_domain.PairingService
+    connect_timeout: float
+    transcript_reader: hermes_transcript_adapter.HermesTranscriptReader
+    turn_hook_bridge: hermes_turn_hooks.HermesTurnHookBridge
+
+
 def _utc_now() -> dt.datetime:
     return dt.datetime.now(tz=dt.UTC)
+
+
+def _build_platform_runtime(
+    ctx: _CompositionContext,
+    dispatcher: chat_domain.ChatTurnDispatcher,
+) -> hermes_platform_adapter.PlatformAdapterRuntime:
+    event_hub = event_broadcaster.SessionEventHub()
+    event_publisher = event_broadcaster.RpcChatEventPublisher(event_hub)
+    flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
+    engine = sqlalchemy_db.create_sqlite_engine(ctx.runtime_config.database_path)
+    dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
+    route_cleaner = (
+        dispatcher.remove_session_routes
+        if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
+        else None
+    )
+    prompt_bridge = prompts_hermes.HermesPromptBridge()
+    prompt_service = prompts_domain.PromptService(
+        prompts_domain.PromptDependencies(
+            clarify_resolver=prompt_bridge,
+            approval_resolver=prompt_bridge,
+            event_publisher=event_publisher,
+            clock=_utc_now,
+            id_factory=lambda: uuid.uuid4().hex,
+        ),
+    )
+    prompt_rpc_adapter = prompts_rpc_adapter.PromptRpcAdapter(
+        prompt_service=prompt_service,
+    )
+    conversation_store = hermes_conversation_store.HermesConversationStore(
+        ctx.hermes_home,
+        route_cleaner=route_cleaner,
+    )
+    chat_service_ref: list[chat_domain.ChatService] = []
+
+    def _on_conversation_deleted(conv_id: str) -> None:
+        if chat_service_ref:
+            chat_service_ref[0].clear_conversation_state(conv_id)
+        prompt_service.clear_conversation_prompts(conv_id)
+
+    conversation_service = conversations.ConversationService(
+        conversations.ConversationDependencies(
+            store=conversation_store,
+            event_publisher=event_publisher,
+            clock=_utc_now,
+            scheduler=flush_scheduler,
+            is_turn_active=lambda conv_id: (
+                bool(chat_service_ref) and chat_service_ref[0].has_active_turn(conv_id)
+            ),
+            on_conversation_deleted=_on_conversation_deleted,
+        ),
+    )
+    chat_service = chat_domain.ChatService(
+        chat_domain.ChatDependencies(
+            dedup_store=dedup_store,
+            dispatcher=dispatcher,
+            event_publisher=event_publisher,
+            transcript_reader=ctx.transcript_reader,
+            clock=_utc_now,
+            flush_scheduler=flush_scheduler,
+            turn_lifecycle_listener=conversation_service,
+            has_active_prompt=prompt_service.has_active_prompt,
+        ),
+    )
+    chat_service_ref.append(chat_service)
+    conversation_rpc_adapter = rpc_adapter.ConversationRpcAdapter(
+        conversation_service=conversation_service,
+        active_prompts_provider=prompt_service.list_active_prompts,
+    )
+    history_store = hermes_history_store.HermesHistoryStore(ctx.hermes_home)
+    history_service = history.HistoryService(store=history_store)
+    history_rpc_adapter = rpc_adapter.HistoryRpcAdapter(
+        history_service=history_service,
+    )
+    event_hub.set_catchup_events_factory(
+        lambda: event_publisher.build_catchup_events(
+            chat_service.snapshot_active_turns(),
+            active_prompts=prompt_service.list_active_prompts(),
+            timestamp_ms=chat_domain.datetime_to_epoch_ms(_utc_now()),
+        ),
+    )
+
+    def _build_rpc_server(
+        context: rpc_domain.RpcSessionContext,
+    ) -> rpc_domain.RpcSessionServer:
+        if context.authenticated_device is None:
+            handlers = rpc_domain.RpcHandlers(pair_handler=context.pair_handler)
+            observer: rpc_domain.SessionEventObserver | None = None
+        else:
+            sender = chat_domain.AuthenticatedSender(
+                device_id=context.authenticated_device.device_id,
+                device_name=context.authenticated_device.device_name,
+            )
+            chat_handler = rpc_adapter.ChatRpcAdapter(
+                chat_service=chat_service,
+                sender=sender,
+            )
+            handlers = rpc_domain.RpcHandlers(
+                pair_handler=context.pair_handler,
+                send_handler=chat_handler,
+                stop_handler=chat_handler,
+                sync_handler=conversation_rpc_adapter,
+                rename_handler=conversation_rpc_adapter,
+                delete_handler=conversation_rpc_adapter,
+                history_handler=history_rpc_adapter,
+                respond_handler=prompt_rpc_adapter,
+            )
+            observer = event_hub
+        rpc_service = rpc_domain.CoreRpcService(
+            plugin_version=PLUGIN_METADATA.version,
+            handlers=handlers,
+        )
+        return jsonrpc_adapter.JsonRpcNoiseServer(
+            jsonrpc_adapter.build_rpc_methods(rpc_service),
+            event_observer=observer,
+        )
+
+    def _close_resources() -> None:
+        conversation_service.close()
+        flush_scheduler.close()
+        dedup_store.close()
+
+    transport = ws_adapter.WebsocketsRelayTransport(
+        connect_timeout_seconds=ctx.connect_timeout,
+    )
+    runtime = relay_domain.RelayRuntime(
+        status_sink=ctx.file_status,
+        clock=_utc_now,
+        sleep=asyncio.sleep,
+        pid=os.getpid(),
+    )
+    handler = session_handler.NoiseRpcSessionHandler(
+        secrets_provider=ctx.secrets_service,
+        cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
+        rpc_server_factory=_build_rpc_server,
+        pairing_challenge_provider=ctx.pairing_service,
+    )
+    session = lifecycle_domain.ApolloGatewaySession(
+        runtime_config=ctx.runtime_config,
+        secrets_service=ctx.secrets_service,
+        transport=transport,
+        runtime=runtime,
+        session_handler=handler,
+    )
+    return hermes_platform_adapter.PlatformAdapterRuntime(
+        session=session,
+        chat_service=chat_service,
+        stop_anchor_id_factory=lambda: uuid.uuid4().hex,
+        prompt_service=prompt_service,
+        prompt_bridge=prompt_bridge,
+        on_connected=lambda loop: ctx.turn_hook_bridge.bind(loop, chat_service),
+        on_disconnected=lambda: ctx.turn_hook_bridge.unbind(chat_service),
+        close_resources=_close_resources,
+    )
 
 
 def _compose_surfaces(
@@ -101,163 +272,27 @@ def _compose_surfaces(
     turn_hook_bridge = hermes_turn_hooks.HermesTurnHookBridge(
         session_resolver=transcript_reader,
     )
-
-    def _build_platform_runtime(
-        dispatcher: chat_domain.ChatTurnDispatcher,
-    ) -> hermes_platform_adapter.PlatformAdapterRuntime:
-        event_hub = event_broadcaster.SessionEventHub()
-        event_publisher = event_broadcaster.RpcChatEventPublisher(event_hub)
-        flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
-        engine = sqlalchemy_db.create_sqlite_engine(runtime_config.database_path)
-        dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
-        route_cleaner = (
-            dispatcher.remove_session_routes
-            if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
-            else None
-        )
-        conversation_store = hermes_conversation_store.HermesConversationStore(
-            hermes_home,
-            route_cleaner=route_cleaner,
-        )
-        chat_service_ref: list[chat_domain.ChatService] = []
-        conversation_service = conversations.ConversationService(
-            conversations.ConversationDependencies(
-                store=conversation_store,
-                event_publisher=event_publisher,
-                clock=_utc_now,
-                scheduler=flush_scheduler,
-                is_turn_active=lambda conv_id: (
-                    bool(chat_service_ref)
-                    and chat_service_ref[0].has_active_turn(conv_id)
-                ),
-                on_conversation_deleted=lambda conv_id: (
-                    chat_service_ref[0].clear_conversation_state(conv_id)
-                    if chat_service_ref
-                    else None
-                ),
-            ),
-        )
-        chat_service = chat_domain.ChatService(
-            chat_domain.ChatDependencies(
-                dedup_store=dedup_store,
-                dispatcher=dispatcher,
-                event_publisher=event_publisher,
-                transcript_reader=transcript_reader,
-                clock=_utc_now,
-                flush_scheduler=flush_scheduler,
-                turn_lifecycle_listener=conversation_service,
-            ),
-        )
-        chat_service_ref.append(chat_service)
-        conversation_rpc_adapter = rpc_adapter.ConversationRpcAdapter(
-            conversation_service=conversation_service,
-        )
-        history_store = hermes_history_store.HermesHistoryStore(hermes_home)
-        history_service = history.HistoryService(store=history_store)
-        history_rpc_adapter = rpc_adapter.HistoryRpcAdapter(
-            history_service=history_service,
-        )
-        event_hub.set_catchup_events_factory(
-            lambda: event_publisher.build_catchup_events(
-                chat_service.snapshot_active_turns(),
-                timestamp_ms=chat_domain.datetime_to_epoch_ms(_utc_now()),
-            ),
-        )
-
-        def _build_session_handlers(
-            context: rpc_domain.RpcSessionContext,
-        ) -> tuple[
-            rpc_adapter.ChatRpcAdapter | None,
-            rpc_adapter.ConversationRpcAdapter | None,
-            rpc_adapter.HistoryRpcAdapter | None,
-            rpc_domain.SessionEventObserver | None,
-        ]:
-            if context.authenticated_device is None:
-                return None, None, None, None
-            sender = chat_domain.AuthenticatedSender(
-                device_id=context.authenticated_device.device_id,
-                device_name=context.authenticated_device.device_name,
-            )
-            return (
-                rpc_adapter.ChatRpcAdapter(
-                    chat_service=chat_service,
-                    sender=sender,
-                ),
-                conversation_rpc_adapter,
-                history_rpc_adapter,
-                event_hub,
-            )
-
-        def _build_rpc_server(
-            context: rpc_domain.RpcSessionContext,
-        ) -> rpc_domain.RpcSessionServer:
-            chat_handler, conv_handler, hist_handler, observer = (
-                _build_session_handlers(context)
-            )
-            rpc_service = rpc_domain.CoreRpcService(
-                plugin_version=PLUGIN_METADATA.version,
-                handlers=rpc_domain.RpcHandlers(
-                    pair_handler=context.pair_handler,
-                    send_handler=chat_handler,
-                    stop_handler=chat_handler,
-                    sync_handler=conv_handler,
-                    rename_handler=conv_handler,
-                    delete_handler=conv_handler,
-                    history_handler=hist_handler,
-                ),
-            )
-            return jsonrpc_adapter.JsonRpcNoiseServer(
-                jsonrpc_adapter.build_rpc_methods(rpc_service),
-                event_observer=observer,
-            )
-
-        def _close_resources() -> None:
-            conversation_service.close()
-            flush_scheduler.close()
-            dedup_store.close()
-
-        transport = ws_adapter.WebsocketsRelayTransport(
-            connect_timeout_seconds=connect_timeout,
-        )
-        runtime = relay_domain.RelayRuntime(
-            status_sink=file_status,
-            clock=_utc_now,
-            sleep=asyncio.sleep,
-            pid=os.getpid(),
-        )
-        handler = session_handler.NoiseRpcSessionHandler(
-            secrets_provider=secrets_service,
-            cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
-            rpc_server_factory=_build_rpc_server,
-            pairing_challenge_provider=pairing_service,
-        )
-        session = lifecycle_domain.ApolloGatewaySession(
-            runtime_config=runtime_config,
-            secrets_service=secrets_service,
-            transport=transport,
-            runtime=runtime,
-            session_handler=handler,
-        )
-        return hermes_platform_adapter.PlatformAdapterRuntime(
-            session=session,
-            chat_service=chat_service,
-            stop_anchor_id_factory=lambda: uuid.uuid4().hex,
-            on_connected=lambda loop: turn_hook_bridge.bind(loop, chat_service),
-            on_disconnected=lambda: turn_hook_bridge.unbind(chat_service),
-            close_resources=_close_resources,
-        )
-
-    def _build_status_reporter() -> status_domain.StatusService:
-        return status_domain.StatusService(
+    composition_ctx = _CompositionContext(
+        hermes_home=hermes_home,
+        runtime_config=runtime_config,
+        secrets_service=secrets_service,
+        file_status=file_status,
+        pairing_service=pairing_service,
+        connect_timeout=connect_timeout,
+        transcript_reader=transcript_reader,
+        turn_hook_bridge=turn_hook_bridge,
+    )
+    return hermes_adapter.HermesSurfaces(
+        runtime_config=runtime_config,
+        platform_runtime_factory=lambda dispatcher: _build_platform_runtime(
+            composition_ctx,
+            dispatcher,
+        ),
+        status_reporter_factory=lambda: status_domain.StatusService(
             runtime_config=runtime_config,
             secrets_loader=secrets_service,
             status_reader=file_status,
-        )
-
-    return hermes_adapter.HermesSurfaces(
-        runtime_config=runtime_config,
-        platform_runtime_factory=_build_platform_runtime,
-        status_reporter_factory=_build_status_reporter,
+        ),
         pairing_controller_factory=lambda: pairing_service,
         qr_renderer=qr_renderer,
         turn_hooks=hermes_adapter.TurnHookCallbacks(

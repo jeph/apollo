@@ -22,8 +22,12 @@ class ApolloWireSchema {
   final MessageEventParams messageEventParams;
   final PairParams pairParams;
   final PairResult pairResult;
+  final PromptClosedEventParams promptClosedEventParams;
+  final PromptEventParams promptEventParams;
   final RenameParams renameParams;
   final RenameResult renameResult;
+  final RespondParams respondParams;
+  final RespondResult respondResult;
   final RpcErrorData rpcErrorData;
   final SendParams sendParams;
   final SendResult sendResult;
@@ -46,8 +50,12 @@ class ApolloWireSchema {
     required this.messageEventParams,
     required this.pairParams,
     required this.pairResult,
+    required this.promptClosedEventParams,
+    required this.promptEventParams,
     required this.renameParams,
     required this.renameResult,
+    required this.respondParams,
+    required this.respondResult,
     required this.rpcErrorData,
     required this.sendParams,
     required this.sendResult,
@@ -76,8 +84,16 @@ class ApolloWireSchema {
         ),
         pairParams: PairParams.fromJson(json["pair_params"]),
         pairResult: PairResult.fromJson(json["pair_result"]),
+        promptClosedEventParams: PromptClosedEventParams.fromJson(
+          json["prompt_closed_event_params"],
+        ),
+        promptEventParams: PromptEventParams.fromJson(
+          json["prompt_event_params"],
+        ),
         renameParams: RenameParams.fromJson(json["rename_params"]),
         renameResult: RenameResult.fromJson(json["rename_result"]),
+        respondParams: RespondParams.fromJson(json["respond_params"]),
+        respondResult: RespondResult.fromJson(json["respond_result"]),
         rpcErrorData: RpcErrorData.fromJson(json["rpc_error_data"]),
         sendParams: SendParams.fromJson(json["send_params"]),
         sendResult: SendResult.fromJson(json["send_result"]),
@@ -102,8 +118,12 @@ class ApolloWireSchema {
     "message_event_params": messageEventParams.toJson(),
     "pair_params": pairParams.toJson(),
     "pair_result": pairResult.toJson(),
+    "prompt_closed_event_params": promptClosedEventParams.toJson(),
+    "prompt_event_params": promptEventParams.toJson(),
     "rename_params": renameParams.toJson(),
     "rename_result": renameResult.toJson(),
+    "respond_params": respondParams.toJson(),
+    "respond_result": respondResult.toJson(),
     "rpc_error_data": rpcErrorData.toJson(),
     "send_params": sendParams.toJson(),
     "send_result": sendResult.toJson(),
@@ -526,6 +546,211 @@ class PairResult {
   };
 }
 
+class PromptClosedEventParams {
+  final String conversationId;
+  final WirePromptKind kind;
+  final String promptId;
+  final WirePromptCloseReason reason;
+  final int timestampMs;
+
+  PromptClosedEventParams({
+    required this.conversationId,
+    required this.kind,
+    required this.promptId,
+    required this.reason,
+    required this.timestampMs,
+  });
+
+  factory PromptClosedEventParams.fromJson(Map<String, dynamic> json) =>
+      PromptClosedEventParams(
+        conversationId: json["conversation_id"],
+        kind: wirePromptKindValues.map[json["kind"]]!,
+        promptId: json["prompt_id"],
+        reason: wirePromptCloseReasonValues.map[json["reason"]]!,
+        timestampMs: json["timestamp_ms"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "kind": wirePromptKindValues.reverse[kind],
+    "prompt_id": promptId,
+    "reason": wirePromptCloseReasonValues.reverse[reason],
+    "timestamp_ms": timestampMs,
+  };
+}
+
+enum WirePromptKind { APPROVAL, QUESTION }
+
+final wirePromptKindValues = EnumValues({
+  "approval": WirePromptKind.APPROVAL,
+  "question": WirePromptKind.QUESTION,
+});
+
+enum WirePromptCloseReason { ANSWERED, CANCELLED, SKIPPED, TIMED_OUT }
+
+final wirePromptCloseReasonValues = EnumValues({
+  "answered": WirePromptCloseReason.ANSWERED,
+  "cancelled": WirePromptCloseReason.CANCELLED,
+  "skipped": WirePromptCloseReason.SKIPPED,
+  "timed_out": WirePromptCloseReason.TIMED_OUT,
+});
+
+class PromptEventParams {
+  final ApprovalPromptWire? approval;
+  final String conversationId;
+  final WirePromptKind kind;
+  final String promptId;
+  final QuestionPromptWire? question;
+  final int timestampMs;
+
+  PromptEventParams({
+    required this.approval,
+    required this.conversationId,
+    required this.kind,
+    required this.promptId,
+    required this.question,
+    required this.timestampMs,
+  });
+
+  factory PromptEventParams.fromJson(Map<String, dynamic> json) =>
+      PromptEventParams(
+        approval: json["approval"] == null
+            ? null
+            : ApprovalPromptWire.fromJson(json["approval"]),
+        conversationId: json["conversation_id"],
+        kind: wirePromptKindValues.map[json["kind"]]!,
+        promptId: json["prompt_id"],
+        question: json["question"] == null
+            ? null
+            : QuestionPromptWire.fromJson(json["question"]),
+        timestampMs: json["timestamp_ms"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "approval": approval?.toJson(),
+    "conversation_id": conversationId,
+    "kind": wirePromptKindValues.reverse[kind],
+    "prompt_id": promptId,
+    "question": question?.toJson(),
+    "timestamp_ms": timestampMs,
+  };
+}
+
+class ApprovalPromptWire {
+  final List<ApprovalActionWire> actions;
+  final String command;
+  final String? reason;
+  final bool smartDenied;
+  final int? timeoutSeconds;
+
+  ApprovalPromptWire({
+    required this.actions,
+    required this.command,
+    required this.reason,
+    required this.smartDenied,
+    required this.timeoutSeconds,
+  });
+
+  factory ApprovalPromptWire.fromJson(Map<String, dynamic> json) =>
+      ApprovalPromptWire(
+        actions: List<ApprovalActionWire>.from(
+          json["actions"].map((x) => ApprovalActionWire.fromJson(x)),
+        ),
+        command: json["command"],
+        reason: json["reason"],
+        smartDenied: json["smart_denied"],
+        timeoutSeconds: json["timeout_seconds"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "actions": List<dynamic>.from(actions.map((x) => x.toJson())),
+    "command": command,
+    "reason": reason,
+    "smart_denied": smartDenied,
+    "timeout_seconds": timeoutSeconds,
+  };
+}
+
+class ApprovalActionWire {
+  final String choice;
+  final String label;
+  final WirePromptActionStyle style;
+
+  ApprovalActionWire({
+    required this.choice,
+    required this.label,
+    required this.style,
+  });
+
+  factory ApprovalActionWire.fromJson(Map<String, dynamic> json) =>
+      ApprovalActionWire(
+        choice: json["choice"],
+        label: json["label"],
+        style: wirePromptActionStyleValues.map[json["style"]]!,
+      );
+
+  Map<String, dynamic> toJson() => {
+    "choice": choice,
+    "label": label,
+    "style": wirePromptActionStyleValues.reverse[style],
+  };
+}
+
+enum WirePromptActionStyle { DANGER, PRIMARY, SECONDARY }
+
+final wirePromptActionStyleValues = EnumValues({
+  "danger": WirePromptActionStyle.DANGER,
+  "primary": WirePromptActionStyle.PRIMARY,
+  "secondary": WirePromptActionStyle.SECONDARY,
+});
+
+class QuestionPromptWire {
+  final bool allowFreeText;
+  final bool allowSkip;
+  final List<PromptChoiceWire> choices;
+  final bool multiSelect;
+  final String question;
+
+  QuestionPromptWire({
+    required this.allowFreeText,
+    required this.allowSkip,
+    required this.choices,
+    required this.multiSelect,
+    required this.question,
+  });
+
+  factory QuestionPromptWire.fromJson(Map<String, dynamic> json) =>
+      QuestionPromptWire(
+        allowFreeText: json["allow_free_text"],
+        allowSkip: json["allow_skip"],
+        choices: List<PromptChoiceWire>.from(
+          json["choices"].map((x) => PromptChoiceWire.fromJson(x)),
+        ),
+        multiSelect: json["multi_select"],
+        question: json["question"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "allow_free_text": allowFreeText,
+    "allow_skip": allowSkip,
+    "choices": List<dynamic>.from(choices.map((x) => x.toJson())),
+    "multi_select": multiSelect,
+    "question": question,
+  };
+}
+
+class PromptChoiceWire {
+  final String label;
+  final bool recommended;
+
+  PromptChoiceWire({required this.label, required this.recommended});
+
+  factory PromptChoiceWire.fromJson(Map<String, dynamic> json) =>
+      PromptChoiceWire(label: json["label"], recommended: json["recommended"]);
+
+  Map<String, dynamic> toJson() => {"label": label, "recommended": recommended};
+}
+
 class RenameParams {
   final String conversationId;
   final String title;
@@ -564,6 +789,78 @@ class RenameResult {
     "conversation_id": conversationId,
     "title": title,
     "title_source": wireTitleSourceValues.reverse[titleSource],
+  };
+}
+
+class RespondParams {
+  final bool cancel;
+  final String? choice;
+  final List<String>? choices;
+  final String conversationId;
+  final String promptId;
+  final bool skip;
+  final String? text;
+
+  RespondParams({
+    required this.cancel,
+    required this.choice,
+    required this.choices,
+    required this.conversationId,
+    required this.promptId,
+    required this.skip,
+    required this.text,
+  });
+
+  factory RespondParams.fromJson(Map<String, dynamic> json) => RespondParams(
+    cancel: json["cancel"],
+    choice: json["choice"],
+    choices: json["choices"] == null
+        ? []
+        : List<String>.from(json["choices"]!.map((x) => x)),
+    conversationId: json["conversation_id"],
+    promptId: json["prompt_id"],
+    skip: json["skip"],
+    text: json["text"],
+  );
+
+  Map<String, dynamic> toJson() => {
+    "cancel": cancel,
+    "choice": choice,
+    "choices": choices == null
+        ? []
+        : List<dynamic>.from(choices!.map((x) => x)),
+    "conversation_id": conversationId,
+    "prompt_id": promptId,
+    "skip": skip,
+    "text": text,
+  };
+}
+
+class RespondResult {
+  final bool accepted;
+  final String conversationId;
+  final String promptId;
+  final WirePromptCloseReason reason;
+
+  RespondResult({
+    required this.accepted,
+    required this.conversationId,
+    required this.promptId,
+    required this.reason,
+  });
+
+  factory RespondResult.fromJson(Map<String, dynamic> json) => RespondResult(
+    accepted: json["accepted"],
+    conversationId: json["conversation_id"],
+    promptId: json["prompt_id"],
+    reason: wirePromptCloseReasonValues.map[json["reason"]]!,
+  );
+
+  Map<String, dynamic> toJson() => {
+    "accepted": accepted,
+    "conversation_id": conversationId,
+    "prompt_id": promptId,
+    "reason": wirePromptCloseReasonValues.reverse[reason],
   };
 }
 
@@ -730,17 +1027,22 @@ class StopResult {
 
 class SyncResult {
   final List<ConversationSummaryWire> conversations;
+  final List<PromptEventParams> prompts;
 
-  SyncResult({required this.conversations});
+  SyncResult({required this.conversations, required this.prompts});
 
   factory SyncResult.fromJson(Map<String, dynamic> json) => SyncResult(
     conversations: List<ConversationSummaryWire>.from(
       json["conversations"].map((x) => ConversationSummaryWire.fromJson(x)),
     ),
+    prompts: List<PromptEventParams>.from(
+      json["prompts"].map((x) => PromptEventParams.fromJson(x)),
+    ),
   );
 
   Map<String, dynamic> toJson() => {
     "conversations": List<dynamic>.from(conversations.map((x) => x.toJson())),
+    "prompts": List<dynamic>.from(prompts.map((x) => x.toJson())),
   };
 }
 

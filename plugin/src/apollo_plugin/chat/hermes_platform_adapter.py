@@ -4,17 +4,24 @@ import asyncio
 import collections
 import dataclasses
 import importlib
+import logging
 from typing import TYPE_CHECKING, Any, Protocol
 
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.prompts import domain as prompts_domain
+from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
 
+_LOGGER = logging.getLogger(__name__)
+
 APOLLO_MAX_MESSAGE_LENGTH = chat_domain.MAX_MESSAGE_TEXT_BYTES
 _INTERNAL_STOP_ANCHOR_PREFIX = "__apollo_stop__"
 _INTERNAL_STOP_ANCHOR_HISTORY_SIZE = 64
+_APPROVAL_ACTION_TUPLE_LEN = 2
+_APPROVAL_ACTION_WITH_STYLE_LEN = 3
 
 
 class GatewaySessionController(Protocol):
@@ -37,10 +44,22 @@ class _AdapterHost(Protocol):
 
 
 @dataclasses.dataclass(frozen=True)
+class _ClarifyHookCall:
+    chat_id: str
+    question: str
+    choices: Sequence[object] | None
+    clarify_id: str
+    session_key: str
+    metadata: Mapping[str, object] | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class PlatformAdapterRuntime:
     session: GatewaySessionController
     chat_service: chat_domain.ChatService
     stop_anchor_id_factory: Callable[[], str]
+    prompt_service: prompts_domain.PromptService | None = None
+    prompt_bridge: prompts_hermes.HermesPromptBridge | None = None
     on_connected: Callable[[asyncio.AbstractEventLoop], None] | None = None
     on_disconnected: Callable[[], None] | None = None
     close_resources: Callable[[], None] | None = None
@@ -138,6 +157,7 @@ class _ApolloAdapterCore:
         self._internal_stop_anchors: collections.deque[str] = collections.deque(
             maxlen=_INTERNAL_STOP_ANCHOR_HISTORY_SIZE,
         )
+        self._background_tasks: set[asyncio.Task[object]] = set()
 
     async def connect(self) -> bool:
         connected = await self._runtime.session.connect(self._relay_url_override)
@@ -149,8 +169,11 @@ class _ApolloAdapterCore:
         try:
             await self._runtime.session.disconnect()
         finally:
+            self._cancel_background_tasks()
             if self._runtime.on_disconnected is not None:
                 self._runtime.on_disconnected()
+            if self._runtime.prompt_service is not None:
+                self._runtime.prompt_service.close()
             self._runtime.chat_service.close()
             if self._runtime.close_resources is not None:
                 self._runtime.close_resources()
@@ -274,6 +297,180 @@ class _ApolloAdapterCore:
             message_id=message_id,
         )
 
+    async def send_clarify(self, call: _ClarifyHookCall) -> object:
+        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
+        if conversation_id is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="missing Apollo conversation_id",
+            )
+        prompt_service = self._runtime.prompt_service
+        prompt_bridge = self._runtime.prompt_bridge
+        if prompt_service is None or prompt_bridge is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="Apollo prompt service unavailable",
+            )
+        flattened_choices = prompts_hermes.flatten_clarify_choices(call.choices)
+        prompt = await prompt_service.open_question(
+            prompts_domain.OpenQuestionInput(
+                clarify_id=call.clarify_id,
+                conversation_id=conversation_id,
+                session_key=call.session_key,
+                raw_question=call.question,
+                raw_choices=flattened_choices or None,
+                multi_select=prompt_bridge.is_clarify_multi_select(call.clarify_id),
+                extra_skip_hints=prompt_bridge.clarify_skip_hints(),
+            ),
+        )
+        return self._symbols.send_result_cls(
+            success=True,
+            message_id=prompt.prompt_id,
+        )
+
+    async def retire_clarify_card(self, clarify_id: str, notice: str) -> None:
+        prompt_service = self._runtime.prompt_service
+        prompt_bridge = self._runtime.prompt_bridge
+        if prompt_service is None or prompt_bridge is None:
+            return
+        conversation_id = prompt_service.find_conversation_for_hermes_prompt(
+            kind=prompts_domain.PromptKind.QUESTION,
+            hermes_id=clarify_id,
+        )
+        if conversation_id is None:
+            return
+        stop_requested = self._runtime.chat_service.is_stop_requested(conversation_id)
+        reason = prompt_bridge.classify_clarify_retire_notice(
+            notice,
+            stop_requested=stop_requested,
+        )
+        await prompt_service.close_prompt_by_hermes_id(
+            kind=prompts_domain.PromptKind.QUESTION,
+            hermes_id=clarify_id,
+            reason=reason,
+        )
+
+    async def send_exec_approval_prompt(self, prompt: object) -> object:
+        chat_id = str(getattr(prompt, "chat_id", "") or "")
+        raw_metadata = getattr(prompt, "metadata", None)
+        metadata = raw_metadata if isinstance(raw_metadata, dict) else None
+        conversation_id = _resolve_send_conversation_id(chat_id, metadata)
+        if conversation_id is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="missing Apollo conversation_id",
+            )
+        prompt_service = self._runtime.prompt_service
+        prompt_bridge = self._runtime.prompt_bridge
+        if prompt_service is None or prompt_bridge is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="Apollo prompt service unavailable",
+            )
+        session_key = str(getattr(prompt, "session_key", "") or "")
+        command = str(getattr(prompt, "command", "") or "")
+        raw_description = getattr(prompt, "description", None)
+        raw_reason = raw_description if isinstance(raw_description, str) else None
+        smart_denied = bool(getattr(prompt, "smart_denied", False))
+        raw_request_id = getattr(prompt, "request_id", None)
+        request_id = (
+            raw_request_id.strip()
+            if isinstance(raw_request_id, str) and raw_request_id.strip()
+            else None
+        )
+        raw_actions = _extract_raw_approval_actions(getattr(prompt, "actions", ()))
+        active = await prompt_service.open_approval(
+            prompts_domain.OpenApprovalInput(
+                conversation_id=conversation_id,
+                session_key=session_key,
+                command=command,
+                raw_actions=raw_actions,
+                request_id=request_id,
+                raw_reason=raw_reason,
+                smart_denied=smart_denied,
+                timeout_seconds=prompt_bridge.approval_timeout_seconds(),
+                generic_reasons=prompt_bridge.generic_approval_reasons(),
+            ),
+        )
+        if request_id is not None and session_key:
+            self._attach_approval_settle_observer(
+                prompt_service=prompt_service,
+                prompt_bridge=prompt_bridge,
+                session_key=session_key,
+                request_id=request_id,
+            )
+        return self._symbols.send_result_cls(
+            success=True,
+            message_id=active.prompt_id,
+        )
+
+    def _attach_approval_settle_observer(
+        self,
+        *,
+        prompt_service: prompts_domain.PromptService,
+        prompt_bridge: prompts_hermes.HermesPromptBridge,
+        session_key: str,
+        request_id: str,
+    ) -> None:
+        loop = asyncio.get_running_loop()
+
+        def _on_settle(raw_reason: str) -> None:
+            close_reason = prompts_hermes.map_approval_settle_reason(raw_reason)
+            try:
+                loop.call_soon_threadsafe(
+                    self._schedule_background_prompt_close,
+                    prompt_service,
+                    prompts_domain.PromptKind.APPROVAL,
+                    request_id,
+                    close_reason,
+                )
+            except RuntimeError:
+                return
+
+        observed = prompt_bridge.observe_approval_settle(
+            session_key,
+            request_id,
+            _on_settle,
+        )
+        if not observed:
+            self._schedule_background_prompt_close(
+                prompt_service,
+                prompts_domain.PromptKind.APPROVAL,
+                request_id,
+                prompts_domain.PromptCloseReason.CANCELLED,
+            )
+
+    def _schedule_background_prompt_close(
+        self,
+        prompt_service: prompts_domain.PromptService,
+        kind: prompts_domain.PromptKind,
+        hermes_id: str,
+        reason: prompts_domain.PromptCloseReason,
+    ) -> None:
+        task: asyncio.Task[object] = asyncio.create_task(
+            prompt_service.close_prompt_by_hermes_id(
+                kind=kind,
+                hermes_id=hermes_id,
+                reason=reason,
+            ),
+        )
+        self._background_tasks.add(task)
+        task.add_done_callback(self._on_background_task_done)
+
+    def _on_background_task_done(self, task: asyncio.Task[object]) -> None:
+        self._background_tasks.discard(task)
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            _LOGGER.warning("background prompt close task failed: %s", exc)
+
+    def _cancel_background_tasks(self) -> None:
+        for task in list(self._background_tasks):
+            if not task.done():
+                task.cancel()
+        self._background_tasks.clear()
+
     async def on_processing_complete(
         self,
         event: object,
@@ -290,10 +487,17 @@ class _ApolloAdapterCore:
             map_processing_outcome(outcome),
             client_message_id=client_message_id,
         )
+        if self._runtime.prompt_service is not None:
+            await self._runtime.prompt_service.close_prompts_for_conversation(
+                conversation_id,
+                reason=prompts_domain.PromptCloseReason.CANCELLED,
+            )
 
 
 class _ApolloAdapterMixin:
     MAX_MESSAGE_LENGTH = APOLLO_MAX_MESSAGE_LENGTH
+    _EA_CMD_BUDGET = APOLLO_MAX_MESSAGE_LENGTH
+    reports_partial_delivery = False
     _apollo_core: _ApolloAdapterCore
     _running: bool
     _message_handler: object | None
@@ -382,6 +586,32 @@ class _ApolloAdapterMixin:
             metadata=metadata,
         )
 
+    async def send_clarify(  # noqa: PLR0913, PLR0917 - signature fixed by Hermes BasePlatformAdapter.send_clarify
+        self,
+        chat_id: str,
+        question: str,
+        choices: Sequence[object] | None,
+        clarify_id: str,
+        session_key: str,
+        metadata: Mapping[str, object] | None = None,
+    ) -> object:
+        return await self._apollo_core.send_clarify(
+            _ClarifyHookCall(
+                chat_id=chat_id,
+                question=question,
+                choices=choices,
+                clarify_id=clarify_id,
+                session_key=session_key,
+                metadata=metadata,
+            ),
+        )
+
+    async def retire_clarify_card(self, clarify_id: str, notice: str) -> None:
+        await self._apollo_core.retire_clarify_card(clarify_id, notice)
+
+    async def _send_exec_approval_prompt(self, prompt: object) -> object:
+        return await self._apollo_core.send_exec_approval_prompt(prompt)
+
     async def on_processing_complete(
         self,
         event: object,
@@ -453,6 +683,31 @@ def _extract_client_message_id(event: object) -> str | None:
     if isinstance(raw, str) and raw:
         return raw
     return None
+
+
+def _extract_raw_approval_actions(
+    raw_actions: object,
+) -> tuple[prompts_domain.RawApprovalAction, ...]:
+    if not isinstance(raw_actions, (list, tuple)):
+        return ()
+    extracted: list[prompts_domain.RawApprovalAction] = []
+    for item in raw_actions:
+        if (
+            not isinstance(item, (list, tuple))
+            or len(item) < _APPROVAL_ACTION_TUPLE_LEN
+        ):
+            continue
+        label = str(item[0])
+        choice = str(item[1])
+        style = str(item[2]) if len(item) >= _APPROVAL_ACTION_WITH_STYLE_LEN else ""
+        extracted.append(
+            prompts_domain.RawApprovalAction(
+                label=label,
+                choice=choice,
+                style=style,
+            ),
+        )
+    return tuple(extracted)
 
 
 def _resolve_send_conversation_id(

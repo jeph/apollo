@@ -57,6 +57,24 @@ class WireStepStatus(enum.StrEnum):
     FAILED = "failed"
 
 
+class WirePromptKind(enum.StrEnum):
+    QUESTION = "question"
+    APPROVAL = "approval"
+
+
+class WirePromptActionStyle(enum.StrEnum):
+    PRIMARY = "primary"
+    SECONDARY = "secondary"
+    DANGER = "danger"
+
+
+class WirePromptCloseReason(enum.StrEnum):
+    ANSWERED = "answered"
+    SKIPPED = "skipped"
+    TIMED_OUT = "timed_out"
+    CANCELLED = "cancelled"
+
+
 class HelloParams(ApolloWireModel):
     protocol_version: int
 
@@ -112,8 +130,70 @@ class SyncParams(ApolloWireModel):
     pass
 
 
+class PromptChoiceWire(ApolloWireModel):
+    label: str
+    recommended: bool = False
+
+
+class QuestionPromptWire(ApolloWireModel):
+    question: str
+    choices: list[PromptChoiceWire] = pydantic.Field(default_factory=list)
+    multi_select: bool = False
+    allow_free_text: bool = True
+    allow_skip: bool = True
+
+
+class ApprovalActionWire(ApolloWireModel):
+    label: str
+    choice: str
+    style: WirePromptActionStyle
+
+
+class ApprovalPromptWire(ApolloWireModel):
+    command: str
+    reason: str | None = None
+    actions: list[ApprovalActionWire]
+    smart_denied: bool = False
+    timeout_seconds: int | None = None
+
+
+class PromptEventParams(ApolloWireModel):
+    prompt_id: str
+    conversation_id: str
+    kind: WirePromptKind
+    timestamp_ms: int
+    question: QuestionPromptWire | None = None
+    approval: ApprovalPromptWire | None = None
+
+
+class PromptClosedEventParams(ApolloWireModel):
+    prompt_id: str
+    conversation_id: str
+    kind: WirePromptKind
+    reason: WirePromptCloseReason
+    timestamp_ms: int
+
+
+class RespondParams(ApolloWireModel):
+    prompt_id: str
+    conversation_id: str
+    choice: str | None = None
+    choices: list[str] | None = None
+    text: str | None = None
+    skip: bool = False
+    cancel: bool = False
+
+
+class RespondResult(ApolloWireModel):
+    prompt_id: str
+    conversation_id: str
+    accepted: bool
+    reason: WirePromptCloseReason
+
+
 class SyncResult(ApolloWireModel):
     conversations: list[ConversationSummaryWire]
+    prompts: list[PromptEventParams] = pydantic.Field(default_factory=list)
 
 
 class RenameParams(ApolloWireModel):
@@ -247,11 +327,15 @@ class ApolloWireSchema(ApolloWireModel):
     delete_result: DeleteResult
     history_params: HistoryParams
     history_result: HistoryResult
+    respond_params: RespondParams
+    respond_result: RespondResult
     turn_event_params: TurnEventParams
     message_event_params: MessageEventParams
     delta_event_params: DeltaEventParams
     step_event_params: StepEventParams
     conversation_event_params: ConversationEventParams
+    prompt_event_params: PromptEventParams
+    prompt_closed_event_params: PromptClosedEventParams
     rpc_error_data: RpcErrorData
 
 
@@ -329,11 +413,81 @@ def _conversation_summary_from_domain(
     )
 
 
+def pending_prompt_from_domain(
+    prompt: rpc_domain.PendingPrompt,
+) -> PromptEventParams:
+    question = (
+        QuestionPromptWire(
+            question=prompt.question.question,
+            choices=[
+                PromptChoiceWire(
+                    label=choice.label,
+                    recommended=choice.recommended,
+                )
+                for choice in prompt.question.choices
+            ],
+            multi_select=prompt.question.multi_select,
+            allow_free_text=prompt.question.allow_free_text,
+            allow_skip=prompt.question.allow_skip,
+        )
+        if prompt.question is not None
+        else None
+    )
+    approval = (
+        ApprovalPromptWire(
+            command=prompt.approval.command,
+            reason=prompt.approval.reason,
+            actions=[
+                ApprovalActionWire(
+                    label=action.label,
+                    choice=action.choice,
+                    style=WirePromptActionStyle(action.style.value),
+                )
+                for action in prompt.approval.actions
+            ],
+            smart_denied=prompt.approval.smart_denied,
+            timeout_seconds=prompt.approval.timeout_seconds,
+        )
+        if prompt.approval is not None
+        else None
+    )
+    return PromptEventParams(
+        prompt_id=prompt.prompt_id,
+        conversation_id=prompt.conversation_id,
+        kind=WirePromptKind(prompt.kind.value),
+        timestamp_ms=prompt.timestamp_ms,
+        question=question,
+        approval=approval,
+    )
+
+
 def sync_result_from_domain(response: rpc_domain.SyncResponse) -> SyncResult:
     return SyncResult(
         conversations=[
             _conversation_summary_from_domain(item) for item in response.conversations
         ],
+        prompts=[pending_prompt_from_domain(item) for item in response.prompts],
+    )
+
+
+def respond_params_to_domain(params: RespondParams) -> rpc_domain.RespondRequest:
+    return rpc_domain.RespondRequest(
+        prompt_id=params.prompt_id,
+        conversation_id=params.conversation_id,
+        choice=params.choice,
+        choices=tuple(params.choices) if params.choices is not None else None,
+        text=params.text,
+        skip=params.skip,
+        cancel=params.cancel,
+    )
+
+
+def respond_result_from_domain(response: rpc_domain.RespondResponse) -> RespondResult:
+    return RespondResult(
+        prompt_id=response.prompt_id,
+        conversation_id=response.conversation_id,
+        accepted=response.accepted,
+        reason=WirePromptCloseReason(response.reason.value),
     )
 
 
