@@ -10,6 +10,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
+import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
@@ -50,9 +51,50 @@ class ConversationScreen extends StatefulWidget {
     this.onRetryFailedTurn,
     this.composerError,
     this.onTapLink,
+    this.compact = false,
     super.key,
   });
 
+  factory fromController({
+    required ChatController controller,
+    required VoidCallback? onOpenMenu,
+    bool compact = false,
+  }) {
+    final card = controller.activeInboxCard;
+    return ConversationScreen(
+      key: ValueKey<Object?>(controller.activeConversationId ?? card?.cardId),
+      compact: compact,
+      inboxCard: card,
+      now: controller.now(),
+      conversation: controller.activeConversation,
+      timeline: controller.activeTimeline,
+      connectionSnapshot: controller.connectionSnapshot,
+      streamingText: controller.activeStreamingText,
+      liveActivitySteps: controller.activeLiveActivitySteps,
+      slashCommands: controller.slashCommands,
+      activePrompt: controller.activePrompt,
+      isRespondingToPrompt: controller.isActivePromptResponding,
+      promptError: controller.promptError,
+      failedTurn: controller.activeFailedTurn,
+      isWorking: controller.isActiveConversationWorking,
+      isStopping: controller.isActiveConversationStopping,
+      isLoadingOlderHistory: controller.isLoadingOlderHistory,
+      canLoadOlderHistory: controller.canLoadOlderHistory,
+      onLoadOlderHistory: controller.loadOlderHistory,
+      onOpenMenu: onOpenMenu,
+      onStartNewConversation: controller.startNewConversation,
+      onSubmitMessage: controller.submitMessage,
+      onStopTurn: () async {
+        await controller.stopActiveTurn();
+      },
+      onRespondToPrompt: controller.respondToActivePrompt,
+      onRetryOutboxMessage: controller.retryOutboxMessage,
+      onRetryFailedTurn: controller.retryActiveFailedTurn,
+      composerError: controller.composerError,
+    );
+  }
+
+  final bool compact;
   final Conversation? conversation;
   final InboxCard? inboxCard;
   final DateTime? now;
@@ -70,7 +112,7 @@ class ConversationScreen extends StatefulWidget {
   final bool isLoadingOlderHistory;
   final bool canLoadOlderHistory;
   final Future<void> Function()? onLoadOlderHistory;
-  final VoidCallback onOpenMenu;
+  final VoidCallback? onOpenMenu;
   final VoidCallback onStartNewConversation;
   final Future<bool> Function(String text) onSubmitMessage;
   final Future<void> Function()? onStopTurn;
@@ -93,6 +135,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _didInitialScrollToBottom = false;
   bool _olderLoadInFlight = false;
   Size? _timelineSize;
+
+  bool get _inOverlay => widget.onOpenMenu == null;
 
   @override
   void initState() {
@@ -125,7 +169,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
 
     if (_didPrependTimeline(oldWidget.timeline, widget.timeline)) {
-      _preserveScrollPositionAfterPrepend();
+      if (!_inOverlay) _preserveScrollPositionAfterPrepend();
       return;
     }
 
@@ -156,7 +200,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
       return true;
     }
     final position = _scrollController.position;
-    return position.maxScrollExtent - position.pixels < _autoScrollThreshold;
+    final distance = _inOverlay ? position.extentBefore : position.extentAfter;
+    return distance < _autoScrollThreshold;
   }
 
   void _scheduleScrollToBottom() {
@@ -169,7 +214,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
       if (!mounted || !_scrollController.hasClients) {
         return;
       }
-      _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      final position = _scrollController.position;
+      _scrollController.jumpTo(
+        _inOverlay ? position.minScrollExtent : position.maxScrollExtent,
+      );
       _didInitialScrollToBottom = true;
     });
   }
@@ -205,13 +253,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
         widget.onLoadOlderHistory == null) {
       return false;
     }
-    final movingUp = switch (notification) {
-      ScrollUpdateNotification(:final scrollDelta) =>
-        scrollDelta != null && scrollDelta < 0,
-      OverscrollNotification(:final overscroll) => overscroll < 0,
-      _ => false,
+    final delta = switch (notification) {
+      ScrollUpdateNotification(:final scrollDelta) => scrollDelta ?? 0.0,
+      OverscrollNotification(:final overscroll) => overscroll,
+      _ => 0.0,
     };
-    if (!movingUp || notification.metrics.pixels > _loadOlderThreshold) {
+    final metrics = notification.metrics;
+    final movingUp = _inOverlay ? delta > 0 : delta < 0;
+    final fromTop = _inOverlay ? metrics.extentAfter : metrics.extentBefore;
+    if (!movingUp || fromTop > _loadOlderThreshold) {
       return false;
     }
     _triggerLoadOlderHistory();
@@ -342,6 +392,29 @@ class _ConversationScreenState extends State<ConversationScreen> {
       isLoadingOlderHistory: widget.isLoadingOlderHistory,
     );
 
+    final onOpenMenu = widget.onOpenMenu;
+    if (onOpenMenu == null) {
+      return Column(
+        mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
+        children: [
+          if (!widget.compact)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              child: Text(
+                title,
+                style: ApolloTypography.barTitle(context.apolloColors),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Flexible(
+            fit: widget.compact ? FlexFit.loose : FlexFit.tight,
+            child: _buildThread(rows),
+          ),
+        ],
+      );
+    }
+
     final media = MediaQuery.of(context);
     final compactInput =
         media.viewInsets.bottom > 0 &&
@@ -353,7 +426,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             SizedBox(height: media.padding.top)
           else
             ChatTopBar(
-              onOpenMenu: widget.onOpenMenu,
+              onOpenMenu: onOpenMenu,
               title: title,
               subtitle: formatConnectionBannerSubtitle(
                 widget.connectionSnapshot,
@@ -365,38 +438,44 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 icon: const Icon(Icons.edit_note_rounded),
               ),
             ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final availableHeight = constraints.maxHeight;
-                final maxPanelHeight = compactInput
-                    ? availableHeight
-                    : math.min<double>(
-                        availableHeight -
-                            math.min(48.0, availableHeight * 0.25),
-                        math.max<double>(availableHeight * 0.72, 380),
-                      );
-                return Column(
-                  children: [
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) =>
-                            _buildTimeline(rows, constraints.biggest),
-                      ),
-                    ),
-                    _buildBottomPanel(maxPanelHeight),
-                  ],
-                );
-              },
-            ),
-          ),
+          Expanded(child: _buildThread(rows, compactInput: compactInput)),
         ],
       ),
     );
   }
 
+  Widget _buildThread(
+    List<_ConversationListRow> rows, {
+    bool compactInput = false,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableHeight = constraints.maxHeight;
+        final maxPanelHeight = compactInput
+            ? availableHeight
+            : math.min<double>(
+                availableHeight - math.min(48.0, availableHeight * 0.25),
+                math.max<double>(availableHeight * 0.72, 380),
+              );
+        return Column(
+          mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
+          children: [
+            Flexible(
+              fit: widget.compact ? FlexFit.loose : FlexFit.tight,
+              child: LayoutBuilder(
+                builder: (context, constraints) =>
+                    _buildTimeline(rows, constraints.biggest),
+              ),
+            ),
+            _buildBottomPanel(maxPanelHeight),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildTimeline(List<_ConversationListRow> rows, Size size) {
-    if (_timelineSize != size) {
+    if (!_inOverlay && _timelineSize != size) {
       _timelineSize = size;
       if (_scrollController.hasClients &&
           _scrollController.position.extentAfter == 0) {
@@ -407,9 +486,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
       onNotification: _handleScrollNotification,
       child: ListView.builder(
         controller: _scrollController,
+        reverse: _inOverlay,
+        shrinkWrap: _inOverlay,
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
         itemCount: rows.length,
-        itemBuilder: (context, index) => _buildRow(rows[index]),
+        itemBuilder: (context, index) =>
+            _buildRow(rows[_inOverlay ? rows.length - 1 - index : index]),
       ),
     );
   }

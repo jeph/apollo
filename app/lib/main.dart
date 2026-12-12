@@ -23,6 +23,8 @@ import 'package:apollo/notifications/data/android_push_handler.dart';
 import 'package:apollo/notifications/data/firebase_push_messaging.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/notifications/domain/push_service.dart';
+import 'package:apollo/overlay/data/android_bubbles.dart';
+import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/data/platform_device_name_provider.dart';
 import 'package:apollo/pairing/data/rpc_pairing_gateway_connector.dart';
 import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
@@ -140,6 +142,10 @@ Future<void> main() async {
     delayScheduler: const DartChatDelayScheduler(),
   );
   final chatController = ChatController(service: chatService);
+  final bubbles = android
+      ? BubbleController(const AndroidBubbles(MethodChannel('apollo/bubbles')))
+      : null;
+  await bubbles?.initialize();
 
   final repository = StaticAppInfoRepository(
     appInfo: AppInfo(title: config.appName, message: 'Hello, Apollo!'),
@@ -152,6 +158,7 @@ Future<void> main() async {
       pairingController: pairingController,
       chatController: chatController,
       push: push,
+      bubbles: bubbles,
     ),
   );
 }

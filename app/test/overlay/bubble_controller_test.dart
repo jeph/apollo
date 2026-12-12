@@ -1,0 +1,250 @@
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/overlay/data/android_bubbles.dart';
+import 'package:apollo/overlay/presentation/bubble_controller.dart';
+import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/settings/presentation/settings_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../support/appearance_fakes.dart';
+import '../support/pairing_fakes.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('BubbleController', () {
+    const channel = MethodChannel('apollo/bubbles');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late BubbleController controller;
+    late bool enabled;
+    late bool expanded;
+    late bool permitted;
+    late bool permissionRequested;
+    late List<Map<Object?, Object?>> renders;
+
+    Future<void> event(String name, Object? value) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall(name, value)),
+        null,
+      );
+    }
+
+    Future<void> resume(WidgetTester tester) async {
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+    }
+
+    setUp(() {
+      enabled = false;
+      expanded = false;
+      permitted = false;
+      permissionRequested = false;
+      renders = [];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'enable':
+            enabled = permitted;
+            permissionRequested = !permitted;
+          case 'disable':
+            enabled = false;
+            expanded = false;
+          case 'dismiss':
+            expanded = false;
+          case 'render':
+            renders.add(call.arguments as Map<Object?, Object?>);
+        }
+        return {'enabled': enabled && permitted, 'expanded': expanded};
+      });
+      controller = BubbleController(const AndroidBubbles(channel));
+    });
+
+    tearDown(() {
+      controller.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+
+    test('should restore the panel on a cold launch from the bubble', () async {
+      permitted = enabled = expanded = true;
+
+      await controller.initialize();
+
+      expect((controller.enabled, controller.expanded), (true, true));
+    });
+
+    testWidgets('should stay off if Android overlay access is denied', (
+      tester,
+    ) async {
+      await controller.initialize();
+      final changes = <bool>[];
+      controller.addListener(() => changes.add(controller.enabled));
+
+      await controller.enable();
+      await resume(tester);
+
+      expect(permissionRequested, isTrue);
+      expect(changes, isEmpty);
+      expect((controller.enabled, controller.expanded), (false, false));
+    });
+
+    testWidgets('should reflect permission grants and revocation in Settings', (
+      tester,
+    ) async {
+      await controller.initialize();
+      final appearance = AppearanceController(
+        repository: MemoryAppearanceRepository(),
+      );
+      addTearDown(appearance.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(
+            appearanceController: appearance,
+            gateway: buildTestPairedGateway(),
+            connectionStatus: GatewayConnectionStatus.connected,
+            onCheckConnection: () => fail('Unexpected connection check'),
+            onPairDifferentGateway: () => fail('Unexpected pairing'),
+            onUnpair: () => fail('Unexpected unpair'),
+            bubbles: controller,
+          ),
+        ),
+      );
+      final toggle = find.byType(ApolloSwitch);
+      await tester.ensureVisible(toggle);
+      expect(find.textContaining('Display over other apps'), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(permissionRequested, isTrue);
+      expect(tester.widget<ApolloSwitch>(toggle).value, isFalse);
+
+      permitted = enabled = true;
+      await resume(tester);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ApolloSwitch>(toggle).value, isTrue);
+
+      permitted = false;
+      await resume(tester);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ApolloSwitch>(toggle).value, isFalse);
+    });
+
+    test('should stay off and explain unavailable settings', () async {
+      await controller.initialize();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(code: 'unavailable');
+      });
+
+      await controller.enable();
+
+      expect(controller.enabled, isFalse);
+      expect(controller.error, contains('unavailable'));
+    });
+
+    test('should distinguish all three targets on a warm launch', () async {
+      enabled = permitted = true;
+      await controller.initialize();
+      final selected = <String?>[];
+      final closed = <String>[];
+      final selections = controller.selections.listen(selected.add);
+      final closures = controller.closures.listen(closed.add);
+      addTearDown(selections.cancel);
+      addTearDown(closures.cancel);
+
+      await event('visibility', true);
+      await event('select', '');
+      await event('select', null);
+      await event('select', 'chat-7');
+      await event('close', '');
+      await event('close', 'chat-7');
+
+      expect(controller.expanded, isTrue);
+      expect(selected, <String?>['', null, 'chat-7']);
+      expect(closed, ['chat-7']);
+    });
+
+    test('should update only the badge until bubbles are disabled', () async {
+      permitted = true;
+      await controller.initialize();
+      await controller.enable();
+      Future<void> badge(int unread, String title) => controller.render(
+        threads: {'chat-7': title},
+        selected: 'chat-7',
+        unread: unread,
+        dark: true,
+        panelTop: null,
+      );
+
+      await badge(2, 'Plan');
+      await badge(2, 'Revised plan');
+      await badge(0, 'Revised plan');
+      await controller.disable();
+      await badge(4, 'Plan');
+
+      expect(enabled, isFalse);
+      expect(renders, [
+        {'unread': 2},
+        {'unread': 0},
+      ]);
+    });
+
+    test('should preserve thread order when reusing a map', () async {
+      permitted = enabled = expanded = true;
+      await controller.initialize();
+      final threads = {'first': 'One', 'second': 'Two'};
+      Future<void> render() => controller.render(
+        threads: threads,
+        selected: '',
+        unread: 0,
+        dark: false,
+        panelTop: 640,
+      );
+
+      await render();
+      threads
+        ..remove('first')
+        ..['first'] = 'One';
+      await render();
+
+      expect(renders.last['threads'], [
+        {'id': 'second', 'title': 'Two'},
+        {'id': 'first', 'title': 'One'},
+      ]);
+    });
+
+    test('should redraw an unchanged strip after dismissal', () async {
+      permitted = enabled = expanded = true;
+      await controller.initialize();
+      Future<void> render() => controller.render(
+        threads: {'chat-7': 'Zürich', 'chat-2': '東京'},
+        selected: 'chat-2',
+        unread: 3,
+        dark: true,
+        panelTop: 1054,
+      );
+      const frame = {
+        'threads': [
+          {'id': 'chat-7', 'title': 'Zürich'},
+          {'id': 'chat-2', 'title': '東京'},
+        ],
+        'selected': 'chat-2',
+        'unread': 3,
+        'dark': true,
+        'panelTop': 1054,
+      };
+
+      await render();
+      await render();
+      await controller.dismiss();
+      expect((controller.enabled, controller.expanded), (true, false));
+      expanded = true;
+      await event('visibility', true);
+      await render();
+
+      expect(renders, [frame, frame]);
+    });
+  });
+}

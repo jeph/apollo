@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/appearance/presentation/appearance_mode_selector.dart';
+import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,12 +20,14 @@ class SettingsScreen extends StatelessWidget {
     required this.onPairDifferentGateway,
     required this.onUnpair,
     this.statusDetail,
+    this.bubbles,
     super.key,
   });
 
   final AppearanceController appearanceController;
   final PairedGateway gateway;
   final GatewayConnectionStatus connectionStatus;
+  final BubbleController? bubbles;
   final String? statusDetail;
   final VoidCallback onCheckConnection;
   final VoidCallback onPairDifferentGateway;
@@ -97,6 +100,8 @@ class SettingsScreen extends StatelessWidget {
                     onCheckConnection: onCheckConnection,
                   ),
                   _AppearanceSection(controller: appearanceController),
+                  if (bubbles case final controller?)
+                    _BubbleSection(controller: controller),
                   const SizedBox(height: 22),
                   ApolloButton(
                     label: 'Pair a different Hermes',
@@ -128,6 +133,64 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _BubbleSection extends StatelessWidget {
+  const new({required this.controller});
+
+  final BubbleController controller;
+
+  void _toggle() {
+    unawaited(controller.enabled ? controller.disable() : controller.enable());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final description = controller.enabled
+            ? 'Tap the Apollo bubble to chat over other apps.'
+            : 'Turn on “Display over other apps” for Apollo in Android '
+                  'settings to keep the bubble on screen.';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 22),
+            Material(
+              color: colors.sunk,
+              borderRadius: ApolloRadii.cardBorder,
+              clipBehavior: Clip.antiAlias,
+              child: MergeSemantics(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                  title: Text(
+                    'Chat bubbles',
+                    style: ApolloTypography.body(colors),
+                  ),
+                  onTap: _toggle,
+                  trailing: ApolloSwitch(
+                    value: controller.enabled,
+                    onChanged: (_) => _toggle(),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Text(
+                controller.error ?? description,
+                style: ApolloTypography.caption(colors).copyWith(
+                  color: controller.error == null ? colors.ink2 : colors.alert,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

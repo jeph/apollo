@@ -1,0 +1,125 @@
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/overlay/data/android_bubbles.dart';
+import 'package:apollo/overlay/presentation/bubble_controller.dart';
+import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../support/appearance_fakes.dart';
+import '../support/chat_fakes.dart';
+import '../support/chat_widget_helpers.dart';
+import '../support/pairing_fakes.dart';
+
+void main() {
+  group('Floating chat', () {
+    const channel = MethodChannel('apollo/bubbles');
+    final input = find.byKey(const ValueKey('chat-composer-input'));
+    late TestChatStack stack;
+    late BubbleController bubbles;
+    var visible = false;
+    setUp(usePhoneSize);
+    setUp(() async {
+      visible = false;
+      stack = await TestChatStack.open();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'dismiss') visible = false;
+            return {'enabled': true, 'expanded': visible};
+          });
+      bubbles = BubbleController(const AndroidBubbles(channel));
+      await bubbles.initialize();
+    });
+    tearDown(() async {
+      bubbles.dispose();
+      await stack.dispose();
+    });
+    Future<void> event(
+      WidgetTester tester,
+      String method,
+      Object? value,
+    ) async {
+      if (method == 'visibility') visible = value == true;
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall(method, value)),
+        null,
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+    }
+
+    Future<void> launch(WidgetTester tester) async {
+      final appearance = AppearanceController(
+        repository: MemoryAppearanceRepository(),
+      );
+      addTearDown(appearance.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ApolloTheme.dark(),
+          home: ChatShell(
+            appearanceController: appearance,
+            chatController: stack.controller,
+            gateway: buildTestPairedGateway(),
+            connectionStatus: GatewayConnectionStatus.connected,
+            onCheckConnection: () {},
+            onPairDifferentGateway: () {},
+            onUnpair: () {},
+            bubbles: bubbles,
+          ),
+        ),
+      );
+      await settleLiveStreams(tester);
+    }
+
+    testWidgets('should preserve the main draft when asking in a new bubble', (
+      tester,
+    ) async {
+      await launch(tester);
+      await tester.enterText(input, 'Main draft');
+      await event(tester, 'visibility', true);
+      await tester.enterText(input, 'Tokyo train');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(stack.gatewayClient.sentMessages.single.text, 'Tokyo train');
+      expect(find.text('Ask a follow-up'), findsOneWidget);
+      await event(tester, 'visibility', false);
+      expect(find.text('Main draft'), findsOneWidget);
+      expect(stack.controller.activeConversationId, isNull);
+    });
+    testWidgets('should keep a reply draft until its bubble closes', (
+      tester,
+    ) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      await event(tester, 'select', 'trip');
+      await tester.enterText(input, 'Follow up');
+      await tester.pump();
+      await tester.drag(
+        find.bySemanticsLabel('Expand thread'),
+        const Offset(0, -130),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Collapse thread'), findsOneWidget);
+      expect(find.text('Follow up'), findsOneWidget);
+      await event(tester, 'close', 'other');
+      expect(find.text('Follow up'), findsOneWidget);
+      await event(tester, 'close', 'trip');
+      expect(find.text('Ask Hermes anything'), findsOneWidget);
+    });
+    testWidgets('should open the shared Inbox through the switcher', (
+      tester,
+    ) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      await event(tester, 'select', '');
+      await tester.tap(find.byKey(const ValueKey('inbox-row')));
+      await settleLiveStreams(tester);
+      expect(find.text('No messages from Hermes yet'), findsOneWidget);
+      await event(tester, 'select', null);
+      expect(input, findsOneWidget);
+    });
+  });
+}

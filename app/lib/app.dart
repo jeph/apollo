@@ -9,6 +9,7 @@ import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/home/domain/app_info_repository.dart';
 import 'package:apollo/notifications/domain/push_service.dart';
 import 'package:apollo/notifications/presentation/notification_permission_screen.dart';
+import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/paired_screen.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
@@ -25,6 +26,7 @@ class ApolloApp extends StatefulWidget {
     required this.pairingController,
     required this.chatController,
     this.push,
+    this.bubbles,
     this.scannerViewBuilder,
     super.key,
   });
@@ -35,6 +37,7 @@ class ApolloApp extends StatefulWidget {
   final PairingController pairingController;
   final ChatController chatController;
   final PushService? push;
+  final BubbleController? bubbles;
   final PairingScannerViewBuilder? scannerViewBuilder;
 
   @override
@@ -52,6 +55,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.pairingController.addListener(_handlePairingStateChanged);
+    widget.bubbles?.addListener(_onBubbleVisibility);
     _handlePairingStateChanged();
   }
 
@@ -61,6 +65,10 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     if (oldWidget.pairingController != widget.pairingController) {
       oldWidget.pairingController.removeListener(_handlePairingStateChanged);
       widget.pairingController.addListener(_handlePairingStateChanged);
+    }
+    if (widget.bubbles != oldWidget.bubbles) {
+      oldWidget.bubbles?.removeListener(_onBubbleVisibility);
+      widget.bubbles?.addListener(_onBubbleVisibility);
     }
     if (oldWidget.push != widget.push ||
         oldWidget.pairingController != widget.pairingController) {
@@ -77,9 +85,20 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.bubbles?.removeListener(_onBubbleVisibility);
     widget.push?.detach();
     widget.pairingController.removeListener(_handlePairingStateChanged);
     super.dispose();
+  }
+
+  void _onBubbleVisibility() {
+    final host = widget.bubbles;
+    if (host == null ||
+        !host.expanded ||
+        widget.pairingController.state is PairingReady) {
+      return;
+    }
+    unawaited(host.dismiss());
   }
 
   void _handlePairingStateChanged() {
@@ -87,6 +106,12 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     if (state is PairingReady) {
       if (!_erasing) widget.push?.attach(state.gateway, _openNotification);
       return;
+    }
+    if (state is PairingRevoked ||
+        state is PairingWelcome ||
+        state is PairingSuccess ||
+        state is PairingVersionMismatchState) {
+      unawaited(widget.bubbles?.disable());
     }
     _askingPermission = false;
     widget.push?.detach();
@@ -161,6 +186,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     _erasing = true;
     try {
       final gateway = widget.pairingController.currentGateway;
+      await widget.bubbles?.disable();
       if (gateway != null) await widget.push?.forget(gateway);
       await widget.chatController.clearLocalData();
       await widget.pairingController.unpairAndReset();
@@ -238,6 +264,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
         :final statusDetail,
       ) =>
         ChatShell(
+          bubbles: widget.bubbles,
           appearanceController: widget.appearanceController,
           chatController: widget.chatController,
           gateway: gateway,

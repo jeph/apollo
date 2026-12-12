@@ -9,6 +9,8 @@ import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/inbox/presentation/inbox_screen.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
+import 'package:apollo/overlay/presentation/bubble_controller.dart';
+import 'package:apollo/overlay/presentation/bubble_layer.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
@@ -30,6 +32,7 @@ class ChatShell extends StatefulWidget {
     required this.onPairDifferentGateway,
     required this.onUnpair,
     this.statusDetail,
+    this.bubbles,
     super.key,
   });
 
@@ -38,6 +41,7 @@ class ChatShell extends StatefulWidget {
   final PairedGateway gateway;
   final GatewayConnectionStatus connectionStatus;
   final String? statusDetail;
+  final BubbleController? bubbles;
   final VoidCallback onCheckConnection;
   final VoidCallback onPairDifferentGateway;
   final VoidCallback onUnpair;
@@ -184,6 +188,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         builder: (routeContext) => ValueListenableBuilder<_GatewaySnapshot>(
           valueListenable: _gatewaySnapshot,
           builder: (context, snapshot, _) => SettingsScreen(
+            bubbles: widget.bubbles,
             appearanceController: widget.appearanceController,
             gateway: snapshot.gateway,
             connectionStatus: snapshot.status,
@@ -203,16 +208,26 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final workspace = ChatWorkspace(
+      sidebar: _sidebar ? _conversations(context, sidebar: true) : null,
+      child: ListenableBuilder(
+        listenable: widget.chatController,
+        builder: (context, _) => _buildPane(context),
+      ),
+    );
+    final bubbles = widget.bubbles;
+    if (bubbles != null) {
+      return BubbleLayer(
+        key: ValueKey(widget.gateway.deviceId),
+        controller: bubbles,
+        primary: widget.chatController,
+        child: workspace,
+      );
+    }
     return NoticeHost(
       key: ObjectKey(widget.chatController),
       controller: widget.chatController,
-      child: ChatWorkspace(
-        sidebar: _sidebar ? _conversations(context, sidebar: true) : null,
-        child: ListenableBuilder(
-          listenable: widget.chatController,
-          builder: (context, _) => _buildPane(context),
-        ),
-      ),
+      child: workspace,
     );
   }
 
@@ -243,35 +258,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       );
     }
 
-    return ConversationScreen(
-      key: ValueKey<Object?>(activeId ?? card?.cardId),
-      inboxCard: card,
-      now: controller.now(),
-      conversation: widget.chatController.activeConversation,
-      timeline: widget.chatController.activeTimeline,
-      connectionSnapshot: widget.chatController.connectionSnapshot,
-      streamingText: widget.chatController.activeStreamingText,
-      liveActivitySteps: widget.chatController.activeLiveActivitySteps,
-      slashCommands: widget.chatController.slashCommands,
-      activePrompt: widget.chatController.activePrompt,
-      isRespondingToPrompt: widget.chatController.isActivePromptResponding,
-      promptError: widget.chatController.promptError,
-      failedTurn: widget.chatController.activeFailedTurn,
-      isWorking: widget.chatController.isActiveConversationWorking,
-      isStopping: widget.chatController.isActiveConversationStopping,
-      isLoadingOlderHistory: widget.chatController.isLoadingOlderHistory,
-      canLoadOlderHistory: widget.chatController.canLoadOlderHistory,
-      onLoadOlderHistory: widget.chatController.loadOlderHistory,
+    return ConversationScreen.fromController(
+      controller: controller,
       onOpenMenu: () => _openConversations(context),
-      onStartNewConversation: widget.chatController.startNewConversation,
-      onSubmitMessage: widget.chatController.submitMessage,
-      onStopTurn: () async {
-        await widget.chatController.stopActiveTurn();
-      },
-      onRespondToPrompt: widget.chatController.respondToActivePrompt,
-      onRetryOutboxMessage: widget.chatController.retryOutboxMessage,
-      onRetryFailedTurn: widget.chatController.retryActiveFailedTurn,
-      composerError: widget.chatController.composerError,
     );
   }
 }

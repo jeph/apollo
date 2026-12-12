@@ -12,7 +12,9 @@ import 'package:apollo/notifications/domain/notice.dart';
 import 'package:flutter/foundation.dart';
 
 final class ChatController extends ChangeNotifier {
-  new({required this._service})
+  new({required ChatService service}) : this._(service, {}, {});
+
+  new _(this._service, this._transientUnread, this._seenPrompts)
     : _connectionSnapshot = _service.connectionSnapshot,
       _activeTurnConversations = _service.activeTurnConversations,
       _stoppingConversations = _service.stoppingConversations,
@@ -136,8 +138,8 @@ final class ChatController extends ChangeNotifier {
   bool _showingInbox = false;
   List<Conversation> _conversations = const [];
   Set<String> _unread = const {};
-  final _transientUnread = <String>{};
-  final _seenPrompts = <String, String>{};
+  final Set<String> _transientUnread;
+  final Map<String, String> _seenPrompts;
   int? _lastVisibleMessage;
   String? _activeConversationId;
   Conversation? _activeConversation;
@@ -168,6 +170,9 @@ final class ChatController extends ChangeNotifier {
       _replyDraft ?? _threadCards[_activeConversationId];
 
   List<Conversation> get conversations => _conversations;
+
+  ChatController createView() =>
+      ChatController._(_service, _transientUnread, _seenPrompts);
 
   Stream<Notice> get notices => _service.watchNotices();
 

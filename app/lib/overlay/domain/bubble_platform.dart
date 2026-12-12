@@ -1,0 +1,27 @@
+typedef BubbleState = ({bool enabled, bool expanded});
+
+typedef BubblePanel = ({
+  Map<String, String> threads,
+  String? selected,
+  bool dark,
+  int top,
+});
+
+enum BubbleFailure implements Exception { unavailable, failed }
+
+abstract interface class BubblePlatform {
+  void listen({
+    required void Function(bool) onVisibility,
+    required void Function(String?) onSelect,
+    required void Function(String) onClose,
+  });
+  void stopListening();
+  Future<BubbleState> state();
+  Future<BubbleState> enable();
+  Future<BubbleState> disable();
+  Future<BubbleState> dismiss();
+  Future<BubbleState> render({
+    required int unread,
+    required BubblePanel? panel,
+  });
+}

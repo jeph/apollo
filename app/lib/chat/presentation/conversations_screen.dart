@@ -29,7 +29,7 @@ class ConversationsScreen extends StatefulWidget {
     required this.chatController,
     required this.onSelectConversation,
     required this.onStartNewConversation,
-    required this.onOpenSettings,
+    this.onOpenSettings,
     this.onOpenInbox,
     this.onCollapseSidebar,
     super.key,
@@ -40,7 +40,7 @@ class ConversationsScreen extends StatefulWidget {
   final VoidCallback? onOpenInbox;
   final VoidCallback? onCollapseSidebar;
   final VoidCallback onStartNewConversation;
-  final VoidCallback onOpenSettings;
+  final VoidCallback? onOpenSettings;
 
   @override
   State<ConversationsScreen> createState() => _ConversationsScreenState();
@@ -328,7 +328,7 @@ class _ConversationsHeader extends StatelessWidget {
   });
 
   final VoidCallback onStartNewConversation;
-  final VoidCallback onOpenSettings;
+  final VoidCallback? onOpenSettings;
   final VoidCallback? onCollapseSidebar;
 
   @override
@@ -362,20 +362,22 @@ class _ConversationsHeader extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
             ),
-            const SizedBox(width: 8),
-            ApolloRoundIconButton(
-              tooltip: sidebar ? 'Collapse sidebar' : 'New conversation',
-              onPressed: onCollapseSidebar ?? onStartNewConversation,
-              icon: sidebar
-                  ? const Icon(Icons.view_sidebar_outlined)
-                  : const Icon(Icons.edit_outlined),
-            ),
-            const SizedBox(width: 8),
-            ApolloRoundIconButton(
-              tooltip: 'Settings',
-              onPressed: onOpenSettings,
-              icon: const Icon(Icons.tune_rounded),
-            ),
+            if (onOpenSettings != null) ...[
+              const SizedBox(width: 8),
+              ApolloRoundIconButton(
+                tooltip: sidebar ? 'Collapse sidebar' : 'New conversation',
+                onPressed: onCollapseSidebar ?? onStartNewConversation,
+                icon: sidebar
+                    ? const Icon(Icons.view_sidebar_outlined)
+                    : const Icon(Icons.edit_outlined),
+              ),
+              const SizedBox(width: 8),
+              ApolloRoundIconButton(
+                tooltip: 'Settings',
+                onPressed: onOpenSettings,
+                icon: const Icon(Icons.tune_rounded),
+              ),
+            ],
           ],
         ),
       ),

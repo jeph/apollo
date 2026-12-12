@@ -1,0 +1,180 @@
+import 'dart:async';
+
+import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/notifications/presentation/notice_host.dart';
+import 'package:apollo/overlay/presentation/bubble_controller.dart';
+import 'package:apollo/overlay/presentation/bubble_panel.dart';
+import 'package:material_ui/material_ui.dart';
+
+class BubbleLayer extends StatefulWidget {
+  const new({
+    required this.controller,
+    required this.primary,
+    required this.child,
+    super.key,
+  });
+  final BubbleController controller;
+  final ChatController primary;
+  final Widget child;
+
+  @override
+  State<BubbleLayer> createState() => _BubbleLayerState();
+}
+
+class _BubbleLayerState extends State<BubbleLayer> {
+  final _threads = <String>{};
+  final GlobalKey<State<StatefulWidget>> _panel = GlobalKey();
+  late final StreamSubscription<String?> _selections;
+  late final StreamSubscription<String> _closures;
+  late final StreamSubscription<String> _deletions;
+  ChatController? _overlay;
+  bool _visible = false;
+  bool _switcher = false;
+  bool _scheduled = false;
+  BubbleController get _host => widget.controller;
+  ChatController get _chat => _visible ? _overlay! : widget.primary;
+
+  @override
+  void initState() {
+    super.initState();
+    _host.addListener(_visibilityChanged);
+    _selections = _host.selections.listen(_select);
+    _closures = _host.closures.listen(_close);
+    _deletions = widget.primary.deletedConversations.listen(_close);
+    widget.primary.addListener(_scheduleRender);
+    _syncVisibility();
+  }
+
+  @override
+  void dispose() {
+    _host.removeListener(_visibilityChanged);
+    widget.primary.removeListener(_scheduleRender);
+    unawaited(_selections.cancel());
+    unawaited(_closures.cancel());
+    unawaited(_deletions.cancel());
+    _overlay?.dispose();
+    super.dispose();
+  }
+
+  void _visibilityChanged() => setState(_syncVisibility);
+
+  void _syncVisibility() {
+    if (!_host.enabled) {
+      _threads.clear();
+      _overlay?.dispose();
+      _overlay = null;
+    }
+    final visible = _host.enabled && _host.expanded;
+    if (_visible == visible) return;
+    _visible = visible;
+    _switcher = false;
+    if (!visible) return;
+    _overlay ??= widget.primary.createView()..addListener(_changed);
+    _overlay!.startNewConversation();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _visible) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    });
+  }
+
+  void _changed() {
+    if (!_visible) return;
+    final id = _chat.activeConversationId;
+    if (id != null) _threads.add(id);
+    if (id != null || _chat.showingInbox) _switcher = false;
+    setState(() {});
+  }
+
+  void _select(String? id) {
+    if (!_visible) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (id == null || id.isEmpty) {
+      _chat.startNewConversation();
+      setState(() => _switcher = id != null);
+      return;
+    }
+    _chat.openConversation(id);
+  }
+
+  void _close(String id) {
+    if (!_threads.remove(id)) return;
+    if (_visible && _chat.activeConversationId == id) _select(null);
+    _scheduleRender();
+  }
+
+  void _scheduleRender() {
+    if (!_host.enabled || _scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _render());
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _render() {
+    _scheduled = false;
+    if (!mounted || !_host.enabled) return;
+    final box = _panel.currentContext?.findRenderObject() as RenderBox?;
+    final top = box?.localToGlobal(Offset.zero).dy;
+    final unread =
+        _chat.inboxCards.where((c) => !c.isRead).length +
+        _chat.conversations
+            .where((c) => _chat.isConversationUnread(c.id))
+            .length;
+    final titles = {
+      for (final c in _chat.conversations)
+        if (_threads.contains(c.id)) c.id: resolveConversationDisplayTitle(c),
+    };
+    unawaited(
+      _host.render(
+        threads: {
+          for (final id in _threads)
+            id: titles[id] ?? resolveConversationDisplayTitle(null),
+        },
+        selected: _switcher || _chat.showingInbox
+            ? ''
+            : _chat.activeConversationId,
+        unread: unread,
+        dark: Theme.of(context).brightness == Brightness.dark,
+        panelTop: top == null
+            ? null
+            : (top * MediaQuery.devicePixelRatioOf(context)).round(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _scheduleRender();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(
+          offstage: _visible,
+          child: ExcludeFocus(excluding: _visible, child: widget.child),
+        ),
+        NoticeHost(
+          key: ObjectKey(_chat),
+          controller: _chat,
+          child: const SizedBox.shrink(),
+        ),
+        if (_visible)
+          NotificationListener<SizeChangedLayoutNotification>(
+            onNotification: (_) {
+              _scheduleRender();
+              return false;
+            },
+            child: BubblePanel(
+              key: ValueKey(_switcher ? '' : _chat.activeConversationId),
+              controller: _chat,
+              panelKey: _panel,
+              onLayout: _scheduleRender,
+              switcher: _switcher,
+              onSelect: _select,
+              onDismiss: () => unawaited(_host.dismiss()),
+            ),
+          ),
+      ],
+    );
+  }
+}
