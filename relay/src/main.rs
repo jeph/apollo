@@ -66,7 +66,11 @@ async fn main() -> ExitCode {
 
     let push = match env::var_os(CREDENTIALS_ENV)
         .as_deref()
-        .map(|path| push::from_service_account(path.as_ref()))
+        .map(|path| {
+            let keys = env::var_os("RELAY_PUSH_GRANT_KEY_FILE")
+                .ok_or("FCM requires RELAY_PUSH_GRANT_KEY_FILE")?;
+            push::from_service_account(path.as_ref(), keys.as_ref())
+        })
         .transpose()
     {
         Ok(sender) => sender,

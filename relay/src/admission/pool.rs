@@ -31,7 +31,7 @@ pub(super) enum Rejection {
 
 #[derive(Debug)]
 pub(super) struct Socket {
-    ip: IpAddr,
+    pub(super) ip: IpAddr,
     role: Role,
     preauth: bool,
 }

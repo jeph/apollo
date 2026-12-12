@@ -91,7 +91,7 @@ impl FcmSender {
 
 impl PushSender for FcmSender {
     fn send(&self, push: Push) -> Pin<Box<dyn Future<Output = Delivery> + Send + '_>> {
-        let body = payload::encode(&push);
+        let body = payload::encode(&push, SystemTime::now());
         Box::pin(async move {
             let Ok(body) = body else {
                 return Delivery::Failed;
@@ -205,6 +205,25 @@ mod fcm_delivery {
 
             assert_eq!(result.ok(), Some(Delivery::Failed), "{body}");
         }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn should_keep_the_installation_when_fcm_rejects_the_payload()
+    -> Result<(), Box<dyn Error>> {
+        let body = json!({
+            "error": {"details": [{
+                "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError",
+                "errorCode": "INVALID_ARGUMENT"
+            }]}
+        });
+        let response = http::Response::builder()
+            .status(StatusCode::BAD_REQUEST)
+            .body(body.to_string())?;
+
+        let result = classify(response.into(), Arc::from("bearer")).await;
+
+        assert_eq!(result.ok(), Some(Delivery::Failed));
         Ok(())
     }
 

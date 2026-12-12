@@ -2,12 +2,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::mailbox::domain::{DeviceId, PluginControlCommand};
-use crate::push::domain::{Delivery, Kind, Push};
+use crate::push::authorization::{Enrollment, PushError, Request, Response};
+use crate::push::domain::{self, Delivery, Kind};
 
 pub const JSONRPC_VERSION: &str = "2.0";
 pub const METHOD_APP_CONNECT: &str = "app_connect";
 pub const METHOD_PING: &str = "ping";
 const METHOD_PUSH: &str = "push";
+const METHOD_BEGIN_PUSH: &str = "begin_push";
+const METHOD_CONFIRM_PUSH: &str = "confirm_push";
 
 pub const ERROR_CODE_PARSE_ERROR: i64 = -32700;
 pub const ERROR_CODE_INVALID_REQUEST: i64 = -32600;
@@ -15,22 +18,37 @@ pub const ERROR_CODE_METHOD_NOT_FOUND: i64 = -32601;
 const ERROR_CODE_INVALID_PARAMS: i64 = -32602;
 const ERROR_CODE_PUSH_DISABLED: i64 = -32001;
 const ERROR_CODE_PUSH_BUSY: i64 = -32002;
+const ERROR_CODE_INVALID_PROOF: i64 = -32003;
+const ERROR_CODE_CHALLENGE_UNAVAILABLE: i64 = -32004;
 
 pub(super) enum ControlAction {
     Reply(String),
-    Push { id: Value, push: Push },
+    Push { id: Value, request: Request },
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(super) enum PushError {
-    Disabled,
-    Busy,
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BeginParams {
+    device_id: String,
+    fid: String,
+    request_id: String,
+    grant: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConfirmParams {
+    device_id: String,
+    fid: String,
+    request_id: String,
+    challenge: String,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PushParams {
-    token: String,
+    device_id: String,
+    grant: String,
     conversation_id: String,
     kind: String,
     preview: Option<String>,
@@ -114,7 +132,7 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
         return invalid_request();
     };
     let id = object.remove("id");
-    let Some(method) = object.get("method").and_then(Value::as_str) else {
+    let Some(Value::String(method)) = object.remove("method") else {
         return invalid_request();
     };
     if object.get("jsonrpc").and_then(Value::as_str) != Some(JSONRPC_VERSION) || method.is_empty() {
@@ -125,11 +143,11 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
         return invalid_request();
     }
 
-    let reply = match method {
+    let reply = match method.as_str() {
         METHOD_PING => encode_success(id, PingResult { ok: true }),
-        METHOD_PUSH => {
-            if let Some(push) = decode_push(object.remove("params")) {
-                return Some(ControlAction::Push { id, push });
+        METHOD_PUSH | METHOD_BEGIN_PUSH | METHOD_CONFIRM_PUSH => {
+            if let Some(request) = decode_push(&method, object.remove("params")) {
+                return Some(ControlAction::Push { id, request });
             }
             encode_error(id, ERROR_CODE_INVALID_PARAMS, "invalid params")
         }
@@ -143,30 +161,71 @@ fn invalid_request() -> Option<ControlAction> {
         .map(ControlAction::Reply)
 }
 
-fn decode_push(value: Option<Value>) -> Option<Push> {
-    let params: PushParams = serde_json::from_value(value.filter(Value::is_object)?).ok()?;
-    Push::new(
-        params.token,
-        params.conversation_id,
-        Kind::parse(&params.kind)?,
-        params.preview,
-    )
+fn decode_push(method: &str, value: Option<Value>) -> Option<Request> {
+    let value = value.filter(Value::is_object)?;
+    match method {
+        METHOD_BEGIN_PUSH => {
+            let p: BeginParams = serde_json::from_value(value).ok()?;
+            let enrollment = Enrollment::new(p.device_id, p.fid, p.request_id)?;
+            Some(Request::Begin {
+                enrollment,
+                grant: p.grant,
+            })
+        }
+        METHOD_CONFIRM_PUSH => {
+            let p: ConfirmParams = serde_json::from_value(value).ok()?;
+            let enrollment = Enrollment::new(p.device_id, p.fid, p.request_id)?;
+            Some(Request::Confirm {
+                enrollment,
+                challenge: p.challenge,
+            })
+        }
+        METHOD_PUSH => {
+            let p: PushParams = serde_json::from_value(value).ok()?;
+            let kind = Kind::parse(&p.kind)?;
+            if !domain::valid_content(&p.conversation_id, kind, p.preview.as_deref()) {
+                return None;
+            }
+            Some(Request::Notify {
+                device: DeviceId::new(p.device_id).ok()?,
+                grant: p.grant,
+                conversation_id: p.conversation_id,
+                kind,
+                preview: p.preview,
+            })
+        }
+        _ => None,
+    }
 }
 
 pub(super) fn encode_push_response(
     id: Value,
-    outcome: Result<Delivery, PushError>,
+    outcome: Result<Response, PushError>,
 ) -> Option<String> {
-    let status = match outcome {
-        Ok(Delivery::Sent) => "sent",
-        Ok(Delivery::DeadToken) => "dead_token",
-        Ok(Delivery::Failed) => "failed",
-        Err(PushError::Disabled) => {
-            return encode_error(id, ERROR_CODE_PUSH_DISABLED, "push disabled");
+    match outcome {
+        Ok(Response::Delivery(delivery)) => {
+            let status = match delivery {
+                Delivery::Sent => "sent",
+                Delivery::DeadToken => "dead_token",
+                Delivery::Failed => "failed",
+            };
+            encode_success(id, PushResult { status })
         }
-        Err(PushError::Busy) => return encode_error(id, ERROR_CODE_PUSH_BUSY, "push busy"),
-    };
-    encode_success(id, PushResult { status })
+        Ok(Response::Authorized(authorized)) => {
+            encode_success(id, serde_json::json!({"authorized":authorized}))
+        }
+        Ok(Response::Issued(grant)) => encode_success(id, serde_json::json!({"grant":grant})),
+        Err(PushError::Disabled) => encode_error(id, ERROR_CODE_PUSH_DISABLED, "push disabled"),
+        Err(PushError::Busy) => encode_error(id, ERROR_CODE_PUSH_BUSY, "push busy"),
+        Err(PushError::InvalidProof) => {
+            encode_error(id, ERROR_CODE_INVALID_PROOF, "invalid push proof")
+        }
+        Err(PushError::Unavailable) => encode_error(
+            id,
+            ERROR_CODE_CHALLENGE_UNAVAILABLE,
+            "challenge unavailable",
+        ),
+    }
 }
 
 fn is_valid_jsonrpc_id(value: &Value) -> bool {

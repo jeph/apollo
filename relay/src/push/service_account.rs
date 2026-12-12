@@ -8,9 +8,10 @@ use reqwest::Client;
 use reqwest::redirect::Policy;
 use serde::Deserialize;
 
+use super::PushService;
 use super::auth::GoogleAuth;
-use super::domain::PushSender;
 use super::fcm::FcmSender;
+use super::grants::GrantKeys;
 
 #[derive(Deserialize)]
 struct ServiceAccount {
@@ -21,7 +22,7 @@ struct ServiceAccount {
     private_key: String,
 }
 
-pub fn from_service_account(path: &Path) -> Result<Arc<dyn PushSender>, &'static str> {
+pub fn from_service_account(path: &Path, grant_keys: &Path) -> Result<PushService, &'static str> {
     let bytes = fs::read(path).map_err(|_| "cannot read service account file")?;
     let account: ServiceAccount =
         serde_json::from_slice(&bytes).map_err(|_| "invalid service account JSON")?;
@@ -44,5 +45,11 @@ pub fn from_service_account(path: &Path) -> Result<Arc<dyn PushSender>, &'static
         .build()
         .map_err(|_| "could not initialize HTTPS client")?;
     let auth = GoogleAuth::new(client.clone(), account.client_email, key);
-    Ok(Arc::new(FcmSender::new(client, auth, &account.project_id)))
+    let sender = Arc::new(FcmSender::new(client, auth, &account.project_id));
+    let keys = fs::read_to_string(grant_keys).map_err(|_| "cannot read push grant key file")?;
+    Ok(PushService::new(
+        sender,
+        GrantKeys::parse(&keys, account.project_id)?,
+        aws_lc_rs::rand::fill,
+    ))
 }

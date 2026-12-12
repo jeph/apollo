@@ -19,12 +19,12 @@ use crate::health::domain::HealthReporter;
 use crate::health::http;
 use crate::mailbox::domain::MailboxRegistry;
 use crate::mailbox::ws;
-use crate::push::domain::PushSender;
+use crate::push::PushService;
 
 pub fn build_router(
     reporter: Arc<dyn HealthReporter>,
     registry: Arc<MailboxRegistry<WebSocket>>,
-    push: Option<Arc<dyn PushSender>>,
+    push: Option<PushService>,
 ) -> Router {
     http::router(reporter).merge(ws::router(registry, push))
 }

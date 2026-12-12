@@ -82,7 +82,7 @@ impl Drop for Lease {
 }
 
 impl Connection {
-    pub(crate) fn admit(&self, headers: &HeaderMap, role: Role) -> Result<(), StatusCode> {
+    pub(crate) fn admit(&self, headers: &HeaderMap, role: Role) -> Result<IpAddr, StatusCode> {
         let lease = self.0.upgrade().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
         let mut slot = lease
             .socket
@@ -110,8 +110,9 @@ impl Connection {
                     StatusCode::SERVICE_UNAVAILABLE
                 }
             })?;
+        let network = socket.ip;
         *slot = Some(socket);
-        Ok(())
+        Ok(network)
     }
 
     pub(crate) fn established(&self) {
