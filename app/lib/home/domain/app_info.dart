@@ -2,7 +2,7 @@ import 'package:meta/meta.dart';
 
 @immutable
 final class AppInfo {
-  const AppInfo({required this.title, required this.message});
+  const new({required this.title, required this.message});
 
   final String title;
   final String message;

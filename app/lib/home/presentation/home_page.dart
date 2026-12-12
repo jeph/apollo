@@ -1,8 +1,8 @@
 import 'package:apollo/home/domain/app_info.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class HomePage extends StatelessWidget {
-  const HomePage({required this.appInfo, super.key});
+  const new({required this.appInfo, super.key});
 
   final AppInfo appInfo;
 

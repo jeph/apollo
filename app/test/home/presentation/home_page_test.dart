@@ -4,7 +4,7 @@ import 'package:apollo/home/domain/app_info_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _FakeAppInfoRepository implements AppInfoRepository {
-  const _FakeAppInfoRepository(this._appInfo);
+  const new(this._appInfo);
 
   final AppInfo _appInfo;
 

@@ -1,9 +1,9 @@
 import 'package:apollo/home/domain/app_info_repository.dart';
 import 'package:apollo/home/presentation/home_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ApolloApp extends StatelessWidget {
-  const ApolloApp({required this.appInfoRepository, super.key});
+  const new({required this.appInfoRepository, super.key});
 
   final AppInfoRepository appInfoRepository;
 
