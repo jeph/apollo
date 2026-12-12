@@ -18,94 +18,106 @@ Apollo is a personal mobile chat app for a self-hosted [Hermes Agent](https://gi
 - `app/` — Flutter mobile client (iOS and Android, Drift local storage).
 - `relay/` — Stateless Rust WebSocket and push relay.
 - `plugin/` — In-process Python Hermes platform plugin (SQLAlchemy local store for pairing and inbox metadata).
-- `dev/` — Local Docker testing environment (`relay`, `hermes` with editable `plugin/`, and `fake-llm`).
+- `dev/` — Local Docker testing environment (`relay`, `hermes` with editable `plugin/`, `fake-llm`, and the `apollo-dev` Python CLI).
 - `docs/` — Design specification and mockups.
 
 ## Development
 
 ### Prerequisites
 
-- Docker with Docker Compose v2 (for the local testing environment)
+- Docker with Docker Compose v2 and Python (`uv`) for the local testing environment
 - Component toolchains as needed:
-  - Python (`uv`) for `plugin/` and `dev/fake-llm/`
+  - Python (`uv`) for `plugin/`, `dev/`, and `dev/fake-llm/`
   - Rust (`cargo`, `rustfmt`, `clippy`) for `relay/`
   - Flutter / Dart for `app/`
 
 ### Local testing environment
 
-`dev/` provides a self-contained, per-task isolated Docker stack managed by `dev/stack.sh`:
+`dev/` provides a self-contained, per-task isolated Docker stack controlled by the `apollo-dev` Python CLI (`uv run --project dev apollo-dev`):
 
 - **`relay`** — Built from `relay/`, exposed on an ephemeral loopback port (`127.0.0.1:<port>`).
 - **`fake-llm`** — Scriptable OpenAI-compatible mock LLM server (`dev/fake-llm/`) with no external API keys or network dependencies, exposed on an ephemeral loopback port.
 - **`hermes`** — Official `nousresearch/hermes-agent:stable` image with `plugin/` editable-installed and bind-mounted read-only at `/opt/apollo-plugin`, pre-configured to talk to `http://fake-llm:8000/v1` (model `fake-gpt`) and `ws://relay:8080`.
 
-Every stack is namespaced by `<task-id>` (Docker Compose project `apollo-<task-id>`) with its own containers, bridge network, volume, and ephemeral host ports, so multiple tasks or agents can run concurrently without collisions.
+Every stack is namespaced by `<task-id>` (Docker Compose project `apollo-<task-id>`) with its own containers, bridge network, volume, and ephemeral host ports, so multiple tasks or agents can run concurrently without collisions. All `apollo-dev llm` commands resolve the stack's `fake-llm` port from `<task-id>` automatically and validate both request and response payloads with Pydantic schemas.
 
 #### Start, inspect, and stop a stack
 
 ```bash
-# Start a task-isolated stack and export its ephemeral URLs/ports
-eval "$(./dev/stack.sh up my-task)"
+# Start a task-isolated stack and print its endpoints as JSON
+uv run --project dev apollo-dev stack up my-task
+
+# Optionally emit shell-eval-safe environment variables instead of JSON
+eval "$(uv run --project dev apollo-dev stack up my-task --format env)"
 
 # Show endpoints and container status
-./dev/stack.sh info my-task
+uv run --project dev apollo-dev stack info my-task
+
+# Verify both relay and fake-llm /health endpoints
+uv run --project dev apollo-dev stack health my-task
 
 # Tail service logs (optionally pass a service: relay, hermes, or fake-llm)
-./dev/stack.sh logs my-task
-./dev/stack.sh logs my-task hermes
+uv run --project dev apollo-dev stack logs my-task
+uv run --project dev apollo-dev stack logs my-task hermes --tail 100
 
 # Run commands inside the Hermes container (runs as the unprivileged `hermes` user)
-./dev/stack.sh exec-hermes my-task hermes gateway status
-./dev/stack.sh exec-hermes my-task hermes chat -q "Hello"
+uv run --project dev apollo-dev stack exec-hermes my-task hermes gateway status
+uv run --project dev apollo-dev stack exec-hermes my-task hermes chat -q "Hello"
 
 # Tear down containers, volumes, network, and task-scoped images
-./dev/stack.sh down my-task
+uv run --project dev apollo-dev stack down my-task
 ```
 
-`eval "$(./dev/stack.sh up <task-id>)"` exports:
+`stack up` (JSON keys / `--format env` variables):
 
-- `PROJECT` — Compose project name (`apollo-<task-id>`)
-- `RELAY_PORT`, `FAKE_LLM_PORT` — Ephemeral host ports
-- `RELAY_HTTP_URL`, `RELAY_WS_URL` — Host URLs for the relay (`http://127.0.0.1:<port>`, `ws://127.0.0.1:<port>`)
-- `FAKE_LLM_URL` — Host URL for `fake-llm` (`http://127.0.0.1:<port>`)
-- `ANDROID_ADB_REVERSE` — Ready-to-run `adb reverse` command for Android emulators
+- `project` / `PROJECT` — Compose project name (`apollo-<task-id>`)
+- `relay_port`, `fake_llm_port` / `RELAY_PORT`, `FAKE_LLM_PORT` — Ephemeral host ports
+- `relay_http_url`, `relay_ws_url` / `RELAY_HTTP_URL`, `RELAY_WS_URL` — Host URLs for the relay (`http://127.0.0.1:<port>`, `ws://127.0.0.1:<port>`)
+- `fake_llm_url` / `FAKE_LLM_URL` — Host URL for `fake-llm` (`http://127.0.0.1:<port>`)
+- `android_adb_reverse` / `ANDROID_ADB_REVERSE` — Ready-to-run `adb reverse` command for Android emulators
 
 #### Scripting `fake-llm`
 
-`fake-llm` serves `/health`, `/v1/models`, and `/v1/chat/completions` (both non-streaming and SSE streaming). Control it over HTTP during tests:
+`fake-llm` serves `/health`, `/v1/models`, and `/v1/chat/completions` (non-streaming and SSE streaming). Control it with schema-validated `apollo-dev llm` commands (pass `<task-id>` to target a stack, or `--url http://127.0.0.1:<port>` for a standalone server):
 
 ```bash
-# Queue one or more deterministic replies (FIFO; falls back to a default reply when empty)
-curl -fsS -X POST "${FAKE_LLM_URL}/_control/queue" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "replies": [
-      {
-        "content": "Hello from fake-llm!",
-        "reasoning_content": "Thinking step...",
-        "chunk_size": 0
-      }
-    ]
-  }'
+# Check health and list models
+uv run --project dev apollo-dev llm health my-task
+uv run --project dev apollo-dev llm models my-task
+
+# Queue a single reply via flags
+uv run --project dev apollo-dev llm queue my-task \
+  --content "Hello from fake-llm!" \
+  --reasoning "Thinking step..."
+
+# Queue a reply with tool calls or a simulated upstream error
+uv run --project dev apollo-dev llm queue my-task \
+  --tool-call '{"id":"call_1","name":"get_weather","arguments":{"city":"Paris"}}'
+uv run --project dev apollo-dev llm queue my-task \
+  --status-code 503 --error-message "Upstream overloaded"
+
+# Queue multiple replies from JSON or a file (`--file -` reads stdin)
+uv run --project dev apollo-dev llm queue my-task \
+  --json '{"replies":[{"content":"First"},{"content":"Second","chunk_size":4}]}'
 
 # Inspect all recorded /v1/chat/completions requests
-curl -fsS "${FAKE_LLM_URL}/_control/requests"
+uv run --project dev apollo-dev llm requests my-task
 
-# Reset queued replies and recorded requests
-curl -fsS -X POST "${FAKE_LLM_URL}/_control/reset"
+# Clear queued replies and recorded requests
+uv run --project dev apollo-dev llm reset my-task
 ```
 
-Queued reply objects also accept `tool_calls`, `finish_reason`, `status_code`, and `error_message` to exercise tool-call flows and upstream LLM errors.
+Invalid payloads (unknown fields, wrong types, empty reply lists, invalid tool-call JSON, or combining error `status_code` with normal content) fail immediately with exit code `2` before any HTTP request is sent.
 
 #### Connecting mobile simulators/emulators (debug builds)
 
-- **iOS Simulator:** Shares host loopback — connect directly to `${RELAY_WS_URL}`.
-- **Android Emulator:** Forward the relay port with `eval "$ANDROID_ADB_REVERSE"` and connect to `${RELAY_WS_URL}`, or connect directly to `ws://10.0.2.2:${RELAY_PORT}`.
+- **iOS Simulator:** Shares host loopback — connect directly to `relay_ws_url`.
+- **Android Emulator:** Forward the relay port using `android_adb_reverse` (`adb reverse tcp:<port> tcp:<port>`) and connect to `relay_ws_url`, or connect directly to `ws://10.0.2.2:<relay_port>`.
 
 #### Rebuilding after code changes
 
-- `plugin/` is bind-mounted into the Hermes container (editable install). Restart Hermes or re-run `dev/stack.sh up <task-id>` to pick up Python code changes or new dependencies.
-- Changes to `relay/` or `dev/fake-llm/` are picked up automatically when running `dev/stack.sh up <task-id>` (`docker compose up --build`).
+- `plugin/` is bind-mounted into the Hermes container (editable install). Restart Hermes or re-run `uv run --project dev apollo-dev stack up <task-id>` to pick up Python code changes or new dependencies.
+- Changes to `relay/` or `dev/fake-llm/` are picked up automatically when running `uv run --project dev apollo-dev stack up <task-id>` (`docker compose up --build`).
 
 ### Static checks and unit tests
 
@@ -118,6 +130,9 @@ Queued reply objects also accept `tool_calls`, `finish_reason`, `status_code`, a
 
 # Mobile app
 (cd app && dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && flutter test)
+
+# Dev CLI
+(cd dev && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 
 # Fake LLM
 (cd dev/fake-llm && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)

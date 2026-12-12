@@ -15,6 +15,10 @@
 - `app/` — Mobile client (Flutter / Dart, `dart format`, `dart analyze`, `very_good_analysis`):
   - `dart format --output=none --set-exit-if-changed .`
   - `dart analyze --fatal-infos`
+- `dev/` — Local test stack and fake-LLM CLI (`apollo-dev`, Python, `uv`, `ruff`, `ty`):
+  - `uv run ruff format --check`
+  - `uv run ruff check`
+  - `uv run ty check`
 - `dev/fake-llm/` — Scriptable fake OpenAI-compatible LLM server for local E2E testing (Python, `uv`, `ruff`, `ty`):
   - `uv run ruff format --check`
   - `uv run ruff check`
@@ -71,9 +75,9 @@
 
 - Do each task in its own dedicated `git worktree`, and clean up the worktree when finished.
 - **Verify every task end to end with proof:** don't stop at unit tests or static checks — exercise the changed behavior on the real surface and show evidence. For UI or interaction changes (e.g., pairing, chat, menus), capture and show screenshots of the affected states; for relay, plugin, or integration changes, demonstrate the full flow working (e.g., the app communicating through the relay and Hermes stack).
-- **Use the local testing environment for task verification:** when verifying runtime, integration, or cross-component behavior (relay, Hermes + plugin, or mobile app against the backend), use the `dev/` Docker testing environment (`dev/stack.sh up <task-id>`) rather than ad-hoc setups or live LLM APIs. Script deterministic LLM responses and inspect requests via `fake-llm`'s `/_control/*` endpoints (see `README.md` for usage).
-- **Isolate verification environments per task:** assume other agents are running concurrently on the same machine. Give every ephemeral resource spun up for verification — `dev/stack.sh` stacks, Android emulators, iOS simulators, and local servers — a task-specific name/instance (`<task-id>`) and non-conflicting ports; never reuse or interfere with resources belonging to other tasks.
-- **Clean up after verification:** once verification finishes, stop and remove every container, network, volume, image, emulator/simulator, and background process created for the task (including `dev/stack.sh down <task-id>`) — scoped strictly to this task's resources so concurrent agents are unaffected.
+- **Use the local testing environment for task verification:** when verifying runtime, integration, or cross-component behavior (relay, Hermes + plugin, or mobile app against the backend), use the `dev/` Docker testing environment via `uv run --project dev apollo-dev` rather than ad-hoc setups, raw `curl`, or live LLM APIs. Script deterministic LLM responses and inspect requests via `apollo-dev llm` commands (see `README.md` for usage).
+- **Isolate verification environments per task:** assume other agents are running concurrently on the same machine. Give every ephemeral resource spun up for verification — `apollo-dev stack` instances, Android emulators, iOS simulators, and local servers — a task-specific name/instance (`<task-id>`) and non-conflicting ports; never reuse or interfere with resources belonging to other tasks.
+- **Clean up after verification:** once verification finishes, stop and remove every container, network, volume, image, emulator/simulator, and background process created for the task (including `uv run --project dev apollo-dev stack down <task-id>`) — scoped strictly to this task's resources so concurrent agents are unaffected.
 
 # Review Workflow
 
