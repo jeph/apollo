@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
-from apollo_plugin.chat import activity, hermes_persistence, history
+from apollo_plugin.chat import activity, hermes_media, hermes_persistence, history
+from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
@@ -25,15 +27,18 @@ class HermesHistoryStore:
         hermes_home: pathlib.Path,
         *,
         reader_opener: hermes_persistence.PersistenceOpener | None = None,
+        attachment_store: media.Store | None = None,
         lookup_card: Callable[[str], inbox_domain.InboxCard | None] | None = None,
-        transcript_read_factory: Callable[..., object] | None = None,
-        transcript_view_all: object = None,
+        transcript_types: tuple[Callable[..., object], object] | None = None,
     ) -> None:
         self._hermes_home = hermes_home
         self._reader_opener = reader_opener
+        self._attachments = attachment_store
         self._lookup_card = lookup_card
-        self._transcript_read_factory = transcript_read_factory
-        self._transcript_view_all = transcript_view_all
+        self._transcript_read_factory, self._transcript_view_all = transcript_types or (
+            None,
+            None,
+        )
 
     async def read_conversation_history(
         self,
@@ -69,9 +74,13 @@ class HermesHistoryStore:
                 )
             if messages is None:
                 return None
-            return hermes_persistence.without_inbox_quote(
+            visible = hermes_persistence.without_inbox_quote(
                 conversation_id, messages, self._lookup_card
             )
+            if not self._attachments:
+                return visible
+            saved = self._attachments.list_messages(conversation_id)
+            return tuple(_with_attachments(message, saved) for message in visible)
         except FileNotFoundError:
             return None
         except OSError as exc:
@@ -82,6 +91,22 @@ class HermesHistoryStore:
             )
             msg = f"failed to read history for conversation {conversation_id!r}: {exc}"
             raise chat_domain.GatewayUnavailableError(msg) from exc
+
+
+def _with_attachments(
+    message: history.HistoryMessage, saved: Mapping[str, media.Message]
+) -> history.HistoryMessage:
+    key = (
+        media.assistant_key(message.message_id)
+        if message.role is chat_domain.MessageRole.ASSISTANT
+        else media.user_key(message.client_message_id or "")
+    )
+    original = saved.get(key)
+    if not original:
+        return message
+    return dataclasses.replace(
+        message, content=original.text, attachments=original.attachments
+    )
 
 
 def read_conversation_history_in_store(
@@ -198,6 +223,8 @@ def map_raw_transcript_row(
         else (False, None)
     )
     content = _extract_row_content(raw_role, raw_content)
+    if raw_role == chat_domain.MessageRole.ASSISTANT:
+        content = hermes_media.without_media_directives(content)
 
     return history.StoredTranscriptRow(
         row_id=raw_id,

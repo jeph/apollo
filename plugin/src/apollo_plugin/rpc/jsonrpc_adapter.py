@@ -219,6 +219,12 @@ def build_rpc_methods(
             service.handle_send,
             wire_models.send_result_from_domain,
         ),
+        rpc_domain.METHOD_GET_ATTACHMENT: _bind_async_method(
+            wire_models.GetAttachmentParams,
+            wire_models.get_attachment_params_to_domain,
+            service.handle_get_attachment,
+            wire_models.get_attachment_result_from_domain,
+        ),
         rpc_domain.METHOD_STOP: _bind_async_method(
             wire_models.StopParams,
             wire_models.stop_params_to_domain,

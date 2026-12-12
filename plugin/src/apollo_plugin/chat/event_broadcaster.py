@@ -226,12 +226,17 @@ class RpcChatEventPublisher:
 
     async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
         event_id = None
-        if event.role == chat_domain.MessageRole.ASSISTANT and not event.is_failure:
+        if (
+            event.role == chat_domain.MessageRole.ASSISTANT
+            and not event.is_failure
+            and not event.is_update
+        ):
             event_id = self._hub.notify(
                 push_service.Notice(
                     event.conversation_id,
                     push_domain.Kind.REPLY,
-                    event.content,
+                    event.content
+                    or (event.attachments[0].name if event.attachments else ""),
                 )
             )
         wire_payload = wire_models.MessageEventParams(
@@ -241,6 +246,9 @@ class RpcChatEventPublisher:
             content=event.content,
             timestamp_ms=event.timestamp_ms,
             message_id=event.message_id,
+            attachments=[
+                wire_models.attachment_from_domain(item) for item in event.attachments
+            ],
             client_message_id=event.client_message_id,
         )
         await self._hub.broadcast(

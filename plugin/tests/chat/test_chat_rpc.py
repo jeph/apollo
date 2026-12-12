@@ -11,6 +11,8 @@ import pytest
 
 from apollo_plugin.chat import (
     activity,
+    attachment_store,
+    attachments,
     conversations,
     event_broadcaster,
     history,
@@ -266,6 +268,9 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
             dedup_store=dedup_store,
+            attachment_store=attachment_store.SqlAlchemyAttachmentStore(
+                engine, id_factory=lambda: "1" * 32
+            ),
             dispatcher=dispatcher,
             event_publisher=publisher,
             transcript_reader=_EmptyTranscriptReader(),
@@ -319,6 +324,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
             handlers=rpc_domain.RpcHandlers(
                 pair_handler=context.pair_handler,
                 send_handler=chat_handler,
+                get_attachment_handler=chat_handler,
                 stop_handler=chat_handler,
                 sync_handler=conv_handler,
                 rename_handler=conv_handler,
@@ -460,6 +466,151 @@ class TestInboxReplies:
 
 
 class TestChatRpcOverNoise:
+    def test_should_share_files_only_with_paired_devices_until_deletion(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
+            )
+            peer = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="peer"
+            )
+            unpaired = await _connect_client(
+                harness, psk=harness.pairing_psk, device_id=None, session_id="pairing"
+            )
+            params = {
+                "conversation_id": "thread",
+                "client_message_id": "upload",
+                "text": "",
+                "attachments": [
+                    {
+                        "name": "東京.txt",
+                        "mime_type": "text/plain",
+                        "data_base64": "YWJj",
+                    }
+                ],
+            }
+            metadata = {
+                "name": "東京.txt",
+                "mime_type": "text/plain",
+                "id": "1" * 32,
+                "size_bytes": 3,
+            }
+            expected = {
+                "conversation_id": "thread",
+                "client_message_id": "upload",
+                "attachments": [metadata],
+            }
+            send = jsonrpcclient.request_json("send", params=params, id=1).encode()
+            download = jsonrpcclient.request_json(
+                "get_attachment", params={"id": "1" * 32}, id=2
+            ).encode()
+            try:
+                harness.dispatcher.fail_unavailable = True
+                await phone[0].send_message(send)
+                assert (await _recv_json(phone[0]))["error"]["data"][
+                    "reason"
+                ] == "gateway_unavailable"
+                await phone[0].send_message(download)
+                assert (await _recv_json(phone[0]))["error"]["data"][
+                    "reason"
+                ] == "not_found"
+                harness.dispatcher.fail_unavailable = False
+                await phone[0].send_message(send)
+                event = {
+                    "jsonrpc": "2.0",
+                    "method": "message",
+                    "params": dict(
+                        expected,
+                        content="",
+                        role="user",
+                        timestamp_ms=_FIXED_TIME_MS,
+                        message_id=None,
+                    ),
+                }
+                assert await _recv_json(phone[0]) == event
+                assert await _recv_json(peer[0]) == event
+                assert (await _recv_json(phone[0]))["result"] == dict(
+                    expected, deduplicated=False
+                )
+                harness.dedup_store.prune_older_than(_FIXED_TIME + dt.timedelta(days=8))
+                await phone[0].send_message(send)
+                assert (await _recv_json(phone[0]))["result"] == dict(
+                    expected, deduplicated=True
+                )
+                assert [m.attachments for m in harness.dispatcher.messages] == [
+                    (attachments.Upload("東京.txt", "text/plain", b"abc"),)
+                ]
+                await peer[0].send_message(download)
+                assert (await _recv_json(peer[0]))["result"] == {"data_base64": "YWJj"}
+                await unpaired[0].send_message(download)
+                assert (await _recv_json(unpaired[0]))["error"]["data"][
+                    "reason"
+                ] == "unauthorized"
+                harness.chat_service.clear_conversation_state("thread")
+                await peer[0].send_message(download)
+                assert (await _recv_json(peer[0]))["error"]["data"][
+                    "reason"
+                ] == "not_found"
+            finally:
+                await _close_sessions(harness, [phone, peer, unpaired])
+
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
+
+    @pytest.mark.parametrize(
+        "invalid",
+        [
+            {"name": "../file"},
+            {"name": "a\\b"},
+            {"name": "x\x00y"},
+            {"name": ".secret"},
+            {"name": "文" * 86},
+            {"mime_type": "not a type"},
+            {"data_base64": ""},
+            {"data_base64": "????"},
+            {"path": "/etc/passwd"},
+        ],
+    )
+    def test_should_reject_unsafe_uploads_without_echoing_payload_or_dispatching(
+        self, tmp_path: pathlib.Path, invalid: dict[str, str]
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
+            )
+            upload = {
+                "name": "private.txt",
+                "mime_type": "text/plain",
+                "data_base64": "c2VjcmV0",
+                **invalid,
+            }
+            try:
+                await phone[0].send_message(
+                    jsonrpcclient.request_json(
+                        "send",
+                        params={
+                            "conversation_id": "thread",
+                            "client_message_id": "upload",
+                            "text": "caption",
+                            "attachments": [upload],
+                        },
+                        id=1,
+                    ).encode()
+                )
+                response = await _recv_json(phone[0])
+                assert response["error"]["data"]["reason"] == "invalid_params"
+                assert "c2VjcmV0" not in str(response)
+                assert "private.txt" not in str(response)
+                assert harness.dispatcher.messages == []
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
+
     def test_should_share_read_and_reply_state_and_retry_failed_dispatch(
         self,
         tmp_path: pathlib.Path,

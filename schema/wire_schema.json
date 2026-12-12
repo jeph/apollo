@@ -208,6 +208,37 @@
       "title": "ApprovalPromptWire",
       "type": "object"
     },
+    "AttachmentWire": {
+      "properties": {
+        "id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "mime_type": {
+          "title": "Mime Type",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "size_bytes": {
+          "exclusiveMinimum": 0,
+          "maximum": 8388608,
+          "title": "Size Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "mime_type",
+        "size_bytes"
+      ],
+      "title": "AttachmentWire",
+      "type": "object"
+    },
     "ChoicePickerOptionWire": {
       "properties": {
         "is_current": {
@@ -519,6 +550,34 @@
       "title": "DeltaEventParams",
       "type": "object"
     },
+    "GetAttachmentParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "GetAttachmentParams",
+      "type": "object"
+    },
+    "GetAttachmentResult": {
+      "properties": {
+        "data_base64": {
+          "title": "Data Base64",
+          "type": "string"
+        }
+      },
+      "required": [
+        "data_base64"
+      ],
+      "title": "GetAttachmentResult",
+      "type": "object"
+    },
     "HelloParams": {
       "properties": {
         "protocol_version": {
@@ -562,6 +621,13 @@
     },
     "HistoryMessageWire": {
       "properties": {
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/AttachmentWire"
+          },
+          "title": "Attachments",
+          "type": "array"
+        },
         "client_message_id": {
           "anyOf": [
             {
@@ -781,6 +847,13 @@
     },
     "MessageEventParams": {
       "properties": {
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/AttachmentWire"
+          },
+          "title": "Attachments",
+          "type": "array"
+        },
         "client_message_id": {
           "anyOf": [
             {
@@ -1456,6 +1529,14 @@
     },
     "SendParams": {
       "properties": {
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/UploadWire"
+          },
+          "maxItems": 8,
+          "title": "Attachments",
+          "type": "array"
+        },
         "client_message_id": {
           "title": "Client Message Id",
           "type": "string"
@@ -1494,6 +1575,13 @@
     },
     "SendResult": {
       "properties": {
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/AttachmentWire"
+          },
+          "title": "Attachments",
+          "type": "array"
+        },
         "client_message_id": {
           "title": "Client Message Id",
           "type": "string"
@@ -1912,6 +2000,36 @@
       "title": "TurnEventParams",
       "type": "object"
     },
+    "UploadWire": {
+      "additionalProperties": false,
+      "properties": {
+        "data_base64": {
+          "maxLength": 11184812,
+          "minLength": 4,
+          "title": "Data Base64",
+          "type": "string"
+        },
+        "mime_type": {
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$",
+          "title": "Mime Type",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "mime_type",
+        "data_base64"
+      ],
+      "title": "UploadWire",
+      "type": "object"
+    },
     "WireConversationAction": {
       "enum": [
         "created",
@@ -2021,6 +2139,12 @@
     "delta_event_params": {
       "$ref": "#/$defs/DeltaEventParams"
     },
+    "get_attachment_params": {
+      "$ref": "#/$defs/GetAttachmentParams"
+    },
+    "get_attachment_result": {
+      "$ref": "#/$defs/GetAttachmentResult"
+    },
     "hello_params": {
       "$ref": "#/$defs/HelloParams"
     },
@@ -2114,6 +2238,8 @@
     "ack_result",
     "send_params",
     "send_result",
+    "get_attachment_params",
+    "get_attachment_result",
     "stop_params",
     "stop_result",
     "sync_params",

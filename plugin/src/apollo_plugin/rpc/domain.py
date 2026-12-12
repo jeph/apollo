@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from apollo_plugin.chat import attachments as media
+
 PROTOCOL_VERSION = 1
 MIN_SUPPORTED_PROTOCOL_VERSION = 1
 MAX_SUPPORTED_PROTOCOL_VERSION = 1
@@ -18,6 +20,7 @@ METHOD_PAIR = "pair"
 METHOD_SET_PUSH_REGISTRATION = "set_push_token"
 METHOD_ACK = "ack"
 METHOD_SEND = "send"
+METHOD_GET_ATTACHMENT = "get_attachment"
 METHOD_STOP = "stop"
 METHOD_SYNC = "sync"
 METHOD_READ_INBOX = "read_inbox"
@@ -131,6 +134,7 @@ class SendRequest:
     client_message_id: str
     text: str
     inbox_card_id: int | None = None
+    attachments: tuple[media.Upload, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -138,6 +142,17 @@ class SendResponse:
     conversation_id: str
     client_message_id: str
     deduplicated: bool
+    attachments: tuple[media.Attachment, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class GetAttachmentRequest:
+    id: str
+
+
+@dataclasses.dataclass(frozen=True)
+class GetAttachmentResponse:
+    data: bytes = dataclasses.field(repr=False)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -382,6 +397,7 @@ class HistoryMessage:
     timestamp_ms: int
     client_message_id: str | None = None
     steps: tuple[ActivityStep, ...] = ()
+    attachments: tuple[media.Attachment, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -505,6 +521,12 @@ class SendHandler(Protocol):
     async def handle_send(self, request: SendRequest) -> SendResponse: ...
 
 
+class GetAttachmentHandler(Protocol):
+    async def handle_get_attachment(
+        self, request: GetAttachmentRequest
+    ) -> GetAttachmentResponse: ...
+
+
 class StopHandler(Protocol):
     async def handle_stop(self, request: StopRequest) -> StopResponse: ...
 
@@ -572,6 +594,7 @@ class RpcSessionServer(Protocol):
 class RpcHandlers:
     pair_handler: PairHandler | None = None
     send_handler: SendHandler | None = None
+    get_attachment_handler: GetAttachmentHandler | None = None
     stop_handler: StopHandler | None = None
     sync_handler: SyncHandler | None = None
     rename_handler: RenameHandler | None = None
@@ -605,6 +628,7 @@ class CoreRpcService:
         self._pair_handler = resolved.pair_handler
         self._push_handler = resolved.push_handler
         self._send_handler = resolved.send_handler
+        self._get_attachment_handler = resolved.get_attachment_handler
         self._stop_handler = resolved.stop_handler
         self._sync_handler = resolved.sync_handler
         self._read_inbox_handler = resolved.read_inbox_handler
@@ -656,6 +680,13 @@ class CoreRpcService:
         if self._send_handler is None:
             raise UnauthorizedError
         return await self._send_handler.handle_send(request)
+
+    async def handle_get_attachment(
+        self, request: GetAttachmentRequest
+    ) -> GetAttachmentResponse:
+        if self._get_attachment_handler is None:
+            raise UnauthorizedError
+        return await self._get_attachment_handler.handle_get_attachment(request)
 
     async def handle_stop(self, request: StopRequest) -> StopResponse:
         if self._stop_handler is None:

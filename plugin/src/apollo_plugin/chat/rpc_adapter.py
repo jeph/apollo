@@ -36,6 +36,7 @@ class ChatRpcAdapter:
                     client_message_id=request.client_message_id,
                     text=request.text,
                     inbox_card_id=request.inbox_card_id,
+                    attachments=request.attachments,
                 ),
                 sender=self._sender,
             )
@@ -52,7 +53,21 @@ class ChatRpcAdapter:
             conversation_id=result.conversation_id,
             client_message_id=result.client_message_id,
             deduplicated=result.deduplicated,
+            attachments=result.attachments,
         )
+
+    async def handle_get_attachment(
+        self,
+        request: rpc_domain.GetAttachmentRequest,
+    ) -> rpc_domain.GetAttachmentResponse:
+        try:
+            data = await self._chat_service.download_attachment(request.id)
+        except chat_domain.GatewayUnavailableError as exc:
+            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        if data is None:
+            msg = "attachment not found"
+            raise rpc_domain.NotFoundError(msg)
+        return rpc_domain.GetAttachmentResponse(data=data)
 
     async def handle_stop(
         self,
@@ -215,6 +230,7 @@ class HistoryRpcAdapter:
                     content=item.content,
                     timestamp_ms=item.timestamp_ms,
                     client_message_id=item.client_message_id,
+                    attachments=item.attachments,
                     steps=tuple(
                         rpc_domain.ActivityStep(
                             step_id=step.step_id,

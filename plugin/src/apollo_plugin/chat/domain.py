@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import collections
 import dataclasses
 import datetime as dt
@@ -8,10 +9,11 @@ import re
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin.chat import activity
+from apollo_plugin.chat import attachments as media
 from apollo_plugin.inbox import domain as inbox_domain
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
+    from collections.abc import Awaitable, Callable, Coroutine
 
 MAX_IDENTIFIER_LENGTH = 128
 MAX_MESSAGE_TEXT_BYTES = 512 * 1024
@@ -87,6 +89,7 @@ class SendMessageRequest:
     client_message_id: str
     text: str
     inbox_card_id: int | None = None
+    attachments: tuple[media.Upload, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -94,6 +97,7 @@ class SendMessageResult:
     conversation_id: str
     client_message_id: str
     deduplicated: bool
+    attachments: tuple[media.Attachment, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -114,6 +118,7 @@ class InboundChatMessage:
     text: str
     sender: AuthenticatedSender
     reply_to: inbox_domain.InboxCard | None = None
+    attachments: tuple[media.Upload, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -134,6 +139,8 @@ class ChatMessageEvent:
     message_id: int | None = None
     client_message_id: str | None = None
     is_failure: bool = False
+    attachments: tuple[media.Attachment, ...] = ()
+    is_update: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -245,6 +252,11 @@ class ChatDependencies:
     turn_lifecycle_listener: TurnLifecycleListener | None = None
     has_active_prompt: Callable[[str], bool] | None = None
     inbox: inbox_domain.InboxService | None = None
+    attachment_store: media.Store | None = None
+    create_delta_filter: Callable[[], Callable[[str], str]] | None = None
+    append_media_reply: (
+        Callable[[str, str, int], Awaitable[PersistedMessage]] | None
+    ) = None
 
 
 @dataclasses.dataclass
@@ -253,6 +265,8 @@ class _ActiveTurnState:
     started_timestamp_ms: int
     client_message_id: str | None
     hermes_turn_id: str | None = None
+    reply: PersistedMessage | None = None
+    filter_delta: Callable[[str], str] | None = None
     emitted_chunks: list[str] = dataclasses.field(default_factory=list)
     pending_chunks: list[str] = dataclasses.field(default_factory=list)
     pending_bytes: int = 0
@@ -297,8 +311,8 @@ def validate_client_message_id(raw: str) -> str:
     return _validate_identifier(raw, "client_message_id")
 
 
-def validate_message_text(raw: str) -> str:
-    if not raw.strip():
+def validate_message_text(raw: str, *, has_attachments: bool = False) -> str:
+    if not has_attachments and not raw.strip():
         msg = "text must not be empty"
         raise InvalidChatParamsError(msg)
     if len(raw.encode("utf-8")) > MAX_MESSAGE_TEXT_BYTES:
@@ -331,9 +345,13 @@ class ChatService:
         self._turn_lifecycle_listener = deps.turn_lifecycle_listener
         self._has_active_prompt = deps.has_active_prompt
         self._inbox = deps.inbox
+        self._attachments = deps.attachment_store
+        self._append_media_reply = deps.append_media_reply
+        self._create_delta_filter = deps.create_delta_filter
         self._delta_batch_config = (
             delta_batch_config if delta_batch_config is not None else DeltaBatchConfig()
         )
+        self._pending_uploads: dict[str, asyncio.Event] = {}
         self._watermarks: dict[str, int] = {}
         self._active_turns: dict[str, _ActiveTurnState] = {}
         self._completed_turn_ids: collections.deque[str] = collections.deque(
@@ -348,8 +366,21 @@ class ChatService:
     ) -> SendMessageResult:
         conversation_id = validate_conversation_id(request.conversation_id)
         client_message_id = validate_client_message_id(request.client_message_id)
-        text = validate_message_text(request.text)
+        text = validate_message_text(
+            request.text, has_attachments=bool(request.attachments)
+        )
+        if not media.fits_message(request.attachments):
+            msg = "Invalid attachment or message attachment limit exceeded"
+            raise InvalidChatParamsError(msg)
 
+        while (pending := self._pending_uploads.get(client_message_id)) is not None:
+            await pending.wait()
+        key = media.user_key(client_message_id)
+        previous = (
+            self._attachments.lookup(conversation_id, key)
+            if self._attachments and request.attachments
+            else None
+        )
         now = self._clock()
         self._dedup_store.prune_older_than(now - DEFAULT_DEDUP_RETENTION)
 
@@ -358,11 +389,12 @@ class ChatService:
             conversation_id=conversation_id,
             created_at=now,
         )
-        if not inserted:
+        if not inserted or previous is not None:
             return SendMessageResult(
                 conversation_id=conversation_id,
                 client_message_id=client_message_id,
                 deduplicated=True,
+                attachments=previous.attachments if previous else (),
             )
 
         inbound = InboundChatMessage(
@@ -370,12 +402,9 @@ class ChatService:
             client_message_id=client_message_id,
             text=text,
             sender=sender,
+            attachments=request.attachments,
         )
-        try:
-            await self._dispatch(inbound, request.inbox_card_id)
-        except Exception:
-            self._dedup_store.delete(client_message_id)
-            raise
+        saved = await self._dispatch_once(inbound, key, request.inbox_card_id)
 
         await self._event_publisher.publish_message(
             ChatMessageEvent(
@@ -385,13 +414,51 @@ class ChatService:
                 timestamp_ms=datetime_to_epoch_ms(now),
                 message_id=None,
                 client_message_id=client_message_id,
+                attachments=saved.attachments if saved else (),
             ),
         )
         return SendMessageResult(
             conversation_id=conversation_id,
             client_message_id=client_message_id,
             deduplicated=False,
+            attachments=saved.attachments if saved else (),
         )
+
+    async def _dispatch_once(
+        self, inbound: InboundChatMessage, key: str, card_id: int | None
+    ) -> media.Message | None:
+        client_id = inbound.client_message_id
+        if inbound.attachments:
+            self._pending_uploads[client_id] = asyncio.Event()
+        saved: media.Message | None = None
+        try:
+            saved = await self._save_uploads(inbound, key)
+            await self._dispatch(inbound, card_id)
+        except BaseException:
+            self._dedup_store.delete(client_id)
+            if saved and self._attachments:
+                self._attachments.delete(inbound.conversation_id, key)
+            raise
+        finally:
+            if inbound.attachments:
+                self._pending_uploads.pop(client_id).set()
+        return saved
+
+    async def _save_uploads(
+        self, inbound: InboundChatMessage, key: str
+    ) -> media.Message | None:
+        if not inbound.attachments:
+            return None
+        if self._attachments is None:
+            raise GatewayUnavailableError
+        return await self._attachments.append(
+            inbound.conversation_id, key, inbound.text, inbound.attachments
+        )
+
+    async def download_attachment(self, attachment_id: str) -> bytes | None:
+        if self._attachments is None:
+            raise GatewayUnavailableError
+        return await self._attachments.read(attachment_id)
 
     async def _dispatch(self, inbound: InboundChatMessage, card_id: int | None) -> None:
         if card_id is None:
@@ -457,6 +524,8 @@ class ChatService:
 
     def clear_conversation_state(self, conversation_id: str) -> None:
         self._watermarks.pop(conversation_id, None)
+        if self._attachments:
+            self._attachments.delete(conversation_id)
 
     def close(self) -> None:
         for turn in self._active_turns.values():
@@ -513,6 +582,12 @@ class ChatService:
         if turn is None or turn.stream_sealed:
             return
 
+        if self._create_delta_filter is not None:
+            if turn.filter_delta is None:
+                turn.filter_delta = self._create_delta_filter()
+            delta = turn.filter_delta(delta)
+            if not delta:
+                return
         turn.pending_chunks.append(delta)
         turn.pending_bytes += len(delta.encode("utf-8"))
 
@@ -745,6 +820,8 @@ class ChatService:
                 reply_to_client_message_id=reply_to_client_message_id,
             )
 
+        if active_turn and assistant_row:
+            active_turn.reply = dataclasses.replace(assistant_row, content=content)
         return await self._publish_assistant_reply(
             conversation_id,
             content,
@@ -760,16 +837,21 @@ class ChatService:
         *,
         reply_to_client_message_id: str | None,
     ) -> None:
+        client_id = user_row.platform_message_id or reply_to_client_message_id
+        original = (
+            self._attachments.lookup(conversation_id, media.user_key(client_id))
+            if self._attachments and client_id is not None
+            else None
+        )
         await self._event_publisher.publish_message(
             ChatMessageEvent(
                 conversation_id=conversation_id,
                 role=MessageRole.USER,
-                content=user_row.content,
+                content=original.text if original else user_row.content,
+                attachments=original.attachments if original else (),
                 timestamp_ms=user_row.timestamp_ms,
                 message_id=user_row.message_id,
-                client_message_id=(
-                    user_row.platform_message_id or reply_to_client_message_id
-                ),
+                client_message_id=client_id,
             ),
         )
         self._advance_watermark(conversation_id, user_row.message_id)
@@ -802,6 +884,71 @@ class ChatService:
         if assistant_row is not None:
             return str(assistant_row.message_id)
         return f"ephemeral-{timestamp}"
+
+    async def on_assistant_attachment(
+        self, conversation_id: str, upload: media.Upload, *, caption: str
+    ) -> str:
+        validate_conversation_id(conversation_id)
+        validate_message_text(caption, has_attachments=True)
+        if not self._attachments:
+            raise GatewayUnavailableError
+        turn = self._active_turns.get(conversation_id)
+        reply = turn.reply if turn else None
+        is_update = reply is not None
+        if reply is None:
+            reply = await self._resolve_media_reply(
+                conversation_id, turn, caption, upload.name
+            )
+        saved = await self._attachments.append(
+            conversation_id,
+            media.assistant_key(reply.message_id),
+            reply.content,
+            (upload,),
+        )
+        if turn:
+            turn.reply = reply
+            self._seal_turn_stream(turn)
+            await self._drain_pending_step_events(turn)
+        self._advance_watermark(conversation_id, reply.message_id)
+        await self._event_publisher.publish_message(
+            ChatMessageEvent(
+                conversation_id=conversation_id,
+                role=MessageRole.ASSISTANT,
+                content=saved.text,
+                timestamp_ms=reply.timestamp_ms,
+                message_id=reply.message_id,
+                attachments=saved.attachments,
+                is_update=is_update,
+            )
+        )
+        return str(reply.message_id)
+
+    async def _resolve_media_reply(
+        self,
+        conversation_id: str,
+        turn: _ActiveTurnState | None,
+        caption: str,
+        name: str,
+    ) -> PersistedMessage:
+        if turn:
+            recent = await self._transcript_reader.find_recent_messages(conversation_id)
+            baseline = self._watermarks.get(conversation_id, 0)
+            fresh = tuple(row for row in recent if row.message_id > baseline)
+            user = _match_user_row(fresh, turn.client_message_id)
+            if user:
+                await self._publish_persisted_user_row(
+                    conversation_id,
+                    user,
+                    reply_to_client_message_id=turn.client_message_id,
+                )
+            if fresh and fresh[-1].role is MessageRole.ASSISTANT:
+                return dataclasses.replace(fresh[-1], content=caption)
+        if self._append_media_reply is None:
+            raise GatewayUnavailableError
+        row = await self._append_media_reply(
+            conversation_id, caption or name, self._now_ms()
+        )
+        return dataclasses.replace(row, content=caption)
 
     async def on_turn_completed(
         self,
@@ -958,6 +1105,7 @@ class ChatService:
         return turn
 
     def _discard_stream_buffer_for_retry(self, turn: _ActiveTurnState) -> None:
+        turn.filter_delta = None
         self._cancel_flush_timer(turn)
         turn.pending_chunks.clear()
         turn.pending_bytes = 0
@@ -973,6 +1121,7 @@ class ChatService:
         now_ms: int,
     ) -> None:
         self._cancel_flush_timer(turn)
+        turn.filter_delta = None
         turn.pending_chunks.clear()
         turn.pending_bytes = 0
         if not turn.emitted_chunks:

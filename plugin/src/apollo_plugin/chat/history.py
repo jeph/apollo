@@ -8,6 +8,7 @@ import unicodedata
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin.chat import activity, conversations
+from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
@@ -59,6 +60,7 @@ class HistoryMessage:
     timestamp_ms: int
     client_message_id: str | None = None
     steps: tuple[activity.ActivityStep, ...] = ()
+    attachments: tuple[media.Attachment, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -107,6 +109,12 @@ def compute_page_fingerprint(messages: Sequence[HistoryMessage]) -> str:
         hasher.update(f":{len(message.steps)}\n".encode("ascii"))
         for step in message.steps:
             _update_step_fingerprint(hasher, step)
+        for attachment in message.attachments:
+            hasher.update(b"attachment:")
+            _update_length_prefixed(hasher, attachment.id)
+            _update_length_prefixed(hasher, attachment.name)
+            _update_length_prefixed(hasher, attachment.mime_type)
+            hasher.update(f":{attachment.size_bytes}\n".encode("ascii"))
     return f"{FINGERPRINT_VERSION}:{hasher.hexdigest()}"
 
 

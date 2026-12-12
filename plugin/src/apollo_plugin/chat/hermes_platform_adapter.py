@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import contextlib
 import dataclasses
 import importlib
 import logging
@@ -9,12 +10,14 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.chat import hermes_media
 from apollo_plugin.inbox import domain as inbox_domain
 from apollo_plugin.inbox import hermes_adapter as inbox_hermes
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 
 if TYPE_CHECKING:
+    import pathlib
     from collections.abc import Awaitable, Callable, Mapping, Sequence
 
 _LOGGER = logging.getLogger(__name__)
@@ -91,6 +94,7 @@ class PlatformAdapterRuntime:
     session: GatewaySessionController
     chat_service: chat_domain.ChatService
     stop_anchor_id_factory: Callable[[], str]
+    private_dir: pathlib.Path | None = None
     inbox: inbox_domain.InboxService | None = None
     prompt_service: prompts_domain.PromptService | None = None
     prompt_bridge: prompts_hermes.HermesPromptBridge | None = None
@@ -192,6 +196,7 @@ class _ApolloAdapterCore:
             maxlen=_INTERNAL_STOP_ANCHOR_HISTORY_SIZE,
         )
         self._background_tasks: set[asyncio.Task[object]] = set()
+        self._media_cleanup: dict[str, contextlib.ExitStack] = {}
 
     async def connect(self) -> bool:
         connected = await self._runtime.session.connect(self._relay_url_override)
@@ -204,6 +209,9 @@ class _ApolloAdapterCore:
             await self._runtime.session.disconnect()
         finally:
             self._cancel_background_tasks()
+            for cleanup in self._media_cleanup.values():
+                cleanup.close()
+            self._media_cleanup.clear()
             if self._runtime.on_disconnected is not None:
                 self._runtime.on_disconnected()
             if self._runtime.prompt_service is not None:
@@ -221,26 +229,36 @@ class _ApolloAdapterCore:
             raise chat_domain.GatewayUnavailableError
 
         source = host.build_inbound_source(message)
-        msg_type = (
-            self._symbols.command_message_type
-            if message.text.lstrip().startswith("/")
-            else self._symbols.text_message_type
-        )
-        event = self._symbols.message_event_cls(
-            text=message.text,
-            message_type=msg_type,
-            user_id=message.sender.device_id,
-            user_name=message.sender.device_name,
-            source=source,
-            message_id=message.client_message_id,
-            reply_to_message_id=str(message.reply_to.card_id)
-            if message.reply_to
-            else None,
-            reply_to_text=(message.reply_to.raw_content or message.reply_to.content)
-            if message.reply_to
-            else None,
-        )
-        await host.handle_message(event)
+        with contextlib.ExitStack() as cleanup:
+            media = await hermes_media.inbound(
+                message.attachments, message.text, cleanup
+            )
+            if not media:
+                media["message_type"] = (
+                    self._symbols.command_message_type
+                    if message.text.lstrip().startswith("/")
+                    else self._symbols.text_message_type
+                )
+            event = self._symbols.message_event_cls(
+                text=message.text,
+                user_id=message.sender.device_id,
+                user_name=message.sender.device_name,
+                source=source,
+                message_id=message.client_message_id,
+                reply_to_message_id=str(message.reply_to.card_id)
+                if message.reply_to
+                else None,
+                reply_to_text=(message.reply_to.raw_content or message.reply_to.content)
+                if message.reply_to
+                else None,
+                **media,
+            )
+            await host.handle_message(event)
+            if not message.attachments:
+                return
+            if getattr(event, "_gateway_accepted", True) is False:
+                raise chat_domain.GatewayUnavailableError
+            self._media_cleanup[message.client_message_id] = cleanup.pop_all()
 
     async def stop_conversation(
         self,
@@ -334,7 +352,7 @@ class _ApolloAdapterCore:
         )
         message_id = await self._runtime.chat_service.on_assistant_reply(
             conversation_id,
-            content,
+            hermes_media.without_media_directives(content),
             reply_to_client_message_id=reply_to,
             is_interim=is_interim,
         )
@@ -342,6 +360,27 @@ class _ApolloAdapterCore:
             success=True,
             message_id=message_id,
         )
+
+    async def send_media(
+        self, chat_id: str, path: str, caption: str | None, name: str | None = None
+    ) -> object:
+        if not self._runtime.private_dir or chat_id == inbox_domain.INBOX_CHAT_ID:
+            return self._symbols.send_result_cls(
+                success=False, error="Media requires an Apollo conversation"
+            )
+        try:
+            upload = await hermes_media.outbound(path, name, self._runtime.private_dir)
+            message_id = await self._runtime.chat_service.on_assistant_attachment(
+                chat_id, upload, caption=caption or ""
+            )
+        except (OSError, ValueError, chat_domain.ChatError) as exc:
+            _LOGGER.warning(
+                "Apollo attachment delivery failed (%s)", type(exc).__name__
+            )
+            return self._symbols.send_result_cls(
+                success=False, error="Could not deliver Apollo attachment"
+            )
+        return self._symbols.send_result_cls(success=True, message_id=message_id)
 
     def _deliver_inbox(
         self, content: str, metadata: Mapping[str, object] | None
@@ -677,6 +716,10 @@ class _ApolloAdapterCore:
         conversation_id = _extract_conversation_id(event)
         if conversation_id is None:
             return
+        if client_message_id is not None:
+            cleanup = self._media_cleanup.pop(client_message_id, None)
+            if cleanup:
+                cleanup.close()
         await self._runtime.chat_service.on_turn_completed(
             conversation_id,
             map_processing_outcome(outcome),
@@ -779,6 +822,54 @@ class _ApolloAdapterMixin:
             reply_to=reply_to,
             metadata=metadata,
         )
+
+    async def send_document(
+        self,
+        chat_id: str,
+        file_path: str,
+        caption: str | None = None,
+        file_name: str | None = None,
+        **_kwargs: object,
+    ) -> object:
+        return await self._apollo_core.send_media(
+            chat_id, file_path, caption, file_name
+        )
+
+    async def send_image_file(
+        self,
+        chat_id: str,
+        image_path: str,
+        caption: str | None = None,
+        **_kwargs: object,
+    ) -> object:
+        return await self._apollo_core.send_media(chat_id, image_path, caption)
+
+    async def send_image(
+        self,
+        chat_id: str,
+        image_url: str,
+        caption: str | None = None,
+        **_kwargs: object,
+    ) -> object:
+        return await self._apollo_core.send_media(chat_id, image_url, caption)
+
+    async def send_video(
+        self,
+        chat_id: str,
+        video_path: str,
+        caption: str | None = None,
+        **_kwargs: object,
+    ) -> object:
+        return await self._apollo_core.send_media(chat_id, video_path, caption)
+
+    async def send_voice(
+        self,
+        chat_id: str,
+        audio_path: str,
+        caption: str | None = None,
+        **_kwargs: object,
+    ) -> object:
+        return await self._apollo_core.send_media(chat_id, audio_path, caption)
 
     async def send_clarify(  # noqa: PLR0913, PLR0917 - signature fixed by Hermes BasePlatformAdapter.send_clarify
         self,

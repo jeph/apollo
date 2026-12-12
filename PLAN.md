@@ -152,7 +152,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Offer Auto, Light and Dark from the landing screen.
 ## Phase 9 — Attachments
 
-- [ ] **45. `plugin` — Encrypted file and photo delivery**
+- [x] **45. `plugin` — Encrypted file and photo delivery**
   Accept uploads into Hermes, handle returned files and make them available in history.
 - [ ] **46. `app` — Attachment transport and storage**
   Send photos and documents, retain pending uploads and retrieve Hermes files.

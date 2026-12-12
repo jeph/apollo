@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 from typing import TYPE_CHECKING
 
@@ -92,6 +93,38 @@ class HermesTranscriptReader:
         )
         return hermes_persistence.without_inbox_quote(
             conversation_id, messages, self._lookup_card
+        )
+
+    async def append_media_reply(
+        self, conversation_id: str, content: str, timestamp_ms: int
+    ) -> chat_domain.PersistedMessage:
+        return await asyncio.to_thread(
+            self._append_media_reply_sync, conversation_id, content, timestamp_ms
+        )
+
+    def _append_media_reply_sync(
+        self, conversation_id: str, content: str, timestamp_ms: int
+    ) -> chat_domain.PersistedMessage:
+        opener = hermes_persistence.resolve_persistence_writer_opener()
+        if opener is None:
+            raise chat_domain.GatewayUnavailableError
+        messages = importlib.import_module("persistence.conversation.messages")
+        with opener(self._hermes_home) as store:
+            session_id = _find_conversation_session_id(store, conversation_id)
+            append = getattr(store.messages, "append", None)
+            if session_id is None or not callable(append):
+                raise chat_domain.GatewayUnavailableError
+            row_id = append(
+                session_id,
+                messages.NewMessage(
+                    role="assistant", content=content, timestamp=timestamp_ms / 1000
+                ),
+            )
+        return chat_domain.PersistedMessage(
+            message_id=int(row_id),
+            role=chat_domain.MessageRole.ASSISTANT,
+            content=content,
+            timestamp_ms=timestamp_ms,
         )
 
     def resolve_conversation_id(self, session_id: str) -> str | None:

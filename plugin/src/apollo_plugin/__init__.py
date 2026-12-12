@@ -12,10 +12,12 @@ import sqlalchemy.exc
 
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import (
+    attachment_store,
     conversations,
     event_broadcaster,
     hermes_conversation_store,
     hermes_history_store,
+    hermes_media,
     hermes_platform_adapter,
     hermes_transcript_adapter,
     hermes_turn_hooks,
@@ -183,14 +185,14 @@ def _build_platform_runtime(
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     engine = sqlalchemy_db.create_sqlite_engine(ctx.runtime_config.database_path)
     dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
-    route_cleaner = (
-        dispatcher.remove_session_routes
-        if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
-        else None
+    attachments = attachment_store.SqlAlchemyAttachmentStore(
+        engine, id_factory=lambda: uuid.uuid4().hex
     )
     conversation_store = hermes_conversation_store.HermesConversationStore(
         ctx.hermes_home,
-        route_cleaner=route_cleaner,
+        route_cleaner=dispatcher.remove_session_routes
+        if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
+        else None,
     )
 
     pushes = _build_pushes(
@@ -246,14 +248,18 @@ def _build_platform_runtime(
             on_conversation_deleted=_on_conversation_deleted,
         ),
     )
+    transcript = hermes_transcript_adapter.HermesTranscriptReader(
+        ctx.hermes_home, lookup_card=inbox.for_conversation
+    )
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
             dedup_store=dedup_store,
             dispatcher=dispatcher,
             event_publisher=event_publisher,
-            transcript_reader=hermes_transcript_adapter.HermesTranscriptReader(
-                ctx.hermes_home, lookup_card=inbox.for_conversation
-            ),
+            transcript_reader=transcript,
+            attachment_store=attachments,
+            append_media_reply=transcript.append_media_reply,
+            create_delta_filter=hermes_media.MediaDeltaFilter,
             clock=_utc_now,
             flush_scheduler=flush_scheduler,
             turn_lifecycle_listener=conversation_service,
@@ -270,7 +276,9 @@ def _build_platform_runtime(
     history_rpc_adapter = rpc_adapter.HistoryRpcAdapter(
         history_service=history.HistoryService(
             store=hermes_history_store.HermesHistoryStore(
-                ctx.hermes_home, lookup_card=inbox.for_conversation
+                ctx.hermes_home,
+                lookup_card=inbox.for_conversation,
+                attachment_store=attachments,
             ),
         ),
     )
@@ -300,6 +308,7 @@ def _build_platform_runtime(
             handlers = rpc_domain.RpcHandlers(
                 pair_handler=context.pair_handler,
                 send_handler=chat_handler,
+                get_attachment_handler=chat_handler,
                 stop_handler=chat_handler,
                 sync_handler=conversation_rpc_adapter,
                 rename_handler=conversation_rpc_adapter,
@@ -341,6 +350,7 @@ def _build_platform_runtime(
         session=session,
         chat_service=chat_service,
         stop_anchor_id_factory=lambda: uuid.uuid4().hex,
+        private_dir=ctx.runtime_config.data_dir.resolve(),
         prompt_service=prompt_service,
         prompt_bridge=prompt_bridge,
         inbox=inbox,

@@ -6,10 +6,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from apollo_plugin.chat import activity
+from apollo_plugin.chat import activity, attachment_store, attachments, hermes_media
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
+    import pathlib
     from collections.abc import Callable, Coroutine
 
 _FIXED_TIME = dt.datetime(2026, 12, 11, 15, 30, 0, tzinfo=dt.UTC)
@@ -201,6 +203,7 @@ def _build_service(
             transcript_reader=reader,
             clock=lambda: _FIXED_TIME,
             flush_scheduler=flush_scheduler,
+            create_delta_filter=hermes_media.MediaDeltaFilter,
         ),
         delta_batch_config=delta_batch_config,
     )
@@ -505,6 +508,90 @@ class TestChatService:
 
 
 class TestChatServiceStreamingAndStop:
+    def test_should_deliver_multiple_files_on_the_same_persisted_assistant_reply(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def _scenario() -> None:
+            engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "media.db")
+            sqlalchemy_db.initialize_schema(engine)
+            ids = iter(["a" * 32, "b" * 32])
+            publisher = _RecordingPublisher()
+            reader = _FakeTranscriptReader()
+            service = chat_domain.ChatService(
+                chat_domain.ChatDependencies(
+                    dedup_store=_InMemoryDedupStore(),
+                    dispatcher=_RecordingDispatcher(),
+                    event_publisher=publisher,
+                    transcript_reader=reader,
+                    clock=lambda: _FIXED_TIME,
+                    flush_scheduler=_ManualFlushScheduler(),
+                    attachment_store=attachment_store.SqlAlchemyAttachmentStore(
+                        engine, id_factory=ids.__next__
+                    ),
+                )
+            )
+            try:
+                await service.on_turn_started("thread", client_message_id="question")
+                reader.by_conversation["thread"] = [
+                    chat_domain.PersistedMessage(
+                        10, chat_domain.MessageRole.USER, "show me", 42, "question"
+                    ),
+                    chat_domain.PersistedMessage(
+                        11,
+                        chat_domain.MessageRole.ASSISTANT,
+                        "Ready\nMEDIA:/private/a.txt\nMEDIA:/private/b.txt",
+                        43,
+                    ),
+                ]
+                await service.on_assistant_reply(
+                    "thread", "Ready", reply_to_client_message_id="question"
+                )
+                await service.on_assistant_attachment(
+                    "thread",
+                    attachments.Upload("a.txt", "text/plain", b"1"),
+                    caption="",
+                )
+                await service.on_assistant_attachment(
+                    "thread",
+                    attachments.Upload("b.txt", "text/plain", b"22"),
+                    caption="",
+                )
+                assert publisher.messages[-1] == chat_domain.ChatMessageEvent(
+                    conversation_id="thread",
+                    role=chat_domain.MessageRole.ASSISTANT,
+                    content="Ready",
+                    timestamp_ms=43,
+                    message_id=11,
+                    attachments=(
+                        attachments.Attachment("a" * 32, "a.txt", "text/plain", 1),
+                        attachments.Attachment("b" * 32, "b.txt", "text/plain", 2),
+                    ),
+                    is_update=True,
+                )
+                assert await service.download_attachment("b" * 32) == b"22"
+            finally:
+                service.close()
+                engine.dispose()
+
+        asyncio.run(_scenario())
+
+    def test_should_keep_split_media_directives_out_of_streams_and_catchup(
+        self,
+    ) -> None:
+        async def _scenario() -> None:
+            scheduler = _ManualFlushScheduler()
+            service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+            await service.on_turn_started("chat")
+            service.on_stream_delta("chat", "Ready\nMED")
+            await scheduler.run_delayed()
+            service.on_stream_delta("chat", "IA:/private")
+            service.on_stream_delta("chat", "/results.pdf")
+            await scheduler.run_delayed()
+            assert [event.delta for event in publisher.deltas] == ["Ready\n"]
+            assert service.snapshot_active_turns()[0].accumulated_text == "Ready\n"
+
+        asyncio.run(_scenario())
+
     def test_should_batch_small_deltas_and_flush_immediately_at_byte_threshold(
         self,
     ) -> None:

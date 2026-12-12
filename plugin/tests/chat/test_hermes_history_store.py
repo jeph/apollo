@@ -9,12 +9,15 @@ import pytest
 
 from apollo_plugin.chat import (
     activity,
+    attachment_store,
+    attachments,
     hermes_conversation_store,
     hermes_history_store,
     hermes_persistence,
     history,
 )
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
@@ -174,6 +177,105 @@ def _make_opener(
 
 
 class TestHermesHistoryStore:
+    def test_should_restore_original_captions_and_attachment_order_without_hermes_paths(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        session = _FakeSession("id", chat_id="thread")
+        handle = _FakePersistenceHandle(
+            _FakeSessionRepo([_FakeEntry(session)]),
+            _FakeMessageRepo(
+                {
+                    "id": [
+                        _FakeRow(
+                            1,
+                            "user",
+                            "[File saved at /private/upload]",
+                            platform_message_id="client",
+                        ),
+                        _FakeRow(2, "assistant", "Ready\nMEDIA:/private/report.txt"),
+                        _FakeRow(3, "assistant", "Blocked\nMEDIA:/etc/passwd"),
+                    ]
+                }
+            ),
+        )
+        database = tmp_path / "attachments.db"
+        ids = iter(["a" * 32, "b" * 32, "c" * 32])
+        engine = sqlalchemy_db.create_sqlite_engine(database)
+        try:
+            sqlalchemy_db.initialize_schema(engine)
+            media = attachment_store.SqlAlchemyAttachmentStore(
+                engine, id_factory=ids.__next__
+            )
+            asyncio.run(
+                media.append(
+                    "thread",
+                    attachments.user_key("client"),
+                    "",
+                    (attachments.Upload("in.txt", "text/plain", b"input"),),
+                )
+            )
+            asyncio.run(
+                media.append(
+                    "thread",
+                    attachments.assistant_key(2),
+                    "Ready",
+                    (attachments.Upload("first.txt", "text/plain", b"1"),),
+                )
+            )
+            asyncio.run(
+                media.append(
+                    "thread",
+                    attachments.assistant_key(2),
+                    "",
+                    (attachments.Upload("second.txt", "text/plain", b"22"),),
+                )
+            )
+        finally:
+            engine.dispose()
+        reopened = sqlalchemy_db.create_sqlite_engine(database)
+        try:
+            media = attachment_store.SqlAlchemyAttachmentStore(
+                reopened, id_factory=ids.__next__
+            )
+            store = hermes_history_store.HermesHistoryStore(
+                tmp_path, reader_opener=_make_opener(handle), attachment_store=media
+            )
+            messages = asyncio.run(store.read_conversation_history("thread"))
+            assert messages == (
+                history.HistoryMessage(
+                    1,
+                    chat_domain.MessageRole.USER,
+                    "",
+                    1700000001000,
+                    "client",
+                    attachments=(
+                        attachments.Attachment("a" * 32, "in.txt", "text/plain", 5),
+                    ),
+                ),
+                history.HistoryMessage(
+                    2,
+                    chat_domain.MessageRole.ASSISTANT,
+                    "Ready",
+                    1700000001000,
+                    attachments=(
+                        attachments.Attachment("b" * 32, "first.txt", "text/plain", 1),
+                        attachments.Attachment("c" * 32, "second.txt", "text/plain", 2),
+                    ),
+                ),
+                history.HistoryMessage(
+                    3, chat_domain.MessageRole.ASSISTANT, "Blocked", 1700000001000
+                ),
+            )
+            assert asyncio.run(media.read("c" * 32)) == b"22"
+            reversed_order = dataclasses.replace(
+                messages[1], attachments=messages[1].attachments[::-1]
+            )
+            assert history.compute_page_fingerprint(
+                [messages[1]]
+            ) != history.compute_page_fingerprint([reversed_order])
+        finally:
+            reopened.dispose()
+
     def test_should_read_across_compaction_child_and_reset_sessions_oldest_first(
         self,
         tmp_path: pathlib.Path,
@@ -329,8 +431,7 @@ class TestHermesHistoryStore:
         store = hermes_history_store.HermesHistoryStore(
             tmp_path,
             reader_opener=_make_opener(handle),
-            transcript_read_factory=_FakeTranscriptRead,
-            transcript_view_all="all",
+            transcript_types=(_FakeTranscriptRead, "all"),
         )
 
         result = asyncio.run(store.read_conversation_history("conv-alpha"))

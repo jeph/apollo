@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import base64
 import enum
 from typing import Annotated, TypeAlias
 
 import pydantic
 
+from apollo_plugin.chat import attachments as media
 from apollo_plugin.push import domain as push_domain
 from apollo_plugin.rpc import domain as rpc_domain
 
@@ -132,17 +134,58 @@ class AckResult(ApolloWireModel):
     ok: bool
 
 
+_AttachmentId: TypeAlias = Annotated[str, pydantic.Field(pattern="^[0-9a-f]{32}$")]
+_MAX_BASE64_LENGTH = 4 * ((media.MAX_BYTES + 2) // 3)
+
+
+class UploadWire(ApolloWireModel):
+    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
+    name: str = pydantic.Field(min_length=1, max_length=media.MAX_NAME_BYTES)
+    mime_type: str = pydantic.Field(
+        pattern=media.MIME_PATTERN, max_length=media.MAX_MIME_LENGTH
+    )
+    data_base64: str = pydantic.Field(
+        min_length=4, max_length=_MAX_BASE64_LENGTH, repr=False
+    )
+
+
+class AttachmentWire(ApolloWireModel):
+    id: _AttachmentId
+    name: str
+    mime_type: str
+    size_bytes: int = pydantic.Field(gt=0, le=media.MAX_BYTES)
+
+
+class GetAttachmentParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
+    id: _AttachmentId
+
+
+class GetAttachmentResult(ApolloWireModel):
+    data_base64: str = pydantic.Field(repr=False)
+
+
 class SendParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(hide_input_in_errors=True)
     conversation_id: str
     client_message_id: str
     text: str
     inbox_card_id: _InboxCardId | None = None
+    attachments: list[UploadWire] = pydantic.Field(
+        default_factory=list,
+        max_length=media.MAX_COUNT,
+        exclude_if=lambda value: not value,
+    )
 
 
 class SendResult(ApolloWireModel):
     conversation_id: str
     client_message_id: str
     deduplicated: bool
+    attachments: list[AttachmentWire] = pydantic.Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+    )
 
 
 class StopParams(ApolloWireModel):
@@ -371,6 +414,10 @@ class HistoryMessageWire(ApolloWireModel):
     timestamp_ms: int
     client_message_id: str | None = None
     steps: list[ActivityStepWire] = pydantic.Field(default_factory=list)
+    attachments: list[AttachmentWire] = pydantic.Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+    )
 
 
 class HistoryParams(ApolloWireModel):
@@ -404,6 +451,10 @@ class MessageEventParams(_AcknowledgableEvent):
     timestamp_ms: int
     message_id: int | None = None
     client_message_id: str | None = None
+    attachments: list[AttachmentWire] = pydantic.Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+    )
 
 
 class DeltaEventParams(ApolloWireModel):
@@ -456,6 +507,8 @@ class ApolloWireSchema(ApolloWireModel):
     ack_result: AckResult
     send_params: SendParams
     send_result: SendResult
+    get_attachment_params: GetAttachmentParams
+    get_attachment_result: GetAttachmentResult
     stop_params: StopParams
     stop_result: StopResult
     sync_params: SyncParams
@@ -528,12 +581,45 @@ def ack_result_from_domain(response: rpc_domain.AckResponse) -> AckResult:
     return AckResult(ok=response.ok)
 
 
+def attachment_from_domain(attachment: media.Attachment) -> AttachmentWire:
+    return AttachmentWire(
+        id=attachment.id,
+        name=attachment.name,
+        mime_type=attachment.mime_type,
+        size_bytes=attachment.size_bytes,
+    )
+
+
+def get_attachment_params_to_domain(
+    params: GetAttachmentParams,
+) -> rpc_domain.GetAttachmentRequest:
+    return rpc_domain.GetAttachmentRequest(id=params.id)
+
+
+def get_attachment_result_from_domain(
+    response: rpc_domain.GetAttachmentResponse,
+) -> GetAttachmentResult:
+    return GetAttachmentResult(
+        data_base64=base64.b64encode(response.data).decode("ascii")
+    )
+
+
+def _decode_upload(upload: UploadWire) -> media.Upload:
+    try:
+        data = base64.b64decode(upload.data_base64, validate=True)
+    except ValueError as exc:
+        msg = "invalid attachment encoding"
+        raise rpc_domain.InvalidParamsError(msg) from exc
+    return media.Upload(name=upload.name, mime_type=upload.mime_type, data=data)
+
+
 def send_params_to_domain(params: SendParams) -> rpc_domain.SendRequest:
     return rpc_domain.SendRequest(
         conversation_id=params.conversation_id,
         client_message_id=params.client_message_id,
         text=params.text,
         inbox_card_id=params.inbox_card_id,
+        attachments=tuple(_decode_upload(item) for item in params.attachments),
     )
 
 
@@ -542,6 +628,7 @@ def send_result_from_domain(response: rpc_domain.SendResponse) -> SendResult:
         conversation_id=response.conversation_id,
         client_message_id=response.client_message_id,
         deduplicated=response.deduplicated,
+        attachments=[attachment_from_domain(item) for item in response.attachments],
     )
 
 
@@ -840,6 +927,7 @@ def _history_message_from_domain(
         timestamp_ms=message.timestamp_ms,
         client_message_id=message.client_message_id,
         steps=[_activity_step_from_domain(step) for step in message.steps],
+        attachments=[attachment_from_domain(item) for item in message.attachments],
     )
 
 
