@@ -31,16 +31,16 @@ App  <-- Noise, end to end -->  Hermes plugin
 ### 2. Relay (Rust, single binary, no database)
 
 - Joins the app's WebSocket to the plugin's and passes along messages it cannot read.
-- Sits behind Caddy, which provides HTTPS. The relay has no certificate and no encryption code of its own.
-- Holds the Firebase credentials and sends a push through FCM when a plugin asks for one.
-- Stateless: stores no messages, no push tokens, no accounts.
+- Sits behind Caddy, which terminates incoming TLS. The relay authenticates plugin connections and seals push grants without holding the phones' chat keys.
+- Holds Firebase credentials and a separate grant key. Sends visible pushes only for authorized destinations.
+- Stores no messages, accounts or registration database. Pending proofs and rate limits live in memory.
 - Open: it serves any gateway and any app for now.
 
 ### 3. Hermes platform plugin (Python, in-process)
 
 - Runs inside Hermes as a gateway platform plugin, so there is no separate gateway binary.
 - Registers as a real gateway platform so cron `deliver:` and `hermes send` can target it.
-- Holds the plugin's end of the encrypted channel, serves history out of Hermes's session store, and holds each phone's push token.
+- Holds the plugin's end of the encrypted channel, serves history out of Hermes's session store, and holds each phone's opaque push grant.
 - Maps app conversations to Hermes sessions.
 
 ## Decisions
@@ -50,7 +50,7 @@ App  <-- Noise, end to end -->  Hermes plugin
 - Conversations, messages, tool calls and titles live in Hermes's own session store. The plugin reads them from there and keeps no copy. The app only caches; the relay stores nothing.
 - The app fetches only what it is missing; see Syncing below. The same mechanism restores history after a reinstall or on a new device.
 - The plugin keeps a small store of its own only for what Hermes does not hold; see Storage in the plugin below:
-  - pairing: its key pair, and for each paired phone its name, secret, preview key and push token;
+  - its identity key pair and each paired phone's name, secret, preview key and push authorization
   - Inbox cards, with their read and replied state;
   - the IDs of messages the app sent recently, so a retried send is not delivered twice.
 - What the phone has acknowledged is kept in memory only. It decides on a push within a few seconds and is not worth storing.
@@ -172,20 +172,30 @@ Where it shows:
 
 How it is routed:
 
-1. After opt-in, each phone registers with FCM on launch and sends its Firebase Installation ID over the encrypted channel. It repeats this on rotation and reconnect. The plugin treats the value as an opaque push token. The relay sends a `fid/`-prefixed registration as the HTTP v1 `fid` field without the prefix and a legacy token as `token`.
+1. After opt-in the paired phone verifies its Firebase Installation ID (FID) through the encrypted channel and a silent push. Chat proceeds independently.
 2. The plugin sends the event to every connected phone.
 3. A phone acknowledges it only while the app is on its screen.
-4. With no acknowledgement from any phone within a few seconds, or with no connection at all, the plugin asks the relay to push to every paired phone.
+4. With no acknowledgement from any phone within a few seconds, or with no connection at all, the plugin submits each authorized phone's grant and device ID to the relay.
 5. The relay calls FCM, which delivers to Android directly and to iOS through APNs.
 6. The user taps the notification, the app reconnects and fetches what it is missing.
 
 Choices inside that flow:
 
 - **Notifications show an encrypted preview.** Only the phone can read it; see Encrypted previews below.
-- **Visible notification, not a silent push.** iOS throttles silent pushes and drops them for force-quit apps.
+- **Visible alerts for messages.** Silent pushes are reserved for enrollment because iOS may throttle or drop them.
 - **Ack timeout, not relay presence.** A backgrounded iOS app's socket can look connected when it is not.
 - **FCM for both platforms.** One integration in the relay and one package (`firebase_messaging`) in the app.
-- **The plugin holds the push tokens**, so the relay stays stateless.
+- **The plugin stores grants** in private pairing credentials with a keyed fingerprint for deduplicating confirmed destinations. A previous raw registration cannot authorize a send.
+
+### Authorizing an installation
+
+1. The phone generates a random 32-byte request ID and sends `begin_push` with its FID over the paired Noise session. Hermes supplies the authenticated device ID and any existing grant. The relay derives the mailbox from the proven control connection. A matching grant completes this check without an FCM send.
+2. Otherwise the relay sends a data-only, zero-TTL challenge with a random 32-byte secret, the request ID and a binding. The binding is SHA-256 over `apollo-push-v1`, mailbox ID, device ID, FID and request ID, separated by single newlines with no trailing newline. Binary values use unpadded base64url. Only the opted-in foreground phone with that outstanding request and matching binding answers `confirm_push`.
+3. The relay checks the bound proof once within 60 seconds. It keeps at most 256 pending challenges, one per FID. A restart discards outstanding proofs. Per-network, mailbox, installation and process limits bound challenge traffic. Silent delivery is best effort.
+4. The relay seals the FID with AES-256-GCM using a fresh 96-bit nonce. Authenticated context binds the format version, Firebase project, mailbox and device. Only Hermes receives the resulting grant. Ordinary `push` accepts no separate destination. An invalid grant or an unregistered installation clears only the matching registration.
+5. Losing notification permission or unpairing stops local delivery, requests removal at Hermes and retires the FCM registration and Firebase installation. Offline deletion is retried before enrolling a fresh installation. Restoring system permission lets the same pairing enroll again. Unpairing, revocation and switching gateways erase consent.
+
+A copied grant cannot be individually revoked at the stateless relay. It can still target the old installation until Firebase stops delivering there. Already queued iOS alerts can show generic text. Normal pushes expire after five minutes. The app checks a pairing marker derived from `apollo-pairing-v1`, mailbox ID and device ID before routing taps.
 
 Push credentials:
 
@@ -194,12 +204,12 @@ Push credentials:
 | Credential | Where it lives | Secret |
 |---|---|---|
 | Firebase service account key | On the relay. It lets the relay ask Google to deliver a push | Yes |
+| Push grant key | On the relay, kept stable across restarts. An optional previous key can open older grants | Yes |
 | Firebase app config files | Built into the app, one for Android and one for iOS | No |
 | Apple push key | Uploaded to the Firebase project. The relay never holds it | Yes |
 
 - This needs a Firebase project, which is free, and a paid Apple Developer membership. It needs no store listing.
-- The relay sends a push for any plugin that presents a phone's push token. Someone running their own Hermes with this build of the app needs no credentials of their own.
-- Prior art: Paseo's daemon posts to Expo's push service with only the phone's token, and Expo holds the Paseo team's credentials. Our relay plays Expo's part. The daemon side was read from Paseo's source on 2026-12-11; Expo's side is from memory.
+- Someone running their own Hermes needs no Firebase service account. Their plugin can send alerts only to installations that completed verification for their mailbox and device.
 - Not chosen: the plugin holding the credentials. It works for one person, but nobody else could use the build without being handed the key.
 - Not chosen: the relay calling Apple directly for iPhones. It removes Firebase from iOS at the cost of a second integration.
 - Not chosen: Expo's push service. It serves apps built with Expo's toolkit, and Apollo is Flutter. From memory.
@@ -224,7 +234,7 @@ Encrypted previews:
 
 Making delivery reliable:
 
-- **No expiry on the push token.** The plugin keeps it until Google or Apple reports that it is dead.
+- **Pairing-lifetime grants.** Reconnects reuse a valid grant. Changing the installation ID, losing a grant or removing its relay key requires a new challenge.
 - **The relay retries a failed send** for a short time, and tells the plugin if it gives up.
 - **High priority on Android**, so battery saving does not delay delivery. "Waiting for your answer" uses a notification channel that pops up as a banner.
 - Limits that remain: some manufacturers' phones block notifications for an app that was force-closed or battery-restricted, and nothing is sent while the Hermes machine is off.
@@ -322,8 +332,8 @@ Why the app's handshake is written by us:
 
 - The app's handshake code is ours. A mistake could weaken the end-to-end layer; the tests above guard against that, and HTTPS still protects against everyone but the relay.
 - `noiseprotocol` was last released in 2020. If a future Python or `cryptography` version breaks it, the replacement is a handshake like the app's, checked against the same test vector.
-- Anyone can create their own plugin identity. Proof of mailbox ownership does not authorize a push destination. An authenticated plugin can still submit an arbitrary push token.
-- The relay sees metadata: timing, sizes, IP addresses, mailbox IDs, device IDs, and the push token when a push is requested.
+- Anyone can create a plugin identity and request rate-limited silent challenges. Only a matching installation proof authorizes visible pushes. A malicious paired plugin can still send unwanted alerts to its authorized phone within the limits.
+- The relay sees timing, sizes, IP addresses, mailbox IDs, device IDs and the FID during enrollment and delivery. Firebase sees the destination, pairing marker, notification kind, conversation ID and ciphertext.
 
 **Tested on 2026-12-11.** Throwaway code on a Mac, not kept in this repository. Python 3.14 with `noiseprotocol` 0.3.1, `websockets` 15.0.1 and `cryptography` 50.0.2; Dart 3.14.3 with `cryptography` 2.9.0 and `web_socket_channel` 3.0.3.
 
@@ -384,7 +394,9 @@ Calls from the app:
 | `respond` | The answer to a question, an approval or a menu, including Skip and Cancel |
 | `stop` | Stop the running task in a conversation |
 | `ack` | Acknowledge a live notification by `event_id` while the app is on screen. This also covers prompts, failures and Inbox arrivals without a chat message ID. |
-| `set_push_token` | Register this phone's token on launch and when it changes. Send null to unregister it. |
+| `begin_push` | Check the current installation and request a silent challenge if needed. |
+| `confirm_push` | Prove receipt for the outstanding request on this pairing. |
+| `clear_push` | Cancel pending enrollment and forget this device's grant. |
 | `rename`, `delete` | Manage a conversation |
 | `commands` | Hermes's commands with their descriptions, for the list shown when the user types `/` |
 
@@ -471,9 +483,9 @@ Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, n
 
 ### Several phones
 
-- Any number of phones and tablets can be paired. Each has its own record in the plugin: a name, the date it was paired, when it was last seen, its secret, its preview key and its push token.
+- Any number of phones and tablets can be paired. The plugin records each one's name, pairing date, last contact, secret, preview key and optional push grant.
 - **Messages.** Every event goes to every connected phone, so a message sent from one phone appears on the others. A phone that was offline catches up through the usual sync.
-- **Pushes.** A push goes to every paired phone, unless one of them acknowledges within a few seconds because the app is on its screen.
+- **Pushes.** A push goes to every authorized phone unless a foreground phone acknowledges the event within a few seconds.
 - **Questions and approvals** can be answered from any phone. The first answer wins, and `prompt_closed` closes the panel on the others.
 - **Inbox.** Read and replied state lives in the plugin, so it is the same on every phone.
 - Each phone keeps its own cache and outbox.

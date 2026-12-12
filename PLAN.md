@@ -112,10 +112,10 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Unread badges in conversation list (38), top in-app banners for replies/waiting prompts in other threads (36–37), and foreground-only `ack` calls to the plugin.
 - [x] **30. `relay` — FCM push delivery**
   Accept push requests from plugins over the control WS, deliver through FCM with short retries, and return dead-token notifications to the plugin.
-- [x] **31. `plugin` — Push tokens, `ack` timers & encrypted previews**
-  Store push tokens (`set_push_token`), track in-memory `ack` timers, encrypt previews with `preview_key` (`ChaCha20-Poly1305` + shared cross-platform test vector), and request relay pushes for reply/waiting/Inbox/failure (plus timeout replacement via `tag`/`apns-collapse-id`).
-- [x] **32. `app` — Notification onboarding & FCM token lifecycle**
-  Notification permission screen (04), `firebase_messaging` registration and rotation via `set_push_token`, relay targeting by Firebase Installation ID, and notification tap deep-linking.
+- [x] **31. `plugin` — Push registrations, `ack` timers & encrypted previews**
+  Store private push registrations, track in-memory `ack` timers, encrypt previews with `preview_key` (`ChaCha20-Poly1305` + shared cross-platform test vector), and request relay pushes for reply/waiting/Inbox/failure (plus timeout replacement via `tag`/`apns-collapse-id`).
+- [x] **32. `app` — Notification onboarding & FCM registration lifecycle**
+  Notification permission screen (04), `firebase_messaging` registration and rotation, and notification tap deep-linking. Phase 12 defines the authorization protocol.
 - [x] **33. `ios` — Notification Service Extension (Swift)**
   Read `preview_key` from shared Keychain group, decrypt push previews (verified against the shared test vector), and fall back to fixed text on error/timeout (15, 35).
 - [x] **34. `android` — Background FCM handler & local notification previews**
@@ -183,10 +183,21 @@ This file is a **general guideline** for building Apollo incrementally in small,
 - [x] **56. `relay` + `plugin` — Bound connections and enforce liveness**
   Cap sockets, attempts and sessions, reserve room for plugin control, and enforce handshake, heartbeat and write deadlines with aggregate diagnostics.
 
+## Phase 12 — Pairing-lifetime push authorization
+
+- [x] **57. `app` — Firebase registration and lifecycle**
+  Gate registration on consent and platform readiness. Retire the Firebase installation when unpairing and retry offline cleanup before reusing notifications.
+- [x] **58. `relay` — Stateless push authorization**
+  Rate-limit silent challenges, issue authenticated grants bound to the project, mailbox, device and installation, and accept only grants for visible sends.
+- [x] **59. `app` + `plugin` — Pairing-integrated authorization**
+  Verify the foreground phone's request over the existing encrypted session. Persist only confirmed authorizations and keep chat usable independently.
+- [x] **60. `relay` + `plugin` + `app` — Enforcement and end-to-end verification**
+  Exercise rejection, recovery, encrypted delivery and grant reuse with the local stack. Check live FCM and APNs delivery separately on provisioned phones before release.
+
 ---
 ## Ordering Notes
 
 - Once **Task 20** lands, the pairs **21–22** (activity), **23–24** (prompts), **25–26** (commands/menus), and **27–28** (Inbox) are independent and can be reordered freely.
-- Run **30 → 31 → 29 → 32** so the plugin exports the `ack` and `set_push_token` wire contracts before the app generates their clients.
+- Run **30 → 31 → 29 → 32** so the plugin exports acknowledgement and push registration contracts before the app generates their clients.
 - **Task 33** (`ios`) and **Task 34** (`android`) are independent once **Task 32** is done.
 - **Task 35** (wide screens) and **Tasks 36–37** (Android overlay) depend only on the chat/list screens and can be scheduled anytime after Phase 4/5.
