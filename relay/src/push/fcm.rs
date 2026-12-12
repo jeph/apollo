@@ -16,7 +16,6 @@ use super::domain::{Delivery, Push, PushSender};
 
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(2);
 const BACKOFF: [Duration; 2] = [Duration::from_secs(1), MAX_RETRY_DELAY];
-const DELIVERY_BUDGET: Duration = Duration::from_secs(15);
 const FCM_ERROR: &str = "type.googleapis.com/google.firebase.fcm.v1.FcmError";
 
 pub(super) struct FcmSender {
@@ -97,9 +96,7 @@ impl PushSender for FcmSender {
             let Ok(body) = body else {
                 return Delivery::Failed;
             };
-            time::timeout(DELIVERY_BUDGET, self.deliver(body))
-                .await
-                .unwrap_or(Delivery::Failed)
+            self.deliver(body).await
         })
     }
 }

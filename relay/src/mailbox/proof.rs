@@ -1,13 +1,14 @@
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::ws::{CloseFrame, Message, WebSocket};
+use axum::extract::ws::{Message, WebSocket};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use curve25519_dalek::montgomery::MontgomeryPoint;
 use sha2::Sha256;
 use tokio::time;
 
 use super::domain::{MAX_IDENTIFIER_LEN, MailboxId, SessionId};
+use super::ws::{self, RelayClose};
 
 const PROTOCOL: &str = "Noise_NK_25519_ChaChaPoly_SHA256";
 const MAILBOX_PREFIX: &[u8] = b"apollo-mailbox-v1:";
@@ -38,15 +39,7 @@ async fn authenticate<T>(
     if let Ok(Some(identity)) = result {
         return Some(identity);
     }
-    let close = CloseFrame {
-        code: 1008,
-        reason: "plugin authentication failed".into(),
-    };
-    let _ = time::timeout(
-        Duration::from_secs(2),
-        socket.send(Message::Close(Some(close))),
-    )
-    .await;
+    ws::close_socket(socket, RelayClose::AuthenticationFailed).await;
     None
 }
 
@@ -99,7 +92,7 @@ async fn handshake<T>(
 
 pub(super) async fn acknowledge(socket: &mut WebSocket) -> bool {
     matches!(
-        time::timeout(DEADLINE, socket.send(Message::Text("ok".into()))).await,
+        time::timeout(ws::WRITE_TIMEOUT, socket.send(Message::Text("ok".into()))).await,
         Ok(Ok(()))
     )
 }

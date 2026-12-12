@@ -148,6 +148,8 @@ Invalid payloads (unknown fields, wrong types, empty reply lists, invalid tool-c
 
 #### Relay (`relay/`)
 
+Push delivery allows 64 simultaneous sends across the relay and eight per mailbox, including reconnects. Delivery has a 15-second total deadline. A full 32-message control queue or a write stalled for five seconds disconnects that peer. Closing a socket has a two-second deadline. A busy relay returns JSON-RPC error `-32002`.
+
 - **Dev (`cargo build` / `cargo run`, default in `dev/docker-compose.yml`):** unoptimized (`opt-level = 0`, debug symbols, overflow checks), pretty console logs, default `RUST_LOG` filter `apollo_relay=debug,info`.
 - **Prod (`cargo build --release` / Docker default `BUILD_PROFILE=release`):** optimized (`opt-level = 3`, thin LTO, `codegen-units = 1`, stripped symbols), structured JSON logs, default `RUST_LOG` filter `info`.
 - Override the local stack's relay profile with `APOLLO_RELAY_PROFILE=release` (or `dev`) and log filter with `APOLLO_RELAY_LOG=...`.

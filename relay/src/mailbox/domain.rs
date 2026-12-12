@@ -4,10 +4,10 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::Mutex;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::oneshot;
+use tokio::sync::{Mutex, Semaphore};
 
 pub const MAX_IDENTIFIER_LEN: usize = 128;
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -19,6 +19,7 @@ pub const DEFAULT_MAX_CONTROL_MESSAGE_BYTES: usize = 64 * 1024;
 pub const DEFAULT_MAX_DATA_MESSAGE_BYTES: usize = 1024 * 1024;
 
 const MAX_SESSION_ID_GENERATION_ATTEMPTS: usize = 4;
+pub(super) const MAX_PUSHES_PER_MAILBOX: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MailboxConfig {
@@ -246,6 +247,7 @@ pub struct PluginRegistration {
     pub registration_id: RegistrationId,
     pub commands: mpsc::Receiver<PluginControlCommand>,
     pub replaced: oneshot::Receiver<()>,
+    pub(super) push_slots: Arc<Semaphore>,
 }
 
 pub struct PendingAppSession<P> {
@@ -267,6 +269,7 @@ struct RegisteredPlugin {
     registration_id: RegistrationId,
     command_tx: mpsc::Sender<PluginControlCommand>,
     replaced_tx: oneshot::Sender<()>,
+    push_slots: Arc<Semaphore>,
 }
 
 struct PendingEntry<P> {
@@ -368,17 +371,22 @@ impl<P> MailboxRegistry<P> {
         let (command_tx, commands) = mpsc::channel(self.config.control_channel_capacity);
         let (replaced_tx, replaced) = oneshot::channel();
 
-        let registration_id = {
+        let (registration_id, push_slots) = {
             let mut state = self.state.lock().await;
             let registration_id = RegistrationId(state.next_registration_id);
             state.next_registration_id = state.next_registration_id.wrapping_add(1);
 
+            let push_slots = state.plugins.get(&mailbox_id).map_or_else(
+                || Arc::new(Semaphore::new(MAX_PUSHES_PER_MAILBOX)),
+                |existing| Arc::clone(&existing.push_slots),
+            );
             let previous = state.plugins.insert(
                 mailbox_id.clone(),
                 RegisteredPlugin {
                     registration_id,
                     command_tx,
                     replaced_tx,
+                    push_slots: Arc::clone(&push_slots),
                 },
             );
 
@@ -387,7 +395,7 @@ impl<P> MailboxRegistry<P> {
                 let _ = old_plugin.replaced_tx.send(());
             }
 
-            registration_id
+            (registration_id, push_slots)
         };
 
         PluginRegistration {
@@ -395,6 +403,7 @@ impl<P> MailboxRegistry<P> {
             registration_id,
             commands,
             replaced,
+            push_slots,
         }
     }
 

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Json;
 use axum::Router;
@@ -15,14 +16,14 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::get;
-use futures_util::SinkExt;
-use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
 use futures_util::stream::SplitSink;
 use futures_util::stream::SplitStream;
+use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use serde::Deserialize;
 use serde::Serialize;
 use tokio::sync::{Semaphore, mpsc};
+use tokio::time;
 
 use crate::mailbox::control_rpc;
 use crate::mailbox::control_rpc::{ControlAction, PushError};
@@ -39,7 +40,11 @@ use crate::mailbox::domain::SessionId;
 use crate::mailbox::proof;
 use crate::push::domain::{Delivery, Push, PushSender};
 
-const MAX_PUSHES_PER_SOCKET: usize = 8;
+const CONTROL_QUEUE_CAPACITY: usize = 32;
+const DELIVERY_BUDGET: Duration = Duration::from_secs(15);
+pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+const CLOSE_CODE_AUTHENTICATION_FAILED: u16 = 1008;
 const MAX_CONCURRENT_PUSHES: usize = 64;
 
 pub const CLOSE_CODE_UNSUPPORTED_DATA: u16 = 1003;
@@ -61,7 +66,9 @@ struct ErrorResponseDto {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RelayClose {
+pub(super) enum RelayClose {
+    AuthenticationFailed,
+    ControlBackpressure,
     UnsupportedDataFrame,
     UnsupportedControlFrame,
     EarlyBufferExceeded,
@@ -78,6 +85,8 @@ impl RelayClose {
             Self::UnsupportedDataFrame | Self::UnsupportedControlFrame => {
                 CLOSE_CODE_UNSUPPORTED_DATA
             }
+            Self::AuthenticationFailed => CLOSE_CODE_AUTHENTICATION_FAILED,
+            Self::ControlBackpressure => 1013,
             Self::EarlyBufferExceeded => CLOSE_CODE_MESSAGE_TOO_BIG,
             Self::PluginOffline => CLOSE_CODE_PLUGIN_OFFLINE,
             Self::PluginConnectTimeout => CLOSE_CODE_PLUGIN_CONNECT_TIMEOUT,
@@ -91,6 +100,8 @@ impl RelayClose {
         match self {
             Self::UnsupportedDataFrame => "only binary frames are supported",
             Self::UnsupportedControlFrame => "control channel accepts text JSON-RPC frames only",
+            Self::AuthenticationFailed => "plugin authentication failed",
+            Self::ControlBackpressure => "control queue full",
             Self::EarlyBufferExceeded => "early message buffer exceeded",
             Self::PluginOffline => "plugin not registered",
             Self::PluginConnectTimeout => "plugin did not connect in time",
@@ -161,16 +172,16 @@ enum ControlReply<F> {
 }
 
 impl ControlState {
-    fn dispatch(
-        &self,
+    fn dispatch<'a>(
+        &'a self,
         action: ControlAction,
-        in_flight: usize,
-    ) -> ControlReply<impl Future<Output = Option<String>> + '_> {
+        mailbox_slots: &'a Semaphore,
+    ) -> ControlReply<impl Future<Output = Option<String>> + 'a> {
         let (id, push) = match action {
             ControlAction::Reply(reply) => return ControlReply::Immediate(Some(reply)),
             ControlAction::Push { id, push } => (id, push),
         };
-        match self.try_push(push, in_flight) {
+        match self.try_push(push, mailbox_slots) {
             Ok(delivery) => ControlReply::Pending(async move {
                 control_rpc::encode_push_response(id, Ok(delivery.await))
             }),
@@ -180,23 +191,22 @@ impl ControlState {
         }
     }
 
-    fn try_push(
-        &self,
+    fn try_push<'a>(
+        &'a self,
         push: Push,
-        in_flight: usize,
-    ) -> Result<impl Future<Output = Delivery> + '_, PushError> {
+        mailbox_slots: &'a Semaphore,
+    ) -> Result<impl Future<Output = Delivery> + 'a, PushError> {
         let sender = self.push.as_deref().ok_or(PushError::Disabled)?;
-        if in_flight >= MAX_PUSHES_PER_SOCKET {
-            return Err(PushError::Busy);
-        }
-        let permit = self.push_slots.try_acquire().map_err(|_| PushError::Busy)?;
+        let mailbox = mailbox_slots.try_acquire().map_err(|_| PushError::Busy)?;
+        let global = self.push_slots.try_acquire().map_err(|_| PushError::Busy)?;
         Ok(async move {
-            let _permit = permit;
-            sender.send(push).await
+            let _slots = (global, mailbox);
+            time::timeout(DELIVERY_BUDGET, sender.send(push))
+                .await
+                .unwrap_or(Delivery::Failed)
         })
     }
 }
-
 pub fn router(
     registry: Arc<MailboxRegistry<WebSocket>>,
     push: Option<Arc<dyn PushSender>>,
@@ -299,7 +309,7 @@ async fn handle_plugin_control(
             );
             Some(RelayClose::PluginReplaced)
         }
-        reason = control_loop(&mut socket, registration.commands, &control) => reason,
+        reason = control_loop(&mut socket, registration.commands, &control, &registration.push_slots) => reason,
     };
     if let Some(reason) = close {
         close_socket(&mut socket, reason).await;
@@ -317,15 +327,45 @@ async fn handle_plugin_control(
 
 async fn control_loop(
     socket: &mut WebSocket,
-    mut commands: mpsc::Receiver<PluginControlCommand>,
+    commands: mpsc::Receiver<PluginControlCommand>,
     control: &ControlState,
+    mailbox_slots: &Semaphore,
 ) -> Option<RelayClose> {
     if !proof::acknowledge(socket).await {
         return None;
     }
+    let (writer, reader) = socket.split();
+    drive_control(reader, writer, commands, control, mailbox_slots).await
+}
+
+async fn write_control(
+    mut writer: impl Sink<Message> + Unpin,
+    mut outgoing: mpsc::Receiver<Message>,
+) {
+    while let Some(frame) = outgoing.recv().await {
+        if !matches!(
+            time::timeout(WRITE_TIMEOUT, writer.send(frame)).await,
+            Ok(Ok(()))
+        ) {
+            return;
+        }
+    }
+}
+
+async fn drive_control<E>(
+    mut reader: impl Stream<Item = Result<Message, E>> + Unpin,
+    writer: impl Sink<Message> + Unpin,
+    mut commands: mpsc::Receiver<PluginControlCommand>,
+    control: &ControlState,
+    mailbox_slots: &Semaphore,
+) -> Option<RelayClose> {
+    let (outgoing, queued) = mpsc::channel(CONTROL_QUEUE_CAPACITY);
+    let writer = write_control(writer, queued);
+    tokio::pin!(writer);
     let mut pushes = FuturesUnordered::new();
     loop {
         let reply = tokio::select! {
+            () = &mut writer => return None,
             command = commands.recv() => {
                 let Ok(payload) = control_rpc::encode_control_command(&command?) else {
                     tracing::error!("failed to serialize control command");
@@ -334,7 +374,7 @@ async fn control_loop(
                 Some(payload)
             }
             Some(response) = pushes.next(), if !pushes.is_empty() => response,
-            frame = socket.recv() => {
+            frame = reader.next() => {
                 let text = match frame?.ok()? {
                     Message::Text(text) => text,
                     Message::Binary(_) => return Some(RelayClose::UnsupportedControlFrame),
@@ -344,7 +384,7 @@ async fn control_loop(
                 let Some(action) = control_rpc::handle_incoming_message(&text) else {
                     continue;
                 };
-                match control.dispatch(action, pushes.len()) {
+                match control.dispatch(action, mailbox_slots) {
                     ControlReply::Pending(pending) => {
                         pushes.push(pending);
                         continue;
@@ -353,11 +393,10 @@ async fn control_loop(
                 }
             }
         };
-        if let Some(payload) = reply {
-            socket
-                .send(Message::Text(Utf8Bytes::from(payload)))
-                .await
-                .ok()?;
+        if let Some(payload) = reply
+            && outgoing.try_send(Message::Text(payload.into())).is_err()
+        {
+            return Some(RelayClose::ControlBackpressure);
         }
     }
 }
@@ -442,7 +481,7 @@ async fn wait_for_plugin_peer(
     config: MailboxConfig,
 ) -> RendezvousOutcome {
     let mut peer_rx = pending.peer_rx;
-    let timeout = tokio::time::sleep(config.connect_timeout);
+    let timeout = time::sleep(config.connect_timeout);
     tokio::pin!(timeout);
 
     let mut early_buffer = EarlyFrameBuffer::default();
@@ -566,8 +605,12 @@ const fn is_sendable_close_code(code: u16) -> bool {
     matches!(code, 1000..=4999) && !matches!(code, 1004 | 1005 | 1006 | 1015)
 }
 
-async fn close_socket(socket: &mut WebSocket, close: RelayClose) {
-    let _ = socket.send(Message::Close(Some(close.into_frame()))).await;
+pub(super) async fn close_socket(socket: &mut WebSocket, close: RelayClose) {
+    let _ = time::timeout(
+        CLOSE_TIMEOUT,
+        socket.send(Message::Close(Some(close.into_frame()))),
+    )
+    .await;
 }
 
 #[cfg(test)]
@@ -604,7 +647,8 @@ mod mailbox_ws {
     use super::CLOSE_CODE_SESSION_NOT_FOUND;
     use super::CLOSE_CODE_UNSUPPORTED_DATA;
     use super::router;
-    use super::{MAX_CONCURRENT_PUSHES, MAX_PUSHES_PER_SOCKET};
+    use super::{CLOSE_CODE_AUTHENTICATION_FAILED, MAX_CONCURRENT_PUSHES};
+    use crate::mailbox::domain::MAX_PUSHES_PER_MAILBOX;
     use crate::mailbox::domain::MailboxConfig;
     use crate::mailbox::domain::MailboxRegistry;
     use crate::mailbox::random_id::RandomSessionIdGenerator;
@@ -1272,6 +1316,147 @@ mod mailbox_ws {
         relay.stop().await
     }
 
+    fn stalled_writer(
+        started: oneshot::Sender<()>,
+    ) -> impl futures_util::Sink<axum::extract::ws::Message> + Unpin {
+        Box::pin(futures_util::sink::unfold(
+            started,
+            |started, _| async move {
+                let _ = started.send(());
+                std::future::pending::<Result<oneshot::Sender<()>, ()>>().await
+            },
+        ))
+    }
+
+    fn single_slot() -> (super::ControlState, PushAttempts) {
+        let (sender, attempts) = mpsc::unbounded_channel();
+        let control = super::ControlState {
+            registry: Arc::new(MailboxRegistry::new(
+                MailboxConfig::default(),
+                Arc::new(RandomSessionIdGenerator),
+            )),
+            push: Some(Arc::new(TestPushSender(sender))),
+            push_slots: tokio::sync::Semaphore::new(1),
+        };
+        (control, attempts)
+    }
+
+    fn request_stream(
+        requests: Vec<Value>,
+    ) -> impl futures_util::Stream<Item = Result<axum::extract::ws::Message, ()>> + Unpin {
+        futures_util::stream::iter(
+            requests
+                .into_iter()
+                .map(|request| Ok(axum::extract::ws::Message::Text(request.to_string().into()))),
+        )
+        .chain(futures_util::stream::pending())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn should_allow_a_healthy_mailbox_to_deliver_before_a_stalled_write_times_out()
+    -> Result<(), Box<dyn Error>> {
+        let (control, mut attempts) = single_slot();
+        let (_commands, command_rx) = mpsc::channel(1);
+        let (started, writing) = oneshot::channel();
+        let mailbox = tokio::sync::Semaphore::new(1);
+        let reader = request_stream(vec![
+            push_request(1),
+            json!({"jsonrpc":"2.0","method":"ping","id":2}),
+        ]);
+        let stalled = super::drive_control(
+            reader,
+            stalled_writer(started),
+            command_rx,
+            &control,
+            &mailbox,
+        );
+        let healthy = async {
+            writing.await?;
+            let (_, complete) = next_push(&mut attempts).await?;
+            complete
+                .send(Delivery::Sent)
+                .map_err(|_| "first cancelled")?;
+            let released = control.push_slots.acquire().await?;
+            drop(released);
+            let other = tokio::sync::Semaphore::new(1);
+            let action = super::control_rpc::handle_incoming_message(&push_request(3).to_string())
+                .ok_or("invalid request")?;
+            let super::ControlReply::Pending(delivery) = control.dispatch(action, &other) else {
+                return Err("healthy mailbox busy".into());
+            };
+            let finish = async {
+                let (_, complete) = next_push(&mut attempts).await?;
+                complete
+                    .send(Delivery::Sent)
+                    .map_err(|_| "second cancelled")?;
+                Ok::<_, Box<dyn Error>>(())
+            };
+            let (reply, result) = tokio::join!(delivery, finish);
+            result?;
+            assert_eq!(
+                serde_json::from_str::<Value>(&reply.ok_or("missing reply")?)?,
+                json!({"jsonrpc":"2.0", "id":3, "result":{"status":"sent"}})
+            );
+            Ok::<_, Box<dyn Error>>(())
+        };
+        tokio::pin!(stalled);
+        tokio::select! {
+            outcome = healthy => outcome?,
+            end = &mut stalled => return Err(format!("writer ended before capacity recovered: {end:?}").into()),
+        }
+        assert_eq!(
+            tokio::time::timeout(super::WRITE_TIMEOUT + Duration::from_secs(1), stalled).await?,
+            None
+        );
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn should_disconnect_when_the_control_reply_queue_fills() {
+        let (control, _attempts) = single_slot();
+        let (_commands, command_rx) = mpsc::channel(1);
+        let (started, _writing) = oneshot::channel();
+        let mailbox = tokio::sync::Semaphore::new(1);
+        let ping = json!({"jsonrpc":"2.0","method":"ping","id":1});
+        let reader = request_stream(vec![ping; super::CONTROL_QUEUE_CAPACITY + 2]);
+        let reason = super::drive_control(
+            reader,
+            stalled_writer(started),
+            command_rx,
+            &control,
+            &mailbox,
+        )
+        .await;
+        assert_eq!(reason, Some(super::RelayClose::ControlBackpressure));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn should_release_both_limits_when_delivery_exceeds_its_budget()
+    -> Result<(), Box<dyn Error>> {
+        let (control, mut attempts) = single_slot();
+        let mailbox = tokio::sync::Semaphore::new(1);
+        let action = super::control_rpc::handle_incoming_message(&push_request(1).to_string())
+            .ok_or("invalid request")?;
+        let super::ControlReply::Pending(delivery) = control.dispatch(action, &mailbox) else {
+            return Err("capacity unavailable".into());
+        };
+        let reply = tokio::time::timeout(super::DELIVERY_BUDGET + Duration::from_secs(1), delivery)
+            .await?
+            .ok_or("missing response")?;
+        assert_eq!(
+            serde_json::from_str::<Value>(&reply)?,
+            json!({"jsonrpc":"2.0","id":1,"result":{"status":"failed"}})
+        );
+        assert!(attempts.try_recv()?.1.is_closed());
+        assert_eq!(
+            (
+                mailbox.available_permits(),
+                control.push_slots.available_permits()
+            ),
+            (1, 1)
+        );
+        Ok(())
+    }
     async fn occupy_slots(
         control: &mut ClientWs,
         attempts: &mut PushAttempts,
@@ -1301,7 +1486,7 @@ mod mailbox_ws {
     -> Result<(), Box<dyn Error>> {
         let (relay, mut attempts) = TestRelay::with_push().await?;
         let mut control = relay.control().await?;
-        let pending = occupy_slots(&mut control, &mut attempts, MAX_PUSHES_PER_SOCKET).await?;
+        let pending = occupy_slots(&mut control, &mut attempts, MAX_PUSHES_PER_MAILBOX).await?;
         assert_push_busy(&mut control).await?;
 
         let _replacement = relay.control().await?;
@@ -1324,7 +1509,7 @@ mod mailbox_ws {
         while pending.len() < MAX_CONCURRENT_PUSHES {
             let mut ws = relay.prove(&keypair()?, CONTROL, &[]).await?;
             assert_ready(&mut ws).await?;
-            let count = (MAX_CONCURRENT_PUSHES - pending.len()).min(MAX_PUSHES_PER_SOCKET);
+            let count = (MAX_CONCURRENT_PUSHES - pending.len()).min(MAX_PUSHES_PER_MAILBOX);
             pending.extend(occupy_slots(&mut ws, &mut attempts, count).await?);
             sockets.push(ws);
         }
@@ -1367,16 +1552,25 @@ mod mailbox_ws {
         let _another_app = relay.app("").await?;
         assert_ne!(next_session(&mut control).await?, session);
         send_json(&mut unproven, &push_request(1)).await?;
-        assert_eq!(read_close_code(&mut unproven).await?, 1008);
+        assert_eq!(
+            read_close_code(&mut unproven).await?,
+            CLOSE_CODE_AUTHENTICATION_FAILED
+        );
 
         let (mut stale_socket, _) = relay.challenge(&relay.keys, CONTROL).await?;
         stale_socket.send(response).await?;
-        assert_eq!(read_close_code(&mut stale_socket).await?, 1008);
+        assert_eq!(
+            read_close_code(&mut stale_socket).await?,
+            CLOSE_CODE_AUTHENTICATION_FAILED
+        );
 
         let mut invalid = relay
             .prove(&relay.keys, CONTROL, session.as_bytes())
             .await?;
-        assert_eq!(read_close_code(&mut invalid).await?, 1008);
+        assert_eq!(
+            read_close_code(&mut invalid).await?,
+            CLOSE_CODE_AUTHENTICATION_FAILED
+        );
 
         let mut data = relay.data(&session).await?;
         let frame = ClientMessage::binary(b"pending".as_slice());
@@ -1424,7 +1618,10 @@ mod mailbox_ws {
         let mut response = proof(&relay.keys, DATA, &challenge, session.as_bytes())?;
         *response.last_mut().ok_or("empty proof")? ^= 1;
         invalid.send(ClientMessage::binary(response)).await?;
-        assert_eq!(read_close_code(&mut invalid).await?, 1008);
+        assert_eq!(
+            read_close_code(&mut invalid).await?,
+            CLOSE_CODE_AUTHENTICATION_FAILED
+        );
 
         let _data = relay.data(&session).await?;
         relay.stop().await
@@ -1455,7 +1652,10 @@ mod mailbox_ws {
         ] {
             let (mut ws, _) = connect_async(relay.ws_url("/v2/plugin/control")).await?;
             ws.send(frame).await?;
-            assert_eq!(read_close_code(&mut ws).await?, 1008);
+            assert_eq!(
+                read_close_code(&mut ws).await?,
+                CLOSE_CODE_AUTHENTICATION_FAILED
+            );
         }
         relay.stop().await
     }
