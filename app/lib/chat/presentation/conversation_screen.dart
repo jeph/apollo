@@ -17,10 +17,11 @@ import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/inbox/presentation/inbox_card_view.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 bool _hasVisibleStreamingText(String? text) {
-  return text != null && text.trim().isNotEmpty;
+  return text != null && text.trimLeft().isNotEmpty;
 }
 
 class ConversationScreen extends StatefulWidget {
@@ -134,7 +135,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _scrollScheduled = false;
   bool _didInitialScrollToBottom = false;
   bool _olderLoadInFlight = false;
-  Size? _timelineSize;
+  final GlobalKey _listKey = GlobalKey();
+  double? _loadingOffset;
 
   bool get _inOverlay => widget.onOpenMenu == null;
 
@@ -157,6 +159,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (switchedConversation) {
       _didInitialScrollToBottom = false;
       _olderLoadInFlight = false;
+      _loadingOffset = null;
       _scheduleScrollToBottom();
       return;
     }
@@ -168,9 +171,28 @@ class _ConversationScreenState extends State<ConversationScreen> {
       return;
     }
 
+    if (oldWidget.isLoadingOlderHistory &&
+        !widget.isLoadingOlderHistory &&
+        _scrollController.hasClients) {
+      _loadingOffset = _scrollController.offset;
+    }
     if (_didPrependTimeline(oldWidget.timeline, widget.timeline)) {
-      if (!_inOverlay) _preserveScrollPositionAfterPrepend();
+      final offset = _loadingOffset;
+      _loadingOffset = null;
+      if (offset != null &&
+          _scrollController.hasClients &&
+          _scrollController.offset < offset) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _scrollController.hasClients) {
+            _scrollController.jumpTo(offset);
+          }
+        });
+      }
       return;
+    }
+    if (!_inOverlay && !_isNearBottom()) {
+      final list = _listKey.currentContext?.findRenderObject();
+      if (list is _HistorySliver) list.keepReadingPosition();
     }
 
     final grew =
@@ -199,9 +221,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (!_scrollController.hasClients) {
       return true;
     }
-    final position = _scrollController.position;
-    final distance = _inOverlay ? position.extentBefore : position.extentAfter;
-    return distance < _autoScrollThreshold;
+    return _scrollController.position.extentBefore < _autoScrollThreshold;
   }
 
   void _scheduleScrollToBottom() {
@@ -215,38 +235,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
         return;
       }
       final position = _scrollController.position;
-      _scrollController.jumpTo(
-        _inOverlay ? position.minScrollExtent : position.maxScrollExtent,
-      );
+      if (position.pixels != position.minScrollExtent) {
+        _scrollController.jumpTo(position.minScrollExtent);
+      }
       _didInitialScrollToBottom = true;
     });
   }
 
-  void _preserveScrollPositionAfterPrepend() {
-    if (!_scrollController.hasClients) {
-      return;
-    }
-    final previousPixels = _scrollController.position.pixels;
-    final previousMaxExtent = _scrollController.position.maxScrollExtent;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) {
-        return;
-      }
-      final position = _scrollController.position;
-      final extentDelta = position.maxScrollExtent - previousMaxExtent;
-      if (extentDelta <= 0) {
-        return;
-      }
-      final target = (previousPixels + extentDelta).clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      );
-      _scrollController.jumpTo(target);
-    });
-  }
-
   bool _handleScrollNotification(ScrollNotification notification) {
-    if (!_didInitialScrollToBottom ||
+    if (notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      _loadingOffset = null;
+    }
+    if (notification.depth != 0 ||
+        !_didInitialScrollToBottom ||
         _olderLoadInFlight ||
         widget.isLoadingOlderHistory ||
         !widget.canLoadOlderHistory ||
@@ -258,10 +260,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       OverscrollNotification(:final overscroll) => overscroll,
       _ => 0.0,
     };
-    final metrics = notification.metrics;
-    final movingUp = _inOverlay ? delta > 0 : delta < 0;
-    final fromTop = _inOverlay ? metrics.extentAfter : metrics.extentBefore;
-    if (!movingUp || fromTop > _loadOlderThreshold) {
+    if (delta <= 0 || notification.metrics.extentAfter > _loadOlderThreshold) {
       return false;
     }
     _triggerLoadOlderHistory();
@@ -319,19 +318,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ],
         ),
       ),
-      _TimelineEntryRow(
-        :final entry,
-        :final isFirst,
-        :final showDaySeparator,
-      ) =>
-        _TimelineItem(
-          key: ValueKey<String>(entry.stableKey),
-          entry: entry,
-          isFirst: isFirst,
-          showDaySeparator: showDaySeparator,
-          onRetryOutboxMessage: widget.onRetryOutboxMessage,
-          onTapLink: widget.onTapLink,
-        ),
+      _TimelineEntryRow() => _TimelineItem(
+        key: _MessageKey(row.entry.stableKey, row.fromEnd),
+        entry: row.entry,
+        isFirst: row.isFirst,
+        showDaySeparator: row.showDaySeparator,
+        onRetryOutboxMessage: widget.onRetryOutboxMessage,
+        onTapLink: widget.onTapLink,
+      ),
       _ConnectionStatusRow(:final label, :final isFirst) => Padding(
         key: const ValueKey<String>('connection-status-line'),
         padding: EdgeInsets.only(top: isFirst ? 0 : 16),
@@ -444,10 +438,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
-  Widget _buildThread(
-    List<_ConversationListRow> rows, {
-    bool compactInput = false,
-  }) {
+  Widget _buildThread(_ConversationRows rows, {bool compactInput = false}) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
@@ -462,10 +453,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
           children: [
             Flexible(
               fit: widget.compact ? FlexFit.loose : FlexFit.tight,
-              child: LayoutBuilder(
-                builder: (context, constraints) =>
-                    _buildTimeline(rows, constraints.biggest),
-              ),
+              child: _buildTimeline(rows),
             ),
             _buildBottomPanel(maxPanelHeight),
           ],
@@ -474,26 +462,31 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
-  Widget _buildTimeline(List<_ConversationListRow> rows, Size size) {
-    if (!_inOverlay && _timelineSize != size) {
-      _timelineSize = size;
-      if (_scrollController.hasClients &&
-          _scrollController.position.extentAfter == 0) {
-        _scheduleScrollToBottom();
-      }
-    }
-    return NotificationListener<ScrollNotification>(
+  Widget _buildTimeline(_ConversationRows rows) {
+    final list = NotificationListener<ScrollNotification>(
       onNotification: _handleScrollNotification,
-      child: ListView.builder(
+      child: CustomScrollView(
         controller: _scrollController,
-        reverse: _inOverlay,
-        shrinkWrap: _inOverlay,
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-        itemCount: rows.length,
-        itemBuilder: (context, index) =>
-            _buildRow(rows[_inOverlay ? rows.length - 1 - index : index]),
+        reverse: true,
+        shrinkWrap: true,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+            sliver: _HistoryList(
+              key: _listKey,
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => _buildRow(rows[rows.length - 1 - index]),
+                childCount: rows.length,
+                findChildIndexCallback: rows.findIndex,
+              ),
+            ),
+          ),
+        ],
       ),
     );
+    return _inOverlay
+        ? list
+        : Align(alignment: Alignment.topCenter, child: list);
   }
 
   Widget _buildBottomPanel(double maxHeight) {
@@ -525,6 +518,50 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 }
 
+class _HistoryList extends SliverList {
+  const new({required super.delegate, super.key});
+
+  @override
+  RenderSliverList createRenderObject(BuildContext context) =>
+      _HistorySliver(childManager: context as SliverMultiBoxAdaptorElement);
+}
+
+class _HistorySliver extends RenderSliverList {
+  new({required super.childManager});
+
+  RenderBox? _anchor;
+  double? _offset;
+
+  void keepReadingPosition() {
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final end = childScrollOffset(child)! + child.size.height;
+      if (end > constraints.scrollOffset) {
+        _anchor = child;
+        _offset = end;
+        return;
+      }
+    }
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final anchor = _anchor;
+    final offset = _offset;
+    _anchor = null;
+    _offset = null;
+    if (anchor == null ||
+        anchor.parent != this ||
+        offset == null ||
+        geometry?.scrollOffsetCorrection != null) {
+      return;
+    }
+    final next = childScrollOffset(anchor)! + anchor.size.height;
+    if (next == offset) return;
+    geometry = SliverGeometry(scrollOffsetCorrection: next - offset);
+  }
+}
+
 sealed class _ConversationListRow {
   const new();
 }
@@ -543,14 +580,22 @@ final class _UsageLimitRow extends _ConversationListRow {
   const new();
 }
 
+final class _MessageKey extends ValueKey<String> {
+  const new(super.value, this.fromEnd);
+
+  final int fromEnd;
+}
+
 final class _TimelineEntryRow extends _ConversationListRow {
   const new({
     required this.entry,
+    required this.fromEnd,
     required this.isFirst,
     required this.showDaySeparator,
   });
 
   final ChatTimelineEntry entry;
+  final int fromEnd;
   final bool isFirst;
   final bool showDaySeparator;
 }
@@ -594,7 +639,55 @@ bool _isQueuedOutboxEntry(ChatTimelineEntry entry) {
       entry.outboxMessage.status != OutboxMessageStatus.failed;
 }
 
-List<_ConversationListRow> _buildConversationRows({
+final class _ConversationRows {
+  new(this.timeline, this.seed);
+
+  final List<ChatTimelineEntry> timeline;
+  final InboxCard? seed;
+  final _insertions = <(int, _ConversationListRow)>[];
+
+  int get length => timeline.length + _insertions.length;
+  bool get isEmpty => length == 0;
+
+  void insert(int index, _ConversationListRow row) =>
+      _insertions.add((index, row));
+  void add(_ConversationListRow row) => insert(length, row);
+
+  int? findIndex(Key key) {
+    if (key is! _MessageKey) return null;
+    var index = timeline.length - 1 - key.fromEnd;
+    if (index < 0 || timeline[index].stableKey != key.value) {
+      index = timeline.lastIndexWhere((entry) => entry.stableKey == key.value);
+      if (index < 0) return null;
+    }
+    for (final (position, _) in _insertions) {
+      if (index >= position) index++;
+    }
+    return length - 1 - index;
+  }
+
+  _ConversationListRow operator [](int rowIndex) {
+    var index = rowIndex;
+    for (var i = _insertions.length - 1; i >= 0; i--) {
+      final (position, row) = _insertions[i];
+      if (index == position) return row;
+      if (index > position) index--;
+    }
+    final entry = timeline[index];
+    final previous = index > 0
+        ? timeline[index - 1].createdAt
+        : seed?.createdAt;
+    return _TimelineEntryRow(
+      entry: entry,
+      fromEnd: timeline.length - 1 - index,
+      isFirst: rowIndex == 0,
+      showDaySeparator:
+          previous == null || !isSameLocalDay(previous, entry.createdAt),
+    );
+  }
+}
+
+_ConversationRows _buildConversationRows({
   required List<ChatTimelineEntry> timeline,
   required InboxCard? seed,
   required ChatConnectionSnapshot connectionSnapshot,
@@ -605,34 +698,23 @@ List<_ConversationListRow> _buildConversationRows({
   required bool isWorking,
   required bool isLoadingOlderHistory,
 }) {
-  final rows = <_ConversationListRow>[
-    if (isLoadingOlderHistory) const _OlderHistoryRow(),
-    if (seed != null) _InboxSeedRow(seed),
-  ];
+  final rows = _ConversationRows(timeline, seed);
+  if (isLoadingOlderHistory) {
+    rows.insert(0, const _OlderHistoryRow());
+  } else if (seed != null) {
+    rows.insert(0, _InboxSeedRow(seed));
+  }
   final statusLine = formatConnectionStatusLine(connectionSnapshot);
-  var statusInserted = false;
-
-  for (var i = 0; i < timeline.length; i++) {
-    final entry = timeline[i];
-    if (statusLine != null && !statusInserted && _isQueuedOutboxEntry(entry)) {
-      rows.add(_ConnectionStatusRow(label: statusLine, isFirst: rows.isEmpty));
-      statusInserted = true;
-    }
-    final previous = i > 0 ? timeline[i - 1].createdAt : seed?.createdAt;
-    rows.add(
-      _TimelineEntryRow(
-        entry: entry,
-        isFirst: rows.isEmpty,
-        showDaySeparator:
-            previous == null || !isSameLocalDay(previous, entry.createdAt),
-      ),
+  if (statusLine != null) {
+    final queued = timeline.indexWhere(_isQueuedOutboxEntry);
+    final index = queued < 0
+        ? rows.length
+        : rows.length - timeline.length + queued;
+    rows.insert(
+      index,
+      _ConnectionStatusRow(label: statusLine, isFirst: index == 0),
     );
   }
-
-  if (statusLine != null && !statusInserted) {
-    rows.add(_ConnectionStatusRow(label: statusLine, isFirst: rows.isEmpty));
-  }
-
   final lastEntry = timeline.lastOrNull;
   final hasAssistantFailureText =
       lastEntry is PersistedMessageEntry &&
@@ -718,7 +800,7 @@ class _OlderHistoryLoadingIndicator extends StatelessWidget {
   }
 }
 
-class _TimelineItem extends StatelessWidget {
+class _TimelineItem extends StatefulWidget {
   const new({
     required this.entry,
     required this.isFirst,
@@ -735,27 +817,40 @@ class _TimelineItem extends StatelessWidget {
   final ApolloMarkdownLinkHandler? onTapLink;
 
   @override
+  State<_TimelineItem> createState() => _TimelineItemState();
+}
+
+class _TimelineItemState extends State<_TimelineItem> {
+  _TimelineEntryWidget? _content;
+
+  @override
   Widget build(BuildContext context) {
-    final colors = context.apolloColors;
+    final cached = _content;
+    if (cached == null ||
+        cached.entry != widget.entry ||
+        cached.onRetryOutboxMessage != widget.onRetryOutboxMessage ||
+        cached.onTapLink != widget.onTapLink) {
+      _content = _TimelineEntryWidget(
+        entry: widget.entry,
+        onRetryOutboxMessage: widget.onRetryOutboxMessage,
+        onTapLink: widget.onTapLink,
+      );
+    }
     return Padding(
-      padding: EdgeInsets.only(top: isFirst ? 0 : 16),
+      padding: EdgeInsets.only(top: widget.isFirst ? 0 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showDaySeparator)
+          if (widget.showDaySeparator)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Text(
-                formatLongCalendarDate(entry.createdAt.toLocal()),
+                formatLongCalendarDate(widget.entry.createdAt.toLocal()),
                 textAlign: TextAlign.center,
-                style: ApolloTypography.caption(colors),
+                style: ApolloTypography.caption(context.apolloColors),
               ),
             ),
-          _TimelineEntryWidget(
-            entry: entry,
-            onRetryOutboxMessage: onRetryOutboxMessage,
-            onTapLink: onTapLink,
-          ),
+          _content!,
         ],
       ),
     );

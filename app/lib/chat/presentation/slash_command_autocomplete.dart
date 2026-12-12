@@ -39,6 +39,7 @@ class SlashCommandAutocomplete extends StatelessWidget {
             padding: const EdgeInsets.all(6),
             primary: false,
             shrinkWrap: true,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(0),
             itemCount: suggestions.length,
             itemBuilder: (context, index) {
               final suggestion = suggestions[index];

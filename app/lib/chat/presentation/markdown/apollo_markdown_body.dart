@@ -24,6 +24,8 @@ class ApolloMarkdownBody extends StatelessWidget {
   final ApolloMarkdownLinkHandler? onTapLink;
   final ApolloCodeHighlighter? highlighter;
 
+  static final _styles = Expando<MarkdownStyleSheet>();
+
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -35,7 +37,7 @@ class ApolloMarkdownBody extends StatelessWidget {
       selectable: selectable,
       softLineBreak: true,
       extensionSet: md.ExtensionSet.gitHubFlavored,
-      styleSheet: _buildStyleSheet(colors),
+      styleSheet: _styles[colors] ??= _buildStyleSheet(colors),
       onTapLink: (text, href, _) => onTapLink?.call(text, href),
       builders: <String, MarkdownElementBuilder>{
         'pre': _CodeBlockElementBuilder(
@@ -48,7 +50,7 @@ class ApolloMarkdownBody extends StatelessWidget {
     );
   }
 
-  MarkdownStyleSheet _buildStyleSheet(ApolloColors colors) {
+  static MarkdownStyleSheet _buildStyleSheet(ApolloColors colors) {
     final body = ApolloTypography.message(colors);
     final strong = ApolloTypography.body(colors)
         .copyWith(fontWeight: FontWeight.w600);

@@ -50,11 +50,9 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void didUpdateWidget(covariant ChatComposer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.slashCommands != widget.slashCommands) {
-      _slashSuggestions = filterSlashCommandSuggestions(
-        widget.slashCommands,
-        _textController.text,
-      );
+    if (oldWidget.slashCommands != widget.slashCommands ||
+        oldWidget.isWorking != widget.isWorking) {
+      _slashSuggestions = _suggestions(_textController.text);
     }
   }
 
@@ -67,6 +65,10 @@ class _ChatComposerState extends State<ChatComposer> {
     super.dispose();
   }
 
+  List<SlashCommandSuggestion> _suggestions(String text) => widget.isWorking
+      ? const []
+      : filterSlashCommandSuggestions(widget.slashCommands, text);
+
   void _handleTextChanged() {
     final nextText = _textController.text;
     if (nextText == _previousText) {
@@ -75,11 +77,8 @@ class _ChatComposerState extends State<ChatComposer> {
     final isSlashModeChanged =
         nextText.startsWith('/') != _previousText.startsWith('/');
     _previousText = nextText;
-    final nextHasText = nextText.trim().isNotEmpty;
-    final nextSuggestions = filterSlashCommandSuggestions(
-      widget.slashCommands,
-      nextText,
-    );
+    final nextHasText = nextText.trimLeft().isNotEmpty;
+    final nextSuggestions = _suggestions(nextText);
     if (nextHasText != _hasNonBlankText ||
         !listsEqual(nextSuggestions, _slashSuggestions) ||
         isSlashModeChanged) {
@@ -120,7 +119,7 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final showSuggestions = _slashSuggestions.isNotEmpty && !widget.isWorking;
+    final showSuggestions = _slashSuggestions.isNotEmpty;
     return SafeArea(
       top: false,
       child: Padding(
@@ -157,7 +156,7 @@ class _ChatComposerState extends State<ChatComposer> {
                       ),
                     ),
                   ),
-                _buildInput(context, inputHeight),
+                RepaintBoundary(child: _buildInput(context, inputHeight)),
               ],
             );
           },

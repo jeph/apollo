@@ -140,7 +140,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 - [x] **39. `app` — Input and pill alignment**
   Center pairing hints and wrapped codes, chat drafts and landing screen labels.
-- [ ] **40. `app` — Chat performance**
+- [x] **40. `app` — Chat performance**
   Reduce work during history scrolling and typing.
 - [ ] **41. `app` — Stacked navigation**
   Animate the sidebar and support Android Back across the menu, new chats and existing conversations.

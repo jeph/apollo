@@ -674,16 +674,18 @@ void main() {
         isNotNull,
       );
 
-      final scrollable = tester.widget<ListView>(find.byType(ListView));
+      final scrollable = tester.widget<CustomScrollView>(
+        find.byType(CustomScrollView),
+      );
       final scrollController = scrollable.controller!;
       expect(
-        scrollController.position.pixels,
-        closeTo(scrollController.position.maxScrollExtent, 2),
+        find.textContaining('Message #16', findRichText: true).hitTestable(),
+        findsWidgets,
       );
 
-      await tester.drag(find.byType(ListView), const Offset(0, 900));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
       await tester.pump();
-      await tester.drag(find.byType(ListView), const Offset(0, 900));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 20));
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -699,7 +701,13 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
       final maxExtentBeforePrepend = scrollController.position.maxScrollExtent;
+      final anchor = find
+          .textContaining('Message #11', findRichText: true)
+          .first;
+      final before = tester.getTopLeft(anchor);
       olderPageGate.complete(
         ChatHistoryPage(
           conversationId: 'conv-scroll',
@@ -731,7 +739,7 @@ void main() {
         scrollController.position.maxScrollExtent,
         greaterThan(maxExtentBeforePrepend),
       );
-      expect(scrollController.position.pixels, greaterThan(100));
+      expect(tester.getTopLeft(anchor), before);
       expect(paginatedStack.controller.activeTimeline, hasLength(16));
     });
 

@@ -128,12 +128,19 @@ List<SlashCommandSuggestion> filterSlashCommandSuggestions(
       namePrefixMatches.add(_suggestionForCommand(command));
       continue;
     }
-    if (command.aliases.any((alias) => alias.toLowerCase().startsWith(query))) {
-      aliasPrefixMatches.add(_suggestionForCommand(command));
-      continue;
+    var aliasPrefix = false;
+    var substring = lowerName.contains(query);
+    for (final alias in command.aliases) {
+      final lowerAlias = alias.toLowerCase();
+      if (lowerAlias.startsWith(query)) {
+        aliasPrefix = true;
+        break;
+      }
+      substring = substring || lowerAlias.contains(query);
     }
-    if (lowerName.contains(query) ||
-        command.aliases.any((alias) => alias.toLowerCase().contains(query))) {
+    if (aliasPrefix) {
+      aliasPrefixMatches.add(_suggestionForCommand(command));
+    } else if (substring) {
       substringMatches.add(_suggestionForCommand(command));
     }
   }
@@ -164,18 +171,17 @@ List<SlashCommandSuggestion> _filterSubcommandSuggestions(
 
   for (final subcommand in parent.subcommands) {
     final lowerSub = subcommand.toLowerCase();
+    final prefix = lowerSub.startsWith(query);
+    if (!prefix && !lowerSub.contains(query)) continue;
+    final display = '/${parent.name} $subcommand';
     final suggestion = SlashCommandSuggestion(
       command: parent,
-      displayCommand: '/${parent.name} $subcommand',
-      insertText: '/${parent.name} $subcommand',
+      displayCommand: display,
+      insertText: display,
       description: parent.description,
       subcommand: subcommand,
     );
-    if (query.isEmpty || lowerSub.startsWith(query)) {
-      prefixMatches.add(suggestion);
-    } else if (lowerSub.contains(query)) {
-      substringMatches.add(suggestion);
-    }
+    (prefix ? prefixMatches : substringMatches).add(suggestion);
   }
 
   return <SlashCommandSuggestion>[...prefixMatches, ...substringMatches];
