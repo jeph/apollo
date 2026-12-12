@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/notifications/data/android_notifications.dart';
 import 'package:apollo/notifications/data/push_destination.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -35,14 +36,18 @@ final class PushConsent {
 }
 
 final class FirebasePushMessaging implements PushMessaging {
-  const new(this._client);
+  const new(this._client, this._notifications);
 
   final FirebaseMessaging _client;
+  final AndroidNotifications? _notifications;
 
-  static Future<FirebasePushMessaging?> initialize() async {
+  static Future<FirebasePushMessaging?> initialize({
+    required AndroidNotifications? notifications,
+  }) async {
     try {
       await Firebase.initializeApp();
-      return FirebasePushMessaging(FirebaseMessaging.instance);
+      await notifications?.initialize();
+      return FirebasePushMessaging(FirebaseMessaging.instance, notifications);
     } on FirebaseException {
       return null;
     } on PlatformException {
@@ -67,13 +72,17 @@ final class FirebasePushMessaging implements PushMessaging {
   });
 
   @override
-  Stream<String> get opened => FirebaseMessaging.onMessageOpenedApp
-      .map((event) => pushDestination(event.data))
-      .where((id) => id != null)
-      .cast<String>();
+  Stream<String> get opened =>
+      _notifications?.opened ??
+      FirebaseMessaging.onMessageOpenedApp
+          .map((event) => pushDestination(event.data))
+          .where((id) => id != null)
+          .cast<String>();
 
   @override
   Future<String?> initialDestination() => _call(() async {
+    final notifications = _notifications;
+    if (notifications != null) return await notifications.initialDestination();
     final event = await _client.getInitialMessage();
     return event == null ? null : pushDestination(event.data);
   });
@@ -104,6 +113,7 @@ final class FirebasePushMessaging implements PushMessaging {
 
   @override
   Future<void> disable() => _call(() async {
+    await _notifications?.clear();
     if (!_client.isAutoInitEnabled) return;
     await _client.setAutoInitEnabled(false);
     await _client.unregister();

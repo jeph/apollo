@@ -118,7 +118,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Notification permission screen (04), `firebase_messaging` registration and rotation via `set_push_token`, relay targeting by Firebase Installation ID, and notification tap deep-linking.
 - [x] **33. `ios` — Notification Service Extension (Swift)**
   Read `preview_key` from shared Keychain group, decrypt push previews (verified against the shared test vector), and fall back to fixed text on error/timeout (15, 35).
-- [ ] **34. `android` — Background FCM handler & local notification previews**
+- [x] **34. `android` — Background FCM handler & local notification previews**
   Decrypt data-message previews in background handler (same shared test vector), post via `flutter_local_notifications` with a high-priority channel for waiting prompts, and fixed-text fallback (15, 35).
 
 ---

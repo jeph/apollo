@@ -18,6 +18,8 @@ import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/home/data/static_app_info_repository.dart';
 import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
+import 'package:apollo/notifications/data/android_notifications.dart';
+import 'package:apollo/notifications/data/android_push_handler.dart';
 import 'package:apollo/notifications/data/firebase_push_messaging.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/notifications/domain/push_service.dart';
@@ -31,9 +33,11 @@ import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -99,7 +103,15 @@ Future<void> main() async {
   final gatewayClient = RpcChatGatewayClient(
     connectionService: gatewayConnectionService,
   );
-  final messaging = await FirebasePushMessaging.initialize();
+  final android = defaultTargetPlatform == TargetPlatform.android;
+  final messaging = await FirebasePushMessaging.initialize(
+    notifications: android
+        ? AndroidNotifications(FlutterLocalNotificationsPlugin())
+        : null,
+  );
+  if (android && messaging != null) {
+    FirebaseMessaging.onBackgroundMessage(receiveBackgroundPush);
+  }
   final consent = PushConsent(preferences);
   final push = messaging == null
       ? null
