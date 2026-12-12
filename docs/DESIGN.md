@@ -575,7 +575,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 | What happened | How the app knows | What it shows |
 |---|---|---|
-| The relay cannot be reached | Its connection to the relay fails | "Can't reach the relay" under the title; new messages wait in the outbox |
+| The relay cannot be reached | Its connection to the relay fails | A banner above the message field says "Can't reach the relay". You can edit a draft and send it once Apollo reconnects. Messages already in the outbox wait for reconnection. |
 | Hermes is out of reach | The relay answers but has no plugin connected | "Hermes is out of reach" (mockup sheet 04); new messages wait in the outbox |
 | A message was not accepted | `send` comes back with an error | The message is outlined, with "Not sent" and "Try again" |
 | Hermes could not finish a turn | Hermes sends its own failure text as an ordinary message. The plugin learns the turn failed from Hermes's `api_request_error` hook | Hermes's text, and a "Try again" button that sends `/retry` |

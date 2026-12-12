@@ -47,13 +47,7 @@ class NewConversationScreen extends StatelessWidget {
               ),
               Column(
                 children: [
-                  ChatTopBar(
-                    onOpenMenu: onOpenMenu,
-                    subtitle: formatConnectionBannerSubtitle(
-                      connectionSnapshot,
-                    ),
-                    showOfflineIndicator: connectionSnapshot.isUnreachable,
-                  ),
+                  ChatTopBar(onOpenMenu: onOpenMenu),
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, constraints) =>
@@ -100,6 +94,7 @@ class NewConversationScreen extends StatelessWidget {
           constraints: constraints.loosen(),
           child: ChatComposer(
             placeholder: 'Ask Hermes anything',
+            connectionSnapshot: connectionSnapshot,
             slashCommands: slashCommands,
             onSubmit: onSubmitMessage,
             errorText: composerError,

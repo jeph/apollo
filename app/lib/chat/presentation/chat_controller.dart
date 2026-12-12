@@ -437,7 +437,7 @@ final class ChatController extends ChangeNotifier {
   }
 
   Future<bool> submitMessage(String rawText) async {
-    if (_showingInbox) {
+    if (_showingInbox || _service.connectionSnapshot.isRelayUnreachable) {
       return false;
     }
     final validationError = outgoingMessageValidationError(rawText);
@@ -490,6 +490,7 @@ final class ChatController extends ChangeNotifier {
   }
 
   Future<void> retryOutboxMessage(String clientMessageId) async {
+    if (_service.connectionSnapshot.isRelayUnreachable) return;
     if (_composerError != null) {
       _composerError = null;
       notifyListeners();
@@ -499,7 +500,7 @@ final class ChatController extends ChangeNotifier {
 
   Future<void> retryActiveFailedTurn() async {
     final activeId = _activeConversationId;
-    if (activeId == null) {
+    if (activeId == null || _service.connectionSnapshot.isRelayUnreachable) {
       return;
     }
     if (_composerError != null) {
@@ -511,7 +512,7 @@ final class ChatController extends ChangeNotifier {
 
   Future<bool> stopActiveTurn() async {
     final activeId = _activeConversationId;
-    if (activeId == null) {
+    if (activeId == null || _service.connectionSnapshot.isUnreachable) {
       return false;
     }
     if (_composerError != null) {
@@ -531,7 +532,9 @@ final class ChatController extends ChangeNotifier {
 
   Future<bool> respondToActivePrompt(ChatPromptResponse response) async {
     final activeId = _activeConversationId;
-    if (activeId == null || activePrompt == null) {
+    if (activeId == null ||
+        activePrompt == null ||
+        _service.connectionSnapshot.isUnreachable) {
       return false;
     }
     if (_promptError != null) {

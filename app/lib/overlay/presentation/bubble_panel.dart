@@ -147,6 +147,7 @@ class _BubblePanelState extends State<BubblePanel> {
     if (_new) {
       return ChatComposer(
         placeholder: 'Ask Hermes anything',
+        connectionSnapshot: _chat.connectionSnapshot,
         onSubmit: _chat.submitMessage,
         slashCommands: _chat.slashCommands,
         errorText: _chat.composerError,

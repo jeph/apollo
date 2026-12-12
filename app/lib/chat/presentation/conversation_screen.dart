@@ -137,6 +137,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _olderLoadInFlight = false;
   final GlobalKey _listKey = GlobalKey();
   double? _loadingOffset;
+  ChatActivePrompt? _interruptedPrompt;
 
   bool get _inOverlay => widget.onOpenMenu == null;
 
@@ -156,6 +157,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
     super.didUpdateWidget(oldWidget);
     final switchedConversation =
         widget.conversation?.id != oldWidget.conversation?.id;
+    if (switchedConversation || widget.activePrompt != null) {
+      _interruptedPrompt = null;
+    } else if (widget.connectionSnapshot.isUnreachable) {
+      _interruptedPrompt ??= oldWidget.activePrompt;
+    }
     if (switchedConversation) {
       _didInitialScrollToBottom = false;
       _olderLoadInFlight = false;
@@ -200,9 +206,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         widget.liveActivitySteps.length > oldWidget.liveActivitySteps.length ||
         widget.activePrompt?.promptId != oldWidget.activePrompt?.promptId ||
         (widget.isWorking && !oldWidget.isWorking) ||
-        (widget.failedTurn != null && oldWidget.failedTurn == null) ||
-        (widget.connectionSnapshot.isUnreachable &&
-            !oldWidget.connectionSnapshot.isUnreachable);
+        (widget.failedTurn != null && oldWidget.failedTurn == null);
     final streamingGrew =
         widget.streamingText != oldWidget.streamingText &&
         _hasVisibleStreamingText(widget.streamingText);
@@ -323,17 +327,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
         entry: row.entry,
         isFirst: row.isFirst,
         showDaySeparator: row.showDaySeparator,
-        onRetryOutboxMessage: widget.onRetryOutboxMessage,
+        onRetryOutboxMessage: widget.connectionSnapshot.isRelayUnreachable
+            ? null
+            : widget.onRetryOutboxMessage,
         onTapLink: widget.onTapLink,
-      ),
-      _ConnectionStatusRow(:final label, :final isFirst) => Padding(
-        key: const ValueKey<String>('connection-status-line'),
-        padding: EdgeInsets.only(top: isFirst ? 0 : 16),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: ApolloTypography.caption(context.apolloColors),
-        ),
       ),
       _LiveActivityTailRow(:final steps, :final activePrompt, :final isFirst) =>
         Padding(
@@ -359,7 +356,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
           child: _FailedTurnRetrySection(
             failedTurn: failedTurn,
             showFallbackError: showFallbackError,
-            onRetry: widget.onRetryFailedTurn,
+            onRetry: widget.connectionSnapshot.isRelayUnreachable
+                ? null
+                : widget.onRetryFailedTurn,
           ),
         ),
     };
@@ -377,7 +376,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
       seed: widget.canLoadOlderHistory || widget.isLoadingOlderHistory
           ? null
           : widget.inboxCard,
-      connectionSnapshot: widget.connectionSnapshot,
       streamingText: widget.streamingText,
       liveActivitySteps: widget.liveActivitySteps,
       activePrompt: widget.activePrompt,
@@ -422,10 +420,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ChatTopBar(
               onOpenMenu: onOpenMenu,
               title: title,
-              subtitle: formatConnectionBannerSubtitle(
-                widget.connectionSnapshot,
-              ),
-              showOfflineIndicator: widget.connectionSnapshot.isUnreachable,
               trailing: ApolloRoundIconButton(
                 tooltip: 'New conversation',
                 onPressed: widget.onStartNewConversation,
@@ -490,20 +484,39 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   Widget _buildBottomPanel(double maxHeight) {
-    final activePrompt = widget.activePrompt;
-    final onRespondToPrompt = widget.onRespondToPrompt;
-    if (activePrompt != null && onRespondToPrompt != null) {
-      return PromptPanel(
-        prompt: activePrompt,
-        isSubmitting: widget.isRespondingToPrompt,
-        errorText: widget.promptError,
-        maxHeight: maxHeight,
-        onRespond: onRespondToPrompt,
-      );
-    }
+    final prompt = widget.activePrompt ?? _interruptedPrompt;
+    final onRespond = widget.onRespondToPrompt;
+    final showPrompt = widget.activePrompt != null && onRespond != null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Visibility(
+          visible: !showPrompt,
+          maintainState: true,
+          child: _buildComposer(maxHeight),
+        ),
+        if (prompt != null && onRespond != null)
+          Visibility(
+            visible: showPrompt,
+            maintainState: true,
+            child: PromptPanel(
+              prompt: prompt,
+              connectionSnapshot: widget.connectionSnapshot,
+              isSubmitting: widget.isRespondingToPrompt,
+              errorText: widget.promptError,
+              maxHeight: maxHeight,
+              onRespond: onRespond,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildComposer(double maxHeight) {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: ChatComposer(
+        connectionSnapshot: widget.connectionSnapshot,
         placeholder: widget.inboxCard == null
             ? 'Ask a follow-up'
             : 'Reply to Hermes',
@@ -600,13 +613,6 @@ final class _TimelineEntryRow extends _ConversationListRow {
   final bool showDaySeparator;
 }
 
-final class _ConnectionStatusRow extends _ConversationListRow {
-  const new({required this.label, required this.isFirst});
-
-  final String label;
-  final bool isFirst;
-}
-
 final class _StreamingTailRow extends _ConversationListRow {
   const new({required this.streamingText, required this.isFirst});
 
@@ -632,11 +638,6 @@ final class _FailedTurnTailRow extends _ConversationListRow {
   final FailedTurnState failedTurn;
   final bool showFallbackError;
   final bool isFirst;
-}
-
-bool _isQueuedOutboxEntry(ChatTimelineEntry entry) {
-  return entry is OutboxMessageEntry &&
-      entry.outboxMessage.status != OutboxMessageStatus.failed;
 }
 
 final class _ConversationRows {
@@ -690,7 +691,6 @@ final class _ConversationRows {
 _ConversationRows _buildConversationRows({
   required List<ChatTimelineEntry> timeline,
   required InboxCard? seed,
-  required ChatConnectionSnapshot connectionSnapshot,
   required String? streamingText,
   required List<ActivityStep> liveActivitySteps,
   required ChatActivePrompt? activePrompt,
@@ -703,17 +703,6 @@ _ConversationRows _buildConversationRows({
     rows.insert(0, const _OlderHistoryRow());
   } else if (seed != null) {
     rows.insert(0, _InboxSeedRow(seed));
-  }
-  final statusLine = formatConnectionStatusLine(connectionSnapshot);
-  if (statusLine != null) {
-    final queued = timeline.indexWhere(_isQueuedOutboxEntry);
-    final index = queued < 0
-        ? rows.length
-        : rows.length - timeline.length + queued;
-    rows.insert(
-      index,
-      _ConnectionStatusRow(label: statusLine, isFirst: index == 0),
-    );
   }
   final lastEntry = timeline.lastOrNull;
   final hasAssistantFailureText =
@@ -1034,6 +1023,7 @@ class _FailedTurnRetrySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    final retryColor = onRetry == null ? colors.ink3 : colors.ink;
     final fallbackMessage =
         failedTurn.error ??
         "Something went wrong and I couldn't finish this reply.";
@@ -1061,11 +1051,11 @@ class _FailedTurnRetrySection extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.refresh_rounded, size: 16, color: colors.ink),
+                  Icon(Icons.refresh_rounded, size: 16, color: retryColor),
                   const SizedBox(width: 8),
                   Text(
                     'Try again',
-                    style: ApolloTypography.segmentLabel(colors.ink),
+                    style: ApolloTypography.segmentLabel(retryColor),
                   ),
                 ],
               ),

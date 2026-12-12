@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/prompts/approval_prompt_panel.dart';
 import 'package:apollo/chat/presentation/prompts/choice_picker_panel.dart';
 import 'package:apollo/chat/presentation/prompts/model_picker_panel.dart';
@@ -19,6 +21,7 @@ class PromptPanel extends StatelessWidget {
   const new({
     required this.prompt,
     required this.onRespond,
+    this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.isSubmitting = false,
     this.errorText,
     this.maxHeight,
@@ -27,6 +30,7 @@ class PromptPanel extends StatelessWidget {
 
   final ChatActivePrompt prompt;
   final ChatPromptResponseHandler onRespond;
+  final ChatConnectionSnapshot connectionSnapshot;
   final bool isSubmitting;
   final String? errorText;
   final double? maxHeight;
@@ -44,12 +48,13 @@ class PromptPanel extends StatelessWidget {
     final resolvedMaxHeight =
         maxHeight ?? math.max<double>(200, usableHeight * 0.68);
 
+    final disabled = isSubmitting || connectionSnapshot.isUnreachable;
     final content = switch (prompt.kind) {
       ChatPromptKind.question => switch (prompt.question) {
         final question? => QuestionPromptPanel(
           key: ValueKey<String>(prompt.promptId),
           question: question,
-          isSubmitting: isSubmitting,
+          isSubmitting: disabled,
           errorText: errorText,
           onRespond: onRespond,
         ),
@@ -59,7 +64,7 @@ class PromptPanel extends StatelessWidget {
         final approval? => ApprovalPromptPanel(
           key: ValueKey<String>(prompt.promptId),
           approval: approval,
-          isSubmitting: isSubmitting,
+          isSubmitting: disabled,
           errorText: errorText,
           onRespond: onRespond,
         ),
@@ -69,7 +74,7 @@ class PromptPanel extends StatelessWidget {
         final picker? => ModelPickerPanel(
           key: ValueKey<String>(prompt.promptId),
           picker: picker,
-          isSubmitting: isSubmitting,
+          isSubmitting: disabled,
           errorText: errorText,
           onRespond: onRespond,
         ),
@@ -79,7 +84,7 @@ class PromptPanel extends StatelessWidget {
         final picker? => ChoicePickerPanel(
           key: ValueKey<String>(prompt.promptId),
           picker: picker,
-          isSubmitting: isSubmitting,
+          isSubmitting: disabled,
           errorText: errorText,
           onRespond: onRespond,
         ),
@@ -89,7 +94,7 @@ class PromptPanel extends StatelessWidget {
         final confirm? => SlashConfirmPanel(
           key: ValueKey<String>(prompt.promptId),
           confirm: confirm,
-          isSubmitting: isSubmitting,
+          isSubmitting: disabled,
           errorText: errorText,
           onRespond: onRespond,
         ),
@@ -116,7 +121,17 @@ class PromptPanel extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(18),
-              child: content,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (connectionSnapshot.isUnreachable) ...[
+                    ChatConnectionBanner(snapshot: connectionSnapshot),
+                    const SizedBox(height: 12),
+                  ],
+                  content,
+                ],
+              ),
             ),
           ),
         ),

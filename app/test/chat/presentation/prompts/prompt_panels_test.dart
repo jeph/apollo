@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../support/chat_fakes.dart';
+import '../../../support/chat_widget_helpers.dart';
 
 Widget _wrapScreen(
   Widget child, {
@@ -114,6 +116,8 @@ ChatActivePrompt _fourButtonApprovalPrompt() {
 Future<void> _pumpPromptScreen(
   WidgetTester tester, {
   required ChatActivePrompt prompt,
+  ChatConnectionSnapshot connectionSnapshot =
+      const ChatConnectionSnapshot.connected(),
   String title = 'Dinner on Saturday',
   List<ChatPromptResponse>? submitted,
   Size surfaceSize = const Size(393, 852),
@@ -127,6 +131,7 @@ Future<void> _pumpPromptScreen(
         timeline: const [],
         isWorking: true,
         activePrompt: prompt,
+        connectionSnapshot: connectionSnapshot,
         onOpenMenu: () {},
         onStartNewConversation: () {},
         onSubmitMessage: (_) async => true,
@@ -165,6 +170,88 @@ void main() {
       },
     );
 
+    testWidgets('should pause prompt answers until the relay reconnects', (
+      tester,
+    ) async {
+      final submitted = <ChatPromptResponse>[];
+      final prompt = _singleSelectPrompt();
+      final choice = find.byKey(const ValueKey<String>('question-choice-0'));
+      await _pumpPromptScreen(
+        tester,
+        prompt: prompt,
+        submitted: submitted,
+        connectionSnapshot: ChatConnectionSnapshot(
+          state: ChatGatewayConnectionState.connecting,
+          unreachableReason: ChatUnreachableReason.relay,
+        ),
+      );
+      expect(find.text("Can't reach the relay"), findsOneWidget);
+      await tester.tap(choice);
+      await tester.pump();
+      expect(submitted, isEmpty);
+      await _pumpPromptScreen(tester, prompt: prompt, submitted: submitted);
+      await tester.tap(choice);
+      await tester.pump();
+      expect(submitted, [const ChatSingleChoiceResponse('7:30 PM')]);
+    });
+    testWidgets('should restore a draft answer if the same prompt returns '
+        'after relay reconnection', (tester) async {
+      final stack = await TestChatStack.open(
+        syncedPrompts: [_singleSelectPrompt()],
+      );
+      addTearDown(stack.dispose);
+      await stack.controller.attachGateway(
+        ChatGatewayTarget(
+          relayUri: Uri.parse('wss://relay.example.test'),
+          mailboxId: 'mailbox-1',
+          deviceId: 'device-1',
+          deviceSecret: Uint8List(32),
+          pluginPublicKey: Uint8List(32),
+        ),
+      );
+      stack.controller.openConversation('conv-1');
+      await tester.pumpWidget(
+        _wrapScreen(
+          ListenableBuilder(
+            listenable: stack.controller,
+            builder: (context, _) => ConversationScreen.fromController(
+              controller: stack.controller,
+              onOpenMenu: () {},
+            ),
+          ),
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      final input = find.byKey(
+        const ValueKey<String>('question-free-text-input'),
+      );
+      await tester.enterText(input, '8:00 PM on the patio');
+      await tester.pump();
+      stack.gatewayClient
+        ..connectError = const ChatGatewayUnavailableException(
+          'relay offline',
+          reason: ChatUnreachableReason.relay,
+        )
+        ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+      await settleLiveStreams(tester);
+      expect(stack.delayScheduler.fireNext(), isTrue);
+      await settleLiveStreams(tester);
+      expect(find.text("Can't reach the relay"), findsOneWidget);
+      expect(input, findsNothing);
+      stack.gatewayClient.connectError = null;
+      expect(stack.delayScheduler.fireNext(), isTrue);
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('8:00 PM on the patio'), findsOneWidget);
+      expect(stack.gatewayClient.promptResponses, isEmpty);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('question-free-text-send')),
+      );
+      await tester.pump();
+      expect(
+        stack.gatewayClient.promptResponses.single.text,
+        '8:00 PM on the patio',
+      );
+    });
     testWidgets('should submit tapped single choice immediately', (
       tester,
     ) async {

@@ -1,5 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
@@ -88,6 +90,32 @@ void main() {
       await event(tester, 'visibility', false);
       expect(find.text('Main draft'), findsOneWidget);
       expect(stack.controller.activeConversationId, isNull);
+    });
+    testWidgets('should keep bubble drafts when the relay is down', (
+      tester,
+    ) async {
+      stack.gatewayClient.connectError = const ChatGatewayUnavailableException(
+        'relay offline',
+        reason: ChatUnreachableReason.relay,
+      );
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      expect(find.text("Can't reach the relay"), findsOneWidget);
+      await tester.enterText(input, 'Tokyo train');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester);
+      expect(find.text('Ask a follow-up'), findsNothing);
+      expect(stack.controller.conversations, isEmpty);
+      stack.gatewayClient.connectError = null;
+      expect(stack.delayScheduler.fireNext(), isTrue);
+      await settleLiveStreams(tester);
+      expect(find.text("Can't reach the relay"), findsNothing);
+      expect(find.text('Tokyo train'), findsOneWidget);
+      expect(stack.gatewayClient.sentMessages, isEmpty);
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(stack.gatewayClient.sentMessages.single.text, 'Tokyo train');
     });
     testWidgets('should keep a reply draft until its bubble closes', (
       tester,

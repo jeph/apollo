@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +13,7 @@ class ChatComposer extends StatefulWidget {
   const new({
     required this.placeholder,
     required this.onSubmit,
+    this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.slashCommands = const [],
     this.isWorking = false,
     this.isStopping = false,
@@ -22,6 +25,7 @@ class ChatComposer extends StatefulWidget {
 
   final String placeholder;
   final Future<bool> Function(String text) onSubmit;
+  final ChatConnectionSnapshot connectionSnapshot;
   final List<SlashCommand> slashCommands;
   final bool isWorking;
   final bool isStopping;
@@ -98,15 +102,20 @@ class _ChatComposerState extends State<ChatComposer> {
     _focusNode.requestFocus();
   }
 
+  bool get _canSend =>
+      _hasNonBlankText &&
+      !_isSubmitting &&
+      !widget.connectionSnapshot.isRelayUnreachable;
+
   Future<void> _submit() async {
-    if (_isSubmitting || !_hasNonBlankText) {
+    if (!_canSend) {
       return;
     }
     final text = _textController.text;
     setState(() => _isSubmitting = true);
     try {
       final accepted = await widget.onSubmit(text);
-      if (accepted && mounted) {
+      if (accepted && mounted && _textController.text == text) {
         _textController.clear();
       }
     } finally {
@@ -134,6 +143,16 @@ class _ChatComposerState extends State<ChatComposer> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.connectionSnapshot.isUnreachable)
+                  Flexible(
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: ChatConnectionBanner(
+                        snapshot: widget.connectionSnapshot,
+                      ),
+                    ),
+                  ),
                 if (showSuggestions)
                   Flexible(
                     child: Padding(
@@ -167,7 +186,8 @@ class _ChatComposerState extends State<ChatComposer> {
 
   Widget _buildInput(BuildContext context, double maxHeight) {
     final colors = context.apolloColors;
-    final canSend = _hasNonBlankText && !_isSubmitting;
+    final canStop =
+        !widget.isStopping && !widget.connectionSnapshot.isUnreachable;
     final isSlashInput = _textController.text.startsWith('/');
     final inputStyle = isSlashInput
         ? ApolloTypography.mono(colors)
@@ -219,15 +239,13 @@ class _ChatComposerState extends State<ChatComposer> {
           const SizedBox(width: 10),
           if (widget.isWorking && widget.onStop != null)
             _StopButton(
-              enabled: !widget.isStopping,
-              onPressed: widget.isStopping
-                  ? null
-                  : () => unawaited(widget.onStop!()),
+              enabled: canStop,
+              onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
             )
           else
             _SendButton(
-              enabled: canSend,
-              onPressed: canSend ? () => unawaited(_submit()) : null,
+              enabled: _canSend,
+              onPressed: _canSend ? () => unawaited(_submit()) : null,
             ),
         ],
       ),

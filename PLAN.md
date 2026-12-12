@@ -144,7 +144,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Reduce work during history scrolling and typing.
 - [ ] **41. `app` — Stacked navigation**
   Animate the sidebar and support Android Back across the menu, new chats and existing conversations.
-- [ ] **42. `app` — Relay availability**
+- [x] **42. `app` — Relay availability**
   Show a banner in chat and block sends until the relay reconnects.
 - [ ] **43. `android` — Floating chat gestures and transitions**
   Trail open threads during drags, support swipe dismissal and animate opening Conversations from the main bubble.
@@ -167,6 +167,8 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Check whether Hermes reports recall as a tool or thinking step and group only structured activity.
 - [x] **50. `app` — New conversation icon**
   Use a recognizable new chat action across conversation surfaces.
+- [ ] **51. `app` — Hold to send voice messages**
+  Record in an empty composer, discard short taps and send on release through Hermes voice input. Text and attachments restore the Send action.
 
 ---
 ## Ordering Notes

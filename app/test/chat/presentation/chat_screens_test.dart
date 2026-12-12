@@ -8,6 +8,7 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
@@ -744,8 +745,58 @@ void main() {
     });
 
     testWidgets(
-      'should distinguish Hermes out of reach vs relay down banners, queue '
-      'messages offline, and flush on reconnect',
+      'should keep a new draft private until the relay reconnects and the '
+      'user sends it',
+      (tester) async {
+        stack.gatewayClient.connectError =
+            const ChatGatewayUnavailableException(
+              'relay offline',
+              reason: ChatUnreachableReason.relay,
+            );
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester);
+
+        final banner = find.text("Can't reach the relay");
+        final input = find.byType(TextField);
+        expect(banner, findsOneWidget);
+        expect(
+          find.descendant(of: find.byType(ChatTopBar), matching: banner),
+          findsNothing,
+        );
+        expect(
+          tester.getBottomLeft(banner).dy,
+          lessThan(tester.getTopLeft(input).dy),
+        );
+        const draft = 'Compare São Paulo and 東京\n帰りは金曜日';
+        await tester.enterText(input, draft);
+        await tester.pump();
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Send message')),
+          isSemantics(hasEnabledState: true, isEnabled: false),
+        );
+        await tester.tap(find.byTooltip('Send message'));
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await settleLiveStreams(tester);
+        expect(await stack.controller.submitMessage(draft), isFalse);
+        expect(stack.controller.activeConversationId, isNull);
+        expect(stack.controller.conversations, isEmpty);
+        expect(await tester.runAsync(stack.outbox.listPending), isEmpty);
+
+        stack.gatewayClient.connectError = null;
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await settleLiveStreams(tester);
+        expect(banner, findsNothing);
+        expect(find.text(draft), findsOneWidget);
+        expect(stack.gatewayClient.sentMessages, isEmpty);
+        await tester.tap(find.byTooltip('Send message'));
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.sentMessages.single.text, draft);
+      },
+    );
+
+    testWidgets(
+      'should flush messages queued for Hermes but retain unsent drafts '
+      'when the relay goes down',
       (tester) async {
         final offlineTime = DateTime(2026, 12, 10, 19, 21);
         final offlineStack = await TestChatStack.open(
@@ -795,7 +846,7 @@ void main() {
 
         expect(find.text('Lisbon in March'), findsOneWidget);
         expect(find.text('Hermes is out of reach'), findsOneWidget);
-        expect(find.text('Connection lost at 7:21 PM'), findsOneWidget);
+        expect(find.text('Since 7:21 PM'), findsOneWidget);
 
         await tester.enterText(
           find.byType(TextField),
@@ -812,6 +863,9 @@ void main() {
         expect(find.text('Sends when Hermes is back'), findsOneWidget);
         expect(offlineStack.gatewayClient.sentMessages, isEmpty);
 
+        const draft = 'And reserve seat 12A.';
+        await tester.enterText(find.byType(TextField), draft);
+        await tester.pump();
         offlineStack.gatewayClient.connectError =
             const ChatGatewayUnavailableException(
               'failed to connect to relay',
@@ -821,10 +875,11 @@ void main() {
         await settleLiveStreams(tester);
 
         expect(find.text("Can't reach the relay"), findsOneWidget);
-        expect(
-          find.text('No answer from the relay since 7:21 PM'),
-          findsOneWidget,
-        );
+        expect(find.text('Since 7:21 PM'), findsOneWidget);
+        await tester.tap(find.byTooltip('Send message'));
+        await settleLiveStreams(tester);
+        expect(await offlineStack.controller.submitMessage(draft), isFalse);
+        expect(find.text('Sends when Hermes is back'), findsOneWidget);
 
         offlineStack.gatewayClient.connectError = null;
         expect(offlineStack.delayScheduler.fireNext(), isTrue);
@@ -832,10 +887,8 @@ void main() {
 
         expect(find.text("Can't reach the relay"), findsNothing);
         expect(find.text('Hermes is out of reach'), findsNothing);
-        expect(
-          find.text('No answer from the relay since 7:21 PM'),
-          findsNothing,
-        );
+        expect(find.text('Since 7:21 PM'), findsNothing);
+        expect(find.text(draft), findsOneWidget);
         expect(
           offlineStack.gatewayClient.sentMessages.map((m) => m.text).toList(),
           equals(['Add a checked bag for the way back.']),
@@ -864,7 +917,24 @@ void main() {
         expect(find.text('Not sent'), findsOneWidget);
         expect(find.text('Try again'), findsOneWidget);
 
-        stack.gatewayClient.sendError = null;
+        stack.gatewayClient
+          ..sendError = null
+          ..connectError = const ChatGatewayUnavailableException(
+            'relay offline',
+            reason: ChatUnreachableReason.relay,
+          )
+          ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+        await settleLiveStreams(tester);
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await settleLiveStreams(tester);
+        expect(find.text('Try again'), findsNothing);
+        await stack.controller.retryOutboxMessage('msg-1');
+        expect(find.text('Not sent'), findsOneWidget);
+
+        stack.gatewayClient.connectError = null;
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.sentMessages, hasLength(1));
         await tester.tap(find.text('Try again'));
         await settleLiveStreams(tester);
 
@@ -943,6 +1013,33 @@ void main() {
         );
         expect(find.text('Try again'), findsOneWidget);
 
+        stack.gatewayClient
+          ..syncedConversations = [
+            ChatConversationSummary(
+              conversationId: 'conv-1',
+              createdAt: stack.clock.now(),
+              updatedAt: stack.clock.now(),
+              latestMessageId: 2,
+            ),
+          ]
+          ..connectError = const ChatGatewayUnavailableException(
+            'relay offline',
+            reason: ChatUnreachableReason.relay,
+          )
+          ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+        await settleLiveStreams(tester);
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await settleLiveStreams(tester);
+        await tester.tap(find.text('Try again'));
+        await stack.controller.retryActiveFailedTurn();
+        await settleLiveStreams(tester);
+        expect(find.text('Try again'), findsOneWidget);
+        expect(await tester.runAsync(stack.outbox.listPending), isEmpty);
+
+        stack.gatewayClient.connectError = null;
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.sentMessages, hasLength(1));
         await tester.tap(
           find.byKey(const ValueKey<String>('retry-failed-turn-button')),
         );

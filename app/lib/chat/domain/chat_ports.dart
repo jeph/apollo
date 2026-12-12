@@ -46,6 +46,9 @@ final class ChatConnectionSnapshot {
 
   bool get isUnreachable => !isConnected && unreachableReason != null;
 
+  bool get isRelayUnreachable =>
+      isUnreachable && unreachableReason == ChatUnreachableReason.relay;
+
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
