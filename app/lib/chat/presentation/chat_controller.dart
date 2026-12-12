@@ -34,6 +34,9 @@ final class ChatController extends ChangeNotifier {
     _recordedMessagesSub = _service.watchRecordedMessages().listen(
       _handleRecordedMessage,
     );
+    _deletedConversationsSub = _service.watchDeletedConversations().listen(
+      _handleDeletedConversation,
+    );
     _connectionStateSub = _service.connectionStates.listen((state) {
       _connectionState = state;
       notifyListeners();
@@ -48,6 +51,7 @@ final class ChatController extends ChangeNotifier {
   late final StreamSubscription<Map<String, StreamingDraft>>
   _streamingDraftsSub;
   late final StreamSubscription<ChatMessage> _recordedMessagesSub;
+  late final StreamSubscription<String> _deletedConversationsSub;
   late final StreamSubscription<ChatGatewayConnectionState> _connectionStateSub;
 
   StreamSubscription<Conversation?>? _activeConversationSub;
@@ -66,6 +70,7 @@ final class ChatController extends ChangeNotifier {
   Map<String, StreamingDraft> _streamingDrafts;
   ChatGatewayConnectionState _connectionState;
   String? _composerError;
+  bool _isSyncing = false;
   bool _isDisposed = false;
 
   List<Conversation> get conversations => _conversations;
@@ -79,6 +84,16 @@ final class ChatController extends ChangeNotifier {
   ChatGatewayConnectionState get connectionState => _connectionState;
 
   String? get composerError => _composerError;
+
+  bool get isSyncing => _isSyncing;
+
+  Set<String> get activeTurnConversations => _activeTurnConversations;
+
+  bool isConversationWorking(String conversationId) =>
+      _activeTurnConversations.contains(conversationId);
+
+  String? streamingTextFor(String conversationId) =>
+      _streamingDrafts[conversationId]?.text;
 
   bool get isActiveConversationWorking =>
       _activeConversationId != null &&
@@ -100,6 +115,53 @@ final class ChatController extends ChangeNotifier {
 
   Future<void> detachGateway() {
     return _service.disconnect();
+  }
+
+  Future<String?> syncConversations() async {
+    if (_isSyncing) {
+      return null;
+    }
+    _isSyncing = true;
+    notifyListeners();
+    try {
+      await _service.syncConversations();
+      return null;
+    } on ChatException catch (error) {
+      return error.message;
+    } finally {
+      _isSyncing = false;
+      if (!_isDisposed) {
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<String?> renameConversation({
+    required String conversationId,
+    required String rawTitle,
+  }) async {
+    final validationError = conversationTitleValidationError(rawTitle);
+    if (validationError != null) {
+      return validationError;
+    }
+    try {
+      await _service.renameConversation(
+        conversationId: conversationId,
+        rawTitle: rawTitle,
+      );
+      return null;
+    } on ChatException catch (error) {
+      return error.message;
+    }
+  }
+
+  Future<String?> deleteConversation(String conversationId) async {
+    try {
+      await _service.deleteConversation(conversationId);
+      return null;
+    } on ChatException catch (error) {
+      return error.message;
+    }
   }
 
   void startNewConversation() {
@@ -198,6 +260,17 @@ final class ChatController extends ChangeNotifier {
     }
   }
 
+  void _handleDeletedConversation(String conversationId) {
+    if (_activeConversationId != conversationId) {
+      return;
+    }
+    _clearActiveConversationState();
+    _composerError = null;
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
   void _handleRecordedMessage(ChatMessage recorded) {
     if (recorded.conversationId != _activeConversationId) {
       return;
@@ -260,7 +333,9 @@ final class ChatController extends ChangeNotifier {
     unawaited(_stoppingTurnsSub.cancel());
     unawaited(_streamingDraftsSub.cancel());
     unawaited(_recordedMessagesSub.cancel());
+    unawaited(_deletedConversationsSub.cancel());
     unawaited(_connectionStateSub.cancel());
+
     _clearActiveConversationState();
     super.dispose();
   }

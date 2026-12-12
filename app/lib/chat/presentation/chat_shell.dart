@@ -4,33 +4,39 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
+import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
-import 'package:apollo/home/domain/app_info.dart';
-import 'package:apollo/home/presentation/home_page.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:material_ui/material_ui.dart';
+
+typedef _GatewaySnapshot = ({
+  PairedGateway gateway,
+  GatewayConnectionStatus status,
+  String? statusDetail,
+});
 
 class ChatShell extends StatefulWidget {
   const new({
-    required this.appInfo,
     required this.appearanceController,
     required this.chatController,
     required this.gateway,
     required this.connectionStatus,
     required this.onCheckConnection,
+    required this.onPairDifferentGateway,
     required this.onUnpair,
     this.statusDetail,
     super.key,
   });
 
-  final AppInfo appInfo;
   final AppearanceController appearanceController;
   final ChatController chatController;
   final PairedGateway gateway;
   final GatewayConnectionStatus connectionStatus;
   final String? statusDetail;
   final VoidCallback onCheckConnection;
+  final VoidCallback onPairDifferentGateway;
   final VoidCallback onUnpair;
 
   @override
@@ -38,15 +44,26 @@ class ChatShell extends StatefulWidget {
 }
 
 class _ChatShellState extends State<ChatShell> {
+  late final ValueNotifier<_GatewaySnapshot> _gatewaySnapshot;
+
   @override
   void initState() {
     super.initState();
+    _gatewaySnapshot = ValueNotifier<_GatewaySnapshot>(_currentSnapshot());
     unawaited(_attachGateway(widget.gateway));
   }
 
   @override
   void didUpdateWidget(covariant ChatShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final next = _currentSnapshot();
+    if (next != _gatewaySnapshot.value) {
+      scheduleMicrotask(() {
+        if (mounted) {
+          _gatewaySnapshot.value = _currentSnapshot();
+        }
+      });
+    }
     if (oldWidget.gateway.deviceId != widget.gateway.deviceId ||
         oldWidget.gateway.mailboxId != widget.gateway.mailboxId ||
         oldWidget.gateway.relayUri != widget.gateway.relayUri) {
@@ -56,9 +73,16 @@ class _ChatShellState extends State<ChatShell> {
 
   @override
   void dispose() {
+    _gatewaySnapshot.dispose();
     unawaited(widget.chatController.detachGateway());
     super.dispose();
   }
+
+  _GatewaySnapshot _currentSnapshot() => (
+    gateway: widget.gateway,
+    status: widget.connectionStatus,
+    statusDetail: widget.statusDetail,
+  );
 
   Future<void> _attachGateway(PairedGateway gateway) {
     return widget.chatController.attachGateway(
@@ -72,20 +96,45 @@ class _ChatShellState extends State<ChatShell> {
     );
   }
 
-  void _openSettingsPage(BuildContext context) {
+  void _openConversations(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (routeContext) => HomePage(
-          appInfo: widget.appInfo,
-          appearanceController: widget.appearanceController,
-          gateway: widget.gateway,
-          connectionStatus: widget.connectionStatus,
-          statusDetail: widget.statusDetail,
-          onCheckConnection: widget.onCheckConnection,
-          onUnpair: () {
+        builder: (routeContext) => ConversationsScreen(
+          chatController: widget.chatController,
+          onSelectConversation: (conversationId) {
+            widget.chatController.openConversation(conversationId);
             Navigator.of(routeContext).pop();
-            widget.onUnpair();
           },
+          onStartNewConversation: () {
+            widget.chatController.startNewConversation();
+            Navigator.of(routeContext).pop();
+          },
+          onOpenSettings: () => _openSettings(routeContext),
+        ),
+      ),
+    );
+  }
+
+  void _popToRootThen(BuildContext routeContext, VoidCallback action) {
+    Navigator.of(routeContext).popUntil((route) => route.isFirst);
+    action();
+  }
+
+  void _openSettings(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => ValueListenableBuilder<_GatewaySnapshot>(
+          valueListenable: _gatewaySnapshot,
+          builder: (context, snapshot, _) => SettingsScreen(
+            appearanceController: widget.appearanceController,
+            gateway: snapshot.gateway,
+            connectionStatus: snapshot.status,
+            statusDetail: snapshot.statusDetail,
+            onCheckConnection: widget.onCheckConnection,
+            onPairDifferentGateway: () =>
+                _popToRootThen(routeContext, widget.onPairDifferentGateway),
+            onUnpair: () => _popToRootThen(routeContext, widget.onUnpair),
+          ),
         ),
       ),
     );
@@ -101,7 +150,7 @@ class _ChatShellState extends State<ChatShell> {
           return NewConversationScreen(
             now: widget.chatController.now(),
             recentConversations: widget.chatController.conversations,
-            onOpenMenu: () => _openSettingsPage(context),
+            onOpenMenu: () => _openConversations(context),
             onOpenConversation: widget.chatController.openConversation,
             onSubmitMessage: widget.chatController.submitMessage,
             composerError: widget.chatController.composerError,
@@ -114,7 +163,7 @@ class _ChatShellState extends State<ChatShell> {
           streamingText: widget.chatController.activeStreamingText,
           isWorking: widget.chatController.isActiveConversationWorking,
           isStopping: widget.chatController.isActiveConversationStopping,
-          onOpenMenu: () => _openSettingsPage(context),
+          onOpenMenu: () => _openConversations(context),
           onStartNewConversation: widget.chatController.startNewConversation,
           onSubmitMessage: widget.chatController.submitMessage,
           onStopTurn: () async {

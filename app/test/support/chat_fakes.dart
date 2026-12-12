@@ -37,23 +37,56 @@ final class RecordedChatSend {
   int get hashCode => Object.hash(conversationId, clientMessageId, text);
 }
 
+@immutable
+final class RecordedChatRename {
+  const new({required this.conversationId, required this.title});
+
+  final String conversationId;
+  final String title;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecordedChatRename &&
+          conversationId == other.conversationId &&
+          title == other.title;
+
+  @override
+  int get hashCode => Object.hash(conversationId, title);
+}
+
 final class FakeChatGatewayClient implements ChatGatewayClient {
   new({
     this.sendError,
     this.connectError,
     this.stopError,
+    this.syncError,
+    this.renameError,
+    this.deleteError,
     this.stopResult = true,
-  });
+    this.deleteResult = true,
+    List<ChatConversationSummary>? syncedConversations,
+  }) : syncedConversations = syncedConversations == null
+           ? <ChatConversationSummary>[]
+           : List<ChatConversationSummary>.of(syncedConversations);
 
   ChatException? sendError;
   ChatException? connectError;
   ChatException? stopError;
+  ChatException? syncError;
+  ChatException? renameError;
+  ChatException? deleteError;
   bool stopResult;
+  bool deleteResult;
+  List<ChatConversationSummary> syncedConversations;
   Completer<ChatStopReceipt>? pendingStopCompleter;
 
   final List<RecordedChatSend> sentMessages = <RecordedChatSend>[];
   final List<String> stopRequests = <String>[];
+  final List<RecordedChatRename> renameRequests = <RecordedChatRename>[];
+  final List<String> deleteRequests = <String>[];
   final List<ChatGatewayTarget> connectedTargets = <ChatGatewayTarget>[];
+  int syncCount = 0;
   int disconnectCount = 0;
 
   final StreamController<ChatGatewayEvent> _eventsController =
@@ -127,6 +160,47 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
       throw stopError!;
     }
     return ChatStopReceipt(conversationId: conversationId, stopped: stopResult);
+  }
+
+  @override
+  Future<List<ChatConversationSummary>> syncConversations() async {
+    syncCount += 1;
+    if (syncError != null) {
+      throw syncError!;
+    }
+    return List<ChatConversationSummary>.unmodifiable(syncedConversations);
+  }
+
+  @override
+  Future<ChatRenameReceipt> renameConversation({
+    required String conversationId,
+    required String title,
+  }) async {
+    renameRequests.add(
+      RecordedChatRename(conversationId: conversationId, title: title),
+    );
+    if (renameError != null) {
+      throw renameError!;
+    }
+    return ChatRenameReceipt(
+      conversationId: conversationId,
+      title: title,
+      titleSource: ChatConversationTitleSource.user,
+    );
+  }
+
+  @override
+  Future<ChatDeleteReceipt> deleteConversation({
+    required String conversationId,
+  }) async {
+    deleteRequests.add(conversationId);
+    if (deleteError != null) {
+      throw deleteError!;
+    }
+    return ChatDeleteReceipt(
+      conversationId: conversationId,
+      deleted: deleteResult,
+    );
   }
 
   @override

@@ -1,0 +1,328 @@
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/appearance_fakes.dart';
+import '../../support/chat_fakes.dart';
+import '../../support/pairing_fakes.dart';
+
+Future<void> _settleLiveStreams(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  }
+  await tester.pumpAndSettle();
+}
+
+Widget _buildShell({
+  required TestChatStack stack,
+  ThemeData? theme,
+  VoidCallback? onPairDifferentGateway,
+  VoidCallback? onUnpair,
+}) {
+  final appearanceController = AppearanceController(
+    repository: MemoryAppearanceRepository(),
+  );
+  return MaterialApp(
+    theme: theme ?? ApolloTheme.dark(),
+    home: ChatShell(
+      appearanceController: appearanceController,
+      chatController: stack.controller,
+      gateway: buildTestPairedGateway(),
+      connectionStatus: GatewayConnectionStatus.connected,
+      onCheckConnection: () {},
+      onPairDifferentGateway: onPairDifferentGateway ?? () {},
+      onUnpair: onUnpair ?? () {},
+    ),
+  );
+}
+
+void main() {
+  group('ConversationsScreen', () {
+    late TestChatStack stack;
+
+    setUp(() async {
+      stack = await TestChatStack.open(
+        initialTime: DateTime(2026, 12, 10, 19, 26),
+      );
+    });
+
+    tearDown(() async {
+      await stack.dispose();
+    });
+
+    testWidgets(
+      'should group conversations by Today, Yesterday, and Earlier, show '
+      'working state, filter by search, and open a selected thread',
+      (tester) async {
+        final now = DateTime(2026, 12, 10, 19, 26);
+        stack.gatewayClient.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'conv-today',
+            title: 'Dinner on Saturday',
+            titleSource: ChatConversationTitleSource.llm,
+            latestMessageId: 2,
+            createdAt: DateTime(2026, 12, 10, 18),
+            updatedAt: DateTime(2026, 12, 10, 19, 20),
+          ),
+          ChatConversationSummary(
+            conversationId: 'conv-yesterday',
+            title: 'Sprinkler schedule',
+            titleSource: ChatConversationTitleSource.llm,
+            latestMessageId: 1,
+            createdAt: DateTime(2026, 12, 9, 14),
+            updatedAt: DateTime(2026, 12, 9, 15),
+          ),
+          ChatConversationSummary(
+            conversationId: 'conv-earlier',
+            title: 'Lease renewal questions',
+            titleSource: ChatConversationTitleSource.user,
+            latestMessageId: 3,
+            createdAt: DateTime(2026, 12, 7, 10),
+            updatedAt: DateTime(2026, 12, 7, 10),
+          ),
+        ];
+
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await _settleLiveStreams(tester);
+
+        stack.gatewayClient
+          ..emitEvent(
+            ChatIncomingMessageEvent(
+              IncomingChatMessage(
+                conversationId: 'conv-yesterday',
+                serverMessageId: 1,
+                role: ChatMessageRole.assistant,
+                content: 'Zone 3 now runs at 6:00 AM.',
+                createdAt: DateTime(2026, 12, 9, 15),
+              ),
+            ),
+          )
+          ..emitEvent(
+            ChatTurnEvent(
+              conversationId: 'conv-today',
+              status: ChatTurnStatus.started,
+              timestamp: now,
+            ),
+          )
+          ..emitEvent(
+            ChatDeltaEvent(
+              conversationId: 'conv-today',
+              delta: 'Booking a table at Via Tessa',
+              timestamp: now,
+            ),
+          );
+        await _settleLiveStreams(tester);
+
+        await tester.tap(find.byTooltip('Conversations'));
+        await _settleLiveStreams(tester);
+
+        expect(find.byType(ConversationsScreen), findsOneWidget);
+        expect(find.text('Conversations'), findsOneWidget);
+        expect(find.text('Today'), findsOneWidget);
+        expect(find.text('Yesterday'), findsOneWidget);
+        expect(find.text('Earlier'), findsOneWidget);
+        expect(find.text('Dinner on Saturday'), findsOneWidget);
+        expect(find.text('Booking a table at Via Tessa'), findsOneWidget);
+        expect(find.text('Sprinkler schedule'), findsOneWidget);
+        expect(find.text('Zone 3 now runs at 6:00 AM.'), findsOneWidget);
+        expect(find.text('Lease renewal questions'), findsOneWidget);
+        expect(find.text('7:20 PM'), findsOneWidget);
+        expect(find.text('Wed'), findsOneWidget);
+        expect(find.text('Mon'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), 'zone 3');
+        await tester.pump();
+        expect(find.text('Sprinkler schedule'), findsOneWidget);
+        expect(find.text('Dinner on Saturday'), findsNothing);
+        expect(find.text('Lease renewal questions'), findsNothing);
+
+        await tester.enterText(find.byType(TextField), 'does-not-exist');
+        await tester.pump();
+        expect(find.text('No matching conversations'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Clear search'));
+        await tester.pump();
+        expect(find.text('Lease renewal questions'), findsOneWidget);
+
+        await tester.tap(find.text('Sprinkler schedule'));
+        await _settleLiveStreams(tester);
+
+        expect(find.byType(ConversationsScreen), findsNothing);
+        expect(stack.controller.activeConversationId, equals('conv-yesterday'));
+        expect(find.text('Sprinkler schedule'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'should rename a conversation via long-press action sheet and show '
+      'validation and server conflict errors inline',
+      (tester) async {
+        stack.gatewayClient.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'conv-1',
+            title: 'Lisbon in March',
+            titleSource: ChatConversationTitleSource.llm,
+            latestMessageId: 1,
+            createdAt: DateTime(2026, 12, 10, 16),
+            updatedAt: DateTime(2026, 12, 10, 16),
+          ),
+        ];
+
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await _settleLiveStreams(tester);
+
+        await tester.tap(find.byTooltip('Conversations'));
+        await _settleLiveStreams(tester);
+
+        await tester.longPress(
+          find.byKey(const ValueKey<String>('conversation-row-conv-1')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Rename'), findsOneWidget);
+        expect(find.text('Delete'), findsOneWidget);
+
+        await tester.tap(find.text('Rename'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Rename conversation'), findsOneWidget);
+        final dialogField = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        );
+
+        await tester.enterText(dialogField, '   ');
+        await tester.tap(find.text('Save'));
+        await tester.pump();
+        expect(find.text('Title must not be empty'), findsOneWidget);
+
+        stack.gatewayClient.renameError =
+            const ChatConversationConflictException(
+              'A conversation with that title already exists',
+            );
+        await tester.enterText(dialogField, 'Taken title');
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('A conversation with that title already exists'),
+          findsOneWidget,
+        );
+
+        stack.gatewayClient.renameError = null;
+        await tester.enterText(dialogField, '  Lisbon   Spring 🇵🇹  ');
+        await tester.tap(find.text('Save'));
+        await _settleLiveStreams(tester);
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('Lisbon Spring 🇵🇹'), findsOneWidget);
+        expect(
+          stack.gatewayClient.renameRequests.last,
+          equals(
+            const RecordedChatRename(
+              conversationId: 'conv-1',
+              title: 'Lisbon Spring 🇵🇹',
+            ),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'should delete a conversation after confirmation, surface conflict '
+      'errors, and clear active conversation if currently open',
+      (tester) async {
+        stack.gatewayClient.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'conv-open',
+            title: 'Active thread',
+            titleSource: ChatConversationTitleSource.user,
+            latestMessageId: 1,
+            createdAt: DateTime(2026, 12, 10, 16),
+            updatedAt: DateTime(2026, 12, 10, 16),
+          ),
+        ];
+
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await _settleLiveStreams(tester);
+
+        stack.controller.openConversation('conv-open');
+        await _settleLiveStreams(tester);
+        expect(stack.controller.activeConversationId, equals('conv-open'));
+
+        await tester.tap(find.byTooltip('Conversations'));
+        await _settleLiveStreams(tester);
+
+        await tester.longPress(
+          find.byKey(const ValueKey<String>('conversation-row-conv-open')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Delete conversation?'), findsOneWidget);
+
+        stack.gatewayClient.deleteError =
+            const ChatConversationConflictException(
+              'cannot delete a conversation while Hermes is responding',
+            );
+        await tester.tap(find.text('Delete').last);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('cannot delete a conversation while Hermes is responding'),
+          findsOneWidget,
+        );
+
+        stack.gatewayClient.deleteError = null;
+        await tester.tap(find.text('Delete').last);
+        await _settleLiveStreams(tester);
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('No conversations yet'), findsOneWidget);
+        expect(stack.controller.activeConversationId, isNull);
+        expect(
+          stack.gatewayClient.deleteRequests,
+          equals(['conv-open', 'conv-open']),
+        );
+      },
+    );
+
+    testWidgets(
+      'should render Conversations screen without overflow in light theme '
+      'and at 2x text scale with long Unicode titles',
+      (tester) async {
+        stack.gatewayClient.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'conv-long',
+            title: 'A very long conversation title with 日本語 and 🚀✨🎉 ' * 2,
+            titleSource: ChatConversationTitleSource.user,
+            latestMessageId: 1,
+            createdAt: DateTime(2026, 12, 10, 16),
+            updatedAt: DateTime(2026, 12, 10, 16),
+          ),
+        ];
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: _buildShell(stack: stack, theme: ApolloTheme.light()),
+          ),
+        );
+        await _settleLiveStreams(tester);
+
+        await tester.tap(find.byTooltip('Conversations'));
+        await _settleLiveStreams(tester);
+
+        expect(find.text('Conversations'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+}

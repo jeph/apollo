@@ -4,10 +4,14 @@ const rpcMethodHello = 'hello';
 const rpcMethodPair = 'pair';
 const rpcMethodSend = 'send';
 const rpcMethodStop = 'stop';
+const rpcMethodSync = 'sync';
+const rpcMethodRename = 'rename';
+const rpcMethodDelete = 'delete';
 
 const rpcEventTurn = 'turn';
 const rpcEventMessage = 'message';
 const rpcEventDelta = 'delta';
+const rpcEventConversation = 'conversation';
 
 const relayAppPathPrefix = '/v1/app';
 const relayDeviceIdQueryParam = 'device_id';

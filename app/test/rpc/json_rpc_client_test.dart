@@ -463,5 +463,187 @@ void main() {
       await server.done;
       expect(clientTransport.closed, isTrue);
     });
+
+    test('should exchange sync, rename, delete, conversation events, and map '
+        'not_found and conflict errors over Noise', () async {
+      final keyPair = await generateX25519KeyPair();
+      final psk = Uint8List.fromList(List<int>.filled(32, 0x61));
+      final (clientTransport, serverTransport) = makeChannelPair();
+
+      final serverFuture = _startFakeNoiseRpcServer(
+        transport: serverTransport,
+        responderPrivateKey: keyPair.privateKey,
+        psk: psk,
+        registerHandlers: (peer) {
+          peer
+            ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
+              return {
+                'protocol_version': 1,
+                'plugin_version': '0.1.0',
+                'min_protocol_version': 1,
+                'max_protocol_version': 1,
+              };
+            })
+            ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
+              return {
+                'conversations': [
+                  {
+                    'conversation_id': 'conv-1',
+                    'title': 'Lisbon in March 🇵🇹',
+                    'title_source': 'llm',
+                    'latest_message_id': 7,
+                    'created_at_ms': 1700000000000,
+                    'updated_at_ms': 1700000500000,
+                  },
+                ],
+              };
+            })
+            ..registerMethod(rpcMethodRename, (json_rpc_2.Parameters params) {
+              final id = params['conversation_id'].asString;
+              final title = params['title'].asString;
+              if (id == 'missing') {
+                throw json_rpc_2.RpcException(
+                  -32005,
+                  'Not found',
+                  data: {
+                    'reason': 'not_found',
+                    'details': 'conversation not found',
+                  },
+                );
+              }
+              if (title == 'Duplicate') {
+                throw json_rpc_2.RpcException(
+                  -32006,
+                  'Conflict',
+                  data: {
+                    'reason': 'conflict',
+                    'details': 'title already in use',
+                  },
+                );
+              }
+              return {
+                'conversation_id': id,
+                'title': title,
+                'title_source': 'user',
+              };
+            })
+            ..registerMethod(rpcMethodDelete, (json_rpc_2.Parameters params) {
+              final id = params['conversation_id'].asString;
+              if (id == 'busy') {
+                throw json_rpc_2.RpcException(
+                  -32006,
+                  'Conflict',
+                  data: {
+                    'reason': 'conflict',
+                    'details': 'conversation is active',
+                  },
+                );
+              }
+              return {'conversation_id': id, 'deleted': true};
+            });
+        },
+      );
+
+      final service = GatewayConnectionService(
+        connector: _FakeConnector(clientTransport),
+        cipherFactory: CryptographyNoiseCipherFactory(),
+        rpcClientFactory: const JsonRpcClientFactory(),
+      );
+      final connected = await service.connectAndNegotiate(
+        target: RelayConnectionTarget(
+          relayUri: Uri.parse('ws://127.0.0.1:8080'),
+          mailboxId: 'mbx-sync',
+          deviceId: 'dev-1',
+        ),
+        psk: psk,
+        remoteStaticPublicKey: keyPair.publicKey,
+      );
+      final server = await serverFuture;
+
+      final eventsFuture = connected.client.events.take(1).toList();
+      server.peer.sendNotification(rpcEventConversation, {
+        'conversation_id': 'conv-1',
+        'action': 'updated',
+        'title': 'Lisbon Trip 🇵🇹',
+        'title_source': 'user',
+        'latest_message_id': 8,
+        'created_at_ms': 1700000000000,
+        'updated_at_ms': 1700000600000,
+        'timestamp_ms': 1700000600000,
+      });
+
+      final snapshot = await connected.client.sync();
+      expect(
+        snapshot,
+        equals(
+          SyncSnapshot(
+            conversations: const [
+              RpcConversationSummary(
+                conversationId: 'conv-1',
+                title: 'Lisbon in March 🇵🇹',
+                titleSource: RpcConversationTitleSource.llm,
+                latestMessageId: 7,
+                createdAtMs: 1700000000000,
+                updatedAtMs: 1700000500000,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final renamed = await connected.client.rename(
+        conversationId: 'conv-1',
+        title: 'Lisbon Trip 🇵🇹',
+      );
+      expect(
+        renamed,
+        equals(
+          const RenameReceipt(
+            conversationId: 'conv-1',
+            title: 'Lisbon Trip 🇵🇹',
+            titleSource: RpcConversationTitleSource.user,
+          ),
+        ),
+      );
+
+      await expectLater(
+        connected.client.rename(conversationId: 'missing', title: 'Anything'),
+        throwsA(isA<NotFoundRpcException>()),
+      );
+      await expectLater(
+        connected.client.rename(conversationId: 'conv-1', title: 'Duplicate'),
+        throwsA(isA<ConflictRpcException>()),
+      );
+
+      final deleted = await connected.client.delete(conversationId: 'conv-1');
+      expect(
+        deleted,
+        equals(const DeleteReceipt(conversationId: 'conv-1', deleted: true)),
+      );
+      await expectLater(
+        connected.client.delete(conversationId: 'busy'),
+        throwsA(isA<ConflictRpcException>()),
+      );
+
+      final events = await eventsFuture;
+      expect(
+        events,
+        equals(const [
+          ConversationServerEvent(
+            conversationId: 'conv-1',
+            action: RpcConversationAction.updated,
+            title: 'Lisbon Trip 🇵🇹',
+            titleSource: RpcConversationTitleSource.user,
+            latestMessageId: 8,
+            createdAtMs: 1700000000000,
+            updatedAtMs: 1700000600000,
+            timestampMs: 1700000600000,
+          ),
+        ]),
+      );
+
+      await connected.close();
+      await server.done;
+    });
   });
 }

@@ -8,7 +8,6 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
-import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,12 +35,12 @@ Widget _buildShell({
   return MaterialApp(
     theme: theme ?? ApolloTheme.dark(),
     home: ChatShell(
-      appInfo: const AppInfo(title: 'Apollo Dev', message: 'Hello, Apollo!'),
       appearanceController: appearanceController,
       chatController: stack.controller,
       gateway: buildTestPairedGateway(),
       connectionStatus: GatewayConnectionStatus.connected,
       onCheckConnection: () {},
+      onPairDifferentGateway: () {},
       onUnpair: onUnpair ?? () {},
     ),
   );

@@ -38,6 +38,8 @@ final class ChatService {
       StreamController<Map<String, StreamingDraft>>.broadcast();
   final StreamController<ChatMessage> _recordedMessagesController =
       StreamController<ChatMessage>.broadcast();
+  final StreamController<String> _deletedConversationsController =
+      StreamController<String>.broadcast();
   StreamSubscription<ChatGatewayEvent>? _eventsSubscription;
   StreamSubscription<ChatGatewayConnectionState>? _connectionSubscription;
   Future<void>? _pendingEventQueue;
@@ -75,6 +77,9 @@ final class ChatService {
   Stream<ChatMessage> watchRecordedMessages() =>
       _recordedMessagesController.stream;
 
+  Stream<String> watchDeletedConversations() =>
+      _deletedConversationsController.stream;
+
   Stream<ChatGatewayConnectionState> get connectionStates =>
       _gatewayClient.connectionStates;
 
@@ -88,9 +93,46 @@ final class ChatService {
     _ensureEventsSubscribed();
     try {
       await _gatewayClient.connect(target);
+      await syncConversations();
     } on ChatException {
       return;
     }
+  }
+
+  Future<void> syncConversations() async {
+    final summaries = await _gatewayClient.syncConversations();
+    final deletedIds = await _localStore.reconcileSyncedConversations(
+      summaries,
+    );
+    for (final conversationId in deletedIds) {
+      _clearConversationLiveState(conversationId);
+      _emitDeletedConversation(conversationId);
+    }
+  }
+
+  Future<ChatRenameReceipt> renameConversation({
+    required String conversationId,
+    required String rawTitle,
+  }) async {
+    final validatedId = validateConversationId(conversationId);
+    final normalizedTitle = validateConversationTitle(rawTitle);
+    final receipt = await _gatewayClient.renameConversation(
+      conversationId: validatedId,
+      title: normalizedTitle,
+    );
+    await _conversations.updateTitle(validatedId, title: receipt.title);
+    return receipt;
+  }
+
+  Future<bool> deleteConversation(String conversationId) async {
+    final validatedId = validateConversationId(conversationId);
+    final receipt = await _gatewayClient.deleteConversation(
+      conversationId: validatedId,
+    );
+    await _localStore.deleteConversation(validatedId);
+    _clearConversationLiveState(validatedId);
+    _emitDeletedConversation(validatedId);
+    return receipt.deleted;
   }
 
   Future<void> disconnect() async {
@@ -190,6 +232,7 @@ final class ChatService {
     await _stoppingTurnsController.close();
     await _streamingDraftsController.close();
     await _recordedMessagesController.close();
+    await _deletedConversationsController.close();
   }
 
   Future<OutboxMessage> _enqueueValidatedMessage({
@@ -262,6 +305,12 @@ final class ChatService {
           timestamp: timestamp,
           reset: reset,
         );
+      case ChatConversationEvent():
+        await _localStore.applyConversationEvent(event);
+        if (event.action == ChatConversationAction.deleted) {
+          _clearConversationLiveState(event.conversationId);
+          _emitDeletedConversation(event.conversationId);
+        }
     }
   }
 
@@ -342,6 +391,12 @@ final class ChatService {
   void _emitStreamingDrafts() {
     if (!_streamingDraftsController.isClosed) {
       _streamingDraftsController.add(streamingDrafts);
+    }
+  }
+
+  void _emitDeletedConversation(String conversationId) {
+    if (!_deletedConversationsController.isClosed) {
+      _deletedConversationsController.add(conversationId);
     }
   }
 }

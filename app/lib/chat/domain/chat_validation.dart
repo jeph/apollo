@@ -6,6 +6,9 @@ final RegExp _identifierPattern = RegExp(
   '^[A-Za-z0-9][A-Za-z0-9._-]{0,${maxChatIdentifierLength - 1}}\$',
 );
 final RegExp _whitespaceCollapsePattern = RegExp(r'\s+');
+final RegExp _invisibleTitleCharsPattern = RegExp(
+  '[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]',
+);
 
 bool isValidConversationId(String raw) =>
     _conversationIdValidationError(raw) == null;
@@ -45,6 +48,47 @@ String validateOutgoingMessageText(String raw) {
     throw ArgumentError.value(raw, 'text', error);
   }
   return raw;
+}
+
+String? conversationTitleValidationError(String raw) {
+  if (_containsDisallowedControlChar(raw)) {
+    return 'Title must not contain control characters';
+  }
+  final cleaned = _normalizeTitleText(raw);
+  if (cleaned.isEmpty) {
+    return 'Title must not be empty';
+  }
+  if (cleaned.runes.length > maxConversationTitleLength) {
+    return 'Title must be at most $maxConversationTitleLength characters';
+  }
+  return null;
+}
+
+String validateConversationTitle(String raw) {
+  final error = conversationTitleValidationError(raw);
+  if (error != null) {
+    throw ArgumentError.value(raw, 'title', error);
+  }
+  return _normalizeTitleText(raw);
+}
+
+String _normalizeTitleText(String raw) {
+  final stripped = raw.replaceAll(_invisibleTitleCharsPattern, '');
+  return stripped.replaceAll(_whitespaceCollapsePattern, ' ').trim();
+}
+
+bool _containsDisallowedControlChar(String raw) {
+  for (final codePoint in raw.runes) {
+    final isAllowedWhitespace =
+        codePoint == 0x09 || codePoint == 0x0A || codePoint == 0x0D;
+    if (isAllowedWhitespace) {
+      continue;
+    }
+    if (codePoint < 0x20 || (codePoint >= 0x7F && codePoint <= 0x9F)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 String deriveMessagePreview(String content) {

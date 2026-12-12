@@ -312,12 +312,16 @@ class ApolloInfoRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.isMono = false,
+    this.valueLeading,
+    this.onTap,
     super.key,
   });
 
   final String label;
   final String value;
   final bool isMono;
+  final Widget? valueLeading;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -326,7 +330,7 @@ class ApolloInfoRow extends StatelessWidget {
         ? ApolloTypography.mono(colors)
         : ApolloTypography.rowValue(colors);
 
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -334,11 +338,32 @@ class ApolloInfoRow extends StatelessWidget {
           Text(label, style: ApolloTypography.body(colors)),
           const SizedBox(width: 12),
           Flexible(
-            child: Text(value, textAlign: TextAlign.end, style: valueStyle),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (valueLeading != null) ...[
+                  valueLeading!,
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: valueStyle,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
+
+    if (onTap == null) {
+      return content;
+    }
+    return InkWell(onTap: onTap, child: content);
   }
 }
 

@@ -257,7 +257,9 @@ void main() {
         expect(find.text('Ask Hermes anything'), findsOneWidget);
         expect(find.text('This phone is no longer paired'), findsNothing);
 
-        await tester.tap(find.byTooltip('Menu and settings'));
+        await tester.tap(find.byTooltip('Conversations'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Settings'));
         await tester.pumpAndSettle();
         expect(find.text('Out of reach'), findsOneWidget);
       },

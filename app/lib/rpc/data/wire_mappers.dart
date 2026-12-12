@@ -9,6 +9,8 @@ const _reasonPairingUnavailable = 'pairing_unavailable';
 const _reasonPairingExpired = 'pairing_expired';
 const _reasonUnauthorized = 'unauthorized';
 const _reasonGatewayUnavailable = 'gateway_unavailable';
+const _reasonNotFound = 'not_found';
+const _reasonConflict = 'conflict';
 const _reasonInvalidParams = 'invalid_params';
 
 Map<String, dynamic>? tryAsStringKeyedMap(Object? value) {
@@ -55,6 +57,73 @@ StopReceipt stopReceiptFromWire(StopResult wire) {
   return StopReceipt(
     conversationId: wire.conversationId,
     stopped: wire.stopped,
+  );
+}
+
+RpcConversationTitleSource _titleSourceFromWire(WireTitleSource source) {
+  return switch (source) {
+    WireTitleSource.DERIVED => RpcConversationTitleSource.derived,
+    WireTitleSource.LLM => RpcConversationTitleSource.llm,
+    WireTitleSource.USER => RpcConversationTitleSource.user,
+  };
+}
+
+RpcConversationSummary conversationSummaryFromWire(
+  ConversationSummaryWire wire,
+) {
+  return RpcConversationSummary(
+    conversationId: wire.conversationId,
+    title: wire.title,
+    titleSource: wire.titleSource == null
+        ? null
+        : _titleSourceFromWire(wire.titleSource!),
+    latestMessageId: wire.latestMessageId,
+    createdAtMs: wire.createdAtMs,
+    updatedAtMs: wire.updatedAtMs,
+  );
+}
+
+SyncSnapshot syncSnapshotFromWire(SyncResult wire) {
+  return SyncSnapshot(
+    conversations: wire.conversations
+        .map(conversationSummaryFromWire)
+        .toList(growable: false),
+  );
+}
+
+RenameReceipt renameReceiptFromWire(RenameResult wire) {
+  return RenameReceipt(
+    conversationId: wire.conversationId,
+    title: wire.title,
+    titleSource: _titleSourceFromWire(wire.titleSource),
+  );
+}
+
+DeleteReceipt deleteReceiptFromWire(DeleteResult wire) {
+  return DeleteReceipt(
+    conversationId: wire.conversationId,
+    deleted: wire.deleted,
+  );
+}
+
+ConversationServerEvent conversationServerEventFromWire(
+  ConversationEventParams wire,
+) {
+  return ConversationServerEvent(
+    conversationId: wire.conversationId,
+    action: switch (wire.action) {
+      WireConversationAction.CREATED => RpcConversationAction.created,
+      WireConversationAction.UPDATED => RpcConversationAction.updated,
+      WireConversationAction.DELETED => RpcConversationAction.deleted,
+    },
+    timestampMs: wire.timestampMs,
+    title: wire.title,
+    titleSource: wire.titleSource == null
+        ? null
+        : _titleSourceFromWire(wire.titleSource!),
+    latestMessageId: wire.latestMessageId,
+    createdAtMs: wire.createdAtMs,
+    updatedAtMs: wire.updatedAtMs,
   );
 }
 
@@ -114,6 +183,12 @@ RpcServerEvent? tryParseServerEvent({
       parsed,
       (json) => deltaServerEventFromWire(DeltaEventParams.fromJson(json)),
     ),
+    rpcEventConversation => _tryParseJson(
+      parsed,
+      (json) => conversationServerEventFromWire(
+        ConversationEventParams.fromJson(json),
+      ),
+    ),
     _ => UnknownServerEvent(
       method: method,
       params: parsed == null
@@ -151,7 +226,10 @@ ApolloRpcException mapRpcErrorToDomain({
     _reasonGatewayUnavailable => GatewayUnavailableRpcException(
       errorData.details,
     ),
+    _reasonNotFound => NotFoundRpcException(errorData.details),
+    _reasonConflict => ConflictRpcException(errorData.details),
     _reasonInvalidParams => InvalidRpcParamsException(errorData.details),
+
     _ => RpcTransportException(errorData.details, errorCode: code),
   };
 }

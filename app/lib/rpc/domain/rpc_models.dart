@@ -127,6 +127,141 @@ enum RpcTurnStatus { started, finished, stopped, failed }
 
 enum RpcMessageRole { user, assistant }
 
+enum RpcConversationTitleSource { derived, llm, user }
+
+enum RpcConversationAction { created, updated, deleted }
+
+@immutable
+final class RpcConversationSummary {
+  const new({
+    required this.conversationId,
+    required this.createdAtMs,
+    required this.updatedAtMs,
+    this.title,
+    this.titleSource,
+    this.latestMessageId,
+  });
+
+  final String conversationId;
+  final String? title;
+  final RpcConversationTitleSource? titleSource;
+  final int? latestMessageId;
+  final int createdAtMs;
+  final int updatedAtMs;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcConversationSummary &&
+            other.conversationId == conversationId &&
+            other.title == title &&
+            other.titleSource == titleSource &&
+            other.latestMessageId == latestMessageId &&
+            other.createdAtMs == createdAtMs &&
+            other.updatedAtMs == updatedAtMs);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    conversationId,
+    title,
+    titleSource,
+    latestMessageId,
+    createdAtMs,
+    updatedAtMs,
+  );
+
+  @override
+  String toString() =>
+      'RpcConversationSummary(conversationId: $conversationId, '
+      'title: $title, titleSource: $titleSource, '
+      'latestMessageId: $latestMessageId, updatedAtMs: $updatedAtMs)';
+}
+
+@immutable
+final class SyncSnapshot {
+  new({required List<RpcConversationSummary> conversations})
+    : conversations = List<RpcConversationSummary>.unmodifiable(conversations);
+
+  final List<RpcConversationSummary> conversations;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other is! SyncSnapshot ||
+        other.conversations.length != conversations.length) {
+      return false;
+    }
+    for (var i = 0; i < conversations.length; i++) {
+      if (other.conversations[i] != conversations[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(conversations);
+
+  @override
+  String toString() => 'SyncSnapshot(conversations: ${conversations.length})';
+}
+
+@immutable
+final class RenameReceipt {
+  const new({
+    required this.conversationId,
+    required this.title,
+    required this.titleSource,
+  });
+
+  final String conversationId;
+  final String title;
+  final RpcConversationTitleSource titleSource;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RenameReceipt &&
+            other.conversationId == conversationId &&
+            other.title == title &&
+            other.titleSource == titleSource);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, title, titleSource);
+
+  @override
+  String toString() =>
+      'RenameReceipt(conversationId: $conversationId, title: $title, '
+      'titleSource: $titleSource)';
+}
+
+@immutable
+final class DeleteReceipt {
+  const new({required this.conversationId, required this.deleted});
+
+  final String conversationId;
+  final bool deleted;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is DeleteReceipt &&
+            other.conversationId == conversationId &&
+            other.deleted == deleted);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, deleted);
+
+  @override
+  String toString() =>
+      'DeleteReceipt(conversationId: $conversationId, deleted: $deleted)';
+}
+
 @immutable
 sealed class RpcServerEvent {
   const new();
@@ -259,6 +394,63 @@ final class DeltaServerEvent extends RpcServerEvent {
   String toString() =>
       'DeltaServerEvent(conversationId: $conversationId, '
       'timestampMs: $timestampMs, reset: $reset)';
+}
+
+@immutable
+final class ConversationServerEvent extends RpcServerEvent {
+  const new({
+    required this.conversationId,
+    required this.action,
+    required this.timestampMs,
+    this.title,
+    this.titleSource,
+    this.latestMessageId,
+    this.createdAtMs,
+    this.updatedAtMs,
+  });
+
+  final String conversationId;
+  final RpcConversationAction action;
+  final int timestampMs;
+  final String? title;
+  final RpcConversationTitleSource? titleSource;
+  final int? latestMessageId;
+  final int? createdAtMs;
+  final int? updatedAtMs;
+
+  @override
+  String get method => rpcEventConversation;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ConversationServerEvent &&
+            other.conversationId == conversationId &&
+            other.action == action &&
+            other.timestampMs == timestampMs &&
+            other.title == title &&
+            other.titleSource == titleSource &&
+            other.latestMessageId == latestMessageId &&
+            other.createdAtMs == createdAtMs &&
+            other.updatedAtMs == updatedAtMs);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    conversationId,
+    action,
+    timestampMs,
+    title,
+    titleSource,
+    latestMessageId,
+    createdAtMs,
+    updatedAtMs,
+  );
+
+  @override
+  String toString() =>
+      'ConversationServerEvent(conversationId: $conversationId, '
+      'action: $action, title: $title, timestampMs: $timestampMs)';
 }
 
 @immutable

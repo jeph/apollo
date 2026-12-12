@@ -22,7 +22,7 @@ class ChatTopBar extends StatelessWidget {
           child: Row(
             children: [
               ApolloRoundIconButton(
-                tooltip: 'Menu and settings',
+                tooltip: 'Conversations',
                 onPressed: onOpenMenu,
                 icon: const Icon(Icons.drag_handle_rounded),
               ),

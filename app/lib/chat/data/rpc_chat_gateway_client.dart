@@ -79,6 +79,69 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     });
   }
 
+  @override
+  Future<List<ChatConversationSummary>> syncConversations() {
+    return _runSessionCall((session) async {
+      final snapshot = await session.client.sync();
+      final summaries = <ChatConversationSummary>[];
+      for (final item in snapshot.conversations) {
+        if (!isValidConversationId(item.conversationId)) {
+          continue;
+        }
+        summaries.add(
+          ChatConversationSummary(
+            conversationId: item.conversationId,
+            title: item.title,
+            titleSource: _mapTitleSource(item.titleSource),
+            latestMessageId: item.latestMessageId,
+            createdAt: DateTime.fromMillisecondsSinceEpoch(
+              item.createdAtMs,
+              isUtc: true,
+            ),
+            updatedAt: DateTime.fromMillisecondsSinceEpoch(
+              item.updatedAtMs,
+              isUtc: true,
+            ),
+          ),
+        );
+      }
+      return List<ChatConversationSummary>.unmodifiable(summaries);
+    });
+  }
+
+  @override
+  Future<ChatRenameReceipt> renameConversation({
+    required String conversationId,
+    required String title,
+  }) {
+    return _runSessionCall((session) async {
+      final receipt = await session.client.rename(
+        conversationId: conversationId,
+        title: title,
+      );
+      return ChatRenameReceipt(
+        conversationId: receipt.conversationId,
+        title: receipt.title,
+        titleSource: _mapRequiredTitleSource(receipt.titleSource),
+      );
+    });
+  }
+
+  @override
+  Future<ChatDeleteReceipt> deleteConversation({
+    required String conversationId,
+  }) {
+    return _runSessionCall((session) async {
+      final receipt = await session.client.delete(
+        conversationId: conversationId,
+      );
+      return ChatDeleteReceipt(
+        conversationId: receipt.conversationId,
+        deleted: receipt.deleted,
+      );
+    });
+  }
+
   Future<T> _runSessionCall<T>(
     Future<T> Function(ConnectedGateway session) action,
   ) async {
@@ -92,6 +155,10 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       return await action(session);
     } on InvalidRpcParamsException catch (error) {
       throw ChatSendRejectedException(error.message);
+    } on NotFoundRpcException catch (error) {
+      throw ChatConversationNotFoundException(error.message);
+    } on ConflictRpcException catch (error) {
+      throw ChatConversationConflictException(error.message);
     } on UnauthorizedRpcException catch (error) {
       throw ChatUnauthorizedException(error.message);
     } on GatewayUnavailableRpcException catch (error) {
@@ -191,7 +258,57 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       TurnServerEvent() => _mapTurnEvent(event),
       MessageServerEvent() => _mapMessageEvent(event),
       DeltaServerEvent() => _mapDeltaEvent(event),
+      ConversationServerEvent() => _mapConversationEvent(event),
       UnknownServerEvent() => null,
+    };
+  }
+
+  ChatConversationEvent? _mapConversationEvent(ConversationServerEvent event) {
+    if (!isValidConversationId(event.conversationId)) {
+      return null;
+    }
+    return ChatConversationEvent(
+      conversationId: event.conversationId,
+      action: switch (event.action) {
+        RpcConversationAction.created => ChatConversationAction.created,
+        RpcConversationAction.updated => ChatConversationAction.updated,
+        RpcConversationAction.deleted => ChatConversationAction.deleted,
+      },
+      timestamp: DateTime.fromMillisecondsSinceEpoch(
+        event.timestampMs,
+        isUtc: true,
+      ),
+      title: event.title,
+      titleSource: _mapTitleSource(event.titleSource),
+      latestMessageId: event.latestMessageId,
+      createdAt: event.createdAtMs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(
+              event.createdAtMs!,
+              isUtc: true,
+            ),
+      updatedAt: event.updatedAtMs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(
+              event.updatedAtMs!,
+              isUtc: true,
+            ),
+    );
+  }
+
+  ChatConversationTitleSource? _mapTitleSource(
+    RpcConversationTitleSource? source,
+  ) {
+    return source == null ? null : _mapRequiredTitleSource(source);
+  }
+
+  ChatConversationTitleSource _mapRequiredTitleSource(
+    RpcConversationTitleSource source,
+  ) {
+    return switch (source) {
+      RpcConversationTitleSource.derived => ChatConversationTitleSource.derived,
+      RpcConversationTitleSource.llm => ChatConversationTitleSource.llm,
+      RpcConversationTitleSource.user => ChatConversationTitleSource.user,
     };
   }
 

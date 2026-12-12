@@ -79,6 +79,39 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
+  Future<SyncSnapshot> sync() {
+    return _callTyped(
+      method: rpcMethodSync,
+      params: const <String, dynamic>{},
+      parse: (json) => syncSnapshotFromWire(SyncResult.fromJson(json)),
+    );
+  }
+
+  @override
+  Future<RenameReceipt> rename({
+    required String conversationId,
+    required String title,
+  }) {
+    return _callTyped(
+      method: rpcMethodRename,
+      params: RenameParams(
+        conversationId: conversationId,
+        title: title,
+      ).toJson(),
+      parse: (json) => renameReceiptFromWire(RenameResult.fromJson(json)),
+    );
+  }
+
+  @override
+  Future<DeleteReceipt> delete({required String conversationId}) {
+    return _callTyped(
+      method: rpcMethodDelete,
+      params: DeleteParams(conversationId: conversationId).toJson(),
+      parse: (json) => deleteReceiptFromWire(DeleteResult.fromJson(json)),
+    );
+  }
+
+  @override
   Future<void> close() async {
     await _peer.close();
     await _ignoreShutdownErrors(_listenFuture);

@@ -78,6 +78,87 @@ void main() {
         expect(resolveConversationDisplayTitle(null), 'New conversation');
       },
     );
+
+    test('should group conversations into Today, Yesterday, and Earlier '
+        'and format list timestamps by recency', () {
+      final now = DateTime(2026, 12, 10, 19, 26); // Thursday
+      final todayConv = Conversation(
+        id: 'conv-today',
+        title: 'Dinner',
+        createdAt: DateTime(2026, 12, 10, 16, 2),
+        updatedAt: DateTime(2026, 12, 10, 16, 2),
+      );
+      final yesterdayConv = Conversation(
+        id: 'conv-yesterday',
+        title: 'Sprinkler',
+        createdAt: DateTime(2026, 12, 9, 10),
+        updatedAt: DateTime(2026, 12, 9, 10),
+      );
+      final weekConv = Conversation(
+        id: 'conv-week',
+        title: 'Lease',
+        createdAt: DateTime(2026, 12, 7, 9),
+        updatedAt: DateTime(2026, 12, 7, 9),
+      );
+      final olderConv = Conversation(
+        id: 'conv-older',
+        title: 'Tax prep',
+        createdAt: DateTime(2026, 11, 20, 9),
+        updatedAt: DateTime(2026, 11, 20, 9),
+      );
+      final lastYearConv = Conversation(
+        id: 'conv-last-year',
+        title: 'Archive',
+        createdAt: DateTime(2025, 10, 5, 9),
+        updatedAt: DateTime(2025, 10, 5, 9),
+      );
+
+      final sections = groupConversationsByDate([
+        todayConv,
+        yesterdayConv,
+        weekConv,
+        olderConv,
+        lastYearConv,
+      ], now: now);
+
+      expect(
+        sections.map((s) => s.label),
+        equals(['Today', 'Yesterday', 'Earlier']),
+      );
+      expect(
+        sections[0].conversations.map((c) => c.id),
+        equals(['conv-today']),
+      );
+      expect(
+        sections[1].conversations.map((c) => c.id),
+        equals(['conv-yesterday']),
+      );
+      expect(
+        sections[2].conversations.map((c) => c.id),
+        equals(['conv-week', 'conv-older', 'conv-last-year']),
+      );
+
+      expect(
+        formatConversationListTimestamp(todayConv.updatedAt, now: now),
+        equals('4:02 PM'),
+      );
+      expect(
+        formatConversationListTimestamp(yesterdayConv.updatedAt, now: now),
+        equals('Wed'),
+      );
+      expect(
+        formatConversationListTimestamp(weekConv.updatedAt, now: now),
+        equals('Mon'),
+      );
+      expect(
+        formatConversationListTimestamp(olderConv.updatedAt, now: now),
+        equals('20 Nov'),
+      );
+      expect(
+        formatConversationListTimestamp(lastYearConv.updatedAt, now: now),
+        equals('5 Oct 2025'),
+      );
+    });
   });
 
   group('ApolloCodeHighlighter', () {

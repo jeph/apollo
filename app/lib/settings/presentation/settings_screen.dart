@@ -1,0 +1,263 @@
+import 'dart:async';
+
+import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/appearance/presentation/apollo_radii.dart';
+import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/appearance/presentation/appearance_mode_selector.dart';
+import 'package:apollo/pairing/domain/paired_gateway.dart';
+import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:material_ui/material_ui.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const new({
+    required this.appearanceController,
+    required this.gateway,
+    required this.connectionStatus,
+    required this.onCheckConnection,
+    required this.onPairDifferentGateway,
+    required this.onUnpair,
+    this.statusDetail,
+    super.key,
+  });
+
+  final AppearanceController appearanceController;
+  final PairedGateway gateway;
+  final GatewayConnectionStatus connectionStatus;
+  final String? statusDetail;
+  final VoidCallback onCheckConnection;
+  final VoidCallback onPairDifferentGateway;
+  final VoidCallback onUnpair;
+
+  Future<void> _confirmUnpair(BuildContext context) async {
+    final colors = context.apolloColors;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: colors.raise,
+        shape: const RoundedRectangleBorder(
+          borderRadius: ApolloRadii.dialogBorder,
+        ),
+        title: Text(
+          'Unpair this phone?',
+          style: ApolloTypography.title(colors),
+        ),
+        content: Text(
+          'Local conversation history and gateway credentials will be erased '
+          'from this phone.',
+          style: ApolloTypography.rowValue(colors),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              'Cancel',
+              style: ApolloTypography.quietButtonLabel(colors.ink2),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              'Unpair',
+              style: ApolloTypography.quietButtonLabel(colors.alert)
+                  .copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      onUnpair();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _SettingsTopBar(onBack: () => Navigator.of(context).pop()),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  14,
+                  0,
+                  14,
+                  MediaQuery.paddingOf(context).bottom + 24,
+                ),
+                children: [
+                  _HermesGatewaySection(
+                    gateway: gateway,
+                    connectionStatus: connectionStatus,
+                    statusDetail: statusDetail,
+                    onCheckConnection: onCheckConnection,
+                  ),
+                  _AppearanceSection(controller: appearanceController),
+                  const SizedBox(height: 22),
+                  ApolloButton(
+                    label: 'Pair a different Hermes',
+                    variant: ApolloButtonVariant.soft,
+                    onPressed: onPairDifferentGateway,
+                  ),
+                  const SizedBox(height: 6),
+                  ApolloButton(
+                    label: 'Unpair this phone',
+                    variant: ApolloButtonVariant.danger,
+                    onPressed: () => unawaited(_confirmUnpair(context)),
+                  ),
+                  if (statusDetail != null &&
+                      connectionStatus ==
+                          GatewayConnectionStatus.unreachable) ...[
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        statusDetail!,
+                        style: ApolloTypography.caption(colors),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsTopBar extends StatelessWidget {
+  const new({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return SizedBox(
+      height: 56,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          children: [
+            ApolloRoundIconButton(
+              tooltip: 'Back',
+              onPressed: onBack,
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            Expanded(
+              child: Center(
+                child: Text(
+                  'Settings',
+                  style: ApolloTypography.barTitle(colors),
+                ),
+              ),
+            ),
+            const SizedBox(width: 40),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HermesGatewaySection extends StatelessWidget {
+  const new({
+    required this.gateway,
+    required this.connectionStatus,
+    required this.onCheckConnection,
+    this.statusDetail,
+  });
+
+  final PairedGateway gateway;
+  final GatewayConnectionStatus connectionStatus;
+  final String? statusDetail;
+  final VoidCallback onCheckConnection;
+
+  String get _statusLabel => switch (connectionStatus) {
+    GatewayConnectionStatus.connecting => 'Connecting...',
+    GatewayConnectionStatus.connected => 'Online',
+    GatewayConnectionStatus.unreachable => 'Out of reach',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final isConnected = connectionStatus == GatewayConnectionStatus.connected;
+    final isConnecting = connectionStatus == GatewayConnectionStatus.connecting;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 22, 12, 8),
+          child: Text('Hermes', style: ApolloTypography.sectionLabel(colors)),
+        ),
+        ApolloGroupedCard(
+          rows: [
+            ApolloInfoRow(
+              label: 'Status',
+              value: _statusLabel,
+              isMono: true,
+              valueLeading: ApolloHermesDot(connected: isConnected),
+              onTap: isConnecting ? null : onCheckConnection,
+            ),
+            ApolloInfoRow(
+              label: 'Gateway',
+              value: gateway.formattedFingerprint,
+              isMono: true,
+            ),
+            ApolloInfoRow(
+              label: 'Relay',
+              value: gateway.relayHostLabel,
+              isMono: true,
+            ),
+            const ApolloInfoRow(
+              label: 'Encryption',
+              value: 'End to end · post-quantum',
+              isMono: true,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _AppearanceSection extends StatelessWidget {
+  const new({required this.controller});
+
+  final AppearanceController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 22, 12, 8),
+          child: Text(
+            'Appearance',
+            style: ApolloTypography.sectionLabel(colors),
+          ),
+        ),
+        ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            return AppearanceModeSelector(
+              selected: controller.mode,
+              onChanged: (mode) => unawaited(controller.setMode(mode)),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}

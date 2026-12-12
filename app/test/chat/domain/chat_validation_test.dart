@@ -73,5 +73,39 @@ void main() {
       expect(preview.runes.length, equals(maxConversationPreviewCharacters));
       expect(preview.endsWith('…'), isTrue);
     });
+
+    test('should validate and normalize conversation titles across whitespace, '
+        'invisible characters, control characters, and Unicode boundaries', () {
+      expect(
+        validateConversationTitle('  Lisbon\u200B  in\n\tMarch 🇵🇹  '),
+        equals('Lisbon in March 🇵🇹'),
+      );
+
+      final exactEmoji = '🚀' * maxConversationTitleLength;
+      expect(validateConversationTitle(exactEmoji), equals(exactEmoji));
+
+      final overLimitEmoji = '🚀' * (maxConversationTitleLength + 1);
+      expect(
+        conversationTitleValidationError(overLimitEmoji),
+        equals('Title must be at most $maxConversationTitleLength characters'),
+      );
+      expect(
+        () => validateConversationTitle(overLimitEmoji),
+        throwsArgumentError,
+      );
+
+      expect(
+        conversationTitleValidationError('   \u200B\uFEFF\n\t  '),
+        equals('Title must not be empty'),
+      );
+      expect(
+        conversationTitleValidationError('Bad\x00Title'),
+        equals('Title must not contain control characters'),
+      );
+      expect(
+        conversationTitleValidationError('Bad\x7FTitle'),
+        equals('Title must not contain control characters'),
+      );
+    });
   });
 }

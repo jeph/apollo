@@ -16,21 +16,17 @@ final class PairingWelcome extends PairingFlowState {
 }
 
 final class PairingScanner extends PairingFlowState {
-  const new({
-    this.inlineError,
-    this.isPairing = false,
-    this.returnToRevokedGateway,
-  });
+  const new({this.inlineError, this.isPairing = false, this.returnState});
 
   final String? inlineError;
   final bool isPairing;
-  final PairedGateway? returnToRevokedGateway;
+  final PairingFlowState? returnState;
 }
 
 final class PairingExpired extends PairingFlowState {
-  const new({this.returnToRevokedGateway});
+  const new({this.returnState});
 
-  final PairedGateway? returnToRevokedGateway;
+  final PairingFlowState? returnState;
 }
 
 final class PairingSuccess extends PairingFlowState {
@@ -76,11 +72,27 @@ final class PairingController extends ChangeNotifier {
 
   PairingFlowState get state => _state;
 
-  PairedGateway? get _returnTarget => switch (_state) {
-    PairingRevoked(:final gateway) => gateway,
-    PairingScanner(:final returnToRevokedGateway) => returnToRevokedGateway,
-    PairingExpired(:final returnToRevokedGateway) => returnToRevokedGateway,
+  PairingFlowState? get _returnState => switch (_state) {
+    PairingReady() => _state,
+    PairingRevoked() => _state,
+    PairingScanner(:final returnState) => returnState,
+    PairingExpired(:final returnState) => returnState,
     _ => null,
+  };
+
+  PairedGateway? get _returnGateway => switch (_returnState) {
+    PairingReady(:final gateway) => gateway,
+    PairingRevoked(:final gateway) => gateway,
+    _ => null,
+  };
+
+  PairedGateway? get currentGateway => switch (_state) {
+    PairingReady(:final gateway) => gateway,
+    PairingSuccess(:final gateway) => gateway,
+    PairingRevoked(:final gateway) => gateway,
+    PairingVersionMismatchState(:final pairedGateway) => pairedGateway,
+    PairingScanner() || PairingExpired() => _returnGateway,
+    PairingWelcome() => null,
   };
 
   Future<void> load({bool verifyOnLoad = true}) async {
@@ -100,31 +112,30 @@ final class PairingController extends ChangeNotifier {
   }
 
   void openScanner() {
-    _setState(PairingScanner(returnToRevokedGateway: _returnTarget));
+    _setState(PairingScanner(returnState: _returnState));
   }
 
   void cancelScanner() {
-    final target = _returnTarget;
-    if (target != null) {
-      _setState(PairingRevoked(target));
+    final previous = _returnState;
+    if (previous != null) {
+      _setState(previous);
       return;
     }
     _setState(const PairingWelcome());
   }
 
-  Future<void> submitPairingCode(
+  Future<PairedGateway?> submitPairingCode(
     String rawCode, {
     String? customDeviceName,
   }) async {
     if (_isSubmitting) {
-      return;
+      return null;
     }
-    final revokedGateway = _returnTarget;
+    final previousState = _returnState;
+    final previousGateway = _returnGateway;
 
     _isSubmitting = true;
-    _setState(
-      PairingScanner(isPairing: true, returnToRevokedGateway: revokedGateway),
-    );
+    _setState(PairingScanner(isPairing: true, returnState: previousState));
     try {
       final result = await _service.pairWithCode(
         rawCode,
@@ -133,29 +144,28 @@ final class PairingController extends ChangeNotifier {
       switch (result) {
         case PairingSucceeded(:final gateway):
           _setState(PairingSuccess(gateway));
+          return gateway;
         case PairingCodeInvalid(:final message):
           _setState(
-            PairingScanner(
-              inlineError: message,
-              returnToRevokedGateway: revokedGateway,
-            ),
+            PairingScanner(inlineError: message, returnState: previousState),
           );
+          return null;
         case PairingCodeExpired():
-          _setState(PairingExpired(returnToRevokedGateway: revokedGateway));
+          _setState(PairingExpired(returnState: previousState));
+          return null;
         case PairingVersionMismatch(:final mismatch):
           _setState(
             PairingVersionMismatchState(
               mismatch: mismatch,
-              pairedGateway: revokedGateway,
+              pairedGateway: previousGateway,
             ),
           );
+          return null;
         case PairingConnectionFailed(:final message):
           _setState(
-            PairingScanner(
-              inlineError: message,
-              returnToRevokedGateway: revokedGateway,
-            ),
+            PairingScanner(inlineError: message, returnState: previousState),
           );
+          return null;
       }
     } finally {
       _isSubmitting = false;

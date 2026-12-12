@@ -1,0 +1,384 @@
+import 'dart:typed_data';
+
+import 'package:apollo/app.dart';
+import 'package:apollo/appearance/domain/appearance_mode.dart';
+import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/config/domain/app_config.dart';
+import 'package:apollo/config/domain/app_environment.dart';
+import 'package:apollo/home/domain/app_info.dart';
+import 'package:apollo/pairing/domain/pairing_ports.dart';
+import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/rpc/domain/rpc_models.dart';
+import 'package:apollo/settings/presentation/settings_screen.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/appearance_fakes.dart';
+import '../../support/chat_fakes.dart';
+import '../../support/pairing_fakes.dart';
+
+PairingController _readyPairingController({
+  GatewayConnectionStatus status = GatewayConnectionStatus.connected,
+  String? statusDetail,
+  MemoryGatewayCredentialRepository? credentials,
+  PairingGatewayConnector? connector,
+}) {
+  final gateway = buildTestPairedGateway();
+  return PairingController(
+    service: buildTestPairingService(
+      repository: credentials ?? MemoryGatewayCredentialRepository(gateway),
+      connector: connector,
+    ),
+
+    initialState: PairingReady(
+      gateway: gateway,
+      connectionStatus: status,
+      statusDetail: statusDetail,
+    ),
+  );
+}
+
+Future<void> _settleLiveStreams(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  }
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openSettingsFromNewConversation(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Conversations'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('Settings'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('ApolloApp and SettingsScreen', () {
+    late TestChatStack chatStack;
+
+    setUp(() async {
+      chatStack = await TestChatStack.open();
+    });
+
+    tearDown(() async {
+      await chatStack.dispose();
+    });
+
+    testWidgets(
+      'should open New Conversation when paired, show debug banner in dev, '
+      'and display Hermes gateway info in Settings',
+      (tester) async {
+        final config = AppConfig.forEnvironment(
+          AppEnvironment.dev,
+          isReleaseMode: false,
+        );
+        const repository = FakeAppInfoRepository(
+          AppInfo(title: 'Apollo Dev', message: 'Ready'),
+        );
+        final appearanceController = AppearanceController(
+          repository: MemoryAppearanceRepository(),
+        );
+        final pairingController = _readyPairingController();
+
+        await tester.pumpWidget(
+          ApolloApp(
+            config: config,
+            appInfoRepository: repository,
+            appearanceController: appearanceController,
+            pairingController: pairingController,
+            chatController: chatStack.controller,
+          ),
+        );
+
+        expect(find.text('Ask Hermes anything'), findsOneWidget);
+        expect(find.byType(CheckedModeBanner), findsOneWidget);
+
+        await _openSettingsFromNewConversation(tester);
+
+        expect(find.byType(SettingsScreen), findsOneWidget);
+        expect(find.text('Settings'), findsOneWidget);
+        expect(find.text('Hermes'), findsOneWidget);
+        expect(find.text('Online'), findsOneWidget);
+        expect(
+          find.text(buildTestPairedGateway().formattedFingerprint),
+          findsOneWidget,
+        );
+        expect(find.text('relay.example.com'), findsOneWidget);
+        expect(find.text('End to end · post-quantum'), findsOneWidget);
+        expect(find.text('Appearance'), findsOneWidget);
+        expect(find.text('Pair a different Hermes'), findsOneWidget);
+        expect(find.text('Unpair this phone'), findsOneWidget);
+      },
+    );
+
+    testWidgets('should hide debug banner in prod configuration', (
+      tester,
+    ) async {
+      final config = AppConfig.forEnvironment(
+        AppEnvironment.prod,
+        isReleaseMode: true,
+      );
+      const repository = FakeAppInfoRepository(
+        AppInfo(title: 'Apollo', message: 'Ready'),
+      );
+      final appearanceController = AppearanceController(
+        repository: MemoryAppearanceRepository(),
+      );
+
+      await tester.pumpWidget(
+        ApolloApp(
+          config: config,
+          appInfoRepository: repository,
+          appearanceController: appearanceController,
+          pairingController: _readyPairingController(),
+          chatController: chatStack.controller,
+        ),
+      );
+
+      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.byType(CheckedModeBanner), findsNothing);
+    });
+
+    testWidgets(
+      'should switch live theme between Catppuccin Mocha and Latte from '
+      'Settings',
+      (tester) async {
+        final repo = MemoryAppearanceRepository();
+        final controller = AppearanceController(repository: repo);
+        final config = AppConfig.forEnvironment(
+          AppEnvironment.dev,
+          isReleaseMode: false,
+        );
+        const appInfoRepo = FakeAppInfoRepository(
+          AppInfo(title: 'Apollo Dev', message: 'Hello, Apollo!'),
+        );
+
+        await tester.pumpWidget(
+          ApolloApp(
+            config: config,
+            appInfoRepository: appInfoRepo,
+            appearanceController: controller,
+            pairingController: _readyPairingController(),
+            chatController: chatStack.controller,
+          ),
+        );
+
+        await _openSettingsFromNewConversation(tester);
+
+        await tester.tap(find.text('Dark'));
+        await tester.pumpAndSettle();
+        final darkContext = tester.element(find.byType(SettingsScreen));
+        expect(darkContext.apolloColors.paletteName, 'Catppuccin Mocha');
+
+        await tester.tap(find.text('Light'));
+        await tester.pumpAndSettle();
+        final lightContext = tester.element(find.byType(SettingsScreen));
+        expect(lightContext.apolloColors.paletteName, 'Catppuccin Latte');
+
+        expect(
+          repo.savedModes,
+          equals([AppearanceMode.dark, AppearanceMode.light]),
+        );
+      },
+    );
+
+    testWidgets(
+      'should update Settings status live when rechecking connection',
+      (tester) async {
+        final pairingController = _readyPairingController(
+          status: GatewayConnectionStatus.unreachable,
+          statusDetail: 'Hermes gateway is offline',
+          connector: StubPairingGatewayConnector(
+            onVerify: (_) async => const GatewayConnected(
+              HelloInfo(
+                protocolVersion: 1,
+                pluginVersion: '0.1.0',
+                minProtocolVersion: 1,
+                maxProtocolVersion: 1,
+              ),
+            ),
+          ),
+        );
+        final config = AppConfig.forEnvironment(
+          AppEnvironment.dev,
+          isReleaseMode: false,
+        );
+        const appInfoRepo = FakeAppInfoRepository(
+          AppInfo(title: 'Apollo Dev', message: 'Ready'),
+        );
+
+        await tester.pumpWidget(
+          ApolloApp(
+            config: config,
+            appInfoRepository: appInfoRepo,
+            appearanceController: AppearanceController(
+              repository: MemoryAppearanceRepository(),
+            ),
+            pairingController: pairingController,
+            chatController: chatStack.controller,
+          ),
+        );
+
+        await _openSettingsFromNewConversation(tester);
+        expect(find.text('Out of reach'), findsOneWidget);
+        expect(find.text('Hermes gateway is offline'), findsOneWidget);
+
+        await tester.tap(find.text('Out of reach'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Online'), findsOneWidget);
+        expect(find.text('Hermes gateway is offline'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'should open scanner for Pair a different Hermes, return safely on '
+      'cancel, and clear old local conversations when pairing a new gateway',
+      (tester) async {
+        chatStack.gatewayClient.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'conv-old',
+            title: 'Old Hermes chat',
+            titleSource: ChatConversationTitleSource.user,
+            latestMessageId: 1,
+            createdAt: DateTime.utc(2026, 12, 10, 12),
+            updatedAt: DateTime.utc(2026, 12, 10, 12),
+          ),
+        ];
+        final pairingController = _readyPairingController();
+        final config = AppConfig.forEnvironment(
+          AppEnvironment.dev,
+          isReleaseMode: false,
+        );
+        const appInfoRepo = FakeAppInfoRepository(
+          AppInfo(title: 'Apollo Dev', message: 'Ready'),
+        );
+
+        await tester.pumpWidget(
+          ApolloApp(
+            config: config,
+            appInfoRepository: appInfoRepo,
+            appearanceController: AppearanceController(
+              repository: MemoryAppearanceRepository(),
+            ),
+            pairingController: pairingController,
+            chatController: chatStack.controller,
+            scannerViewBuilder: (_, _) => const SizedBox.shrink(),
+          ),
+        );
+        await _settleLiveStreams(tester);
+        expect(
+          await tester.runAsync(() => chatStack.conversations.listAll()),
+          hasLength(1),
+        );
+
+        await _openSettingsFromNewConversation(tester);
+        await tester.tap(find.text('Pair a different Hermes'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Point at the code Hermes is showing'),
+          findsOneWidget,
+        );
+        await tester.tap(find.byTooltip('Close'));
+        await _settleLiveStreams(tester);
+
+        expect(find.text('Ask Hermes anything'), findsOneWidget);
+        expect(
+          await tester.runAsync(() => chatStack.conversations.listAll()),
+          hasLength(1),
+        );
+
+        await _openSettingsFromNewConversation(tester);
+        await tester.tap(find.text('Pair a different Hermes'));
+        await tester.pumpAndSettle();
+
+        final newGatewayCode = await tester.runAsync(
+          () => buildValidPairingCodeUri(
+            publicKey: Uint8List.fromList(List<int>.filled(32, 0x99)),
+            pairingSecret: Uint8List.fromList(List<int>.filled(32, 0x88)),
+          ),
+        );
+        await tester.tap(find.text('Paste pairing code'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(EditableText), newGatewayCode!);
+        await tester.pump();
+        await tester.tap(find.text('Pair with Hermes').last);
+        await _settleLiveStreams(tester);
+
+        expect(find.text('Paired with Hermes'), findsOneWidget);
+        expect(
+          await tester.runAsync(() => chatStack.conversations.listAll()),
+          isEmpty,
+        );
+      },
+    );
+
+    testWidgets(
+      'should confirm before unpairing and clear local data and credentials',
+      (tester) async {
+        chatStack.gatewayClient.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'conv-erase',
+            title: 'Secret chat',
+            titleSource: ChatConversationTitleSource.user,
+            latestMessageId: 1,
+            createdAt: DateTime.utc(2026, 12, 10, 12),
+            updatedAt: DateTime.utc(2026, 12, 10, 12),
+          ),
+        ];
+        final credentials = MemoryGatewayCredentialRepository(
+          buildTestPairedGateway(),
+        );
+        final pairingController = _readyPairingController(
+          credentials: credentials,
+        );
+        final config = AppConfig.forEnvironment(
+          AppEnvironment.dev,
+          isReleaseMode: false,
+        );
+        const appInfoRepo = FakeAppInfoRepository(
+          AppInfo(title: 'Apollo Dev', message: 'Ready'),
+        );
+
+        await tester.pumpWidget(
+          ApolloApp(
+            config: config,
+            appInfoRepository: appInfoRepo,
+            appearanceController: AppearanceController(
+              repository: MemoryAppearanceRepository(),
+            ),
+            pairingController: pairingController,
+            chatController: chatStack.controller,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await _openSettingsFromNewConversation(tester);
+        await tester.tap(find.text('Unpair this phone'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unpair this phone?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsScreen), findsOneWidget);
+        expect(credentials.stored, isNotNull);
+
+        await tester.tap(find.text('Unpair this phone'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Unpair'));
+        await _settleLiveStreams(tester);
+
+        expect(find.text('Pair with Hermes'), findsOneWidget);
+        expect(credentials.stored, isNull);
+        expect(
+          await tester.runAsync(() => chatStack.conversations.listAll()),
+          isEmpty,
+        );
+      },
+    );
+  });
+}

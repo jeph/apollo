@@ -1,5 +1,6 @@
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 
 abstract interface class ConversationRepository {
   Stream<List<Conversation>> watchAll();
@@ -99,6 +100,14 @@ abstract interface class ChatLocalStore {
     required OutboxMessage outboxMessage,
     required DateTime conversationCreatedAt,
   });
+
+  Future<Set<String>> reconcileSyncedConversations(
+    List<ChatConversationSummary> summaries,
+  );
+
+  Future<void> applyConversationEvent(ChatConversationEvent event);
+
+  Future<void> deleteConversation(String conversationId);
 
   Future<void> clearCache();
 

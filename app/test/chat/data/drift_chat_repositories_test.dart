@@ -6,6 +6,7 @@ import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -481,6 +482,129 @@ void main() {
       } finally {
         await reopenedDb.close();
       }
+    });
+
+    test('should reconcile synced conversations while preserving local '
+        'previews, read watermarks, and offline outbox threads', () async {
+      await localStore.recordServerMessage(
+        IncomingChatMessage(
+          conversationId: 'conv-keep',
+          serverMessageId: 5,
+          role: ChatMessageRole.assistant,
+          content: 'Cached preview text',
+          createdAt: _utc(100),
+        ),
+      );
+      await conversations.markRead('conv-keep', lastReadMessageId: 5);
+
+      await localStore.recordServerMessage(
+        IncomingChatMessage(
+          conversationId: 'conv-remote-deleted',
+          serverMessageId: 1,
+          role: ChatMessageRole.user,
+          content: 'Deleted remotely',
+          createdAt: _utc(90),
+        ),
+      );
+
+      await localStore.enqueueLocalMessage(
+        outboxMessage: OutboxMessage(
+          clientMessageId: 'out-local-only',
+          conversationId: 'conv-local-outbox',
+          text: 'Queued offline thread',
+          createdAt: _utc(150),
+          updatedAt: _utc(150),
+        ),
+        conversationCreatedAt: _utc(150),
+      );
+
+      final deletedIds = await localStore.reconcileSyncedConversations([
+        ChatConversationSummary(
+          conversationId: 'conv-keep',
+          title: 'Updated title',
+          titleSource: ChatConversationTitleSource.llm,
+          latestMessageId: 6,
+          createdAt: _utc(100),
+          updatedAt: _utc(200),
+        ),
+        ChatConversationSummary(
+          conversationId: 'conv-new-remote',
+          title: 'Started on another phone',
+          titleSource: ChatConversationTitleSource.user,
+          latestMessageId: 2,
+          createdAt: _utc(210),
+          updatedAt: _utc(220),
+        ),
+      ]);
+
+      expect(deletedIds, equals({'conv-remote-deleted'}));
+      expect(await conversations.findById('conv-remote-deleted'), isNull);
+      expect(await messages.listByConversation('conv-remote-deleted'), isEmpty);
+
+      final kept = await conversations.findById('conv-keep');
+      expect(kept!.title, equals('Updated title'));
+      expect(kept.latestMessageId, equals(6));
+      expect(kept.lastReadMessageId, equals(5));
+      expect(kept.latestMessagePreview, equals('Cached preview text'));
+
+      final remoteOnly = await conversations.findById('conv-new-remote');
+      expect(remoteOnly!.title, equals('Started on another phone'));
+
+      final offlineOutbox = await conversations.findById('conv-local-outbox');
+      expect(offlineOutbox, isNotNull);
+      expect(await outbox.findByClientMessageId('out-local-only'), isNotNull);
+    });
+
+    test('should apply live conversation events and cascade delete messages '
+        'and outbox entries', () async {
+      await localStore.applyConversationEvent(
+        ChatConversationEvent(
+          conversationId: 'conv-live',
+          action: ChatConversationAction.created,
+          title: 'Initial title',
+          titleSource: ChatConversationTitleSource.derived,
+          latestMessageId: 1,
+          createdAt: _utc(100),
+          updatedAt: _utc(100),
+          timestamp: _utc(100),
+        ),
+      );
+      await localStore.enqueueLocalMessage(
+        outboxMessage: OutboxMessage(
+          clientMessageId: 'out-live-1',
+          conversationId: 'conv-live',
+          text: 'Pending follow-up',
+          createdAt: _utc(110),
+          updatedAt: _utc(110),
+        ),
+        conversationCreatedAt: _utc(100),
+      );
+
+      await localStore.applyConversationEvent(
+        ChatConversationEvent(
+          conversationId: 'conv-live',
+          action: ChatConversationAction.updated,
+          title: 'Polished title ✨',
+          titleSource: ChatConversationTitleSource.llm,
+          updatedAt: _utc(120),
+          timestamp: _utc(120),
+        ),
+      );
+
+      final updated = await conversations.findById('conv-live');
+      expect(updated!.title, equals('Polished title ✨'));
+      expect(updated.latestMessagePreview, equals('Pending follow-up'));
+
+      await localStore.applyConversationEvent(
+        ChatConversationEvent(
+          conversationId: 'conv-live',
+          action: ChatConversationAction.deleted,
+          timestamp: _utc(130),
+        ),
+      );
+
+      expect(await conversations.findById('conv-live'), isNull);
+      expect(await outbox.findByClientMessageId('out-live-1'), isNull);
     });
   });
 }

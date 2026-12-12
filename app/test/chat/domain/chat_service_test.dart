@@ -475,5 +475,85 @@ void main() {
       expect(stack.service.activeTurnConversations, isEmpty);
       expect(stack.service.streamingDrafts, isEmpty);
     });
+
+    test('should sync conversations on connect, apply live conversation '
+        'events, and support rename and delete RPCs', () async {
+      final stack = TestChatStack.create();
+      addTearDown(stack.dispose);
+
+      final t0 = stack.clock.now();
+
+      stack.gatewayClient.syncedConversations = [
+        ChatConversationSummary(
+          conversationId: 'conv-synced',
+          title: 'Dinner on Saturday',
+          titleSource: ChatConversationTitleSource.llm,
+          latestMessageId: 4,
+          createdAt: t0.subtract(const Duration(hours: 2)),
+          updatedAt: t0.subtract(const Duration(minutes: 5)),
+        ),
+      ];
+      final deletedEvents = <String>[];
+      final sub = stack.service.watchDeletedConversations().listen(
+        deletedEvents.add,
+      );
+      addTearDown(sub.cancel);
+
+      await stack.service.connect(_buildTarget());
+
+      expect(stack.gatewayClient.syncCount, equals(1));
+      final synced = await stack.conversations.findById('conv-synced');
+      expect(synced!.title, equals('Dinner on Saturday'));
+
+      final receipt = await stack.service.renameConversation(
+        conversationId: 'conv-synced',
+        rawTitle: '  Saturday   Dinner 🍝 ',
+      );
+      expect(receipt.title, equals('Saturday Dinner 🍝'));
+      expect(
+        stack.gatewayClient.renameRequests,
+        equals([
+          const RecordedChatRename(
+            conversationId: 'conv-synced',
+            title: 'Saturday Dinner 🍝',
+          ),
+        ]),
+      );
+      expect(
+        (await stack.conversations.findById('conv-synced'))!.title,
+        equals('Saturday Dinner 🍝'),
+      );
+
+      stack.gatewayClient.emitEvent(
+        ChatConversationEvent(
+          conversationId: 'conv-synced',
+          action: ChatConversationAction.updated,
+          title: 'Renamed remotely',
+          titleSource: ChatConversationTitleSource.user,
+          updatedAt: t0,
+          timestamp: t0,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(
+        (await stack.conversations.findById('conv-synced'))!.title,
+        equals('Renamed remotely'),
+      );
+
+      stack.gatewayClient.deleteError = const ChatConversationConflictException(
+        'cannot delete while Hermes is responding',
+      );
+      await expectLater(
+        stack.service.deleteConversation('conv-synced'),
+        throwsA(isA<ChatConversationConflictException>()),
+      );
+      expect(await stack.conversations.findById('conv-synced'), isNotNull);
+
+      stack.gatewayClient.deleteError = null;
+      final deleted = await stack.service.deleteConversation('conv-synced');
+      expect(deleted, isTrue);
+      expect(await stack.conversations.findById('conv-synced'), isNull);
+      expect(deletedEvents, equals(['conv-synced']));
+    });
   });
 }

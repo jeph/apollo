@@ -8,6 +8,10 @@ enum ChatTurnStatus { started, finished, stopped, failed }
 
 enum ChatGatewayConnectionState { disconnected, connecting, connected }
 
+enum ChatConversationTitleSource { derived, llm, user }
+
+enum ChatConversationAction { created, updated, deleted }
+
 @immutable
 final class ChatGatewayTarget {
   new({
@@ -77,6 +81,94 @@ final class ChatStopReceipt {
 
   @override
   int get hashCode => Object.hash(conversationId, stopped);
+}
+
+@immutable
+final class ChatConversationSummary {
+  new({
+    required String conversationId,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.title,
+    this.titleSource,
+    this.latestMessageId,
+  }) : conversationId = validateConversationId(conversationId),
+       createdAt = createdAt.toUtc(),
+       updatedAt = updatedAt.toUtc();
+
+  final String conversationId;
+  final String? title;
+  final ChatConversationTitleSource? titleSource;
+  final int? latestMessageId;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatConversationSummary &&
+            other.conversationId == conversationId &&
+            other.title == title &&
+            other.titleSource == titleSource &&
+            other.latestMessageId == latestMessageId &&
+            other.createdAt == createdAt &&
+            other.updatedAt == updatedAt);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    conversationId,
+    title,
+    titleSource,
+    latestMessageId,
+    createdAt,
+    updatedAt,
+  );
+}
+
+@immutable
+final class ChatRenameReceipt {
+  new({
+    required String conversationId,
+    required this.title,
+    required this.titleSource,
+  }) : conversationId = validateConversationId(conversationId);
+
+  final String conversationId;
+  final String title;
+  final ChatConversationTitleSource titleSource;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatRenameReceipt &&
+            other.conversationId == conversationId &&
+            other.title == title &&
+            other.titleSource == titleSource);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, title, titleSource);
+}
+
+@immutable
+final class ChatDeleteReceipt {
+  new({required String conversationId, required this.deleted})
+    : conversationId = validateConversationId(conversationId);
+
+  final String conversationId;
+  final bool deleted;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatDeleteReceipt &&
+            other.conversationId == conversationId &&
+            other.deleted == deleted);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, deleted);
 }
 
 @immutable
@@ -165,6 +257,58 @@ final class ChatDeltaEvent extends ChatGatewayEvent {
   int get hashCode => Object.hash(conversationId, delta, timestamp, reset);
 }
 
+@immutable
+final class ChatConversationEvent extends ChatGatewayEvent {
+  new({
+    required String conversationId,
+    required this.action,
+    required DateTime timestamp,
+    this.title,
+    this.titleSource,
+    this.latestMessageId,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) : conversationId = validateConversationId(conversationId),
+       timestamp = timestamp.toUtc(),
+       createdAt = createdAt?.toUtc(),
+       updatedAt = updatedAt?.toUtc();
+
+  final String conversationId;
+  final ChatConversationAction action;
+  final DateTime timestamp;
+  final String? title;
+  final ChatConversationTitleSource? titleSource;
+  final int? latestMessageId;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatConversationEvent &&
+            other.conversationId == conversationId &&
+            other.action == action &&
+            other.timestamp == timestamp &&
+            other.title == title &&
+            other.titleSource == titleSource &&
+            other.latestMessageId == latestMessageId &&
+            other.createdAt == createdAt &&
+            other.updatedAt == updatedAt);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    conversationId,
+    action,
+    timestamp,
+    title,
+    titleSource,
+    latestMessageId,
+    createdAt,
+    updatedAt,
+  );
+}
+
 abstract interface class ChatGatewayClient {
   Stream<ChatGatewayEvent> get events;
 
@@ -181,6 +325,17 @@ abstract interface class ChatGatewayClient {
   });
 
   Future<ChatStopReceipt> stopTurn({required String conversationId});
+
+  Future<List<ChatConversationSummary>> syncConversations();
+
+  Future<ChatRenameReceipt> renameConversation({
+    required String conversationId,
+    required String title,
+  });
+
+  Future<ChatDeleteReceipt> deleteConversation({
+    required String conversationId,
+  });
 
   Future<void> disconnect();
 }
