@@ -19,7 +19,6 @@ from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
-from apollo_plugin.push import domain as push_domain
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import (
@@ -31,6 +30,11 @@ from apollo_plugin.rpc import (
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 _COMMITTED_SCHEMA_PATH = _REPO_ROOT / schema_export.DEFAULT_SCHEMA_RELATIVE_PATH
+_PUSH_FID = "c1234567890123456789-_"
+_PUSH_REQUEST = "r" * 42 + "A"
+_CHALLENGE = "x" * 42 + "8"
+_BEGIN = {"fid": _PUSH_FID, "request_id": _PUSH_REQUEST}
+_CONFIRM = {**_BEGIN, "challenge": _CHALLENGE}
 
 
 class _MemoryDataChannel:
@@ -91,15 +95,26 @@ class _ReadInboxHandler:
 
 class _PushHandler:
     def __init__(self) -> None:
-        self.registration: str | None = "previous"
+        self.request: object | None = None
         self.pending = {"e" * 128}
 
-    async def handle_set_push_token(
-        self,
-        request: rpc_domain.SetPushTokenRequest,
-    ) -> rpc_domain.SetPushTokenResponse:
-        self.registration = request.token
-        return rpc_domain.SetPushTokenResponse(ok=True)
+    async def handle_begin_push(
+        self, request: rpc_domain.BeginPushRequest
+    ) -> rpc_domain.BeginPushResponse:
+        self.request = request
+        return rpc_domain.BeginPushResponse(authorized=False)
+
+    async def handle_confirm_push(
+        self, request: rpc_domain.ConfirmPushRequest
+    ) -> rpc_domain.ConfirmPushResponse:
+        self.request = request
+        return rpc_domain.ConfirmPushResponse()
+
+    async def handle_clear_push(
+        self, request: rpc_domain.ClearPushRequest
+    ) -> rpc_domain.ClearPushResponse:
+        self.request = request
+        return rpc_domain.ClearPushResponse()
 
     async def handle_ack(
         self,
@@ -172,7 +187,7 @@ async def _send_rpc(
 async def _push_rpc(
     handler: rpc_domain.PushHandler | None,
     method: str,
-    params: dict[str, object],
+    params: dict[str, Any],
 ) -> dict[str, Any]:
     init_ch, resp_ch = await _open_noise_pair()
     service = rpc_domain.CoreRpcService(
@@ -340,10 +355,16 @@ class TestWireSchemaExport:
             "ApprovalActionWire",
             "ApprovalPromptWire",
             "AttachmentWire",
+            "BeginPushParams",
+            "BeginPushResult",
             "ChoicePickerOptionWire",
             "ChoicePickerPromptWire",
+            "ClearPushParams",
+            "ClearPushResult",
             "CommandsParams",
             "CommandsResult",
+            "ConfirmPushParams",
+            "ConfirmPushResult",
             "ConversationEventParams",
             "ConversationSummaryWire",
             "DeleteParams",
@@ -376,8 +397,6 @@ class TestWireSchemaExport:
             "RpcErrorData",
             "SendParams",
             "SendResult",
-            "SetPushTokenParams",
-            "SetPushTokenResult",
             "SlashCommandWire",
             "SlashConfirmActionWire",
             "SlashConfirmPromptWire",
@@ -669,16 +688,21 @@ class TestJsonRpcNoiseSession:
             ("ack", {"event_id": "e" * 129}),
             ("ack", {"event_id": 1}),
             ("ack", {"event_id": "e", "device_id": "other"}),
-            ("set_push_token", {}),
-            ("set_push_token", {"token": ""}),
-            ("set_push_token", {"token": "sensitive value"}),
-            ("set_push_token", {"token": "sensitive\n"}),
-            ("set_push_token", {"token": "sensitive\x7f"}),
-            ("set_push_token", {"token": "sensitivé"}),
-            ("set_push_token", {"token": "t" * (push_domain.MAX_TOKEN_BYTES + 1)}),
-            ("set_push_token", {"token": True}),
-            ("set_push_token", {"token": "sensitive", "device_id": "other"}),
-            ("set_push_token", {"sensitive": "value"}),
+            ("begin_push", {}),
+            ("begin_push", {**_BEGIN, "fid": f"fid/{_PUSH_FID}"}),
+            ("begin_push", {**_BEGIN, "fid": "sensitive"}),
+            ("begin_push", {**_BEGIN, "fid": "é" * 22}),
+            ("begin_push", {**_BEGIN, "fid": _PUSH_FID + "\n"}),
+            ("begin_push", {**_BEGIN, "request_id": True}),
+            ("begin_push", {**_BEGIN, "request_id": "A" * 42}),
+            ("begin_push", {**_BEGIN, "request_id": "A" * 42 + "B"}),
+            ("begin_push", {**_BEGIN, "request_id": _PUSH_REQUEST + "="}),
+            ("begin_push", {**_BEGIN, "grant": "sensitive"}),
+            ("confirm_push", _BEGIN),
+            ("confirm_push", {**_CONFIRM, "challenge": "+" * 42 + "A"}),
+            ("confirm_push", {**_CONFIRM, "challenge": None}),
+            ("confirm_push", {**_CONFIRM, "device_id": "other"}),
+            ("clear_push", {"token": "sensitive"}),
             ("read_inbox", {}),
             ("read_inbox", {"through_id": None}),
             ("read_inbox", {"through_id": 0}),
@@ -722,17 +746,87 @@ class TestJsonRpcNoiseSession:
 
         asyncio.run(_scenario())
 
-    @pytest.mark.parametrize("token", [None, "!", "~" * push_domain.MAX_TOKEN_BYTES])
-    def test_should_register_or_clear_a_push_token_without_echoing_it(
+    @pytest.mark.parametrize(
+        ("method", "params", "request_type", "result"),
+        [
+            ("begin_push", _BEGIN, rpc_domain.BeginPushRequest, {"authorized": False}),
+            ("confirm_push", _CONFIRM, rpc_domain.ConfirmPushRequest, {}),
+            ("clear_push", {}, rpc_domain.ClearPushRequest, {}),
+        ],
+    )
+    def test_should_dispatch_push_authorization_without_echoing_inputs(
         self,
-        token: str | None,
+        method: str,
+        params: dict[str, str],
+        request_type: type,
+        result: dict[str, bool],
     ) -> None:
         handler = _PushHandler()
 
-        reply = asyncio.run(_push_rpc(handler, "set_push_token", {"token": token}))
+        reply = asyncio.run(_push_rpc(handler, method, params))
 
-        assert handler.registration == token
-        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"ok": True}}
+        assert handler.request == request_type(**params)
+        assert reply == {"jsonrpc": "2.0", "id": 1, "result": result}
+
+    def test_should_serve_chat_requests_while_push_is_waiting_on_the_relay(
+        self,
+    ) -> None:
+        async def scenario() -> None:
+            started = asyncio.Event()
+            release = asyncio.Event()
+
+            class _BlockedHandler(_PushHandler):
+                async def handle_begin_push(
+                    self, request: rpc_domain.BeginPushRequest
+                ) -> rpc_domain.BeginPushResponse:
+                    started.set()
+                    await release.wait()
+                    return await super().handle_begin_push(request)
+
+            init_ch, resp_ch = await _open_noise_pair()
+            service = rpc_domain.CoreRpcService(
+                plugin_version="0.1.0",
+                handlers=rpc_domain.RpcHandlers(
+                    push_handler=_BlockedHandler(),
+                    read_inbox_handler=_ReadInboxHandler(),
+                ),
+            )
+            session = jsonrpc_adapter.JsonRpcNoiseSession(
+                resp_ch, jsonrpc_adapter.build_rpc_methods(service)
+            )
+            server_task = asyncio.create_task(session.serve())
+            try:
+                async with asyncio.timeout(1):
+                    raw = jsonrpcclient.request_json("begin_push", params=_BEGIN, id=1)
+                    await init_ch.send_message(raw.encode())
+                    await started.wait()
+                    reply = await _send_rpc(init_ch, "read_inbox", {"through_id": 7}, 2)
+                    assert reply == {
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "result": {"through_id": 7},
+                    }
+                    release.set()
+                    response = await init_ch.recv_message()
+                    assert response is not None
+                    assert json.loads(response) == {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "result": {"authorized": False},
+                    }
+            finally:
+                await init_ch.close()
+                await server_task
+
+        asyncio.run(scenario())
+
+    def test_should_reject_the_legacy_push_method(self) -> None:
+        reply = asyncio.run(
+            _push_rpc(_PushHandler(), "set_push_token", {"token": "sensitive"})
+        )
+
+        assert reply["error"]["code"] == jsonrpc_adapter.JSONRPC_METHOD_NOT_FOUND_CODE
+        assert "sensitive" not in json.dumps(reply)
 
     @pytest.mark.parametrize(
         ("event_id", "ok"),
@@ -752,7 +846,12 @@ class TestJsonRpcNoiseSession:
 
     @pytest.mark.parametrize(
         ("method", "params"),
-        [("ack", {"event_id": "e"}), ("set_push_token", {"token": "sensitive"})],
+        [
+            ("ack", {"event_id": "e"}),
+            ("begin_push", _BEGIN),
+            ("confirm_push", _CONFIRM),
+            ("clear_push", {}),
+        ],
     )
     def test_should_require_an_authenticated_device_for_push_requests(
         self,
@@ -769,26 +868,23 @@ class TestJsonRpcNoiseSession:
         ("error_type", "code"),
         [(rpc_domain.GatewayUnavailableError, -32004), (OSError, -32603)],
     )
-    def test_should_keep_tokens_out_of_handler_errors_and_logs(
+    def test_should_keep_proofs_out_of_handler_errors_and_logs(
         self,
         error_type: type[Exception],
         code: int,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         class _FailingHandler(_PushHandler):
-            async def handle_set_push_token(
-                self,
-                request: rpc_domain.SetPushTokenRequest,
-            ) -> rpc_domain.SetPushTokenResponse:
-                raise error_type(request.token)
+            async def handle_confirm_push(
+                self, request: rpc_domain.ConfirmPushRequest
+            ) -> rpc_domain.ConfirmPushResponse:
+                raise error_type(request.challenge)
 
-        reply = asyncio.run(
-            _push_rpc(_FailingHandler(), "set_push_token", {"token": "sensitive"}),
-        )
+        reply = asyncio.run(_push_rpc(_FailingHandler(), "confirm_push", _CONFIRM))
 
         assert reply["error"]["code"] == code
-        assert "sensitive" not in json.dumps(reply)
-        assert "sensitive" not in caplog.text
+        assert _CHALLENGE not in json.dumps(reply)
+        assert _CHALLENGE not in caplog.text
 
     def test_should_apply_the_read_boundary_and_return_it_to_the_client(self) -> None:
         async def _scenario() -> None:

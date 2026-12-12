@@ -79,7 +79,8 @@ class FileSecretsRepository:
                     "name": device.name,
                     "shared_secret": _encode_bytes(device.shared_secret),
                     "preview_key": _encode_bytes(device.preview_key),
-                    "push_token": device.push_token,
+                    "push_grant": device.push_grant,
+                    "push_destination": device.push_destination,
                     "paired_at": device.paired_at.isoformat(),
                     "last_seen_at": (
                         device.last_seen_at.isoformat()
@@ -98,8 +99,16 @@ class FileSecretsRepository:
             msg = f"unsupported secrets schema version: {version!r}"
             raise domain.CorruptedSecretsStoreError(msg)
         keypair = self._decode_keypair(root.get("keypair"))
-        devices = _decode_devices(root.get("devices"))
-        return domain.SecretsBundle(keypair=keypair, devices=devices)
+        records = root.get("devices")
+        if not isinstance(records, list):
+            msg = "devices must be a list"
+            raise domain.CorruptedSecretsStoreError(msg)
+        devices = tuple(_decode_device(item) for item in records)
+        return domain.SecretsBundle(
+            keypair=keypair,
+            devices=devices,
+            needs_rewrite=any("push_token" in item for item in records),
+        )
 
     def _decode_keypair(self, raw_keypair: object) -> domain.KeyPair:
         keypair_dict = _require_dict(raw_keypair, "keypair")
@@ -122,13 +131,6 @@ class FileSecretsRepository:
         return domain.KeyPair(private_key=private_key, public_key=public_key)
 
 
-def _decode_devices(raw_devices: object) -> tuple[domain.PairedDevice, ...]:
-    if not isinstance(raw_devices, list):
-        msg = "devices must be a list"
-        raise domain.CorruptedSecretsStoreError(msg)
-    return tuple(_decode_device(item) for item in raw_devices)
-
-
 def _decode_device(item: object) -> domain.PairedDevice:
     record = _require_dict(item, "device entry")
     device_id = _require_str(record.get("device_id"), "device.device_id")
@@ -149,9 +151,12 @@ def _decode_device(item: object) -> domain.PairedDevice:
         record.get("last_seen_at"),
         "device.last_seen_at",
     )
-    push_token = record.get("push_token")
-    if push_token is not None:
-        push_token = _require_str(push_token, "device.push_token")
+    push_grant = record.get("push_grant")
+    if push_grant is not None:
+        push_grant = _require_str(push_grant, "device.push_grant")
+    destination = record.get("push_destination")
+    if destination is not None:
+        destination = _require_str(destination, "device.push_destination")
     try:
         return domain.PairedDevice(
             device_id=device_id,
@@ -160,7 +165,8 @@ def _decode_device(item: object) -> domain.PairedDevice:
             preview_key=preview_key,
             paired_at=paired_at,
             last_seen_at=last_seen_at,
-            push_token=push_token,
+            push_grant=push_grant,
+            push_destination=destination,
         )
     except ValueError as exc:
         msg = f"invalid device record '{device_id}': {exc}"

@@ -46,7 +46,7 @@ from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 from apollo_plugin.prompts import rpc_adapter as prompts_rpc_adapter
 from apollo_plugin.push import domain as push_domain
-from apollo_plugin.push import preview
+from apollo_plugin.push import preview, registration
 from apollo_plugin.push import rpc_adapter as push_rpc
 from apollo_plugin.push import service as push_service
 from apollo_plugin.relay import domain as relay_domain
@@ -129,7 +129,7 @@ def _build_pushes(
     conversation_store: conversations.ConversationStore,
     scheduler: chat_domain.DeltaFlushScheduler,
     relay: Callable[[], relay_domain.RelayClient | None],
-) -> push_service.PushService:
+) -> tuple[push_service.PushService, registration.RegistrationService]:
     async def _title(conversation_id: str) -> str | None:
         summary = await conversation_store.get_conversation(conversation_id)
         return summary.title if summary is not None else None
@@ -140,7 +140,7 @@ def _build_pushes(
             return push_domain.Delivery.FAILED
         return await client.send_push(push)
 
-    return push_service.PushService(
+    pushes = push_service.PushService(
         push_service.Dependencies(
             devices=devices,
             cipher=preview.PreviewCipher(secrets.token_bytes),
@@ -150,6 +150,7 @@ def _build_pushes(
             next_id=lambda: uuid.uuid4().hex,
         )
     )
+    return pushes, registration.RegistrationService(devices, relay)
 
 
 def _build_session(
@@ -193,7 +194,7 @@ def _build_platform_runtime(
         else None,
     )
 
-    pushes = _build_pushes(
+    pushes, registrations = _build_pushes(
         ctx.secrets_service,
         conversation_store,
         flush_scheduler,
@@ -316,7 +317,7 @@ def _build_platform_runtime(
                 commands_handler=commands_rpc,
                 read_inbox_handler=read_inbox,
                 push_handler=push_rpc.PushRpcAdapter(
-                    sender.device_id, ctx.secrets_service, pushes
+                    context.authenticated_device, registrations, pushes.acknowledge
                 ),
             )
             observer = event_hub
@@ -327,6 +328,7 @@ def _build_platform_runtime(
         return jsonrpc_adapter.JsonRpcNoiseServer(
             jsonrpc_adapter.build_rpc_methods(rpc_service),
             event_observer=observer,
+            max_pending_pushes=ctx.runtime_config.limits.max_pending_pushes,
         )
 
     def _connected(loop: asyncio.AbstractEventLoop) -> None:

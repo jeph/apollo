@@ -59,12 +59,12 @@ class _Scheduler:
 
 def _device(name: str, key: int) -> credentials.PairedDevice:
     return credentials.PairedDevice(
-        device_id=name,
+        device_id=f"device-{name}",
         name=name,
         shared_secret=bytes(32),
         preview_key=bytes([key]) * 32,
         paired_at=dt.datetime(2026, 1, 1, tzinfo=dt.UTC),
-        push_token=name,
+        push_grant=name,
     )
 
 
@@ -78,13 +78,14 @@ class _Devices:
     def list_devices(self) -> tuple[credentials.PairedDevice, ...]:
         return self.devices
 
-    def clear_dead_token(self, device_id: str, token: str) -> None:
+    def clear_push_grant(self, device: credentials.PairedDevice) -> bool:
+        if device not in self.devices:
+            return False
         self.devices = tuple(
-            dataclasses.replace(d, push_token=None)
-            if (d.device_id, d.push_token) == (device_id, token)
-            else d
+            dataclasses.replace(d, push_grant=None) if d == device else d
             for d in self.devices
         )
+        return True
 
 
 class _Screen:
@@ -122,7 +123,7 @@ class _Harness:
 
     async def send(self, push: domain.Push) -> domain.Delivery:
         self.sent.append(push)
-        return self.results.get(push.token, domain.Delivery.SENT)
+        return self.results.get(push.grant, domain.Delivery.SENT)
 
     async def question(self) -> None:
         await self.publisher.publish_prompt(
@@ -171,7 +172,7 @@ class TestNotifications:
             await app.scheduler.advance()
             await app.expire()
             await app.scheduler.advance()
-            assert [(p.token, p.kind, p.conversation_id) for p in app.sent] == [
+            assert [(p.grant, p.kind, p.conversation_id) for p in app.sent] == [
                 ("phone", domain.Kind.REPLY, "second"),
                 ("tablet", domain.Kind.REPLY, "second"),
             ]
@@ -193,12 +194,18 @@ class TestNotifications:
             await app.expire()
             await app.scheduler.advance(0)
             assert app.sent == [
-                domain.Push("phone", "thread", domain.Kind.QUESTION_TIMEOUT, None)
+                domain.Push(
+                    "device-phone",
+                    "phone",
+                    "thread",
+                    domain.Kind.QUESTION_TIMEOUT,
+                    None,
+                )
             ]
 
         asyncio.run(scenario())
 
-    def test_should_use_current_registrations_and_retire_only_dead_tokens(self) -> None:
+    def test_should_use_current_grants_and_retire_only_dead_ones(self) -> None:
         async def scenario() -> None:
             app = _Harness()
             await app.hub.register(_Screen())
@@ -220,11 +227,11 @@ class TestNotifications:
             app.results["tablet"] = domain.Delivery.UNREGISTERED
             app.results["rotated"] = domain.Delivery.FAILED
             await app.scheduler.advance()
-            assert [(p.token, p.kind) for p in app.sent] == [
+            assert [(p.grant, p.kind) for p in app.sent] == [
                 ("rotated", domain.Kind.FAILURE),
                 ("tablet", domain.Kind.FAILURE),
             ]
-            assert [d.push_token for d in app.devices.devices] == ["rotated", None]
+            assert [d.push_grant for d in app.devices.devices] == ["rotated", None]
 
         asyncio.run(scenario())
 
@@ -243,7 +250,7 @@ class TestNotifications:
                 (card, dataclasses.replace(card, is_read=True))
             )
             await app.scheduler.advance(0)
-            assert [(p.token, p.kind, p.conversation_id) for p in app.sent] == [
+            assert [(p.grant, p.kind, p.conversation_id) for p in app.sent] == [
                 ("phone", domain.Kind.INBOX, "inbox"),
                 ("tablet", domain.Kind.INBOX, "inbox"),
             ]

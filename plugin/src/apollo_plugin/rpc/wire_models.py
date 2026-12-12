@@ -7,7 +7,6 @@ from typing import Annotated, TypeAlias
 import pydantic
 
 from apollo_plugin.chat import attachments as media
-from apollo_plugin.push import domain as push_domain
 from apollo_plugin.rpc import domain as rpc_domain
 
 REASON_UNSUPPORTED_PROTOCOL_VERSION = "unsupported_protocol_version"
@@ -20,13 +19,8 @@ REASON_CONFLICT = "conflict"
 
 _InboxCardId: TypeAlias = Annotated[int, pydantic.Field(gt=0, le=2**63 - 1)]
 _EventId: TypeAlias = Annotated[str, pydantic.Field(min_length=1, max_length=128)]
-_PushToken: TypeAlias = Annotated[
-    str,
-    pydantic.Field(
-        min_length=1,
-        max_length=push_domain.MAX_TOKEN_BYTES,
-        pattern="^[!-~]+$",
-    ),
+_PushNonce: TypeAlias = Annotated[
+    str, pydantic.Field(pattern="^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$", repr=False)
 ]
 
 
@@ -118,12 +112,29 @@ class _PushParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
 
 
-class SetPushTokenParams(_PushParams):
-    token: _PushToken | None = pydantic.Field(repr=False)
+class BeginPushParams(_PushParams):
+    fid: str = pydantic.Field(pattern="^[A-Za-z0-9_-]{22}$", repr=False)
+    request_id: _PushNonce
 
 
-class SetPushTokenResult(ApolloWireModel):
-    ok: bool
+class BeginPushResult(ApolloWireModel):
+    authorized: bool
+
+
+class ConfirmPushParams(BeginPushParams):
+    challenge: _PushNonce
+
+
+class ConfirmPushResult(ApolloWireModel):
+    pass
+
+
+class ClearPushParams(_PushParams):
+    pass
+
+
+class ClearPushResult(ApolloWireModel):
+    pass
 
 
 class AckParams(_PushParams):
@@ -501,8 +512,12 @@ class ApolloWireSchema(ApolloWireModel):
     hello_result: HelloResult
     pair_params: PairParams
     pair_result: PairResult
-    set_push_token_params: SetPushTokenParams
-    set_push_token_result: SetPushTokenResult
+    begin_push_params: BeginPushParams
+    begin_push_result: BeginPushResult
+    confirm_push_params: ConfirmPushParams
+    confirm_push_result: ConfirmPushResult
+    clear_push_params: ClearPushParams
+    clear_push_result: ClearPushResult
     ack_params: AckParams
     ack_result: AckResult
     send_params: SendParams
@@ -561,16 +576,41 @@ def pair_result_from_domain(response: rpc_domain.PairResponse) -> PairResult:
     )
 
 
-def set_push_token_params_to_domain(
-    params: SetPushTokenParams,
-) -> rpc_domain.SetPushTokenRequest:
-    return rpc_domain.SetPushTokenRequest(token=params.token)
+def begin_push_params_to_domain(params: BeginPushParams) -> rpc_domain.BeginPushRequest:
+    return rpc_domain.BeginPushRequest(fid=params.fid, request_id=params.request_id)
 
 
-def set_push_token_result_from_domain(
-    response: rpc_domain.SetPushTokenResponse,
-) -> SetPushTokenResult:
-    return SetPushTokenResult(ok=response.ok)
+def begin_push_result_from_domain(
+    response: rpc_domain.BeginPushResponse,
+) -> BeginPushResult:
+    return BeginPushResult(authorized=response.authorized)
+
+
+def confirm_push_params_to_domain(
+    params: ConfirmPushParams,
+) -> rpc_domain.ConfirmPushRequest:
+    return rpc_domain.ConfirmPushRequest(
+        fid=params.fid, request_id=params.request_id, challenge=params.challenge
+    )
+
+
+def confirm_push_result_from_domain(
+    response: rpc_domain.ConfirmPushResponse,
+) -> ConfirmPushResult:
+    del response
+    return ConfirmPushResult()
+
+
+def clear_push_params_to_domain(params: ClearPushParams) -> rpc_domain.ClearPushRequest:
+    del params
+    return rpc_domain.ClearPushRequest()
+
+
+def clear_push_result_from_domain(
+    response: rpc_domain.ClearPushResponse,
+) -> ClearPushResult:
+    del response
+    return ClearPushResult()
 
 
 def ack_params_to_domain(params: AckParams) -> rpc_domain.AckRequest:

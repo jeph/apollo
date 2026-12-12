@@ -9,6 +9,8 @@ from apollo_plugin.relay import domain
 JSONRPC_VERSION = "2.0"
 METHOD_APP_CONNECT = "app_connect"
 METHOD_PUSH = "push"
+METHOD_BEGIN_PUSH = "begin_push"
+METHOD_CONFIRM_PUSH = "confirm_push"
 
 
 class ControlProtocolError(ValueError):
@@ -18,22 +20,31 @@ class ControlProtocolError(ValueError):
 @dataclasses.dataclass(frozen=True)
 class PushReply:
     request_id: int
-    delivery: push_domain.Delivery
+    result: push_domain.Result
 
 
-def encode_push(request_id: int, push: push_domain.Push) -> str:
-    params = {
-        "token": push.token,
-        "conversation_id": push.conversation_id,
-        "kind": push.kind.value,
-    }
-    if push.preview is not None:
-        params["preview"] = push.preview
+def encode_push(request_id: int, push: push_domain.Request) -> str:
+    params: dict[str, str | None] = {"device_id": push.device_id}
+    if isinstance(push, push_domain.Push):
+        method = METHOD_PUSH
+        params.update(
+            grant=push.grant, conversation_id=push.conversation_id, kind=push.kind.value
+        )
+        if push.preview is not None:
+            params["preview"] = push.preview
+    else:
+        params.update(fid=push.fid, request_id=push.request_id)
+        if isinstance(push, push_domain.BeginPush):
+            method = METHOD_BEGIN_PUSH
+            params["grant"] = push.grant
+        else:
+            method = METHOD_CONFIRM_PUSH
+            params["challenge"] = push.challenge
     return json.dumps(
         {
             "jsonrpc": JSONRPC_VERSION,
             "id": request_id,
-            "method": METHOD_PUSH,
+            "method": method,
             "params": params,
         },
         ensure_ascii=False,
@@ -73,14 +84,29 @@ def _parse_push_reply(payload: dict[str, object]) -> PushReply | None:
         return None
     if "error" in payload:
         return PushReply(request_id, push_domain.Delivery.FAILED)
-    result = payload.get("result")
-    if not isinstance(result, dict) or "status" not in result:
-        return None
-    try:
-        delivery = push_domain.Delivery(result["status"])
-    except ValueError:
-        delivery = push_domain.Delivery.FAILED
-    return PushReply(request_id, delivery)
+    return PushReply(request_id, _push_result(payload.get("result")))
+
+
+def _push_result(result: object) -> push_domain.Result:
+    if not isinstance(result, dict) or len(result) != 1:
+        return push_domain.Delivery.FAILED
+    match result:
+        case {"authorized": bool(authorized)}:
+            return authorized
+        case {"grant": str(grant)} if (
+            0 < len(grant) <= push_domain.MAX_GRANT_BYTES
+            and grant.isascii()
+            and grant.isprintable()
+            and " " not in grant
+        ):
+            return push_domain.Grant(grant)
+        case {"status": str(status)}:
+            try:
+                return push_domain.Delivery(status)
+            except ValueError:
+                return push_domain.Delivery.FAILED
+        case _:
+            return push_domain.Delivery.FAILED
 
 
 def _parse_app_connect_params(raw_params: object) -> domain.AppConnectSignal:

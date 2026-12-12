@@ -149,7 +149,7 @@ class RelayStatusSnapshot:
 class ControlChannel(Protocol):
     async def recv_signal(self) -> AppConnectSignal | None: ...
 
-    async def send_push(self, push: push_domain.Push) -> push_domain.Delivery: ...
+    async def request_push(self, push: push_domain.Request) -> push_domain.Result: ...
 
     async def close(self) -> None: ...
 
@@ -255,12 +255,26 @@ class RelayClient:
         return True
 
     async def send_push(self, push: push_domain.Push) -> push_domain.Delivery:
+        result = await self._request_push(push)
+        if isinstance(result, push_domain.Delivery):
+            return result
+        return push_domain.Delivery.FAILED
+
+    async def begin_push(self, push: push_domain.BeginPush) -> bool | None:
+        result = await self._request_push(push)
+        return result if isinstance(result, bool) else None
+
+    async def confirm_push(self, push: push_domain.ConfirmPush) -> str | None:
+        result = await self._request_push(push)
+        return result.value if isinstance(result, push_domain.Grant) else None
+
+    async def _request_push(self, push: push_domain.Request) -> push_domain.Result:
         control = self._active_control
         if control is None:
             return push_domain.Delivery.FAILED
         try:
             async with asyncio.timeout(self._config.limits.push_timeout_seconds):
-                return await control.send_push(push)
+                return await control.request_push(push)
         except (RelayTransportError, OSError):
             return push_domain.Delivery.FAILED
 

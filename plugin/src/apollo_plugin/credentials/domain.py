@@ -4,6 +4,7 @@ import contextlib
 import dataclasses
 import enum
 import hashlib
+import hmac
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin.shared import base64url
@@ -85,7 +86,12 @@ class PairedDevice:
     preview_key: bytes
     paired_at: dt.datetime
     last_seen_at: dt.datetime | None = None
-    push_token: str | None = dataclasses.field(default=None, repr=False)
+    push_grant: str | None = dataclasses.field(default=None, repr=False)
+    push_destination: str | None = dataclasses.field(default=None, repr=False)
+
+    @property
+    def pairing_id(self) -> bytes:
+        return hashlib.sha256(self.shared_secret).digest()
 
     def __post_init__(self) -> None:
         if not self.device_id.strip():
@@ -108,6 +114,7 @@ class PairedDevice:
 class SecretsBundle:
     keypair: KeyPair
     devices: tuple[PairedDevice, ...] = ()
+    needs_rewrite: bool = dataclasses.field(default=False, repr=False, compare=False)
 
 
 class KeyPairGenerator(Protocol):
@@ -150,11 +157,15 @@ class SecretsService:
 
     def _ensure_bundle_unlocked(self) -> SecretsBundle:
         existing = self._repository.load()
-        if existing is not None:
+        if existing is not None and not existing.needs_rewrite:
             return existing
-        created = SecretsBundle(keypair=self._key_generator.generate())
-        self._repository.save(created)
-        return created
+        bundle = (
+            SecretsBundle(keypair=self._key_generator.generate())
+            if existing is None
+            else dataclasses.replace(existing, needs_rewrite=False)
+        )
+        self._repository.save(bundle)
+        return bundle
 
     def list_devices(self) -> tuple[PairedDevice, ...]:
         existing = self._repository.load()
@@ -213,33 +224,53 @@ class SecretsService:
             self._repository.save(dataclasses.replace(bundle, devices=tuple(devices)))
             return True
 
-    def set_push_token(self, device_id: str, token: str | None) -> bool:
-        return self._update_push_token(device_id, token)
+    def set_push_grant(self, device: PairedDevice, grant: str, fid: str) -> bool:
+        return self._update_push_grant(device, grant=grant, fid=fid)
 
-    def clear_dead_token(self, device_id: str, token: str) -> None:
-        self._update_push_token(device_id, None, expected=token)
+    def clear_push_grant(self, device: PairedDevice) -> bool:
+        return self._update_push_grant(device, grant=None, fid=None)
 
-    def _update_push_token(
-        self,
-        device_id: str,
-        token: str | None,
-        *,
-        expected: str | None = None,
+    def _update_push_grant(
+        self, device: PairedDevice, *, grant: str | None, fid: str | None
     ) -> bool:
         with self._lock():
-            found = self._find_device(device_id)
+            found = self._find_device(device.device_id)
             if found is None:
                 return False
             bundle, index = found
             current = bundle.devices[index]
-            if expected is not None and current.push_token != expected:
+            if (
+                not hmac.compare_digest(current.shared_secret, device.shared_secret)
+                or current.push_grant != device.push_grant
+            ):
                 return False
-            if current.push_token == token:
-                return True
+            destination = (
+                _push_destination(bundle.keypair, fid) if fid is not None else None
+            )
             devices = list(bundle.devices)
-            for other, device in enumerate(devices):
-                if token is not None and device.push_token == token:
-                    devices[other] = dataclasses.replace(device, push_token=None)
-            devices[index] = dataclasses.replace(current, push_token=token)
-            self._repository.save(dataclasses.replace(bundle, devices=tuple(devices)))
+            if grant is not None:
+                _release_duplicate_grants(devices, index, grant, destination)
+            devices[index] = dataclasses.replace(
+                current, push_grant=grant, push_destination=destination
+            )
+            updated = tuple(devices)
+            if bundle.devices != updated:
+                self._repository.save(dataclasses.replace(bundle, devices=updated))
             return True
+
+
+def _release_duplicate_grants(
+    devices: list[PairedDevice], owner: int, grant: str, destination: str | None
+) -> None:
+    for index, device in enumerate(devices):
+        if index == owner:
+            continue
+        if device.push_grant == grant or device.push_destination == destination:
+            devices[index] = dataclasses.replace(
+                device, push_grant=None, push_destination=None
+            )
+
+
+def _push_destination(keypair: KeyPair, fid: str) -> str:
+    separated = b"apollo-plugin-push-destination-v1\n" + fid.encode("ascii")
+    return base64url.encode_nopad(hmac.digest(keypair.private_key, separated, "sha256"))

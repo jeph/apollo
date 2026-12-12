@@ -20,7 +20,7 @@ ACK_SECONDS = 3.0
 
 class DeviceStore(Protocol):
     def list_devices(self) -> tuple[credentials_domain.PairedDevice, ...]: ...
-    def clear_dead_token(self, device_id: str, token: str) -> None: ...
+    def clear_push_grant(self, device: credentials_domain.PairedDevice) -> bool: ...
 
 
 class PreviewCipher(Protocol):
@@ -58,7 +58,7 @@ class Notice:
 class _Waiting:
     event_id: str
     prompt_id: str
-    delivered: set[str] = dataclasses.field(default_factory=set, repr=False)
+    delivered: set[tuple[str, str]] = dataclasses.field(default_factory=set, repr=False)
     closed: bool = False
     lock: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)
 
@@ -133,7 +133,7 @@ class PushService:
 
     async def _send_all(self, notice: Notice, waiting: _Waiting | None = None) -> None:
         devices = self._deps.devices.list_devices()
-        if not any(device.push_token is not None for device in devices):
+        if not any(device.push_grant is not None for device in devices):
             return
         title = notice.title
         if title is None:
@@ -145,7 +145,7 @@ class PushService:
             *(
                 self._send_preview(device, notice, title or "Hermes", waiting)
                 for device in devices
-                if device.push_token is not None
+                if device.push_grant is not None
             )
         )
 
@@ -156,8 +156,8 @@ class PushService:
         title: str,
         waiting: _Waiting | None,
     ) -> None:
-        token = device.push_token
-        if token is None:
+        grant = device.push_grant
+        if grant is None:
             return
         preview = self._deps.cipher.encrypt(
             key=device.preview_key,
@@ -166,9 +166,11 @@ class PushService:
             title=title,
             body=notice.body,
         )
-        push = domain.Push(token, notice.conversation_id, notice.kind, preview)
-        if await self._send(device.device_id, push) and waiting is not None:
-            waiting.delivered.add(token)
+        push = domain.Push(
+            device.device_id, grant, notice.conversation_id, notice.kind, preview
+        )
+        if await self._send(device, push) and waiting is not None:
+            waiting.delivered.add((device.device_id, grant))
 
     async def _replace(
         self, waiting: _Waiting, conversation_id: str, kind: domain.Kind
@@ -177,17 +179,20 @@ class PushService:
             if not waiting.delivered or conversation_id in self._waiting:
                 return
             for device in self._deps.devices.list_devices():
-                token = device.push_token
-                if token is not None and token in waiting.delivered:
-                    await self._send(
-                        device.device_id,
-                        domain.Push(token, conversation_id, kind, None),
-                    )
+                grant = device.push_grant
+                if grant is None or (device.device_id, grant) not in waiting.delivered:
+                    continue
+                await self._send(
+                    device,
+                    domain.Push(device.device_id, grant, conversation_id, kind, None),
+                )
 
-    async def _send(self, device_id: str, push: domain.Push) -> bool:
+    async def _send(
+        self, device: credentials_domain.PairedDevice, push: domain.Push
+    ) -> bool:
         result = await self._deps.send(push)
         if result == domain.Delivery.UNREGISTERED:
-            self._deps.devices.clear_dead_token(device_id, push.token)
+            self._deps.devices.clear_push_grant(device)
         elif result == domain.Delivery.FAILED:
             _LOGGER.warning("Relay could not deliver a %s notification", push.kind)
         return result == domain.Delivery.SENT

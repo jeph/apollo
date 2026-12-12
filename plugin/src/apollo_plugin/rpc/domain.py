@@ -17,7 +17,9 @@ MAX_DEVICE_NAME_LENGTH = 128
 
 METHOD_HELLO = "hello"
 METHOD_PAIR = "pair"
-METHOD_SET_PUSH_REGISTRATION = "set_push_token"
+METHOD_BEGIN_PUSH = "begin_push"
+METHOD_CONFIRM_PUSH = "confirm_push"
+METHOD_CLEAR_PUSH = "clear_push"
 METHOD_ACK = "ack"
 METHOD_SEND = "send"
 METHOD_GET_ATTACHMENT = "get_attachment"
@@ -109,13 +111,34 @@ class PairResponse:
 
 
 @dataclasses.dataclass(frozen=True)
-class SetPushTokenRequest:
-    token: str | None = dataclasses.field(repr=False)
+class BeginPushRequest:
+    fid: str = dataclasses.field(repr=False)
+    request_id: str = dataclasses.field(repr=False)
 
 
 @dataclasses.dataclass(frozen=True)
-class SetPushTokenResponse:
-    ok: bool
+class BeginPushResponse:
+    authorized: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class ConfirmPushRequest(BeginPushRequest):
+    challenge: str = dataclasses.field(repr=False)
+
+
+@dataclasses.dataclass(frozen=True)
+class ConfirmPushResponse:
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class ClearPushRequest:
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class ClearPushResponse:
+    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -422,6 +445,7 @@ class HistoryResponse:
 class AuthenticatedDevice:
     device_id: str
     device_name: str
+    pairing_id: bytes = dataclasses.field(repr=False)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -509,10 +533,17 @@ class PairHandler(Protocol):
 
 
 class PushHandler(Protocol):
-    async def handle_set_push_token(
-        self,
-        request: SetPushTokenRequest,
-    ) -> SetPushTokenResponse: ...
+    async def handle_begin_push(
+        self, request: BeginPushRequest
+    ) -> BeginPushResponse: ...
+
+    async def handle_confirm_push(
+        self, request: ConfirmPushRequest
+    ) -> ConfirmPushResponse: ...
+
+    async def handle_clear_push(
+        self, request: ClearPushRequest
+    ) -> ClearPushResponse: ...
 
     async def handle_ack(self, request: AckRequest) -> AckResponse: ...
 
@@ -663,18 +694,24 @@ class CoreRpcService:
             PairRequest(device_name=device_name),
         )
 
-    async def handle_set_push_token(
-        self,
-        request: SetPushTokenRequest,
-    ) -> SetPushTokenResponse:
+    def _require_push_handler(self) -> PushHandler:
         if self._push_handler is None:
             raise UnauthorizedError
-        return await self._push_handler.handle_set_push_token(request)
+        return self._push_handler
+
+    async def handle_begin_push(self, request: BeginPushRequest) -> BeginPushResponse:
+        return await self._require_push_handler().handle_begin_push(request)
+
+    async def handle_confirm_push(
+        self, request: ConfirmPushRequest
+    ) -> ConfirmPushResponse:
+        return await self._require_push_handler().handle_confirm_push(request)
+
+    async def handle_clear_push(self, request: ClearPushRequest) -> ClearPushResponse:
+        return await self._require_push_handler().handle_clear_push(request)
 
     async def handle_ack(self, request: AckRequest) -> AckResponse:
-        if self._push_handler is None:
-            raise UnauthorizedError
-        return await self._push_handler.handle_ack(request)
+        return await self._require_push_handler().handle_ack(request)
 
     async def handle_send(self, request: SendRequest) -> SendResponse:
         if self._send_handler is None:

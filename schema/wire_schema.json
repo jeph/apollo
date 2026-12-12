@@ -239,6 +239,40 @@
       "title": "AttachmentWire",
       "type": "object"
     },
+    "BeginPushParams": {
+      "additionalProperties": false,
+      "properties": {
+        "fid": {
+          "pattern": "^[A-Za-z0-9_-]{22}$",
+          "title": "Fid",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fid",
+        "request_id"
+      ],
+      "title": "BeginPushParams",
+      "type": "object"
+    },
+    "BeginPushResult": {
+      "properties": {
+        "authorized": {
+          "title": "Authorized",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "authorized"
+      ],
+      "title": "BeginPushResult",
+      "type": "object"
+    },
     "ChoicePickerOptionWire": {
       "properties": {
         "is_current": {
@@ -322,6 +356,17 @@
       "title": "ChoicePickerPromptWire",
       "type": "object"
     },
+    "ClearPushParams": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "ClearPushParams",
+      "type": "object"
+    },
+    "ClearPushResult": {
+      "properties": {},
+      "title": "ClearPushResult",
+      "type": "object"
+    },
     "CommandsParams": {
       "properties": {},
       "title": "CommandsParams",
@@ -341,6 +386,38 @@
         "commands"
       ],
       "title": "CommandsResult",
+      "type": "object"
+    },
+    "ConfirmPushParams": {
+      "additionalProperties": false,
+      "properties": {
+        "challenge": {
+          "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
+          "title": "Challenge",
+          "type": "string"
+        },
+        "fid": {
+          "pattern": "^[A-Za-z0-9_-]{22}$",
+          "title": "Fid",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fid",
+        "request_id",
+        "challenge"
+      ],
+      "title": "ConfirmPushParams",
+      "type": "object"
+    },
+    "ConfirmPushResult": {
+      "properties": {},
+      "title": "ConfirmPushResult",
       "type": "object"
     },
     "ConversationEventParams": {
@@ -1603,43 +1680,6 @@
       "title": "SendResult",
       "type": "object"
     },
-    "SetPushTokenParams": {
-      "additionalProperties": false,
-      "properties": {
-        "token": {
-          "anyOf": [
-            {
-              "maxLength": 4096,
-              "minLength": 1,
-              "pattern": "^[!-~]+$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Token"
-        }
-      },
-      "required": [
-        "token"
-      ],
-      "title": "SetPushTokenParams",
-      "type": "object"
-    },
-    "SetPushTokenResult": {
-      "properties": {
-        "ok": {
-          "title": "Ok",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "ok"
-      ],
-      "title": "SetPushTokenResult",
-      "type": "object"
-    },
     "SlashCommandWire": {
       "properties": {
         "aliases": {
@@ -2121,11 +2161,29 @@
     "ack_result": {
       "$ref": "#/$defs/AckResult"
     },
+    "begin_push_params": {
+      "$ref": "#/$defs/BeginPushParams"
+    },
+    "begin_push_result": {
+      "$ref": "#/$defs/BeginPushResult"
+    },
+    "clear_push_params": {
+      "$ref": "#/$defs/ClearPushParams"
+    },
+    "clear_push_result": {
+      "$ref": "#/$defs/ClearPushResult"
+    },
     "commands_params": {
       "$ref": "#/$defs/CommandsParams"
     },
     "commands_result": {
       "$ref": "#/$defs/CommandsResult"
+    },
+    "confirm_push_params": {
+      "$ref": "#/$defs/ConfirmPushParams"
+    },
+    "confirm_push_result": {
+      "$ref": "#/$defs/ConfirmPushResult"
     },
     "conversation_event_params": {
       "$ref": "#/$defs/ConversationEventParams"
@@ -2202,12 +2260,6 @@
     "send_result": {
       "$ref": "#/$defs/SendResult"
     },
-    "set_push_token_params": {
-      "$ref": "#/$defs/SetPushTokenParams"
-    },
-    "set_push_token_result": {
-      "$ref": "#/$defs/SetPushTokenResult"
-    },
     "step_event_params": {
       "$ref": "#/$defs/StepEventParams"
     },
@@ -2232,8 +2284,12 @@
     "hello_result",
     "pair_params",
     "pair_result",
-    "set_push_token_params",
-    "set_push_token_result",
+    "begin_push_params",
+    "begin_push_result",
+    "confirm_push_params",
+    "confirm_push_result",
+    "clear_push_params",
+    "clear_push_result",
     "ack_params",
     "ack_result",
     "send_params",

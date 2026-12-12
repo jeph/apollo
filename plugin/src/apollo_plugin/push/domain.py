@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+from typing import TypeAlias
 
-MAX_TOKEN_BYTES = 4096
+MAX_GRANT_BYTES = 256
 
 
 class Kind(enum.StrEnum):
@@ -23,7 +24,34 @@ class Delivery(enum.StrEnum):
 
 @dataclasses.dataclass(frozen=True)
 class Push:
-    token: str = dataclasses.field(repr=False)
+    device_id: str = dataclasses.field(repr=False)
+    grant: str = dataclasses.field(repr=False)
     conversation_id: str
     kind: Kind
     preview: str | None = dataclasses.field(repr=False)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Authorization:
+    device_id: str = dataclasses.field(repr=False)
+    fid: str = dataclasses.field(repr=False)
+    request_id: str = dataclasses.field(repr=False)
+
+
+@dataclasses.dataclass(frozen=True)
+class BeginPush(_Authorization):
+    grant: str | None = dataclasses.field(repr=False)
+
+
+@dataclasses.dataclass(frozen=True)
+class ConfirmPush(_Authorization):
+    challenge: str = dataclasses.field(repr=False)
+
+
+@dataclasses.dataclass(frozen=True)
+class Grant:
+    value: str = dataclasses.field(repr=False)
+
+
+Request: TypeAlias = Push | BeginPush | ConfirmPush
+Result: TypeAlias = Delivery | bool | Grant

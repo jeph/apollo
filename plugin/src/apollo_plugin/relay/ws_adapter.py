@@ -71,13 +71,13 @@ class WebsocketsControlConnection:
         self._connection = connection
         self._limits = limits
         self._request_ids = itertools.count(1)
-        self._pending: dict[int, asyncio.Future[push_domain.Delivery]] = {}
+        self._pending: dict[int, asyncio.Future[push_domain.Result]] = {}
 
-    async def send_push(self, push: push_domain.Push) -> push_domain.Delivery:
+    async def request_push(self, push: push_domain.Request) -> push_domain.Result:
         if len(self._pending) >= self._limits.max_pending_pushes:
             return push_domain.Delivery.FAILED
         request_id = next(self._request_ids)
-        reply = asyncio.Future[push_domain.Delivery]()
+        reply = asyncio.Future[push_domain.Result]()
         self._pending[request_id] = reply
         try:
             await _write(
@@ -104,7 +104,7 @@ class WebsocketsControlConnection:
             if message is not None:
                 reply = self._pending.get(message.request_id)
                 if reply is not None and not reply.done():
-                    reply.set_result(message.delivery)
+                    reply.set_result(message.result)
 
     async def _recv_text(self) -> str | None:
         try:

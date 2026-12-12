@@ -36,7 +36,6 @@ class FakeControlChannel:
         )
         for item in incoming:
             self._queue.put_nowait(item)
-        self.sent_pushes: list[push_domain.Push] = []
         self.closed = False
 
     def push(self, item: domain.AppConnectSignal | Exception | None) -> None:
@@ -48,12 +47,13 @@ class FakeControlChannel:
             raise item
         return item
 
-    async def send_push(self, push: push_domain.Push) -> push_domain.Delivery:
+    async def request_push(self, push: push_domain.Request) -> push_domain.Result:
         if self.closed:
             msg = "control channel closed"
             raise domain.RelayTransportError(msg)
-        self.sent_pushes.append(push)
-        return push_domain.Delivery.SENT
+        if isinstance(push, push_domain.Push):
+            return push_domain.Delivery.SENT
+        return push_domain.Delivery.FAILED
 
     async def close(self) -> None:
         self.closed = True
@@ -212,11 +212,9 @@ class TestControlMessageParser:
             device_id=None,
         )
 
-    def test_should_ignore_non_app_connect_jsonrpc_messages(self) -> None:
-        ping_reply = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"ok": True}})
+    def test_should_ignore_unknown_notifications(self) -> None:
         other_notif = json.dumps({"jsonrpc": "2.0", "method": "other_event"})
 
-        assert control_rpc.parse_control_message(ping_reply) is None
         assert control_rpc.parse_control_message(other_notif) is None
 
     @pytest.mark.parametrize(
@@ -238,6 +236,14 @@ class TestControlMessageParser:
         [
             {"result": {"status": "failed"}},
             {"result": {"status": "unknown"}},
+            {"result": {"ok": True}},
+            {"result": {"authorized": 1}},
+            {"result": {"grant": ""}},
+            {"result": {"grant": "g" * 257}},
+            {"result": {"grant": "g\n"}},
+            {"result": {"grant": "clé"}},
+            {"result": {"grant": "new", "status": "dead_token"}},
+            {"error": {"code": -32003}, "result": {"grant": "new"}},
             {"error": {"code": -32001, "message": "push disabled"}},
             {"error": {"code": -32002, "message": "busy"}},
             {
@@ -246,13 +252,13 @@ class TestControlMessageParser:
             },
         ],
     )
-    def test_should_preserve_tokens_on_errors_and_unknown_results(
+    def test_should_preserve_grants_on_errors_and_unknown_results(
         self, reply: dict[str, object]
     ) -> None:
         raw = json.dumps({"jsonrpc": "2.0", "id": 7, **reply})
 
         assert control_rpc.parse_control_message(raw) == control_rpc.PushReply(
-            request_id=7, delivery=push_domain.Delivery.FAILED
+            request_id=7, result=push_domain.Delivery.FAILED
         )
 
     @pytest.mark.parametrize("request_id", [None, True, 1.0, "1"])
@@ -473,8 +479,12 @@ class TestRelayProof:
 
 _FIRST_DEVICE = "sample-device"
 _SECOND_DEVICE = "second-device"
+_FID = "c1234567890123456789-_"
+_REQUEST_ID = "r" * 42 + "A"
+_CHALLENGE = "x" * 42 + "8"
 _PUSH = push_domain.Push(
-    token=_FIRST_DEVICE,
+    device_id=_FIRST_DEVICE,
+    grant="first-grant",
     conversation_id="conv-a",
     kind=push_domain.Kind.QUESTION_TIMEOUT,
     preview=None,
@@ -482,6 +492,81 @@ _PUSH = push_domain.Push(
 
 
 class TestRelayPush:
+    @pytest.mark.parametrize("previous", [None, "previous-grant"])
+    def test_should_correlate_authorization_and_delivery_on_one_control_channel(
+        self, previous: str | None, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG, logger="websockets.client")
+
+        async def run() -> None:
+            async with _connected_relay() as (client, sockets):
+                control = await sockets.get()
+                begin = push_domain.BeginPush(
+                    _FIRST_DEVICE, _FID, _REQUEST_ID, previous
+                )
+                proof = push_domain.ConfirmPush(
+                    _SECOND_DEVICE, _FID, _REQUEST_ID, _CHALLENGE
+                )
+                started = asyncio.create_task(client.begin_push(begin))
+                first = json.loads(await control.recv())
+                sent = asyncio.create_task(client.send_push(_PUSH))
+                second = json.loads(await control.recv())
+                confirmed = asyncio.create_task(client.confirm_push(proof))
+                third = json.loads(await control.recv())
+                assert first == {
+                    "jsonrpc": "2.0",
+                    "id": first["id"],
+                    "method": "begin_push",
+                    "params": {
+                        "device_id": _FIRST_DEVICE,
+                        "fid": _FID,
+                        "request_id": _REQUEST_ID,
+                        "grant": previous,
+                    },
+                }
+                assert third == {
+                    "jsonrpc": "2.0",
+                    "id": third["id"],
+                    "method": "confirm_push",
+                    "params": {
+                        "device_id": _SECOND_DEVICE,
+                        "fid": _FID,
+                        "request_id": _REQUEST_ID,
+                        "challenge": _CHALLENGE,
+                    },
+                }
+                await _send_reply(control, third["id"], {"grant": "issued-grant"})
+                await _send_result(control, second["id"], "sent")
+                authorized = previous is not None
+                await _send_reply(control, first["id"], {"authorized": authorized})
+                assert await asyncio.gather(started, sent, confirmed) == [
+                    authorized,
+                    push_domain.Delivery.SENT,
+                    "issued-grant",
+                ]
+
+        asyncio.run(run())
+        for secret in (_FID, _REQUEST_ID, _CHALLENGE, "issued-grant", "previous-grant"):
+            assert secret not in caplog.text
+
+    def test_should_reject_a_grant_or_status_for_the_wrong_request_type(self) -> None:
+        async def run() -> None:
+            async with _connected_relay() as (client, sockets):
+                control = await sockets.get()
+                proof = push_domain.ConfirmPush(
+                    _FIRST_DEVICE, _FID, _REQUEST_ID, _CHALLENGE
+                )
+                confirmed = asyncio.create_task(client.confirm_push(proof))
+                first = json.loads(await control.recv())
+                sent = asyncio.create_task(client.send_push(_PUSH))
+                second = json.loads(await control.recv())
+                await _send_result(control, first["id"], "dead_token")
+                await _send_reply(control, second["id"], {"grant": "issued-grant"})
+                assert await confirmed is None
+                assert await sent == push_domain.Delivery.FAILED
+
+        asyncio.run(run())
+
     def test_should_reject_overflow_without_queuing_or_losing_the_next_push(
         self,
     ) -> None:
@@ -505,7 +590,8 @@ class TestRelayPush:
     ) -> None:
         caplog.set_level(logging.DEBUG, logger="websockets.client")
         reply = push_domain.Push(
-            token=_SECOND_DEVICE,
+            device_id=_SECOND_DEVICE,
+            grant="second-grant",
             conversation_id="conv-b",
             kind=push_domain.Kind.REPLY,
             preview='réponse "你好"',
@@ -523,7 +609,8 @@ class TestRelayPush:
                     "method": "push",
                     "id": request["id"],
                     "params": {
-                        "token": "sample-device",
+                        "device_id": "sample-device",
+                        "grant": "first-grant",
                         "conversation_id": "conv-a",
                         "kind": "question_timeout",
                     },
@@ -533,7 +620,8 @@ class TestRelayPush:
                     "method": "push",
                     "id": other["id"],
                     "params": {
-                        "token": "second-device",
+                        "device_id": "second-device",
+                        "grant": "second-grant",
                         "conversation_id": "conv-b",
                         "kind": "reply",
                         "preview": 'réponse "你好"',
@@ -630,8 +718,16 @@ class TestRelayPush:
 async def _send_result(
     control: websockets.asyncio.server.ServerConnection, request_id: int, status: str
 ) -> None:
+    await _send_reply(control, request_id, {"status": status})
+
+
+async def _send_reply(
+    control: websockets.asyncio.server.ServerConnection,
+    request_id: int,
+    result: dict[str, object],
+) -> None:
     await control.send(
-        json.dumps({"jsonrpc": "2.0", "id": request_id, "result": {"status": status}})
+        json.dumps({"jsonrpc": "2.0", "id": request_id, "result": result})
     )
 
 

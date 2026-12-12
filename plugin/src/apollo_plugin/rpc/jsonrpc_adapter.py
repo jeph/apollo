@@ -10,6 +10,7 @@ import jsonrpcserver
 import pydantic
 
 from apollo_plugin.noise import domain as noise_domain
+from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import wire_models
 
@@ -201,11 +202,23 @@ def build_rpc_methods(
             service.handle_pair,
             wire_models.pair_result_from_domain,
         ),
-        rpc_domain.METHOD_SET_PUSH_REGISTRATION: _bind_async_method(
-            wire_models.SetPushTokenParams,
-            wire_models.set_push_token_params_to_domain,
-            service.handle_set_push_token,
-            wire_models.set_push_token_result_from_domain,
+        rpc_domain.METHOD_BEGIN_PUSH: _bind_async_method(
+            wire_models.BeginPushParams,
+            wire_models.begin_push_params_to_domain,
+            service.handle_begin_push,
+            wire_models.begin_push_result_from_domain,
+        ),
+        rpc_domain.METHOD_CONFIRM_PUSH: _bind_async_method(
+            wire_models.ConfirmPushParams,
+            wire_models.confirm_push_params_to_domain,
+            service.handle_confirm_push,
+            wire_models.confirm_push_result_from_domain,
+        ),
+        rpc_domain.METHOD_CLEAR_PUSH: _bind_async_method(
+            wire_models.ClearPushParams,
+            wire_models.clear_push_params_to_domain,
+            service.handle_clear_push,
+            wire_models.clear_push_result_from_domain,
         ),
         rpc_domain.METHOD_ACK: _bind_async_method(
             wire_models.AckParams,
@@ -293,11 +306,14 @@ class JsonRpcNoiseSession:
         methods: Mapping[str, JsonRpcMethod],
         *,
         event_observer: rpc_domain.SessionEventObserver | None = None,
+        max_pending_pushes: int = relay_domain.DEFAULT_LIMITS.max_pending_pushes,
     ) -> None:
+        self._max_pending_pushes = max_pending_pushes
         self._channel = channel
         self._methods = dict(methods)
         self._event_observer = event_observer
         self._send_lock = asyncio.Lock()
+        self._push_tasks: set[asyncio.Task[None]] = set()
         self._pending_registration = False
         self._registered = False
         if (
@@ -317,15 +333,46 @@ class JsonRpcNoiseSession:
 
         return _wrapped
 
-    async def handle_raw_message(self, raw_message: bytes) -> bytes | None:
+    async def handle_raw_message(
+        self, raw_message: bytes, *, defer_push: bool = False
+    ) -> bytes | None:
         try:
             request_text = raw_message.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            return _parse_error_payload(f"invalid UTF-8 payload: {exc}")
+            request = json.loads(request_text)
+        except (ValueError, RecursionError):
+            return _parse_error_payload("Invalid JSON")
 
+        if (
+            defer_push
+            and len(self._push_tasks) < self._max_pending_pushes
+            and isinstance(request, dict)
+            and request.get("method")
+            in (rpc_domain.METHOD_BEGIN_PUSH, rpc_domain.METHOD_CONFIRM_PUSH)
+        ):
+            task = asyncio.create_task(self._reply_push(request_text, request))
+            self._push_tasks.add(task)
+            task.add_done_callback(self._push_done)
+            await asyncio.sleep(0)
+            return None
+        return await self._dispatch(request_text, request)
+
+    async def _reply_push(self, text: str, request: dict[str, Any]) -> None:
+        reply = await self._dispatch(text, request)
+        if reply is not None:
+            await self._send_bytes(reply)
+
+    def _push_done(self, task: asyncio.Task[None]) -> None:
+        self._push_tasks.discard(task)
+        if not task.cancelled() and (error := task.exception()) is not None:
+            _LOGGER.warning("Push response failed: %s", type(error).__name__)
+
+    async def _dispatch(
+        self, request_text: str, request: dict[str, Any] | list[dict[str, Any]]
+    ) -> bytes | None:
         response_text = await jsonrpcserver.async_dispatch(
             request_text,
             methods=self._methods,
+            deserializer=lambda _: request,
         )
         if not response_text:
             return None
@@ -340,6 +387,15 @@ class JsonRpcNoiseSession:
         await self._send_bytes(payload.encode("utf-8"))
 
     async def serve(self) -> None:
+        try:
+            await self._serve_requests()
+        finally:
+            for task in self._push_tasks:
+                task.cancel()
+            if self._push_tasks:
+                await asyncio.gather(*self._push_tasks, return_exceptions=True)
+
+    async def _serve_requests(self) -> None:
         while True:
             try:
                 raw_message = await self._channel.recv_message()
@@ -348,7 +404,7 @@ class JsonRpcNoiseSession:
                 break
             if raw_message is None:
                 break
-            reply = await self.handle_raw_message(raw_message)
+            reply = await self.handle_raw_message(raw_message, defer_push=True)
             if reply is not None:
                 await self._send_bytes(reply)
             if self._pending_registration and self._event_observer is not None:
@@ -367,7 +423,9 @@ class JsonRpcNoiseServer:
         methods: Mapping[str, JsonRpcMethod],
         *,
         event_observer: rpc_domain.SessionEventObserver | None = None,
+        max_pending_pushes: int = relay_domain.DEFAULT_LIMITS.max_pending_pushes,
     ) -> None:
+        self._max_pending_pushes = max_pending_pushes
         self._methods = dict(methods)
         self._event_observer = event_observer
 
@@ -379,6 +437,7 @@ class JsonRpcNoiseServer:
             channel,
             self._methods,
             event_observer=self._event_observer,
+            max_pending_pushes=self._max_pending_pushes,
         )
         try:
             await session.serve()

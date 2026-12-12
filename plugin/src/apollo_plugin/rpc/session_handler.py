@@ -174,6 +174,7 @@ class NoiseRpcSessionHandler:
                     authenticated_device=rpc_domain.AuthenticatedDevice(
                         device_id=device.device_id,
                         device_name=device.name,
+                        pairing_id=device.pairing_id,
                     ),
                 ),
             )

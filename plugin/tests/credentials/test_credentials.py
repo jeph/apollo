@@ -16,7 +16,8 @@ if TYPE_CHECKING:
     import pathlib
 
 UTC = dt.UTC
-_REGISTRATION = "registration-one"
+_GRANT = "grant-one"
+_FID = "c1234567890123456789-_"
 URL_SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
@@ -127,67 +128,43 @@ class TestSecretsService:
         assert service.revoke_device("dev-revoke") is False
         assert service.list_devices() == ()
 
-    def test_should_accept_a_repeated_token_without_rewriting_secrets(self) -> None:
+    def test_should_accept_a_repeated_grant_without_rewriting_secrets(self) -> None:
         service, repo = make_service()
         device = make_device()
         service.add_device(device)
-        service.set_push_token(device.device_id, _REGISTRATION)
+        service.set_push_grant(device, _GRANT, _FID)
+        registered = service.list_devices()[0]
         saved = repo.save_count
 
-        accepted = service.set_push_token(device.device_id, _REGISTRATION)
+        accepted = service.set_push_grant(registered, _GRANT, _FID)
 
         assert accepted
-        assert service.list_devices() == (
-            dataclasses.replace(device, push_token=_REGISTRATION),
-        )
-        assert _REGISTRATION not in repr(service.list_devices())
+        assert service.list_devices() == (registered,)
+        assert _GRANT not in repr(registered)
         assert repo.save_count == saved
 
-    def test_should_move_a_token_without_disturbing_other_registrations(self) -> None:
+    def test_should_keep_a_rotated_grant_on_a_late_failure(self) -> None:
         service, _ = make_service()
-        first = make_device("first")
-        second = make_device("second")
-        third = make_device("third")
-        shared_registration = "shared"
-        unrelated_registration = "unrelated"
-        service.add_device(first)
-        service.add_device(second)
-        service.add_device(third)
-        service.set_push_token("first", shared_registration)
-        service.set_push_token("second", "old")
-        service.set_push_token("third", unrelated_registration)
+        device = make_device()
+        service.add_device(device)
+        service.set_push_grant(device, "old", _FID)
+        original = service.list_devices()[0]
+        service.set_push_grant(original, _GRANT, _FID)
 
-        accepted = service.set_push_token("second", shared_registration)
-        service.clear_dead_token("first", shared_registration)
+        cleared = service.clear_push_grant(original)
 
-        assert accepted
+        assert not cleared
         assert service.list_devices() == (
-            first,
-            dataclasses.replace(second, push_token=shared_registration),
-            dataclasses.replace(third, push_token=unrelated_registration),
+            dataclasses.replace(original, push_grant=_GRANT),
         )
 
-    def test_should_keep_a_rotated_token_on_a_late_failure(self) -> None:
+    def test_should_remove_a_dead_grant_without_revoking_the_device(self) -> None:
         service, _ = make_service()
         device = make_device()
         service.add_device(device)
-        replacement = "rotated"
-        service.set_push_token(device.device_id, "old")
-        service.set_push_token(device.device_id, replacement)
+        service.set_push_grant(device, _GRANT, _FID)
 
-        service.clear_dead_token(device.device_id, "old")
-
-        assert service.get_device(device.device_id) == dataclasses.replace(
-            device, push_token=replacement
-        )
-
-    def test_should_remove_a_dead_token_without_revoking_the_device(self) -> None:
-        service, _ = make_service()
-        device = make_device()
-        service.add_device(device)
-        service.set_push_token(device.device_id, "expired")
-
-        service.clear_dead_token(device.device_id, "expired")
+        service.clear_push_grant(service.list_devices()[0])
 
         assert service.list_devices() == (device,)
 
@@ -216,7 +193,7 @@ class TestFileSecretsRepository:
             preview_key=bytes([0xBB] * 32),
             paired_at=dt.datetime(2026, 12, 11, 10, 0, tzinfo=UTC),
             last_seen_at=dt.datetime(2026, 12, 11, 11, 0, tzinfo=UTC),
-            push_token=_REGISTRATION,
+            push_grant=_GRANT,
         )
         expected = domain.SecretsBundle(keypair=keypair, devices=(device,))
 
@@ -238,18 +215,59 @@ class TestFileSecretsRepository:
         original = domain.SecretsBundle(keypair=generator.generate(), devices=(device,))
         repo.save(original)
         raw = json.loads(path.read_text(encoding="utf-8"))
-        del raw["devices"][0]["push_token"]
+        del raw["devices"][0]["push_grant"]
+        del raw["devices"][0]["push_destination"]
+        raw["devices"][0]["push_token"] = _FID
         path.write_text(json.dumps(raw), encoding="utf-8")
         service = domain.SecretsService(
             repo, generator, dt.datetime.now, lock=repo.lock
         )
 
-        assert service.load_bundle() == original
-        assert service.set_push_token(device.device_id, "registered")
-        assert service.set_push_token(device.device_id, None)
+        assert service.ensure_bundle() == original
+        persisted = path.read_text(encoding="utf-8")
+        assert "push_token" not in persisted
+        assert _FID not in persisted
+        assert service.set_push_grant(device, _GRANT, _FID)
+        assert _FID not in path.read_text(encoding="utf-8")
+        assert service.clear_push_grant(service.list_devices()[0])
         assert repo.load() == original
 
-    def test_should_refuse_a_revoked_device_without_stealing_another_token(
+    def test_should_move_a_confirmed_destination_across_pairings_after_restart(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "secrets.json"
+        generator = crypto_adapter.X25519KeyPairGenerator()
+        repo = file_store.FileSecretsRepository(path, generator)
+        service = domain.SecretsService(
+            repo, generator, dt.datetime.now, lock=repo.lock
+        )
+        first = make_device("first")
+        second = make_device("second")
+        other = make_device("other")
+        service.add_device(first)
+        service.add_device(second)
+        service.add_device(other)
+        service.set_push_grant(first, _GRANT, _FID)
+        service.set_push_grant(other, "unrelated", "a" * 22)
+        registered, _, unrelated = service.list_devices()
+        restarted = file_store.FileSecretsRepository(path, generator)
+        service = domain.SecretsService(
+            restarted, generator, dt.datetime.now, lock=restarted.lock
+        )
+
+        assert service.set_push_grant(second, "new", _FID)
+        assert not service.clear_push_grant(registered)
+
+        assert service.list_devices() == (
+            first,
+            dataclasses.replace(
+                second, push_grant="new", push_destination=registered.push_destination
+            ),
+            unrelated,
+        )
+        assert _FID not in path.read_text(encoding="utf-8")
+
+    def test_should_refuse_a_revoked_device_without_stealing_another_grant(
         self,
         tmp_path: pathlib.Path,
     ) -> None:
@@ -262,18 +280,18 @@ class TestFileSecretsRepository:
         active = make_device("active")
         current = "current"
         service.add_device(active)
-        service.add_device(make_device("revoked"))
-        service.set_push_token("active", current)
-        service.set_push_token("revoked", "discarded")
+        revoked = make_device("revoked")
+        service.add_device(revoked)
+        service.set_push_grant(active, current, _FID)
+        service.set_push_grant(revoked, "discarded", "a" * 22)
+        registered, previous = service.list_devices()
         service.revoke_device("revoked")
 
-        accepted = service.set_push_token("revoked", current)
-        service.clear_dead_token("revoked", "discarded")
+        accepted = service.set_push_grant(previous, current, _FID)
+        service.clear_push_grant(previous)
 
         assert not accepted
-        assert service.list_devices() == (
-            dataclasses.replace(active, push_token=current),
-        )
+        assert service.list_devices() == (registered,)
         assert "discarded" not in path.read_text(encoding="utf-8")
 
     def test_should_return_none_when_secrets_file_does_not_exist(
