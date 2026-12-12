@@ -8,7 +8,7 @@ A personal chat app for a self-hosted Hermes agent. This file records the decisi
 2. Works through a relay: no Tailscale, no port forwarding, no tunnel to set up.
 3. iOS and Android.
 4. Not an agentic harness. A plain assistant app: ask questions, get answers.
-5. A gateway, not a remote control: Hermes can message the user unprompted (cron output, reminders, `send_message`). The model is Hermes's Discord gateway with a nicer interface: where a behaviour is undecided, Apollo does what Discord does.
+5. A gateway, not a remote control: Hermes can message the user unprompted (cron output, reminders, `hermes send`). The model is Hermes's Discord gateway with a nicer interface: where a behaviour is undecided, Apollo does what Discord does.
 6. As simple as possible.
 
 ## Components
@@ -39,7 +39,7 @@ App  <-- Noise, end to end -->  Hermes plugin
 ### 3. Hermes platform plugin (Python, in-process)
 
 - Runs inside Hermes as a gateway platform plugin, so there is no separate gateway binary.
-- Registers as a real gateway platform so cron `deliver:` and `send_message` can target it.
+- Registers as a real gateway platform so cron `deliver:` and `hermes send` can target it.
 - Holds the plugin's end of the encrypted channel, serves history out of Hermes's session store, and holds each phone's push token.
 - Maps app conversations to Hermes sessions.
 
@@ -501,7 +501,7 @@ Meant to need no setup:
 - **Who may talk to Hermes.** Hermes denies unknown users by default. A paired phone counts as authorised.
 - **Where unprompted messages go.** Hermes delivers cron results to a platform's "home channel". For Apollo that is the Inbox.
 
-Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declares its required settings and Hermes prompts for them at install; a plugin can add its own `hermes <name>` commands; a platform plugin names the setting that holds its home channel.
+Read from the Hermes plugin guide at commit `5c4ff01`: a plugin declares its required settings and Hermes prompts for them at install; a plugin can add its own `hermes <name>` commands; a platform plugin names the setting that holds its home channel. The last two were then run; see Checked in a running Hermes. Neither "needs no setup" item holds yet: both need work in the plugin, described there.
 
 ### Activity line
 
@@ -538,12 +538,12 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
 - If the app is closed, the wake push says Hermes is waiting, without the question or the command.
 - While Hermes works, the send button becomes a stop button.
 - Hermes's slash commands, and the menus and confirmations that belong to them, are supported; see Commands and menus below. Approval of memory and skill writes is left out; Hermes has it off by default and stages those writes for review outside the chat.
-- Read from the Hermes source at commit `5c4ff01`, not run:
+- Read from the Hermes source at commit `5c4ff01`, then run for one question, two questions, a pick-several question and one approval (see Checked in a running Hermes):
   - **Questions:** one `clarify` call carries up to five questions, each with up to four choices and an option to pick several. The plugin receives each question through `send_clarify` and answers with `resolve_gateway_clarify`. An unanswered question times out after 90 seconds by default, and an ordinary message sent instead of an answer cancels it.
   - **One at a time:** for a chat platform, Hermes sends one question, waits for its answer, then sends the next. The plugin is not told how many there are. Only Hermes's own apps (terminal, Desktop) receive all the questions at once.
   - **Recommended:** Hermes puts its preferred choice first and appends "(Recommended)" to its text when there are two or more choices. The plugin removes that text and sends a flag instead.
   - **Skip:** Hermes appends 'Reply "skip" to skip this question.' to every question on a chat platform, and treats the answer "skip" as a skip. The plugin removes that line; the Skip button sends the skip.
-  - **Approvals:** the plugin receives the command, a reason, and a list of buttons (label, choice, style) through `send_exec_approval`, and answers with the chosen one of `once`, `session`, `always`, or `deny`. Hermes's labels are Allow Once, Allow Session, Always Allow, and Deny. Hermes sometimes sends fewer buttons, down to Deny only when the command could not be shown whole. An unanswered approval times out after 5 minutes by default and the command does not run.
+  - **Approvals:** the plugin receives the command, a reason, and a list of buttons (label, choice, style), and answers with the chosen one of `once`, `session`, `always`, or `deny`. In the Hermes that was run, the plugin supplies `_send_exec_approval_prompt` and Hermes's own `send_exec_approval` calls it. Hermes's labels are Allow Once, Allow Session, Always Allow, and Deny. Hermes sometimes sends fewer buttons, down to Deny only when the command could not be shown whole. An unanswered approval times out after 5 minutes by default and the command does not run.
   - **Reason:** specific reasons come from Hermes's detection rules, for example "recursive delete". With no specific reason Hermes fills in "dangerous command", which Apollo does not show.
   - Without these hooks, Hermes falls back to plain text prompts.
 
@@ -558,11 +558,11 @@ Read from the Hermes plugin guide at commit `5c4ff01`, not run: a plugin declare
   - When a usage limit stops a turn, Hermes may offer other models as a list of choices.
 - **Every other command answers in text**, shown as Hermes sends it.
 - Presentation is a proposal in mockup sheet 10. The command the user typed stays in the chat as their message, and a menu can be cancelled.
-- Read from the Hermes source at commit `5c4ff01`, not run:
+- Read from the Hermes source at commit `5c4ff01`, then run for `/model`, `/reasoning` and `/new` (see Checked in a running Hermes):
   - Hermes looks for three methods on the platform's adapter and falls back to text when one is missing:
     - `send_model_picker` receives the providers, each with its models, the current model and provider, and a function to call with the pick.
     - `send_choice_picker` receives a title, the choices (a value, a label and a current flag each) and a function to call with the pick.
-    - `send_slash_confirm` receives a title, a message and an ID, and is answered with `once`, `always` or `cancel`.
+    - `send_slash_confirm` receives a title, a message and an ID, and is answered with `once`, `always` or `cancel` through `approval.slash_confirm.resolve`.
   - The Discord adapter that defines them is itself a platform plugin, in Hermes's `plugins/platforms/` folder.
   - Each function returns Hermes's confirmation as text, for example "Model switched to" and the model's name.
   - A choice menu's title arrives as Markdown text with the current settings inside it. The mockup shows those as short facts; the app may have to show the text as sent.
@@ -578,7 +578,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 | The relay cannot be reached | Its connection to the relay fails | "Can't reach the relay" under the title; new messages wait in the outbox |
 | Hermes is out of reach | The relay answers but has no plugin connected | "Hermes is out of reach" (mockup sheet 04); new messages wait in the outbox |
 | A message was not accepted | `send` comes back with an error | The message is outlined, with "Not sent" and "Try again" |
-| Hermes could not finish a turn | Hermes sends its own failure text and tells the plugin the turn failed | Hermes's text, and a "Try again" button that sends `/retry` |
+| Hermes could not finish a turn | Hermes sends its own failure text as an ordinary message. The plugin learns the turn failed from Hermes's `api_request_error` hook | Hermes's text, and a "Try again" button that sends `/retry` |
 | A usage limit stopped the turn | The same; Hermes may also offer other models | Hermes's text, and its offer as a menu |
 | The pairing code is spent or too old | The pairing handshake is refused | "This code has expired", with a button to scan a new one |
 | The phone was revoked | The handshake with the phone's own secret is refused | "This phone is no longer paired": pair again, or erase its conversations |
@@ -586,7 +586,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 - The app cannot tell a revoked phone from a plugin that lost its pairing data. Both need pairing again.
 - Telling the relay from Hermes depends on the relay saying that no plugin is connected. That belongs to the relay's interface, which is not designed yet.
-- Read from the Hermes source at commit `5c4ff01`, not run: the failure text is "Something went wrong and I couldn't finish this reply." followed by a hint, and the adapter's `on_processing_complete` receives success, failure or cancelled.
+- Run, and different from what was first read: when the model call failed, Hermes sent "…so the model didn't answer… Your request was not processed. Send it again if you still want me to carry it out." through the ordinary `send`, and `on_processing_complete` reported success, because the message was delivered. The failure showed only in two hooks: `api_request_error` (status code, reason, whether it will be retried) and `on_stream_end` with an error. `on_processing_complete` reported cancelled after `/stop`.
 
 ### Appearance
 
@@ -596,7 +596,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 ### Inbox
 
-- The Inbox is the list of everything Hermes sent without being asked: scheduled jobs, reminders, and messages sent with `send_message`. Hermes's Desktop and Web apps use the same name.
+- The Inbox is the list of everything Hermes sent without being asked: scheduled jobs, reminders, and messages sent with `hermes send`. Hermes's Desktop and Web apps use the same name.
 - It is Apollo's home channel. On Discord, Hermes posts these in the channel set as its home; here they land in the Inbox instead.
 - Each one is a card. Replying to a card starts a new thread with that card as its first message. The Inbox itself has no message box. This is how a job's result gets followed up, for example when it reports a problem.
 - **A reply carries the card's text, as a Discord reply does.** The plugin hands Hermes the reply together with the full text of the card it answers, the way Discord's reply feature hands over the message being replied to. Hermes sees the result but not the tool work behind it.
@@ -604,9 +604,9 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 - Not chosen: continuing the job's own run, so that Hermes remembers everything it did. Discord does not do this, and both ways to get it were unverified: Hermes's own Inbox, open only to its Desktop and Web apps, and resuming the run's session from its ID.
 - Later, if wanted: Hermes's "continuable jobs" setting, which gives each result its own thread with the result in its history.
 - A card's title is the name of the scheduled job that produced it. Hermes does not send the name as a field of its own. A scheduled delivery reaches the plugin's `send` with the job's ID in its metadata, and the plugin looks the name up with `cron.jobs.get_job`. A job created without a name gets the first 50 characters of its prompt.
-- A message sent with `send_message` carries only its text, so it has no title and is labelled "Hermes".
-- A scheduled delivery that Hermes sends through its fallback path, used when the gateway's live connection did not deliver it, carries no job ID. The name is then only in the "Cronjob Response" header of the text.
-- Read from the Hermes source at commit `5c4ff01`, not run:
+- A message sent with `hermes send` carries only its text, so it has no title and is labelled "Hermes".
+- `hermes send` does not go through the running plugin. It runs in its own process and calls a separate function the plugin registers (`standalone_sender_fn`), with the chat and the text only. Scheduled jobs run without the gateway take the same path. The plugin therefore needs a way to hand such a message to its running half, for example by writing it to its own database. Not designed yet.
+- Read from the Hermes source at commit `5c4ff01`. The reply and the job ID were then run; see Checked in a running Hermes:
   - By default a scheduled delivery is not added to any conversation's history, so a plain reply reaches Hermes without it. This is why a reply starts a thread that carries the card.
   - A message that replies to another reaches Hermes with the other message's ID and full text (`reply_to_message_id` and `reply_to_text` on the incoming message), and Hermes puts that text in front of the user's message (`_prepend_inbound_reply_context` in `gateway/run_inbound.py`). The Discord adapter fills both from Discord's reply feature.
   - Hermes can make a job "continuable" (`cron.mirror_delivery`, or `attach_to_session` on one job). Each delivery then opens its own thread through the platform's `create_handoff_thread`, named "Hermes — <job name>", and Hermes puts the delivery in that thread's history.
@@ -658,29 +658,71 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 - **A revoked phone's conversations:** whether they stay on the phone until the user erases them. The mockup offers a button.
 - **Existing work:** Mercury (`unsupportedpastels/mercury`), Android and iOS apps for Hermes. Its README describes an optional relay with QR pairing and Noise encryption, close to this design. It connects as an attached client over Hermes's own protocol, which this design ruled out because attached clients cannot trigger a push. Its source has not been inspected; worth a look as a reference.
 
+## Checked in a running Hermes
+
+Run on 2026-12-11 in the local test stack (`dev/`), against Hermes v1.0.2 (upstream `750c82d8`, image `nousresearch/hermes-agent:stable`, Python 3.14.9) with the scripted fake model. A throwaway plugin registered an "apollo" platform, logged every call Hermes made to it, and was fed messages by hand. It was not kept. This Hermes is newer than the source read for the rest of this document (commit `5c4ff01`).
+
+Worked as the design assumes:
+
+| Area | What was seen |
+|---|---|
+| Registration | `hermes plugins enable` loaded the plugin into the running gateway without a restart. The platform registered, its adapter connected, and `hermes apollo status` ran |
+| A turn | A message handed to Hermes produced a reply at the adapter's `send`, naming the user's message as the one it answers and flagged `notify`. `on_processing_start` and `on_processing_complete` were called |
+| Streaming text | `on_stream_delta` delivered the answer in pieces |
+| Activity | `on_interim_message`, `on_tool_start` and `post_tool_call` fired with the tool's name, arguments, result and call ID |
+| History | Stored rows carry role, text, time, a stable ID, reasoning, tool calls and results. A user row keeps the ID the platform gave the message, so the app's own message IDs come back. A "display" read returned the whole history after a compaction (47 rows where the model's view had 12), and can page or start after a row ID |
+| Conversations | A chat ID per conversation, or one chat with a thread ID per conversation, each gave separate sessions. The session record carries the session key, chat, thread, title, title source and parent session |
+| Titles | The title and its source (`llm`) were readable from the plugin. No hook fired when the title landed, so polling stands |
+| `/new` | After the confirmation, the same session key pointed at a new session. `on_session_finalize` and `on_session_reset` named the old and new IDs, and the new record points back at the old one |
+| Questions | `send_clarify` was called once per question, in turn, with "(Recommended)" and the skip line as read. A pick-several answer is a JSON list. The answers are stored in the history as the tool's result |
+| Approvals | The prompt arrived with the command, the reason "recursive delete" and four buttons. Approving ran the command, and the outcome is stored in the tool's result |
+| Menus | `/model` called `send_model_picker`, `/reasoning` called `send_choice_picker`, `/new` called `send_slash_confirm`. The functions Hermes passed returned its confirmation text when called |
+| Stop | `/stop` produced Hermes's "Stopped" message, `on_processing_complete` reported cancelled, and a waiting approval was withdrawn |
+| Scheduled jobs | A job delivered to the home channel through `send`, with the job's ID in the metadata. `cron.jobs.get_job` returned its name. The header and footer were as read, and `--no-wrap-response` turns them off per job |
+| Reply to an Inbox card | A reply naming the card's message ID, sent in the same chat, was recognised by Hermes as a reply to a scheduled delivery, with the card's text put in front. Sent in another thread with the text attached, the text was put in front as "Replying to your previous message" |
+| Commands | The registry lists 91 commands, 63 of them available on the gateway, each with a name, description, argument hint and category |
+| Dependencies | `noiseprotocol` 0.3.1, SQLAlchemy 2.1.10, `jsonrpcserver` 5.2.0 and `jsonrpcclient` 4.2.1 installed into Hermes's environment without changing any package already there. The Noise handshake Apollo uses ran in Hermes's Python. Pydantic 2.14.1 and `websockets` 15.0.1 were already present; SQLAlchemy was not |
+
+Different from what the design assumed:
+
+- **A failed turn is not reported as failed.** See When something is wrong.
+- **There is no `send_message` tool.** The model cannot message another platform itself in this Hermes. Unprompted messages come from scheduled jobs and from the `hermes send` command, and `hermes send` bypasses the running plugin. See Inbox.
+- **Hermes does not stream to platforms by default.** Its `streaming.enabled` setting is off, so a platform gets only the finished answer. The hooks do not depend on that setting, so Apollo streams from `on_stream_delta`.
+- **Hook events name a session, not a chat,** and fire for every platform and for scheduled jobs. The plugin filters on `surface` and maps the session to a conversation.
+- **Hook events can arrive out of order.** Each hook runs on its own thread, and the end-of-stream event arrived before the last pieces of text. The stored message is the truth; the pieces are a preview.
+- **Unknown users are refused.** By default Hermes answered a message with its own pairing code instead of an answer. The throwaway plugin got in by declaring that its users are authorised upstream (`authorization_is_upstream`), which Hermes's source describes as meant for its own relay. The other route is the platform's allow-list setting.
+- **Hermes asks for a home channel** in every new conversation until one is set. `/sethome` set it and wrote it to Hermes's config. The plugin should set it during setup so the user never sees the request.
+- **Installing from this repository does not work as laid out.** `hermes plugins install` accepts a subfolder. Given `plugin/`, it found no plugin, because it wants `plugin.yaml` and `__init__.py` at the top of the folder. Given `plugin/src/apollo_plugin`, it installed "apollo", but that folder has no dependency list and the code imports itself by package name. Either the layout changes or the plugin is installed as a Python package, as the test stack does.
+- **A message sent while Hermes is working redirects the task** by default. Hermes answers "Redirected current run". `/busy queue` makes it wait for its own turn instead.
+- **Compaction kept the session ID** when started with `/compress`. A `post_compaction` hook reports it.
+- **Some sends are not answers.** Text the model wrote before a tool call arrives through `send`, flagged `_interim_send`. A "Running…" line arrived through `send` with no flag while a command waited for approval. The plugin has to tell these from answers.
+- **Sessions and titles were reached through the gateway's internals** (`gateway_runner._session_db`), not through the documented `open_persistence_reader`, which was not tried.
+
+Not checked: streaming by editing a message (the fake model answers too fast to show it); reasoning text in the stream, which needs a setting; a compaction Hermes starts itself; deleting a session; the question and approval timeouts; the usage-limit offer; attachments; Hermes's secrets file; Alembic; a QR code in the terminal; `hermes plugins install` with its dependency consent from start to finish; anything through Noise and the relay.
+
 ## To verify before building
 
-- **Plugin registration.** That a plugin-registered platform is reachable from cron `deliver:` and `send_message`. The Hermes docs describe a plugin path for platforms; this has not been checked against the code.
-- **Activity events.** The Hermes plugin guide lists hooks a plugin can register, among them `on_tool_start`, `post_tool_call`, `on_stream_delta` and `on_interim_message`. Not tried: that they fire for a turn on the plugin's own platform, and that they carry arguments and results.
-- **Session store.** That the storage interface works as read from inside a running plugin. That the sessions behind one thread can be listed in order, including after Hermes compacts a conversation; the guide says the session ID can change then and the first session's ID is the stable one. That steps and answered questions can be rebuilt from stored rows. Whether an approval's outcome and a `send_message` delivery are stored anywhere.
-- **Threads.** Whether a conversation is best given to Hermes as a chat ID or as a thread ID inside one chat. What the app should do with `/new` and `/reset` typed into a conversation. What delete does to the sessions behind a thread.
+- **Plugin registration.** Checked; see Checked in a running Hermes. Left: how `hermes send` and jobs run without the gateway reach the running plugin.
+- **Activity events.** Checked for text, tool calls and results. Left: reasoning text, which needs Hermes's `plugins.stream_reasoning_deltas` setting, and how the plugin maps a hook's session ID to a conversation cheaply.
+- **Session store.** Checked through the gateway's internals. Left: the same through the documented `open_persistence_reader`; listing every session behind a thread, including ended ones; a compaction Hermes starts itself; whether a message sent with `hermes send` is stored anywhere.
+- **Threads.** Both a chat ID and a thread ID work. `/new` was checked. Left: which of the two to use, and what delete does to the sessions behind a thread.
 - **Protocol plumbing.** The Noise handshake was tested between Dart and Python directly, on a Mac. Dart's `json_rpc_2` and `jsonrpcserver` 5.2.0 exchanged calls and events over a plain WebSocket, also on a Mac. Not tried: the two together, through the relay and Caddy, on a phone, with messages over Noise's size limit, and `jsonrpcserver` 6.0.
 - **Generated Dart.** Tried outside the app, as recorded under Message definitions. Not tried: inside the Flutter app, and with the real messages once their fields are settled.
 - **Relay.** Which Rust libraries it uses for WebSocket and JSON-RPC; none has been evaluated. That Caddy keeps long-lived WebSockets open, and that the plugin reconnects cleanly when Caddy reloads its configuration.
-- **`noiseprotocol` inside Hermes.** That it installs cleanly into Hermes's environment. It was tested with Hermes's pinned `cryptography` and `websockets`, but not inside Hermes.
+- **`noiseprotocol` inside Hermes.** Checked: it installed without changing Hermes's packages and the handshake ran in Hermes's Python 3.14.
 - **Overlay.** Whether Android's Bubbles API allows a permanent bubble, an app-drawn "+" bubble and a bottom prompt. If not, this needs the "display over other apps" permission and a custom overlay, which is native Android code outside Flutter.
 - **Assistant gesture.** Whether Apollo can register as the phone's assistant app, so the gesture that opens Gemini opens the prompt instead.
-- **Inbox replies.** That a reply carrying the card's ID and text reaches Hermes with that text in front of it, on a plugin platform as on Discord, and how the quoted card then appears in the stored conversation.
-- **Inbox wrapper.** How the plugin drops the "Cronjob Response" header and footer: by requiring `cron.wrap_response: false`, or by removing them itself.
-- **Inbox titles.** That the name lookup works from inside a running plugin. The job ID was traced in the source to the platform's `send` call; nothing was run.
+- **Inbox replies.** Checked in both forms. Left: how the quoted card then appears in the stored conversation.
+- **Inbox wrapper.** The header and footer can be turned off per job (`--no-wrap-response`) or for all jobs (`cron.wrap_response`). Left: whether Apollo requires that or removes them itself.
+- **Inbox titles.** Checked: the job ID arrives in the metadata and the name lookup works.
 - **Markdown while streaming.** That the Markdown and highlighting packages redraw a long answer smoothly as it arrives, and that the highlighter's colours can be set to Catppuccin. Also how a table wider than the phone is shown.
-- **Questions and approvals.** That a plugin's `send_clarify` and `send_exec_approval` are called as read, and how Skip and Stop reach Hermes. Also whether the 90-second question timeout is long enough for someone answering from a push notification, or needs raising in Hermes's config.
-- **Notifications.** That `on_processing_complete` is called for a task on the plugin's own platform, including when it fails. How a backgrounded app is kept from acknowledging on iOS and Android. That a second push with the same ID replaces a notification on both platforms, and that the plugin learns of a timeout in time to send it. None of the Firebase or Apple setup has been done for this project; that a free Apple account cannot receive pushes is from memory.
+- **Questions and approvals.** Checked, including Stop. Left: how Skip reaches Hermes, and whether the 90-second question timeout is long enough for someone answering from a push notification, or needs raising in Hermes's config.
+- **Notifications.** `on_processing_complete` is called on the plugin's platform, and reports success even when the model failed. Left: how a backgrounded app is kept from acknowledging on iOS and Android. That a second push with the same ID replaces a notification on both platforms, and that the plugin learns of a timeout in time to send it. None of the Firebase or Apple setup has been done for this project; that a free Apple account cannot receive pushes is from memory.
 - **Encrypted previews.** That a push sent through FCM reaches the iOS extension, and that the extension can read the preview key from a Keychain group shared with the app. That Android's background handler runs dependably when the app is closed, and whether a fixed-text fallback is possible there when it does not. Which package posts the notification on Android; `flutter_local_notifications` is the likely one and has not been tried.
 - **Storage.** That `flutter_secure_storage` can keep the preview key in a Keychain group the iOS notification extension can read. Once migrations are introduced at launch, that `drift`'s generated migration tests run in this project's build.
-- **Plugin storage.** That a plugin can write secrets it generates to Hermes's secrets file. That Alembic can run from inside a loading plugin, with the batch setting on SQLite. That SQLAlchemy and Alembic install into Hermes's environment without a conflict.
-- **Setup.** That Hermes can install a plugin from the `plugin/` subfolder of this repository. That the pairing command can print a scannable QR code in a terminal, including over SSH. How a paired phone is marked as authorised without the user editing an allowlist, and how the home channel defaults to the Inbox.
-- **Titles.** That the plugin can read `title` and `title_source` from the session record while a turn is running, and how soon after the first message the model-written title lands.
-- **Menus.** That Hermes calls `send_model_picker`, `send_choice_picker` and `send_slash_confirm` on an adapter registered by a plugin. That the functions it passes can still be called when the phone answers later. Whether commands and their answers are kept in the session store.
-- **Failures.** That `on_processing_complete` reports a failed turn on a plugin platform, and that Hermes's failure text can be told from an ordinary answer.
+- **Plugin storage.** SQLAlchemy installs into Hermes's environment without a conflict. Left: that a plugin can write secrets it generates to Hermes's secrets file. That Alembic can run from inside a loading plugin, with the batch setting on SQLite.
+- **Setup.** Installing from the `plugin/` subfolder does not work as the repository is laid out; see Checked in a running Hermes. Left: the layout or install route to use. That the pairing command can print a scannable QR code in a terminal, including over SSH. Whether declaring users authorised upstream is acceptable to Hermes for a plugin, or the allow-list is needed. Setting the home channel during setup.
+- **Titles.** Checked: the title and its source are readable. Left: how soon after the first message the model-written title lands with a real model.
+- **Menus.** Checked for the model, reasoning and confirmation menus, with the functions called a few seconds later. Left: calling them minutes later, and whether commands and their answers are kept in the session store.
+- **Failures.** Checked for a refused model call; see When something is wrong. Left: a failure after retries, a tool failure, and the usage-limit offer.
 - **iPhone Duo.** That both screens are 3x. That Flutter reports the new size when the phone opens and closes. Whether Flutter reports where the fold is (iOS 27.1 adds an API for it); without that, the half-folded layout cannot line up with the fold.
