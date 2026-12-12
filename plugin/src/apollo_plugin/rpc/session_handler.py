@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import hmac
 import logging
 from typing import TYPE_CHECKING, Protocol
 
+from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
@@ -12,9 +14,8 @@ from apollo_plugin.rpc import domain as rpc_domain
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from apollo_plugin.credentials import domain as credentials_domain
-
 _LOGGER = logging.getLogger(__name__)
+_REVOCATION_CHECK_SECONDS = 0.25
 
 
 class DeviceSecretsProvider(Protocol):
@@ -29,6 +30,39 @@ class DeviceSecretsProvider(Protocol):
 class _ResolvedSessionAuth:
     psk: bytes
     context: rpc_domain.RpcSessionContext
+
+
+class _DeviceRevokedError(relay_domain.RelayTransportError):
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class _DeviceChannel:
+    transport: relay_domain.DataChannel
+    secrets: DeviceSecretsProvider
+    device_id: str
+    psk: bytes = dataclasses.field(repr=False)
+
+    def require_paired(self) -> None:
+        try:
+            device = self.secrets.get_device(self.device_id)
+        except credentials_domain.CorruptedSecretsStoreError as exc:
+            raise _DeviceRevokedError from exc
+        if device is None or not hmac.compare_digest(device.shared_secret, self.psk):
+            raise _DeviceRevokedError
+
+    async def recv_bytes(self) -> bytes | None:
+        frame = await self.transport.recv_bytes()
+        if frame is not None:
+            self.require_paired()
+        return frame
+
+    async def send_bytes(self, payload: bytes) -> None:
+        self.require_paired()
+        await self.transport.send_bytes(payload)
+
+    async def close(self) -> None:
+        await self.transport.close()
 
 
 class NoiseRpcSessionHandler:
@@ -55,25 +89,53 @@ class NoiseRpcSessionHandler:
         signal: relay_domain.AppConnectSignal,
         data_channel: relay_domain.DataChannel,
     ) -> None:
-        auth = self._resolve_auth(signal)
-        if auth is None:
-            _LOGGER.warning("refusing connection without recognized credentials")
-            await data_channel.close()
-            return
-
-        encrypted_channel = await self._accept_encrypted_channel(data_channel, auth.psk)
-        if encrypted_channel is None:
-            await data_channel.close()
-            return
-
-        if signal.device_id is not None:
-            self._secrets_provider.touch_device_last_seen(signal.device_id)
-
-        rpc_server = self._rpc_server_factory(auth.context)
         try:
-            await rpc_server.serve_channel(encrypted_channel)
+            auth = self._resolve_auth(signal)
+            if auth is None:
+                _LOGGER.warning("refusing connection without recognized credentials")
+                return
+            if signal.device_id is None:
+                await self._serve(auth, data_channel)
+                return
+            channel = _DeviceChannel(
+                data_channel, self._secrets_provider, signal.device_id, auth.psk
+            )
+            await self._serve_device(auth, channel)
+        except _DeviceRevokedError:
+            _LOGGER.info("closing session without valid device credentials")
+        except credentials_domain.CorruptedSecretsStoreError:
+            _LOGGER.warning("closing session because credentials are unavailable")
         finally:
-            await encrypted_channel.close()
+            await data_channel.close()
+
+    async def _serve_device(
+        self, auth: _ResolvedSessionAuth, channel: _DeviceChannel
+    ) -> None:
+        session = asyncio.create_task(self._serve(auth, channel))
+        try:
+            while True:
+                done, _ = await asyncio.wait(
+                    (session,), timeout=_REVOCATION_CHECK_SECONDS
+                )
+                if done:
+                    return session.result()
+                channel.require_paired()
+        finally:
+            session.cancel()
+            await asyncio.gather(session, return_exceptions=True)
+
+    async def _serve(
+        self, auth: _ResolvedSessionAuth, channel: relay_domain.DataChannel
+    ) -> None:
+        encrypted = await self._accept_encrypted_channel(channel, auth.psk)
+        if encrypted is None:
+            return
+        device = auth.context.authenticated_device
+        if device is not None and not self._secrets_provider.touch_device_last_seen(
+            device.device_id
+        ):
+            raise _DeviceRevokedError
+        await self._rpc_server_factory(auth.context).serve_channel(encrypted)
 
     async def _accept_encrypted_channel(
         self,

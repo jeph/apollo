@@ -20,7 +20,7 @@ from apollo_plugin.chat import (
     sqlalchemy_store,
 )
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.credentials import crypto_adapter
+from apollo_plugin.credentials import crypto_adapter, file_store
 from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.inbox import domain as inbox_domain
 from apollo_plugin.inbox import rpc_adapter as inbox_rpc
@@ -52,8 +52,10 @@ class _MemoryDataChannel:
         self._inbound = inbound
         self._outbound = outbound
         self.closed = False
+        self.receiving = asyncio.Event()
 
     async def recv_bytes(self) -> bytes | None:
+        self.receiving.set()
         return await self._inbound.get()
 
     async def send_bytes(self, payload: bytes) -> None:
@@ -72,17 +74,6 @@ def _make_channel_pair() -> tuple[_MemoryDataChannel, _MemoryDataChannel]:
         _MemoryDataChannel(inbound=b_to_a, outbound=a_to_b),
         _MemoryDataChannel(inbound=a_to_b, outbound=b_to_a),
     )
-
-
-class _InMemorySecretsRepo:
-    def __init__(self, bundle: credentials_domain.SecretsBundle) -> None:
-        self._bundle: credentials_domain.SecretsBundle | None = bundle
-
-    def load(self) -> credentials_domain.SecretsBundle | None:
-        return self._bundle
-
-    def save(self, bundle: credentials_domain.SecretsBundle) -> None:
-        self._bundle = bundle
 
 
 class _StubDispatcher:
@@ -195,35 +186,39 @@ class _RpcHarness:
     handler: session_handler.NoiseRpcSessionHandler
 
 
+def _device_store(tmp_path: pathlib.Path) -> credentials_domain.SecretsService:
+    generator = crypto_adapter.X25519KeyPairGenerator()
+    repo = file_store.FileSecretsRepository(tmp_path / "secrets.json", generator)
+    return credentials_domain.SecretsService(
+        repository=repo,
+        key_generator=generator,
+        clock=lambda: _FIXED_TIME,
+        lock=repo.lock,
+    )
+
+
 def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
-    keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-    repo = _InMemorySecretsRepo(
-        credentials_domain.SecretsBundle(
-            keypair=keypair,
-            devices=(
-                credentials_domain.PairedDevice(
-                    device_id="phone-a",
-                    name="Phone A",
-                    shared_secret=_PHONE_A_PSK,
-                    preview_key=bytes([0xA1] * 32),
-                    paired_at=_FIXED_TIME,
-                    last_seen_at=_FIXED_TIME,
-                ),
-                credentials_domain.PairedDevice(
-                    device_id="phone-b",
-                    name="Phone B",
-                    shared_secret=_PHONE_B_PSK,
-                    preview_key=bytes([0xB2] * 32),
-                    paired_at=_FIXED_TIME,
-                    last_seen_at=_FIXED_TIME,
-                ),
-            ),
+    secrets_service = _device_store(tmp_path)
+    keypair = secrets_service.ensure_identity()
+    secrets_service.add_device(
+        credentials_domain.PairedDevice(
+            device_id="phone-a",
+            name="Phone A",
+            shared_secret=_PHONE_A_PSK,
+            preview_key=bytes([0xA1] * 32),
+            paired_at=_FIXED_TIME,
+            last_seen_at=_FIXED_TIME,
         ),
     )
-    secrets_service = credentials_domain.SecretsService(
-        repository=repo,
-        key_generator=crypto_adapter.X25519KeyPairGenerator(),
-        clock=lambda: _FIXED_TIME,
+    secrets_service.add_device(
+        credentials_domain.PairedDevice(
+            device_id="phone-b",
+            name="Phone B",
+            shared_secret=_PHONE_B_PSK,
+            preview_key=bytes([0xB2] * 32),
+            paired_at=_FIXED_TIME,
+            last_seen_at=_FIXED_TIME,
+        ),
     )
     pairing_service = pairing_domain.PairingService(
         secrets_service=secrets_service,
@@ -466,6 +461,104 @@ class TestInboxReplies:
 
 
 class TestChatRpcOverNoise:
+    def test_should_disconnect_all_idle_sessions_only_for_the_revoked_device(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def run() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            first = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
+            )
+            second = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="second"
+            )
+            peer = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="peer"
+            )
+            try:
+                _device_store(tmp_path).revoke_device("phone-a")
+
+                async with asyncio.timeout(2):
+                    assert await first[0].recv_message() is None
+                    assert await second[0].recv_message() is None
+                    await peer[0].send_message(
+                        jsonrpcclient.request_json(
+                            "hello",
+                            params={"protocol_version": rpc_domain.PROTOCOL_VERSION},
+                        ).encode()
+                    )
+                    reply = await _recv_json(peer[0])
+                    assert (
+                        reply["result"]["protocol_version"]
+                        == rpc_domain.PROTOCOL_VERSION
+                    )
+            finally:
+                await _close_sessions(harness, [first, second, peer])
+
+        asyncio.run(run())
+
+    def test_should_block_messages_and_events_as_soon_as_pairing_is_removed(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def run() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
+            )
+            peer = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="peer"
+            )
+            request = jsonrpcclient.request_json(
+                "send",
+                params={
+                    "conversation_id": "thread",
+                    "client_message_id": "revoked",
+                    "text": "Do not dispatch",
+                },
+            )
+            try:
+                _device_store(tmp_path).revoke_device("phone-a")
+                harness.inbox.deliver(title=None, content="Private")
+                async with asyncio.timeout(2):
+                    await harness.inbox.publish_arrivals()
+                    await phone[0].send_message(request.encode())
+                    assert await phone[0].recv_message() is None
+                    assert harness.dispatcher.messages == []
+                    assert (await _recv_json(peer[0]))["params"]["content"] == "Private"
+            finally:
+                await _close_sessions(harness, [phone, peer])
+
+        asyncio.run(run())
+
+    def test_should_refuse_a_handshake_when_revoked_while_waiting_for_the_device(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def run() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone, plugin = _make_channel_pair()
+            signal = relay_domain.AppConnectSignal(
+                "opening", harness.keypair.mailbox_id, "phone-a"
+            )
+            task = asyncio.create_task(harness.handler(signal, plugin))
+            cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
+                noise_domain.NoiseHandshakeConfig(
+                    role=noise_domain.NoiseRole.INITIATOR,
+                    psk=_PHONE_A_PSK,
+                    remote_static_public_key=harness.keypair.public_key,
+                )
+            )
+            try:
+                async with asyncio.timeout(2):
+                    await plugin.receiving.wait()
+                    _device_store(tmp_path).revoke_device("phone-a")
+                    with pytest.raises(noise_domain.NoiseHandshakeFailedError):
+                        await noise_domain.perform_initiator_handshake(phone, cipher)
+            finally:
+                await phone.close()
+                await _close_sessions(harness, [(None, task)])
+
+        asyncio.run(run())
+
     def test_should_share_files_only_with_paired_devices_until_deletion(
         self,
         tmp_path: pathlib.Path,

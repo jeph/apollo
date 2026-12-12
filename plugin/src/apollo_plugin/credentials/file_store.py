@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
+import threading
 from typing import TYPE_CHECKING, Any
 
 from apollo_plugin.credentials import domain
@@ -16,6 +18,10 @@ DIR_MODE = atomic_file.PRIVATE_DIR_MODE
 FILE_MODE = atomic_file.PRIVATE_FILE_MODE
 
 
+def _revision(info: os.stat_result) -> tuple[int, ...]:
+    return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_mtime_ns, info.st_size
+
+
 class FileSecretsRepository:
     def __init__(
         self,
@@ -25,20 +31,30 @@ class FileSecretsRepository:
         self._path = path
         self._lock_path = path.with_name(f".{path.name}.lock")
         self._key_generator = key_generator
+        self._cache_lock = threading.Lock()
+        self._cache: tuple[tuple[int, ...], domain.SecretsBundle] | None = None
 
     def lock(self) -> contextlib.AbstractContextManager[None]:
         return atomic_file.file_lock(self._lock_path)
 
     def load(self) -> domain.SecretsBundle | None:
-        if not self._path.exists():
-            return None
         try:
-            raw_text = self._path.read_text(encoding="utf-8")
-            payload = json.loads(raw_text)
-        except (OSError, json.JSONDecodeError) as exc:
+            revision = _revision(self._path.stat())
+            with self._cache_lock:
+                if self._cache is not None and self._cache[0] == revision:
+                    return self._cache[1]
+            with self._path.open(encoding="utf-8") as source:
+                revision = _revision(os.fstat(source.fileno()))
+                payload = json.load(source)
+        except FileNotFoundError:
+            return None
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             msg = f"failed to read secrets file '{self._path}': {exc}"
             raise domain.CorruptedSecretsStoreError(msg) from exc
-        return self._decode_bundle(payload)
+        bundle = self._decode_bundle(payload)
+        with self._cache_lock:
+            self._cache = revision, bundle
+        return bundle
 
     def save(self, bundle: domain.SecretsBundle) -> None:
         encoded = json.dumps(self._encode_bundle(bundle), indent=2, sort_keys=True)

@@ -44,6 +44,8 @@ hermes plugins install jeph/apollo#plugin
 
 Hermes skips the prompt if the variable is already set. It saves a nonempty answer in the profile’s `.env` before Apollo validates it. If you skipped the prompt or entered an invalid address, set `APOLLO_RELAY_URL` in that file and restart the gateway.
 
+Run `hermes apollo devices` to list paired devices. `hermes apollo revoke <device-id>` disconnects all sessions for that device and blocks reconnection until it pairs again. Other devices stay connected. Revocation leaves local history on the revoked device.
+
 Upgrade the relay and Hermes plugin together. Both plugin sockets require proof of the existing identity on `/v2/plugin/`. Older plugins cannot connect. The phone path and stored pairing keys stay unchanged. Keep proxy request URLs out of access logs because phone URLs contain routing identifiers. Only isolated local development should set `APOLLO_ALLOW_INSECURE_WS=1` on Hermes.
 
 ## Relay limits and deployment
