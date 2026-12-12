@@ -28,7 +28,10 @@ final class AsyncQueue<T> {
 }
 
 final class MemoryTransportChannel implements BinaryTransportChannel {
-  new({required this._inbound, required this._outbound});
+  new({required this._inbound, required this._outbound, this.closeCode});
+
+  @override
+  int? closeCode;
 
   final AsyncQueue<Uint8List?> _inbound;
   final AsyncQueue<Uint8List?> _outbound;

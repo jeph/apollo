@@ -4,10 +4,22 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/home/domain/app_info.dart';
+import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/appearance_fakes.dart';
+import '../../support/pairing_fakes.dart';
+
+PairingController _readyPairingController() {
+  return PairingController(
+    service: buildTestPairingService(),
+    initialState: PairingReady(
+      gateway: buildTestPairedGateway(),
+      connectionStatus: GatewayConnectionStatus.connected,
+    ),
+  );
+}
 
 void main() {
   group('ApolloApp', () {
@@ -30,6 +42,7 @@ void main() {
           config: config,
           appInfoRepository: repository,
           appearanceController: appearanceController,
+          pairingController: _readyPairingController(),
         ),
       );
 
@@ -57,6 +70,7 @@ void main() {
           config: config,
           appInfoRepository: repository,
           appearanceController: appearanceController,
+          pairingController: _readyPairingController(),
         ),
       );
 
@@ -82,6 +96,7 @@ void main() {
             config: config,
             appInfoRepository: appInfoRepo,
             appearanceController: controller,
+            pairingController: _readyPairingController(),
           ),
         );
 
@@ -114,6 +129,7 @@ void main() {
             config: config,
             appInfoRepository: appInfoRepo,
             appearanceController: controller,
+            pairingController: _readyPairingController(),
           ),
         );
 

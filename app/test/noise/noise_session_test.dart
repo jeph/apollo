@@ -38,6 +38,9 @@ final class _AsyncQueue<T> {
 final class _MemoryTransportChannel implements BinaryTransportChannel {
   new({required this._inbound, required this._outbound});
 
+  @override
+  int? get closeCode => null;
+
   final _AsyncQueue<Uint8List?> _inbound;
   final _AsyncQueue<Uint8List?> _outbound;
   final List<Uint8List> sentFrames = [];

@@ -5,6 +5,7 @@ import 'package:apollo/noise/domain/noise_framing.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
+import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
 final class ConnectedGateway {
@@ -55,8 +56,15 @@ final class GatewayConnectionService {
         cipher: cipher,
         framingConfig: _framingConfig,
       );
-    } catch (_) {
+    } on Object {
+      final closeCode = transport.closeCode;
       await transport.close();
+      if (_isGatewayUnavailableCloseCode(closeCode)) {
+        throw RpcTransportException(
+          'Hermes gateway is currently unavailable (close code $closeCode)',
+          errorCode: closeCode,
+        );
+      }
       rethrow;
     }
 
@@ -72,5 +80,11 @@ final class GatewayConnectionService {
       await client.close();
       rethrow;
     }
+  }
+
+  static bool _isGatewayUnavailableCloseCode(int? closeCode) {
+    return closeCode == relayCloseCodePluginOffline ||
+        closeCode == relayCloseCodePluginConnectTimeout ||
+        closeCode == relayCloseCodeTooManyPendingSessions;
   }
 }

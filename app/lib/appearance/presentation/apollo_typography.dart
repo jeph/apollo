@@ -57,6 +57,14 @@ abstract final class ApolloTypography {
     color: colors.ink,
   );
 
+  static TextStyle lede(ApolloColors colors) => TextStyle(
+    fontFamily: apolloSansFontFamily,
+    fontSize: 20,
+    height: 28 / 20,
+    fontWeight: FontWeight.w400,
+    color: colors.ink2,
+  );
+
   static TextStyle subtitle(ApolloColors colors) => TextStyle(
     fontFamily: apolloSansFontFamily,
     fontSize: 17,

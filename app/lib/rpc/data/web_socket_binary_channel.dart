@@ -16,6 +16,9 @@ final class WebSocketBinaryChannel implements BinaryTransportChannel {
   bool _closed = false;
 
   @override
+  int? get closeCode => _channel.closeCode;
+
+  @override
   Future<Uint8List?> receiveBytes() async {
     if (_closed) {
       return null;

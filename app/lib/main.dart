@@ -7,9 +7,20 @@ import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/home/data/static_app_info_repository.dart';
 import 'package:apollo/home/domain/app_info.dart';
+import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
+import 'package:apollo/pairing/data/cryptography_sha256_digest.dart';
+import 'package:apollo/pairing/data/platform_device_name_provider.dart';
+import 'package:apollo/pairing/data/rpc_pairing_gateway_connector.dart';
+import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
+import 'package:apollo/pairing/domain/pairing_service.dart';
+import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
+import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
+import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> main() async {
@@ -44,6 +55,25 @@ Future<void> main() async {
   );
   await appearanceController.load();
 
+  final gatewayConnectionService = GatewayConnectionService(
+    connector: WebSocketChannelConnector(),
+    cipherFactory: CryptographyNoiseCipherFactory(),
+    rpcClientFactory: const JsonRpcClientFactory(),
+  );
+  final pairingService = PairingService(
+    credentialRepository: const SecureStorageCredentialRepository(
+      storage: FlutterSecureStorage(),
+    ),
+    gatewayConnector: RpcPairingGatewayConnector(
+      connectionService: gatewayConnectionService,
+    ),
+    sha256: CryptographySha256Digest(),
+    deviceNameProvider: const PlatformDeviceNameProvider(),
+    allowCleartextRelay: config.allowCleartextRelay,
+  );
+  final pairingController = PairingController(service: pairingService);
+  await pairingController.load();
+
   final repository = StaticAppInfoRepository(
     appInfo: AppInfo(title: config.appName, message: 'Hello, Apollo!'),
   );
@@ -52,6 +82,7 @@ Future<void> main() async {
       config: config,
       appInfoRepository: repository,
       appearanceController: appearanceController,
+      pairingController: pairingController,
     ),
   );
 }

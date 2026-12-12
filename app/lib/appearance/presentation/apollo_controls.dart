@@ -25,29 +25,40 @@ class ApolloButton extends StatelessWidget {
     final style = _resolveStyle(colors);
     final isDisabled = onPressed == null;
 
-    return SizedBox(
-      width: double.infinity,
-      height: style.height,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: double.infinity,
+        minHeight: style.height,
+      ),
       child: Material(
         color: style.background,
         borderRadius: ApolloRadii.buttonBorder,
         child: InkWell(
           onTap: onPressed,
           borderRadius: ApolloRadii.buttonBorder,
-          child: Opacity(
-            opacity: isDisabled ? 0.45 : 1,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon != null) ...[
-                  IconTheme(
-                    data: IconThemeData(color: style.foreground, size: 20),
-                    child: icon!,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            child: Opacity(
+              opacity: isDisabled ? 0.45 : 1,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    IconTheme(
+                      data: IconThemeData(color: style.foreground, size: 20),
+                      child: icon!,
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: style.textStyle,
+                    ),
                   ),
-                  const SizedBox(width: 10),
                 ],
-                Text(label, style: style.textStyle),
-              ],
+              ),
             ),
           ),
         ),
@@ -291,6 +302,41 @@ class ApolloSwitch extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class ApolloInfoRow extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.value,
+    this.isMono = false,
+    super.key,
+  });
+
+  final String label;
+  final String value;
+  final bool isMono;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final valueStyle = isMono
+        ? ApolloTypography.mono(colors)
+        : ApolloTypography.rowValue(colors);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: ApolloTypography.body(colors)),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(value, textAlign: TextAlign.end, style: valueStyle),
+          ),
+        ],
       ),
     );
   }
