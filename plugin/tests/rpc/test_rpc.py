@@ -76,6 +76,18 @@ class _StubPairHandler:
         return self._response
 
 
+class _ReadInboxHandler:
+    def __init__(self) -> None:
+        self.through_id: int | None = None
+
+    async def handle_read_inbox(
+        self,
+        request: rpc_domain.ReadInboxRequest,
+    ) -> rpc_domain.ReadInboxResponse:
+        self.through_id = request.through_id
+        return rpc_domain.ReadInboxResponse(through_id=request.through_id)
+
+
 class _InMemorySecretsRepo:
     def __init__(self, bundle: credentials_domain.SecretsBundle) -> None:
         self._bundle: credentials_domain.SecretsBundle | None = bundle
@@ -292,6 +304,7 @@ class TestWireSchemaExport:
             "HistoryMessageWire",
             "HistoryParams",
             "HistoryResult",
+            "InboxCardWire",
             "MessageEventParams",
             "ModelPickerModelWire",
             "ModelPickerPromptWire",
@@ -302,6 +315,8 @@ class TestWireSchemaExport:
             "PromptClosedEventParams",
             "PromptEventParams",
             "QuestionPromptWire",
+            "ReadInboxParams",
+            "ReadInboxResult",
             "RenameParams",
             "RenameResult",
             "RespondParams",
@@ -379,6 +394,71 @@ class TestWireSchemaExport:
         target.write_text('{"stale": true}\n', encoding="utf-8")
 
         assert schema_export.main(["--output", str(target), "--check"]) == 1
+
+
+class TestInboxWire:
+    def test_should_preserve_order_read_state_and_reply_links_in_sync(self) -> None:
+        response = rpc_domain.SyncResponse(
+            conversations=(),
+            inbox=(
+                rpc_domain.InboxCard(
+                    card_id=1,
+                    title="Résumé",
+                    content="朝のニュース\nDetails",
+                    created_at_ms=1234,
+                    is_read=True,
+                    conversation_id="reply-1",
+                ),
+                rpc_domain.InboxCard(
+                    card_id=3,
+                    title=None,
+                    content="New message",
+                    created_at_ms=5678,
+                    is_read=False,
+                    conversation_id=None,
+                ),
+            ),
+        )
+
+        actual = wire_models.sync_result_from_domain(response).model_dump(mode="json")
+
+        assert actual == {
+            "conversations": [],
+            "prompts": [],
+            "inbox": [
+                {
+                    "card_id": 1,
+                    "title": "Résumé",
+                    "content": "朝のニュース\nDetails",
+                    "created_at_ms": 1234,
+                    "is_read": True,
+                    "conversation_id": "reply-1",
+                },
+                {
+                    "card_id": 3,
+                    "title": None,
+                    "content": "New message",
+                    "created_at_ms": 5678,
+                    "is_read": False,
+                    "conversation_id": None,
+                },
+            ],
+        }
+
+    def test_should_include_the_source_card_when_starting_a_reply(self) -> None:
+        params = wire_models.SendParams(
+            conversation_id="reply-1",
+            client_message_id="message-2",
+            text="Tell me more",
+            inbox_card_id=7,
+        )
+
+        assert wire_models.send_params_to_domain(params) == rpc_domain.SendRequest(
+            conversation_id="reply-1",
+            client_message_id="message-2",
+            text="Tell me more",
+            inbox_card_id=7,
+        )
 
 
 class TestJsonRpcNoiseSession:
@@ -496,7 +576,34 @@ class TestJsonRpcNoiseSession:
 
         asyncio.run(_scenario())
 
-    def test_should_return_invalid_params_for_wrong_field_type(self) -> None:
+    @pytest.mark.parametrize(
+        ("method", "params"),
+        [
+            ("hello", {"protocol_version": "1"}),
+            ("read_inbox", {}),
+            ("read_inbox", {"through_id": None}),
+            ("read_inbox", {"through_id": 0}),
+            ("read_inbox", {"through_id": -1}),
+            ("read_inbox", {"through_id": True}),
+            ("read_inbox", {"through_id": "2"}),
+            ("read_inbox", {"through_id": 2.0}),
+            ("read_inbox", {"through_id": 2**63}),
+            (
+                "send",
+                {
+                    "conversation_id": "reply-1",
+                    "client_message_id": "message-2",
+                    "text": "Tell me more",
+                    "inbox_card_id": 0,
+                },
+            ),
+        ],
+    )
+    def test_should_reject_missing_or_invalid_parameters_before_dispatch(
+        self,
+        method: str,
+        params: dict[str, object],
+    ) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
             service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
@@ -506,14 +613,33 @@ class TestJsonRpcNoiseSession:
             )
             server_task = asyncio.create_task(server.serve())
 
-            reply = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_HELLO,
-                {"protocol_version": "1"},
-                request_id=1,
-            )
+            reply = await _send_rpc(init_ch, method, params)
             assert reply["error"]["code"] == jsonrpc_adapter.JSONRPC_INVALID_PARAMS_CODE
+            assert reply["error"]["data"]["reason"] == "invalid_params"
 
+            await init_ch.close()
+            await server_task
+
+        asyncio.run(_scenario())
+
+    def test_should_apply_the_read_boundary_and_return_it_to_the_client(self) -> None:
+        async def _scenario() -> None:
+            init_ch, resp_ch = await _open_noise_pair()
+            handler = _ReadInboxHandler()
+            service = rpc_domain.CoreRpcService(
+                plugin_version="0.1.0",
+                handlers=rpc_domain.RpcHandlers(read_inbox_handler=handler),
+            )
+            server = jsonrpc_adapter.JsonRpcNoiseSession(
+                resp_ch,
+                jsonrpc_adapter.build_rpc_methods(service),
+            )
+            server_task = asyncio.create_task(server.serve())
+
+            reply = await _send_rpc(init_ch, "read_inbox", {"through_id": 13})
+
+            assert handler.through_id == 13
+            assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"through_id": 13}}
             await init_ch.close()
             await server_task
 
@@ -832,6 +958,14 @@ class TestNoiseRpcSessionHandler:
                 hello_reply["result"]["protocol_version"] == rpc_domain.PROTOCOL_VERSION
             )
 
+            denied = await _send_rpc(
+                init_ch,
+                "read_inbox",
+                {"through_id": 1},
+                request_id=5,
+            )
+            assert denied["error"]["code"] == jsonrpc_adapter.ERROR_CODE_UNAUTHORIZED
+            assert denied["error"]["data"]["reason"] == "unauthorized"
             pair_reply = await _send_rpc(
                 init_ch,
                 rpc_domain.METHOD_PAIR,

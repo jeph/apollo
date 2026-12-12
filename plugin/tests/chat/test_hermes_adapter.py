@@ -65,6 +65,8 @@ class _FakeMessageEvent:
     user_name: str | None
     source: _FakeSource
     message_id: str | None
+    reply_to_message_id: str | None = None
+    reply_to_text: str | None = None
 
 
 class _FakeBasePlatformAdapter:

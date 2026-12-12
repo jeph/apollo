@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import enum
+from typing import Annotated, TypeAlias
 
 import pydantic
 
@@ -13,6 +14,8 @@ REASON_GATEWAY_UNAVAILABLE = "gateway_unavailable"
 REASON_INVALID_PARAMS = "invalid_params"
 REASON_NOT_FOUND = "not_found"
 REASON_CONFLICT = "conflict"
+
+_InboxCardId: TypeAlias = Annotated[int, pydantic.Field(gt=0, le=2**63 - 1)]
 
 
 class ApolloWireModel(pydantic.BaseModel):
@@ -103,6 +106,7 @@ class SendParams(ApolloWireModel):
     conversation_id: str
     client_message_id: str
     text: str
+    inbox_card_id: _InboxCardId | None = None
 
 
 class SendResult(ApolloWireModel):
@@ -267,9 +271,27 @@ class CommandsResult(ApolloWireModel):
     commands: list[SlashCommandWire] = pydantic.Field(default_factory=list)
 
 
+class InboxCardWire(ApolloWireModel):
+    card_id: _InboxCardId
+    title: str | None = None
+    content: str
+    created_at_ms: int
+    is_read: bool
+    conversation_id: str | None = None
+
+
 class SyncResult(ApolloWireModel):
     conversations: list[ConversationSummaryWire]
     prompts: list[PromptEventParams] = pydantic.Field(default_factory=list)
+    inbox: list[InboxCardWire] = pydantic.Field(default_factory=list)
+
+
+class ReadInboxParams(ApolloWireModel):
+    through_id: _InboxCardId
+
+
+class ReadInboxResult(ApolloWireModel):
+    through_id: _InboxCardId
 
 
 class RenameParams(ApolloWireModel):
@@ -397,6 +419,8 @@ class ApolloWireSchema(ApolloWireModel):
     stop_result: StopResult
     sync_params: SyncParams
     sync_result: SyncResult
+    read_inbox_params: ReadInboxParams
+    read_inbox_result: ReadInboxResult
     rename_params: RenameParams
     rename_result: RenameResult
     delete_params: DeleteParams
@@ -412,6 +436,7 @@ class ApolloWireSchema(ApolloWireModel):
     delta_event_params: DeltaEventParams
     step_event_params: StepEventParams
     conversation_event_params: ConversationEventParams
+    inbox_event_params: InboxCardWire
     prompt_event_params: PromptEventParams
     prompt_closed_event_params: PromptClosedEventParams
     rpc_error_data: RpcErrorData
@@ -447,6 +472,7 @@ def send_params_to_domain(params: SendParams) -> rpc_domain.SendRequest:
         conversation_id=params.conversation_id,
         client_message_id=params.client_message_id,
         text=params.text,
+        inbox_card_id=params.inbox_card_id,
     )
 
 
@@ -616,13 +642,35 @@ def _slash_confirm_from_domain(
     )
 
 
+def inbox_card_from_domain(card: rpc_domain.InboxCard) -> InboxCardWire:
+    return InboxCardWire(
+        card_id=card.card_id,
+        title=card.title,
+        content=card.content,
+        created_at_ms=card.created_at_ms,
+        is_read=card.is_read,
+        conversation_id=card.conversation_id,
+    )
+
+
 def sync_result_from_domain(response: rpc_domain.SyncResponse) -> SyncResult:
     return SyncResult(
         conversations=[
             _conversation_summary_from_domain(item) for item in response.conversations
         ],
         prompts=[pending_prompt_from_domain(item) for item in response.prompts],
+        inbox=[inbox_card_from_domain(card) for card in response.inbox],
     )
+
+
+def read_inbox_params_to_domain(params: ReadInboxParams) -> rpc_domain.ReadInboxRequest:
+    return rpc_domain.ReadInboxRequest(through_id=params.through_id)
+
+
+def read_inbox_result_from_domain(
+    response: rpc_domain.ReadInboxResponse,
+) -> ReadInboxResult:
+    return ReadInboxResult(through_id=response.through_id)
 
 
 def respond_params_to_domain(params: RespondParams) -> rpc_domain.RespondRequest:

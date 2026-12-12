@@ -7,6 +7,8 @@ import os
 import uuid
 from typing import TYPE_CHECKING
 
+import sqlalchemy.exc
+
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import (
     conversations,
@@ -26,6 +28,11 @@ from apollo_plugin.commands import hermes_adapter as commands_hermes
 from apollo_plugin.commands import rpc_adapter as commands_rpc_adapter
 from apollo_plugin.credentials import crypto_adapter, file_store
 from apollo_plugin.credentials import domain as credentials_domain
+from apollo_plugin.inbox import bridge as inbox_bridge
+from apollo_plugin.inbox import domain as inbox_domain
+from apollo_plugin.inbox import hermes_adapter as inbox_hermes
+from apollo_plugin.inbox import rpc_adapter as inbox_rpc
+from apollo_plugin.inbox import sqlalchemy_store as inbox_storage
 from apollo_plugin.lifecycle import domain as lifecycle_domain
 from apollo_plugin.lifecycle import hermes_adapter
 from apollo_plugin.noise import noiseprotocol_adapter
@@ -45,6 +52,7 @@ from apollo_plugin.storage import sqlalchemy_db
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Mapping
+
 
 PLUGIN_METADATA = lifecycle_domain.PluginMetadata(
     name=plugin_config.PLUGIN_NAME,
@@ -68,6 +76,23 @@ def _utc_now() -> dt.datetime:
     return dt.datetime.now(tz=dt.UTC)
 
 
+def _now_ms() -> int:
+    return chat_domain.datetime_to_epoch_ms(_utc_now())
+
+
+def _save_standalone(db_path: pathlib.Path, content: str) -> inbox_domain.InboxCard:
+    engine = sqlalchemy_db.create_sqlite_engine(db_path)
+    try:
+        sqlalchemy_db.initialize_schema(engine)
+        return inbox_storage.SqlAlchemyInboxStore(engine).add(
+            title=None, content=content, created_at_ms=_now_ms()
+        )
+    except sqlalchemy.exc.SQLAlchemyError as error:
+        raise inbox_domain.InboxUnavailableError from error
+    finally:
+        engine.dispose()
+
+
 class _ChatPromptReplyPublisher:
     def __init__(self, chat_service_ref: list[chat_domain.ChatService]) -> None:
         self._chat_service_ref = chat_service_ref
@@ -76,6 +101,22 @@ class _ChatPromptReplyPublisher:
         if not self._chat_service_ref:
             return
         await self._chat_service_ref[0].on_assistant_reply(conversation_id, content)
+
+
+def _build_inbox(
+    engine: sqlalchemy.Engine,
+    event_hub: event_broadcaster.SessionEventHub,
+    conversation_store: conversations.ConversationStore,
+) -> inbox_domain.InboxService:
+    async def _conversation_exists(conversation_id: str) -> bool:
+        return await conversation_store.get_conversation(conversation_id) is not None
+
+    return inbox_domain.InboxService(
+        store=inbox_storage.SqlAlchemyInboxStore(engine),
+        publish=inbox_rpc.InboxEventPublisher(event_hub).publish,
+        conversation_exists=_conversation_exists,
+        now_ms=_now_ms,
+    )
 
 
 def _build_platform_runtime(
@@ -110,16 +151,19 @@ def _build_platform_runtime(
     prompt_rpc_adapter = prompts_rpc_adapter.PromptRpcAdapter(
         prompt_service=prompt_service,
     )
-    command_service = commands_domain.CommandRegistryService(
-        catalog=commands_hermes.HermesCommandRegistryAdapter(),
-    )
     commands_rpc = commands_rpc_adapter.CommandsRpcAdapter(
-        command_service=command_service,
+        command_service=commands_domain.CommandRegistryService(
+            catalog=commands_hermes.HermesCommandRegistryAdapter(),
+        ),
     )
     conversation_store = hermes_conversation_store.HermesConversationStore(
         ctx.hermes_home,
         route_cleaner=route_cleaner,
     )
+
+    inbox = _build_inbox(engine, event_hub, conversation_store)
+    read_inbox = inbox_rpc.InboxRpcAdapter(inbox)
+    bridge = inbox_bridge.InboxBridge(inbox)
 
     def _on_conversation_deleted(conv_id: str) -> None:
         if chat_service_ref:
@@ -148,17 +192,21 @@ def _build_platform_runtime(
             flush_scheduler=flush_scheduler,
             turn_lifecycle_listener=conversation_service,
             has_active_prompt=prompt_service.has_active_prompt,
+            inbox=inbox,
         ),
     )
     chat_service_ref.append(chat_service)
     conversation_rpc_adapter = rpc_adapter.ConversationRpcAdapter(
         conversation_service=conversation_service,
         active_prompts_provider=prompt_service.list_active_prompts,
+        inbox=inbox,
     )
-    history_store = hermes_history_store.HermesHistoryStore(ctx.hermes_home)
-    history_service = history.HistoryService(store=history_store)
     history_rpc_adapter = rpc_adapter.HistoryRpcAdapter(
-        history_service=history_service,
+        history_service=history.HistoryService(
+            store=hermes_history_store.HermesHistoryStore(
+                ctx.hermes_home, lookup_card=inbox.for_conversation
+            ),
+        ),
     )
     event_hub.set_catchup_events_factory(
         lambda: event_publisher.build_catchup_events(
@@ -193,6 +241,7 @@ def _build_platform_runtime(
                 history_handler=history_rpc_adapter,
                 respond_handler=prompt_rpc_adapter,
                 commands_handler=commands_rpc,
+                read_inbox_handler=read_inbox,
             )
             observer = event_hub
         rpc_service = rpc_domain.CoreRpcService(
@@ -203,6 +252,14 @@ def _build_platform_runtime(
             jsonrpc_adapter.build_rpc_methods(rpc_service),
             event_observer=observer,
         )
+
+    def _connected(loop: asyncio.AbstractEventLoop) -> None:
+        ctx.turn_hook_bridge.bind(loop, chat_service)
+        bridge.start(loop)
+
+    def _disconnected() -> None:
+        bridge.stop()
+        ctx.turn_hook_bridge.unbind(chat_service)
 
     def _close_resources() -> None:
         conversation_service.close()
@@ -237,8 +294,9 @@ def _build_platform_runtime(
         stop_anchor_id_factory=lambda: uuid.uuid4().hex,
         prompt_service=prompt_service,
         prompt_bridge=prompt_bridge,
-        on_connected=lambda loop: ctx.turn_hook_bridge.bind(loop, chat_service),
-        on_disconnected=lambda: ctx.turn_hook_bridge.unbind(chat_service),
+        inbox=inbox,
+        on_connected=_connected,
+        on_disconnected=_disconnected,
         close_resources=_close_resources,
     )
 
@@ -319,6 +377,9 @@ def _compose_surfaces(
         ),
         pairing_controller_factory=lambda: pairing_service,
         qr_renderer=qr_renderer,
+        standalone_sender=inbox_hermes.StandaloneInboxSender(
+            lambda text: _save_standalone(runtime_config.database_path, text),
+        ),
         turn_hooks=hermes_adapter.TurnHookCallbacks(
             on_stream_delta=turn_hook_bridge.handle_stream_delta,
             on_stream_end=turn_hook_bridge.handle_stream_end,

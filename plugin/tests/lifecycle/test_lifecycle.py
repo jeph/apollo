@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import pathlib
 from typing import TYPE_CHECKING, Any
 
@@ -10,6 +11,8 @@ from apollo_plugin.lifecycle import domain
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
+
+    import pytest
 
 
 class FakeLifecycleRegistrar:
@@ -152,6 +155,27 @@ class TestRegister:
             "on_tool_start",
             "post_tool_call",
         ]
+
+    def test_should_route_hermes_home_delivery_to_the_inbox(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        monkeypatch.setenv("APOLLO_DATA_DIR", str(tmp_path))
+        monkeypatch.setenv("APOLLO_RELAY_URL", "wss://relay.example.com/")
+        ctx = FakeHermesContext()
+
+        apollo_plugin.register(ctx)
+        platform = ctx.registered_platforms[0]
+
+        assert platform["env_enablement_fn"]() == {
+            "relay_url": "wss://relay.example.com",
+            "home_channel": {"chat_id": "inbox", "name": "Inbox"},
+        }
+        assert platform["cron_deliver_env_var"] == "APOLLO_HOME_CHANNEL"
+        assert asyncio.run(
+            platform["standalone_sender_fn"](object(), "inbox", "Reminder"),
+        ) == {"success": True, "message_id": "1"}
 
 
 class TestRuntimeConfig:

@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 from apollo_plugin.chat import conversations, history
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.inbox import domain as inbox_domain
+from apollo_plugin.inbox import rpc_adapter as inbox_rpc_adapter
 from apollo_plugin.prompts import rpc_adapter as prompt_rpc_adapter
 from apollo_plugin.rpc import domain as rpc_domain
 
@@ -33,9 +35,14 @@ class ChatRpcAdapter:
                     conversation_id=request.conversation_id,
                     client_message_id=request.client_message_id,
                     text=request.text,
+                    inbox_card_id=request.inbox_card_id,
                 ),
                 sender=self._sender,
             )
+        except inbox_domain.CardNotFoundError as exc:
+            raise rpc_domain.NotFoundError(str(exc)) from exc
+        except inbox_domain.ReplyConflictError as exc:
+            raise rpc_domain.ConflictError(str(exc)) from exc
         except chat_domain.InvalidChatParamsError as exc:
             raise rpc_domain.InvalidParamsError(exc.details) from exc
         except chat_domain.GatewayUnavailableError as exc:
@@ -72,11 +79,13 @@ class ConversationRpcAdapter:
         self,
         *,
         conversation_service: conversations.ConversationService,
+        inbox: inbox_domain.InboxService | None = None,
         active_prompts_provider: (
             Callable[[], Sequence[prompts_domain.ActivePrompt]] | None
         ) = None,
     ) -> None:
         self._conversation_service = conversation_service
+        self._inbox = inbox
         self._active_prompts_provider = active_prompts_provider
 
     async def handle_sync(
@@ -94,6 +103,9 @@ class ConversationRpcAdapter:
             else ()
         )
         return rpc_domain.SyncResponse(
+            inbox=tuple(inbox_rpc_adapter.to_rpc(card) for card in self._inbox.cards())
+            if self._inbox
+            else (),
             conversations=tuple(
                 rpc_domain.ConversationSummary(
                     conversation_id=item.conversation_id,
@@ -157,6 +169,8 @@ class ConversationRpcAdapter:
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
 
+        if result.deleted and self._inbox is not None:
+            await self._inbox.unlink_conversation(result.conversation_id)
         return rpc_domain.DeleteResponse(
             conversation_id=result.conversation_id,
             deleted=result.deleted,

@@ -7,6 +7,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 import jsonrpcclient
+import pytest
 
 from apollo_plugin.chat import (
     activity,
@@ -19,6 +20,9 @@ from apollo_plugin.chat import (
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
+from apollo_plugin.inbox import domain as inbox_domain
+from apollo_plugin.inbox import rpc_adapter as inbox_rpc
+from apollo_plugin.inbox import sqlalchemy_store as inbox_storage
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
@@ -178,6 +182,7 @@ class _InMemoryHistoryStore:
 class _RpcHarness:
     keypair: credentials_domain.KeyPair
     pairing_psk: bytes
+    inbox: inbox_domain.InboxService
     dispatcher: _StubDispatcher
     conversation_store: _InMemoryConversationStore
     conversation_service: conversations.ConversationService
@@ -226,14 +231,23 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
         relay_url_resolver=lambda: "wss://relay.example.com",
     )
     pairing_session = pairing_service.create_pairing_session()
-    dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(
-        sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db"),
-    )
+    engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
+    dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
     hub = event_broadcaster.SessionEventHub()
     publisher = event_broadcaster.RpcChatEventPublisher(hub)
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     dispatcher = _StubDispatcher()
     conversation_store = _InMemoryConversationStore()
+
+    async def _exists(conversation_id: str) -> bool:
+        return conversation_id in conversation_store.items
+
+    inbox = inbox_domain.InboxService(
+        store=inbox_storage.SqlAlchemyInboxStore(engine),
+        publish=inbox_rpc.InboxEventPublisher(hub).publish,
+        conversation_exists=_exists,
+        now_ms=lambda: _FIXED_TIME_MS,
+    )
     chat_ref: list[chat_domain.ChatService] = []
     conversation_service = conversations.ConversationService(
         conversations.ConversationDependencies(
@@ -258,6 +272,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
             clock=lambda: _FIXED_TIME,
             flush_scheduler=flush_scheduler,
             turn_lifecycle_listener=conversation_service,
+            inbox=inbox,
         ),
         delta_batch_config=chat_domain.DeltaBatchConfig(
             interval=dt.timedelta(milliseconds=10),
@@ -267,6 +282,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
     chat_ref.append(chat_service)
     conv_adapter = rpc_adapter.ConversationRpcAdapter(
         conversation_service=conversation_service,
+        inbox=inbox,
     )
     history_store = _InMemoryHistoryStore()
     history_service = history.HistoryService(store=history_store)
@@ -308,6 +324,9 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
                 rename_handler=conv_handler,
                 delete_handler=conv_handler,
                 history_handler=hist_handler,
+                read_inbox_handler=inbox_rpc.InboxRpcAdapter(inbox)
+                if observer
+                else None,
             ),
         )
         return jsonrpc_adapter.JsonRpcNoiseServer(
@@ -322,6 +341,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
         pairing_challenge_provider=pairing_service,
     )
     return _RpcHarness(
+        inbox=inbox,
         keypair=keypair,
         pairing_psk=pairing_session.payload.pairing_secret,
         dispatcher=dispatcher,
@@ -405,7 +425,125 @@ async def _close_sessions(
     harness.dedup_store.close()
 
 
+class TestInboxReplies:
+    def test_should_only_allow_one_pending_reply_and_release_deleted_threads(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            inbox = harness.inbox
+            card = inbox.deliver(title=None, content="First")
+            other = inbox.deliver(title=None, content="Second")
+            try:
+                async with inbox.reply_to(card.card_id, "thread"):
+                    with pytest.raises(
+                        inbox_domain.ReplyConflictError, match="already has"
+                    ):
+                        async with inbox.reply_to(card.card_id, "second"):
+                            pytest.fail("Duplicate reply was dispatched")
+                    with pytest.raises(
+                        inbox_domain.ReplyConflictError, match="already belongs"
+                    ):
+                        async with inbox.reply_to(other.card_id, "thread"):
+                            pytest.fail("Two cards claimed the same thread")
+                assert inbox.cards() == (
+                    dataclasses.replace(card, is_read=True, conversation_id="thread"),
+                    other,
+                )
+                await inbox.unlink_conversation("thread")
+                assert inbox.cards() == (dataclasses.replace(card, is_read=True), other)
+            finally:
+                await _close_sessions(harness, [])
+
+        asyncio.run(_scenario())
+
+
 class TestChatRpcOverNoise:
+    def test_should_share_read_and_reply_state_and_retry_failed_dispatch(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            first = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="sess-a"
+            )
+            second = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="sess-b"
+            )
+            phone, peer = first[0], second[0]
+
+            async def _send(method: str, **params: object) -> None:
+                await phone.send_message(
+                    jsonrpcclient.request_json(method, params=params, id=1).encode()
+                )
+
+            async def _expect_card(expected: dict[str, object]) -> None:
+                for device in (phone, peer):
+                    assert await _recv_json(device) == {
+                        "jsonrpc": "2.0",
+                        "method": "inbox",
+                        "params": expected,
+                    }
+
+            try:
+                card = harness.inbox.deliver(
+                    title="Résumé", content="第一行\n" + "à" * 40000
+                )
+                expected: dict[str, object] = {
+                    "card_id": card.card_id,
+                    "content": card.content,
+                    "title": "Résumé",
+                    "created_at_ms": _FIXED_TIME_MS,
+                    "is_read": False,
+                    "conversation_id": None,
+                }
+                await harness.inbox.publish_arrivals()
+                await _expect_card(expected)
+                await _send("read_inbox", through_id=card.card_id)
+                expected["is_read"] = True
+                await _expect_card(expected)
+                assert (await _recv_json(phone))["result"] == {
+                    "through_id": card.card_id
+                }
+                params = {
+                    "conversation_id": "thread",
+                    "client_message_id": "reply",
+                    "text": "Explain",
+                    "inbox_card_id": card.card_id,
+                }
+                harness.dispatcher.fail_unavailable = True
+                await _send("send", **params)
+                assert (await _recv_json(phone))["error"]["code"] == -32004
+                harness.dispatcher.fail_unavailable = False
+                await _send("send", **params)
+                expected["conversation_id"] = "thread"
+                await _expect_card(expected)
+                for device in (phone, peer):
+                    assert (await _recv_json(device))["params"]["content"] == "Explain"
+                assert (await _recv_json(phone))["result"]["deduplicated"] is False
+                await _send("send", **params)
+                assert (await _recv_json(phone))["result"]["deduplicated"] is True
+                await _send(
+                    "send",
+                    **{
+                        **params,
+                        "conversation_id": "another",
+                        "client_message_id": "different",
+                    },
+                )
+                assert (await _recv_json(phone))["error"]["code"] == -32006
+                await _send("sync")
+                assert (await _recv_json(phone))["result"]["inbox"] == [expected]
+                assert [
+                    message.reply_to for message in harness.dispatcher.messages
+                ] == [dataclasses.replace(card, is_read=True)]
+            finally:
+                await _close_sessions(harness, [first, second])
+
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
+
     def test_should_send_message_deduplicate_and_broadcast_to_paired_devices(
         self,
         tmp_path: pathlib.Path,
@@ -924,6 +1062,7 @@ class TestChatRpcOverNoise:
                         },
                     ],
                     "prompts": [],
+                    "inbox": [],
                 }
 
                 rename_req = jsonrpcclient.request_json(

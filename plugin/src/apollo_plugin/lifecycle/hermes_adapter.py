@@ -8,10 +8,11 @@ from typing import TYPE_CHECKING, Protocol
 from apollo_plugin import cli as apollo_cli
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import hermes_platform_adapter
+from apollo_plugin.inbox import domain as inbox_domain
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from apollo_plugin.chat import domain as chat_domain
     from apollo_plugin.pairing import cli_adapter as pairing_cli
@@ -90,6 +91,7 @@ class HermesSurfaces:
     pairing_controller_factory: Callable[[], pairing_cli.PairingCliController]
     qr_renderer: pairing_domain.QrCodeRenderer
     turn_hooks: TurnHookCallbacks
+    standalone_sender: Callable[..., Awaitable[dict[str, object]]]
 
 
 def default_hermes_home() -> pathlib.Path:
@@ -156,10 +158,13 @@ def register_hermes_surfaces(
             return plugin_config.try_parse_relay_config(override) is not None
         return surfaces.runtime_config.relay_config is not None
 
-    def _env_enablement() -> dict[str, str] | None:
+    def _env_enablement() -> dict[str, object] | None:
         if surfaces.runtime_config.relay_url is None:
             return None
-        return {"relay_url": surfaces.runtime_config.relay_url}
+        return {
+            "relay_url": surfaces.runtime_config.relay_url,
+            "home_channel": {"chat_id": inbox_domain.INBOX_CHAT_ID, "name": "Inbox"},
+        }
 
     ctx.register_platform(
         name=plugin_config.PLUGIN_NAME,
@@ -176,6 +181,8 @@ def register_hermes_surfaces(
         required_env=[plugin_config.APOLLO_RELAY_URL_ENV],
         install_hint=_platform_install_hint(),
         env_enablement_fn=_env_enablement,
+        cron_deliver_env_var="APOLLO_HOME_CHANNEL",
+        standalone_sender_fn=surfaces.standalone_sender,
         emoji="🚀",
     )
 

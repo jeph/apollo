@@ -680,6 +680,62 @@
       "title": "HistoryResult",
       "type": "object"
     },
+    "InboxCardWire": {
+      "properties": {
+        "card_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Card Id",
+          "type": "integer"
+        },
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "conversation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conversation Id"
+        },
+        "created_at_ms": {
+          "title": "Created At Ms",
+          "type": "integer"
+        },
+        "is_read": {
+          "title": "Is Read",
+          "type": "boolean"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        }
+      },
+      "required": [
+        "card_id",
+        "title",
+        "content",
+        "created_at_ms",
+        "is_read",
+        "conversation_id"
+      ],
+      "title": "InboxCardWire",
+      "type": "object"
+    },
     "MessageEventParams": {
       "properties": {
         "client_message_id": {
@@ -1101,6 +1157,36 @@
       "title": "QuestionPromptWire",
       "type": "object"
     },
+    "ReadInboxParams": {
+      "properties": {
+        "through_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Through Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "through_id"
+      ],
+      "title": "ReadInboxParams",
+      "type": "object"
+    },
+    "ReadInboxResult": {
+      "properties": {
+        "through_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Through Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "through_id"
+      ],
+      "title": "ReadInboxResult",
+      "type": "object"
+    },
     "RenameParams": {
       "properties": {
         "conversation_id": {
@@ -1307,6 +1393,20 @@
           "title": "Conversation Id",
           "type": "string"
         },
+        "inbox_card_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inbox Card Id"
+        },
         "text": {
           "title": "Text",
           "type": "string"
@@ -1315,7 +1415,8 @@
       "required": [
         "conversation_id",
         "client_message_id",
-        "text"
+        "text",
+        "inbox_card_id"
       ],
       "title": "SendParams",
       "type": "object"
@@ -1618,6 +1719,13 @@
           "title": "Conversations",
           "type": "array"
         },
+        "inbox": {
+          "items": {
+            "$ref": "#/$defs/InboxCardWire"
+          },
+          "title": "Inbox",
+          "type": "array"
+        },
         "prompts": {
           "items": {
             "$ref": "#/$defs/PromptEventParams"
@@ -1628,7 +1736,8 @@
       },
       "required": [
         "conversations",
-        "prompts"
+        "prompts",
+        "inbox"
       ],
       "title": "SyncResult",
       "type": "object"
@@ -1796,6 +1905,9 @@
     "history_result": {
       "$ref": "#/$defs/HistoryResult"
     },
+    "inbox_event_params": {
+      "$ref": "#/$defs/InboxCardWire"
+    },
     "message_event_params": {
       "$ref": "#/$defs/MessageEventParams"
     },
@@ -1810,6 +1922,12 @@
     },
     "prompt_event_params": {
       "$ref": "#/$defs/PromptEventParams"
+    },
+    "read_inbox_params": {
+      "$ref": "#/$defs/ReadInboxParams"
+    },
+    "read_inbox_result": {
+      "$ref": "#/$defs/ReadInboxResult"
     },
     "rename_params": {
       "$ref": "#/$defs/RenameParams"
@@ -1862,6 +1980,8 @@
     "stop_result",
     "sync_params",
     "sync_result",
+    "read_inbox_params",
+    "read_inbox_result",
     "rename_params",
     "rename_result",
     "delete_params",
@@ -1877,6 +1997,7 @@
     "delta_event_params",
     "step_event_params",
     "conversation_event_params",
+    "inbox_event_params",
     "prompt_event_params",
     "prompt_closed_event_params",
     "rpc_error_data"

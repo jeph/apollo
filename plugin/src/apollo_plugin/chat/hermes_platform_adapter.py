@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.inbox import domain as inbox_domain
+from apollo_plugin.inbox import hermes_adapter as inbox_hermes
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 
@@ -89,6 +91,7 @@ class PlatformAdapterRuntime:
     session: GatewaySessionController
     chat_service: chat_domain.ChatService
     stop_anchor_id_factory: Callable[[], str]
+    inbox: inbox_domain.InboxService | None = None
     prompt_service: prompts_domain.PromptService | None = None
     prompt_bridge: prompts_hermes.HermesPromptBridge | None = None
     on_connected: Callable[[asyncio.AbstractEventLoop], None] | None = None
@@ -230,6 +233,12 @@ class _ApolloAdapterCore:
             user_name=message.sender.device_name,
             source=source,
             message_id=message.client_message_id,
+            reply_to_message_id=str(message.reply_to.card_id)
+            if message.reply_to
+            else None,
+            reply_to_text=(message.reply_to.raw_content or message.reply_to.content)
+            if message.reply_to
+            else None,
         )
         await host.handle_message(event)
 
@@ -307,6 +316,8 @@ class _ApolloAdapterCore:
         reply_to: str | None = None,
         metadata: Mapping[str, object] | None = None,
     ) -> object:
+        if chat_id == inbox_domain.INBOX_CHAT_ID:
+            return self._deliver_inbox(content, metadata)
         if self._is_internal_stop_anchor(reply_to):
             return self._symbols.send_result_cls(
                 success=True,
@@ -331,6 +342,22 @@ class _ApolloAdapterCore:
             success=True,
             message_id=message_id,
         )
+
+    def _deliver_inbox(
+        self, content: str, metadata: Mapping[str, object] | None
+    ) -> object:
+        inbox = self._runtime.inbox
+        if inbox is None or not content.strip():
+            return self._symbols.send_result_cls(
+                success=False, error="Inbox delivery unavailable or empty"
+            )
+        body = inbox_hermes.unwrap_cron_response(content, metadata)
+        card = inbox.deliver(
+            title=inbox_hermes.cron_title(metadata),
+            content=body,
+            raw_content=content if body != content else None,
+        )
+        return self._symbols.send_result_cls(success=True, message_id=str(card.card_id))
 
     async def send_clarify(self, call: _ClarifyHookCall) -> object:
         conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)

@@ -8,11 +8,11 @@ import re
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin.chat import activity
+from apollo_plugin.inbox import domain as inbox_domain
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
-INBOX_CHAT_ID = "inbox"
 MAX_IDENTIFIER_LENGTH = 128
 MAX_MESSAGE_TEXT_BYTES = 512 * 1024
 DEFAULT_DEDUP_RETENTION = dt.timedelta(days=7)
@@ -86,6 +86,7 @@ class SendMessageRequest:
     conversation_id: str
     client_message_id: str
     text: str
+    inbox_card_id: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -112,6 +113,7 @@ class InboundChatMessage:
     client_message_id: str
     text: str
     sender: AuthenticatedSender
+    reply_to: inbox_domain.InboxCard | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -241,6 +243,7 @@ class ChatDependencies:
     flush_scheduler: DeltaFlushScheduler
     turn_lifecycle_listener: TurnLifecycleListener | None = None
     has_active_prompt: Callable[[str], bool] | None = None
+    inbox: inbox_domain.InboxService | None = None
 
 
 @dataclasses.dataclass
@@ -283,8 +286,8 @@ def _validate_identifier(raw: str, field_name: str) -> str:
 
 def validate_conversation_id(raw: str) -> str:
     validated = _validate_identifier(raw, "conversation_id")
-    if validated.lower() == INBOX_CHAT_ID:
-        msg = f"conversation_id {INBOX_CHAT_ID!r} is reserved"
+    if validated.lower() == inbox_domain.INBOX_CHAT_ID:
+        msg = f"conversation_id {inbox_domain.INBOX_CHAT_ID!r} is reserved"
         raise InvalidChatParamsError(msg)
     return validated
 
@@ -326,6 +329,7 @@ class ChatService:
         self._flush_scheduler = deps.flush_scheduler
         self._turn_lifecycle_listener = deps.turn_lifecycle_listener
         self._has_active_prompt = deps.has_active_prompt
+        self._inbox = deps.inbox
         self._delta_batch_config = (
             delta_batch_config if delta_batch_config is not None else DeltaBatchConfig()
         )
@@ -367,7 +371,7 @@ class ChatService:
             sender=sender,
         )
         try:
-            await self._dispatcher.dispatch_message(inbound)
+            await self._dispatch(inbound, request.inbox_card_id)
         except Exception:
             self._dedup_store.delete(client_message_id)
             raise
@@ -387,6 +391,17 @@ class ChatService:
             client_message_id=client_message_id,
             deduplicated=False,
         )
+
+    async def _dispatch(self, inbound: InboundChatMessage, card_id: int | None) -> None:
+        if card_id is None:
+            await self._dispatcher.dispatch_message(inbound)
+            return
+        if self._inbox is None:
+            raise GatewayUnavailableError
+        async with self._inbox.reply_to(card_id, inbound.conversation_id) as card:
+            await self._dispatcher.dispatch_message(
+                dataclasses.replace(inbound, reply_to=card)
+            )
 
     async def stop_turn(
         self,

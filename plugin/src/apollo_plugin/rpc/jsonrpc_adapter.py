@@ -206,6 +206,12 @@ def build_rpc_methods(
             service.handle_sync,
             wire_models.sync_result_from_domain,
         ),
+        rpc_domain.METHOD_READ_INBOX: _bind_async_method(
+            wire_models.ReadInboxParams,
+            wire_models.read_inbox_params_to_domain,
+            service.handle_read_inbox,
+            wire_models.read_inbox_result_from_domain,
+        ),
         rpc_domain.METHOD_RENAME: _bind_async_method(
             wire_models.RenameParams,
             wire_models.rename_params_to_domain,

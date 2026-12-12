@@ -9,7 +9,7 @@ from sqlalchemy import orm as sa_orm
 if TYPE_CHECKING:
     import pathlib
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class ApolloSqlBase(sa_orm.DeclarativeBase):
@@ -48,6 +48,7 @@ def initialize_schema(
     schema_version: int = SCHEMA_VERSION,
 ) -> None:
     with engine.begin() as connection:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
         row = connection.execute(sqlalchemy.text("PRAGMA user_version")).first()
         current_version = int(row[0]) if row is not None else 0
         existing_tables = sqlalchemy.inspect(connection).get_table_names()

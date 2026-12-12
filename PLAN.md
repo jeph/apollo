@@ -104,7 +104,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 ## Phase 6 — Proactive Gateway: Inbox & Push Notifications (Sheets 01 screen 04, 02 screens 07–07b, 05 screen 15, 08 screen 35, 09)
 
-- [ ] **27. `plugin` — Inbox home channel, cron titles & `hermes send` bridge**
+- [x] **27. `plugin` — Inbox home channel, cron titles & `hermes send` bridge**
   Register Inbox as home channel, persist Inbox cards (read/replied) in SQLAlchemy, look up cron job names via `cron.jobs.get_job`, bridge out-of-process `standalone_sender_fn` into the running plugin, emit `inbox` events + include in `sync`, and pass `reply_to_message_id`/`reply_to_text` on card replies.
 - [ ] **28. `app` — Inbox view & reply-to-thread**
   Inbox card list (07) and replying to a card to start a new conversation seeded with that card (07b).
