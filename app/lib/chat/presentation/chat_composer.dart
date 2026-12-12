@@ -2,12 +2,16 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/domain/chat_commands.dart';
+import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ChatComposer extends StatefulWidget {
   const new({
     required this.placeholder,
     required this.onSubmit,
+    this.slashCommands = const [],
     this.isWorking = false,
     this.isStopping = false,
     this.onStop,
@@ -18,6 +22,7 @@ class ChatComposer extends StatefulWidget {
 
   final String placeholder;
   final Future<bool> Function(String text) onSubmit;
+  final List<SlashCommand> slashCommands;
   final bool isWorking;
   final bool isStopping;
   final Future<void> Function()? onStop;
@@ -30,8 +35,11 @@ class ChatComposer extends StatefulWidget {
 
 class _ChatComposerState extends State<ChatComposer> {
   final TextEditingController _textController = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+  String _previousText = '';
   bool _hasNonBlankText = false;
   bool _isSubmitting = false;
+  List<SlashCommandSuggestion> _slashSuggestions = const [];
 
   @override
   void initState() {
@@ -40,18 +48,55 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 
   @override
+  void didUpdateWidget(covariant ChatComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.slashCommands != widget.slashCommands) {
+      _slashSuggestions = filterSlashCommandSuggestions(
+        widget.slashCommands,
+        _textController.text,
+      );
+    }
+  }
+
+  @override
   void dispose() {
     _textController
       ..removeListener(_handleTextChanged)
       ..dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
   void _handleTextChanged() {
-    final nextHasText = _textController.text.trim().isNotEmpty;
-    if (nextHasText != _hasNonBlankText) {
-      setState(() => _hasNonBlankText = nextHasText);
+    final nextText = _textController.text;
+    if (nextText == _previousText) {
+      return;
     }
+    final isSlashModeChanged =
+        nextText.startsWith('/') != _previousText.startsWith('/');
+    _previousText = nextText;
+    final nextHasText = nextText.trim().isNotEmpty;
+    final nextSuggestions = filterSlashCommandSuggestions(
+      widget.slashCommands,
+      nextText,
+    );
+    if (nextHasText != _hasNonBlankText ||
+        !listsEqual(nextSuggestions, _slashSuggestions) ||
+        isSlashModeChanged) {
+      setState(() {
+        _hasNonBlankText = nextHasText;
+        _slashSuggestions = nextSuggestions;
+      });
+    }
+  }
+
+  void _applySlashSuggestion(SlashCommandSuggestion suggestion) {
+    final text = suggestion.insertText;
+    _textController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _focusNode.requestFocus();
   }
 
   Future<void> _submit() async {
@@ -77,14 +122,34 @@ class _ChatComposerState extends State<ChatComposer> {
     final colors = context.apolloColors;
     final canSend = _hasNonBlankText && !_isSubmitting;
 
+    final showSlashAutocomplete =
+        _slashSuggestions.isNotEmpty && !widget.isWorking;
+    final isSlashInput = _textController.text.startsWith('/');
+    final inputStyle = isSlashInput
+        ? ApolloTypography.mono(colors)
+              .copyWith(fontSize: 15, height: 22 / 15, color: colors.ink)
+        : ApolloTypography.body(colors);
+
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+        padding: EdgeInsets.fromLTRB(
+          14,
+          showSlashAutocomplete ? 0 : 10,
+          14,
+          14,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (showSlashAutocomplete) ...[
+              SlashCommandAutocomplete(
+                suggestions: _slashSuggestions,
+                onSelect: _applySlashSuggestion,
+              ),
+              const SizedBox(height: 8),
+            ],
             if (widget.errorText != null) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -110,12 +175,13 @@ class _ChatComposerState extends State<ChatComposer> {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: TextField(
                         controller: _textController,
+                        focusNode: _focusNode,
                         autofocus: widget.autofocus,
                         minLines: 1,
                         maxLines: 5,
                         keyboardType: TextInputType.multiline,
                         textCapitalization: TextCapitalization.sentences,
-                        style: ApolloTypography.body(colors),
+                        style: inputStyle,
                         cursorColor: colors.accent,
                         decoration: InputDecoration(
                           isDense: true,

@@ -163,6 +163,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           return NewConversationScreen(
             now: widget.chatController.now(),
             recentConversations: widget.chatController.conversations,
+            slashCommands: widget.chatController.slashCommands,
             connectionSnapshot: widget.chatController.connectionSnapshot,
             onOpenMenu: () => _openConversations(context),
             onOpenConversation: widget.chatController.openConversation,
@@ -177,6 +178,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           connectionSnapshot: widget.chatController.connectionSnapshot,
           streamingText: widget.chatController.activeStreamingText,
           liveActivitySteps: widget.chatController.activeLiveActivitySteps,
+          slashCommands: widget.chatController.slashCommands,
           activePrompt: widget.chatController.activePrompt,
           isRespondingToPrompt: widget.chatController.isActivePromptResponding,
           promptError: widget.chatController.promptError,

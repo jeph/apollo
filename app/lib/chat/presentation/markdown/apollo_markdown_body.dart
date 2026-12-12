@@ -33,6 +33,7 @@ class ApolloMarkdownBody extends StatelessWidget {
     return MarkdownBody(
       data: data,
       selectable: selectable,
+      softLineBreak: true,
       extensionSet: md.ExtensionSet.gitHubFlavored,
       styleSheet: _buildStyleSheet(colors),
       onTapLink: (text, href, _) => onTapLink?.call(text, href),

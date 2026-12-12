@@ -1,4 +1,5 @@
 import 'package:apollo/rpc/domain/rpc_constants.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
 @immutable
@@ -182,7 +183,13 @@ final class RpcConversationSummary {
       'latestMessageId: $latestMessageId, updatedAtMs: $updatedAtMs)';
 }
 
-enum RpcPromptKind { question, approval }
+enum RpcPromptKind {
+  question,
+  approval,
+  modelPicker,
+  choicePicker,
+  slashConfirm,
+}
 
 enum RpcPromptActionStyle { primary, secondary, danger }
 
@@ -342,6 +349,302 @@ final class RpcApprovalPrompt {
 }
 
 @immutable
+final class RpcModelPickerModel {
+  const new({
+    required this.modelId,
+    required this.label,
+    this.isCurrent = false,
+    this.usageBadge,
+  });
+
+  final String modelId;
+  final String label;
+  final bool isCurrent;
+  final String? usageBadge;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcModelPickerModel &&
+            other.modelId == modelId &&
+            other.label == label &&
+            other.isCurrent == isCurrent &&
+            other.usageBadge == usageBadge);
+  }
+
+  @override
+  int get hashCode => Object.hash(modelId, label, isCurrent, usageBadge);
+
+  @override
+  String toString() =>
+      'RpcModelPickerModel(modelId: $modelId, isCurrent: $isCurrent)';
+}
+
+@immutable
+final class RpcModelPickerProvider {
+  new({
+    required this.slug,
+    required this.name,
+    required this.totalModels,
+    List<RpcModelPickerModel> models = const [],
+    this.isCurrent = false,
+    this.planLine,
+  }) : models = List<RpcModelPickerModel>.unmodifiable(models);
+
+  final String slug;
+  final String name;
+  final bool isCurrent;
+  final int totalModels;
+  final String? planLine;
+  final List<RpcModelPickerModel> models;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcModelPickerProvider &&
+            other.slug == slug &&
+            other.name == name &&
+            other.isCurrent == isCurrent &&
+            other.totalModels == totalModels &&
+            other.planLine == planLine &&
+            listsEqual(other.models, models));
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    slug,
+    name,
+    isCurrent,
+    totalModels,
+    planLine,
+    Object.hashAll(models),
+  );
+
+  @override
+  String toString() =>
+      'RpcModelPickerProvider(slug: $slug, models: ${models.length}, '
+      'isCurrent: $isCurrent)';
+}
+
+@immutable
+final class RpcModelPickerPrompt {
+  new({
+    required List<RpcModelPickerProvider> providers,
+    this.currentModel,
+    this.currentProvider,
+    this.currentProviderName,
+    this.timeoutSeconds,
+  }) : providers = List<RpcModelPickerProvider>.unmodifiable(providers);
+
+  final String? currentModel;
+  final String? currentProvider;
+  final String? currentProviderName;
+  final List<RpcModelPickerProvider> providers;
+  final int? timeoutSeconds;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcModelPickerPrompt &&
+            other.currentModel == currentModel &&
+            other.currentProvider == currentProvider &&
+            other.currentProviderName == currentProviderName &&
+            other.timeoutSeconds == timeoutSeconds &&
+            listsEqual(other.providers, providers));
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    currentModel,
+    currentProvider,
+    currentProviderName,
+    Object.hashAll(providers),
+    timeoutSeconds,
+  );
+
+  @override
+  String toString() =>
+      'RpcModelPickerPrompt(currentModel: $currentModel, '
+      'providers: ${providers.length})';
+}
+
+@immutable
+final class RpcChoicePickerOption {
+  const new({required this.value, required this.label, this.isCurrent = false});
+
+  final String value;
+  final String label;
+  final bool isCurrent;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcChoicePickerOption &&
+            other.value == value &&
+            other.label == label &&
+            other.isCurrent == isCurrent);
+  }
+
+  @override
+  int get hashCode => Object.hash(value, label, isCurrent);
+
+  @override
+  String toString() =>
+      'RpcChoicePickerOption(value: $value, isCurrent: $isCurrent)';
+}
+
+@immutable
+final class RpcChoicePickerPrompt {
+  new({
+    required this.title,
+    required List<RpcChoicePickerOption> choices,
+    this.subtitle,
+    this.allowCancel = true,
+    this.isOffer = false,
+    this.timeoutSeconds,
+  }) : choices = List<RpcChoicePickerOption>.unmodifiable(choices);
+
+  final String title;
+  final String? subtitle;
+  final List<RpcChoicePickerOption> choices;
+  final bool allowCancel;
+  final bool isOffer;
+  final int? timeoutSeconds;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcChoicePickerPrompt &&
+            other.title == title &&
+            other.subtitle == subtitle &&
+            other.allowCancel == allowCancel &&
+            other.isOffer == isOffer &&
+            other.timeoutSeconds == timeoutSeconds &&
+            listsEqual(other.choices, choices));
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    title,
+    subtitle,
+    Object.hashAll(choices),
+    allowCancel,
+    isOffer,
+    timeoutSeconds,
+  );
+
+  @override
+  String toString() =>
+      'RpcChoicePickerPrompt(title: $title, choices: ${choices.length}, '
+      'isOffer: $isOffer)';
+}
+
+@immutable
+final class RpcSlashConfirmAction {
+  const new({required this.label, required this.choice, required this.style});
+
+  final String label;
+  final String choice;
+  final RpcPromptActionStyle style;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcSlashConfirmAction &&
+            other.label == label &&
+            other.choice == choice &&
+            other.style == style);
+  }
+
+  @override
+  int get hashCode => Object.hash(label, choice, style);
+
+  @override
+  String toString() =>
+      'RpcSlashConfirmAction(label: $label, choice: $choice, style: $style)';
+}
+
+@immutable
+final class RpcSlashConfirmPrompt {
+  new({
+    required this.title,
+    required this.message,
+    required List<RpcSlashConfirmAction> actions,
+    this.timeoutSeconds,
+  }) : actions = List<RpcSlashConfirmAction>.unmodifiable(actions);
+
+  final String title;
+  final String message;
+  final List<RpcSlashConfirmAction> actions;
+  final int? timeoutSeconds;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcSlashConfirmPrompt &&
+            other.title == title &&
+            other.message == message &&
+            other.timeoutSeconds == timeoutSeconds &&
+            listsEqual(other.actions, actions));
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(title, message, Object.hashAll(actions), timeoutSeconds);
+
+  @override
+  String toString() =>
+      'RpcSlashConfirmPrompt(title: $title, actions: ${actions.length})';
+}
+
+@immutable
+final class RpcSlashCommand {
+  new({
+    required this.name,
+    required this.description,
+    List<String> aliases = const [],
+    this.argsHint,
+    this.category,
+    List<String> subcommands = const [],
+  }) : aliases = List<String>.unmodifiable(aliases),
+       subcommands = List<String>.unmodifiable(subcommands);
+
+  final String name;
+  final String description;
+  final List<String> aliases;
+  final String? argsHint;
+  final String? category;
+  final List<String> subcommands;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcSlashCommand &&
+            other.name == name &&
+            other.description == description &&
+            other.argsHint == argsHint &&
+            other.category == category &&
+            listsEqual(other.aliases, aliases) &&
+            listsEqual(other.subcommands, subcommands));
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    name,
+    description,
+    Object.hashAll(aliases),
+    argsHint,
+    category,
+    Object.hashAll(subcommands),
+  );
+
+  @override
+  String toString() =>
+      'RpcSlashCommand(name: $name, aliases: ${aliases.length}, '
+      'subcommands: ${subcommands.length})';
+}
+
+@immutable
 final class RpcActivePrompt {
   const new({
     required this.promptId,
@@ -350,6 +653,9 @@ final class RpcActivePrompt {
     required this.timestampMs,
     this.question,
     this.approval,
+    this.modelPicker,
+    this.choicePicker,
+    this.slashConfirm,
   });
 
   final String promptId;
@@ -358,6 +664,9 @@ final class RpcActivePrompt {
   final int timestampMs;
   final RpcQuestionPrompt? question;
   final RpcApprovalPrompt? approval;
+  final RpcModelPickerPrompt? modelPicker;
+  final RpcChoicePickerPrompt? choicePicker;
+  final RpcSlashConfirmPrompt? slashConfirm;
 
   @override
   bool operator ==(Object other) {
@@ -368,7 +677,10 @@ final class RpcActivePrompt {
             other.kind == kind &&
             other.timestampMs == timestampMs &&
             other.question == question &&
-            other.approval == approval);
+            other.approval == approval &&
+            other.modelPicker == modelPicker &&
+            other.choicePicker == choicePicker &&
+            other.slashConfirm == slashConfirm);
   }
 
   @override
@@ -379,6 +691,9 @@ final class RpcActivePrompt {
     timestampMs,
     question,
     approval,
+    modelPicker,
+    choicePicker,
+    slashConfirm,
   );
 
   @override

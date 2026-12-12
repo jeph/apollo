@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -86,6 +87,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required String conversationId,
     String? choice,
     List<String>? choices,
+    String? provider,
     String? text,
     bool skip = false,
     bool cancel = false,
@@ -96,6 +98,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         conversationId: conversationId,
         choice: choice,
         choices: choices,
+        provider: provider,
         text: text,
         skip: skip,
         cancel: cancel,
@@ -139,6 +142,25 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         for (final prompt in snapshot.prompts) ?_mapActivePrompt(prompt),
       ];
       return ChatSyncSnapshot(conversations: summaries, prompts: prompts);
+    });
+  }
+
+  @override
+  Future<List<SlashCommand>> fetchCommands() {
+    return _runSessionCall((session) async {
+      final commands = await session.client.commands();
+      return commands
+          .map(
+            (command) => SlashCommand(
+              name: command.name,
+              description: command.description,
+              aliases: command.aliases,
+              argsHint: command.argsHint,
+              category: command.category,
+              subcommands: command.subcommands,
+            ),
+          )
+          .toList(growable: false);
     });
   }
 
@@ -407,6 +429,36 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         ),
         null => null,
       },
+      RpcPromptKind.modelPicker => switch (prompt.modelPicker) {
+        final picker? => ChatActivePrompt(
+          promptId: prompt.promptId,
+          conversationId: prompt.conversationId,
+          kind: ChatPromptKind.modelPicker,
+          timestamp: timestamp,
+          modelPicker: _mapModelPickerPrompt(picker),
+        ),
+        null => null,
+      },
+      RpcPromptKind.choicePicker => switch (prompt.choicePicker) {
+        final picker? => ChatActivePrompt(
+          promptId: prompt.promptId,
+          conversationId: prompt.conversationId,
+          kind: ChatPromptKind.choicePicker,
+          timestamp: timestamp,
+          choicePicker: _mapChoicePickerPrompt(picker),
+        ),
+        null => null,
+      },
+      RpcPromptKind.slashConfirm => switch (prompt.slashConfirm) {
+        final confirm? => ChatActivePrompt(
+          promptId: prompt.promptId,
+          conversationId: prompt.conversationId,
+          kind: ChatPromptKind.slashConfirm,
+          timestamp: timestamp,
+          slashConfirm: _mapSlashConfirmPrompt(confirm),
+        ),
+        null => null,
+      },
     };
   }
 
@@ -444,10 +496,79 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     );
   }
 
+  ChatModelPickerPrompt _mapModelPickerPrompt(RpcModelPickerPrompt picker) {
+    return ChatModelPickerPrompt(
+      currentModel: picker.currentModel,
+      currentProvider: picker.currentProvider,
+      currentProviderName: picker.currentProviderName,
+      timeoutSeconds: picker.timeoutSeconds,
+      providers: picker.providers
+          .map(
+            (provider) => ChatModelPickerProvider(
+              slug: provider.slug,
+              name: provider.name,
+              isCurrent: provider.isCurrent,
+              totalModels: provider.totalModels,
+              planLine: provider.planLine,
+              models: provider.models
+                  .map(
+                    (model) => ChatModelPickerModel(
+                      modelId: model.modelId,
+                      label: model.label,
+                      isCurrent: model.isCurrent,
+                      usageBadge: model.usageBadge,
+                    ),
+                  )
+                  .toList(growable: false),
+            ),
+          )
+          .toList(growable: false),
+    );
+  }
+
+  ChatChoicePickerPrompt _mapChoicePickerPrompt(RpcChoicePickerPrompt picker) {
+    return ChatChoicePickerPrompt(
+      title: picker.title,
+      subtitle: picker.subtitle,
+      allowCancel: picker.allowCancel,
+      isOffer: picker.isOffer,
+      timeoutSeconds: picker.timeoutSeconds,
+      choices: picker.choices
+          .map(
+            (option) => ChatChoicePickerOption(
+              value: option.value,
+              label: option.label,
+              isCurrent: option.isCurrent,
+            ),
+          )
+          .toList(growable: false),
+    );
+  }
+
+  ChatSlashConfirmPrompt _mapSlashConfirmPrompt(RpcSlashConfirmPrompt confirm) {
+    return ChatSlashConfirmPrompt(
+      title: confirm.title,
+      message: confirm.message,
+      timeoutSeconds: confirm.timeoutSeconds,
+      actions: confirm.actions
+          .map(
+            (action) => ChatSlashConfirmAction(
+              label: action.label,
+              choice: action.choice,
+              style: _mapPromptActionStyle(action.style),
+            ),
+          )
+          .toList(growable: false),
+    );
+  }
+
   ChatPromptKind _mapPromptKind(RpcPromptKind kind) {
     return switch (kind) {
       RpcPromptKind.question => ChatPromptKind.question,
       RpcPromptKind.approval => ChatPromptKind.approval,
+      RpcPromptKind.modelPicker => ChatPromptKind.modelPicker,
+      RpcPromptKind.choicePicker => ChatPromptKind.choicePicker,
+      RpcPromptKind.slashConfirm => ChatPromptKind.slashConfirm,
     };
   }
 

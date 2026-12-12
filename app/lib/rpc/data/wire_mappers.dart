@@ -83,13 +83,13 @@ RpcConversationSummary conversationSummaryFromWire(
   );
 }
 
-RpcPromptKind? _tryPromptKindFromWire(WirePromptKind kind) {
+RpcPromptKind _promptKindFromWire(WirePromptKind kind) {
   return switch (kind) {
     WirePromptKind.QUESTION => RpcPromptKind.question,
     WirePromptKind.APPROVAL => RpcPromptKind.approval,
-    WirePromptKind.MODEL_PICKER ||
-    WirePromptKind.CHOICE_PICKER ||
-    WirePromptKind.SLASH_CONFIRM => null,
+    WirePromptKind.MODEL_PICKER => RpcPromptKind.modelPicker,
+    WirePromptKind.CHOICE_PICKER => RpcPromptKind.choicePicker,
+    WirePromptKind.SLASH_CONFIRM => RpcPromptKind.slashConfirm,
   };
 }
 
@@ -145,15 +145,92 @@ RpcApprovalPrompt _approvalPromptFromWire(ApprovalPromptWire wire) {
   );
 }
 
-RpcActivePrompt? activePromptFromWire(PromptEventParams wire) {
-  final kind = _tryPromptKindFromWire(wire.kind);
-  if (kind == null) {
-    return null;
-  }
+RpcModelPickerPrompt _modelPickerPromptFromWire(ModelPickerPromptWire wire) {
+  return RpcModelPickerPrompt(
+    currentModel: wire.currentModel,
+    currentProvider: wire.currentProvider,
+    currentProviderName: wire.currentProviderName,
+    timeoutSeconds: wire.timeoutSeconds,
+    providers: wire.providers
+        .map(
+          (provider) => RpcModelPickerProvider(
+            slug: provider.slug,
+            name: provider.name,
+            isCurrent: provider.isCurrent,
+            totalModels: provider.totalModels,
+            planLine: provider.planLine,
+            models: provider.models
+                .map(
+                  (model) => RpcModelPickerModel(
+                    modelId: model.modelId,
+                    label: model.label,
+                    isCurrent: model.isCurrent,
+                    usageBadge: model.usageBadge,
+                  ),
+                )
+                .toList(growable: false),
+          ),
+        )
+        .toList(growable: false),
+  );
+}
+
+RpcChoicePickerPrompt _choicePickerPromptFromWire(ChoicePickerPromptWire wire) {
+  return RpcChoicePickerPrompt(
+    title: wire.title,
+    subtitle: wire.subtitle,
+    allowCancel: wire.allowCancel,
+    isOffer: wire.isOffer,
+    timeoutSeconds: wire.timeoutSeconds,
+    choices: wire.choices
+        .map(
+          (option) => RpcChoicePickerOption(
+            value: option.value,
+            label: option.label,
+            isCurrent: option.isCurrent,
+          ),
+        )
+        .toList(growable: false),
+  );
+}
+
+RpcSlashConfirmPrompt _slashConfirmPromptFromWire(SlashConfirmPromptWire wire) {
+  return RpcSlashConfirmPrompt(
+    title: wire.title,
+    message: wire.message,
+    timeoutSeconds: wire.timeoutSeconds,
+    actions: wire.actions
+        .map(
+          (action) => RpcSlashConfirmAction(
+            label: action.label,
+            choice: action.choice,
+            style: _promptActionStyleFromWire(action.style),
+          ),
+        )
+        .toList(growable: false),
+  );
+}
+
+List<RpcSlashCommand> commandsFromWire(CommandsResult wire) {
+  return wire.commands
+      .map(
+        (command) => RpcSlashCommand(
+          name: command.name,
+          description: command.description,
+          aliases: command.aliases,
+          argsHint: command.argsHint,
+          category: command.category,
+          subcommands: command.subcommands,
+        ),
+      )
+      .toList(growable: false);
+}
+
+RpcActivePrompt activePromptFromWire(PromptEventParams wire) {
   return RpcActivePrompt(
     promptId: wire.promptId,
     conversationId: wire.conversationId,
-    kind: kind,
+    kind: _promptKindFromWire(wire.kind),
     timestampMs: wire.timestampMs,
     question: wire.question == null
         ? null
@@ -161,28 +238,29 @@ RpcActivePrompt? activePromptFromWire(PromptEventParams wire) {
     approval: wire.approval == null
         ? null
         : _approvalPromptFromWire(wire.approval!),
+    modelPicker: wire.modelPicker == null
+        ? null
+        : _modelPickerPromptFromWire(wire.modelPicker!),
+    choicePicker: wire.choicePicker == null
+        ? null
+        : _choicePickerPromptFromWire(wire.choicePicker!),
+    slashConfirm: wire.slashConfirm == null
+        ? null
+        : _slashConfirmPromptFromWire(wire.slashConfirm!),
   );
 }
 
-PromptServerEvent? promptServerEventFromWire(PromptEventParams wire) {
-  final prompt = activePromptFromWire(wire);
-  if (prompt == null) {
-    return null;
-  }
-  return PromptServerEvent(prompt: prompt);
+PromptServerEvent promptServerEventFromWire(PromptEventParams wire) {
+  return PromptServerEvent(prompt: activePromptFromWire(wire));
 }
 
-PromptClosedServerEvent? promptClosedServerEventFromWire(
+PromptClosedServerEvent promptClosedServerEventFromWire(
   PromptClosedEventParams wire,
 ) {
-  final kind = _tryPromptKindFromWire(wire.kind);
-  if (kind == null) {
-    return null;
-  }
   return PromptClosedServerEvent(
     promptId: wire.promptId,
     conversationId: wire.conversationId,
-    kind: kind,
+    kind: _promptKindFromWire(wire.kind),
     reason: _promptCloseReasonFromWire(wire.reason),
     timestampMs: wire.timestampMs,
   );
@@ -228,10 +306,7 @@ SyncSnapshot syncSnapshotFromWire(SyncResult wire) {
     conversations: wire.conversations
         .map(conversationSummaryFromWire)
         .toList(growable: false),
-    prompts: wire.prompts
-        .map(activePromptFromWire)
-        .whereType<RpcActivePrompt>()
-        .toList(growable: false),
+    prompts: wire.prompts.map(activePromptFromWire).toList(growable: false),
   );
 }
 

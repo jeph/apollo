@@ -21,12 +21,15 @@ abstract interface class ApolloRpcClient {
     required String conversationId,
     String? choice,
     List<String>? choices,
+    String? provider,
     String? text,
     bool skip = false,
     bool cancel = false,
   });
 
   Future<SyncSnapshot> sync();
+
+  Future<List<RpcSlashCommand>> commands();
 
   Future<RenameReceipt> rename({
     required String conversationId,

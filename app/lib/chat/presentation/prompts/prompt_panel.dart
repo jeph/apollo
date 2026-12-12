@@ -5,7 +5,10 @@ import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/prompts/approval_prompt_panel.dart';
+import 'package:apollo/chat/presentation/prompts/choice_picker_panel.dart';
+import 'package:apollo/chat/presentation/prompts/model_picker_panel.dart';
 import 'package:apollo/chat/presentation/prompts/question_prompt_panel.dart';
+import 'package:apollo/chat/presentation/prompts/slash_confirm_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef ChatPromptResponseHandler = Future<bool> Function(
@@ -62,6 +65,36 @@ class PromptPanel extends StatelessWidget {
         ),
         null => null,
       },
+      ChatPromptKind.modelPicker => switch (prompt.modelPicker) {
+        final picker? => ModelPickerPanel(
+          key: ValueKey<String>(prompt.promptId),
+          picker: picker,
+          isSubmitting: isSubmitting,
+          errorText: errorText,
+          onRespond: onRespond,
+        ),
+        null => null,
+      },
+      ChatPromptKind.choicePicker => switch (prompt.choicePicker) {
+        final picker? => ChoicePickerPanel(
+          key: ValueKey<String>(prompt.promptId),
+          picker: picker,
+          isSubmitting: isSubmitting,
+          errorText: errorText,
+          onRespond: onRespond,
+        ),
+        null => null,
+      },
+      ChatPromptKind.slashConfirm => switch (prompt.slashConfirm) {
+        final confirm? => SlashConfirmPanel(
+          key: ValueKey<String>(prompt.promptId),
+          confirm: confirm,
+          isSubmitting: isSubmitting,
+          errorText: errorText,
+          onRespond: onRespond,
+        ),
+        null => null,
+      },
     };
     if (content == null) {
       return const SizedBox.shrink();
@@ -92,12 +125,93 @@ class PromptPanel extends StatelessWidget {
   }
 }
 
+class PromptOptionRow extends StatelessWidget {
+  const new({
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+    required this.children,
+    super.key,
+  });
+
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final radius = BorderRadius.circular(25);
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: enabled,
+      child: Material(
+        color: selected ? colors.wash : colors.popSunk,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: radius,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 50),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+            child: Opacity(
+              opacity: enabled ? 1 : 0.6,
+              child: Row(children: children),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class PromptHeaderButton extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.onTap,
+    this.semanticLabel,
+    super.key,
+  });
+
+  final String label;
+  final String? semanticLabel;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: semanticLabel ?? label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Opacity(
+            opacity: onTap == null ? 0.45 : 1,
+            child: Text(
+              label,
+              style: ApolloTypography.sectionLabel(colors)
+                  .copyWith(fontWeight: FontWeight.w500, color: colors.ink2),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PromptActionButton extends StatelessWidget {
   const new({
     required this.label,
     required this.style,
     required this.onPressed,
     this.compact = false,
+    this.quiet = false,
     super.key,
   });
 
@@ -105,6 +219,7 @@ class PromptActionButton extends StatelessWidget {
   final ChatPromptActionStyle style;
   final VoidCallback? onPressed;
   final bool compact;
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -147,6 +262,13 @@ class PromptActionButton extends StatelessWidget {
   ({Color background, double height, TextStyle textStyle}) _resolveStyle(
     ApolloColors colors,
   ) {
+    if (quiet) {
+      return (
+        background: Colors.transparent,
+        height: 46,
+        textStyle: ApolloTypography.quietButtonLabel(colors.ink2),
+      );
+    }
     return switch (style) {
       ChatPromptActionStyle.primary => (
         background: colors.accent,

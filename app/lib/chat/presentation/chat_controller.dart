@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -17,6 +18,7 @@ final class ChatController extends ChangeNotifier {
       _liveActivitySteps = _service.liveActivitySteps,
       _activePrompts = _service.activePrompts,
       _respondingPromptIds = _service.respondingPromptIds,
+      _slashCommands = _service.commands,
       _failedTurns = _service.failedTurns,
       _historyStates = _service.historyStates {
     _conversationsSub = _service.watchConversations().listen((items) {
@@ -51,6 +53,10 @@ final class ChatController extends ChangeNotifier {
     });
     _respondingPromptIdsSub = _service.watchRespondingPromptIds().listen((ids) {
       _respondingPromptIds = ids;
+      notifyListeners();
+    });
+    _commandsSub = _service.watchCommands().listen((commands) {
+      _slashCommands = commands;
       notifyListeners();
     });
     _failedTurnsSub = _service.watchFailedTurns().listen((failed) {
@@ -94,6 +100,7 @@ final class ChatController extends ChangeNotifier {
   late final StreamSubscription<Map<String, ChatActivePrompt>>
   _activePromptsSub;
   late final StreamSubscription<Set<String>> _respondingPromptIdsSub;
+  late final StreamSubscription<List<SlashCommand>> _commandsSub;
   late final StreamSubscription<Map<String, FailedTurnState>> _failedTurnsSub;
   late final StreamSubscription<Map<String, ConversationHistoryState>>
   _historyStatesSub;
@@ -118,6 +125,7 @@ final class ChatController extends ChangeNotifier {
   Map<String, List<ActivityStep>> _liveActivitySteps;
   Map<String, ChatActivePrompt> _activePrompts;
   Set<String> _respondingPromptIds;
+  List<SlashCommand> _slashCommands;
   Map<String, FailedTurnState> _failedTurns;
   Map<String, ConversationHistoryState> _historyStates;
   ChatConnectionSnapshot _connectionSnapshot;
@@ -156,6 +164,8 @@ final class ChatController extends ChangeNotifier {
 
   List<ActivityStep> liveActivityStepsFor(String conversationId) =>
       _liveActivitySteps[conversationId] ?? const [];
+
+  List<SlashCommand> get slashCommands => _slashCommands;
 
   Map<String, ChatActivePrompt> get activePrompts => _activePrompts;
 
@@ -508,6 +518,7 @@ final class ChatController extends ChangeNotifier {
     unawaited(_liveActivityStepsSub.cancel());
     unawaited(_activePromptsSub.cancel());
     unawaited(_respondingPromptIdsSub.cancel());
+    unawaited(_commandsSub.cancel());
     unawaited(_failedTurnsSub.cancel());
     unawaited(_historyStatesSub.cancel());
     unawaited(_recordedMessagesSub.cancel());

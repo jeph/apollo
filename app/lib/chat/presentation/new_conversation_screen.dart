@@ -1,6 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -16,6 +17,7 @@ class NewConversationScreen extends StatelessWidget {
     required this.onOpenMenu,
     required this.onOpenConversation,
     required this.onSubmitMessage,
+    this.slashCommands = const [],
     this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.composerError,
     super.key,
@@ -26,6 +28,7 @@ class NewConversationScreen extends StatelessWidget {
   final VoidCallback onOpenMenu;
   final ValueChanged<String> onOpenConversation;
   final Future<bool> Function(String text) onSubmitMessage;
+  final List<SlashCommand> slashCommands;
   final ChatConnectionSnapshot connectionSnapshot;
   final String? composerError;
 
@@ -69,6 +72,7 @@ class NewConversationScreen extends StatelessWidget {
               ),
               ChatComposer(
                 placeholder: 'Ask Hermes anything',
+                slashCommands: slashCommands,
                 onSubmit: onSubmitMessage,
                 errorText: composerError,
               ),

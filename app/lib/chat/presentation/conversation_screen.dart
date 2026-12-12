@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
@@ -30,6 +31,7 @@ class ConversationScreen extends StatefulWidget {
     this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.streamingText,
     this.liveActivitySteps = const [],
+    this.slashCommands = const [],
     this.activePrompt,
     this.isRespondingToPrompt = false,
     this.promptError,
@@ -52,6 +54,7 @@ class ConversationScreen extends StatefulWidget {
   final ChatConnectionSnapshot connectionSnapshot;
   final String? streamingText;
   final List<ActivityStep> liveActivitySteps;
+  final List<SlashCommand> slashCommands;
   final ChatActivePrompt? activePrompt;
   final bool isRespondingToPrompt;
   final String? promptError;
@@ -232,6 +235,25 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Widget _buildRow(_ConversationListRow row) {
     return switch (row) {
       _OlderHistoryRow() => const _OlderHistoryLoadingIndicator(),
+      _UsageLimitRow() => Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Row(
+          children: [
+            Icon(
+              Icons.error_outline_rounded,
+              size: 18,
+              color: context.apolloColors.alert,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Stopped · usage limit',
+                style: ApolloTypography.caption(context.apolloColors),
+              ),
+            ),
+          ],
+        ),
+      ),
       _TimelineEntryRow(
         :final entry,
         :final isFirst,
@@ -359,6 +381,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
     return ChatComposer(
       placeholder: 'Ask a follow-up',
+      slashCommands: widget.slashCommands,
       onSubmit: _handleSubmitMessage,
       isWorking: widget.isWorking,
       isStopping: widget.isStopping,
@@ -373,6 +396,10 @@ sealed class _ConversationListRow {
 }
 
 final class _OlderHistoryRow extends _ConversationListRow {
+  const new();
+}
+
+final class _UsageLimitRow extends _ConversationListRow {
   const new();
 }
 
@@ -465,13 +492,26 @@ List<_ConversationListRow> _buildConversationRows({
     rows.add(_ConnectionStatusRow(label: statusLine, isFirst: rows.isEmpty));
   }
 
+  final lastEntry = timeline.lastOrNull;
+  final hasAssistantFailureText =
+      lastEntry is PersistedMessageEntry &&
+      lastEntry.message.role == ChatMessageRole.assistant;
+  if (activePrompt?.choicePicker?.isOffer ?? false) {
+    final index = hasAssistantFailureText ? rows.length - 1 : rows.length;
+    rows.insert(index, const _UsageLimitRow());
+    return rows;
+  }
+
+  final turnBoundPrompt = activePrompt != null && activePrompt.kind.isTurnBound
+      ? activePrompt
+      : null;
   final hasStreamingText = _hasVisibleStreamingText(streamingText);
   if (hasStreamingText) {
-    if (liveActivitySteps.isNotEmpty || activePrompt != null) {
+    if (liveActivitySteps.isNotEmpty || turnBoundPrompt != null) {
       rows.add(
         _LiveActivityTailRow(
           steps: liveActivitySteps,
-          activePrompt: activePrompt,
+          activePrompt: turnBoundPrompt,
           isFirst: rows.isEmpty,
         ),
       );
@@ -481,21 +521,17 @@ List<_ConversationListRow> _buildConversationRows({
     );
     return rows;
   }
-  if (isWorking || activePrompt != null) {
+  if (isWorking || turnBoundPrompt != null) {
     rows.add(
       _LiveActivityTailRow(
         steps: liveActivitySteps,
-        activePrompt: activePrompt,
+        activePrompt: turnBoundPrompt,
         isFirst: rows.isEmpty,
       ),
     );
     return rows;
   }
-  if (failedTurn != null) {
-    final lastEntry = timeline.isEmpty ? null : timeline.last;
-    final hasAssistantFailureText =
-        lastEntry is PersistedMessageEntry &&
-        lastEntry.message.role == ChatMessageRole.assistant;
+  if (failedTurn != null && activePrompt == null) {
     rows.add(
       _FailedTurnTailRow(
         failedTurn: failedTurn,
@@ -643,12 +679,14 @@ class _UserMessageBubble extends StatelessWidget {
     final isOutlined = isQueued || isFailed;
     final textColor = isOutlined ? colors.ink : colors.bubbleInk;
 
+    final textStyle = isSlashCommandText(text)
+        ? ApolloTypography.mono(colors)
+              .copyWith(fontSize: 14.5, height: 22 / 14.5, color: textColor)
+        : ApolloTypography.body(colors).copyWith(color: textColor);
+
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-      child: SelectableText(
-        text,
-        style: ApolloTypography.body(colors).copyWith(color: textColor),
-      ),
+      child: SelectableText(text, style: textStyle),
     );
 
     final Widget bubble;

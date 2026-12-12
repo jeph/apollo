@@ -127,6 +127,9 @@ ActivityStepIconKind resolveActivePromptIconKind(ChatActivePrompt prompt) {
   return switch (prompt.kind) {
     ChatPromptKind.question => ActivityStepIconKind.question,
     ChatPromptKind.approval => ActivityStepIconKind.terminal,
+    ChatPromptKind.modelPicker ||
+    ChatPromptKind.choicePicker ||
+    ChatPromptKind.slashConfirm => ActivityStepIconKind.tool,
   };
 }
 
@@ -134,6 +137,9 @@ String formatActivePromptLiveLabel(ChatActivePrompt prompt) {
   return switch (prompt.kind) {
     ChatPromptKind.question => waitingForAnswerActivityLabel,
     ChatPromptKind.approval => waitingForApprovalActivityLabel,
+    ChatPromptKind.modelPicker ||
+    ChatPromptKind.choicePicker ||
+    ChatPromptKind.slashConfirm => waitingForAnswerActivityLabel,
   };
 }
 

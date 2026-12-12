@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
@@ -9,6 +10,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 
 enum _OutboxDispatchOutcome { sent, rejected, unavailable }
@@ -49,6 +51,7 @@ final class ChatService {
   final Map<String, ChatActivePrompt> _activePrompts =
       <String, ChatActivePrompt>{};
   final Set<String> _respondingPromptIds = <String>{};
+  List<SlashCommand> _commands = const [];
   final Map<String, Set<String>> _suppressedClarifyStepIds =
       <String, Set<String>>{};
   final Map<String, FailedTurnState> _failedTurns = <String, FailedTurnState>{};
@@ -71,6 +74,8 @@ final class ChatService {
       StreamController<Map<String, ChatActivePrompt>>.broadcast();
   final StreamController<Set<String>> _respondingPromptIdsController =
       StreamController<Set<String>>.broadcast();
+  final StreamController<List<SlashCommand>> _commandsController =
+      StreamController<List<SlashCommand>>.broadcast();
   final StreamController<Map<String, FailedTurnState>> _failedTurnsController =
       StreamController<Map<String, FailedTurnState>>.broadcast();
   final StreamController<Map<String, ConversationHistoryState>>
@@ -144,6 +149,10 @@ final class ChatService {
 
   Set<String> get respondingPromptIds =>
       Set<String>.unmodifiable(_respondingPromptIds);
+
+  Stream<List<SlashCommand>> watchCommands() => _commandsController.stream;
+
+  List<SlashCommand> get commands => _commands;
 
   Stream<Map<String, FailedTurnState>> watchFailedTurns() =>
       _failedTurnsController.stream;
@@ -435,11 +444,27 @@ final class ChatService {
     }
   }
 
+  Future<void> refreshCommands() async {
+    if (_disposed || !_isGatewayConnected) {
+      return;
+    }
+    try {
+      final fetched = await _gatewayClient.fetchCommands();
+      if (_disposed) {
+        return;
+      }
+      _setCommands(fetched);
+    } on ChatException {
+      return;
+    }
+  }
+
   Future<void> clearAllLocalData() async {
     _invalidateHistoryOperations();
     _clearAllLiveState();
     _clearAllFailedTurns();
     _clearAllHistoryStates();
+    _setCommands(const []);
     await _localStore.clearAll();
   }
 
@@ -455,6 +480,7 @@ final class ChatService {
     await _liveActivityStepsController.close();
     await _activePromptsController.close();
     await _respondingPromptIdsController.close();
+    await _commandsController.close();
     await _failedTurnsController.close();
     await _historyStatesController.close();
     await _recordedMessagesController.close();
@@ -494,6 +520,7 @@ final class ChatService {
       if (_isTargetStale(target) || !_isGatewayConnected) {
         return;
       }
+      unawaited(refreshCommands());
       await flushOutbox();
     } on ChatGatewayUnavailableException catch (error) {
       if (_isTargetStale(target)) {
@@ -1027,6 +1054,7 @@ final class ChatService {
 
   Future<void> _flushAfterExternalReconnect() async {
     await _outbox.resetInFlightToPending(updatedAt: _clock.now());
+    unawaited(refreshCommands());
     await flushOutbox();
   }
 
@@ -1141,7 +1169,10 @@ final class ChatService {
       case ChatConversationEvent():
         await _localStore.applyConversationEvent(event);
         if (event.action == ChatConversationAction.deleted) {
-          _clearConversationLiveState(event.conversationId);
+          _clearConversationLiveState(
+            event.conversationId,
+            clearMenuPrompts: true,
+          );
           _clearFailedTurn(event.conversationId);
           _clearConversationHistoryState(event.conversationId);
           _emitDeletedConversation(event.conversationId);
@@ -1281,15 +1312,20 @@ final class ChatService {
     _emitLiveActivitySteps();
   }
 
-  void _clearConversationLiveState(String conversationId) {
+  void _clearConversationLiveState(
+    String conversationId, {
+    bool clearMenuPrompts = false,
+  }) {
     if (_activeTurnConversations.remove(conversationId)) {
       _emitActiveTurns();
     }
     _clearStreamingDraft(conversationId);
     _clearLiveActivitySteps(conversationId);
     _suppressedClarifyStepIds.remove(conversationId);
-    final removedPrompt = _activePrompts.remove(conversationId);
-    if (removedPrompt != null) {
+    final activePrompt = _activePrompts[conversationId];
+    if (activePrompt != null &&
+        (clearMenuPrompts || activePrompt.kind.isTurnBound)) {
+      _activePrompts.remove(conversationId);
       _emitActivePrompts();
     }
   }
@@ -1382,6 +1418,30 @@ final class ChatService {
           conversationId: prompt.conversationId,
           choice: choice,
         ),
+      ChatModelSelectionResponse(:final provider, :final modelId) =>
+        _gatewayClient.respondToPrompt(
+          promptId: prompt.promptId,
+          conversationId: prompt.conversationId,
+          provider: provider,
+          choice: modelId,
+        ),
+      ChatChoiceSelectionResponse(:final value) =>
+        _gatewayClient.respondToPrompt(
+          promptId: prompt.promptId,
+          conversationId: prompt.conversationId,
+          choice: value,
+        ),
+      ChatSlashConfirmDecisionResponse(:final choice) =>
+        _gatewayClient.respondToPrompt(
+          promptId: prompt.promptId,
+          conversationId: prompt.conversationId,
+          choice: choice,
+        ),
+      ChatCancelPromptResponse() => _gatewayClient.respondToPrompt(
+        promptId: prompt.promptId,
+        conversationId: prompt.conversationId,
+        cancel: true,
+      ),
     };
   }
 
@@ -1396,10 +1456,9 @@ final class ChatService {
         continue;
       }
       nextPrompts[prompt.conversationId] = prompt;
-      if (_activeTurnConversations.add(prompt.conversationId)) {
+      if (_bindPromptToTurn(prompt)) {
         turnsChanged = true;
       }
-      _clearFailedTurn(prompt.conversationId);
     }
     if (turnsChanged) {
       _emitActiveTurns();
@@ -1413,11 +1472,18 @@ final class ChatService {
     _emitActivePrompts();
   }
 
-  void _applyActivePrompt(ChatActivePrompt prompt) {
-    if (_activeTurnConversations.add(prompt.conversationId)) {
-      _emitActiveTurns();
+  bool _bindPromptToTurn(ChatActivePrompt prompt) {
+    if (!prompt.kind.isTurnBound) {
+      return false;
     }
     _clearFailedTurn(prompt.conversationId);
+    return _activeTurnConversations.add(prompt.conversationId);
+  }
+
+  void _applyActivePrompt(ChatActivePrompt prompt) {
+    if (_bindPromptToTurn(prompt)) {
+      _emitActiveTurns();
+    }
     if (_activePrompts[prompt.conversationId] == prompt) {
       return;
     }
@@ -1497,6 +1563,9 @@ final class ChatService {
         response: response,
         durationMs: durationMs,
       ),
+      ChatPromptKind.modelPicker ||
+      ChatPromptKind.choicePicker ||
+      ChatPromptKind.slashConfirm => null,
     };
   }
 
@@ -1524,7 +1593,11 @@ final class ChatService {
         stepFieldAnswer: skippedPromptAnswerLabel,
         stepFieldSkipped: true,
       },
-      ChatApprovalDecisionResponse() => null,
+      ChatApprovalDecisionResponse() ||
+      ChatModelSelectionResponse() ||
+      ChatChoiceSelectionResponse() ||
+      ChatSlashConfirmDecisionResponse() ||
+      ChatCancelPromptResponse() => null,
     };
     if (answerResult == null) {
       return null;
@@ -1606,6 +1679,17 @@ final class ChatService {
   void _emitRespondingPromptIds() {
     if (!_respondingPromptIdsController.isClosed) {
       _respondingPromptIdsController.add(respondingPromptIds);
+    }
+  }
+
+  void _setCommands(List<SlashCommand> next) {
+    final immutable = List<SlashCommand>.unmodifiable(next);
+    if (listsEqual(_commands, immutable)) {
+      return;
+    }
+    _commands = immutable;
+    if (!_commandsController.isClosed) {
+      _commandsController.add(_commands);
     }
   }
 

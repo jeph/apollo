@@ -346,17 +346,6 @@ final class DriftMessageRepository implements MessageRepository {
       ])
       ..where(messages.conversationId.equals(conversationId))
       ..orderBy([
-        OrderingTerm.asc(
-          CaseWhenExpression<int>(
-            cases: [
-              CaseWhen(
-                messages.serverMessageId.isNull(),
-                then: const Constant(1),
-              ),
-            ],
-            orElse: const Constant(0),
-          ),
-        ),
         OrderingTerm.asc(messages.serverMessageId),
         OrderingTerm.asc(messages.createdAtMs),
         OrderingTerm.asc(messages.localId),
@@ -377,7 +366,11 @@ final class DriftMessageRepository implements MessageRepository {
             .add(activityStepFromRow(stepRow));
       }
     }
-    return messagesById.values
+    final ordered = messagesById.values;
+    final timeline = ordered.isNotEmpty && ordered.first.serverMessageId == null
+        ? _mergeTimelineRows(ordered)
+        : ordered;
+    return timeline
         .map(
           (row) => chatMessageFromRow(
             row,
@@ -386,6 +379,29 @@ final class DriftMessageRepository implements MessageRepository {
         )
         .toList(growable: false);
   }
+
+  Iterable<MessageRow> _mergeTimelineRows(Iterable<MessageRow> rows) sync* {
+    // SQLite sorts null IDs first. Interleave those live messages by time
+    // without reordering Hermes history when its clock moves backwards.
+    bool isLiveOnly(MessageRow row) => row.serverMessageId == null;
+    final live = rows.takeWhile(isLiveOnly).iterator;
+    var hasLive = live.moveNext();
+    for (final stored in rows.skipWhile(isLiveOnly)) {
+      while (hasLive && _precedes(live.current, stored)) {
+        yield live.current;
+        hasLive = live.moveNext();
+      }
+      yield stored;
+    }
+    while (hasLive) {
+      yield live.current;
+      hasLive = live.moveNext();
+    }
+  }
+
+  bool _precedes(MessageRow left, MessageRow right) =>
+      left.createdAtMs < right.createdAtMs ||
+      (left.createdAtMs == right.createdAtMs && left.localId < right.localId);
 
   Future<Map<int, List<ActivityStep>>> _loadStepsForMessageIds(
     List<int> localIds,

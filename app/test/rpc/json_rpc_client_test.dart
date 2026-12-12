@@ -1060,5 +1060,218 @@ void main() {
       await connected.close();
       await server.done;
     });
+
+    test('should fetch commands, send provider in respond, and decode '
+        'menu prompt events', () async {
+      final keyPair = await generateX25519KeyPair();
+      final psk = Uint8List.fromList(List<int>.filled(32, 0x55));
+      final (clientTransport, serverTransport) = makeChannelPair();
+      final receivedRespondParams = <Map<String, dynamic>>[];
+
+      final serverFuture = _startFakeNoiseRpcServer(
+        transport: serverTransport,
+        responderPrivateKey: keyPair.privateKey,
+        psk: psk,
+        registerHandlers: (peer) {
+          peer
+            ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
+              return {
+                'protocol_version': 1,
+                'plugin_version': '0.1.0',
+                'min_protocol_version': 1,
+                'max_protocol_version': 1,
+              };
+            })
+            ..registerMethod(rpcMethodCommands, (json_rpc_2.Parameters _) {
+              return {
+                'commands': [
+                  {
+                    'name': 'model',
+                    'description': 'Switch model',
+                    'aliases': <String>[],
+                    'args_hint': '[model]',
+                    'category': 'Configuration',
+                    'subcommands': <String>[],
+                  },
+                  {
+                    'name': 'reload',
+                    'description': 'Reload MCP or skills',
+                    'aliases': <String>[],
+                    'args_hint': null,
+                    'category': 'Configuration',
+                    'subcommands': ['mcp', 'skills'],
+                  },
+                ],
+              };
+            })
+            ..registerMethod(rpcMethodRespond, (json_rpc_2.Parameters params) {
+              final map = Map<String, dynamic>.from(params.asMap);
+              receivedRespondParams.add(map);
+              return {
+                'prompt_id': map['prompt_id'],
+                'conversation_id': map['conversation_id'],
+                'accepted': true,
+                'reason': (map['cancel'] as bool) ? 'cancelled' : 'answered',
+              };
+            });
+        },
+      );
+
+      final service = GatewayConnectionService(
+        connector: _FakeConnector(clientTransport),
+        cipherFactory: CryptographyNoiseCipherFactory(),
+        rpcClientFactory: const JsonRpcClientFactory(),
+      );
+
+      final connected = await service.connectAndNegotiate(
+        target: RelayConnectionTarget(
+          relayUri: Uri.parse('ws://127.0.0.1:8080'),
+          mailboxId: 'mbx-abc',
+          deviceId: 'dev-1',
+        ),
+        psk: psk,
+        remoteStaticPublicKey: keyPair.publicKey,
+      );
+      final server = await serverFuture;
+
+      final commands = await connected.client.commands();
+      expect(
+        commands,
+        equals([
+          RpcSlashCommand(
+            name: 'model',
+            description: 'Switch model',
+            argsHint: '[model]',
+            category: 'Configuration',
+          ),
+          RpcSlashCommand(
+            name: 'reload',
+            description: 'Reload MCP or skills',
+            category: 'Configuration',
+            subcommands: const ['mcp', 'skills'],
+          ),
+        ]),
+      );
+
+      await connected.client.respond(
+        promptId: 'model_picker:mp-1',
+        conversationId: 'conv-1',
+        provider: 'anthropic',
+        choice: 'claude-opus-4.5',
+      );
+      expect(
+        receivedRespondParams.single,
+        equals({
+          'prompt_id': 'model_picker:mp-1',
+          'conversation_id': 'conv-1',
+          'choice': 'claude-opus-4.5',
+          'choices': null,
+          'provider': 'anthropic',
+          'text': null,
+          'skip': false,
+          'cancel': false,
+        }),
+      );
+
+      final receivedEvents = <RpcServerEvent>[];
+      final sub = connected.client.events.listen(receivedEvents.add);
+
+      server.peer
+        ..sendNotification(rpcEventPrompt, {
+          'prompt_id': 'model_picker:mp-1',
+          'conversation_id': 'conv-1',
+          'kind': 'model_picker',
+          'timestamp_ms': 1700000010000,
+          'question': null,
+          'approval': null,
+          'model_picker': {
+            'current_model': 'claude-sonnet-4.5',
+            'current_provider': 'anthropic',
+            'current_provider_name': 'Anthropic',
+            'timeout_seconds': 120,
+            'providers': [
+              {
+                'slug': 'anthropic',
+                'name': 'Anthropic',
+                'is_current': true,
+                'total_models': 1,
+                'plan_line': null,
+                'models': [
+                  {
+                    'model_id': 'claude-sonnet-4.5',
+                    'label': 'claude-sonnet-4.5',
+                    'is_current': true,
+                    'usage_badge': '1×',
+                  },
+                ],
+              },
+            ],
+          },
+          'choice_picker': null,
+          'slash_confirm': null,
+        })
+        ..sendNotification(rpcEventPrompt, {
+          'prompt_id': 'choice_picker:cp-1',
+          'conversation_id': 'conv-1',
+          'kind': 'choice_picker',
+          'timestamp_ms': 1700000011000,
+          'question': null,
+          'approval': null,
+          'model_picker': null,
+          'choice_picker': {
+            'title': 'Keep going on another model:',
+            'subtitle': null,
+            'allow_cancel': true,
+            'is_offer': true,
+            'timeout_seconds': 120,
+            'choices': [
+              {
+                'value': 'claude-haiku-4.5',
+                'label': 'Switch to claude-haiku-4.5 (cheaper)',
+                'is_current': false,
+              },
+            ],
+          },
+          'slash_confirm': null,
+        })
+        ..sendNotification(rpcEventPrompt, {
+          'prompt_id': 'slash_confirm:sc-1',
+          'conversation_id': 'conv-1',
+          'kind': 'slash_confirm',
+          'timestamp_ms': 1700000012000,
+          'question': null,
+          'approval': null,
+          'model_picker': null,
+          'choice_picker': null,
+          'slash_confirm': {
+            'title': '/new',
+            'message': 'Start fresh?',
+            'timeout_seconds': 300,
+            'actions': [
+              {'label': 'Approve Once', 'choice': 'once', 'style': 'primary'},
+              {'label': 'Cancel', 'choice': 'cancel', 'style': 'secondary'},
+            ],
+          },
+        });
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(receivedEvents.length, 3);
+      expect(
+        (receivedEvents[0] as PromptServerEvent).prompt.kind,
+        RpcPromptKind.modelPicker,
+      );
+      expect(
+        (receivedEvents[1] as PromptServerEvent).prompt.choicePicker?.isOffer,
+        isTrue,
+      );
+      expect(
+        (receivedEvents[2] as PromptServerEvent).prompt.slashConfirm?.title,
+        '/new',
+      );
+
+      await sub.cancel();
+      await connected.close();
+      await server.done;
+    });
   });
 }

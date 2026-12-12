@@ -4,6 +4,7 @@ import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
+import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -156,6 +157,7 @@ final class RecordedPromptResponse {
     required this.conversationId,
     this.choice,
     List<String>? choices,
+    this.provider,
     this.text,
     this.skip = false,
     this.cancel = false,
@@ -165,6 +167,7 @@ final class RecordedPromptResponse {
   final String conversationId;
   final String? choice;
   final List<String>? choices;
+  final String? provider;
   final String? text;
   final bool skip;
   final bool cancel;
@@ -178,6 +181,7 @@ final class RecordedPromptResponse {
         other.promptId != promptId ||
         other.conversationId != conversationId ||
         other.choice != choice ||
+        other.provider != provider ||
         other.text != text ||
         other.skip != skip ||
         other.cancel != cancel ||
@@ -203,6 +207,7 @@ final class RecordedPromptResponse {
     conversationId,
     choice,
     choices == null ? null : Object.hashAll(choices!),
+    provider,
     text,
     skip,
     cancel,
@@ -220,24 +225,30 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
     this.stopError,
     this.respondError,
     this.syncError,
+    this.commandsError,
     this.renameError,
     this.deleteError,
     this.stopResult = true,
     this.deleteResult = true,
     List<ChatConversationSummary>? syncedConversations,
     List<ChatActivePrompt>? syncedPrompts,
+    List<SlashCommand>? availableCommands,
   }) : syncedConversations = syncedConversations == null
            ? <ChatConversationSummary>[]
            : List<ChatConversationSummary>.of(syncedConversations),
        syncedPrompts = syncedPrompts == null
            ? <ChatActivePrompt>[]
-           : List<ChatActivePrompt>.of(syncedPrompts);
+           : List<ChatActivePrompt>.of(syncedPrompts),
+       availableCommands = availableCommands == null
+           ? <SlashCommand>[]
+           : List<SlashCommand>.of(availableCommands);
 
   ChatException? sendError;
   ChatException? connectError;
   ChatException? stopError;
   ChatException? respondError;
   ChatException? syncError;
+  ChatException? commandsError;
   ChatException? renameError;
   ChatException? deleteError;
   ChatException? historyError;
@@ -248,7 +259,9 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   bool deleteResult;
   List<ChatConversationSummary> syncedConversations;
   List<ChatActivePrompt> syncedPrompts;
+  List<SlashCommand> availableCommands;
   Completer<ChatStopReceipt>? pendingStopCompleter;
+  int fetchCommandsCount = 0;
 
   final List<RecordedChatSend> sentMessages = <RecordedChatSend>[];
   final List<String> stopRequests = <String>[];
@@ -343,6 +356,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
     required String conversationId,
     String? choice,
     List<String>? choices,
+    String? provider,
     String? text,
     bool skip = false,
     bool cancel = false,
@@ -352,6 +366,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
       conversationId: conversationId,
       choice: choice,
       choices: choices,
+      provider: provider,
       text: text,
       skip: skip,
       cancel: cancel,
@@ -364,14 +379,26 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
     if (respondError != null) {
       throw respondError!;
     }
+    final reason = cancel
+        ? ChatPromptCloseReason.cancelled
+        : (skip
+              ? ChatPromptCloseReason.skipped
+              : ChatPromptCloseReason.answered);
     return ChatRespondReceipt(
       promptId: promptId,
       conversationId: conversationId,
       accepted: true,
-      reason: skip
-          ? ChatPromptCloseReason.skipped
-          : ChatPromptCloseReason.answered,
+      reason: reason,
     );
+  }
+
+  @override
+  Future<List<SlashCommand>> fetchCommands() async {
+    fetchCommandsCount += 1;
+    if (commandsError != null) {
+      throw commandsError!;
+    }
+    return List<SlashCommand>.unmodifiable(availableCommands);
   }
 
   @override

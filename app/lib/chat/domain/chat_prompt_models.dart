@@ -1,8 +1,17 @@
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
-enum ChatPromptKind { question, approval }
+enum ChatPromptKind {
+  question,
+  approval,
+  modelPicker,
+  choicePicker,
+  slashConfirm;
+
+  bool get isTurnBound => this == question || this == approval;
+}
 
 enum ChatPromptActionStyle { primary, secondary, danger }
 
@@ -154,6 +163,226 @@ final class ChatApprovalPrompt {
 }
 
 @immutable
+final class ChatModelPickerModel {
+  const new({
+    required this.modelId,
+    required this.label,
+    this.isCurrent = false,
+    this.usageBadge,
+  });
+
+  final String modelId;
+  final String label;
+  final bool isCurrent;
+  final String? usageBadge;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatModelPickerModel &&
+            other.modelId == modelId &&
+            other.label == label &&
+            other.isCurrent == isCurrent &&
+            other.usageBadge == usageBadge);
+  }
+
+  @override
+  int get hashCode => Object.hash(modelId, label, isCurrent, usageBadge);
+}
+
+@immutable
+final class ChatModelPickerProvider {
+  new({
+    required this.slug,
+    required this.name,
+    required this.totalModels,
+    List<ChatModelPickerModel> models = const [],
+    this.isCurrent = false,
+    this.planLine,
+  }) : models = List<ChatModelPickerModel>.unmodifiable(models);
+
+  final String slug;
+  final String name;
+  final bool isCurrent;
+  final int totalModels;
+  final String? planLine;
+  final List<ChatModelPickerModel> models;
+
+  int get displayModelCount => totalModels > 0 ? totalModels : models.length;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatModelPickerProvider &&
+            other.slug == slug &&
+            other.name == name &&
+            other.isCurrent == isCurrent &&
+            other.totalModels == totalModels &&
+            other.planLine == planLine &&
+            listsEqual(other.models, models));
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    slug,
+    name,
+    isCurrent,
+    totalModels,
+    planLine,
+    Object.hashAll(models),
+  );
+}
+
+@immutable
+final class ChatModelPickerPrompt {
+  new({
+    required List<ChatModelPickerProvider> providers,
+    this.currentModel,
+    this.currentProvider,
+    this.currentProviderName,
+    this.timeoutSeconds,
+  }) : providers = List<ChatModelPickerProvider>.unmodifiable(providers);
+
+  final String? currentModel;
+  final String? currentProvider;
+  final String? currentProviderName;
+  final List<ChatModelPickerProvider> providers;
+  final int? timeoutSeconds;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatModelPickerPrompt &&
+            other.currentModel == currentModel &&
+            other.currentProvider == currentProvider &&
+            other.currentProviderName == currentProviderName &&
+            other.timeoutSeconds == timeoutSeconds &&
+            listsEqual(other.providers, providers));
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    currentModel,
+    currentProvider,
+    currentProviderName,
+    Object.hashAll(providers),
+    timeoutSeconds,
+  );
+}
+
+@immutable
+final class ChatChoicePickerOption {
+  const new({required this.value, required this.label, this.isCurrent = false});
+
+  final String value;
+  final String label;
+  final bool isCurrent;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatChoicePickerOption &&
+            other.value == value &&
+            other.label == label &&
+            other.isCurrent == isCurrent);
+  }
+
+  @override
+  int get hashCode => Object.hash(value, label, isCurrent);
+}
+
+@immutable
+final class ChatChoicePickerPrompt {
+  new({
+    required this.title,
+    required List<ChatChoicePickerOption> choices,
+    this.subtitle,
+    this.allowCancel = true,
+    this.isOffer = false,
+    this.timeoutSeconds,
+  }) : choices = List<ChatChoicePickerOption>.unmodifiable(choices);
+
+  final String title;
+  final String? subtitle;
+  final List<ChatChoicePickerOption> choices;
+  final bool allowCancel;
+  final bool isOffer;
+  final int? timeoutSeconds;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatChoicePickerPrompt &&
+            other.title == title &&
+            other.subtitle == subtitle &&
+            other.allowCancel == allowCancel &&
+            other.isOffer == isOffer &&
+            other.timeoutSeconds == timeoutSeconds &&
+            listsEqual(other.choices, choices));
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    title,
+    subtitle,
+    Object.hashAll(choices),
+    allowCancel,
+    isOffer,
+    timeoutSeconds,
+  );
+}
+
+@immutable
+final class ChatSlashConfirmAction {
+  const new({required this.label, required this.choice, required this.style});
+
+  final String label;
+  final String choice;
+  final ChatPromptActionStyle style;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatSlashConfirmAction &&
+            other.label == label &&
+            other.choice == choice &&
+            other.style == style);
+  }
+
+  @override
+  int get hashCode => Object.hash(label, choice, style);
+}
+
+@immutable
+final class ChatSlashConfirmPrompt {
+  new({
+    required this.title,
+    required this.message,
+    required List<ChatSlashConfirmAction> actions,
+    this.timeoutSeconds,
+  }) : actions = List<ChatSlashConfirmAction>.unmodifiable(actions);
+
+  final String title;
+  final String message;
+  final List<ChatSlashConfirmAction> actions;
+  final int? timeoutSeconds;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatSlashConfirmPrompt &&
+            other.title == title &&
+            other.message == message &&
+            other.timeoutSeconds == timeoutSeconds &&
+            listsEqual(other.actions, actions));
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(title, message, Object.hashAll(actions), timeoutSeconds);
+}
+
+@immutable
 final class ChatActivePrompt {
   new({
     required String promptId,
@@ -162,6 +391,9 @@ final class ChatActivePrompt {
     required DateTime timestamp,
     this.question,
     this.approval,
+    this.modelPicker,
+    this.choicePicker,
+    this.slashConfirm,
   }) : promptId = validatePromptId(promptId),
        conversationId = validateConversationId(conversationId),
        timestamp = timestamp.toUtc();
@@ -172,6 +404,9 @@ final class ChatActivePrompt {
   final DateTime timestamp;
   final ChatQuestionPrompt? question;
   final ChatApprovalPrompt? approval;
+  final ChatModelPickerPrompt? modelPicker;
+  final ChatChoicePickerPrompt? choicePicker;
+  final ChatSlashConfirmPrompt? slashConfirm;
 
   @override
   bool operator ==(Object other) {
@@ -182,7 +417,10 @@ final class ChatActivePrompt {
             other.kind == kind &&
             other.timestamp == timestamp &&
             other.question == question &&
-            other.approval == approval);
+            other.approval == approval &&
+            other.modelPicker == modelPicker &&
+            other.choicePicker == choicePicker &&
+            other.slashConfirm == slashConfirm);
   }
 
   @override
@@ -193,6 +431,9 @@ final class ChatActivePrompt {
     timestamp,
     question,
     approval,
+    modelPicker,
+    choicePicker,
+    slashConfirm,
   );
 
   @override
@@ -293,6 +534,68 @@ final class ChatApprovalDecisionResponse extends ChatPromptResponse {
 
   @override
   int get hashCode => Object.hash(choice, label);
+}
+
+@immutable
+final class ChatModelSelectionResponse extends ChatPromptResponse {
+  const new({required this.provider, required this.modelId});
+
+  final String provider;
+  final String modelId;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatModelSelectionResponse &&
+            other.provider == provider &&
+            other.modelId == modelId);
+  }
+
+  @override
+  int get hashCode => Object.hash(provider, modelId);
+}
+
+@immutable
+final class ChatChoiceSelectionResponse extends ChatPromptResponse {
+  const new(this.value);
+
+  final String value;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatChoiceSelectionResponse && other.value == value);
+  }
+
+  @override
+  int get hashCode => value.hashCode;
+}
+
+@immutable
+final class ChatSlashConfirmDecisionResponse extends ChatPromptResponse {
+  const new(this.choice);
+
+  final String choice;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatSlashConfirmDecisionResponse && other.choice == choice);
+  }
+
+  @override
+  int get hashCode => choice.hashCode;
+}
+
+@immutable
+final class ChatCancelPromptResponse extends ChatPromptResponse {
+  const new();
+
+  @override
+  bool operator ==(Object other) => other is ChatCancelPromptResponse;
+
+  @override
+  int get hashCode => 1;
 }
 
 @immutable

@@ -122,8 +122,7 @@ void main() {
 
   group('DriftMessageRepository', () {
     test(
-      'should order persisted messages by serverMessageId before '
-      'unpersisted messages and reconcile client IDs without duplicates',
+      'should reconcile client IDs without duplicating live messages',
       () async {
         final liveSnapshots = <List<ChatMessage>>[];
         final sub = messages
@@ -182,6 +181,55 @@ void main() {
         expect(liveSnapshots.last, equals(stored));
       },
     );
+
+    test('should keep slash replies between turns while preserving server '
+        'order across clock changes', () async {
+      await messages.upsertAll([
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          serverMessageId: 1,
+          role: ChatMessageRole.assistant,
+          content: 'First reply',
+          createdAt: _utc(10),
+        ),
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          role: ChatMessageRole.user,
+          content: '/version',
+          createdAt: _utc(10),
+        ),
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          role: ChatMessageRole.assistant,
+          content: 'Hermes v1',
+          createdAt: _utc(11),
+        ),
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          serverMessageId: 3,
+          role: ChatMessageRole.assistant,
+          content: 'Limit reached',
+          createdAt: _utc(12),
+        ),
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          serverMessageId: 2,
+          role: ChatMessageRole.user,
+          content: 'Next turn',
+          createdAt: _utc(13),
+        ),
+      ]);
+
+      final timeline = await messages.watchByConversation('conv-1').first;
+
+      expect(timeline.map((message) => message.content), [
+        'First reply',
+        '/version',
+        'Hermes v1',
+        'Next turn',
+        'Limit reached',
+      ]);
+    });
 
     test('should not overwrite latest conversation preview or timestamp when '
         'backfilling older messages', () async {

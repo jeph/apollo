@@ -247,31 +247,11 @@ class _QuestionHeader extends StatelessWidget {
             ),
           ),
           if (allowSkip)
-            Semantics(
-              button: true,
-              enabled: !isSubmitting,
-              label: 'Skip question',
-              child: InkWell(
-                key: const ValueKey<String>('question-skip-button'),
-                onTap: isSubmitting ? null : onSkip,
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  child: Opacity(
-                    opacity: isSubmitting ? 0.45 : 1,
-                    child: Text(
-                      'Skip',
-                      style: ApolloTypography.sectionLabel(colors).copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: colors.ink2,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            PromptHeaderButton(
+              key: const ValueKey<String>('question-skip-button'),
+              label: 'Skip',
+              semanticLabel: 'Skip question',
+              onTap: isSubmitting ? null : onSkip,
             ),
         ],
       ),
@@ -298,48 +278,28 @@ class _QuestionChoiceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final background = selected ? colors.wash : colors.popSunk;
 
-    return Semantics(
-      button: true,
+    return PromptOptionRow(
       selected: selected,
       enabled: enabled,
-      child: Material(
-        color: background,
-        borderRadius: BorderRadius.circular(25),
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          borderRadius: BorderRadius.circular(25),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 50),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-              child: Opacity(
-                opacity: enabled ? 1 : 0.6,
-                child: Row(
-                  children: [
-                    if (multiSelect) ...[
-                      _ChoiceCheckCircle(selected: selected),
-                      const SizedBox(width: 12),
-                    ],
-                    Expanded(
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.left,
-                        style: ApolloTypography.body(colors).copyWith(
-                          fontSize: 16,
-                          height: 22 / 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+      onTap: onTap,
+      children: [
+        if (multiSelect) ...[
+          _ChoiceCheckCircle(selected: selected),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Text(
+            label,
+            textAlign: TextAlign.left,
+            style: ApolloTypography.body(colors).copyWith(
+              fontSize: 16,
+              height: 22 / 16,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

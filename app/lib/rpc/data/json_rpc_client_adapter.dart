@@ -84,6 +84,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String conversationId,
     String? choice,
     List<String>? choices,
+    String? provider,
     String? text,
     bool skip = false,
     bool cancel = false,
@@ -95,6 +96,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         conversationId: conversationId,
         choice: choice,
         choices: choices,
+        provider: provider,
         text: text,
         skip: skip,
         cancel: cancel,
@@ -109,6 +111,15 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       method: rpcMethodSync,
       params: const <String, dynamic>{},
       parse: (json) => syncSnapshotFromWire(SyncResult.fromJson(json)),
+    );
+  }
+
+  @override
+  Future<List<RpcSlashCommand>> commands() {
+    return _callTyped(
+      method: rpcMethodCommands,
+      params: const <String, dynamic>{},
+      parse: (json) => commandsFromWire(CommandsResult.fromJson(json)),
     );
   }
 

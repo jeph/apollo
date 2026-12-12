@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
@@ -605,12 +606,15 @@ abstract interface class ChatGatewayClient {
     required String conversationId,
     String? choice,
     List<String>? choices,
+    String? provider,
     String? text,
     bool skip = false,
     bool cancel = false,
   });
 
   Future<ChatSyncSnapshot> sync();
+
+  Future<List<SlashCommand>> fetchCommands();
 
   Future<ChatRenameReceipt> renameConversation({
     required String conversationId,
