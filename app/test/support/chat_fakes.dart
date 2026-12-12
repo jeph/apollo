@@ -268,6 +268,8 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   List<ChatConversationSummary> syncedConversations;
   List<ChatActivePrompt> syncedPrompts;
   List<InboxCard> syncedInbox;
+  final pushTokens = <String?>[];
+  ChatException? pushTokenError;
   final acknowledgedEventIds = <String>[];
   final readInboxThroughIds = <int>[];
   ChatException? readInboxError;
@@ -321,6 +323,14 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
       throw connectError!;
     }
     _setState(ChatGatewayConnectionState.connected);
+  }
+
+  @override
+  Future<void> setPushToken({required String? token}) async {
+    pushTokens.add(token);
+    if (pushTokenError case final error?) {
+      throw error;
+    }
   }
 
   @override

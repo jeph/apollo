@@ -11,6 +11,8 @@ import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
+import 'package:apollo/notifications/data/rpc_push_revocation.dart';
+import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/noise_stream_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
@@ -60,6 +62,13 @@ Future<({json_rpc_2.Peer peer, Future<void> done})> _startFakeNoiseRpcServer({
   return (peer: peer, done: done);
 }
 
+Map<String, Object> _hello(json_rpc_2.Parameters _) => const {
+  'protocol_version': 1,
+  'plugin_version': '0.1.0',
+  'min_protocol_version': 1,
+  'max_protocol_version': 1,
+};
+
 Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
   void Function(json_rpc_2.Peer peer) registerHandlers,
 ) async {
@@ -71,15 +80,7 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
     responderPrivateKey: keyPair.privateKey,
     psk: psk,
     registerHandlers: (peer) {
-      peer.registerMethod(
-        'hello',
-        (json_rpc_2.Parameters _) => {
-          'protocol_version': 1,
-          'plugin_version': '0.1.0',
-          'min_protocol_version': 1,
-          'max_protocol_version': 1,
-        },
-      );
+      peer.registerMethod('hello', _hello);
       registerHandlers(peer);
     },
   );
@@ -108,6 +109,136 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
 }
 
 void main() {
+  group('Push token updates over Noise', () {
+    test('should send an opaque token and clear it with null', () async {
+      final calls = <Object?>[];
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('set_push_token', (json_rpc_2.Parameters params) {
+          calls.add(params.asMap);
+          return {'ok': true};
+        });
+      });
+
+      await gateway.client.setPushToken(token: 'fcm:Ab_C-d+7/=');
+      await gateway.client.setPushToken(token: null);
+
+      expect(calls, [
+        {'token': 'fcm:Ab_C-d+7/='},
+        {'token': null},
+      ]);
+    });
+
+    for (final (reason, ok) in [('negative', false), ('malformed', 'true')]) {
+      test('should fail on a $reason push token acknowledgement', () async {
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod(
+            'set_push_token',
+            (json_rpc_2.Parameters _) => {'ok': ok},
+          );
+        });
+        await expectLater(
+          gateway.client.setPushToken(token: 'fcm:registration'),
+          throwsA(isA<ChatGatewayUnavailableException>()),
+        );
+      });
+    }
+
+    test('should keep a rejected token out of error details', () async {
+      const token = 'fcm:sensitive';
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('set_push_token', (json_rpc_2.Parameters _) {
+          throw json_rpc_2.RpcException(
+            -32602,
+            'Invalid $token',
+            data: {'reason': 'invalid_params', 'details': 'Rejected $token'},
+          );
+        });
+      });
+
+      await expectLater(
+        gateway.client.setPushToken(token: token),
+        throwsA(
+          isA<ChatSendRejectedException>().having(
+            (error) => error.toString(),
+            'description',
+            isNot(contains(token)),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('RpcPushRevocation', () {
+    Future<void> revoke(
+      Map<String, bool> Function() reply,
+      Matcher outcome,
+    ) async {
+      final keys = await generateX25519KeyPair();
+      final gateway = PairedGateway(
+        relayUri: Uri.parse('https://relay.example.com/base'),
+        mailboxId: 'paired-mailbox',
+        pluginPublicKey: keys.publicKey,
+        deviceId: 'old-device',
+        deviceSecret: Uint8List.fromList(List<int>.filled(32, 7)),
+        previewKey: Uint8List(32),
+        gatewayFingerprint: '3F9AC21B77E04D18',
+        deviceName: 'Old phone',
+      );
+      final (clientTransport, serverTransport) = makeChannelPair();
+      final connector = _FakeConnector(clientTransport);
+      final calls = <Object?>[];
+      final server = _startFakeNoiseRpcServer(
+        transport: serverTransport,
+        responderPrivateKey: keys.privateKey,
+        psk: gateway.deviceSecret,
+        registerHandlers: (peer) {
+          peer
+            ..registerMethod('hello', _hello)
+            ..registerMethod('set_push_token', (json_rpc_2.Parameters p) {
+              calls.add(p.asMap);
+              return reply();
+            });
+        },
+      );
+      final revocation = RpcPushRevocation(
+        connectionService: GatewayConnectionService(
+          connector: connector,
+          cipherFactory: CryptographyNoiseCipherFactory(),
+          rpcClientFactory: const JsonRpcClientFactory(),
+        ),
+      );
+
+      await expectLater(revocation.unregister(gateway), outcome);
+
+      expect(
+        connector.connectedUri,
+        Uri.parse(
+          'wss://relay.example.com/base/v1/app/paired-mailbox'
+          '?device_id=old-device',
+        ),
+      );
+      expect(calls, [
+        {'token': null},
+      ]);
+      await (await server).done;
+      expect(clientTransport.closed, isTrue);
+    }
+
+    test('should close the session after removing the registration', () async {
+      await revoke(() => {'ok': true}, completes);
+    });
+    test('should close the session after denial', () async {
+      await revoke(
+        () => throw json_rpc_2.RpcException(
+          -32003,
+          'Unauthorized',
+          data: {'reason': 'unauthorized', 'details': 'Revoked'},
+        ),
+        throwsA(isA<ChatUnauthorizedException>()),
+      );
+    });
+  });
+
   group('Inbox over Noise', () {
     const card = {
       'card_id': 42,

@@ -531,35 +531,34 @@ ApolloRpcException mapRpcErrorToDomain({
   required int code,
   required String message,
   required Object? data,
+  String? failureMessage,
 }) {
   final errorData = _tryParseJson(
     tryAsStringKeyedMap(data),
     RpcErrorData.fromJson,
   );
+  final details = failureMessage ?? errorData?.details ?? message;
   if (errorData == null) {
     if (code == json_rpc_error_code.INVALID_PARAMS) {
-      return InvalidRpcParamsException(message);
+      return InvalidRpcParamsException(details);
     }
-    return RpcTransportException(message, errorCode: code);
+    return RpcTransportException(details, errorCode: code);
   }
 
   return switch (errorData.reason) {
     _reasonUnsupportedProtocolVersion => UnsupportedProtocolVersionException(
-      errorData.details,
+      details,
       minProtocolVersion: errorData.minProtocolVersion,
       maxProtocolVersion: errorData.maxProtocolVersion,
     ),
-    _reasonPairingUnavailable => PairingUnavailableException(errorData.details),
-    _reasonPairingExpired => PairingExpiredException(errorData.details),
-    _reasonUnauthorized => UnauthorizedRpcException(errorData.details),
-    _reasonGatewayUnavailable => GatewayUnavailableRpcException(
-      errorData.details,
-    ),
-    _reasonNotFound => NotFoundRpcException(errorData.details),
-    _reasonConflict => ConflictRpcException(errorData.details),
-    _reasonInvalidParams => InvalidRpcParamsException(errorData.details),
-
-    _ => RpcTransportException(errorData.details, errorCode: code),
+    _reasonPairingUnavailable => PairingUnavailableException(details),
+    _reasonPairingExpired => PairingExpiredException(details),
+    _reasonUnauthorized => UnauthorizedRpcException(details),
+    _reasonGatewayUnavailable => GatewayUnavailableRpcException(details),
+    _reasonNotFound => NotFoundRpcException(details),
+    _reasonConflict => ConflictRpcException(details),
+    _reasonInvalidParams => InvalidRpcParamsException(details),
+    _ => RpcTransportException(details, errorCode: code),
   };
 }
 

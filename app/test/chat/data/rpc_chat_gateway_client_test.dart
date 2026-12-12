@@ -6,6 +6,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
+import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
@@ -14,6 +15,7 @@ import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/memory_transport.dart';
+import '../../support/pairing_fakes.dart';
 
 final class _FakeConnector implements WebSocketTransportConnector {
   const new(this._connect);
@@ -35,6 +37,38 @@ ChatGatewayTarget _buildGatewayTarget(Uint8List publicKey) {
 }
 
 void main() {
+  group('RpcPushRevocation', () {
+    test('should omit the device URI from relay errors', () async {
+      final gateway = buildTestPairedGateway();
+      final revocation = RpcPushRevocation(
+        connectionService: GatewayConnectionService(
+          connector: _FakeConnector(
+            (uri) async => throw RpcTransportException('Failed to reach $uri'),
+          ),
+          cipherFactory: CryptographyNoiseCipherFactory(),
+          rpcClientFactory: const JsonRpcClientFactory(),
+        ),
+      );
+
+      await expectLater(
+        revocation.unregister(gateway),
+        throwsA(
+          isA<ChatGatewayUnavailableException>()
+              .having(
+                (error) => error.reason,
+                'reason',
+                ChatUnreachableReason.relay,
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                isNot(contains(gateway.deviceId)),
+              ),
+        ),
+      );
+    });
+  });
+
   group('RpcChatGatewayClient reachability classification', () {
     test('should classify transport connect failures without relay close codes '
         'as relay unreachable', () async {

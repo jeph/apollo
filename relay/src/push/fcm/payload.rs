@@ -11,8 +11,16 @@ struct Request<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Target<'a> {
+    Fid(&'a str),
+    Token(&'a str),
+}
+
+#[derive(Serialize)]
 struct Message<'a> {
-    token: &'a str,
+    #[serde(flatten)]
+    target: Target<'a>,
     data: Data<'a>,
     android: Android,
     apns: Apns<'a>,
@@ -84,7 +92,10 @@ pub(super) fn encode(push: &Push) -> Result<Bytes, serde_json::Error> {
         },
     };
     let message = Message {
-        token: &push.token,
+        target: push
+            .token
+            .strip_prefix("fid/")
+            .map_or(Target::Token(&push.token), Target::Fid),
         data: Data {
             conversation_id: &push.conversation_id,
             kind: push.kind.as_str(),
@@ -118,6 +129,26 @@ mod fcm_message {
 
     use super::encode;
     use crate::push::domain::{Kind, Push};
+
+    #[test]
+    fn should_target_an_installation_without_sending_a_legacy_token() -> Result<(), Box<dyn Error>>
+    {
+        let push = Push::new(
+            "fid/c123456789012345678901".into(),
+            "thread".into(),
+            Kind::Reply,
+            None,
+        )
+        .ok_or("invalid installation push")?;
+        let body: Value = serde_json::from_slice(&encode(&push)?)?;
+        let message = body.get("message").ok_or("missing message")?;
+        assert_eq!(
+            message.get("fid").and_then(Value::as_str),
+            Some("c123456789012345678901")
+        );
+        assert!(message.get("token").is_none());
+        Ok(())
+    }
 
     #[test]
     fn should_send_an_encrypted_preview_as_android_data_and_a_mutable_apple_alert()

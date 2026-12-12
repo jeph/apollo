@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/home/domain/app_info_repository.dart';
+import 'package:apollo/notifications/domain/push_service.dart';
+import 'package:apollo/notifications/presentation/notification_permission_screen.dart';
+import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/paired_screen.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/pairing/presentation/pairing_error_screens.dart';
@@ -20,6 +24,7 @@ class ApolloApp extends StatefulWidget {
     required this.appearanceController,
     required this.pairingController,
     required this.chatController,
+    this.push,
     this.scannerViewBuilder,
     super.key,
   });
@@ -29,19 +34,25 @@ class ApolloApp extends StatefulWidget {
   final AppearanceController appearanceController;
   final PairingController pairingController;
   final ChatController chatController;
+  final PushService? push;
   final PairingScannerViewBuilder? scannerViewBuilder;
 
   @override
   State<ApolloApp> createState() => _ApolloAppState();
 }
 
-class _ApolloAppState extends State<ApolloApp> {
+class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
+  bool _askingPermission = false;
+  Future<List<void>>? _replacement;
+  bool _erasing = false;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.pairingController.addListener(_handlePairingStateChanged);
+    _handlePairingStateChanged();
   }
 
   @override
@@ -51,34 +62,111 @@ class _ApolloAppState extends State<ApolloApp> {
       oldWidget.pairingController.removeListener(_handlePairingStateChanged);
       widget.pairingController.addListener(_handlePairingStateChanged);
     }
+    if (oldWidget.push != widget.push ||
+        oldWidget.pairingController != widget.pairingController) {
+      oldWidget.push?.detach();
+      _handlePairingStateChanged();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(widget.push?.refresh());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.push?.detach();
     widget.pairingController.removeListener(_handlePairingStateChanged);
     super.dispose();
   }
 
   void _handlePairingStateChanged() {
-    if (widget.pairingController.state is! PairingReady) {
-      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    final state = widget.pairingController.state;
+    if (state is PairingReady) {
+      if (!_erasing) widget.push?.attach(state.gateway, _openNotification);
+      return;
     }
+    _askingPermission = false;
+    widget.push?.detach();
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+  }
+
+  void _openNotification(String id) {
+    final gateway = widget.pairingController.currentGateway;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _erasing ||
+          widget.pairingController.state is! PairingReady ||
+          gateway != widget.pairingController.currentGateway) {
+        return;
+      }
+      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      final chat = widget.chatController;
+      if (id == inboxConversationId) {
+        chat.openInbox();
+      } else {
+        chat.openConversation(id);
+      }
+      if (chat.connectionSnapshot.isConnected) {
+        unawaited(chat.syncConversations());
+      } else {
+        unawaited(chat.reconnectNow());
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _submitPairingCode(String code) async {
-    final previousMailboxId =
-        widget.pairingController.currentGateway?.mailboxId;
+    final previous = widget.pairingController.currentGateway;
     final paired = await widget.pairingController.submitPairingCode(code);
-    if (paired != null &&
-        previousMailboxId != null &&
-        previousMailboxId != paired.mailboxId) {
-      await widget.chatController.clearLocalData();
+    if (paired == null || previous == null || !mounted) return;
+    _replacement = Future.wait<void>([
+      if (widget.push case final push?
+          when previous.deviceId != paired.deviceId)
+        push.forget(previous),
+      if (previous.mailboxId != paired.mailboxId)
+        widget.chatController.clearLocalData(),
+    ]);
+    await _replacement;
+    _replacement = null;
+  }
+
+  Future<void> _continue() async {
+    await _replacement;
+    if (!mounted) return;
+    if (widget.push == null) {
+      widget.pairingController.continueAfterPairing();
+      return;
+    }
+    setState(() => _askingPermission = true);
+  }
+
+  Future<void> _allow(PairedGateway gateway) async {
+    final allowed = await widget.push!.allow(gateway);
+    if (!mounted || gateway != widget.pairingController.currentGateway) return;
+    widget.pairingController.continueAfterPairing();
+    if (!allowed) {
+      ScaffoldMessenger.of(_navigatorKey.currentContext!).showSnackBar(
+        const SnackBar(
+          content: Text('Notifications are off. You can still use Apollo.'),
+        ),
+      );
     }
   }
 
   Future<void> _unpairAndErase() async {
-    await widget.chatController.clearLocalData();
-    await widget.pairingController.unpairAndReset();
+    if (_erasing) return;
+    _erasing = true;
+    try {
+      final gateway = widget.pairingController.currentGateway;
+      if (gateway != null) await widget.push?.forget(gateway);
+      await widget.chatController.clearLocalData();
+      await widget.pairingController.unpairAndReset();
+    } finally {
+      _erasing = false;
+    }
   }
 
   @override
@@ -120,9 +208,14 @@ class _ApolloAppState extends State<ApolloApp> {
         onScanNewCode: widget.pairingController.openScanner,
         onClose: widget.pairingController.cancelScanner,
       ),
+      PairingSuccess(:final gateway) when _askingPermission =>
+        NotificationPermissionScreen(
+          onAllow: () => _allow(gateway),
+          onSkip: widget.pairingController.continueAfterPairing,
+        ),
       PairingSuccess(:final gateway) => PairedScreen(
         gateway: gateway,
-        onContinue: widget.pairingController.continueAfterPairing,
+        onContinue: _continue,
       ),
       PairingRevoked() => PairingRevokedScreen(
         onPairAgain: widget.pairingController.openScanner,

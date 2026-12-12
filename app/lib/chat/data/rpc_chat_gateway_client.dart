@@ -51,6 +51,10 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
+  Future<void> setPushToken({required String? token}) =>
+      _runSessionCall((session) => session.client.setPushToken(token: token));
+
+  @override
   Future<ChatSendReceipt> sendMessage({
     required String conversationId,
     required String clientMessageId,

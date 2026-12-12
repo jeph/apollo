@@ -53,6 +53,21 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
+  Future<void> setPushToken({required String? token}) async {
+    final result = await _callTyped(
+      method: rpcMethodSetPushToken,
+      params: SetPushTokenParams(token: token).toJson(),
+      parse: SetPushTokenResult.fromJson,
+      failureMessage: 'Could not update the push token',
+    );
+    if (!result.ok) {
+      throw const GatewayUnavailableRpcException(
+        'Hermes did not accept the push token update',
+      );
+    }
+  }
+
+  @override
   Future<SendReceipt> send({
     required String conversationId,
     required String clientMessageId,
@@ -211,18 +226,22 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String method,
     required Map<String, dynamic> params,
     required T Function(Map<String, dynamic> json) parse,
+    String? failureMessage,
   }) async {
-    final result = await _sendMapRequest(method, params);
+    final result = await _sendMapRequest(method, params, failureMessage);
     try {
       return parse(result);
     } on Object catch (error) {
-      throw RpcTransportException('invalid $method response payload: $error');
+      throw RpcTransportException(
+        failureMessage ?? 'invalid $method response payload: $error',
+      );
     }
   }
 
   Future<Map<String, dynamic>> _sendMapRequest(
     String method,
     Map<String, dynamic> params,
+    String? failureMessage,
   ) async {
     if (_peer.isClosed) {
       throw const RpcTransportException('RPC connection is closed');
@@ -235,9 +254,12 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         code: error.code,
         message: error.message,
         data: error.data,
+        failureMessage: failureMessage,
       );
     } on Object catch (error) {
-      throw RpcTransportException('RPC request $method failed: $error');
+      throw RpcTransportException(
+        failureMessage ?? 'RPC request $method failed: $error',
+      );
     }
 
     final normalized = tryAsStringKeyedMap(rawResult);

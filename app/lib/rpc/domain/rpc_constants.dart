@@ -2,6 +2,7 @@ const apolloProtocolVersion = 1;
 
 const rpcMethodHello = 'hello';
 const rpcMethodPair = 'pair';
+const rpcMethodSetPushToken = 'set_push_token';
 const rpcMethodSend = 'send';
 const rpcMethodStop = 'stop';
 const rpcMethodRespond = 'respond';

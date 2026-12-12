@@ -18,6 +18,9 @@ import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/home/data/static_app_info_repository.dart';
 import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
+import 'package:apollo/notifications/data/firebase_push_messaging.dart';
+import 'package:apollo/notifications/data/rpc_push_revocation.dart';
+import 'package:apollo/notifications/domain/push_service.dart';
 import 'package:apollo/pairing/data/platform_device_name_provider.dart';
 import 'package:apollo/pairing/data/rpc_pairing_gateway_connector.dart';
 import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
@@ -59,10 +62,9 @@ Future<void> main() async {
       tag: 'bootstrap',
     );
 
+  final preferences = SharedPreferencesAsync();
   final appearanceController = AppearanceController(
-    repository: SharedPreferencesAppearanceRepository(
-      preferences: SharedPreferencesAsync(),
-    ),
+    repository: SharedPreferencesAppearanceRepository(preferences: preferences),
   );
   await appearanceController.load();
 
@@ -89,6 +91,22 @@ Future<void> main() async {
   final database = ApolloDatabase.open();
   final messageRepository = DriftMessageRepository(database);
   final outboxRepository = DriftOutboxRepository(database);
+  final gatewayClient = RpcChatGatewayClient(
+    connectionService: gatewayConnectionService,
+  );
+  final messaging = await FirebasePushMessaging.initialize();
+  final consent = PushConsent(preferences);
+  final push = messaging == null
+      ? null
+      : PushService(
+          messaging: messaging,
+          client: gatewayClient,
+          unregister: RpcPushRevocation(
+            connectionService: gatewayConnectionService,
+          ).unregister,
+          enabledDevice: await consent.load(),
+          saveDevice: consent.save,
+        );
   final chatService = ChatService(
     conversations: DriftConversationRepository(database),
     messages: messageRepository,
@@ -98,9 +116,7 @@ Future<void> main() async {
       messages: messageRepository,
       outbox: outboxRepository,
     ),
-    gatewayClient: RpcChatGatewayClient(
-      connectionService: gatewayConnectionService,
-    ),
+    gatewayClient: gatewayClient,
     idGenerator: RandomChatIdGenerator(),
     clock: const SystemChatClock(),
     sha256: sha256,
@@ -118,6 +134,7 @@ Future<void> main() async {
       appearanceController: appearanceController,
       pairingController: pairingController,
       chatController: chatController,
+      push: push,
     ),
   );
 }

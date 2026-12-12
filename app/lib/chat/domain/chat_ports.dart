@@ -625,6 +625,8 @@ abstract interface class ChatGatewayClient {
 
   Future<void> connect(ChatGatewayTarget target);
 
+  Future<void> setPushToken({required String? token});
+
   Future<ChatSendReceipt> sendMessage({
     required String conversationId,
     required String clientMessageId,

@@ -1,6 +1,25 @@
+import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import com.google.gms.googleservices.GoogleServicesTask
+
 plugins {
     id("com.android.application")
+    id("com.google.gms.google-services")
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+googleServices {
+    missingGoogleServicesStrategy = MissingGoogleServicesStrategy.IGNORE
+}
+
+tasks.withType<GoogleServicesTask>().configureEach {
+    val configFiles = googleServicesJsonFiles
+    doFirst {
+        // The plugin returns before clearing generated resources if the JSON was removed.
+        if (configFiles.get().any { it.isFile }) return@doFirst
+        outputs.files.forEach { output ->
+            check(output.deleteRecursively()) { "Cannot remove $output" }
+        }
+    }
 }
 
 android {

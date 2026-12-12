@@ -147,6 +147,8 @@ Both Android and iOS define `dev` and `prod` flavors with distinct application/b
 (cd app && flutter build ios --release --flavor prod --no-codesign)
 ```
 
+To enable notifications, register each flavor's application ID with the Firebase project used by the relay. Put the downloaded Android config in `app/android/app/src/<flavor>/google-services.json` and the Apple config in `app/ios/Firebase/<flavor>/GoogleService-Info.plist`. Replace `<flavor>` with `dev` or `prod`. Both paths are ignored by Git. For iOS, enable Push Notifications on the App ID, use a matching provisioning profile and upload the APNs authentication key to Firebase. Builds without the platform's config skip notification onboarding and still support chat.
+
 ### Static checks and unit tests
 
 ```bash

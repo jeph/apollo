@@ -8,6 +8,8 @@ abstract interface class ApolloRpcClient {
 
   Future<PairCredentials> pair({required String deviceName});
 
+  Future<void> setPushToken({required String? token});
+
   Future<SendReceipt> send({
     required String conversationId,
     required String clientMessageId,
