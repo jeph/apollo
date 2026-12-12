@@ -6,7 +6,11 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from apollo_plugin import config as plugin_config
-from apollo_plugin.chat import conversations, hermes_persistence
+from apollo_plugin.chat import (
+    conversations,
+    hermes_history_store,
+    hermes_persistence,
+)
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
@@ -14,7 +18,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
 _LOGGER = logging.getLogger(__name__)
-_SESSION_KEY_DELETE_LIMIT = 500
 _CONFLICT_ERROR_NAMES = frozenset(
     {
         "TitleConflict",
@@ -246,7 +249,7 @@ def _delete_in_store(
             store,
             hermes_home,
             removed_ids,
-            primary_session_id=session_ids[0],
+            primary_session_id=session_ids[-1],
         )
     return removed_ids
 
@@ -261,7 +264,7 @@ def _read_conversation_summaries(
     summaries: list[conversations.ConversationSummary] = []
     seen_ids: set[str] = set()
     for entry in entries:
-        summary = _map_entry_to_summary(store, entry)
+        summary = _map_entry_to_summary(store, entry, gateway_entries=entries)
         if summary is None or summary.conversation_id in seen_ids:
             continue
         seen_ids.add(summary.conversation_id)
@@ -280,7 +283,7 @@ def _find_conversation_entry(
     )
     for entry in entries:
         session = getattr(entry, "session", entry)
-        if _is_excluded_session(session):
+        if hermes_persistence.is_excluded_session(session):
             continue
         if hermes_persistence.extract_session_conversation_id(session) == (
             conversation_id
@@ -289,91 +292,31 @@ def _find_conversation_entry(
     return None
 
 
-def _record_nonempty_str(bucket: dict[str, None], candidate: object) -> None:
-    if isinstance(candidate, str) and candidate:
-        bucket.setdefault(candidate, None)
-
-
 def _collect_conversation_session_ids(
     store: hermes_persistence.PersistenceHandle,
     conversation_id: str,
 ) -> tuple[str, ...]:
-    entries = store.sessions.list_gateway_sessions(
-        platform=plugin_config.PLUGIN_NAME,
-        active_only=False,
+    sessions = hermes_persistence.collect_conversation_sessions(
+        store,
+        conversation_id,
+        include_excluded_matches=True,
     )
-    ordered_ids: dict[str, None] = {}
-    session_keys: dict[str, None] = {}
-
-    for entry in entries:
-        session = getattr(entry, "session", entry)
-        if hermes_persistence.extract_session_conversation_id(session) != (
-            conversation_id
-        ):
-            continue
-        _record_nonempty_str(ordered_ids, getattr(session, "session_id", None))
-        _record_nonempty_str(session_keys, getattr(session, "session_key", None))
-
-    for session_key in session_keys:
-        ordered_ids.update(dict.fromkeys(_list_session_ids_for_key(store, session_key)))
-
-    return tuple(ordered_ids)
-
-
-def _list_session_ids_for_key(
-    store: hermes_persistence.PersistenceHandle,
-    session_key: str,
-) -> tuple[str, ...]:
-    list_sessions = getattr(store.sessions, "list_sessions", None)
-    if not callable(list_sessions):
-        return ()
-    query_types = _load_session_query_types()
-    if query_types is None:
-        return ()
-    session_query_cls, session_window_cls = query_types
-    query = session_query_cls(
-        sources=(plugin_config.PLUGIN_NAME,),
-        session_key=session_key,
-        include_archived=True,
-        include_hidden=True,
-        include_children=True,
-        project_compression_tips=False,
+    return tuple(
+        session_id
+        for session in sessions
+        if isinstance(session_id := getattr(session, "session_id", None), str)
+        and session_id
     )
-    window = session_window_cls(limit=_SESSION_KEY_DELETE_LIMIT, offset=0)
-    rows: Any = list_sessions(query, window=window, include_preview=False)
-    ids: list[str] = []
-    for row in rows:
-        session = getattr(row, "session", row)
-        session_id = getattr(session, "session_id", None)
-        if isinstance(session_id, str) and session_id:
-            ids.append(session_id)
-    return tuple(ids)
-
-
-def _load_session_query_types() -> tuple[Any, Any] | None:
-    try:
-        module = importlib.import_module("persistence.conversation.sessions")
-    except ImportError:
-        return None
-    query_cls = getattr(module, "SessionQuery", None)
-    window_cls = getattr(module, "SessionWindow", None)
-    if callable(query_cls) and callable(window_cls):
-        return query_cls, window_cls
-    return None
-
-
-def _is_excluded_session(session: object) -> bool:
-    if bool(getattr(session, "hidden", False)):
-        return True
-    return bool(getattr(session, "archived", False))
 
 
 def _map_entry_to_summary(
     store: hermes_persistence.PersistenceHandle,
     entry: object,
+    *,
+    gateway_entries: Sequence[object] | None = None,
 ) -> conversations.ConversationSummary | None:
     session = getattr(entry, "session", entry)
-    if _is_excluded_session(session):
+    if hermes_persistence.is_excluded_session(session):
         return None
     raw_conversation_id = hermes_persistence.extract_session_conversation_id(session)
     if raw_conversation_id is None:
@@ -400,10 +343,11 @@ def _map_entry_to_summary(
     title = raw_title if isinstance(raw_title, str) and raw_title else None
     title_source = _map_title_source(getattr(session, "title_source", None))
     session_id = getattr(session, "session_id", None)
-    latest_message_id = (
-        _read_latest_message_id(store, session_id)
-        if isinstance(session_id, str) and session_id
-        else None
+    latest_message_id = _resolve_latest_message_id(
+        store,
+        conversation_id=conversation_id,
+        session_id=session_id if isinstance(session_id, str) and session_id else None,
+        gateway_entries=gateway_entries,
     )
 
     return conversations.ConversationSummary(
@@ -427,6 +371,27 @@ def _map_title_source(raw: object) -> conversations.TitleSource | None:
         if candidate.value == normalized:
             return candidate
     return None
+
+
+def _resolve_latest_message_id(
+    store: hermes_persistence.PersistenceHandle,
+    *,
+    conversation_id: str,
+    session_id: str | None,
+    gateway_entries: Sequence[object] | None = None,
+) -> int | None:
+    has_transcript_rows, visible_latest = (
+        hermes_history_store.read_latest_visible_message_id_in_store(
+            store,
+            conversation_id,
+            gateway_entries=gateway_entries,
+        )
+    )
+    if has_transcript_rows:
+        return visible_latest
+    if session_id is None:
+        return None
+    return _read_latest_message_id(store, session_id)
 
 
 def _read_latest_message_id(

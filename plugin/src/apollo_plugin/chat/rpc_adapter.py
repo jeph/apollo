@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from apollo_plugin.chat import conversations
+from apollo_plugin.chat import conversations, history
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.rpc import domain as rpc_domain
 
@@ -140,4 +140,51 @@ class ConversationRpcAdapter:
         return rpc_domain.DeleteResponse(
             conversation_id=result.conversation_id,
             deleted=result.deleted,
+        )
+
+
+class HistoryRpcAdapter:
+    def __init__(
+        self,
+        *,
+        history_service: history.HistoryService,
+    ) -> None:
+        self._history_service = history_service
+
+    async def handle_history(
+        self,
+        request: rpc_domain.HistoryRequest,
+    ) -> rpc_domain.HistoryResponse:
+        try:
+            page = await self._history_service.get_history(
+                history.HistoryRequest(
+                    conversation_id=request.conversation_id,
+                    after_id=request.after_id,
+                    before_id=request.before_id,
+                    limit=request.limit,
+                    fingerprint=request.fingerprint,
+                ),
+            )
+        except chat_domain.InvalidChatParamsError as exc:
+            raise rpc_domain.InvalidParamsError(exc.details) from exc
+        except conversations.ConversationNotFoundError as exc:
+            raise rpc_domain.NotFoundError(exc.details) from exc
+        except chat_domain.GatewayUnavailableError as exc:
+            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+
+        return rpc_domain.HistoryResponse(
+            conversation_id=page.conversation_id,
+            messages=tuple(
+                rpc_domain.HistoryMessage(
+                    message_id=item.message_id,
+                    role=rpc_domain.MessageRole(item.role.value),
+                    content=item.content,
+                    timestamp_ms=item.timestamp_ms,
+                    client_message_id=item.client_message_id,
+                )
+                for item in page.messages
+            ),
+            has_more=page.has_more,
+            unchanged=page.unchanged,
+            fingerprint=page.fingerprint,
         )

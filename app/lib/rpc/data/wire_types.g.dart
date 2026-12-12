@@ -17,6 +17,8 @@ class ApolloWireSchema {
   final DeltaEventParams deltaEventParams;
   final HelloParams helloParams;
   final HelloResult helloResult;
+  final HistoryParams historyParams;
+  final HistoryResult historyResult;
   final MessageEventParams messageEventParams;
   final PairParams pairParams;
   final PairResult pairResult;
@@ -38,6 +40,8 @@ class ApolloWireSchema {
     required this.deltaEventParams,
     required this.helloParams,
     required this.helloResult,
+    required this.historyParams,
+    required this.historyResult,
     required this.messageEventParams,
     required this.pairParams,
     required this.pairResult,
@@ -63,6 +67,8 @@ class ApolloWireSchema {
         deltaEventParams: DeltaEventParams.fromJson(json["delta_event_params"]),
         helloParams: HelloParams.fromJson(json["hello_params"]),
         helloResult: HelloResult.fromJson(json["hello_result"]),
+        historyParams: HistoryParams.fromJson(json["history_params"]),
+        historyResult: HistoryResult.fromJson(json["history_result"]),
         messageEventParams: MessageEventParams.fromJson(
           json["message_event_params"],
         ),
@@ -88,6 +94,8 @@ class ApolloWireSchema {
     "delta_event_params": deltaEventParams.toJson(),
     "hello_params": helloParams.toJson(),
     "hello_result": helloResult.toJson(),
+    "history_params": historyParams.toJson(),
+    "history_result": historyResult.toJson(),
     "message_event_params": messageEventParams.toJson(),
     "pair_params": pairParams.toJson(),
     "pair_result": pairResult.toJson(),
@@ -262,6 +270,112 @@ class HelloResult {
   };
 }
 
+class HistoryParams {
+  final int? afterId;
+  final int? beforeId;
+  final String conversationId;
+  final String? fingerprint;
+  final int? limit;
+
+  HistoryParams({
+    required this.afterId,
+    required this.beforeId,
+    required this.conversationId,
+    required this.fingerprint,
+    required this.limit,
+  });
+
+  factory HistoryParams.fromJson(Map<String, dynamic> json) => HistoryParams(
+    afterId: json["after_id"],
+    beforeId: json["before_id"],
+    conversationId: json["conversation_id"],
+    fingerprint: json["fingerprint"],
+    limit: json["limit"],
+  );
+
+  Map<String, dynamic> toJson() => {
+    "after_id": afterId,
+    "before_id": beforeId,
+    "conversation_id": conversationId,
+    "fingerprint": fingerprint,
+    "limit": limit,
+  };
+}
+
+class HistoryResult {
+  final String conversationId;
+  final String fingerprint;
+  final bool hasMore;
+  final List<HistoryMessageWire> messages;
+  final bool unchanged;
+
+  HistoryResult({
+    required this.conversationId,
+    required this.fingerprint,
+    required this.hasMore,
+    required this.messages,
+    required this.unchanged,
+  });
+
+  factory HistoryResult.fromJson(Map<String, dynamic> json) => HistoryResult(
+    conversationId: json["conversation_id"],
+    fingerprint: json["fingerprint"],
+    hasMore: json["has_more"],
+    messages: List<HistoryMessageWire>.from(
+      json["messages"].map((x) => HistoryMessageWire.fromJson(x)),
+    ),
+    unchanged: json["unchanged"],
+  );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "fingerprint": fingerprint,
+    "has_more": hasMore,
+    "messages": List<dynamic>.from(messages.map((x) => x.toJson())),
+    "unchanged": unchanged,
+  };
+}
+
+class HistoryMessageWire {
+  final String? clientMessageId;
+  final String content;
+  final int messageId;
+  final WireMessageRole role;
+  final int timestampMs;
+
+  HistoryMessageWire({
+    required this.clientMessageId,
+    required this.content,
+    required this.messageId,
+    required this.role,
+    required this.timestampMs,
+  });
+
+  factory HistoryMessageWire.fromJson(Map<String, dynamic> json) =>
+      HistoryMessageWire(
+        clientMessageId: json["client_message_id"],
+        content: json["content"],
+        messageId: json["message_id"],
+        role: wireMessageRoleValues.map[json["role"]]!,
+        timestampMs: json["timestamp_ms"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "client_message_id": clientMessageId,
+    "content": content,
+    "message_id": messageId,
+    "role": wireMessageRoleValues.reverse[role],
+    "timestamp_ms": timestampMs,
+  };
+}
+
+enum WireMessageRole { ASSISTANT, USER }
+
+final wireMessageRoleValues = EnumValues({
+  "assistant": WireMessageRole.ASSISTANT,
+  "user": WireMessageRole.USER,
+});
+
 class MessageEventParams {
   final String? clientMessageId;
   final String content;
@@ -298,13 +412,6 @@ class MessageEventParams {
     "timestamp_ms": timestampMs,
   };
 }
-
-enum WireMessageRole { ASSISTANT, USER }
-
-final wireMessageRoleValues = EnumValues({
-  "assistant": WireMessageRole.ASSISTANT,
-  "user": WireMessageRole.USER,
-});
 
 class PairParams {
   final String deviceName;

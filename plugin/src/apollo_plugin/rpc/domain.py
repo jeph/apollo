@@ -20,6 +20,7 @@ METHOD_STOP = "stop"
 METHOD_SYNC = "sync"
 METHOD_RENAME = "rename"
 METHOD_DELETE = "delete"
+METHOD_HISTORY = "history"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
@@ -31,6 +32,11 @@ class ConversationTitleSource(enum.StrEnum):
     DERIVED = "derived"
     LLM = "llm"
     USER = "user"
+
+
+class MessageRole(enum.StrEnum):
+    USER = "user"
+    ASSISTANT = "assistant"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -125,6 +131,33 @@ class DeleteRequest:
 class DeleteResponse:
     conversation_id: str
     deleted: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class HistoryMessage:
+    message_id: int
+    role: MessageRole
+    content: str
+    timestamp_ms: int
+    client_message_id: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class HistoryRequest:
+    conversation_id: str
+    after_id: int | None = None
+    before_id: int | None = None
+    limit: int | None = None
+    fingerprint: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class HistoryResponse:
+    conversation_id: str
+    messages: tuple[HistoryMessage, ...]
+    has_more: bool
+    unchanged: bool
+    fingerprint: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -237,6 +270,10 @@ class DeleteHandler(Protocol):
     async def handle_delete(self, request: DeleteRequest) -> DeleteResponse: ...
 
 
+class HistoryHandler(Protocol):
+    async def handle_history(self, request: HistoryRequest) -> HistoryResponse: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class ActivePairingChallenge:
     psk: bytes
@@ -273,6 +310,7 @@ class RpcHandlers:
     sync_handler: SyncHandler | None = None
     rename_handler: RenameHandler | None = None
     delete_handler: DeleteHandler | None = None
+    history_handler: HistoryHandler | None = None
 
 
 class CoreRpcService:
@@ -300,6 +338,7 @@ class CoreRpcService:
         self._sync_handler = resolved.sync_handler
         self._rename_handler = resolved.rename_handler
         self._delete_handler = resolved.delete_handler
+        self._history_handler = resolved.history_handler
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if (
@@ -350,6 +389,11 @@ class CoreRpcService:
         if self._delete_handler is None:
             raise UnauthorizedError
         return await self._delete_handler.handle_delete(request)
+
+    async def handle_history(self, request: HistoryRequest) -> HistoryResponse:
+        if self._history_handler is None:
+            raise UnauthorizedError
+        return await self._history_handler.handle_history(request)
 
 
 def _normalize_device_name(raw_name: str) -> str:

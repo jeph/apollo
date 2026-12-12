@@ -11,6 +11,7 @@ import jsonrpcclient
 from apollo_plugin.chat import (
     conversations,
     event_broadcaster,
+    history,
     rpc_adapter,
     sqlalchemy_store,
 )
@@ -160,6 +161,17 @@ class _InMemoryConversationStore:
         return self.items.pop(conversation_id, None) is not None
 
 
+class _InMemoryHistoryStore:
+    def __init__(self) -> None:
+        self.threads: dict[str, tuple[history.HistoryMessage, ...]] = {}
+
+    async def read_conversation_history(
+        self,
+        conversation_id: str,
+    ) -> tuple[history.HistoryMessage, ...] | None:
+        return self.threads.get(conversation_id)
+
+
 @dataclasses.dataclass
 class _RpcHarness:
     keypair: credentials_domain.KeyPair
@@ -167,6 +179,7 @@ class _RpcHarness:
     dispatcher: _StubDispatcher
     conversation_store: _InMemoryConversationStore
     conversation_service: conversations.ConversationService
+    history_store: _InMemoryHistoryStore
     chat_service: chat_domain.ChatService
     flush_scheduler: event_broadcaster.AsyncioDeltaFlushScheduler
     dedup_store: sqlalchemy_store.SqlAlchemyClientMessageDedupStore
@@ -253,6 +266,11 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
     conv_adapter = rpc_adapter.ConversationRpcAdapter(
         conversation_service=conversation_service,
     )
+    history_store = _InMemoryHistoryStore()
+    history_service = history.HistoryService(store=history_store)
+    history_adapter = rpc_adapter.HistoryRpcAdapter(
+        history_service=history_service,
+    )
     hub.set_catchup_events_factory(
         lambda: publisher.build_catchup_events(
             chat_service.snapshot_active_turns(),
@@ -265,6 +283,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
     ) -> rpc_domain.RpcSessionServer:
         chat_handler: rpc_adapter.ChatRpcAdapter | None = None
         conv_handler: rpc_adapter.ConversationRpcAdapter | None = None
+        hist_handler: rpc_adapter.HistoryRpcAdapter | None = None
         observer: rpc_domain.SessionEventObserver | None = None
         if context.authenticated_device is not None:
             chat_handler = rpc_adapter.ChatRpcAdapter(
@@ -275,6 +294,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
                 ),
             )
             conv_handler = conv_adapter
+            hist_handler = history_adapter
             observer = hub
         rpc_service = rpc_domain.CoreRpcService(
             plugin_version="0.1.0",
@@ -285,6 +305,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
                 sync_handler=conv_handler,
                 rename_handler=conv_handler,
                 delete_handler=conv_handler,
+                history_handler=hist_handler,
             ),
         )
         return jsonrpc_adapter.JsonRpcNoiseServer(
@@ -304,6 +325,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
         dispatcher=dispatcher,
         conversation_store=conversation_store,
         conversation_service=conversation_service,
+        history_store=history_store,
         chat_service=chat_service,
         flush_scheduler=flush_scheduler,
         dedup_store=dedup_store,
@@ -966,6 +988,11 @@ class TestChatRpcOverNoise:
                         params={"conversation_id": "conv-1"},
                         id=3,
                     ),
+                    jsonrpcclient.request_json(
+                        rpc_domain.METHOD_HISTORY,
+                        params={"conversation_id": "conv-1"},
+                        id=4,
+                    ),
                 ]
                 for payload in requests:
                     await ch_unpaired.send_message(payload.encode("utf-8"))
@@ -977,5 +1004,148 @@ class TestChatRpcOverNoise:
             finally:
                 harness.conversation_service.close()
                 await _close_sessions(harness, [(ch_unpaired, task_unpaired)])
+
+        asyncio.run(_scenario())
+
+    def test_should_serve_history_pages_fingerprints_deltas_and_errors_over_noise(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            large_text = "x" * 70_000
+            messages = (
+                history.HistoryMessage(
+                    message_id=1,
+                    role=chat_domain.MessageRole.USER,
+                    content="first 🇵🇹",
+                    timestamp_ms=1_700_000_001_000,
+                    client_message_id="c1",
+                ),
+                history.HistoryMessage(
+                    message_id=2,
+                    role=chat_domain.MessageRole.ASSISTANT,
+                    content=large_text,
+                    timestamp_ms=1_700_000_002_000,
+                ),
+                history.HistoryMessage(
+                    message_id=3,
+                    role=chat_domain.MessageRole.USER,
+                    content="latest",
+                    timestamp_ms=1_700_000_003_000,
+                    client_message_id="c2",
+                ),
+            )
+            harness.history_store.threads["conv-hist"] = messages
+            ch_a, task_a = await _connect_client(
+                harness,
+                psk=_PHONE_A_PSK,
+                device_id="phone-a",
+                session_id="sess-hist",
+            )
+            try:
+                newest_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_HISTORY,
+                    params={"conversation_id": "conv-hist", "limit": 2},
+                    id=1,
+                )
+                await ch_a.send_message(newest_req.encode("utf-8"))
+                newest_reply = await _recv_json(ch_a)
+                expected_fp = history.compute_page_fingerprint(messages[1:3])
+                assert newest_reply["result"] == {
+                    "conversation_id": "conv-hist",
+                    "messages": [
+                        {
+                            "message_id": 2,
+                            "role": "assistant",
+                            "content": large_text,
+                            "timestamp_ms": 1_700_000_002_000,
+                            "client_message_id": None,
+                        },
+                        {
+                            "message_id": 3,
+                            "role": "user",
+                            "content": "latest",
+                            "timestamp_ms": 1_700_000_003_000,
+                            "client_message_id": "c2",
+                        },
+                    ],
+                    "has_more": True,
+                    "unchanged": False,
+                    "fingerprint": expected_fp,
+                }
+
+                unchanged_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_HISTORY,
+                    params={
+                        "conversation_id": "conv-hist",
+                        "limit": 2,
+                        "fingerprint": expected_fp,
+                    },
+                    id=2,
+                )
+                await ch_a.send_message(unchanged_req.encode("utf-8"))
+                unchanged_reply = await _recv_json(ch_a)
+                assert unchanged_reply["result"] == {
+                    "conversation_id": "conv-hist",
+                    "messages": [],
+                    "has_more": True,
+                    "unchanged": True,
+                    "fingerprint": expected_fp,
+                }
+
+                delta_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_HISTORY,
+                    params={"conversation_id": "conv-hist", "after_id": 2},
+                    id=3,
+                )
+                await ch_a.send_message(delta_req.encode("utf-8"))
+                delta_reply = await _recv_json(ch_a)
+                assert delta_reply["result"]["messages"] == [
+                    {
+                        "message_id": 3,
+                        "role": "user",
+                        "content": "latest",
+                        "timestamp_ms": 1_700_000_003_000,
+                        "client_message_id": "c2",
+                    },
+                ]
+                assert delta_reply["result"]["has_more"] is False
+                assert delta_reply["result"]["unchanged"] is False
+
+                missing_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_HISTORY,
+                    params={"conversation_id": "conv-missing"},
+                    id=4,
+                )
+                await ch_a.send_message(missing_req.encode("utf-8"))
+                missing_reply = await _recv_json(ch_a)
+                assert (
+                    missing_reply["error"]["code"]
+                    == jsonrpc_adapter.ERROR_CODE_NOT_FOUND
+                )
+                assert (
+                    missing_reply["error"]["data"]["reason"]
+                    == wire_models.REASON_NOT_FOUND
+                )
+
+                bad_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_HISTORY,
+                    params={
+                        "conversation_id": "conv-hist",
+                        "after_id": 1,
+                        "before_id": 3,
+                    },
+                    id=5,
+                )
+                await ch_a.send_message(bad_req.encode("utf-8"))
+                bad_reply = await _recv_json(ch_a)
+                assert (
+                    bad_reply["error"]["code"]
+                    == jsonrpc_adapter.JSONRPC_INVALID_PARAMS_CODE
+                )
+            finally:
+                harness.conversation_service.close()
+                await _close_sessions(harness, [(ch_a, task_a)])
 
         asyncio.run(_scenario())

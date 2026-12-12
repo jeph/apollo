@@ -125,6 +125,30 @@ class DeleteResult(ApolloWireModel):
     deleted: bool
 
 
+class HistoryMessageWire(ApolloWireModel):
+    message_id: int
+    role: WireMessageRole
+    content: str
+    timestamp_ms: int
+    client_message_id: str | None = None
+
+
+class HistoryParams(ApolloWireModel):
+    conversation_id: str
+    after_id: int | None = None
+    before_id: int | None = None
+    limit: int | None = None
+    fingerprint: str | None = None
+
+
+class HistoryResult(ApolloWireModel):
+    conversation_id: str
+    messages: list[HistoryMessageWire]
+    has_more: bool
+    unchanged: bool
+    fingerprint: str
+
+
 class TurnEventParams(ApolloWireModel):
     conversation_id: str
     status: WireTurnStatus
@@ -182,6 +206,8 @@ class ApolloWireSchema(ApolloWireModel):
     rename_result: RenameResult
     delete_params: DeleteParams
     delete_result: DeleteResult
+    history_params: HistoryParams
+    history_result: HistoryResult
     turn_event_params: TurnEventParams
     message_event_params: MessageEventParams
     delta_event_params: DeltaEventParams
@@ -294,4 +320,38 @@ def delete_result_from_domain(response: rpc_domain.DeleteResponse) -> DeleteResu
     return DeleteResult(
         conversation_id=response.conversation_id,
         deleted=response.deleted,
+    )
+
+
+def history_params_to_domain(params: HistoryParams) -> rpc_domain.HistoryRequest:
+    return rpc_domain.HistoryRequest(
+        conversation_id=params.conversation_id,
+        after_id=params.after_id,
+        before_id=params.before_id,
+        limit=params.limit,
+        fingerprint=params.fingerprint,
+    )
+
+
+def _history_message_from_domain(
+    message: rpc_domain.HistoryMessage,
+) -> HistoryMessageWire:
+    return HistoryMessageWire(
+        message_id=message.message_id,
+        role=WireMessageRole(message.role.value),
+        content=message.content,
+        timestamp_ms=message.timestamp_ms,
+        client_message_id=message.client_message_id,
+    )
+
+
+def history_result_from_domain(response: rpc_domain.HistoryResponse) -> HistoryResult:
+    return HistoryResult(
+        conversation_id=response.conversation_id,
+        messages=[
+            _history_message_from_domain(message) for message in response.messages
+        ],
+        has_more=response.has_more,
+        unchanged=response.unchanged,
+        fingerprint=response.fingerprint,
     )

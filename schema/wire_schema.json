@@ -248,6 +248,147 @@
       "title": "HelloResult",
       "type": "object"
     },
+    "HistoryMessageWire": {
+      "properties": {
+        "client_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Message Id"
+        },
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "message_id": {
+          "title": "Message Id",
+          "type": "integer"
+        },
+        "role": {
+          "$ref": "#/$defs/WireMessageRole"
+        },
+        "timestamp_ms": {
+          "title": "Timestamp Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "message_id",
+        "role",
+        "content",
+        "timestamp_ms",
+        "client_message_id"
+      ],
+      "title": "HistoryMessageWire",
+      "type": "object"
+    },
+    "HistoryParams": {
+      "properties": {
+        "after_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After Id"
+        },
+        "before_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before Id"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fingerprint"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "after_id",
+        "before_id",
+        "limit",
+        "fingerprint"
+      ],
+      "title": "HistoryParams",
+      "type": "object"
+    },
+    "HistoryResult": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "fingerprint": {
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/HistoryMessageWire"
+          },
+          "title": "Messages",
+          "type": "array"
+        },
+        "unchanged": {
+          "title": "Unchanged",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "messages",
+        "has_more",
+        "unchanged",
+        "fingerprint"
+      ],
+      "title": "HistoryResult",
+      "type": "object"
+    },
     "MessageEventParams": {
       "properties": {
         "client_message_id": {
@@ -623,6 +764,12 @@
     "hello_result": {
       "$ref": "#/$defs/HelloResult"
     },
+    "history_params": {
+      "$ref": "#/$defs/HistoryParams"
+    },
+    "history_result": {
+      "$ref": "#/$defs/HistoryResult"
+    },
     "message_event_params": {
       "$ref": "#/$defs/MessageEventParams"
     },
@@ -678,6 +825,8 @@
     "rename_result",
     "delete_params",
     "delete_result",
+    "history_params",
+    "history_result",
     "turn_event_params",
     "message_event_params",
     "delta_event_params",

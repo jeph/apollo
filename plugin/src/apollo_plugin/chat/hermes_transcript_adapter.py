@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib
 import logging
 from typing import TYPE_CHECKING
 
@@ -59,7 +58,7 @@ class HermesTranscriptReader:
         transcript_read_cls = (
             self._transcript_read_factory
             if self._transcript_read_factory is not None
-            else _load_transcript_read_class()
+            else hermes_persistence.load_transcript_read_class()
         )
         try:
             with opener(self._hermes_home) as store:
@@ -112,15 +111,6 @@ class HermesTranscriptReader:
                 exc,
             )
             return None
-
-
-def _load_transcript_read_class() -> Callable[..., object] | None:
-    try:
-        module = importlib.import_module("persistence.conversation.messages")
-    except ImportError:
-        return None
-    candidate = getattr(module, "TranscriptRead", None)
-    return candidate if callable(candidate) else None
 
 
 def _read_session_rows(
@@ -199,23 +189,9 @@ def _map_transcript_row(row: object) -> chat_domain.PersistedMessage | None:
     return chat_domain.PersistedMessage(
         message_id=int(raw_id),
         role=role,
-        content=_extract_text_content(getattr(row, "content", None)),
+        content=hermes_persistence.extract_text_content(getattr(row, "content", None)),
         timestamp_ms=timestamp_ms,
         platform_message_id=(
             str(platform_message_id) if platform_message_id is not None else None
         ),
     )
-
-
-def _extract_text_content(raw_content: object) -> str:
-    if isinstance(raw_content, str):
-        return raw_content
-    if not isinstance(raw_content, list):
-        return ""
-    parts: list[str] = []
-    for item in raw_content:
-        if isinstance(item, str):
-            parts.append(item)
-        elif isinstance(item, dict) and isinstance(item.get("text"), str):
-            parts.append(item["text"])
-    return "".join(parts)

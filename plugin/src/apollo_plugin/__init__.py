@@ -11,9 +11,11 @@ from apollo_plugin.chat import (
     conversations,
     event_broadcaster,
     hermes_conversation_store,
+    hermes_history_store,
     hermes_platform_adapter,
     hermes_stream_hook,
     hermes_transcript_adapter,
+    history,
     rpc_adapter,
     sqlalchemy_store,
 )
@@ -150,6 +152,11 @@ def _compose_surfaces(
         conversation_rpc_adapter = rpc_adapter.ConversationRpcAdapter(
             conversation_service=conversation_service,
         )
+        history_store = hermes_history_store.HermesHistoryStore(hermes_home)
+        history_service = history.HistoryService(store=history_store)
+        history_rpc_adapter = rpc_adapter.HistoryRpcAdapter(
+            history_service=history_service,
+        )
         event_hub.set_catchup_events_factory(
             lambda: event_publisher.build_catchup_events(
                 chat_service.snapshot_active_turns(),
@@ -162,10 +169,11 @@ def _compose_surfaces(
         ) -> tuple[
             rpc_adapter.ChatRpcAdapter | None,
             rpc_adapter.ConversationRpcAdapter | None,
+            rpc_adapter.HistoryRpcAdapter | None,
             rpc_domain.SessionEventObserver | None,
         ]:
             if context.authenticated_device is None:
-                return None, None, None
+                return None, None, None, None
             sender = chat_domain.AuthenticatedSender(
                 device_id=context.authenticated_device.device_id,
                 device_name=context.authenticated_device.device_name,
@@ -176,13 +184,16 @@ def _compose_surfaces(
                     sender=sender,
                 ),
                 conversation_rpc_adapter,
+                history_rpc_adapter,
                 event_hub,
             )
 
         def _build_rpc_server(
             context: rpc_domain.RpcSessionContext,
         ) -> rpc_domain.RpcSessionServer:
-            chat_handler, conv_handler, observer = _build_session_handlers(context)
+            chat_handler, conv_handler, hist_handler, observer = (
+                _build_session_handlers(context)
+            )
             rpc_service = rpc_domain.CoreRpcService(
                 plugin_version=PLUGIN_METADATA.version,
                 handlers=rpc_domain.RpcHandlers(
@@ -192,6 +203,7 @@ def _compose_surfaces(
                     sync_handler=conv_handler,
                     rename_handler=conv_handler,
                     delete_handler=conv_handler,
+                    history_handler=hist_handler,
                 ),
             )
             return jsonrpc_adapter.JsonRpcNoiseServer(

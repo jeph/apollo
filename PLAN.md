@@ -74,7 +74,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Read sessions via `open_persistence_reader` for `sync` summaries, poll session titles until model-written/user-typed (`conversation` event), and implement `rename`/`delete` RPCs.
 - [x] **16. `app` — Conversations list, rename/delete & Settings**
   Conversations list screen (12), rename/delete actions, and Settings screen (14: appearance, gateway info, unpair).
-- [ ] **17. `plugin` — History delta sync, pagination & page fingerprints**
+- [x] **17. `plugin` — History delta sync, pagination & page fingerprints**
   Implement `history` RPC across all sessions belonging to a thread (post-compaction and `/undo` safe), supporting `after_id` and paged reads with page fingerprint comparison.
 - [ ] **18. `app` — Background sync, scroll pagination & fingerprint reconciliation**
   Run background delta sync on connect, load older pages on scroll-up, and reconcile cached pages via fingerprints on open/scroll.

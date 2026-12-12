@@ -203,6 +203,14 @@ def build_rpc_methods(
         )
         return wire_models.delete_result_from_domain(response)
 
+    async def _handle_history(
+        params: wire_models.HistoryParams,
+    ) -> wire_models.HistoryResult:
+        response = await service.handle_history(
+            wire_models.history_params_to_domain(params),
+        )
+        return wire_models.history_result_from_domain(response)
+
     methods: dict[str, JsonRpcMethod] = {
         rpc_domain.METHOD_HELLO: _make_typed_method(
             wire_models.HelloParams,
@@ -231,6 +239,10 @@ def build_rpc_methods(
         rpc_domain.METHOD_DELETE: _make_typed_method(
             wire_models.DeleteParams,
             _handle_delete,
+        ),
+        rpc_domain.METHOD_HISTORY: _make_typed_method(
+            wire_models.HistoryParams,
+            _handle_history,
         ),
     }
     if extra_methods is not None:
