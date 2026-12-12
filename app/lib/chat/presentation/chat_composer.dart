@@ -173,7 +173,7 @@ class _ChatComposerState extends State<ChatComposer> {
     final inputStyle = isSlashInput
         ? ApolloTypography.mono(colors)
               .copyWith(fontSize: 15, height: 22 / 15, color: colors.ink)
-        : ApolloTypography.body(colors);
+        : ApolloTypography.message(colors);
 
     return Container(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -211,7 +211,7 @@ class _ChatComposerState extends State<ChatComposer> {
                   focusedErrorBorder: InputBorder.none,
                   contentPadding: const EdgeInsets.only(top: 5, bottom: 7),
                   hintText: widget.placeholder,
-                  hintStyle: ApolloTypography.body(colors)
+                  hintStyle: ApolloTypography.message(colors)
                       .copyWith(color: colors.ink3),
                 ),
               ),

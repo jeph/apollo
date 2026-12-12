@@ -161,7 +161,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 ## Phase 10 — Typography, activity and actions
 
-- [ ] **48. `app` — Chat typography**
+- [x] **48. `app` — Chat typography**
   Reduce ordinary body text while keeping emphasis and headings legible at their existing sizes.
 - [x] **49. `plugin` — Hindsight recall classification**
   Check whether Hermes reports recall as a tool or thinking step and group only structured activity.

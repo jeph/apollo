@@ -823,7 +823,7 @@ class _UserMessageBubble extends StatelessWidget {
     final textStyle = isSlashCommandText(text)
         ? ApolloTypography.mono(colors)
               .copyWith(fontSize: 14.5, height: 22 / 14.5, color: textColor)
-        : ApolloTypography.body(colors).copyWith(color: textColor);
+        : ApolloTypography.message(colors).copyWith(color: textColor);
 
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
@@ -947,7 +947,10 @@ class _FailedTurnRetrySection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (showFallbackError) ...[
-          SelectableText(fallbackMessage, style: ApolloTypography.body(colors)),
+          SelectableText(
+            fallbackMessage,
+            style: ApolloTypography.message(colors),
+          ),
           const SizedBox(height: 12),
         ],
         Material(

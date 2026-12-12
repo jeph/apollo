@@ -65,6 +65,9 @@ abstract final class ApolloTypography {
     color: colors.ink,
   );
 
+  static TextStyle message(ApolloColors colors) =>
+      body(colors).copyWith(fontSize: 15, height: 22 / 15);
+
   static TextStyle lede(ApolloColors colors) => TextStyle(
     fontFamily: apolloSansFontFamily,
     fontSize: 20,

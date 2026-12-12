@@ -49,7 +49,9 @@ class ApolloMarkdownBody extends StatelessWidget {
   }
 
   MarkdownStyleSheet _buildStyleSheet(ApolloColors colors) {
-    final body = ApolloTypography.body(colors);
+    final body = ApolloTypography.message(colors);
+    final strong = ApolloTypography.body(colors)
+        .copyWith(fontWeight: FontWeight.w600);
     final inlineCode = ApolloTypography.inlineCode(colors)
         .copyWith(backgroundColor: colors.sunk);
 
@@ -61,7 +63,7 @@ class ApolloMarkdownBody extends StatelessWidget {
         decoration: TextDecoration.underline,
         decorationColor: colors.accent,
       ),
-      strong: body.copyWith(fontWeight: FontWeight.w600),
+      strong: strong,
       em: body.copyWith(fontStyle: FontStyle.italic),
       del: body.copyWith(
         color: colors.ink2,
@@ -79,8 +81,8 @@ class ApolloMarkdownBody extends StatelessWidget {
         fontWeight: FontWeight.w600,
       ),
       h3Padding: const EdgeInsets.only(top: 10, bottom: 4),
-      h4: body.copyWith(fontWeight: FontWeight.w600),
-      h5: body.copyWith(fontWeight: FontWeight.w600, color: colors.ink2),
+      h4: strong,
+      h5: strong.copyWith(color: colors.ink2),
       h6: ApolloTypography.sectionLabel(colors),
       code: inlineCode,
       codeblockDecoration: const BoxDecoration(),
