@@ -131,6 +131,10 @@ enum RpcConversationTitleSource { derived, llm, user }
 
 enum RpcConversationAction { created, updated, deleted }
 
+enum RpcStepKind { thought, tool }
+
+enum RpcStepStatus { running, completed, failed }
+
 @immutable
 final class RpcConversationSummary {
   const new({
@@ -263,40 +267,122 @@ final class DeleteReceipt {
 }
 
 @immutable
-final class RpcHistoryMessage {
+final class RpcActivityStep {
   const new({
+    required this.stepId,
+    required this.kind,
+    required this.status,
+    required this.timestampMs,
+    this.durationMs,
+    this.text,
+    this.toolName,
+    this.arguments,
+    this.result,
+    this.error,
+  });
+
+  final String stepId;
+  final RpcStepKind kind;
+  final RpcStepStatus status;
+  final int timestampMs;
+  final int? durationMs;
+  final String? text;
+  final String? toolName;
+  final String? arguments;
+  final String? result;
+  final String? error;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is RpcActivityStep &&
+            other.stepId == stepId &&
+            other.kind == kind &&
+            other.status == status &&
+            other.timestampMs == timestampMs &&
+            other.durationMs == durationMs &&
+            other.text == text &&
+            other.toolName == toolName &&
+            other.arguments == arguments &&
+            other.result == result &&
+            other.error == error);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    stepId,
+    kind,
+    status,
+    timestampMs,
+    durationMs,
+    text,
+    toolName,
+    arguments,
+    result,
+    error,
+  );
+
+  @override
+  String toString() =>
+      'RpcActivityStep(stepId: $stepId, kind: $kind, status: $status, '
+      'toolName: $toolName, durationMs: $durationMs)';
+}
+
+@immutable
+final class RpcHistoryMessage {
+  new({
     required this.messageId,
     required this.role,
     required this.content,
     required this.timestampMs,
     this.clientMessageId,
-  });
+    List<RpcActivityStep> steps = const [],
+  }) : steps = List<RpcActivityStep>.unmodifiable(steps);
 
   final int messageId;
   final RpcMessageRole role;
   final String content;
   final int timestampMs;
   final String? clientMessageId;
+  final List<RpcActivityStep> steps;
 
   @override
   bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is RpcHistoryMessage &&
-            other.messageId == messageId &&
-            other.role == role &&
-            other.content == content &&
-            other.timestampMs == timestampMs &&
-            other.clientMessageId == clientMessageId);
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other is! RpcHistoryMessage ||
+        other.messageId != messageId ||
+        other.role != role ||
+        other.content != content ||
+        other.timestampMs != timestampMs ||
+        other.clientMessageId != clientMessageId ||
+        other.steps.length != steps.length) {
+      return false;
+    }
+    for (var i = 0; i < steps.length; i++) {
+      if (other.steps[i] != steps[i]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(messageId, role, content, timestampMs, clientMessageId);
+  int get hashCode => Object.hash(
+    messageId,
+    role,
+    content,
+    timestampMs,
+    clientMessageId,
+    Object.hashAll(steps),
+  );
 
   @override
   String toString() =>
       'RpcHistoryMessage(messageId: $messageId, role: $role, '
-      'timestampMs: $timestampMs, clientMessageId: $clientMessageId)';
+      'timestampMs: $timestampMs, clientMessageId: $clientMessageId, '
+      'steps: ${steps.length})';
 }
 
 @immutable
@@ -484,6 +570,32 @@ final class DeltaServerEvent extends RpcServerEvent {
   String toString() =>
       'DeltaServerEvent(conversationId: $conversationId, '
       'timestampMs: $timestampMs, reset: $reset)';
+}
+
+@immutable
+final class StepServerEvent extends RpcServerEvent {
+  const new({required this.conversationId, required this.step});
+
+  final String conversationId;
+  final RpcActivityStep step;
+
+  @override
+  String get method => rpcEventStep;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is StepServerEvent &&
+            other.conversationId == conversationId &&
+            other.step == step);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, step);
+
+  @override
+  String toString() =>
+      'StepServerEvent(conversationId: $conversationId, step: $step)';
 }
 
 @immutable

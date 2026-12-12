@@ -17,12 +17,19 @@ import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/pairing_fakes.dart';
 
-Future<void> _settleLiveStreams(WidgetTester tester) async {
+Future<void> _settleLiveStreams(
+  WidgetTester tester, {
+  bool settleAnimations = true,
+}) async {
   for (var i = 0; i < 4; i++) {
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
   }
-  await tester.pumpAndSettle();
+  if (settleAnimations) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump(const Duration(milliseconds: 300));
+  }
 }
 
 Widget _buildShell({
@@ -96,8 +103,8 @@ void main() {
             clientMessageId: 'msg-1',
           ),
         );
-        await _settleLiveStreams(tester);
-        expect(find.text('Hermes is thinking...'), findsOneWidget);
+        await _settleLiveStreams(tester, settleAnimations: false);
+        expect(find.text('Thinking'), findsOneWidget);
 
         stack.gatewayClient
           ..emitEvent(
@@ -135,7 +142,7 @@ void main() {
           );
         await _settleLiveStreams(tester);
 
-        expect(find.text('Hermes is thinking...'), findsNothing);
+        expect(find.text('Thinking'), findsNothing);
         expect(
           find.text('Find a table for four on Saturday 🍝'),
           findsOneWidget,
@@ -232,9 +239,9 @@ void main() {
             clientMessageId: 'msg-1',
           ),
         );
-        await _settleLiveStreams(tester);
+        await _settleLiveStreams(tester, settleAnimations: false);
 
-        expect(find.text('Hermes is thinking...'), findsOneWidget);
+        expect(find.text('Thinking'), findsOneWidget);
         expect(find.byTooltip('Stop response'), findsOneWidget);
         expect(find.byTooltip('Send message'), findsNothing);
 
@@ -247,7 +254,7 @@ void main() {
         );
         await _settleLiveStreams(tester);
 
-        expect(find.text('Hermes is thinking...'), findsNothing);
+        expect(find.text('Thinking'), findsNothing);
         expect(find.byKey(const ValueKey<String>('streaming-reply')), findsOne);
         expect(find.text('dart'), findsOneWidget);
 
@@ -447,10 +454,10 @@ void main() {
           ..stopError = const ChatGatewayUnavailableException(
             'Hermes is unreachable',
           );
-        await _settleLiveStreams(tester);
+        await _settleLiveStreams(tester, settleAnimations: false);
 
         await tester.tap(find.byTooltip('Stop response'));
-        await _settleLiveStreams(tester);
+        await _settleLiveStreams(tester, settleAnimations: false);
 
         expect(find.text('Hermes is unreachable'), findsOneWidget);
         expect(find.byTooltip('Stop response'), findsOneWidget);

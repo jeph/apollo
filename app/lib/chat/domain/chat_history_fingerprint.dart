@@ -24,8 +24,54 @@ Future<String> computeHistoryPageFingerprint(
     builder
       ..add(ascii.encode('$serverId:$roleWire:${contentBytes.length}:'))
       ..add(contentBytes)
-      ..addByte(0x0a);
+      ..add(ascii.encode(':${message.steps.length}\n'));
+    for (final step in message.steps) {
+      _appendStepFingerprint(builder, step);
+    }
   }
   final digest = await sha256.hash(builder.takeBytes());
   return '$historyFingerprintVersion:${encodeLowerHex(digest)}';
+}
+
+void _appendStepFingerprint(BytesBuilder builder, ActivityStep step) {
+  final kindWire = switch (step.kind) {
+    ActivityStepKind.thought => 'thought',
+    ActivityStepKind.tool => 'tool',
+  };
+  final statusWire = switch (step.status) {
+    ActivityStepStatus.running => 'running',
+    ActivityStepStatus.completed => 'completed',
+    ActivityStepStatus.failed => 'failed',
+  };
+  final durationPart = step.durationMs == null ? '-' : '${step.durationMs}';
+
+  builder.add(ascii.encode('step:'));
+  _appendLengthPrefixed(builder, step.stepId);
+  builder.add(ascii.encode(':$kindWire:$statusWire:$durationPart:'));
+  for (final fieldValue in <String?>[
+    step.text,
+    step.toolName,
+    step.arguments,
+    step.result,
+    step.error,
+  ]) {
+    _appendOptionalLengthPrefixed(builder, fieldValue);
+    builder.addByte(0x3a);
+  }
+  builder.addByte(0x0a);
+}
+
+void _appendLengthPrefixed(BytesBuilder builder, String value) {
+  final encoded = utf8.encode(value);
+  builder
+    ..add(ascii.encode('${encoded.length}:'))
+    ..add(encoded);
+}
+
+void _appendOptionalLengthPrefixed(BytesBuilder builder, String? value) {
+  if (value == null) {
+    builder.addByte(0x2d);
+    return;
+  }
+  _appendLengthPrefixed(builder, value);
 }

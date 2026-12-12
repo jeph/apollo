@@ -461,6 +461,26 @@ final class ChatDeltaEvent extends ChatGatewayEvent {
 }
 
 @immutable
+final class ChatStepEvent extends ChatGatewayEvent {
+  new({required String conversationId, required this.step})
+    : conversationId = validateConversationId(conversationId);
+
+  final String conversationId;
+  final ActivityStep step;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatStepEvent &&
+            other.conversationId == conversationId &&
+            other.step == step);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, step);
+}
+
+@immutable
 final class ChatConversationEvent extends ChatGatewayEvent {
   new({
     required String conversationId,

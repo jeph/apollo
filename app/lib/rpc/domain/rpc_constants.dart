@@ -12,6 +12,7 @@ const rpcMethodHistory = 'history';
 const rpcEventTurn = 'turn';
 const rpcEventMessage = 'message';
 const rpcEventDelta = 'delta';
+const rpcEventStep = 'step';
 const rpcEventConversation = 'conversation';
 
 const relayAppPathPrefix = '/v1/app';

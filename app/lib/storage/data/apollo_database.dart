@@ -5,7 +5,14 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 part 'apollo_database.g.dart';
 
-@DriftDatabase(tables: [ConversationsTable, MessagesTable, OutboxMessagesTable])
+@DriftDatabase(
+  tables: [
+    ConversationsTable,
+    MessagesTable,
+    ActivityStepsTable,
+    OutboxMessagesTable,
+  ],
+)
 class ApolloDatabase extends _$ApolloDatabase {
   new(super.e);
 
@@ -26,6 +33,7 @@ class ApolloDatabase extends _$ApolloDatabase {
 
   Future<void> clearCache() {
     return transaction(() async {
+      await delete(activityStepsTable).go();
       await delete(messagesTable).go();
       await delete(conversationsTable).go();
     });
@@ -33,6 +41,7 @@ class ApolloDatabase extends _$ApolloDatabase {
 
   Future<void> clearAll() {
     return transaction(() async {
+      await delete(activityStepsTable).go();
       await delete(messagesTable).go();
       await delete(conversationsTable).go();
       await delete(outboxMessagesTable).go();

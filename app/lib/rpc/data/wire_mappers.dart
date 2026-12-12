@@ -113,6 +113,36 @@ RpcMessageRole _messageRoleFromWire(WireMessageRole role) {
   };
 }
 
+RpcStepKind _stepKindFromWire(WireStepKind kind) {
+  return switch (kind) {
+    WireStepKind.THOUGHT => RpcStepKind.thought,
+    WireStepKind.TOOL => RpcStepKind.tool,
+  };
+}
+
+RpcStepStatus _stepStatusFromWire(WireStepStatus status) {
+  return switch (status) {
+    WireStepStatus.RUNNING => RpcStepStatus.running,
+    WireStepStatus.COMPLETED => RpcStepStatus.completed,
+    WireStepStatus.FAILED => RpcStepStatus.failed,
+  };
+}
+
+RpcActivityStep activityStepFromWire(ActivityStepWire wire) {
+  return RpcActivityStep(
+    stepId: wire.stepId,
+    kind: _stepKindFromWire(wire.kind),
+    status: _stepStatusFromWire(wire.status),
+    timestampMs: wire.timestampMs,
+    durationMs: wire.durationMs,
+    text: wire.text,
+    toolName: wire.toolName,
+    arguments: wire.arguments,
+    result: wire.result,
+    error: wire.error,
+  );
+}
+
 RpcHistoryMessage historyMessageFromWire(HistoryMessageWire wire) {
   return RpcHistoryMessage(
     messageId: wire.messageId,
@@ -120,6 +150,7 @@ RpcHistoryMessage historyMessageFromWire(HistoryMessageWire wire) {
     content: wire.content,
     timestampMs: wire.timestampMs,
     clientMessageId: wire.clientMessageId,
+    steps: wire.steps.map(activityStepFromWire).toList(growable: false),
   );
 }
 
@@ -189,6 +220,24 @@ DeltaServerEvent deltaServerEventFromWire(DeltaEventParams wire) {
   );
 }
 
+StepServerEvent stepServerEventFromWire(StepEventParams wire) {
+  return StepServerEvent(
+    conversationId: wire.conversationId,
+    step: RpcActivityStep(
+      stepId: wire.stepId,
+      kind: _stepKindFromWire(wire.kind),
+      status: _stepStatusFromWire(wire.status),
+      timestampMs: wire.timestampMs,
+      durationMs: wire.durationMs,
+      text: wire.text,
+      toolName: wire.toolName,
+      arguments: wire.arguments,
+      result: wire.result,
+      error: wire.error,
+    ),
+  );
+}
+
 RpcServerEvent? tryParseServerEvent({
   required String method,
   required Object? rawParams,
@@ -206,6 +255,10 @@ RpcServerEvent? tryParseServerEvent({
     rpcEventDelta => _tryParseJson(
       parsed,
       (json) => deltaServerEventFromWire(DeltaEventParams.fromJson(json)),
+    ),
+    rpcEventStep => _tryParseJson(
+      parsed,
+      (json) => stepServerEventFromWire(StepEventParams.fromJson(json)),
     ),
     rpcEventConversation => _tryParseJson(
       parsed,

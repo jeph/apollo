@@ -55,6 +55,51 @@ class MessagesTable extends Table {
   ];
 }
 
+@DataClassName('ActivityStepRow')
+@TableIndex(
+  name: 'idx_activity_steps_message_order',
+  columns: {#messageLocalId, #stepOrder},
+)
+class ActivityStepsTable extends Table {
+  @override
+  String get tableName => 'activity_steps';
+
+  IntColumn get localId => integer().autoIncrement()();
+
+  IntColumn get messageLocalId => integer().references(
+    MessagesTable,
+    #localId,
+    onDelete: KeyAction.cascade,
+  )();
+
+  IntColumn get stepOrder => integer()();
+
+  TextColumn get stepId => text()();
+
+  TextColumn get kind => text()();
+
+  TextColumn get status => text()();
+
+  IntColumn get timestampMs => integer()();
+
+  IntColumn get durationMs => integer().nullable()();
+
+  TextColumn get textContent => text().nullable()();
+
+  TextColumn get toolName => text().nullable()();
+
+  TextColumn get arguments => text().nullable()();
+
+  TextColumn get result => text().nullable()();
+
+  TextColumn get error => text().nullable()();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {messageLocalId, stepId},
+  ];
+}
+
 @DataClassName('OutboxMessageRow')
 @TableIndex(
   name: 'idx_outbox_conversation_created',

@@ -13,6 +13,7 @@ final class ChatController extends ChangeNotifier {
       _activeTurnConversations = _service.activeTurnConversations,
       _stoppingConversations = _service.stoppingConversations,
       _streamingDrafts = _service.streamingDrafts,
+      _liveActivitySteps = _service.liveActivitySteps,
       _failedTurns = _service.failedTurns,
       _historyStates = _service.historyStates {
     _conversationsSub = _service.watchConversations().listen((items) {
@@ -31,6 +32,10 @@ final class ChatController extends ChangeNotifier {
     });
     _streamingDraftsSub = _service.watchStreamingDrafts().listen((drafts) {
       _streamingDrafts = drafts;
+      notifyListeners();
+    });
+    _liveActivityStepsSub = _service.watchLiveActivitySteps().listen((steps) {
+      _liveActivitySteps = steps;
       notifyListeners();
     });
     _failedTurnsSub = _service.watchFailedTurns().listen((failed) {
@@ -69,6 +74,8 @@ final class ChatController extends ChangeNotifier {
   late final StreamSubscription<Set<String>> _stoppingTurnsSub;
   late final StreamSubscription<Map<String, StreamingDraft>>
   _streamingDraftsSub;
+  late final StreamSubscription<Map<String, List<ActivityStep>>>
+  _liveActivityStepsSub;
   late final StreamSubscription<Map<String, FailedTurnState>> _failedTurnsSub;
   late final StreamSubscription<Map<String, ConversationHistoryState>>
   _historyStatesSub;
@@ -90,6 +97,7 @@ final class ChatController extends ChangeNotifier {
   Set<String> _activeTurnConversations;
   Set<String> _stoppingConversations;
   Map<String, StreamingDraft> _streamingDrafts;
+  Map<String, List<ActivityStep>> _liveActivitySteps;
   Map<String, FailedTurnState> _failedTurns;
   Map<String, ConversationHistoryState> _historyStates;
   ChatConnectionSnapshot _connectionSnapshot;
@@ -123,6 +131,9 @@ final class ChatController extends ChangeNotifier {
   String? streamingTextFor(String conversationId) =>
       _streamingDrafts[conversationId]?.text;
 
+  List<ActivityStep> liveActivityStepsFor(String conversationId) =>
+      _liveActivitySteps[conversationId] ?? const [];
+
   bool get isActiveConversationWorking =>
       _activeConversationId != null &&
       _activeTurnConversations.contains(_activeConversationId);
@@ -134,6 +145,11 @@ final class ChatController extends ChangeNotifier {
   String? get activeStreamingText => _activeConversationId == null
       ? null
       : _streamingDrafts[_activeConversationId]?.text;
+
+  List<ActivityStep> get activeLiveActivitySteps =>
+      _activeConversationId == null
+      ? const []
+      : liveActivityStepsFor(_activeConversationId!);
 
   FailedTurnState? get activeFailedTurn => _activeConversationId == null
       ? null
@@ -422,6 +438,7 @@ final class ChatController extends ChangeNotifier {
     unawaited(_activeTurnsSub.cancel());
     unawaited(_stoppingTurnsSub.cancel());
     unawaited(_streamingDraftsSub.cancel());
+    unawaited(_liveActivityStepsSub.cancel());
     unawaited(_failedTurnsSub.cancel());
     unawaited(_historyStatesSub.cancel());
     unawaited(_recordedMessagesSub.cancel());

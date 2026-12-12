@@ -7,6 +7,72 @@ enum OutboxMessageStatus { pending, sending, failed }
 
 enum ChatUnreachableReason { relay, hermes }
 
+enum ActivityStepKind { thought, tool }
+
+enum ActivityStepStatus { running, completed, failed }
+
+@immutable
+final class ActivityStep {
+  new({
+    required this.stepId,
+    required this.kind,
+    required this.status,
+    required DateTime timestamp,
+    this.durationMs,
+    this.text,
+    this.toolName,
+    this.arguments,
+    this.result,
+    this.error,
+  }) : timestamp = timestamp.toUtc();
+
+  final String stepId;
+  final ActivityStepKind kind;
+  final ActivityStepStatus status;
+  final DateTime timestamp;
+  final int? durationMs;
+  final String? text;
+  final String? toolName;
+  final String? arguments;
+  final String? result;
+  final String? error;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ActivityStep &&
+            other.stepId == stepId &&
+            other.kind == kind &&
+            other.status == status &&
+            other.timestamp == timestamp &&
+            other.durationMs == durationMs &&
+            other.text == text &&
+            other.toolName == toolName &&
+            other.arguments == arguments &&
+            other.result == result &&
+            other.error == error);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    stepId,
+    kind,
+    status,
+    timestamp,
+    durationMs,
+    text,
+    toolName,
+    arguments,
+    result,
+    error,
+  );
+
+  @override
+  String toString() =>
+      'ActivityStep(stepId: $stepId, kind: $kind, status: $status, '
+      'toolName: $toolName, durationMs: $durationMs)';
+}
+
 @immutable
 final class Conversation {
   new({
@@ -102,11 +168,13 @@ final class ChatMessage {
     required DateTime createdAt,
     this.serverMessageId,
     String? clientMessageId,
+    List<ActivityStep> steps = const [],
   }) : conversationId = validateConversationId(conversationId),
        clientMessageId = clientMessageId == null
            ? null
            : validateClientMessageId(clientMessageId),
-       createdAt = createdAt.toUtc();
+       createdAt = createdAt.toUtc(),
+       steps = List<ActivityStep>.unmodifiable(steps);
 
   final int localId;
   final String conversationId;
@@ -115,18 +183,22 @@ final class ChatMessage {
   final ChatMessageRole role;
   final String content;
   final DateTime createdAt;
+  final List<ActivityStep> steps;
 
   @override
   bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatMessage &&
-            other.localId == localId &&
-            other.conversationId == conversationId &&
-            other.serverMessageId == serverMessageId &&
-            other.clientMessageId == clientMessageId &&
-            other.role == role &&
-            other.content == content &&
-            other.createdAt == createdAt);
+    if (identical(this, other)) {
+      return true;
+    }
+    return other is ChatMessage &&
+        other.localId == localId &&
+        other.conversationId == conversationId &&
+        other.serverMessageId == serverMessageId &&
+        other.clientMessageId == clientMessageId &&
+        other.role == role &&
+        other.content == content &&
+        other.createdAt == createdAt &&
+        _activityStepsEqual(other.steps, steps);
   }
 
   @override
@@ -138,13 +210,14 @@ final class ChatMessage {
     role,
     content,
     createdAt,
+    Object.hashAll(steps),
   );
 
   @override
   String toString() =>
       'ChatMessage(localId: $localId, conversationId: $conversationId, '
       'serverMessageId: $serverMessageId, clientMessageId: $clientMessageId, '
-      'role: $role, createdAt: $createdAt)';
+      'role: $role, createdAt: $createdAt, steps: ${steps.length})';
 }
 
 @immutable
@@ -156,11 +229,13 @@ final class IncomingChatMessage {
     required DateTime createdAt,
     this.serverMessageId,
     String? clientMessageId,
+    List<ActivityStep>? steps,
   }) : conversationId = validateConversationId(conversationId),
        clientMessageId = clientMessageId == null
            ? null
            : validateClientMessageId(clientMessageId),
-       createdAt = createdAt.toUtc();
+       createdAt = createdAt.toUtc(),
+       steps = steps == null ? null : List<ActivityStep>.unmodifiable(steps);
 
   final String conversationId;
   final int? serverMessageId;
@@ -168,17 +243,33 @@ final class IncomingChatMessage {
   final ChatMessageRole role;
   final String content;
   final DateTime createdAt;
+  final List<ActivityStep>? steps;
+
+  IncomingChatMessage withSteps(List<ActivityStep>? nextSteps) {
+    return IncomingChatMessage(
+      conversationId: conversationId,
+      serverMessageId: serverMessageId,
+      clientMessageId: clientMessageId,
+      role: role,
+      content: content,
+      createdAt: createdAt,
+      steps: nextSteps,
+    );
+  }
 
   @override
   bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is IncomingChatMessage &&
-            other.conversationId == conversationId &&
-            other.serverMessageId == serverMessageId &&
-            other.clientMessageId == clientMessageId &&
-            other.role == role &&
-            other.content == content &&
-            other.createdAt == createdAt);
+    if (identical(this, other)) {
+      return true;
+    }
+    return other is IncomingChatMessage &&
+        other.conversationId == conversationId &&
+        other.serverMessageId == serverMessageId &&
+        other.clientMessageId == clientMessageId &&
+        other.role == role &&
+        other.content == content &&
+        other.createdAt == createdAt &&
+        _nullableActivityStepsEqual(other.steps, steps);
   }
 
   @override
@@ -189,7 +280,30 @@ final class IncomingChatMessage {
     role,
     content,
     createdAt,
+    steps == null ? null : Object.hashAll(steps!),
   );
+}
+
+bool _nullableActivityStepsEqual(
+  List<ActivityStep>? left,
+  List<ActivityStep>? right,
+) {
+  if (left == null || right == null) {
+    return left == right;
+  }
+  return _activityStepsEqual(left, right);
+}
+
+bool _activityStepsEqual(List<ActivityStep> left, List<ActivityStep> right) {
+  if (left.length != right.length) {
+    return false;
+  }
+  for (var i = 0; i < left.length; i++) {
+    if (left[i] != right[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 @immutable

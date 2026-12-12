@@ -7,6 +7,8 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
+import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:flutter/semantics.dart';
@@ -243,6 +245,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 streamingText: widget.chatController.streamingTextFor(
                   conversation.id,
                 ),
+                liveActivitySteps: widget.chatController.liveActivityStepsFor(
+                  conversation.id,
+                ),
                 onTap: () => widget.onSelectConversation(conversation.id),
                 onOpenActions: () =>
                     unawaited(_openConversationActions(conversation)),
@@ -381,6 +386,7 @@ class _ConversationListTile extends StatelessWidget {
     required this.onRename,
     required this.onDelete,
     this.streamingText,
+    this.liveActivitySteps = const [],
     super.key,
   });
 
@@ -388,6 +394,7 @@ class _ConversationListTile extends StatelessWidget {
   final DateTime now;
   final bool isWorking;
   final String? streamingText;
+  final List<ActivityStep> liveActivitySteps;
   final VoidCallback onTap;
   final VoidCallback onOpenActions;
   final VoidCallback onRename;
@@ -398,6 +405,10 @@ class _ConversationListTile extends StatelessWidget {
       final live = streamingText?.trim();
       if (live != null && live.isNotEmpty) {
         return deriveMessagePreview(live);
+      }
+      final activeStep = resolveCurrentLiveActivityStep(liveActivitySteps);
+      if (activeStep != null) {
+        return formatLiveActivityLabel(activeStep);
       }
       return 'Hermes is working...';
     }
@@ -439,6 +450,11 @@ class _ConversationListTile extends StatelessWidget {
             preview: preview,
             timestamp: timestamp,
             isWorking: isWorking,
+            workingIcon: isWorking
+                ? activityStepIconDataFor(
+                    resolveCurrentLiveActivityStep(liveActivitySteps),
+                  )
+                : null,
           ),
         ),
       ),
@@ -452,12 +468,14 @@ class _ConversationTileContent extends StatelessWidget {
     required this.preview,
     required this.timestamp,
     required this.isWorking,
+    this.workingIcon,
   });
 
   final String title;
   final String? preview;
   final String timestamp;
   final bool isWorking;
+  final IconData? workingIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -484,6 +502,7 @@ class _ConversationTileContent extends StatelessWidget {
                   _ConversationPreviewLine(
                     text: preview!,
                     isWorking: isWorking,
+                    workingIcon: workingIcon,
                   ),
                 ],
               ],
@@ -502,10 +521,11 @@ class _ConversationTileContent extends StatelessWidget {
 }
 
 class _ConversationPreviewLine extends StatelessWidget {
-  const new({required this.text, required this.isWorking});
+  const new({required this.text, required this.isWorking, this.workingIcon});
 
   final String text;
   final bool isWorking;
+  final IconData? workingIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -525,7 +545,11 @@ class _ConversationPreviewLine extends StatelessWidget {
     }
     return Row(
       children: [
-        Icon(Icons.auto_awesome_rounded, size: 14, color: colors.accent),
+        Icon(
+          workingIcon ?? defaultActivityStepIcon,
+          size: 14,
+          color: colors.accent,
+        ),
         const SizedBox(width: 6),
         Expanded(
           child: Text(

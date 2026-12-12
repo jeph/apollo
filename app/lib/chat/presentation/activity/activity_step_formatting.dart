@@ -1,0 +1,722 @@
+import 'dart:convert';
+
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:flutter/foundation.dart';
+
+const defaultLiveActivityLabel = 'Thinking';
+
+enum ActivityStepIconKind {
+  thought,
+  search,
+  web,
+  calendar,
+  terminal,
+  file,
+  memory,
+  image,
+  tool,
+}
+
+enum _ToolCategory {
+  webSearch,
+  webRead,
+  calendar,
+  terminal,
+  readFile,
+  editFile,
+  searchFiles,
+  memory,
+  sendMessage,
+  schedule,
+  clarify,
+  image,
+  other,
+}
+
+@immutable
+final class ActivityStepInputSection {
+  const new({required this.label, required this.content});
+
+  final String label;
+  final String content;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ActivityStepInputSection &&
+            other.label == label &&
+            other.content == content);
+  }
+
+  @override
+  int get hashCode => Object.hash(label, content);
+}
+
+@immutable
+final class ActivityStepResultItem {
+  const new({required this.title, this.subtitle});
+
+  final String title;
+  final String? subtitle;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ActivityStepResultItem &&
+            other.title == title &&
+            other.subtitle == subtitle);
+  }
+
+  @override
+  int get hashCode => Object.hash(title, subtitle);
+}
+
+@immutable
+final class ActivityStepStructuredResults {
+  new({required List<ActivityStepResultItem> items, this.totalCount})
+    : items = List<ActivityStepResultItem>.unmodifiable(items);
+
+  final List<ActivityStepResultItem> items;
+  final int? totalCount;
+
+  int get displayCount => totalCount ?? items.length;
+}
+
+const int _maxDisplayedResultItems = 8;
+
+bool hasNonEmptyText(String? value) => value != null && value.trim().isNotEmpty;
+
+ActivityStep? resolveCurrentLiveActivityStep(List<ActivityStep> steps) {
+  for (var i = steps.length - 1; i >= 0; i--) {
+    if (steps[i].status == ActivityStepStatus.running) {
+      return steps[i];
+    }
+  }
+  return steps.isEmpty ? null : steps.last;
+}
+
+ActivityStepIconKind resolveActivityStepIconKind(ActivityStep step) {
+  if (step.kind == ActivityStepKind.thought) {
+    return ActivityStepIconKind.thought;
+  }
+  return switch (_classifyTool(step.toolName)) {
+    _ToolCategory.webSearch ||
+    _ToolCategory.searchFiles => ActivityStepIconKind.search,
+    _ToolCategory.webRead => ActivityStepIconKind.web,
+    _ToolCategory.calendar ||
+    _ToolCategory.schedule => ActivityStepIconKind.calendar,
+    _ToolCategory.terminal => ActivityStepIconKind.terminal,
+    _ToolCategory.readFile ||
+    _ToolCategory.editFile => ActivityStepIconKind.file,
+    _ToolCategory.memory => ActivityStepIconKind.memory,
+    _ToolCategory.image => ActivityStepIconKind.image,
+    _ToolCategory.sendMessage ||
+    _ToolCategory.clarify ||
+    _ToolCategory.other => ActivityStepIconKind.tool,
+  };
+}
+
+String formatCompletedActivitySummary(List<ActivityStep> steps) {
+  final count = steps.length;
+  final unit = count == 1 ? 'step' : 'steps';
+  return 'Done · $count $unit';
+}
+
+String formatLiveActivityLabel(ActivityStep step) {
+  if (step.kind == ActivityStepKind.thought) {
+    final preview = _collapseWhitespace(step.text);
+    if (step.status != ActivityStepStatus.running && preview != null) {
+      return preview;
+    }
+    return defaultLiveActivityLabel;
+  }
+
+  final parsedArgs = _tryDecodeJsonMap(step.arguments);
+  final detail = extractStepSummaryDetail(step);
+
+  return switch (_classifyTool(step.toolName)) {
+    _ToolCategory.webSearch =>
+      detail == null ? 'Searching the web' : 'Searching the web for $detail',
+    _ToolCategory.webRead => switch (_extractUrlSummary(parsedArgs)) {
+      final hostLabel? => 'Reading $hostLabel',
+      null => 'Reading web page',
+    },
+    _ToolCategory.calendar => 'Checking your calendar',
+    _ToolCategory.terminal =>
+      detail == null ? 'Running command' : 'Running $detail',
+    _ToolCategory.readFile =>
+      detail == null ? 'Reading file' : 'Reading $detail',
+    _ToolCategory.editFile =>
+      detail == null ? 'Editing file' : 'Editing $detail',
+    _ToolCategory.searchFiles =>
+      detail == null ? 'Searching files' : 'Searching files for $detail',
+    _ToolCategory.memory => 'Checking memory',
+    _ToolCategory.sendMessage => 'Sending message',
+    _ToolCategory.schedule => 'Updating schedule',
+    _ToolCategory.clarify => 'Asking a question',
+    _ToolCategory.image || _ToolCategory.other => _formatFallbackLiveLabel(
+      toolName: step.toolName,
+      detail: detail,
+    ),
+  };
+}
+
+String formatCompletedStepTitle(ActivityStep step) {
+  if (step.kind == ActivityStepKind.thought) {
+    return 'Thought';
+  }
+  final parsedArgs = _tryDecodeJsonMap(step.arguments);
+
+  return switch (_classifyTool(step.toolName)) {
+    _ToolCategory.webSearch => 'Searched the web',
+    _ToolCategory.webRead => switch (_countArgumentUrls(parsedArgs)) {
+      final urlCount when urlCount > 1 => 'Read $urlCount pages',
+      _ => 'Read web page',
+    },
+    _ToolCategory.calendar => 'Checked your calendar',
+    _ToolCategory.terminal => 'Ran command',
+    _ToolCategory.readFile => 'Read file',
+    _ToolCategory.editFile => 'Edited file',
+    _ToolCategory.searchFiles => 'Searched files',
+    _ToolCategory.memory => 'Checked memory',
+    _ToolCategory.sendMessage => 'Sent message',
+    _ToolCategory.schedule => 'Updated schedule',
+    _ToolCategory.clarify => 'Asked a question',
+    _ToolCategory.image ||
+    _ToolCategory.other => _formatFallbackCompletedTitle(step.toolName),
+  };
+}
+
+String? extractStepSummaryDetail(ActivityStep step) {
+  if (step.kind == ActivityStepKind.thought) {
+    return _collapseWhitespace(step.text);
+  }
+  if (step.status == ActivityStepStatus.failed) {
+    final errorSummary = _collapseWhitespace(step.error);
+    if (errorSummary != null) {
+      return errorSummary;
+    }
+  }
+  final rawArgs = step.arguments;
+  if (!hasNonEmptyText(rawArgs)) {
+    return null;
+  }
+  final parsedMap = _tryDecodeJsonMap(rawArgs);
+  if (parsedMap == null) {
+    return _collapseWhitespace(rawArgs);
+  }
+  final urlSummary = _extractUrlSummary(parsedMap);
+  if (urlSummary != null) {
+    return urlSummary;
+  }
+  for (final key in const [
+    'query',
+    'q',
+    'command',
+    'cmd',
+    'path',
+    'file_path',
+    'pattern',
+    'date',
+    'prompt',
+    'message',
+    'text',
+    'name',
+    'id',
+  ]) {
+    final value = _formatScalarValue(parsedMap[key]);
+    if (value != null) {
+      return value;
+    }
+  }
+  for (final entry in parsedMap.entries) {
+    final value = _formatScalarValue(entry.value);
+    if (value != null) {
+      return value;
+    }
+  }
+  return null;
+}
+
+String? formatStepDuration(int? durationMs) {
+  if (durationMs == null || durationMs < 0) {
+    return null;
+  }
+  if (durationMs < 100) {
+    return '${durationMs}ms';
+  }
+  if (durationMs < 60000) {
+    return '${(durationMs / 1000).toStringAsFixed(1)}s';
+  }
+  final totalSeconds = durationMs ~/ 1000;
+  final minutes = totalSeconds ~/ 60;
+  final seconds = totalSeconds % 60;
+  return '${minutes}m ${seconds}s';
+}
+
+String formatStepDetailSubtitle(ActivityStep step) {
+  final parts = <String>[];
+  if (step.kind == ActivityStepKind.tool && hasNonEmptyText(step.toolName)) {
+    parts.add(step.toolName!.trim());
+  }
+  if (step.status == ActivityStepStatus.running) {
+    parts.add('running');
+  } else if (step.status == ActivityStepStatus.failed) {
+    parts.add('failed');
+  }
+  final duration = formatStepDuration(step.durationMs);
+  if (duration != null) {
+    parts.add(duration);
+  }
+  return parts.join(' · ');
+}
+
+ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
+  final rawArgs = step.arguments?.trim();
+  if (!hasNonEmptyText(rawArgs)) {
+    return null;
+  }
+  final parsedMap = _tryDecodeJsonMap(rawArgs);
+  if (parsedMap == null) {
+    return ActivityStepInputSection(label: 'Input', content: rawArgs!);
+  }
+  if (parsedMap.length == 1) {
+    final single = _singleArgumentInputSection(parsedMap.entries.first);
+    if (single != null) {
+      return single;
+    }
+  }
+  if (_classifyTool(step.toolName) == _ToolCategory.webSearch &&
+      parsedMap['query'] is String &&
+      hasNonEmptyText(parsedMap['query']! as String)) {
+    return ActivityStepInputSection(
+      label: 'Query',
+      content: (parsedMap['query']! as String).trim(),
+    );
+  }
+  return ActivityStepInputSection(
+    label: 'Input',
+    content: formatPrettyJsonOrRaw(rawArgs!),
+  );
+}
+
+ActivityStepStructuredResults? extractStructuredResults(String? rawResult) {
+  if (!hasNonEmptyText(rawResult)) {
+    return null;
+  }
+  Object? decoded;
+  try {
+    decoded = jsonDecode(rawResult!);
+  } on FormatException {
+    return null;
+  }
+
+  final rawList = _extractResultList(decoded);
+  if (rawList == null || rawList.isEmpty) {
+    return null;
+  }
+
+  final items = <ActivityStepResultItem>[];
+  for (final element in rawList) {
+    final parsed = _parseResultItem(element);
+    if (parsed == null) {
+      return null;
+    }
+    items.add(parsed);
+  }
+
+  final visibleItems = items.length > _maxDisplayedResultItems
+      ? items.sublist(0, _maxDisplayedResultItems)
+      : items;
+  final declaredTotal = _extractDeclaredTotal(decoded);
+  final total = declaredTotal ?? items.length;
+  return ActivityStepStructuredResults(
+    items: visibleItems,
+    totalCount: total < items.length ? items.length : total,
+  );
+}
+
+List<String> splitThoughtParagraphs(String? text) {
+  if (!hasNonEmptyText(text)) {
+    return const [];
+  }
+  return text!
+      .trim()
+      .split(RegExp(r'\r?\n\s*\r?\n'))
+      .map((paragraph) => paragraph.trim())
+      .where((paragraph) => paragraph.isNotEmpty)
+      .toList(growable: false);
+}
+
+String formatPrettyJsonOrRaw(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    return raw;
+  }
+  try {
+    final decoded = jsonDecode(trimmed);
+    return const JsonEncoder.withIndent('  ').convert(decoded);
+  } on FormatException {
+    return raw;
+  }
+}
+
+String buildStepCopyPayload(ActivityStep step, {required bool raw}) {
+  if (step.kind == ActivityStepKind.thought) {
+    return step.text?.trim() ?? '';
+  }
+  if (raw) {
+    return _buildRawCopyPayload(step);
+  }
+
+  final lines = <String>[formatCompletedStepTitle(step)];
+  final subtitle = formatStepDetailSubtitle(step);
+  if (subtitle.isNotEmpty) {
+    lines.add(subtitle);
+  }
+  final input = extractStepInputSection(step);
+  if (input != null) {
+    lines.add('\n${input.label}:\n${input.content}');
+  }
+  if (hasNonEmptyText(step.error)) {
+    lines.add('\nError:\n${step.error!.trim()}');
+  }
+  if (hasNonEmptyText(step.result)) {
+    lines.add(_formatResultForCopy(step.result!));
+  }
+  return lines.join('\n');
+}
+
+_ToolCategory _classifyTool(String? toolName) {
+  final normalized = _normalizeToolName(toolName);
+  if (normalized.isEmpty) {
+    return _ToolCategory.other;
+  }
+  if (normalized == 'web_search' || normalized == 'search_web') {
+    return _ToolCategory.webSearch;
+  }
+  if (normalized == 'search_files') {
+    return _ToolCategory.searchFiles;
+  }
+  if (normalized == 'web_extract' ||
+      normalized == 'web_fetch' ||
+      normalized == 'fetch_url' ||
+      normalized == 'read_url' ||
+      _matchesAny(normalized, const ['browser', 'browse', 'http', 'web'])) {
+    return _ToolCategory.webRead;
+  }
+  if (normalized.contains('calendar') || normalized.contains('event')) {
+    return _ToolCategory.calendar;
+  }
+  if (normalized.contains('cron') || normalized.contains('schedule')) {
+    return _ToolCategory.schedule;
+  }
+  if (normalized == 'terminal' ||
+      normalized == 'bash' ||
+      normalized == 'shell' ||
+      normalized == 'execute_code' ||
+      _matchesAny(normalized, const ['exec', 'process', 'run_command'])) {
+    return _ToolCategory.terminal;
+  }
+  if (normalized == 'read_file') {
+    return _ToolCategory.readFile;
+  }
+  if (normalized == 'write_file' ||
+      normalized == 'edit_file' ||
+      normalized == 'patch' ||
+      _matchesAny(normalized, const ['file', 'read_', 'write_', 'edit_'])) {
+    return _ToolCategory.editFile;
+  }
+  if (normalized == 'memory' ||
+      normalized == 'session_search' ||
+      normalized.contains('memory')) {
+    return _ToolCategory.memory;
+  }
+  if (normalized == 'send_message') {
+    return _ToolCategory.sendMessage;
+  }
+  if (normalized == 'clarify') {
+    return _ToolCategory.clarify;
+  }
+  if (_matchesAny(normalized, const ['image', 'vision', 'photo'])) {
+    return _ToolCategory.image;
+  }
+  if (normalized.contains('search')) {
+    return _ToolCategory.webSearch;
+  }
+  return _ToolCategory.other;
+}
+
+String _formatFallbackLiveLabel({
+  required String? toolName,
+  required String? detail,
+}) {
+  final humanized = _humanizeToolName(toolName);
+  if (humanized == null) {
+    return 'Working';
+  }
+  return detail == null ? 'Running $humanized' : 'Running $humanized · $detail';
+}
+
+String _formatFallbackCompletedTitle(String? toolName) {
+  final humanized = _humanizeToolName(toolName);
+  if (humanized == null) {
+    return 'Used tool';
+  }
+  return _capitalizeFirst(humanized);
+}
+
+ActivityStepInputSection? _singleArgumentInputSection(
+  MapEntry<String, Object?> entry,
+) {
+  final key = entry.key.toLowerCase();
+  final value = entry.value;
+  if (value is String) {
+    final trimmed = value.trim();
+    return switch (key) {
+      'query' ||
+      'q' => ActivityStepInputSection(label: 'Query', content: trimmed),
+      'command' ||
+      'cmd' => ActivityStepInputSection(label: 'Command', content: trimmed),
+      'url' => ActivityStepInputSection(label: 'URL', content: trimmed),
+      'path' ||
+      'file_path' => ActivityStepInputSection(label: 'Path', content: trimmed),
+      _ => null,
+    };
+  }
+  if (key != 'urls' || value is! List<Object?>) {
+    return null;
+  }
+  final lines = [
+    for (final item in value)
+      if (item is String && item.trim().isNotEmpty) item.trim(),
+  ];
+  if (lines.isEmpty) {
+    return null;
+  }
+  return ActivityStepInputSection(label: 'URLs', content: lines.join('\n'));
+}
+
+List<Object?>? _extractResultList(Object? decoded) {
+  if (decoded is List<Object?>) {
+    return decoded;
+  }
+  if (decoded is! Map<Object?, Object?>) {
+    return null;
+  }
+  final map = _castStringKeyMap(decoded);
+  for (final key in const ['results', 'items', 'entries', 'pages']) {
+    if (map[key] case final List<Object?> list) {
+      return list;
+    }
+  }
+  return null;
+}
+
+int? _extractDeclaredTotal(Object? decoded) {
+  if (decoded is! Map<Object?, Object?>) {
+    return null;
+  }
+  final map = _castStringKeyMap(decoded);
+  for (final key in const ['total', 'total_results', 'count']) {
+    if (map[key] case final int count when count >= 0) {
+      return count;
+    }
+  }
+  return null;
+}
+
+ActivityStepResultItem? _parseResultItem(Object? element) {
+  if (element is! Map<Object?, Object?>) {
+    return null;
+  }
+  final map = _castStringKeyMap(element);
+  final title = _firstNonEmptyString(map, const ['title', 'name', 'label']);
+  if (title == null) {
+    return null;
+  }
+  final rawSubtitle = _firstNonEmptyString(map, const [
+    'host',
+    'domain',
+    'url',
+    'link',
+    'subtitle',
+    'source',
+  ]);
+  final subtitle = rawSubtitle == null
+      ? null
+      : (_extractHost(rawSubtitle) ?? rawSubtitle);
+  return ActivityStepResultItem(title: title, subtitle: subtitle);
+}
+
+String _buildRawCopyPayload(ActivityStep step) {
+  final parts = <(String label, String value)>[
+    if (hasNonEmptyText(step.arguments)) ('Arguments', step.arguments!.trim()),
+    if (hasNonEmptyText(step.error)) ('Error', step.error!.trim()),
+    if (hasNonEmptyText(step.result)) ('Result', step.result!.trim()),
+  ];
+  if (parts.isEmpty) {
+    return '';
+  }
+  if (parts.length == 1) {
+    return parts.first.$2;
+  }
+  return [for (final (label, value) in parts) '$label:\n$value'].join('\n\n');
+}
+
+String _formatResultForCopy(String rawResult) {
+  final structured = extractStructuredResults(rawResult);
+  if (structured == null) {
+    return '\nResult:\n${formatPrettyJsonOrRaw(rawResult)}';
+  }
+  final resultLines = [
+    for (final item in structured.items)
+      if (item.subtitle case final subtitle?)
+        '- ${item.title} ($subtitle)'
+      else
+        '- ${item.title}',
+  ];
+  return '\nResult (${structured.displayCount}):\n${resultLines.join('\n')}';
+}
+
+String _normalizeToolName(String? raw) {
+  if (raw == null) {
+    return '';
+  }
+  final trimmed = raw.trim().toLowerCase();
+  if (trimmed.startsWith('mcp__')) {
+    final segments = trimmed.split('__');
+    if (segments.isNotEmpty) {
+      return segments.last;
+    }
+  }
+  return trimmed;
+}
+
+bool _matchesAny(String value, List<String> needles) {
+  for (final needle in needles) {
+    if (value.contains(needle)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+String? _humanizeToolName(String? raw) {
+  final normalized = _normalizeToolName(raw);
+  if (normalized.isEmpty) {
+    return null;
+  }
+  final words = normalized
+      .split(RegExp(r'[_\-./]+'))
+      .where((word) => word.isNotEmpty)
+      .toList(growable: false);
+  if (words.isEmpty) {
+    return null;
+  }
+  return words.join(' ');
+}
+
+String _capitalizeFirst(String value) {
+  if (value.isEmpty) {
+    return value;
+  }
+  return '${value[0].toUpperCase()}${value.substring(1)}';
+}
+
+String? _collapseWhitespace(String? raw) {
+  if (raw == null) {
+    return null;
+  }
+  final collapsed = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+  return collapsed.isEmpty ? null : collapsed;
+}
+
+Map<String, Object?>? _tryDecodeJsonMap(String? raw) {
+  if (!hasNonEmptyText(raw)) {
+    return null;
+  }
+  try {
+    final decoded = jsonDecode(raw!);
+    if (decoded is Map<Object?, Object?>) {
+      return _castStringKeyMap(decoded);
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
+}
+
+Map<String, Object?> _castStringKeyMap(Map<Object?, Object?> raw) {
+  return <String, Object?>{
+    for (final entry in raw.entries)
+      if (entry.key case final String key) key: entry.value,
+  };
+}
+
+String? _firstNonEmptyString(Map<String, Object?> map, List<String> keys) {
+  for (final key in keys) {
+    if (map[key] case final String value) {
+      final collapsed = _collapseWhitespace(value);
+      if (collapsed != null) {
+        return collapsed;
+      }
+    }
+  }
+  return null;
+}
+
+String? _formatScalarValue(Object? value) {
+  return switch (value) {
+    final String text => _collapseWhitespace(text),
+    final num number => '$number',
+    final bool flag => '$flag',
+    _ => null,
+  };
+}
+
+int _countArgumentUrls(Map<String, Object?>? args) {
+  if (args == null) {
+    return 0;
+  }
+  if (args['urls'] case final List<Object?> urls) {
+    return urls.whereType<String>().where((u) => u.trim().isNotEmpty).length;
+  }
+  if (args['url'] case final String url when url.trim().isNotEmpty) {
+    return 1;
+  }
+  return 0;
+}
+
+String? _extractUrlSummary(Map<String, Object?>? args) {
+  if (args == null) {
+    return null;
+  }
+  if (args['urls'] case final List<Object?> urls) {
+    final nonEmpty = [
+      for (final item in urls)
+        if (item is String && item.trim().isNotEmpty) item.trim(),
+    ];
+    if (nonEmpty.isEmpty) {
+      return null;
+    }
+    final firstLabel = _extractHost(nonEmpty.first) ?? nonEmpty.first;
+    if (nonEmpty.length == 1) {
+      return firstLabel;
+    }
+    return '$firstLabel and ${nonEmpty.length - 1} more';
+  }
+  if (args['url'] case final String url when url.trim().isNotEmpty) {
+    return _extractHost(url.trim()) ?? url.trim();
+  }
+  return null;
+}
+
+String? _extractHost(String candidate) {
+  final uri = Uri.tryParse(candidate);
+  if (uri == null || uri.host.isEmpty) {
+    return null;
+  }
+  final host = uri.host;
+  return host.startsWith('www.') ? host.substring(4) : host;
+}

@@ -42,6 +42,8 @@ final class ChatService {
   final Set<String> _stoppingConversations = <String>{};
   final Map<String, StreamingDraft> _streamingDrafts =
       <String, StreamingDraft>{};
+  final Map<String, List<ActivityStep>> _liveActivitySteps =
+      <String, List<ActivityStep>>{};
   final Map<String, FailedTurnState> _failedTurns = <String, FailedTurnState>{};
   final Map<String, ConversationHistoryState> _historyStates =
       <String, ConversationHistoryState>{};
@@ -54,6 +56,9 @@ final class ChatService {
   final StreamController<Map<String, StreamingDraft>>
   _streamingDraftsController =
       StreamController<Map<String, StreamingDraft>>.broadcast();
+  final StreamController<Map<String, List<ActivityStep>>>
+  _liveActivityStepsController =
+      StreamController<Map<String, List<ActivityStep>>>.broadcast();
   final StreamController<Map<String, FailedTurnState>> _failedTurnsController =
       StreamController<Map<String, FailedTurnState>>.broadcast();
   final StreamController<Map<String, ConversationHistoryState>>
@@ -109,6 +114,12 @@ final class ChatService {
 
   Map<String, StreamingDraft> get streamingDrafts =>
       Map<String, StreamingDraft>.unmodifiable(_streamingDrafts);
+
+  Stream<Map<String, List<ActivityStep>>> watchLiveActivitySteps() =>
+      _liveActivityStepsController.stream;
+
+  Map<String, List<ActivityStep>> get liveActivitySteps =>
+      Map<String, List<ActivityStep>>.unmodifiable(_liveActivitySteps);
 
   Stream<Map<String, FailedTurnState>> watchFailedTurns() =>
       _failedTurnsController.stream;
@@ -379,6 +390,7 @@ final class ChatService {
     await _activeTurnsController.close();
     await _stoppingTurnsController.close();
     await _streamingDraftsController.close();
+    await _liveActivityStepsController.close();
     await _failedTurnsController.close();
     await _historyStatesController.close();
     await _recordedMessagesController.close();
@@ -1031,12 +1043,20 @@ final class ChatService {
   Future<void> _handleGatewayEvent(ChatGatewayEvent event) async {
     switch (event) {
       case ChatIncomingMessageEvent(:final message):
-        final stored = await _localStore.recordServerMessage(message);
+        final liveSteps = message.role == ChatMessageRole.assistant
+            ? _liveActivitySteps[message.conversationId]
+            : null;
+        final messageToRecord =
+            message.steps == null && liveSteps != null && liveSteps.isNotEmpty
+            ? message.withSteps(liveSteps)
+            : message;
+        final stored = await _localStore.recordServerMessage(messageToRecord);
         if (!_recordedMessagesController.isClosed) {
           _recordedMessagesController.add(stored);
         }
         if (message.role == ChatMessageRole.assistant) {
           _clearStreamingDraft(message.conversationId);
+          _clearLiveActivitySteps(message.conversationId);
         }
       case ChatTurnEvent():
         _handleTurnEvent(event);
@@ -1052,6 +1072,8 @@ final class ChatService {
           timestamp: timestamp,
           reset: reset,
         );
+      case ChatStepEvent(:final conversationId, :final step):
+        _applyActivityStep(conversationId: conversationId, step: step);
       case ChatConversationEvent():
         await _localStore.applyConversationEvent(event);
         if (event.action == ChatConversationAction.deleted) {
@@ -1068,6 +1090,7 @@ final class ChatService {
     if (event.status == ChatTurnStatus.started) {
       final added = _activeTurnConversations.add(conversationId);
       _clearStreamingDraft(conversationId);
+      _clearLiveActivitySteps(conversationId);
       _clearFailedTurn(conversationId);
       if (added) {
         _emitActiveTurns();
@@ -1139,11 +1162,48 @@ final class ChatService {
     }
   }
 
+  void _applyActivityStep({
+    required String conversationId,
+    required ActivityStep step,
+  }) {
+    if (!_activeTurnConversations.contains(conversationId)) {
+      return;
+    }
+    final existingSteps =
+        _liveActivitySteps[conversationId] ?? const <ActivityStep>[];
+    final nextSteps = List<ActivityStep>.of(existingSteps);
+    final existingIndex = nextSteps.indexWhere(
+      (candidate) => candidate.stepId == step.stepId,
+    );
+    if (existingIndex >= 0) {
+      final previous = nextSteps[existingIndex];
+      nextSteps[existingIndex] = ActivityStep(
+        stepId: step.stepId,
+        kind: step.kind,
+        status: step.status,
+        timestamp: step.timestamp,
+        durationMs: step.durationMs ?? previous.durationMs,
+        text: step.text ?? previous.text,
+        toolName: step.toolName ?? previous.toolName,
+        arguments: step.arguments ?? previous.arguments,
+        result: step.result ?? previous.result,
+        error: step.error ?? previous.error,
+      );
+    } else {
+      nextSteps.add(step);
+    }
+    _liveActivitySteps[conversationId] = List<ActivityStep>.unmodifiable(
+      nextSteps,
+    );
+    _emitLiveActivitySteps();
+  }
+
   void _clearConversationLiveState(String conversationId) {
     if (_activeTurnConversations.remove(conversationId)) {
       _emitActiveTurns();
     }
     _clearStreamingDraft(conversationId);
+    _clearLiveActivitySteps(conversationId);
   }
 
   void _setFailedTurn(FailedTurnState next) {
@@ -1173,6 +1233,12 @@ final class ChatService {
     }
   }
 
+  void _clearLiveActivitySteps(String conversationId) {
+    if (_liveActivitySteps.remove(conversationId) != null) {
+      _emitLiveActivitySteps();
+    }
+  }
+
   void _clearAllLiveState() {
     if (_activeTurnConversations.isNotEmpty) {
       _activeTurnConversations.clear();
@@ -1181,6 +1247,10 @@ final class ChatService {
     if (_streamingDrafts.isNotEmpty) {
       _streamingDrafts.clear();
       _emitStreamingDrafts();
+    }
+    if (_liveActivitySteps.isNotEmpty) {
+      _liveActivitySteps.clear();
+      _emitLiveActivitySteps();
     }
   }
 
@@ -1199,6 +1269,12 @@ final class ChatService {
   void _emitStreamingDrafts() {
     if (!_streamingDraftsController.isClosed) {
       _streamingDraftsController.add(streamingDrafts);
+    }
+  }
+
+  void _emitLiveActivitySteps() {
+    if (!_liveActivityStepsController.isClosed) {
+      _liveActivityStepsController.add(liveActivitySteps);
     }
   }
 

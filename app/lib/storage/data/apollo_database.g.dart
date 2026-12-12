@@ -996,6 +996,773 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
   }
 }
 
+class $ActivityStepsTableTable extends ActivityStepsTable
+    with TableInfo<$ActivityStepsTableTable, ActivityStepRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ActivityStepsTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _localIdMeta = const VerificationMeta(
+    'localId',
+  );
+  @override
+  late final GeneratedColumn<int> localId = GeneratedColumn<int>(
+    'local_id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _messageLocalIdMeta = const VerificationMeta(
+    'messageLocalId',
+  );
+  @override
+  late final GeneratedColumn<int> messageLocalId = GeneratedColumn<int>(
+    'message_local_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES messages (local_id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _stepOrderMeta = const VerificationMeta(
+    'stepOrder',
+  );
+  @override
+  late final GeneratedColumn<int> stepOrder = GeneratedColumn<int>(
+    'step_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stepIdMeta = const VerificationMeta('stepId');
+  @override
+  late final GeneratedColumn<String> stepId = GeneratedColumn<String>(
+    'step_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _timestampMsMeta = const VerificationMeta(
+    'timestampMs',
+  );
+  @override
+  late final GeneratedColumn<int> timestampMs = GeneratedColumn<int>(
+    'timestamp_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _textContentMeta = const VerificationMeta(
+    'textContent',
+  );
+  @override
+  late final GeneratedColumn<String> textContent = GeneratedColumn<String>(
+    'text_content',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _toolNameMeta = const VerificationMeta(
+    'toolName',
+  );
+  @override
+  late final GeneratedColumn<String> toolName = GeneratedColumn<String>(
+    'tool_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _argumentsMeta = const VerificationMeta(
+    'arguments',
+  );
+  @override
+  late final GeneratedColumn<String> arguments = GeneratedColumn<String>(
+    'arguments',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _resultMeta = const VerificationMeta('result');
+  @override
+  late final GeneratedColumn<String> result = GeneratedColumn<String>(
+    'result',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _errorMeta = const VerificationMeta('error');
+  @override
+  late final GeneratedColumn<String> error = GeneratedColumn<String>(
+    'error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    localId,
+    messageLocalId,
+    stepOrder,
+    stepId,
+    kind,
+    status,
+    timestampMs,
+    durationMs,
+    textContent,
+    toolName,
+    arguments,
+    result,
+    error,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'activity_steps';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ActivityStepRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('local_id')) {
+      context.handle(
+        _localIdMeta,
+        localId.isAcceptableOrUnknown(data['local_id']!, _localIdMeta),
+      );
+    }
+    if (data.containsKey('message_local_id')) {
+      context.handle(
+        _messageLocalIdMeta,
+        messageLocalId.isAcceptableOrUnknown(
+          data['message_local_id']!,
+          _messageLocalIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_messageLocalIdMeta);
+    }
+    if (data.containsKey('step_order')) {
+      context.handle(
+        _stepOrderMeta,
+        stepOrder.isAcceptableOrUnknown(data['step_order']!, _stepOrderMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stepOrderMeta);
+    }
+    if (data.containsKey('step_id')) {
+      context.handle(
+        _stepIdMeta,
+        stepId.isAcceptableOrUnknown(data['step_id']!, _stepIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stepIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('timestamp_ms')) {
+      context.handle(
+        _timestampMsMeta,
+        timestampMs.isAcceptableOrUnknown(
+          data['timestamp_ms']!,
+          _timestampMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_timestampMsMeta);
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    }
+    if (data.containsKey('text_content')) {
+      context.handle(
+        _textContentMeta,
+        textContent.isAcceptableOrUnknown(
+          data['text_content']!,
+          _textContentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('tool_name')) {
+      context.handle(
+        _toolNameMeta,
+        toolName.isAcceptableOrUnknown(data['tool_name']!, _toolNameMeta),
+      );
+    }
+    if (data.containsKey('arguments')) {
+      context.handle(
+        _argumentsMeta,
+        arguments.isAcceptableOrUnknown(data['arguments']!, _argumentsMeta),
+      );
+    }
+    if (data.containsKey('result')) {
+      context.handle(
+        _resultMeta,
+        result.isAcceptableOrUnknown(data['result']!, _resultMeta),
+      );
+    }
+    if (data.containsKey('error')) {
+      context.handle(
+        _errorMeta,
+        error.isAcceptableOrUnknown(data['error']!, _errorMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {localId};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {messageLocalId, stepId},
+  ];
+  @override
+  ActivityStepRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ActivityStepRow(
+      localId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}local_id'],
+      )!,
+      messageLocalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}message_local_id'],
+      )!,
+      stepOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}step_order'],
+      )!,
+      stepId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}step_id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      timestampMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}timestamp_ms'],
+      )!,
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      ),
+      textContent: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}text_content'],
+      ),
+      toolName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tool_name'],
+      ),
+      arguments: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}arguments'],
+      ),
+      result: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}result'],
+      ),
+      error: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error'],
+      ),
+    );
+  }
+
+  @override
+  $ActivityStepsTableTable createAlias(String alias) {
+    return $ActivityStepsTableTable(attachedDatabase, alias);
+  }
+}
+
+class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
+  final int localId;
+  final int messageLocalId;
+  final int stepOrder;
+  final String stepId;
+  final String kind;
+  final String status;
+  final int timestampMs;
+  final int? durationMs;
+  final String? textContent;
+  final String? toolName;
+  final String? arguments;
+  final String? result;
+  final String? error;
+  const ActivityStepRow({
+    required this.localId,
+    required this.messageLocalId,
+    required this.stepOrder,
+    required this.stepId,
+    required this.kind,
+    required this.status,
+    required this.timestampMs,
+    this.durationMs,
+    this.textContent,
+    this.toolName,
+    this.arguments,
+    this.result,
+    this.error,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['local_id'] = Variable<int>(localId);
+    map['message_local_id'] = Variable<int>(messageLocalId);
+    map['step_order'] = Variable<int>(stepOrder);
+    map['step_id'] = Variable<String>(stepId);
+    map['kind'] = Variable<String>(kind);
+    map['status'] = Variable<String>(status);
+    map['timestamp_ms'] = Variable<int>(timestampMs);
+    if (!nullToAbsent || durationMs != null) {
+      map['duration_ms'] = Variable<int>(durationMs);
+    }
+    if (!nullToAbsent || textContent != null) {
+      map['text_content'] = Variable<String>(textContent);
+    }
+    if (!nullToAbsent || toolName != null) {
+      map['tool_name'] = Variable<String>(toolName);
+    }
+    if (!nullToAbsent || arguments != null) {
+      map['arguments'] = Variable<String>(arguments);
+    }
+    if (!nullToAbsent || result != null) {
+      map['result'] = Variable<String>(result);
+    }
+    if (!nullToAbsent || error != null) {
+      map['error'] = Variable<String>(error);
+    }
+    return map;
+  }
+
+  ActivityStepsTableCompanion toCompanion(bool nullToAbsent) {
+    return ActivityStepsTableCompanion(
+      localId: Value(localId),
+      messageLocalId: Value(messageLocalId),
+      stepOrder: Value(stepOrder),
+      stepId: Value(stepId),
+      kind: Value(kind),
+      status: Value(status),
+      timestampMs: Value(timestampMs),
+      durationMs: durationMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(durationMs),
+      textContent: textContent == null && nullToAbsent
+          ? const Value.absent()
+          : Value(textContent),
+      toolName: toolName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toolName),
+      arguments: arguments == null && nullToAbsent
+          ? const Value.absent()
+          : Value(arguments),
+      result: result == null && nullToAbsent
+          ? const Value.absent()
+          : Value(result),
+      error: error == null && nullToAbsent
+          ? const Value.absent()
+          : Value(error),
+    );
+  }
+
+  factory ActivityStepRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ActivityStepRow(
+      localId: serializer.fromJson<int>(json['localId']),
+      messageLocalId: serializer.fromJson<int>(json['messageLocalId']),
+      stepOrder: serializer.fromJson<int>(json['stepOrder']),
+      stepId: serializer.fromJson<String>(json['stepId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      status: serializer.fromJson<String>(json['status']),
+      timestampMs: serializer.fromJson<int>(json['timestampMs']),
+      durationMs: serializer.fromJson<int?>(json['durationMs']),
+      textContent: serializer.fromJson<String?>(json['textContent']),
+      toolName: serializer.fromJson<String?>(json['toolName']),
+      arguments: serializer.fromJson<String?>(json['arguments']),
+      result: serializer.fromJson<String?>(json['result']),
+      error: serializer.fromJson<String?>(json['error']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'localId': serializer.toJson<int>(localId),
+      'messageLocalId': serializer.toJson<int>(messageLocalId),
+      'stepOrder': serializer.toJson<int>(stepOrder),
+      'stepId': serializer.toJson<String>(stepId),
+      'kind': serializer.toJson<String>(kind),
+      'status': serializer.toJson<String>(status),
+      'timestampMs': serializer.toJson<int>(timestampMs),
+      'durationMs': serializer.toJson<int?>(durationMs),
+      'textContent': serializer.toJson<String?>(textContent),
+      'toolName': serializer.toJson<String?>(toolName),
+      'arguments': serializer.toJson<String?>(arguments),
+      'result': serializer.toJson<String?>(result),
+      'error': serializer.toJson<String?>(error),
+    };
+  }
+
+  ActivityStepRow copyWith({
+    int? localId,
+    int? messageLocalId,
+    int? stepOrder,
+    String? stepId,
+    String? kind,
+    String? status,
+    int? timestampMs,
+    Value<int?> durationMs = const Value.absent(),
+    Value<String?> textContent = const Value.absent(),
+    Value<String?> toolName = const Value.absent(),
+    Value<String?> arguments = const Value.absent(),
+    Value<String?> result = const Value.absent(),
+    Value<String?> error = const Value.absent(),
+  }) => ActivityStepRow(
+    localId: localId ?? this.localId,
+    messageLocalId: messageLocalId ?? this.messageLocalId,
+    stepOrder: stepOrder ?? this.stepOrder,
+    stepId: stepId ?? this.stepId,
+    kind: kind ?? this.kind,
+    status: status ?? this.status,
+    timestampMs: timestampMs ?? this.timestampMs,
+    durationMs: durationMs.present ? durationMs.value : this.durationMs,
+    textContent: textContent.present ? textContent.value : this.textContent,
+    toolName: toolName.present ? toolName.value : this.toolName,
+    arguments: arguments.present ? arguments.value : this.arguments,
+    result: result.present ? result.value : this.result,
+    error: error.present ? error.value : this.error,
+  );
+  ActivityStepRow copyWithCompanion(ActivityStepsTableCompanion data) {
+    return ActivityStepRow(
+      localId: data.localId.present ? data.localId.value : this.localId,
+      messageLocalId: data.messageLocalId.present
+          ? data.messageLocalId.value
+          : this.messageLocalId,
+      stepOrder: data.stepOrder.present ? data.stepOrder.value : this.stepOrder,
+      stepId: data.stepId.present ? data.stepId.value : this.stepId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      status: data.status.present ? data.status.value : this.status,
+      timestampMs: data.timestampMs.present
+          ? data.timestampMs.value
+          : this.timestampMs,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      textContent: data.textContent.present
+          ? data.textContent.value
+          : this.textContent,
+      toolName: data.toolName.present ? data.toolName.value : this.toolName,
+      arguments: data.arguments.present ? data.arguments.value : this.arguments,
+      result: data.result.present ? data.result.value : this.result,
+      error: data.error.present ? data.error.value : this.error,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ActivityStepRow(')
+          ..write('localId: $localId, ')
+          ..write('messageLocalId: $messageLocalId, ')
+          ..write('stepOrder: $stepOrder, ')
+          ..write('stepId: $stepId, ')
+          ..write('kind: $kind, ')
+          ..write('status: $status, ')
+          ..write('timestampMs: $timestampMs, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('textContent: $textContent, ')
+          ..write('toolName: $toolName, ')
+          ..write('arguments: $arguments, ')
+          ..write('result: $result, ')
+          ..write('error: $error')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    localId,
+    messageLocalId,
+    stepOrder,
+    stepId,
+    kind,
+    status,
+    timestampMs,
+    durationMs,
+    textContent,
+    toolName,
+    arguments,
+    result,
+    error,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ActivityStepRow &&
+          other.localId == this.localId &&
+          other.messageLocalId == this.messageLocalId &&
+          other.stepOrder == this.stepOrder &&
+          other.stepId == this.stepId &&
+          other.kind == this.kind &&
+          other.status == this.status &&
+          other.timestampMs == this.timestampMs &&
+          other.durationMs == this.durationMs &&
+          other.textContent == this.textContent &&
+          other.toolName == this.toolName &&
+          other.arguments == this.arguments &&
+          other.result == this.result &&
+          other.error == this.error);
+}
+
+class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
+  final Value<int> localId;
+  final Value<int> messageLocalId;
+  final Value<int> stepOrder;
+  final Value<String> stepId;
+  final Value<String> kind;
+  final Value<String> status;
+  final Value<int> timestampMs;
+  final Value<int?> durationMs;
+  final Value<String?> textContent;
+  final Value<String?> toolName;
+  final Value<String?> arguments;
+  final Value<String?> result;
+  final Value<String?> error;
+  const ActivityStepsTableCompanion({
+    this.localId = const Value.absent(),
+    this.messageLocalId = const Value.absent(),
+    this.stepOrder = const Value.absent(),
+    this.stepId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.status = const Value.absent(),
+    this.timestampMs = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.textContent = const Value.absent(),
+    this.toolName = const Value.absent(),
+    this.arguments = const Value.absent(),
+    this.result = const Value.absent(),
+    this.error = const Value.absent(),
+  });
+  ActivityStepsTableCompanion.insert({
+    this.localId = const Value.absent(),
+    required int messageLocalId,
+    required int stepOrder,
+    required String stepId,
+    required String kind,
+    required String status,
+    required int timestampMs,
+    this.durationMs = const Value.absent(),
+    this.textContent = const Value.absent(),
+    this.toolName = const Value.absent(),
+    this.arguments = const Value.absent(),
+    this.result = const Value.absent(),
+    this.error = const Value.absent(),
+  }) : messageLocalId = Value(messageLocalId),
+       stepOrder = Value(stepOrder),
+       stepId = Value(stepId),
+       kind = Value(kind),
+       status = Value(status),
+       timestampMs = Value(timestampMs);
+  static Insertable<ActivityStepRow> custom({
+    Expression<int>? localId,
+    Expression<int>? messageLocalId,
+    Expression<int>? stepOrder,
+    Expression<String>? stepId,
+    Expression<String>? kind,
+    Expression<String>? status,
+    Expression<int>? timestampMs,
+    Expression<int>? durationMs,
+    Expression<String>? textContent,
+    Expression<String>? toolName,
+    Expression<String>? arguments,
+    Expression<String>? result,
+    Expression<String>? error,
+  }) {
+    return RawValuesInsertable({
+      if (localId != null) 'local_id': localId,
+      if (messageLocalId != null) 'message_local_id': messageLocalId,
+      if (stepOrder != null) 'step_order': stepOrder,
+      if (stepId != null) 'step_id': stepId,
+      if (kind != null) 'kind': kind,
+      if (status != null) 'status': status,
+      if (timestampMs != null) 'timestamp_ms': timestampMs,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (textContent != null) 'text_content': textContent,
+      if (toolName != null) 'tool_name': toolName,
+      if (arguments != null) 'arguments': arguments,
+      if (result != null) 'result': result,
+      if (error != null) 'error': error,
+    });
+  }
+
+  ActivityStepsTableCompanion copyWith({
+    Value<int>? localId,
+    Value<int>? messageLocalId,
+    Value<int>? stepOrder,
+    Value<String>? stepId,
+    Value<String>? kind,
+    Value<String>? status,
+    Value<int>? timestampMs,
+    Value<int?>? durationMs,
+    Value<String?>? textContent,
+    Value<String?>? toolName,
+    Value<String?>? arguments,
+    Value<String?>? result,
+    Value<String?>? error,
+  }) {
+    return ActivityStepsTableCompanion(
+      localId: localId ?? this.localId,
+      messageLocalId: messageLocalId ?? this.messageLocalId,
+      stepOrder: stepOrder ?? this.stepOrder,
+      stepId: stepId ?? this.stepId,
+      kind: kind ?? this.kind,
+      status: status ?? this.status,
+      timestampMs: timestampMs ?? this.timestampMs,
+      durationMs: durationMs ?? this.durationMs,
+      textContent: textContent ?? this.textContent,
+      toolName: toolName ?? this.toolName,
+      arguments: arguments ?? this.arguments,
+      result: result ?? this.result,
+      error: error ?? this.error,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (localId.present) {
+      map['local_id'] = Variable<int>(localId.value);
+    }
+    if (messageLocalId.present) {
+      map['message_local_id'] = Variable<int>(messageLocalId.value);
+    }
+    if (stepOrder.present) {
+      map['step_order'] = Variable<int>(stepOrder.value);
+    }
+    if (stepId.present) {
+      map['step_id'] = Variable<String>(stepId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (timestampMs.present) {
+      map['timestamp_ms'] = Variable<int>(timestampMs.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (textContent.present) {
+      map['text_content'] = Variable<String>(textContent.value);
+    }
+    if (toolName.present) {
+      map['tool_name'] = Variable<String>(toolName.value);
+    }
+    if (arguments.present) {
+      map['arguments'] = Variable<String>(arguments.value);
+    }
+    if (result.present) {
+      map['result'] = Variable<String>(result.value);
+    }
+    if (error.present) {
+      map['error'] = Variable<String>(error.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ActivityStepsTableCompanion(')
+          ..write('localId: $localId, ')
+          ..write('messageLocalId: $messageLocalId, ')
+          ..write('stepOrder: $stepOrder, ')
+          ..write('stepId: $stepId, ')
+          ..write('kind: $kind, ')
+          ..write('status: $status, ')
+          ..write('timestampMs: $timestampMs, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('textContent: $textContent, ')
+          ..write('toolName: $toolName, ')
+          ..write('arguments: $arguments, ')
+          ..write('result: $result, ')
+          ..write('error: $error')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $OutboxMessagesTableTable extends OutboxMessagesTable
     with TableInfo<$OutboxMessagesTableTable, OutboxMessageRow> {
   @override
@@ -1547,6 +2314,8 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
   late final $ConversationsTableTable conversationsTable =
       $ConversationsTableTable(this);
   late final $MessagesTableTable messagesTable = $MessagesTableTable(this);
+  late final $ActivityStepsTableTable activityStepsTable =
+      $ActivityStepsTableTable(this);
   late final $OutboxMessagesTableTable outboxMessagesTable =
       $OutboxMessagesTableTable(this);
   late final Index idxConversationsUpdatedAt = Index(
@@ -1556,6 +2325,10 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
   late final Index idxMessagesConversationOrder = Index(
     'idx_messages_conversation_order',
     'CREATE INDEX idx_messages_conversation_order ON messages (conversation_id, server_message_id, created_at_ms, local_id)',
+  );
+  late final Index idxActivityStepsMessageOrder = Index(
+    'idx_activity_steps_message_order',
+    'CREATE INDEX idx_activity_steps_message_order ON activity_steps (message_local_id, step_order)',
   );
   late final Index idxOutboxConversationCreated = Index(
     'idx_outbox_conversation_created',
@@ -1572,9 +2345,11 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     conversationsTable,
     messagesTable,
+    activityStepsTable,
     outboxMessagesTable,
     idxConversationsUpdatedAt,
     idxMessagesConversationOrder,
+    idxActivityStepsMessageOrder,
     idxOutboxConversationCreated,
     idxOutboxStatusCreated,
   ];
@@ -1586,6 +2361,13 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('messages', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'messages',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('activity_steps', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -2003,6 +2785,32 @@ final class $$MessagesTableTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
+
+  static MultiTypedResultKey<$ActivityStepsTableTable, List<ActivityStepRow>>
+  _activityStepsTableRefsTable(_$ApolloDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.activityStepsTable,
+        aliasName: 'messages__local_id__activity_steps__message_local_id',
+      );
+
+  $$ActivityStepsTableTableProcessedTableManager get activityStepsTableRefs {
+    final manager =
+        $$ActivityStepsTableTableTableManager(
+          $_db,
+          $_db.activityStepsTable,
+        ).filter(
+          (f) => f.messageLocalId.localId.sqlEquals(
+            $_itemColumn<int>('local_id')!,
+          ),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _activityStepsTableRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$MessagesTableTableFilterComposer
@@ -2065,6 +2873,31 @@ class $$MessagesTableTableFilterComposer
           ),
     );
     return composer;
+  }
+
+  Expression<bool> activityStepsTableRefs(
+    Expression<bool> Function($$ActivityStepsTableTableFilterComposer f) f,
+  ) {
+    final $$ActivityStepsTableTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.localId,
+      referencedTable: $db.activityStepsTable,
+      getReferencedColumn: (t) => t.messageLocalId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ActivityStepsTableTableFilterComposer(
+            $db: $db,
+            $table: $db.activityStepsTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -2187,6 +3020,32 @@ class $$MessagesTableTableAnnotationComposer
         );
     return composer;
   }
+
+  Expression<T> activityStepsTableRefs<T extends Object>(
+    Expression<T> Function($$ActivityStepsTableTableAnnotationComposer a) f,
+  ) {
+    final $$ActivityStepsTableTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.localId,
+          referencedTable: $db.activityStepsTable,
+          getReferencedColumn: (t) => t.messageLocalId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ActivityStepsTableTableAnnotationComposer(
+                $db: $db,
+                $table: $db.activityStepsTable,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$MessagesTableTableTableManager
@@ -2202,7 +3061,10 @@ class $$MessagesTableTableTableManager
           $$MessagesTableTableUpdateCompanionBuilder,
           (MessageRow, $$MessagesTableTableReferences),
           MessageRow,
-          PrefetchHooks Function({bool conversationId})
+          PrefetchHooks Function({
+            bool conversationId,
+            bool activityStepsTableRefs,
+          })
         > {
   $$MessagesTableTableTableManager(
     _$ApolloDatabase db,
@@ -2261,7 +3123,513 @@ class $$MessagesTableTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({conversationId = false}) {
+          prefetchHooksCallback:
+              ({conversationId = false, activityStepsTableRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (activityStepsTableRefs) db.activityStepsTable,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (conversationId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.conversationId,
+                            referencedTable: $$MessagesTableTableReferences
+                                ._conversationIdTable(db),
+                            referencedColumn: $$MessagesTableTableReferences
+                                ._conversationIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (activityStepsTableRefs)
+                        await $_getPrefetchedDataByColumns<
+                          MessageRow,
+                          $MessagesTableTable,
+                          ActivityStepRow,
+                          $ActivityStepsTableTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MessagesTableTableReferences
+                              ._activityStepsTableRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MessagesTableTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).activityStepsTableRefs,
+                          currentColumn: 'local_id',
+                          referencedColumn: 'message_local_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$MessagesTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$ApolloDatabase,
+      $MessagesTableTable,
+      MessageRow,
+      $$MessagesTableTableFilterComposer,
+      $$MessagesTableTableOrderingComposer,
+      $$MessagesTableTableAnnotationComposer,
+      $$MessagesTableTableCreateCompanionBuilder,
+      $$MessagesTableTableUpdateCompanionBuilder,
+      (MessageRow, $$MessagesTableTableReferences),
+      MessageRow,
+      PrefetchHooks Function({bool conversationId, bool activityStepsTableRefs})
+    >;
+typedef $$ActivityStepsTableTableCreateCompanionBuilder =
+    ActivityStepsTableCompanion Function({
+      Value<int> localId,
+      required int messageLocalId,
+      required int stepOrder,
+      required String stepId,
+      required String kind,
+      required String status,
+      required int timestampMs,
+      Value<int?> durationMs,
+      Value<String?> textContent,
+      Value<String?> toolName,
+      Value<String?> arguments,
+      Value<String?> result,
+      Value<String?> error,
+    });
+typedef $$ActivityStepsTableTableUpdateCompanionBuilder =
+    ActivityStepsTableCompanion Function({
+      Value<int> localId,
+      Value<int> messageLocalId,
+      Value<int> stepOrder,
+      Value<String> stepId,
+      Value<String> kind,
+      Value<String> status,
+      Value<int> timestampMs,
+      Value<int?> durationMs,
+      Value<String?> textContent,
+      Value<String?> toolName,
+      Value<String?> arguments,
+      Value<String?> result,
+      Value<String?> error,
+    });
+
+final class $$ActivityStepsTableTableReferences
+    extends
+        BaseReferences<
+          _$ApolloDatabase,
+          $ActivityStepsTableTable,
+          ActivityStepRow
+        > {
+  $$ActivityStepsTableTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $MessagesTableTable _messageLocalIdTable(_$ApolloDatabase db) => db
+      .messagesTable
+      .createAlias('activity_steps__message_local_id__messages__local_id');
+
+  $$MessagesTableTableProcessedTableManager get messageLocalId {
+    final $_column = $_itemColumn<int>('message_local_id')!;
+
+    final manager = $$MessagesTableTableTableManager(
+      $_db,
+      $_db.messagesTable,
+    ).filter((f) => f.localId.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_messageLocalIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ActivityStepsTableTableFilterComposer
+    extends Composer<_$ApolloDatabase, $ActivityStepsTableTable> {
+  $$ActivityStepsTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get localId => $composableBuilder(
+    column: $table.localId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get stepOrder => $composableBuilder(
+    column: $table.stepOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get stepId => $composableBuilder(
+    column: $table.stepId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get timestampMs => $composableBuilder(
+    column: $table.timestampMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get textContent => $composableBuilder(
+    column: $table.textContent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get toolName => $composableBuilder(
+    column: $table.toolName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get arguments => $composableBuilder(
+    column: $table.arguments,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get result => $composableBuilder(
+    column: $table.result,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get error => $composableBuilder(
+    column: $table.error,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$MessagesTableTableFilterComposer get messageLocalId {
+    final $$MessagesTableTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageLocalId,
+      referencedTable: $db.messagesTable,
+      getReferencedColumn: (t) => t.localId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableTableFilterComposer(
+            $db: $db,
+            $table: $db.messagesTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ActivityStepsTableTableOrderingComposer
+    extends Composer<_$ApolloDatabase, $ActivityStepsTableTable> {
+  $$ActivityStepsTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get localId => $composableBuilder(
+    column: $table.localId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get stepOrder => $composableBuilder(
+    column: $table.stepOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get stepId => $composableBuilder(
+    column: $table.stepId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get timestampMs => $composableBuilder(
+    column: $table.timestampMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get textContent => $composableBuilder(
+    column: $table.textContent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toolName => $composableBuilder(
+    column: $table.toolName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get arguments => $composableBuilder(
+    column: $table.arguments,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get result => $composableBuilder(
+    column: $table.result,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get error => $composableBuilder(
+    column: $table.error,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$MessagesTableTableOrderingComposer get messageLocalId {
+    final $$MessagesTableTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageLocalId,
+      referencedTable: $db.messagesTable,
+      getReferencedColumn: (t) => t.localId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableTableOrderingComposer(
+            $db: $db,
+            $table: $db.messagesTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ActivityStepsTableTableAnnotationComposer
+    extends Composer<_$ApolloDatabase, $ActivityStepsTableTable> {
+  $$ActivityStepsTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get localId =>
+      $composableBuilder(column: $table.localId, builder: (column) => column);
+
+  GeneratedColumn<int> get stepOrder =>
+      $composableBuilder(column: $table.stepOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get stepId =>
+      $composableBuilder(column: $table.stepId, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get timestampMs => $composableBuilder(
+    column: $table.timestampMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get textContent => $composableBuilder(
+    column: $table.textContent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get toolName =>
+      $composableBuilder(column: $table.toolName, builder: (column) => column);
+
+  GeneratedColumn<String> get arguments =>
+      $composableBuilder(column: $table.arguments, builder: (column) => column);
+
+  GeneratedColumn<String> get result =>
+      $composableBuilder(column: $table.result, builder: (column) => column);
+
+  GeneratedColumn<String> get error =>
+      $composableBuilder(column: $table.error, builder: (column) => column);
+
+  $$MessagesTableTableAnnotationComposer get messageLocalId {
+    final $$MessagesTableTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageLocalId,
+      referencedTable: $db.messagesTable,
+      getReferencedColumn: (t) => t.localId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableTableAnnotationComposer(
+            $db: $db,
+            $table: $db.messagesTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ActivityStepsTableTableTableManager
+    extends
+        RootTableManager<
+          _$ApolloDatabase,
+          $ActivityStepsTableTable,
+          ActivityStepRow,
+          $$ActivityStepsTableTableFilterComposer,
+          $$ActivityStepsTableTableOrderingComposer,
+          $$ActivityStepsTableTableAnnotationComposer,
+          $$ActivityStepsTableTableCreateCompanionBuilder,
+          $$ActivityStepsTableTableUpdateCompanionBuilder,
+          (ActivityStepRow, $$ActivityStepsTableTableReferences),
+          ActivityStepRow,
+          PrefetchHooks Function({bool messageLocalId})
+        > {
+  $$ActivityStepsTableTableTableManager(
+    _$ApolloDatabase db,
+    $ActivityStepsTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ActivityStepsTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ActivityStepsTableTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ActivityStepsTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> localId = const Value.absent(),
+                Value<int> messageLocalId = const Value.absent(),
+                Value<int> stepOrder = const Value.absent(),
+                Value<String> stepId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<int> timestampMs = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<String?> textContent = const Value.absent(),
+                Value<String?> toolName = const Value.absent(),
+                Value<String?> arguments = const Value.absent(),
+                Value<String?> result = const Value.absent(),
+                Value<String?> error = const Value.absent(),
+              }) => ActivityStepsTableCompanion(
+                localId: localId,
+                messageLocalId: messageLocalId,
+                stepOrder: stepOrder,
+                stepId: stepId,
+                kind: kind,
+                status: status,
+                timestampMs: timestampMs,
+                durationMs: durationMs,
+                textContent: textContent,
+                toolName: toolName,
+                arguments: arguments,
+                result: result,
+                error: error,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> localId = const Value.absent(),
+                required int messageLocalId,
+                required int stepOrder,
+                required String stepId,
+                required String kind,
+                required String status,
+                required int timestampMs,
+                Value<int?> durationMs = const Value.absent(),
+                Value<String?> textContent = const Value.absent(),
+                Value<String?> toolName = const Value.absent(),
+                Value<String?> arguments = const Value.absent(),
+                Value<String?> result = const Value.absent(),
+                Value<String?> error = const Value.absent(),
+              }) => ActivityStepsTableCompanion.insert(
+                localId: localId,
+                messageLocalId: messageLocalId,
+                stepOrder: stepOrder,
+                stepId: stepId,
+                kind: kind,
+                status: status,
+                timestampMs: timestampMs,
+                durationMs: durationMs,
+                textContent: textContent,
+                toolName: toolName,
+                arguments: arguments,
+                result: result,
+                error: error,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ActivityStepsTableTable, ActivityStepRow>(table),
+                  $$ActivityStepsTableTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({messageLocalId = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [],
@@ -2281,15 +3649,15 @@ class $$MessagesTableTableTableManager
                       dynamic
                     >
                   >(state) {
-                    if (conversationId) {
+                    if (messageLocalId) {
                       state = state.withJoin(
                         currentTable: table,
-                        currentColumn: table.conversationId,
-                        referencedTable: $$MessagesTableTableReferences
-                            ._conversationIdTable(db),
-                        referencedColumn: $$MessagesTableTableReferences
-                            ._conversationIdTable(db)
-                            .id,
+                        currentColumn: table.messageLocalId,
+                        referencedTable: $$ActivityStepsTableTableReferences
+                            ._messageLocalIdTable(db),
+                        referencedColumn: $$ActivityStepsTableTableReferences
+                            ._messageLocalIdTable(db)
+                            .localId,
                       ) as T;
                     }
 
@@ -2304,19 +3672,19 @@ class $$MessagesTableTableTableManager
       );
 }
 
-typedef $$MessagesTableTableProcessedTableManager =
+typedef $$ActivityStepsTableTableProcessedTableManager =
     ProcessedTableManager<
       _$ApolloDatabase,
-      $MessagesTableTable,
-      MessageRow,
-      $$MessagesTableTableFilterComposer,
-      $$MessagesTableTableOrderingComposer,
-      $$MessagesTableTableAnnotationComposer,
-      $$MessagesTableTableCreateCompanionBuilder,
-      $$MessagesTableTableUpdateCompanionBuilder,
-      (MessageRow, $$MessagesTableTableReferences),
-      MessageRow,
-      PrefetchHooks Function({bool conversationId})
+      $ActivityStepsTableTable,
+      ActivityStepRow,
+      $$ActivityStepsTableTableFilterComposer,
+      $$ActivityStepsTableTableOrderingComposer,
+      $$ActivityStepsTableTableAnnotationComposer,
+      $$ActivityStepsTableTableCreateCompanionBuilder,
+      $$ActivityStepsTableTableUpdateCompanionBuilder,
+      (ActivityStepRow, $$ActivityStepsTableTableReferences),
+      ActivityStepRow,
+      PrefetchHooks Function({bool messageLocalId})
     >;
 typedef $$OutboxMessagesTableTableCreateCompanionBuilder =
     OutboxMessagesTableCompanion Function({
@@ -2622,6 +3990,8 @@ class $ApolloDatabaseManager {
       $$ConversationsTableTableTableManager(_db, _db.conversationsTable);
   $$MessagesTableTableTableManager get messagesTable =>
       $$MessagesTableTableTableManager(_db, _db.messagesTable);
+  $$ActivityStepsTableTableTableManager get activityStepsTable =>
+      $$ActivityStepsTableTableTableManager(_db, _db.activityStepsTable);
   $$OutboxMessagesTableTableTableManager get outboxMessagesTable =>
       $$OutboxMessagesTableTableTableManager(_db, _db.outboxMessagesTable);
 }

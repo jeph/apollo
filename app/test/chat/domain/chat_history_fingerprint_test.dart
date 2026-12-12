@@ -10,6 +10,7 @@ ChatMessage _message({
   required String content,
   DateTime? createdAt,
   String? clientMessageId,
+  List<ActivityStep> steps = const [],
 }) {
   return ChatMessage(
     localId: localId,
@@ -19,6 +20,7 @@ ChatMessage _message({
     role: role,
     content: content,
     createdAt: createdAt ?? DateTime.utc(2026, 12, 10, 12, 0, localId),
+    steps: steps,
   );
 }
 
@@ -26,8 +28,8 @@ void main() {
   final sha256 = CryptographySha256Digest();
 
   group('computeHistoryPageFingerprint', () {
-    test('should match plugin golden vectors for empty, Unicode multiline, '
-        'and delimiter-boundary messages', () async {
+    test('should match plugin v2 golden vectors for empty, Unicode multiline, '
+        'delimiter-boundary, and activity-step messages', () async {
       final emptyFp = await computeHistoryPageFingerprint(
         const [],
         sha256: sha256,
@@ -35,7 +37,7 @@ void main() {
       expect(
         emptyFp,
         equals(
-          'v1:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+          'v2:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
         ),
       );
 
@@ -57,7 +59,7 @@ void main() {
       expect(
         unicodeFp,
         equals(
-          'v1:1edc2e11158ffdee5a190a8964ff87e10eb1c97cc9af0f78700f22f6f2b75ff1',
+          'v2:8a8733207b8f5802ba4ea2e1c505cee214613a1ac9e8a7f89cd820f2f7796cd7',
         ),
       );
 
@@ -87,16 +89,93 @@ void main() {
       expect(
         oneMessageFp,
         equals(
-          'v1:ae3b6f35e119331ad5571a602b9e0fb71fd1838258cf453f192091cc248d6d5c',
+          'v2:18e34c63b65cf39a2de65f7db3da22a7f7dfbc5475dba988219a1cd6e33a97c7',
         ),
       );
       expect(
         twoMessagesFp,
         equals(
-          'v1:b51d88d3d158836a282bd32f1feba2ad0663ad06619e0efae4f0c279ea49cd34',
+          'v2:177b0dac7f080a4df99c44c2c3828d3d7163b62466f6fe915a9827774d9f4787',
         ),
       );
       expect(oneMessageFp, isNot(equals(twoMessagesFp)));
+
+      final withStepsFp = await computeHistoryPageFingerprint([
+        _message(
+          localId: 1,
+          serverMessageId: 1,
+          role: ChatMessageRole.user,
+          content: 'Find pasta',
+        ),
+        _message(
+          localId: 2,
+          serverMessageId: 2,
+          role: ChatMessageRole.assistant,
+          content: 'Three places nearby.',
+          steps: [
+            ActivityStep(
+              stepId: 'thought-1',
+              kind: ActivityStepKind.thought,
+              status: ActivityStepStatus.completed,
+              timestamp: DateTime.fromMillisecondsSinceEpoch(2000, isUtc: true),
+              durationMs: 3000,
+              text: 'Four people, Saturday 7:30 🍝',
+            ),
+            ActivityStep(
+              stepId: 'tool-1',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.completed,
+              timestamp: DateTime.fromMillisecondsSinceEpoch(3500, isUtc: true),
+              durationMs: 1800,
+              toolName: 'web_search',
+              arguments: '{"query":"pasta near home"}',
+              result: '{"results":[{"title":"Osteria Lume"}]}',
+            ),
+            ActivityStep(
+              stepId: 'tool-2',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.failed,
+              timestamp: DateTime.fromMillisecondsSinceEpoch(4200, isUtc: true),
+              toolName: 'calendar_check',
+              arguments: '{"date":"2026-12-12"}',
+              error: 'Calendar API timed out',
+            ),
+          ],
+        ),
+      ], sha256: sha256);
+
+      expect(
+        withStepsFp,
+        equals(
+          'v2:e1e07c9d6de901656502dd467c8ba8bbfb135a6de509f140e740420781bcb974',
+        ),
+      );
+
+      final differentStepFp = await computeHistoryPageFingerprint([
+        _message(
+          localId: 1,
+          serverMessageId: 1,
+          role: ChatMessageRole.user,
+          content: 'Find pasta',
+        ),
+        _message(
+          localId: 2,
+          serverMessageId: 2,
+          role: ChatMessageRole.assistant,
+          content: 'Three places nearby.',
+          steps: [
+            ActivityStep(
+              stepId: 'thought-1',
+              kind: ActivityStepKind.thought,
+              status: ActivityStepStatus.completed,
+              timestamp: DateTime.fromMillisecondsSinceEpoch(2000, isUtc: true),
+              durationMs: 3100,
+              text: 'Four people, Saturday 7:30 🍝',
+            ),
+          ],
+        ),
+      ], sha256: sha256);
+      expect(differentStepFp, isNot(equals(withStepsFp)));
     });
 
     test('should ignore local metadata and unsynced rows while changing on '

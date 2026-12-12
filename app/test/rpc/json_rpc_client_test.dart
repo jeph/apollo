@@ -705,12 +705,14 @@ void main() {
                     'content': 'Delta hello 🇵🇹',
                     'timestamp_ms': 1700000011000,
                     'client_message_id': 'c-11',
+                    'steps': const <Object?>[],
                   },
                   {
                     'message_id': 12,
                     'role': 'assistant',
                     'content': 'Delta reply ✨',
                     'timestamp_ms': 1700000012000,
+                    'steps': const <Object?>[],
                   },
                 ],
               };
@@ -748,7 +750,7 @@ void main() {
             unchanged: false,
             hasMore: true,
             fingerprint: 'v1:fresh-fp',
-            messages: const [
+            messages: [
               RpcHistoryMessage(
                 messageId: 11,
                 role: RpcMessageRole.user,

@@ -89,7 +89,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 - [x] **21. `plugin` — Activity step events & history step reconstruction**
   Forward `on_interim_message`, `on_tool_start`, and `post_tool_call` as `step` events and rebuild steps from Hermes history (`reasoning` + tool calls/results).
-- [ ] **22. `app` — Activity line & step inspection popups**
+- [x] **22. `app` — Activity line & step inspection popups**
   Store steps in Drift, animate the single live activity line, collapse to "Done · N steps", expand step list, and show tool-call/thought detail popups (08–11).
 - [ ] **23. `plugin` — Questions (`clarify`) & exec approval hooks**
   Wire `send_clarify` (extract Recommended flag, strip skip hint) and `_send_exec_approval_prompt` (omit generic `"dangerous command"`), emit `prompt`/`prompt_closed`, and handle `respond` RPC (pick one, pick several, free text, Skip, approval buttons).

@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
@@ -26,6 +27,7 @@ class ConversationScreen extends StatefulWidget {
     required this.onSubmitMessage,
     this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.streamingText,
+    this.liveActivitySteps = const [],
     this.failedTurn,
     this.isStopping = false,
     this.isLoadingOlderHistory = false,
@@ -43,6 +45,7 @@ class ConversationScreen extends StatefulWidget {
   final List<ChatTimelineEntry> timeline;
   final ChatConnectionSnapshot connectionSnapshot;
   final String? streamingText;
+  final List<ActivityStep> liveActivitySteps;
   final FailedTurnState? failedTurn;
   final bool isWorking;
   final bool isStopping;
@@ -108,6 +111,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
     final grew =
         widget.timeline.length > oldWidget.timeline.length ||
+        widget.liveActivitySteps.length > oldWidget.liveActivitySteps.length ||
         (widget.isWorking && !oldWidget.isWorking) ||
         (widget.failedTurn != null && oldWidget.failedTurn == null) ||
         (widget.connectionSnapshot.isUnreachable &&
@@ -239,18 +243,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
           style: ApolloTypography.caption(context.apolloColors),
         ),
       ),
+      _LiveActivityTailRow(:final steps, :final isFirst) => Padding(
+        padding: EdgeInsets.only(top: isFirst ? 0 : 12),
+        child: LiveActivityLine(steps: steps),
+      ),
       _StreamingTailRow(:final streamingText, :final isFirst) => Padding(
-        padding: EdgeInsets.only(top: isFirst ? 0 : 16),
+        padding: EdgeInsets.only(top: isFirst ? 0 : 12),
         child: ApolloMarkdownBody(
           key: const ValueKey<String>('streaming-reply'),
           data: streamingText,
           selectable: false,
           onTapLink: widget.onTapLink,
         ),
-      ),
-      _WorkingTailRow() => const Padding(
-        padding: EdgeInsets.only(top: 12),
-        child: _WorkingIndicator(),
       ),
       _FailedTurnTailRow(
         :final failedTurn,
@@ -275,6 +279,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       timeline: widget.timeline,
       connectionSnapshot: widget.connectionSnapshot,
       streamingText: widget.streamingText,
+      liveActivitySteps: widget.liveActivitySteps,
       failedTurn: widget.failedTurn,
       isWorking: widget.isWorking,
       isLoadingOlderHistory: widget.isLoadingOlderHistory,
@@ -353,8 +358,11 @@ final class _StreamingTailRow extends _ConversationListRow {
   final bool isFirst;
 }
 
-final class _WorkingTailRow extends _ConversationListRow {
-  const new();
+final class _LiveActivityTailRow extends _ConversationListRow {
+  const new({required this.steps, required this.isFirst});
+
+  final List<ActivityStep> steps;
+  final bool isFirst;
 }
 
 final class _FailedTurnTailRow extends _ConversationListRow {
@@ -378,6 +386,7 @@ List<_ConversationListRow> _buildConversationRows({
   required List<ChatTimelineEntry> timeline,
   required ChatConnectionSnapshot connectionSnapshot,
   required String? streamingText,
+  required List<ActivityStep> liveActivitySteps,
   required FailedTurnState? failedTurn,
   required bool isWorking,
   required bool isLoadingOlderHistory,
@@ -412,13 +421,20 @@ List<_ConversationListRow> _buildConversationRows({
 
   final hasStreamingText = _hasVisibleStreamingText(streamingText);
   if (hasStreamingText) {
+    if (liveActivitySteps.isNotEmpty) {
+      rows.add(
+        _LiveActivityTailRow(steps: liveActivitySteps, isFirst: rows.isEmpty),
+      );
+    }
     rows.add(
       _StreamingTailRow(streamingText: streamingText!, isFirst: rows.isEmpty),
     );
     return rows;
   }
   if (isWorking) {
-    rows.add(const _WorkingTailRow());
+    rows.add(
+      _LiveActivityTailRow(steps: liveActivitySteps, isFirst: rows.isEmpty),
+    );
     return rows;
   }
   if (failedTurn != null) {
@@ -527,8 +543,8 @@ class _TimelineEntryWidget extends StatelessWidget {
     return switch (entry) {
       PersistedMessageEntry(:final message) => switch (message.role) {
         ChatMessageRole.user => _UserMessageBubble(text: message.content),
-        ChatMessageRole.assistant => ApolloMarkdownBody(
-          data: message.content,
+        ChatMessageRole.assistant => _AssistantMessageBlock(
+          message: message,
           onTapLink: onTapLink,
         ),
       },
@@ -768,21 +784,26 @@ class _DashedRRectBorderPainter extends CustomPainter {
   }
 }
 
-class _WorkingIndicator extends StatelessWidget {
-  const new();
+class _AssistantMessageBlock extends StatelessWidget {
+  const new({required this.message, this.onTapLink});
+
+  final ChatMessage message;
+  final ApolloMarkdownLinkHandler? onTapLink;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Row(
+    if (message.steps.isEmpty) {
+      return ApolloMarkdownBody(data: message.content, onTapLink: onTapLink);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const ApolloHermesDot(connected: true),
-        const SizedBox(width: 10),
-        Text(
-          'Hermes is thinking...',
-          style: ApolloTypography.body(colors)
-              .copyWith(fontSize: 15, height: 20 / 15, color: colors.ink2),
+        CompletedActivityFold(
+          key: ValueKey<String>('activity-fold-${message.localId}'),
+          steps: message.steps,
         ),
+        const SizedBox(height: 12),
+        ApolloMarkdownBody(data: message.content, onTapLink: onTapLink),
       ],
     );
   }

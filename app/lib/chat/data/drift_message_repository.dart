@@ -17,16 +17,16 @@ final class DriftMessageRepository implements MessageRepository {
   @override
   Stream<List<ChatMessage>> watchByConversation(String conversationId) {
     final validatedId = validateConversationId(conversationId);
-    return _selectOrderedMessages(validatedId)
+    return _selectOrderedMessagesWithSteps(validatedId)
         .watch()
-        .map((rows) => rows.map(chatMessageFromRow).toList(growable: false));
+        .map(_assembleJoinedMessages);
   }
 
   @override
   Future<List<ChatMessage>> listByConversation(String conversationId) async {
     final validatedId = validateConversationId(conversationId);
-    final rows = await _selectOrderedMessages(validatedId).get();
-    return rows.map(chatMessageFromRow).toList(growable: false);
+    final rows = await _selectOrderedMessagesWithSteps(validatedId).get();
+    return _assembleJoinedMessages(rows);
   }
 
   @override
@@ -53,8 +53,17 @@ final class DriftMessageRepository implements MessageRepository {
       ..orderBy([(table) => OrderingTerm.desc(table.serverMessageId)])
       ..limit(limit);
     final descendingRows = await query.get();
-    return descendingRows.reversed
-        .map(chatMessageFromRow)
+    final orderedRows = descendingRows.reversed.toList(growable: false);
+    final stepsByMessageId = await _loadStepsForMessageIds(
+      orderedRows.map((row) => row.localId).toList(growable: false),
+    );
+    return orderedRows
+        .map(
+          (row) => chatMessageFromRow(
+            row,
+            steps: stepsByMessageId[row.localId] ?? const [],
+          ),
+        )
         .toList(growable: false);
   }
 
@@ -201,6 +210,8 @@ final class DriftMessageRepository implements MessageRepository {
             createdAtMs: toUtcEpochMs(message.createdAt),
           ),
         );
+    final initialSteps = message.steps ?? const <ActivityStep>[];
+    await _replaceMessageSteps(insertedLocalId, initialSteps);
     return ChatMessage(
       localId: insertedLocalId,
       conversationId: message.conversationId,
@@ -209,6 +220,7 @@ final class DriftMessageRepository implements MessageRepository {
       role: message.role,
       content: message.content,
       createdAt: message.createdAt,
+      steps: initialSteps,
     );
   }
 
@@ -230,6 +242,15 @@ final class DriftMessageRepository implements MessageRepository {
         createdAtMs: Value(toUtcEpochMs(incoming.createdAt)),
       ),
     );
+    final List<ActivityStep> resolvedSteps;
+    final incomingSteps = incoming.steps;
+    if (incomingSteps != null) {
+      await _replaceMessageSteps(existing.localId, incomingSteps);
+      resolvedSteps = incomingSteps;
+    } else {
+      final loaded = await _loadStepsForMessageIds([existing.localId]);
+      resolvedSteps = loaded[existing.localId] ?? const [];
+    }
     return ChatMessage(
       localId: existing.localId,
       conversationId: incoming.conversationId,
@@ -238,6 +259,7 @@ final class DriftMessageRepository implements MessageRepository {
       role: incoming.role,
       content: incoming.content,
       createdAt: incoming.createdAt,
+      steps: resolvedSteps,
     );
   }
 
@@ -314,24 +336,100 @@ final class DriftMessageRepository implements MessageRepository {
     )..where((table) => table.localId.equals(localId))).go();
   }
 
-  SimpleSelectStatement<$MessagesTableTable, MessageRow> _selectOrderedMessages(
+  JoinedSelectStatement<HasResultSet, dynamic> _selectOrderedMessagesWithSteps(
     String conversationId,
   ) {
-    return _db.select(_db.messagesTable)
-      ..where((table) => table.conversationId.equals(conversationId))
+    final messages = _db.messagesTable;
+    final steps = _db.activityStepsTable;
+    return _db.select(messages).join([
+        leftOuterJoin(steps, steps.messageLocalId.equalsExp(messages.localId)),
+      ])
+      ..where(messages.conversationId.equals(conversationId))
       ..orderBy([
-        (table) => OrderingTerm.asc(
+        OrderingTerm.asc(
           CaseWhenExpression<int>(
             cases: [
-              CaseWhen(table.serverMessageId.isNull(), then: const Constant(1)),
+              CaseWhen(
+                messages.serverMessageId.isNull(),
+                then: const Constant(1),
+              ),
             ],
             orElse: const Constant(0),
           ),
         ),
-        (table) => OrderingTerm.asc(table.serverMessageId),
-        (table) => OrderingTerm.asc(table.createdAtMs),
-        (table) => OrderingTerm.asc(table.localId),
+        OrderingTerm.asc(messages.serverMessageId),
+        OrderingTerm.asc(messages.createdAtMs),
+        OrderingTerm.asc(messages.localId),
+        OrderingTerm.asc(steps.stepOrder),
       ]);
+  }
+
+  List<ChatMessage> _assembleJoinedMessages(List<TypedResult> rows) {
+    final messagesById = <int, MessageRow>{};
+    final stepsById = <int, List<ActivityStep>>{};
+    for (final row in rows) {
+      final messageRow = row.readTable(_db.messagesTable);
+      messagesById.putIfAbsent(messageRow.localId, () => messageRow);
+      final stepRow = row.readTableOrNull(_db.activityStepsTable);
+      if (stepRow != null) {
+        stepsById
+            .putIfAbsent(messageRow.localId, () => <ActivityStep>[])
+            .add(activityStepFromRow(stepRow));
+      }
+    }
+    return messagesById.values
+        .map(
+          (row) => chatMessageFromRow(
+            row,
+            steps: stepsById[row.localId] ?? const [],
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<Map<int, List<ActivityStep>>> _loadStepsForMessageIds(
+    List<int> localIds,
+  ) async {
+    if (localIds.isEmpty) {
+      return const {};
+    }
+    final stepRows =
+        await (_db.select(_db.activityStepsTable)
+              ..where((table) => table.messageLocalId.isIn(localIds))
+              ..orderBy([
+                (table) => OrderingTerm.asc(table.messageLocalId),
+                (table) => OrderingTerm.asc(table.stepOrder),
+              ]))
+            .get();
+    final grouped = <int, List<ActivityStep>>{};
+    for (final row in stepRows) {
+      grouped
+          .putIfAbsent(row.messageLocalId, () => <ActivityStep>[])
+          .add(activityStepFromRow(row));
+    }
+    return grouped;
+  }
+
+  Future<void> _replaceMessageSteps(
+    int messageLocalId,
+    List<ActivityStep> steps,
+  ) async {
+    await (_db.delete(
+      _db.activityStepsTable,
+    )..where((table) => table.messageLocalId.equals(messageLocalId))).go();
+    if (steps.isEmpty) {
+      return;
+    }
+    await _db.batch((batch) {
+      batch.insertAll(_db.activityStepsTable, [
+        for (var index = 0; index < steps.length; index++)
+          activityStepToCompanion(
+            messageLocalId: messageLocalId,
+            stepOrder: index,
+            step: steps[index],
+          ),
+      ], mode: InsertMode.insertOrReplace);
+    });
   }
 }
 

@@ -1,0 +1,518 @@
+import 'dart:convert';
+
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
+import 'package:apollo/chat/presentation/conversation_screen.dart';
+import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../support/chat_fakes.dart';
+import '../../../support/pairing_fakes.dart';
+
+ChatGatewayTarget _buildGatewayTarget() {
+  final gateway = buildTestPairedGateway();
+  return ChatGatewayTarget(
+    relayUri: gateway.relayUri,
+    mailboxId: gateway.mailboxId,
+    deviceId: gateway.deviceId,
+    deviceSecret: gateway.deviceSecret,
+    pluginPublicKey: gateway.pluginPublicKey,
+  );
+}
+
+Widget _wrapTestApp(
+  Widget child, {
+  Brightness brightness = Brightness.dark,
+  bool disableAnimations = true,
+}) {
+  final theme = brightness == Brightness.dark
+      ? ApolloTheme.dark()
+      : ApolloTheme.light();
+  return MaterialApp(
+    theme: theme,
+    home: MediaQuery(
+      data: MediaQueryData(
+        size: const Size(393, 852),
+        disableAnimations: disableAnimations,
+      ),
+      child: child,
+    ),
+  );
+}
+
+List<ActivityStep> _sampleDinnerSteps() {
+  final base = DateTime.utc(2026, 12, 10, 19, 26);
+  final searchResultJson = jsonEncode({
+    'total': 8,
+    'results': [
+      {'title': 'Osteria Lume', 'url': 'https://osterialume.example/book'},
+      {'title': 'Via Tessa', 'url': 'https://viatessa.example/reserve'},
+      {'title': 'Pasta Fiore', 'url': 'https://pastafiore.example'},
+    ],
+  });
+  final extractArgsJson = jsonEncode({
+    'urls': [
+      'https://viatessa.example',
+      'https://osterialume.example',
+      'https://pastafiore.example',
+    ],
+  });
+  return [
+    ActivityStep(
+      stepId: 'thought-1',
+      kind: ActivityStepKind.thought,
+      status: ActivityStepStatus.completed,
+      timestamp: base,
+      durationMs: 3000,
+      text:
+          'They want a table for four this Saturday around 7:30, somewhere '
+          'with good pasta that they can walk to from home.\n\n'
+          "I'll search for Italian places nearby, open the booking pages, "
+          'and check the calendar so nothing clashes on Saturday evening.',
+    ),
+    ActivityStep(
+      stepId: 'tool-1',
+      kind: ActivityStepKind.tool,
+      status: ActivityStepStatus.completed,
+      timestamp: base.add(const Duration(seconds: 3)),
+      durationMs: 1800,
+      toolName: 'web_search',
+      arguments:
+          '{"query":"pasta restaurant table for four Saturday 7:30 pm '
+          'near home"}',
+      result: searchResultJson,
+    ),
+    ActivityStep(
+      stepId: 'tool-2',
+      kind: ActivityStepKind.tool,
+      status: ActivityStepStatus.completed,
+      timestamp: base.add(const Duration(seconds: 5)),
+      durationMs: 4100,
+      toolName: 'web_extract',
+      arguments: extractArgsJson,
+      result: '{"pages":3}',
+    ),
+    ActivityStep(
+      stepId: 'tool-3',
+      kind: ActivityStepKind.tool,
+      status: ActivityStepStatus.completed,
+      timestamp: base.add(const Duration(seconds: 9)),
+      durationMs: 600,
+      toolName: 'calendar_check',
+      arguments: '{"date":"Sat 12 Dec"}',
+      result: '{"events":[]}',
+    ),
+    ActivityStep(
+      stepId: 'thought-2',
+      kind: ActivityStepKind.thought,
+      status: ActivityStepStatus.completed,
+      timestamp: base.add(const Duration(seconds: 10)),
+      durationMs: 2200,
+      text: 'All three fit; rank by walk',
+    ),
+  ];
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  String? lastClipboardText;
+
+  setUp(() {
+    lastClipboardText = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            final args = call.arguments as Map<Object?, Object?>?;
+            lastClipboardText = args?['text'] as String?;
+          }
+          return null;
+        });
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null);
+  });
+
+  group('ConversationScreen activity steps UI', () {
+    testWidgets(
+      'should show single live activity line, expand mid-turn, and stay '
+      'visible above streaming text',
+      (tester) async {
+        final t0 = DateTime.utc(2026, 12, 10, 19, 26);
+        final conversation = Conversation(
+          id: 'conv-live',
+          title: 'Dinner on Saturday',
+          createdAt: t0,
+          updatedAt: t0,
+        );
+        final userEntry = PersistedMessageEntry(
+          ChatMessage(
+            localId: 1,
+            conversationId: 'conv-live',
+            serverMessageId: 1,
+            role: ChatMessageRole.user,
+            content: 'Find a table for four on Saturday around 7:30.',
+            createdAt: t0,
+          ),
+        );
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            ConversationScreen(
+              conversation: conversation,
+              timeline: [userEntry],
+              isWorking: true,
+              onOpenMenu: () {},
+              onStartNewConversation: () {},
+              onSubmitMessage: (_) async => true,
+            ),
+          ),
+        );
+
+        expect(
+          find.byKey(const ValueKey<String>('live-activity-line')),
+          findsOneWidget,
+        );
+        expect(find.text('Thinking'), findsOneWidget);
+
+        final liveSteps = [
+          ActivityStep(
+            stepId: 'tool-search',
+            kind: ActivityStepKind.tool,
+            status: ActivityStepStatus.running,
+            timestamp: t0.add(const Duration(seconds: 2)),
+            toolName: 'web_search',
+            arguments: '{"query":"pasta near home"}',
+          ),
+        ];
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            ConversationScreen(
+              conversation: conversation,
+              timeline: [userEntry],
+              isWorking: true,
+              liveActivitySteps: liveSteps,
+              streamingText: 'Three places have a table…',
+              onOpenMenu: () {},
+              onStartNewConversation: () {},
+              onSubmitMessage: (_) async => true,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(
+          find.text('Searching the web for pasta near home'),
+          findsOneWidget,
+        );
+        expect(find.text('Three places have a table…'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('live-activity-line')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey<String>('activity-step-row-tool-search')),
+          findsOneWidget,
+        );
+        expect(find.text('Searched the web'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'should collapse persisted steps to Done summary, expand timeline, and '
+      'open tool and thought detail sheets with copy and raw toggle',
+      (tester) async {
+        final t0 = DateTime.utc(2026, 12, 10, 19, 26);
+        final steps = _sampleDinnerSteps();
+        final conversation = Conversation(
+          id: 'conv-dinner',
+          title: 'Dinner on Saturday',
+          createdAt: t0,
+          updatedAt: t0,
+        );
+        final timeline = [
+          PersistedMessageEntry(
+            ChatMessage(
+              localId: 1,
+              conversationId: 'conv-dinner',
+              serverMessageId: 1,
+              role: ChatMessageRole.user,
+              content: 'Find a table for four on Saturday around 7:30.',
+              createdAt: t0,
+            ),
+          ),
+          PersistedMessageEntry(
+            ChatMessage(
+              localId: 2,
+              conversationId: 'conv-dinner',
+              serverMessageId: 2,
+              role: ChatMessageRole.assistant,
+              content: 'Three places have a table for four near 7:30.',
+              createdAt: t0.add(const Duration(seconds: 12)),
+              steps: steps,
+            ),
+          ),
+        ];
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            ConversationScreen(
+              conversation: conversation,
+              timeline: timeline,
+              isWorking: false,
+              onOpenMenu: () {},
+              onStartNewConversation: () {},
+              onSubmitMessage: (_) async => true,
+            ),
+          ),
+        );
+
+        expect(find.text('Done · 5 steps'), findsOneWidget);
+        expect(find.text('Searched the web'), findsNothing);
+
+        await tester.tap(find.text('Done · 5 steps'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Thought'), findsNWidgets(2));
+        expect(find.text('Searched the web'), findsOneWidget);
+        expect(find.text('Read 3 pages'), findsOneWidget);
+        expect(find.text('Checked your calendar'), findsOneWidget);
+        expect(find.text('1.8s'), findsOneWidget);
+        expect(find.text('4.1s'), findsOneWidget);
+        expect(find.text('0.6s'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('activity-step-row-tool-1')),
+        );
+        await tester.pumpAndSettle();
+
+        final detailSheet = find.byType(ActivityStepDetailSheet);
+        expect(
+          find.descendant(
+            of: detailSheet,
+            matching: find.text('web_search · 1.8s'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: detailSheet, matching: find.text('Query')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: detailSheet,
+            matching: find.text(
+              'pasta restaurant table for four Saturday 7:30 pm near home',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Result · 8 found'), findsOneWidget);
+        expect(find.text('Osteria Lume'), findsOneWidget);
+        expect(find.text('osterialume.example'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('step-detail-raw-toggle')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('step-detail-raw-body')),
+          findsOneWidget,
+        );
+        expect(find.text('Raw output'), findsNWidgets(2));
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('step-detail-copy')),
+        );
+        await tester.pump();
+        expect(find.text('Copied'), findsOneWidget);
+        expect(lastClipboardText, contains('"total":8'));
+
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+        expect(find.text('web_search · 1.8s'), findsNothing);
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('activity-step-row-thought-1')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(of: detailSheet, matching: find.text('3.0s')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: detailSheet,
+            matching: find.textContaining(
+              'They want a table for four this Saturday',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('step-detail-raw-toggle')),
+          findsNothing,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('step-detail-copy')),
+        );
+        await tester.pump();
+        expect(lastClipboardText, contains('They want a table for four'));
+
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'should render failed tool step and extreme Unicode payloads cleanly '
+      'without layout overflow in light theme',
+      (tester) async {
+        final t0 = DateTime.utc(2026, 12, 10, 19, 26);
+        final longToolStep = ActivityStep(
+          stepId: 'failed-long',
+          kind: ActivityStepKind.tool,
+          status: ActivityStepStatus.failed,
+          timestamp: t0,
+          durationMs: 75000,
+          toolName:
+              'mcp__super_long_server_name__extremely_verbose_tool_identifier',
+          arguments:
+              '{"query":"🍣🍜非常长的查询文本_'
+              'unbroken_token_abcdefghijklmnopqrstuvwxyz0123456789"}',
+          error: 'Timeout after 75s contacting upstream endpoint',
+        );
+        final timeline = [
+          PersistedMessageEntry(
+            ChatMessage(
+              localId: 1,
+              conversationId: 'conv-edge',
+              serverMessageId: 1,
+              role: ChatMessageRole.assistant,
+              content: 'Could not reach the tool.',
+              createdAt: t0,
+              steps: [longToolStep],
+            ),
+          ),
+        ];
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            ConversationScreen(
+              conversation: Conversation(
+                id: 'conv-edge',
+                title: 'Edge case',
+                createdAt: t0,
+                updatedAt: t0,
+              ),
+              timeline: timeline,
+              isWorking: false,
+              onOpenMenu: () {},
+              onStartNewConversation: () {},
+              onSubmitMessage: (_) async => true,
+            ),
+            brightness: Brightness.light,
+          ),
+        );
+
+        expect(find.text('Done · 1 step'), findsOneWidget);
+        await tester.tap(find.text('Done · 1 step'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('1m 15s'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey<String>('activity-step-row-failed-long')),
+        );
+        await tester.pumpAndSettle();
+
+        final detailSheet = find.byType(ActivityStepDetailSheet);
+        expect(
+          find.descendant(of: detailSheet, matching: find.text('Error')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: detailSheet,
+            matching: find.text(
+              'Timeout after 75s contacting upstream endpoint',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'should show active step label in ConversationsScreen while working',
+      (tester) async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        final t0 = stack.clock.now();
+        await stack.controller.attachGateway(_buildGatewayTarget());
+        await stack.service.waitForBackgroundSync();
+        await stack.conversations.upsert(
+          Conversation(
+            id: 'conv-1',
+            title: 'Dinner on Saturday',
+            latestMessagePreview: 'Find pasta',
+            createdAt: t0,
+            updatedAt: t0,
+          ),
+        );
+        stack.gatewayClient
+          ..emitEvent(
+            ChatTurnEvent(
+              conversationId: 'conv-1',
+              status: ChatTurnStatus.started,
+              timestamp: t0,
+            ),
+          )
+          ..emitEvent(
+            ChatStepEvent(
+              conversationId: 'conv-1',
+              step: ActivityStep(
+                stepId: 'tool-1',
+                kind: ActivityStepKind.tool,
+                status: ActivityStepStatus.running,
+                timestamp: t0.add(const Duration(seconds: 1)),
+                toolName: 'web_search',
+                arguments: '{"query":"pasta near home"}',
+              ),
+            ),
+          );
+        await tester.pumpWidget(
+          _wrapTestApp(
+            ConversationsScreen(
+              chatController: stack.controller,
+              onSelectConversation: (_) {},
+              onStartNewConversation: () {},
+              onOpenSettings: () {},
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Searching the web for pasta near home'),
+          findsOneWidget,
+        );
+      },
+    );
+  });
+}

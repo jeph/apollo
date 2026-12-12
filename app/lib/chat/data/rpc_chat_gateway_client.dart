@@ -167,6 +167,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           role: item.role,
           content: item.content,
           timestampMs: item.timestampMs,
+          steps: item.steps,
         );
         if (mapped != null) {
           messages.add(mapped);
@@ -313,6 +314,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       TurnServerEvent() => _mapTurnEvent(event),
       MessageServerEvent() => _mapMessageEvent(event),
       DeltaServerEvent() => _mapDeltaEvent(event),
+      StepServerEvent() => _mapStepEvent(event),
       ConversationServerEvent() => _mapConversationEvent(event),
       UnknownServerEvent() => null,
     };
@@ -382,6 +384,45 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     );
   }
 
+  ChatStepEvent? _mapStepEvent(StepServerEvent event) {
+    if (!isValidConversationId(event.conversationId)) {
+      return null;
+    }
+    final step = _mapActivityStep(event.step);
+    if (step == null) {
+      return null;
+    }
+    return ChatStepEvent(conversationId: event.conversationId, step: step);
+  }
+
+  ActivityStep? _mapActivityStep(RpcActivityStep step) {
+    if (step.stepId.trim().isEmpty) {
+      return null;
+    }
+    return ActivityStep(
+      stepId: step.stepId,
+      kind: switch (step.kind) {
+        RpcStepKind.thought => ActivityStepKind.thought,
+        RpcStepKind.tool => ActivityStepKind.tool,
+      },
+      status: switch (step.status) {
+        RpcStepStatus.running => ActivityStepStatus.running,
+        RpcStepStatus.completed => ActivityStepStatus.completed,
+        RpcStepStatus.failed => ActivityStepStatus.failed,
+      },
+      timestamp: DateTime.fromMillisecondsSinceEpoch(
+        step.timestampMs,
+        isUtc: true,
+      ),
+      durationMs: step.durationMs,
+      text: step.text,
+      toolName: step.toolName,
+      arguments: step.arguments,
+      result: step.result,
+      error: step.error,
+    );
+  }
+
   ChatTurnEvent? _mapTurnEvent(TurnServerEvent event) {
     if (!isValidConversationId(event.conversationId)) {
       return null;
@@ -429,9 +470,16 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required RpcMessageRole role,
     required String content,
     required int timestampMs,
+    List<RpcActivityStep>? steps,
   }) {
     if (clientMessageId != null && !isValidClientMessageId(clientMessageId)) {
       return null;
+    }
+    List<ActivityStep>? mappedSteps;
+    if (steps != null) {
+      mappedSteps = <ActivityStep>[
+        for (final step in steps) ?_mapActivityStep(step),
+      ];
     }
     return IncomingChatMessage(
       conversationId: conversationId,
@@ -440,6 +488,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       role: _mapMessageRole(role),
       content: content,
       createdAt: DateTime.fromMillisecondsSinceEpoch(timestampMs, isUtc: true),
+      steps: mappedSteps,
     );
   }
 

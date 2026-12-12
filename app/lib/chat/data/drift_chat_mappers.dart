@@ -9,6 +9,13 @@ const _outboxStatusPending = 'pending';
 const _outboxStatusSending = 'sending';
 const _outboxStatusFailed = 'failed';
 
+const _stepKindThought = 'thought';
+const _stepKindTool = 'tool';
+
+const _stepStatusRunning = 'running';
+const _stepStatusCompleted = 'completed';
+const _stepStatusFailed = 'failed';
+
 String chatMessageRoleToStorage(ChatMessageRole role) {
   return switch (role) {
     ChatMessageRole.user => _roleUser,
@@ -71,7 +78,78 @@ ConversationsTableCompanion conversationToCompanion(Conversation conversation) {
   );
 }
 
-ChatMessage chatMessageFromRow(MessageRow row) {
+String activityStepKindToStorage(ActivityStepKind kind) {
+  return switch (kind) {
+    ActivityStepKind.thought => _stepKindThought,
+    ActivityStepKind.tool => _stepKindTool,
+  };
+}
+
+ActivityStepKind activityStepKindFromStorage(String raw) {
+  return switch (raw) {
+    _stepKindThought => ActivityStepKind.thought,
+    _stepKindTool => ActivityStepKind.tool,
+    _ => throw FormatException('Unknown stored activity step kind: $raw'),
+  };
+}
+
+String activityStepStatusToStorage(ActivityStepStatus status) {
+  return switch (status) {
+    ActivityStepStatus.running => _stepStatusRunning,
+    ActivityStepStatus.completed => _stepStatusCompleted,
+    ActivityStepStatus.failed => _stepStatusFailed,
+  };
+}
+
+ActivityStepStatus activityStepStatusFromStorage(String raw) {
+  return switch (raw) {
+    _stepStatusRunning => ActivityStepStatus.running,
+    _stepStatusCompleted => ActivityStepStatus.completed,
+    _stepStatusFailed => ActivityStepStatus.failed,
+    _ => throw FormatException('Unknown stored activity step status: $raw'),
+  };
+}
+
+ActivityStep activityStepFromRow(ActivityStepRow row) {
+  return ActivityStep(
+    stepId: row.stepId,
+    kind: activityStepKindFromStorage(row.kind),
+    status: activityStepStatusFromStorage(row.status),
+    timestamp: fromUtcEpochMs(row.timestampMs),
+    durationMs: row.durationMs,
+    text: row.textContent,
+    toolName: row.toolName,
+    arguments: row.arguments,
+    result: row.result,
+    error: row.error,
+  );
+}
+
+ActivityStepsTableCompanion activityStepToCompanion({
+  required int messageLocalId,
+  required int stepOrder,
+  required ActivityStep step,
+}) {
+  return ActivityStepsTableCompanion.insert(
+    messageLocalId: messageLocalId,
+    stepOrder: stepOrder,
+    stepId: step.stepId,
+    kind: activityStepKindToStorage(step.kind),
+    status: activityStepStatusToStorage(step.status),
+    timestampMs: toUtcEpochMs(step.timestamp),
+    durationMs: Value(step.durationMs),
+    textContent: Value(step.text),
+    toolName: Value(step.toolName),
+    arguments: Value(step.arguments),
+    result: Value(step.result),
+    error: Value(step.error),
+  );
+}
+
+ChatMessage chatMessageFromRow(
+  MessageRow row, {
+  List<ActivityStep> steps = const [],
+}) {
   return ChatMessage(
     localId: row.localId,
     conversationId: row.conversationId,
@@ -80,6 +158,7 @@ ChatMessage chatMessageFromRow(MessageRow row) {
     role: chatMessageRoleFromStorage(row.role),
     content: row.content,
     createdAt: fromUtcEpochMs(row.createdAtMs),
+    steps: steps,
   );
 }
 

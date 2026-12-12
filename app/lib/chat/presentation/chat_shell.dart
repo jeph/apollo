@@ -176,6 +176,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           timeline: widget.chatController.activeTimeline,
           connectionSnapshot: widget.chatController.connectionSnapshot,
           streamingText: widget.chatController.activeStreamingText,
+          liveActivitySteps: widget.chatController.activeLiveActivitySteps,
           failedTurn: widget.chatController.activeFailedTurn,
           isWorking: widget.chatController.isActiveConversationWorking,
           isStopping: widget.chatController.isActiveConversationStopping,

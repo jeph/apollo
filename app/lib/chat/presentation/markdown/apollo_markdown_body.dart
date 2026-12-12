@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/presentation/clipboard_copy_feedback.dart';
 import 'package:apollo/chat/presentation/markdown/catppuccin_code_theme.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
@@ -207,32 +207,8 @@ class _ApolloCodeBlockCard extends StatefulWidget {
   State<_ApolloCodeBlockCard> createState() => _ApolloCodeBlockCardState();
 }
 
-class _ApolloCodeBlockCardState extends State<_ApolloCodeBlockCard> {
-  static const _copiedFeedbackDuration = Duration(seconds: 2);
-
-  bool _copied = false;
-  Timer? _resetTimer;
-
-  Future<void> _copyCode() async {
-    await Clipboard.setData(ClipboardData(text: widget.code));
-    if (!mounted) {
-      return;
-    }
-    _resetTimer?.cancel();
-    setState(() => _copied = true);
-    _resetTimer = Timer(_copiedFeedbackDuration, () {
-      if (mounted) {
-        setState(() => _copied = false);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _resetTimer?.cancel();
-    super.dispose();
-  }
-
+class _ApolloCodeBlockCardState extends State<_ApolloCodeBlockCard>
+    with ClipboardCopyFeedbackMixin {
   @override
   Widget build(BuildContext context) {
     final colors = widget.colors;
@@ -261,9 +237,9 @@ class _ApolloCodeBlockCardState extends State<_ApolloCodeBlockCard> {
         children: [
           _CodeBlockHeader(
             label: label,
-            copied: _copied,
+            copied: isCopied,
             colors: colors,
-            onCopy: () => unawaited(_copyCode()),
+            onCopy: () => unawaited(copyTextWithFeedback(widget.code)),
           ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

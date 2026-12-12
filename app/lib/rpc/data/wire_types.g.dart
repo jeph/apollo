@@ -27,6 +27,7 @@ class ApolloWireSchema {
   final RpcErrorData rpcErrorData;
   final SendParams sendParams;
   final SendResult sendResult;
+  final StepEventParams stepEventParams;
   final StopParams stopParams;
   final StopResult stopResult;
   final Map<String, dynamic> syncParams;
@@ -50,6 +51,7 @@ class ApolloWireSchema {
     required this.rpcErrorData,
     required this.sendParams,
     required this.sendResult,
+    required this.stepEventParams,
     required this.stopParams,
     required this.stopResult,
     required this.syncParams,
@@ -79,6 +81,7 @@ class ApolloWireSchema {
         rpcErrorData: RpcErrorData.fromJson(json["rpc_error_data"]),
         sendParams: SendParams.fromJson(json["send_params"]),
         sendResult: SendResult.fromJson(json["send_result"]),
+        stepEventParams: StepEventParams.fromJson(json["step_event_params"]),
         stopParams: StopParams.fromJson(json["stop_params"]),
         stopResult: StopResult.fromJson(json["stop_result"]),
         syncParams: Map.from(json["sync_params"])
@@ -104,6 +107,7 @@ class ApolloWireSchema {
     "rpc_error_data": rpcErrorData.toJson(),
     "send_params": sendParams.toJson(),
     "send_result": sendResult.toJson(),
+    "step_event_params": stepEventParams.toJson(),
     "stop_params": stopParams.toJson(),
     "stop_result": stopResult.toJson(),
     "sync_params": Map.from(syncParams)
@@ -341,6 +345,7 @@ class HistoryMessageWire {
   final String content;
   final int messageId;
   final WireMessageRole role;
+  final List<ActivityStepWire> steps;
   final int timestampMs;
 
   HistoryMessageWire({
@@ -348,6 +353,7 @@ class HistoryMessageWire {
     required this.content,
     required this.messageId,
     required this.role,
+    required this.steps,
     required this.timestampMs,
   });
 
@@ -357,6 +363,9 @@ class HistoryMessageWire {
         content: json["content"],
         messageId: json["message_id"],
         role: wireMessageRoleValues.map[json["role"]]!,
+        steps: List<ActivityStepWire>.from(
+          json["steps"].map((x) => ActivityStepWire.fromJson(x)),
+        ),
         timestampMs: json["timestamp_ms"],
       );
 
@@ -365,6 +374,7 @@ class HistoryMessageWire {
     "content": content,
     "message_id": messageId,
     "role": wireMessageRoleValues.reverse[role],
+    "steps": List<dynamic>.from(steps.map((x) => x.toJson())),
     "timestamp_ms": timestampMs,
   };
 }
@@ -374,6 +384,74 @@ enum WireMessageRole { ASSISTANT, USER }
 final wireMessageRoleValues = EnumValues({
   "assistant": WireMessageRole.ASSISTANT,
   "user": WireMessageRole.USER,
+});
+
+class ActivityStepWire {
+  final String? arguments;
+  final int? durationMs;
+  final String? error;
+  final WireStepKind kind;
+  final String? result;
+  final WireStepStatus status;
+  final String stepId;
+  final String? text;
+  final int timestampMs;
+  final String? toolName;
+
+  ActivityStepWire({
+    required this.arguments,
+    required this.durationMs,
+    required this.error,
+    required this.kind,
+    required this.result,
+    required this.status,
+    required this.stepId,
+    required this.text,
+    required this.timestampMs,
+    required this.toolName,
+  });
+
+  factory ActivityStepWire.fromJson(Map<String, dynamic> json) =>
+      ActivityStepWire(
+        arguments: json["arguments"],
+        durationMs: json["duration_ms"],
+        error: json["error"],
+        kind: wireStepKindValues.map[json["kind"]]!,
+        result: json["result"],
+        status: wireStepStatusValues.map[json["status"]]!,
+        stepId: json["step_id"],
+        text: json["text"],
+        timestampMs: json["timestamp_ms"],
+        toolName: json["tool_name"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "arguments": arguments,
+    "duration_ms": durationMs,
+    "error": error,
+    "kind": wireStepKindValues.reverse[kind],
+    "result": result,
+    "status": wireStepStatusValues.reverse[status],
+    "step_id": stepId,
+    "text": text,
+    "timestamp_ms": timestampMs,
+    "tool_name": toolName,
+  };
+}
+
+enum WireStepKind { THOUGHT, TOOL }
+
+final wireStepKindValues = EnumValues({
+  "thought": WireStepKind.THOUGHT,
+  "tool": WireStepKind.TOOL,
+});
+
+enum WireStepStatus { COMPLETED, FAILED, RUNNING }
+
+final wireStepStatusValues = EnumValues({
+  "completed": WireStepStatus.COMPLETED,
+  "failed": WireStepStatus.FAILED,
+  "running": WireStepStatus.RUNNING,
 });
 
 class MessageEventParams {
@@ -562,6 +640,63 @@ class SendResult {
     "client_message_id": clientMessageId,
     "conversation_id": conversationId,
     "deduplicated": deduplicated,
+  };
+}
+
+class StepEventParams {
+  final String? arguments;
+  final String conversationId;
+  final int? durationMs;
+  final String? error;
+  final WireStepKind kind;
+  final String? result;
+  final WireStepStatus status;
+  final String stepId;
+  final String? text;
+  final int timestampMs;
+  final String? toolName;
+
+  StepEventParams({
+    required this.arguments,
+    required this.conversationId,
+    required this.durationMs,
+    required this.error,
+    required this.kind,
+    required this.result,
+    required this.status,
+    required this.stepId,
+    required this.text,
+    required this.timestampMs,
+    required this.toolName,
+  });
+
+  factory StepEventParams.fromJson(Map<String, dynamic> json) =>
+      StepEventParams(
+        arguments: json["arguments"],
+        conversationId: json["conversation_id"],
+        durationMs: json["duration_ms"],
+        error: json["error"],
+        kind: wireStepKindValues.map[json["kind"]]!,
+        result: json["result"],
+        status: wireStepStatusValues.map[json["status"]]!,
+        stepId: json["step_id"],
+        text: json["text"],
+        timestampMs: json["timestamp_ms"],
+        toolName: json["tool_name"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "arguments": arguments,
+    "conversation_id": conversationId,
+    "duration_ms": durationMs,
+    "error": error,
+    "kind": wireStepKindValues.reverse[kind],
+    "result": result,
+    "status": wireStepStatusValues.reverse[status],
+    "step_id": stepId,
+    "text": text,
+    "timestamp_ms": timestampMs,
+    "tool_name": toolName,
   };
 }
 
