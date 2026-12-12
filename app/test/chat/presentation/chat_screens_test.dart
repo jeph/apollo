@@ -184,7 +184,7 @@ void main() {
       await _settleLiveStreams(tester);
 
       expect(find.text('Queued offline note'), findsNWidgets(2));
-      expect(find.text('Queued'), findsOneWidget);
+      expect(find.text('Sends when Hermes is back'), findsOneWidget);
     });
 
     testWidgets(
@@ -537,7 +537,12 @@ void main() {
 
     testWidgets('should reconcile newest page on open, load older history on '
         'scroll-up, and preserve scroll position on prepend', (tester) async {
-      final paginatedStack = await TestChatStack.open(historyPageSize: 8);
+      final paginatedStack = await tester.runAsync(
+        () => TestChatStack.open(historyPageSize: 8),
+      );
+      if (paginatedStack == null) {
+        fail('failed to open paginated test stack');
+      }
       addTearDown(paginatedStack.dispose);
 
       final baseTime = DateTime(2026, 12, 10, 18);
@@ -681,5 +686,312 @@ void main() {
       expect(scrollController.position.pixels, greaterThan(100));
       expect(paginatedStack.controller.activeTimeline, hasLength(16));
     });
+
+    testWidgets(
+      'should distinguish Hermes out of reach vs relay down banners, queue '
+      'messages offline, and flush on reconnect',
+      (tester) async {
+        final offlineTime = DateTime(2026, 12, 10, 19, 21);
+        final offlineStack = await TestChatStack.open(
+          initialTime: offlineTime,
+          connectError: const ChatGatewayUnavailableException(
+            'Hermes gateway is currently unavailable (close code 4404)',
+          ),
+        );
+        addTearDown(offlineStack.dispose);
+
+        await offlineStack.conversations.upsert(
+          Conversation(
+            id: 'conv-lisbon',
+            title: 'Lisbon in March',
+            latestMessageId: 2,
+            latestMessagePreview: 'A checked bag is €35 each way.',
+            createdAt: offlineTime.subtract(const Duration(minutes: 10)),
+            updatedAt: offlineTime.subtract(const Duration(minutes: 5)),
+          ),
+        );
+        await offlineStack.messages.upsertAll([
+          IncomingChatMessage(
+            conversationId: 'conv-lisbon',
+            serverMessageId: 1,
+            role: ChatMessageRole.user,
+            content: "What's the baggage allowance?",
+            createdAt: offlineTime.subtract(const Duration(minutes: 6)),
+          ),
+          IncomingChatMessage(
+            conversationId: 'conv-lisbon',
+            serverMessageId: 2,
+            role: ChatMessageRole.assistant,
+            content:
+                'One cabin bag up to 10 kg and one personal item. '
+                'A checked bag is €35 each way.',
+            createdAt: offlineTime.subtract(const Duration(minutes: 5)),
+          ),
+        ]);
+
+        await tester.pumpWidget(_buildShell(stack: offlineStack));
+        await _settleLiveStreams(tester);
+
+        expect(find.text('Hermes is out of reach'), findsOneWidget);
+
+        offlineStack.controller.openConversation('conv-lisbon');
+        await _settleLiveStreams(tester);
+
+        expect(find.text('Lisbon in March'), findsOneWidget);
+        expect(find.text('Hermes is out of reach'), findsOneWidget);
+        expect(find.text('Connection lost at 7:21 PM'), findsOneWidget);
+
+        await tester.enterText(
+          find.byType(TextField),
+          'Add a checked bag for the way back.',
+        );
+        await tester.pump();
+        await tester.tap(find.byTooltip('Send message'));
+        await _settleLiveStreams(tester);
+
+        expect(
+          find.text('Add a checked bag for the way back.'),
+          findsOneWidget,
+        );
+        expect(find.text('Sends when Hermes is back'), findsOneWidget);
+        expect(offlineStack.gatewayClient.sentMessages, isEmpty);
+
+        offlineStack.gatewayClient.connectError =
+            const ChatGatewayUnavailableException(
+              'failed to connect to relay',
+              reason: ChatUnreachableReason.relay,
+            );
+        expect(offlineStack.delayScheduler.fireNext(), isTrue);
+        await _settleLiveStreams(tester);
+
+        expect(find.text("Can't reach the relay"), findsOneWidget);
+        expect(
+          find.text('No answer from the relay since 7:21 PM'),
+          findsOneWidget,
+        );
+
+        offlineStack.gatewayClient.connectError = null;
+        expect(offlineStack.delayScheduler.fireNext(), isTrue);
+        await _settleLiveStreams(tester);
+
+        expect(find.text("Can't reach the relay"), findsNothing);
+        expect(find.text('Hermes is out of reach'), findsNothing);
+        expect(
+          find.text('No answer from the relay since 7:21 PM'),
+          findsNothing,
+        );
+        expect(
+          offlineStack.gatewayClient.sentMessages.map((m) => m.text).toList(),
+          equals(['Add a checked bag for the way back.']),
+        );
+      },
+    );
+
+    testWidgets(
+      'should show Not sent with Try again on rejected send and retry on tap',
+      (tester) async {
+        stack.gatewayClient.sendError = const ChatSendRejectedException(
+          'message rejected',
+        );
+
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await _settleLiveStreams(tester);
+
+        await tester.enterText(
+          find.byType(TextField),
+          'Add a checked bag for the way back.',
+        );
+        await tester.pump();
+        await tester.tap(find.byTooltip('Send message'));
+        await _settleLiveStreams(tester);
+
+        expect(find.text('Not sent'), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
+
+        stack.gatewayClient.sendError = null;
+        await tester.tap(find.text('Try again'));
+        await _settleLiveStreams(tester);
+
+        expect(find.text('Not sent'), findsNothing);
+        expect(stack.gatewayClient.sentMessages, hasLength(2));
+      },
+    );
+
+    testWidgets(
+      'should show Try again button on failed turn and send /retry on tap',
+      (tester) async {
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await _settleLiveStreams(tester);
+
+        await tester.enterText(
+          find.byType(TextField),
+          'Free up some space on the NAS.',
+        );
+        await tester.pump();
+        await tester.tap(find.byTooltip('Send message'));
+        await _settleLiveStreams(tester);
+
+        const failureText =
+            "Something went wrong and I couldn't finish this reply. "
+            'The AI model service rejected the request.';
+        await tester.runAsync(
+          () => stack.conversations.updateTitle('conv-1', title: 'NAS storage'),
+        );
+        stack.gatewayClient
+          ..emitEvent(
+            ChatTurnEvent(
+              conversationId: 'conv-1',
+              status: ChatTurnStatus.started,
+              timestamp: stack.clock.now(),
+              clientMessageId: 'msg-1',
+            ),
+          )
+          ..emitEvent(
+            ChatIncomingMessageEvent(
+              IncomingChatMessage(
+                conversationId: 'conv-1',
+                serverMessageId: 1,
+                clientMessageId: 'msg-1',
+                role: ChatMessageRole.user,
+                content: 'Free up some space on the NAS.',
+                createdAt: stack.clock.now(),
+              ),
+            ),
+          )
+          ..emitEvent(
+            ChatIncomingMessageEvent(
+              IncomingChatMessage(
+                conversationId: 'conv-1',
+                serverMessageId: 2,
+                role: ChatMessageRole.assistant,
+                content: failureText,
+                createdAt: stack.clock.now().add(const Duration(seconds: 2)),
+              ),
+            ),
+          )
+          ..emitEvent(
+            ChatTurnEvent(
+              conversationId: 'conv-1',
+              status: ChatTurnStatus.failed,
+              timestamp: stack.clock.now().add(const Duration(seconds: 3)),
+              clientMessageId: 'msg-1',
+              error: 'HTTP 500: upstream rejected',
+            ),
+          );
+        await _settleLiveStreams(tester);
+
+        expect(find.text(failureText), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('retry-failed-turn-button')),
+          findsOneWidget,
+        );
+        expect(find.text('Try again'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('retry-failed-turn-button')),
+        );
+        await _settleLiveStreams(tester);
+
+        expect(
+          find.byKey(const ValueKey<String>('retry-failed-turn-button')),
+          findsNothing,
+        );
+        expect(
+          stack.gatewayClient.sentMessages.last.text,
+          equals(retryTurnCommandText),
+        );
+      },
+    );
+
+    testWidgets(
+      'should render offline banner, queued bubble, failed send, and failed '
+      'turn retry at 2x text scale in Mocha and Latte without overflow',
+      (tester) async {
+        final offlineTime = DateTime(2026, 12, 10, 19, 21);
+        final scaledStack = await tester.runAsync(
+          () => TestChatStack.open(
+            initialTime: offlineTime,
+            connectError: const ChatGatewayUnavailableException(
+              'Hermes gateway is currently unavailable (close code 4404)',
+            ),
+          ),
+        );
+        if (scaledStack == null) {
+          fail('failed to open scaled test stack');
+        }
+        addTearDown(scaledStack.dispose);
+
+        await tester.runAsync(() async {
+          await scaledStack.conversations.upsert(
+            Conversation(
+              id: 'conv-scale',
+              title: 'Lisbon in March',
+              latestMessageId: 1,
+              latestMessagePreview: 'A checked bag is €35 each way.',
+              createdAt: offlineTime.subtract(const Duration(minutes: 10)),
+              updatedAt: offlineTime.subtract(const Duration(minutes: 5)),
+            ),
+          );
+          await scaledStack.messages.upsertAll([
+            IncomingChatMessage(
+              conversationId: 'conv-scale',
+              serverMessageId: 1,
+              role: ChatMessageRole.assistant,
+              content: 'A checked bag is €35 each way.',
+              createdAt: offlineTime.subtract(const Duration(minutes: 5)),
+            ),
+          ]);
+          await scaledStack.outbox.enqueue(
+            OutboxMessage(
+              clientMessageId: 'msg-queued',
+              conversationId: 'conv-scale',
+              text: 'Add a checked bag for the way back.',
+              createdAt: offlineTime.add(const Duration(minutes: 1)),
+              updatedAt: offlineTime.add(const Duration(minutes: 1)),
+            ),
+          );
+          await scaledStack.outbox.enqueue(
+            OutboxMessage(
+              clientMessageId: 'msg-failed',
+              conversationId: 'conv-scale',
+              text: 'Also book seat 12A ✈️',
+              status: OutboxMessageStatus.failed,
+              errorMessage: 'rejected',
+              createdAt: offlineTime.add(const Duration(minutes: 2)),
+              updatedAt: offlineTime.add(const Duration(minutes: 2)),
+            ),
+          );
+        });
+
+        scaledStack.gatewayClient.emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-scale',
+            status: ChatTurnStatus.failed,
+            timestamp: offlineTime.add(const Duration(minutes: 3)),
+            error: 'The AI model service rejected the request.',
+          ),
+        );
+
+        for (final theme in [ApolloTheme.dark(), ApolloTheme.light()]) {
+          await tester.pumpWidget(
+            MediaQuery(
+              data: const MediaQueryData(
+                size: Size(390, 844),
+                textScaler: TextScaler.linear(2),
+              ),
+              child: _buildShell(stack: scaledStack, theme: theme),
+            ),
+          );
+          await _settleLiveStreams(tester);
+          expect(tester.takeException(), isNull);
+
+          scaledStack.controller.openConversation('conv-scale');
+          await _settleLiveStreams(tester);
+          expect(tester.takeException(), isNull);
+          scaledStack.controller.startNewConversation();
+          await _settleLiveStreams(tester);
+        }
+      },
+    );
   });
 }

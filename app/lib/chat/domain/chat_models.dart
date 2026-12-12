@@ -5,6 +5,8 @@ enum ChatMessageRole { user, assistant }
 
 enum OutboxMessageStatus { pending, sending, failed }
 
+enum ChatUnreachableReason { relay, hermes }
+
 @immutable
 final class Conversation {
   new({
@@ -286,6 +288,45 @@ final class StreamingDraft {
   String toString() =>
       'StreamingDraft(conversationId: $conversationId, '
       'length: ${text.length}, updatedAt: $updatedAt)';
+}
+
+@immutable
+final class FailedTurnState {
+  new({
+    required String conversationId,
+    required DateTime failedAt,
+    String? clientMessageId,
+    this.error,
+  }) : conversationId = validateConversationId(conversationId),
+       failedAt = failedAt.toUtc(),
+       clientMessageId = clientMessageId == null
+           ? null
+           : validateClientMessageId(clientMessageId);
+
+  final String conversationId;
+  final DateTime failedAt;
+  final String? clientMessageId;
+  final String? error;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is FailedTurnState &&
+            other.conversationId == conversationId &&
+            other.failedAt == failedAt &&
+            other.clientMessageId == clientMessageId &&
+            other.error == error);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(conversationId, failedAt, clientMessageId, error);
+
+  @override
+  String toString() =>
+      'FailedTurnState(conversationId: $conversationId, '
+      'failedAt: $failedAt, clientMessageId: $clientMessageId, '
+      'error: $error)';
 }
 
 @immutable

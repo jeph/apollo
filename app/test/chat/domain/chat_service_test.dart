@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -950,6 +951,328 @@ void main() {
 
       final remaining = await stack.messages.listByConversation('conv-cancel');
       expect(remaining.map((m) => m.serverMessageId), equals([1]));
+    });
+
+    test(
+      'should distinguish relay vs Hermes unreachability, back off reconnects '
+      'exponentially, and preserve disconnectedSince across retries',
+      () async {
+        final stack = TestChatStack.create(
+          initialTime: DateTime.utc(2026, 12, 10, 19, 21),
+          connectError: const ChatGatewayUnavailableException(
+            'TCP connection refused',
+            reason: ChatUnreachableReason.relay,
+          ),
+          reconnectPolicy: ChatReconnectPolicy(
+            maxDelay: const Duration(seconds: 4),
+          ),
+        );
+        addTearDown(stack.dispose);
+
+        await stack.service.connect(_buildTarget());
+
+        final firstDisconnectedAt = DateTime.utc(2026, 12, 10, 19, 21);
+        expect(
+          stack.service.connectionSnapshot,
+          equals(
+            ChatConnectionSnapshot(
+              state: ChatGatewayConnectionState.disconnected,
+              unreachableReason: ChatUnreachableReason.relay,
+              disconnectedSince: firstDisconnectedAt,
+              detail: 'TCP connection refused',
+            ),
+          ),
+        );
+        expect(
+          stack.delayScheduler.pending.map((entry) => entry.delay).toList(),
+          equals([const Duration(seconds: 1)]),
+        );
+
+        stack.clock.advance(const Duration(minutes: 2));
+        stack.gatewayClient.connectError =
+            const ChatGatewayUnavailableException('plugin offline (4404)');
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          stack.service.connectionSnapshot,
+          equals(
+            ChatConnectionSnapshot(
+              state: ChatGatewayConnectionState.disconnected,
+              unreachableReason: ChatUnreachableReason.hermes,
+              disconnectedSince: firstDisconnectedAt,
+              detail: 'plugin offline (4404)',
+            ),
+          ),
+        );
+        expect(
+          stack.delayScheduler.pending.map((entry) => entry.delay).toList(),
+          equals([const Duration(seconds: 2)]),
+        );
+
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          stack.delayScheduler.pending.map((entry) => entry.delay).toList(),
+          equals([const Duration(seconds: 4)]),
+        );
+
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          stack.delayScheduler.pending.map((entry) => entry.delay).toList(),
+          equals([const Duration(seconds: 4)]),
+        );
+
+        stack.gatewayClient.connectError = null;
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          stack.service.connectionSnapshot,
+          equals(const ChatConnectionSnapshot.connected()),
+        );
+        expect(stack.delayScheduler.pending, isEmpty);
+      },
+    );
+
+    test(
+      'should flush queued outbox messages in FIFO order on reconnect, handle '
+      'deduplicated receipts, and stop immediately if connection drops '
+      'mid-flush',
+      () async {
+        final stack = TestChatStack.create(
+          initialTime: DateTime.utc(2026, 12, 10, 19, 21),
+          connectError: const ChatGatewayUnavailableException('plugin offline'),
+        );
+        addTearDown(stack.dispose);
+
+        await stack.service.connect(_buildTarget());
+
+        final first = await stack.service.enqueueNewConversation(
+          'First offline message 🧳',
+        );
+        stack.clock.advance(const Duration(seconds: 10));
+        final second = await stack.service.enqueueMessage(
+          conversationId: first.conversationId,
+          rawText: 'Second offline message',
+        );
+        stack.clock.advance(const Duration(seconds: 10));
+        final third = await stack.service.enqueueNewConversation(
+          'Third message in another thread',
+        );
+
+        await stack.service.flushOutbox();
+        expect(stack.gatewayClient.sentMessages, isEmpty);
+
+        var sendAttempt = 0;
+        stack.gatewayClient
+          ..connectError = null
+          ..onSendMessage = (request) async {
+            sendAttempt += 1;
+            if (sendAttempt == 1) {
+              return ChatSendReceipt(
+                conversationId: request.conversationId,
+                clientMessageId: request.clientMessageId,
+                deduplicated: true,
+              );
+            }
+            if (sendAttempt == 2) {
+              stack.gatewayClient.emitConnectionState(
+                ChatGatewayConnectionState.disconnected,
+              );
+              throw const ChatGatewayUnavailableException(
+                'relay dropped mid-flush',
+                reason: ChatUnreachableReason.relay,
+              );
+            }
+            return ChatSendReceipt(
+              conversationId: request.conversationId,
+              clientMessageId: request.clientMessageId,
+              deduplicated: false,
+            );
+          };
+
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await Future<void>.delayed(Duration.zero);
+        await stack.service.waitForOutboxFlush();
+
+        expect(
+          stack.gatewayClient.sentMessages,
+          equals([
+            RecordedChatSend(
+              conversationId: first.conversationId,
+              clientMessageId: first.clientMessageId,
+              text: 'First offline message 🧳',
+            ),
+            RecordedChatSend(
+              conversationId: second.conversationId,
+              clientMessageId: second.clientMessageId,
+              text: 'Second offline message',
+            ),
+          ]),
+        );
+
+        final persistedFirst = await stack.messages.listByConversation(
+          first.conversationId,
+        );
+        expect(
+          persistedFirst.map((m) => (m.clientMessageId, m.content)).toList(),
+          equals([(first.clientMessageId, 'First offline message 🧳')]),
+        );
+        expect(
+          await stack.outbox.findByClientMessageId(first.clientMessageId),
+          isNull,
+        );
+        expect(
+          (await stack.outbox.findByClientMessageId(second.clientMessageId))
+              ?.status,
+          equals(OutboxMessageStatus.pending),
+        );
+        expect(
+          (await stack.outbox.findByClientMessageId(third.clientMessageId))
+              ?.status,
+          equals(OutboxMessageStatus.pending),
+        );
+
+        await stack.service.reconnectNow();
+        await stack.service.waitForOutboxFlush();
+
+        expect(
+          stack.gatewayClient.sentMessages.skip(2).toList(),
+          equals([
+            RecordedChatSend(
+              conversationId: second.conversationId,
+              clientMessageId: second.clientMessageId,
+              text: 'Second offline message',
+            ),
+            RecordedChatSend(
+              conversationId: third.conversationId,
+              clientMessageId: third.clientMessageId,
+              text: 'Third message in another thread',
+            ),
+          ]),
+        );
+      },
+    );
+
+    test('should not auto-flush rejected outbox messages on reconnect until '
+        'explicitly retried with retryOutboxMessage', () async {
+      final stack = TestChatStack.create();
+      addTearDown(stack.dispose);
+
+      await stack.service.connect(_buildTarget());
+      stack.gatewayClient.sendError = const ChatSendRejectedException(
+        'invalid params',
+      );
+
+      final queued = await stack.service.enqueueNewConversation(
+        'Add a checked bag for the way back.',
+      );
+      await stack.service.flushOutbox();
+
+      final failedRow = await stack.outbox.findByClientMessageId(
+        queued.clientMessageId,
+      );
+      expect(failedRow?.status, equals(OutboxMessageStatus.failed));
+
+      stack.gatewayClient
+        ..sendError = null
+        ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+      await Future<void>.delayed(Duration.zero);
+      expect(stack.delayScheduler.fireNext(), isTrue);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(stack.gatewayClient.sentMessages, hasLength(1));
+
+      await stack.service.retryOutboxMessage(queued.clientMessageId);
+      await stack.service.waitForOutboxFlush();
+
+      expect(
+        stack.gatewayClient.sentMessages,
+        equals([
+          RecordedChatSend(
+            conversationId: queued.conversationId,
+            clientMessageId: queued.clientMessageId,
+            text: 'Add a checked bag for the way back.',
+          ),
+          RecordedChatSend(
+            conversationId: queued.conversationId,
+            clientMessageId: queued.clientMessageId,
+            text: 'Add a checked bag for the way back.',
+          ),
+        ]),
+      );
+      expect(
+        (await stack.outbox.findByClientMessageId(queued.clientMessageId))
+            ?.status,
+        equals(OutboxMessageStatus.sending),
+      );
+    });
+
+    test('should track failed turn state across transient disconnects and send '
+        '/retry when retryFailedTurn is called', () async {
+      final stack = TestChatStack.create();
+      addTearDown(stack.dispose);
+
+      await stack.service.connect(_buildTarget());
+      final failedAt = stack.clock.now().add(const Duration(seconds: 3));
+
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-fail',
+            status: ChatTurnStatus.started,
+            timestamp: stack.clock.now(),
+            clientMessageId: 'msg-1',
+          ),
+        )
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-fail',
+            status: ChatTurnStatus.failed,
+            timestamp: failedAt,
+            clientMessageId: 'msg-1',
+            error: 'HTTP 500: upstream failure',
+          ),
+        );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        stack.service.failedTurns,
+        equals({
+          'conv-fail': FailedTurnState(
+            conversationId: 'conv-fail',
+            failedAt: failedAt,
+            clientMessageId: 'msg-1',
+            error: 'HTTP 500: upstream failure',
+          ),
+        }),
+      );
+
+      stack.gatewayClient.emitConnectionState(
+        ChatGatewayConnectionState.disconnected,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(stack.service.failedTurns.containsKey('conv-fail'), isTrue);
+
+      expect(stack.delayScheduler.fireNext(), isTrue);
+      await Future<void>.delayed(Duration.zero);
+
+      final retryQueued = await stack.service.retryFailedTurn('conv-fail');
+      await stack.service.waitForOutboxFlush();
+
+      expect(stack.service.failedTurns, isEmpty);
+      expect(
+        stack.gatewayClient.sentMessages,
+        equals([
+          RecordedChatSend(
+            conversationId: 'conv-fail',
+            clientMessageId: retryQueued.clientMessageId,
+            text: retryTurnCommandText,
+          ),
+        ]),
+      );
     });
   });
 }

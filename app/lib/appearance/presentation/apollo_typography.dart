@@ -49,6 +49,14 @@ abstract final class ApolloTypography {
     color: colors.ink,
   );
 
+  static TextStyle barSubtitle(ApolloColors colors) => TextStyle(
+    fontFamily: apolloSansFontFamily,
+    fontSize: 12,
+    height: 15 / 12,
+    fontWeight: FontWeight.w400,
+    color: colors.ink3,
+  );
+
   static TextStyle body(ApolloColors colors) => TextStyle(
     fontFamily: apolloSansFontFamily,
     fontSize: 16,

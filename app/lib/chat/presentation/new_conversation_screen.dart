@@ -3,6 +3,7 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
@@ -15,6 +16,7 @@ class NewConversationScreen extends StatelessWidget {
     required this.onOpenMenu,
     required this.onOpenConversation,
     required this.onSubmitMessage,
+    this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.composerError,
     super.key,
   });
@@ -24,6 +26,7 @@ class NewConversationScreen extends StatelessWidget {
   final VoidCallback onOpenMenu;
   final ValueChanged<String> onOpenConversation;
   final Future<bool> Function(String text) onSubmitMessage;
+  final ChatConnectionSnapshot connectionSnapshot;
   final String? composerError;
 
   @override
@@ -39,7 +42,11 @@ class NewConversationScreen extends StatelessWidget {
           const Positioned(right: -104, top: -84, child: _AccentHalo()),
           Column(
             children: [
-              ChatTopBar(onOpenMenu: onOpenMenu),
+              ChatTopBar(
+                onOpenMenu: onOpenMenu,
+                subtitle: formatConnectionBannerSubtitle(connectionSnapshot),
+                showOfflineIndicator: connectionSnapshot.isUnreachable,
+              ),
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.only(bottom: 16),

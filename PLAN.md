@@ -80,7 +80,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Run background delta sync on connect, load older pages on scroll-up, and reconcile cached pages via fingerprints on open/scroll.
 - [x] **19. `plugin` — Turn failure reporting**
   Hook `api_request_error` and `on_stream_end` errors so failed turns emit a failed `turn` event alongside Hermes's failure text.
-- [ ] **20. `app` — Offline outbox flush, connection banners & retry UI**
+- [x] **20. `app` — Offline outbox flush, connection banners & retry UI**
   Distinguish "Can't reach the relay" (45) vs. "Hermes is out of reach" (13), flush Drift outbox on reconnect, show "Not sent / Try again" on rejected `send` (46), and show "Try again" (`/retry`) on failed turns (47).
 
 ---

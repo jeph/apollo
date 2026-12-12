@@ -9,6 +9,8 @@ import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 
+enum _OutboxDispatchOutcome { sent, rejected, unavailable }
+
 final class ChatService {
   new({
     required this._conversations,
@@ -19,6 +21,8 @@ final class ChatService {
     required this._idGenerator,
     required this._clock,
     required this._sha256,
+    required this._delayScheduler,
+    this._reconnectPolicy = const ChatReconnectPolicy.standard(),
     int historyPageSize = defaultMessagePageSize,
   }) : _historyPageSize = _validateHistoryPageSize(historyPageSize);
 
@@ -30,12 +34,15 @@ final class ChatService {
   final ChatIdGenerator _idGenerator;
   final ChatClock _clock;
   final Sha256Digest _sha256;
+  final ChatDelayScheduler _delayScheduler;
+  final ChatReconnectPolicy _reconnectPolicy;
   final int _historyPageSize;
 
   final Set<String> _activeTurnConversations = <String>{};
   final Set<String> _stoppingConversations = <String>{};
   final Map<String, StreamingDraft> _streamingDrafts =
       <String, StreamingDraft>{};
+  final Map<String, FailedTurnState> _failedTurns = <String, FailedTurnState>{};
   final Map<String, ConversationHistoryState> _historyStates =
       <String, ConversationHistoryState>{};
   final Map<String, Completer<void>> _inFlightHistoryOps =
@@ -47,6 +54,8 @@ final class ChatService {
   final StreamController<Map<String, StreamingDraft>>
   _streamingDraftsController =
       StreamController<Map<String, StreamingDraft>>.broadcast();
+  final StreamController<Map<String, FailedTurnState>> _failedTurnsController =
+      StreamController<Map<String, FailedTurnState>>.broadcast();
   final StreamController<Map<String, ConversationHistoryState>>
   _historyStatesController =
       StreamController<Map<String, ConversationHistoryState>>.broadcast();
@@ -54,10 +63,20 @@ final class ChatService {
       StreamController<ChatMessage>.broadcast();
   final StreamController<String> _deletedConversationsController =
       StreamController<String>.broadcast();
+  final StreamController<ChatConnectionSnapshot> _connectionSnapshotController =
+      StreamController<ChatConnectionSnapshot>.broadcast();
   StreamSubscription<ChatGatewayEvent>? _eventsSubscription;
   StreamSubscription<ChatGatewayConnectionState>? _connectionSubscription;
+  ChatGatewayTarget? _activeTarget;
+  ChatConnectionSnapshot _connectionSnapshot =
+      const ChatConnectionSnapshot.initial();
+  ChatTimerHandle? _reconnectTimer;
+  int _reconnectAttempt = 0;
+  bool _connectInFlight = false;
   Future<void>? _pendingEventQueue;
   Future<void>? _backgroundSyncFuture;
+  Future<void>? _outboxFlushFuture;
+  bool _outboxFlushPending = false;
   int _connectionGeneration = 0;
   int _backgroundSyncGeneration = 0;
   bool _disposed = false;
@@ -91,6 +110,12 @@ final class ChatService {
   Map<String, StreamingDraft> get streamingDrafts =>
       Map<String, StreamingDraft>.unmodifiable(_streamingDrafts);
 
+  Stream<Map<String, FailedTurnState>> watchFailedTurns() =>
+      _failedTurnsController.stream;
+
+  Map<String, FailedTurnState> get failedTurns =>
+      Map<String, FailedTurnState>.unmodifiable(_failedTurns);
+
   Stream<Map<String, ConversationHistoryState>> watchHistoryStates() =>
       _historyStatesController.stream;
 
@@ -102,6 +127,11 @@ final class ChatService {
 
   Stream<String> watchDeletedConversations() =>
       _deletedConversationsController.stream;
+
+  Stream<ChatConnectionSnapshot> watchConnectionSnapshot() =>
+      _connectionSnapshotController.stream;
+
+  ChatConnectionSnapshot get connectionSnapshot => _connectionSnapshot;
 
   Stream<ChatGatewayConnectionState> get connectionStates =>
       _gatewayClient.connectionStates;
@@ -118,15 +148,33 @@ final class ChatService {
     }
   }
 
+  Future<void> waitForOutboxFlush() async {
+    final pending = _outboxFlushFuture;
+    if (pending != null) {
+      await pending;
+    }
+  }
+
   Future<void> connect(ChatGatewayTarget target) async {
+    _activeTarget = target;
+    _cancelReconnectTimer();
+    _reconnectAttempt = 0;
     await _outbox.resetInFlightToPending(updatedAt: _clock.now());
     _ensureEventsSubscribed();
-    try {
-      await _gatewayClient.connect(target);
-      await syncConversations();
-    } on ChatException {
+    await _attemptConnect(target);
+  }
+
+  Future<void> reconnectNow() async {
+    final target = _activeTarget;
+    if (_disposed ||
+        target == null ||
+        _connectInFlight ||
+        _isGatewayConnected) {
       return;
     }
+    _cancelReconnectTimer();
+    _reconnectAttempt = 0;
+    await _attemptConnect(target);
   }
 
   Future<void> syncConversations() async {
@@ -136,6 +184,7 @@ final class ChatService {
     );
     for (final conversationId in deletedIds) {
       _clearConversationLiveState(conversationId);
+      _clearFailedTurn(conversationId);
       _clearConversationHistoryState(conversationId);
       _emitDeletedConversation(conversationId);
     }
@@ -193,12 +242,16 @@ final class ChatService {
     );
     await _localStore.deleteConversation(validatedId);
     _clearConversationLiveState(validatedId);
+    _clearFailedTurn(validatedId);
     _clearConversationHistoryState(validatedId);
     _emitDeletedConversation(validatedId);
     return receipt.deleted;
   }
 
   Future<void> disconnect() async {
+    _activeTarget = null;
+    _cancelReconnectTimer();
+    _reconnectAttempt = 0;
     _invalidateHistoryOperations();
     await _eventsSubscription?.cancel();
     _eventsSubscription = null;
@@ -209,7 +262,9 @@ final class ChatService {
       await pending;
     }
     _clearAllLiveState();
+    _clearAllFailedTurns();
     _clearAllHistoryStates();
+    _setConnectionSnapshot(const ChatConnectionSnapshot.initial());
     await _gatewayClient.disconnect();
   }
 
@@ -227,6 +282,7 @@ final class ChatService {
   }) {
     final validatedConversationId = validateConversationId(conversationId);
     final text = validateOutgoingMessageText(rawText);
+    _clearFailedTurn(validatedConversationId);
     return _enqueueValidatedMessage(
       conversationId: validatedConversationId,
       text: text,
@@ -234,31 +290,55 @@ final class ChatService {
   }
 
   Future<void> dispatchOutboxMessage(OutboxMessage message) async {
-    await _outbox.markSending(message.clientMessageId, updatedAt: _clock.now());
-    try {
-      await _gatewayClient.sendMessage(
-        conversationId: message.conversationId,
-        clientMessageId: message.clientMessageId,
-        text: message.text,
-      );
-    } on ChatSendRejectedException catch (error) {
-      await _outbox.markFailed(
-        message.clientMessageId,
-        errorMessage: error.message,
-        updatedAt: _clock.now(),
-      );
-    } on ChatUnauthorizedException catch (error) {
-      await _outbox.markFailed(
-        message.clientMessageId,
-        errorMessage: error.message,
-        updatedAt: _clock.now(),
-      );
-    } on ChatGatewayUnavailableException {
-      await _outbox.markPending(
-        message.clientMessageId,
-        updatedAt: _clock.now(),
-      );
+    await _dispatchSingleOutboxMessage(message);
+  }
+
+  Future<void> flushOutbox() {
+    if (_disposed) {
+      return Future<void>.value();
     }
+    if (!_isGatewayConnected) {
+      _scheduleReconnectIfNeeded();
+      return Future<void>.value();
+    }
+    final activeFlush = _outboxFlushFuture;
+    if (activeFlush != null) {
+      _outboxFlushPending = true;
+      return activeFlush;
+    }
+    late final Future<void> runFuture;
+    runFuture = _runOutboxFlushLoop().whenComplete(() {
+      if (identical(_outboxFlushFuture, runFuture)) {
+        _outboxFlushFuture = null;
+      }
+    });
+    _outboxFlushFuture = runFuture;
+    return runFuture;
+  }
+
+  Future<void> retryOutboxMessage(String clientMessageId) async {
+    final validatedId = validateClientMessageId(clientMessageId);
+    final existing = await _outbox.findByClientMessageId(validatedId);
+    if (existing == null || existing.status != OutboxMessageStatus.failed) {
+      return;
+    }
+    await _outbox.markPending(validatedId, updatedAt: _clock.now());
+    if (_isGatewayConnected) {
+      await flushOutbox();
+      return;
+    }
+    unawaited(reconnectNow());
+  }
+
+  Future<OutboxMessage> retryFailedTurn(String conversationId) async {
+    final validatedId = validateConversationId(conversationId);
+    _clearFailedTurn(validatedId);
+    final queued = await _enqueueValidatedMessage(
+      conversationId: validatedId,
+      text: retryTurnCommandText,
+    );
+    unawaited(flushOutbox());
+    return queued;
   }
 
   Future<bool> stopTurn(String conversationId) async {
@@ -285,6 +365,7 @@ final class ChatService {
   Future<void> clearAllLocalData() async {
     _invalidateHistoryOperations();
     _clearAllLiveState();
+    _clearAllFailedTurns();
     _clearAllHistoryStates();
     await _localStore.clearAll();
   }
@@ -298,9 +379,140 @@ final class ChatService {
     await _activeTurnsController.close();
     await _stoppingTurnsController.close();
     await _streamingDraftsController.close();
+    await _failedTurnsController.close();
     await _historyStatesController.close();
     await _recordedMessagesController.close();
     await _deletedConversationsController.close();
+    await _connectionSnapshotController.close();
+  }
+
+  bool get _isGatewayConnected =>
+      _gatewayClient.connectionState == ChatGatewayConnectionState.connected;
+
+  bool _isTargetStale(ChatGatewayTarget target) =>
+      _disposed || !identical(_activeTarget, target);
+
+  Future<void> _attemptConnect(ChatGatewayTarget target) async {
+    if (_isTargetStale(target) || _connectInFlight) {
+      return;
+    }
+    _connectInFlight = true;
+    _setConnectionSnapshot(
+      ChatConnectionSnapshot(
+        state: ChatGatewayConnectionState.connecting,
+        unreachableReason: _connectionSnapshot.unreachableReason,
+        disconnectedSince: _connectionSnapshot.disconnectedSince,
+        detail: _connectionSnapshot.detail,
+      ),
+    );
+    try {
+      await _gatewayClient.connect(target);
+      if (_isTargetStale(target)) {
+        return;
+      }
+      _reconnectAttempt = 0;
+      _cancelReconnectTimer();
+      _setConnectionSnapshot(const ChatConnectionSnapshot.connected());
+      await _outbox.resetInFlightToPending(updatedAt: _clock.now());
+      await syncConversations();
+      if (_isTargetStale(target) || !_isGatewayConnected) {
+        return;
+      }
+      await flushOutbox();
+    } on ChatGatewayUnavailableException catch (error) {
+      if (_isTargetStale(target)) {
+        return;
+      }
+      _markUnreachable(reason: error.reason, detail: error.message);
+      _scheduleBackoffReconnect(target);
+    } on ChatUnauthorizedException catch (error) {
+      if (_isTargetStale(target)) {
+        return;
+      }
+      _markUnreachable(
+        reason: ChatUnreachableReason.hermes,
+        detail: error.message,
+      );
+    } on ChatException catch (error) {
+      if (_isTargetStale(target) || _isGatewayConnected) {
+        return;
+      }
+      _markUnreachable(
+        reason: ChatUnreachableReason.hermes,
+        detail: error.message,
+      );
+      _scheduleBackoffReconnect(target);
+    } finally {
+      _connectInFlight = false;
+    }
+  }
+
+  Future<void> _runOutboxFlushLoop() async {
+    do {
+      _outboxFlushPending = false;
+      if (_disposed || !_isGatewayConnected) {
+        return;
+      }
+      final pending = await _outbox.listPending();
+      for (final message in pending) {
+        if (_disposed || !_isGatewayConnected) {
+          return;
+        }
+        final outcome = await _dispatchSingleOutboxMessage(message);
+        if (outcome == _OutboxDispatchOutcome.unavailable) {
+          return;
+        }
+      }
+    } while (_outboxFlushPending);
+  }
+
+  Future<_OutboxDispatchOutcome> _dispatchSingleOutboxMessage(
+    OutboxMessage message,
+  ) async {
+    await _outbox.markSending(message.clientMessageId, updatedAt: _clock.now());
+    try {
+      final receipt = await _gatewayClient.sendMessage(
+        conversationId: message.conversationId,
+        clientMessageId: message.clientMessageId,
+        text: message.text,
+      );
+      if (receipt.deduplicated) {
+        await _localStore.recordServerMessage(
+          IncomingChatMessage(
+            conversationId: message.conversationId,
+            clientMessageId: message.clientMessageId,
+            role: ChatMessageRole.user,
+            content: message.text,
+            createdAt: message.createdAt,
+          ),
+        );
+      }
+      return _OutboxDispatchOutcome.sent;
+    } on ChatSendRejectedException catch (error) {
+      await _outbox.markFailed(
+        message.clientMessageId,
+        errorMessage: error.message,
+        updatedAt: _clock.now(),
+      );
+      return _OutboxDispatchOutcome.rejected;
+    } on ChatUnauthorizedException catch (error) {
+      await _outbox.markFailed(
+        message.clientMessageId,
+        errorMessage: error.message,
+        updatedAt: _clock.now(),
+      );
+      return _OutboxDispatchOutcome.rejected;
+    } on ChatGatewayUnavailableException catch (error) {
+      await _outbox.markPending(
+        message.clientMessageId,
+        updatedAt: _clock.now(),
+      );
+      if (!_connectInFlight && _activeTarget != null && !_isGatewayConnected) {
+        _markUnreachable(reason: error.reason, detail: error.message);
+        _scheduleReconnectIfNeeded();
+      }
+      return _OutboxDispatchOutcome.unavailable;
+    }
   }
 
   void _scheduleBackgroundDeltaSync(List<ChatConversationSummary> summaries) {
@@ -704,10 +916,104 @@ final class ChatService {
   }
 
   void _handleConnectionStateChanged(ChatGatewayConnectionState state) {
-    if (state == ChatGatewayConnectionState.disconnected) {
-      _invalidateHistoryOperations();
-      _clearAllLiveState();
-      _clearAllHistoryStates();
+    if (state == ChatGatewayConnectionState.connected) {
+      if (_connectInFlight) {
+        return;
+      }
+      _reconnectAttempt = 0;
+      _cancelReconnectTimer();
+      _setConnectionSnapshot(const ChatConnectionSnapshot.connected());
+      unawaited(_flushAfterExternalReconnect());
+      return;
+    }
+    if (state != ChatGatewayConnectionState.disconnected) {
+      return;
+    }
+    final wasConnected = _connectionSnapshot.isConnected;
+    _invalidateHistoryOperations();
+    _clearAllLiveState();
+    _clearAllHistoryStates();
+    if (_disposed || _connectInFlight) {
+      return;
+    }
+    final target = _activeTarget;
+    if (target == null || !wasConnected) {
+      return;
+    }
+    unawaited(_outbox.resetInFlightToPending(updatedAt: _clock.now()));
+    _markUnreachable(
+      reason:
+          _connectionSnapshot.unreachableReason ?? ChatUnreachableReason.hermes,
+      detail: _connectionSnapshot.detail,
+    );
+    _scheduleReconnect(target, delay: Duration.zero);
+  }
+
+  Future<void> _flushAfterExternalReconnect() async {
+    await _outbox.resetInFlightToPending(updatedAt: _clock.now());
+    await flushOutbox();
+  }
+
+  void _markUnreachable({
+    required ChatUnreachableReason reason,
+    String? detail,
+  }) {
+    _setConnectionSnapshot(
+      ChatConnectionSnapshot(
+        state: ChatGatewayConnectionState.disconnected,
+        unreachableReason: reason,
+        disconnectedSince:
+            _connectionSnapshot.disconnectedSince ?? _clock.now().toUtc(),
+        detail: detail,
+      ),
+    );
+  }
+
+  void _scheduleReconnectIfNeeded() {
+    final target = _activeTarget;
+    if (_disposed ||
+        target == null ||
+        _connectInFlight ||
+        _reconnectTimer != null) {
+      return;
+    }
+    _scheduleBackoffReconnect(target);
+  }
+
+  void _scheduleBackoffReconnect(ChatGatewayTarget target) {
+    _reconnectAttempt += 1;
+    _scheduleReconnect(
+      target,
+      delay: _reconnectPolicy.delayForAttempt(_reconnectAttempt),
+    );
+  }
+
+  void _scheduleReconnect(ChatGatewayTarget target, {required Duration delay}) {
+    if (_isTargetStale(target)) {
+      return;
+    }
+    _cancelReconnectTimer();
+    _reconnectTimer = _delayScheduler.schedule(delay, () {
+      _reconnectTimer = null;
+      if (_isTargetStale(target)) {
+        return;
+      }
+      unawaited(_attemptConnect(target));
+    });
+  }
+
+  void _cancelReconnectTimer() {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+  }
+
+  void _setConnectionSnapshot(ChatConnectionSnapshot next) {
+    if (_connectionSnapshot == next) {
+      return;
+    }
+    _connectionSnapshot = next;
+    if (!_connectionSnapshotController.isClosed) {
+      _connectionSnapshotController.add(next);
     }
   }
 
@@ -732,8 +1038,8 @@ final class ChatService {
         if (message.role == ChatMessageRole.assistant) {
           _clearStreamingDraft(message.conversationId);
         }
-      case ChatTurnEvent(:final conversationId, :final status):
-        _updateTurnActivity(conversationId, status);
+      case ChatTurnEvent():
+        _handleTurnEvent(event);
       case ChatDeltaEvent(
         :final conversationId,
         :final delta,
@@ -750,22 +1056,37 @@ final class ChatService {
         await _localStore.applyConversationEvent(event);
         if (event.action == ChatConversationAction.deleted) {
           _clearConversationLiveState(event.conversationId);
+          _clearFailedTurn(event.conversationId);
           _clearConversationHistoryState(event.conversationId);
           _emitDeletedConversation(event.conversationId);
         }
     }
   }
 
-  void _updateTurnActivity(String conversationId, ChatTurnStatus status) {
-    if (status == ChatTurnStatus.started) {
+  void _handleTurnEvent(ChatTurnEvent event) {
+    final conversationId = event.conversationId;
+    if (event.status == ChatTurnStatus.started) {
       final added = _activeTurnConversations.add(conversationId);
       _clearStreamingDraft(conversationId);
+      _clearFailedTurn(conversationId);
       if (added) {
         _emitActiveTurns();
       }
       return;
     }
     _clearConversationLiveState(conversationId);
+    if (event.status == ChatTurnStatus.failed) {
+      _setFailedTurn(
+        FailedTurnState(
+          conversationId: conversationId,
+          failedAt: event.timestamp,
+          clientMessageId: event.clientMessageId,
+          error: event.error,
+        ),
+      );
+      return;
+    }
+    _clearFailedTurn(conversationId);
   }
 
   void _applyDelta({
@@ -825,6 +1146,27 @@ final class ChatService {
     _clearStreamingDraft(conversationId);
   }
 
+  void _setFailedTurn(FailedTurnState next) {
+    if (_failedTurns[next.conversationId] == next) {
+      return;
+    }
+    _failedTurns[next.conversationId] = next;
+    _emitFailedTurns();
+  }
+
+  void _clearFailedTurn(String conversationId) {
+    if (_failedTurns.remove(conversationId) != null) {
+      _emitFailedTurns();
+    }
+  }
+
+  void _clearAllFailedTurns() {
+    if (_failedTurns.isNotEmpty) {
+      _failedTurns.clear();
+      _emitFailedTurns();
+    }
+  }
+
   void _clearStreamingDraft(String conversationId) {
     if (_streamingDrafts.remove(conversationId) != null) {
       _emitStreamingDrafts();
@@ -857,6 +1199,12 @@ final class ChatService {
   void _emitStreamingDrafts() {
     if (!_streamingDraftsController.isClosed) {
       _streamingDraftsController.add(streamingDrafts);
+    }
+  }
+
+  void _emitFailedTurns() {
+    if (!_failedTurnsController.isClosed) {
+      _failedTurnsController.add(failedTurns);
     }
   }
 

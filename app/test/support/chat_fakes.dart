@@ -80,6 +80,56 @@ typedef HistoryFetchHandler = Future<ChatHistoryPage> Function(
   RecordedHistoryFetch request,
 );
 
+typedef SendMessageHandler = Future<ChatSendReceipt> Function(
+  RecordedChatSend request,
+);
+
+final class ScheduledDelayEntry {
+  new({required this.delay, required this.callback});
+
+  final Duration delay;
+  final void Function() callback;
+  bool cancelled = false;
+  bool fired = false;
+}
+
+final class _ManualChatTimerHandle implements ChatTimerHandle {
+  const new(this._entry);
+
+  final ScheduledDelayEntry _entry;
+
+  @override
+  void cancel() {
+    _entry.cancelled = true;
+  }
+}
+
+final class ManualChatDelayScheduler implements ChatDelayScheduler {
+  final List<ScheduledDelayEntry> entries = <ScheduledDelayEntry>[];
+
+  List<ScheduledDelayEntry> get pending => entries
+      .where((entry) => !entry.cancelled && !entry.fired)
+      .toList(growable: false);
+
+  @override
+  ChatTimerHandle schedule(Duration delay, void Function() callback) {
+    final entry = ScheduledDelayEntry(delay: delay, callback: callback);
+    entries.add(entry);
+    return _ManualChatTimerHandle(entry);
+  }
+
+  bool fireNext() {
+    for (final entry in entries) {
+      if (!entry.cancelled && !entry.fired) {
+        entry.fired = true;
+        entry.callback();
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
 @immutable
 final class RecordedChatRename {
   const new({required this.conversationId, required this.title});
@@ -121,6 +171,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
   ChatException? deleteError;
   ChatException? historyError;
   HistoryFetchHandler? onFetchHistory;
+  SendMessageHandler? onSendMessage;
   bool stopResult;
   bool deleteResult;
   List<ChatConversationSummary> syncedConversations;
@@ -178,13 +229,16 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
     required String clientMessageId,
     required String text,
   }) async {
-    sentMessages.add(
-      RecordedChatSend(
-        conversationId: conversationId,
-        clientMessageId: clientMessageId,
-        text: text,
-      ),
+    final recorded = RecordedChatSend(
+      conversationId: conversationId,
+      clientMessageId: clientMessageId,
+      text: text,
     );
+    sentMessages.add(recorded);
+    final handler = onSendMessage;
+    if (handler != null) {
+      return await handler(recorded);
+    }
     if (sendError != null) {
       throw sendError!;
     }
@@ -335,6 +389,7 @@ final class TestChatStack {
     required this.gatewayClient,
     required this.idGenerator,
     required this.clock,
+    required this.delayScheduler,
     required this.service,
     required this.controller,
   });
@@ -343,6 +398,7 @@ final class TestChatStack {
     DateTime? initialTime,
     ChatException? sendError,
     ChatException? connectError,
+    ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
     int historyPageSize = defaultMessagePageSize,
   }) {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -366,6 +422,7 @@ final class TestChatStack {
     );
     final idGenerator = SequentialChatIdGenerator();
     final clock = FixedChatClock(initialTime);
+    final delayScheduler = ManualChatDelayScheduler();
     final service = ChatService(
       conversations: conversations,
       messages: messages,
@@ -375,6 +432,8 @@ final class TestChatStack {
       idGenerator: idGenerator,
       clock: clock,
       sha256: CryptographySha256Digest(),
+      delayScheduler: delayScheduler,
+      reconnectPolicy: reconnectPolicy,
       historyPageSize: historyPageSize,
     );
     final controller = ChatController(service: service);
@@ -388,6 +447,7 @@ final class TestChatStack {
       gatewayClient: gatewayClient,
       idGenerator: idGenerator,
       clock: clock,
+      delayScheduler: delayScheduler,
       service: service,
       controller: controller,
     );
@@ -397,12 +457,14 @@ final class TestChatStack {
     DateTime? initialTime,
     ChatException? sendError,
     ChatException? connectError,
+    ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
     int historyPageSize = defaultMessagePageSize,
   }) async {
     final stack = TestChatStack.create(
       initialTime: initialTime,
       sendError: sendError,
       connectError: connectError,
+      reconnectPolicy: reconnectPolicy,
       historyPageSize: historyPageSize,
     );
     await stack.db.customSelect('SELECT 1').get();
@@ -417,6 +479,7 @@ final class TestChatStack {
   final FakeChatGatewayClient gatewayClient;
   final SequentialChatIdGenerator idGenerator;
   final FixedChatClock clock;
+  final ManualChatDelayScheduler delayScheduler;
   final ChatService service;
   final ChatController controller;
   bool _controllerDisposed = false;

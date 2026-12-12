@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
@@ -112,5 +113,23 @@ void main() {
         expect(fakeWs.fakeSink.closed, isTrue);
       },
     );
+
+    test('should fail promptly without hanging when real relay socket refuses '
+        'connection', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final unusedPort = server.port;
+      await server.close();
+
+      final connector = WebSocketChannelConnector(
+        connectTimeout: const Duration(seconds: 2),
+      );
+
+      await expectLater(
+        connector
+            .connect(Uri.parse('ws://127.0.0.1:$unusedPort/v1/app/mbx'))
+            .timeout(const Duration(seconds: 3)),
+        throwsA(isA<RpcTransportException>()),
+      );
+    });
   });
 }

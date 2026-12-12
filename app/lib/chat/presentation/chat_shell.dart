@@ -43,14 +43,23 @@ class ChatShell extends StatefulWidget {
   State<ChatShell> createState() => _ChatShellState();
 }
 
-class _ChatShellState extends State<ChatShell> {
+class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   late final ValueNotifier<_GatewaySnapshot> _gatewaySnapshot;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _gatewaySnapshot = ValueNotifier<_GatewaySnapshot>(_currentSnapshot());
     unawaited(_attachGateway(widget.gateway));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        !widget.chatController.connectionSnapshot.isConnected) {
+      unawaited(widget.chatController.reconnectNow());
+    }
   }
 
   @override
@@ -73,6 +82,7 @@ class _ChatShellState extends State<ChatShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _gatewaySnapshot.dispose();
     unawaited(widget.chatController.detachGateway());
     super.dispose();
@@ -130,7 +140,10 @@ class _ChatShellState extends State<ChatShell> {
             gateway: snapshot.gateway,
             connectionStatus: snapshot.status,
             statusDetail: snapshot.statusDetail,
-            onCheckConnection: widget.onCheckConnection,
+            onCheckConnection: () {
+              widget.onCheckConnection();
+              unawaited(widget.chatController.reconnectNow());
+            },
             onPairDifferentGateway: () =>
                 _popToRootThen(routeContext, widget.onPairDifferentGateway),
             onUnpair: () => _popToRootThen(routeContext, widget.onUnpair),
@@ -150,6 +163,7 @@ class _ChatShellState extends State<ChatShell> {
           return NewConversationScreen(
             now: widget.chatController.now(),
             recentConversations: widget.chatController.conversations,
+            connectionSnapshot: widget.chatController.connectionSnapshot,
             onOpenMenu: () => _openConversations(context),
             onOpenConversation: widget.chatController.openConversation,
             onSubmitMessage: widget.chatController.submitMessage,
@@ -160,7 +174,9 @@ class _ChatShellState extends State<ChatShell> {
         return ConversationScreen(
           conversation: widget.chatController.activeConversation,
           timeline: widget.chatController.activeTimeline,
+          connectionSnapshot: widget.chatController.connectionSnapshot,
           streamingText: widget.chatController.activeStreamingText,
+          failedTurn: widget.chatController.activeFailedTurn,
           isWorking: widget.chatController.isActiveConversationWorking,
           isStopping: widget.chatController.isActiveConversationStopping,
           isLoadingOlderHistory: widget.chatController.isLoadingOlderHistory,
@@ -172,6 +188,8 @@ class _ChatShellState extends State<ChatShell> {
           onStopTurn: () async {
             await widget.chatController.stopActiveTurn();
           },
+          onRetryOutboxMessage: widget.chatController.retryOutboxMessage,
+          onRetryFailedTurn: widget.chatController.retryActiveFailedTurn,
           composerError: widget.chatController.composerError,
         );
       },

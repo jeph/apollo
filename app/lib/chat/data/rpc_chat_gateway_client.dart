@@ -203,6 +203,12 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       throw ChatUnauthorizedException(error.message);
     } on GatewayUnavailableRpcException catch (error) {
       throw ChatGatewayUnavailableException(error.message);
+    } on RpcTransportException catch (error) {
+      await _closeActiveSession();
+      throw ChatGatewayUnavailableException(
+        error.message,
+        reason: _classifyTransportUnreachableReason(error),
+      );
     } on ApolloRpcException catch (error) {
       await _closeActiveSession();
       throw ChatGatewayUnavailableException(error.message);
@@ -274,6 +280,15 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     } on UnauthorizedRpcException catch (error) {
       _setConnectionState(ChatGatewayConnectionState.disconnected);
       throw ChatUnauthorizedException(error.message);
+    } on GatewayUnavailableRpcException catch (error) {
+      _setConnectionState(ChatGatewayConnectionState.disconnected);
+      throw ChatGatewayUnavailableException(error.message);
+    } on RpcTransportException catch (error) {
+      _setConnectionState(ChatGatewayConnectionState.disconnected);
+      throw ChatGatewayUnavailableException(
+        error.message,
+        reason: _classifyTransportUnreachableReason(error),
+      );
     } on NoiseSessionException catch (error) {
       _setConnectionState(ChatGatewayConnectionState.disconnected);
       throw ChatGatewayUnavailableException(error.message);
@@ -463,6 +478,14 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       _connectionController.add(next);
     }
   }
+}
+
+ChatUnreachableReason _classifyTransportUnreachableReason(
+  RpcTransportException error,
+) {
+  return isHermesUnavailableRelayCloseCode(error.errorCode)
+      ? ChatUnreachableReason.hermes
+      : ChatUnreachableReason.relay;
 }
 
 Future<void> _ignoreCloseErrors(Future<void> future) async {

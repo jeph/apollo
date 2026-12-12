@@ -1,6 +1,7 @@
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/data/shared_preferences_appearance_repository.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/data/dart_chat_delay_scheduler.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
@@ -103,6 +104,7 @@ Future<void> main() async {
     idGenerator: RandomChatIdGenerator(),
     clock: const SystemChatClock(),
     sha256: sha256,
+    delayScheduler: const DartChatDelayScheduler(),
   );
   final chatController = ChatController(service: chatService);
 

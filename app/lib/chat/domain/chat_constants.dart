@@ -8,3 +8,6 @@ const maxConversationTitleLength = 100;
 const maxConversationPreviewCharacters = 160;
 const recentConversationsPreviewLimit = 3;
 const defaultConversationTitle = 'New conversation';
+const defaultInitialReconnectDelay = Duration(seconds: 1);
+const defaultMaxReconnectDelay = Duration(seconds: 15);
+const retryTurnCommandText = '/retry';

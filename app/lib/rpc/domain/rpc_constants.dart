@@ -16,7 +16,14 @@ const rpcEventConversation = 'conversation';
 
 const relayAppPathPrefix = '/v1/app';
 const relayDeviceIdQueryParam = 'device_id';
+const defaultRelayConnectTimeout = Duration(seconds: 10);
 
 const relayCloseCodePluginOffline = 4404;
 const relayCloseCodePluginConnectTimeout = 4408;
 const relayCloseCodeTooManyPendingSessions = 4413;
+
+bool isHermesUnavailableRelayCloseCode(int? closeCode) {
+  return closeCode == relayCloseCodePluginOffline ||
+      closeCode == relayCloseCodePluginConnectTimeout ||
+      closeCode == relayCloseCodeTooManyPendingSessions;
+}

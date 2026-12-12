@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
+import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -62,20 +63,33 @@ final class WebSocketBinaryChannel implements BinaryTransportChannel {
 }
 
 final class WebSocketChannelConnector implements WebSocketTransportConnector {
-  new({WebSocketChannelOpener? opener})
-    : _opener = opener ?? WebSocketChannel.connect;
+  new({
+    WebSocketChannelOpener? opener,
+    this.connectTimeout = defaultRelayConnectTimeout,
+  }) : _opener = opener ?? WebSocketChannel.connect;
 
   final WebSocketChannelOpener _opener;
+  final Duration connectTimeout;
 
   @override
   Future<BinaryTransportChannel> connect(Uri uri) async {
     final channel = _opener(uri);
     try {
-      await channel.ready;
+      await channel.ready.timeout(connectTimeout);
     } on Object catch (error) {
-      await channel.sink.close();
+      // Do not await sink.close(): AdapterWebSocketChannel never attaches a
+      // stream listener on connect failure, so awaiting sink.close() hangs.
+      unawaited(_ignoreSinkCloseErrors(channel.sink.close()));
       throw RpcTransportException('failed to connect to relay $uri: $error');
     }
     return WebSocketBinaryChannel(channel);
+  }
+}
+
+Future<void> _ignoreSinkCloseErrors(Future<void> future) async {
+  try {
+    await future;
+  } on Object {
+    return;
   }
 }

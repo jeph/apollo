@@ -59,7 +59,7 @@ final class GatewayConnectionService {
     } on Object {
       final closeCode = transport.closeCode;
       await transport.close();
-      if (_isGatewayUnavailableCloseCode(closeCode)) {
+      if (isHermesUnavailableRelayCloseCode(closeCode)) {
         throw RpcTransportException(
           'Hermes gateway is currently unavailable (close code $closeCode)',
           errorCode: closeCode,
@@ -80,11 +80,5 @@ final class GatewayConnectionService {
       await client.close();
       rethrow;
     }
-  }
-
-  static bool _isGatewayUnavailableCloseCode(int? closeCode) {
-    return closeCode == relayCloseCodePluginOffline ||
-        closeCode == relayCloseCodePluginConnectTimeout ||
-        closeCode == relayCloseCodeTooManyPendingSessions;
   }
 }

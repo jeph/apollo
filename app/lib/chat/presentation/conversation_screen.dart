@@ -5,6 +5,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
@@ -23,12 +24,16 @@ class ConversationScreen extends StatefulWidget {
     required this.onOpenMenu,
     required this.onStartNewConversation,
     required this.onSubmitMessage,
+    this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.streamingText,
+    this.failedTurn,
     this.isStopping = false,
     this.isLoadingOlderHistory = false,
     this.canLoadOlderHistory = false,
     this.onLoadOlderHistory,
     this.onStopTurn,
+    this.onRetryOutboxMessage,
+    this.onRetryFailedTurn,
     this.composerError,
     this.onTapLink,
     super.key,
@@ -36,7 +41,9 @@ class ConversationScreen extends StatefulWidget {
 
   final Conversation? conversation;
   final List<ChatTimelineEntry> timeline;
+  final ChatConnectionSnapshot connectionSnapshot;
   final String? streamingText;
+  final FailedTurnState? failedTurn;
   final bool isWorking;
   final bool isStopping;
   final bool isLoadingOlderHistory;
@@ -46,6 +53,8 @@ class ConversationScreen extends StatefulWidget {
   final VoidCallback onStartNewConversation;
   final Future<bool> Function(String text) onSubmitMessage;
   final Future<void> Function()? onStopTurn;
+  final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
+  final Future<void> Function()? onRetryFailedTurn;
   final String? composerError;
   final ApolloMarkdownLinkHandler? onTapLink;
 
@@ -99,7 +108,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
     final grew =
         widget.timeline.length > oldWidget.timeline.length ||
-        (widget.isWorking && !oldWidget.isWorking);
+        (widget.isWorking && !oldWidget.isWorking) ||
+        (widget.failedTurn != null && oldWidget.failedTurn == null) ||
+        (widget.connectionSnapshot.isUnreachable &&
+            !oldWidget.connectionSnapshot.isUnreachable);
     final streamingGrew =
         widget.streamingText != oldWidget.streamingText &&
         _hasVisibleStreamingText(widget.streamingText);
@@ -202,30 +214,71 @@ class _ConversationScreenState extends State<ConversationScreen> {
     return accepted;
   }
 
-  Widget _buildTailItem(String? streamingText) {
-    if (streamingText != null && streamingText.trim().isNotEmpty) {
-      return Padding(
-        padding: EdgeInsets.only(top: widget.timeline.isEmpty ? 0 : 16),
+  Widget _buildRow(_ConversationListRow row) {
+    return switch (row) {
+      _OlderHistoryRow() => const _OlderHistoryLoadingIndicator(),
+      _TimelineEntryRow(
+        :final entry,
+        :final isFirst,
+        :final showDaySeparator,
+      ) =>
+        _TimelineItem(
+          key: ValueKey<String>(entry.stableKey),
+          entry: entry,
+          isFirst: isFirst,
+          showDaySeparator: showDaySeparator,
+          onRetryOutboxMessage: widget.onRetryOutboxMessage,
+          onTapLink: widget.onTapLink,
+        ),
+      _ConnectionStatusRow(:final label, :final isFirst) => Padding(
+        key: const ValueKey<String>('connection-status-line'),
+        padding: EdgeInsets.only(top: isFirst ? 0 : 16),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: ApolloTypography.caption(context.apolloColors),
+        ),
+      ),
+      _StreamingTailRow(:final streamingText, :final isFirst) => Padding(
+        padding: EdgeInsets.only(top: isFirst ? 0 : 16),
         child: ApolloMarkdownBody(
           key: const ValueKey<String>('streaming-reply'),
           data: streamingText,
           selectable: false,
           onTapLink: widget.onTapLink,
         ),
-      );
-    }
-    return const Padding(
-      padding: EdgeInsets.only(top: 12),
-      child: _WorkingIndicator(),
-    );
+      ),
+      _WorkingTailRow() => const Padding(
+        padding: EdgeInsets.only(top: 12),
+        child: _WorkingIndicator(),
+      ),
+      _FailedTurnTailRow(
+        :final failedTurn,
+        :final showFallbackError,
+        :final isFirst,
+      ) =>
+        Padding(
+          padding: EdgeInsets.only(top: isFirst ? 0 : 14),
+          child: _FailedTurnRetrySection(
+            failedTurn: failedTurn,
+            showFallbackError: showFallbackError,
+            onRetry: widget.onRetryFailedTurn,
+          ),
+        ),
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final title = resolveConversationDisplayTitle(widget.conversation);
-    final hasStreamingText = _hasVisibleStreamingText(widget.streamingText);
-    final showTailSlot = hasStreamingText || widget.isWorking;
-    final leadingSlots = widget.isLoadingOlderHistory ? 1 : 0;
+    final rows = _buildConversationRows(
+      timeline: widget.timeline,
+      connectionSnapshot: widget.connectionSnapshot,
+      streamingText: widget.streamingText,
+      failedTurn: widget.failedTurn,
+      isWorking: widget.isWorking,
+      isLoadingOlderHistory: widget.isLoadingOlderHistory,
+    );
 
     return Scaffold(
       body: Column(
@@ -233,6 +286,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ChatTopBar(
             onOpenMenu: widget.onOpenMenu,
             title: title,
+            subtitle: formatConnectionBannerSubtitle(widget.connectionSnapshot),
+            showOfflineIndicator: widget.connectionSnapshot.isUnreachable,
             trailing: ApolloRoundIconButton(
               tooltip: 'New conversation',
               onPressed: widget.onStartNewConversation,
@@ -245,32 +300,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
               child: ListView.builder(
                 controller: _scrollController,
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-                itemCount:
-                    leadingSlots +
-                    widget.timeline.length +
-                    (showTailSlot ? 1 : 0),
-                itemBuilder: (context, index) {
-                  if (widget.isLoadingOlderHistory && index == 0) {
-                    return const _OlderHistoryLoadingIndicator();
-                  }
-                  final timelineIndex = index - leadingSlots;
-                  if (timelineIndex == widget.timeline.length) {
-                    return _buildTailItem(widget.streamingText);
-                  }
-                  final entry = widget.timeline[timelineIndex];
-                  final previous = timelineIndex > 0
-                      ? widget.timeline[timelineIndex - 1]
-                      : null;
-                  return _TimelineItem(
-                    key: ValueKey<String>(entry.stableKey),
-                    entry: entry,
-                    isFirst: timelineIndex == 0,
-                    showDaySeparator:
-                        previous == null ||
-                        !isSameLocalDay(previous.createdAt, entry.createdAt),
-                    onTapLink: widget.onTapLink,
-                  );
-                },
+                itemCount: rows.length,
+                itemBuilder: (context, index) => _buildRow(rows[index]),
               ),
             ),
           ),
@@ -286,6 +317,124 @@ class _ConversationScreenState extends State<ConversationScreen> {
       ),
     );
   }
+}
+
+sealed class _ConversationListRow {
+  const new();
+}
+
+final class _OlderHistoryRow extends _ConversationListRow {
+  const new();
+}
+
+final class _TimelineEntryRow extends _ConversationListRow {
+  const new({
+    required this.entry,
+    required this.isFirst,
+    required this.showDaySeparator,
+  });
+
+  final ChatTimelineEntry entry;
+  final bool isFirst;
+  final bool showDaySeparator;
+}
+
+final class _ConnectionStatusRow extends _ConversationListRow {
+  const new({required this.label, required this.isFirst});
+
+  final String label;
+  final bool isFirst;
+}
+
+final class _StreamingTailRow extends _ConversationListRow {
+  const new({required this.streamingText, required this.isFirst});
+
+  final String streamingText;
+  final bool isFirst;
+}
+
+final class _WorkingTailRow extends _ConversationListRow {
+  const new();
+}
+
+final class _FailedTurnTailRow extends _ConversationListRow {
+  const new({
+    required this.failedTurn,
+    required this.showFallbackError,
+    required this.isFirst,
+  });
+
+  final FailedTurnState failedTurn;
+  final bool showFallbackError;
+  final bool isFirst;
+}
+
+bool _isQueuedOutboxEntry(ChatTimelineEntry entry) {
+  return entry is OutboxMessageEntry &&
+      entry.outboxMessage.status != OutboxMessageStatus.failed;
+}
+
+List<_ConversationListRow> _buildConversationRows({
+  required List<ChatTimelineEntry> timeline,
+  required ChatConnectionSnapshot connectionSnapshot,
+  required String? streamingText,
+  required FailedTurnState? failedTurn,
+  required bool isWorking,
+  required bool isLoadingOlderHistory,
+}) {
+  final rows = <_ConversationListRow>[
+    if (isLoadingOlderHistory) const _OlderHistoryRow(),
+  ];
+  final statusLine = formatConnectionStatusLine(connectionSnapshot);
+  var statusInserted = false;
+
+  for (var i = 0; i < timeline.length; i++) {
+    final entry = timeline[i];
+    if (statusLine != null && !statusInserted && _isQueuedOutboxEntry(entry)) {
+      rows.add(_ConnectionStatusRow(label: statusLine, isFirst: rows.isEmpty));
+      statusInserted = true;
+    }
+    final previous = i > 0 ? timeline[i - 1] : null;
+    rows.add(
+      _TimelineEntryRow(
+        entry: entry,
+        isFirst: rows.isEmpty,
+        showDaySeparator:
+            previous == null ||
+            !isSameLocalDay(previous.createdAt, entry.createdAt),
+      ),
+    );
+  }
+
+  if (statusLine != null && !statusInserted) {
+    rows.add(_ConnectionStatusRow(label: statusLine, isFirst: rows.isEmpty));
+  }
+
+  final hasStreamingText = _hasVisibleStreamingText(streamingText);
+  if (hasStreamingText) {
+    rows.add(
+      _StreamingTailRow(streamingText: streamingText!, isFirst: rows.isEmpty),
+    );
+    return rows;
+  }
+  if (isWorking) {
+    rows.add(const _WorkingTailRow());
+    return rows;
+  }
+  if (failedTurn != null) {
+    final lastEntry = timeline.isEmpty ? null : timeline.last;
+    final hasAssistantFailureText =
+        lastEntry is PersistedMessageEntry &&
+        lastEntry.message.role == ChatMessageRole.assistant;
+    rows.add(
+      _FailedTurnTailRow(
+        failedTurn: failedTurn,
+        showFallbackError: !hasAssistantFailureText,
+        isFirst: rows.isEmpty,
+      ),
+    );
+  }
+  return rows;
 }
 
 bool _didPrependTimeline(
@@ -327,6 +476,7 @@ class _TimelineItem extends StatelessWidget {
     required this.entry,
     required this.isFirst,
     required this.showDaySeparator,
+    this.onRetryOutboxMessage,
     this.onTapLink,
     super.key,
   });
@@ -334,6 +484,7 @@ class _TimelineItem extends StatelessWidget {
   final ChatTimelineEntry entry;
   final bool isFirst;
   final bool showDaySeparator;
+  final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final ApolloMarkdownLinkHandler? onTapLink;
 
   @override
@@ -353,7 +504,11 @@ class _TimelineItem extends StatelessWidget {
                 style: ApolloTypography.caption(colors),
               ),
             ),
-          _TimelineEntryWidget(entry: entry, onTapLink: onTapLink),
+          _TimelineEntryWidget(
+            entry: entry,
+            onRetryOutboxMessage: onRetryOutboxMessage,
+            onTapLink: onTapLink,
+          ),
         ],
       ),
     );
@@ -361,9 +516,10 @@ class _TimelineItem extends StatelessWidget {
 }
 
 class _TimelineEntryWidget extends StatelessWidget {
-  const new({required this.entry, this.onTapLink});
+  const new({required this.entry, this.onRetryOutboxMessage, this.onTapLink});
 
   final ChatTimelineEntry entry;
+  final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final ApolloMarkdownLinkHandler? onTapLink;
 
   @override
@@ -379,18 +535,24 @@ class _TimelineEntryWidget extends StatelessWidget {
       OutboxMessageEntry(:final outboxMessage) => _UserMessageBubble(
         text: outboxMessage.text,
         outboxStatus: outboxMessage.status,
-        errorMessage: outboxMessage.errorMessage,
+        onRetry:
+            outboxMessage.status == OutboxMessageStatus.failed &&
+                onRetryOutboxMessage != null
+            ? () => unawaited(
+                onRetryOutboxMessage!(outboxMessage.clientMessageId),
+              )
+            : null,
       ),
     };
   }
 }
 
 class _UserMessageBubble extends StatelessWidget {
-  const new({required this.text, this.outboxStatus, this.errorMessage});
+  const new({required this.text, this.outboxStatus, this.onRetry});
 
   final String text;
   final OutboxMessageStatus? outboxStatus;
-  final String? errorMessage;
+  final VoidCallback? onRetry;
 
   static const BorderRadius _bubbleRadius = BorderRadius.only(
     topLeft: Radius.circular(24),
@@ -408,51 +570,201 @@ class _UserMessageBubble extends StatelessWidget {
     );
     final isQueued = outboxStatus == OutboxMessageStatus.pending;
     final isFailed = outboxStatus == OutboxMessageStatus.failed;
+    final isOutlined = isQueued || isFailed;
+    final textColor = isOutlined ? colors.ink : colors.bubbleInk;
 
-    final bubbleDecoration = BoxDecoration(
-      color: isQueued ? Colors.transparent : colors.bubble,
-      borderRadius: _bubbleRadius,
-      border: isQueued
-          ? Border.all(color: colors.line2, width: 1.5)
-          : isFailed
-          ? Border.all(color: colors.alert, width: 1.5)
-          : null,
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+      child: SelectableText(
+        text,
+        style: ApolloTypography.body(colors).copyWith(color: textColor),
+      ),
     );
-    final textColor = isQueued ? colors.ink : colors.bubbleInk;
 
-    final statusLabel = switch (outboxStatus) {
-      OutboxMessageStatus.pending => 'Queued',
-      OutboxMessageStatus.sending => 'Sending...',
-      OutboxMessageStatus.failed => errorMessage ?? 'Not sent',
-      null => null,
-    };
+    final Widget bubble;
+    if (isQueued) {
+      bubble = CustomPaint(
+        painter: _DashedRRectBorderPainter(
+          color: colors.line2,
+          borderRadius: _bubbleRadius,
+        ),
+        child: body,
+      );
+    } else {
+      bubble = DecoratedBox(
+        decoration: BoxDecoration(
+          color: isFailed ? Colors.transparent : colors.bubble,
+          borderRadius: _bubbleRadius,
+          border: isFailed ? Border.all(color: colors.alert, width: 1.5) : null,
+        ),
+        child: body,
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxBubbleWidth),
-          child: DecoratedBox(
-            decoration: bubbleDecoration,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-              child: SelectableText(
-                text,
-                style: ApolloTypography.body(colors).copyWith(color: textColor),
+          child: bubble,
+        ),
+        if (outboxStatus != null) ...[
+          const SizedBox(height: 7),
+          _OutboxStatusMeta(status: outboxStatus!, onRetry: onRetry),
+        ],
+      ],
+    );
+  }
+}
+
+class _OutboxStatusMeta extends StatelessWidget {
+  const new({required this.status, this.onRetry});
+
+  final OutboxMessageStatus status;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    if (status == OutboxMessageStatus.failed) {
+      return Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 10,
+        runSpacing: 4,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline_rounded, size: 14, color: colors.alert),
+              const SizedBox(width: 6),
+              Text(
+                'Not sent',
+                style: ApolloTypography.caption(colors)
+                    .copyWith(color: colors.alert),
+              ),
+            ],
+          ),
+          if (onRetry != null)
+            InkWell(
+              onTap: onRetry,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                child: Text(
+                  'Try again',
+                  style: ApolloTypography.caption(colors)
+                      .copyWith(color: colors.ink, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
+    final label = status == OutboxMessageStatus.sending
+        ? 'Sending...'
+        : 'Sends when Hermes is back';
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.schedule_rounded, size: 13, color: colors.ink3),
+        const SizedBox(width: 6),
+        Flexible(child: Text(label, style: ApolloTypography.caption(colors))),
+      ],
+    );
+  }
+}
+
+class _FailedTurnRetrySection extends StatelessWidget {
+  const new({
+    required this.failedTurn,
+    required this.showFallbackError,
+    this.onRetry,
+  });
+
+  final FailedTurnState failedTurn;
+  final bool showFallbackError;
+  final Future<void> Function()? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final fallbackMessage =
+        failedTurn.error ??
+        "Something went wrong and I couldn't finish this reply.";
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showFallbackError) ...[
+          SelectableText(fallbackMessage, style: ApolloTypography.body(colors)),
+          const SizedBox(height: 12),
+        ],
+        Material(
+          color: colors.sunk,
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            key: const ValueKey<String>('retry-failed-turn-button'),
+            onTap: onRetry == null ? null : () => unawaited(onRetry!()),
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.refresh_rounded, size: 16, color: colors.ink),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Try again',
+                    style: ApolloTypography.segmentLabel(colors.ink),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-        if (statusLabel != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            statusLabel,
-            style: ApolloTypography.caption(colors)
-                .copyWith(color: isFailed ? colors.alert : colors.ink3),
-          ),
-        ],
       ],
     );
+  }
+}
+
+class _DashedRRectBorderPainter extends CustomPainter {
+  const new({required this.color, required this.borderRadius});
+
+  static const double _strokeWidth = 1.5;
+  static const double _dashLength = 5;
+  static const double _gapLength = 4;
+
+  final Color color;
+  final BorderRadius borderRadius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = borderRadius.toRRect(rect).deflate(_strokeWidth / 2);
+    final path = Path()..addRRect(rrect);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final end = math.min(distance + _dashLength, metric.length);
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance += _dashLength + _gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRRectBorderPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.borderRadius != borderRadius;
   }
 }
 

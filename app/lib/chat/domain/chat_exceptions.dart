@@ -1,3 +1,5 @@
+import 'package:apollo/chat/domain/chat_models.dart';
+
 sealed class ChatException implements Exception {
   const new(this.message);
 
@@ -16,7 +18,9 @@ sealed class ChatException implements Exception {
 }
 
 final class ChatGatewayUnavailableException extends ChatException {
-  const new(super.message);
+  const new(super.message, {this.reason = ChatUnreachableReason.hermes});
+
+  final ChatUnreachableReason reason;
 }
 
 final class ChatSendRejectedException extends ChatException {

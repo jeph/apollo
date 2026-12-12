@@ -9,10 +9,11 @@ import 'package:flutter/foundation.dart';
 
 final class ChatController extends ChangeNotifier {
   new({required this._service})
-    : _connectionState = _service.connectionState,
+    : _connectionSnapshot = _service.connectionSnapshot,
       _activeTurnConversations = _service.activeTurnConversations,
       _stoppingConversations = _service.stoppingConversations,
       _streamingDrafts = _service.streamingDrafts,
+      _failedTurns = _service.failedTurns,
       _historyStates = _service.historyStates {
     _conversationsSub = _service.watchConversations().listen((items) {
       _conversations = items;
@@ -32,6 +33,10 @@ final class ChatController extends ChangeNotifier {
       _streamingDrafts = drafts;
       notifyListeners();
     });
+    _failedTurnsSub = _service.watchFailedTurns().listen((failed) {
+      _failedTurns = failed;
+      notifyListeners();
+    });
     _historyStatesSub = _service.watchHistoryStates().listen((states) {
       _historyStates = states;
       notifyListeners();
@@ -42,12 +47,13 @@ final class ChatController extends ChangeNotifier {
     _deletedConversationsSub = _service.watchDeletedConversations().listen(
       _handleDeletedConversation,
     );
-    _connectionStateSub = _service.connectionStates.listen((state) {
-      final previous = _connectionState;
-      _connectionState = state;
+    _connectionSnapshotSub = _service.watchConnectionSnapshot().listen((
+      snapshot,
+    ) {
+      final wasConnected = _connectionSnapshot.isConnected;
+      _connectionSnapshot = snapshot;
       notifyListeners();
-      if (previous != ChatGatewayConnectionState.connected &&
-          state == ChatGatewayConnectionState.connected) {
+      if (!wasConnected && snapshot.isConnected) {
         final activeId = _activeConversationId;
         if (activeId != null) {
           unawaited(_service.reconcileConversationOnOpen(activeId));
@@ -63,11 +69,12 @@ final class ChatController extends ChangeNotifier {
   late final StreamSubscription<Set<String>> _stoppingTurnsSub;
   late final StreamSubscription<Map<String, StreamingDraft>>
   _streamingDraftsSub;
+  late final StreamSubscription<Map<String, FailedTurnState>> _failedTurnsSub;
   late final StreamSubscription<Map<String, ConversationHistoryState>>
   _historyStatesSub;
   late final StreamSubscription<ChatMessage> _recordedMessagesSub;
   late final StreamSubscription<String> _deletedConversationsSub;
-  late final StreamSubscription<ChatGatewayConnectionState> _connectionStateSub;
+  late final StreamSubscription<ChatConnectionSnapshot> _connectionSnapshotSub;
 
   StreamSubscription<Conversation?>? _activeConversationSub;
   StreamSubscription<List<ChatMessage>>? _activeMessagesSub;
@@ -83,8 +90,9 @@ final class ChatController extends ChangeNotifier {
   Set<String> _activeTurnConversations;
   Set<String> _stoppingConversations;
   Map<String, StreamingDraft> _streamingDrafts;
+  Map<String, FailedTurnState> _failedTurns;
   Map<String, ConversationHistoryState> _historyStates;
-  ChatGatewayConnectionState _connectionState;
+  ChatConnectionSnapshot _connectionSnapshot;
   String? _composerError;
   bool _isSyncing = false;
   bool _isDisposed = false;
@@ -97,13 +105,17 @@ final class ChatController extends ChangeNotifier {
 
   List<ChatTimelineEntry> get activeTimeline => _activeTimeline;
 
-  ChatGatewayConnectionState get connectionState => _connectionState;
+  ChatConnectionSnapshot get connectionSnapshot => _connectionSnapshot;
+
+  ChatGatewayConnectionState get connectionState => _connectionSnapshot.state;
 
   String? get composerError => _composerError;
 
   bool get isSyncing => _isSyncing;
 
   Set<String> get activeTurnConversations => _activeTurnConversations;
+
+  Map<String, FailedTurnState> get failedTurns => _failedTurns;
 
   bool isConversationWorking(String conversationId) =>
       _activeTurnConversations.contains(conversationId);
@@ -123,14 +135,17 @@ final class ChatController extends ChangeNotifier {
       ? null
       : _streamingDrafts[_activeConversationId]?.text;
 
+  FailedTurnState? get activeFailedTurn => _activeConversationId == null
+      ? null
+      : _failedTurns[_activeConversationId];
+
   bool get isLoadingOlderHistory =>
       _activeConversationId != null &&
       (_historyStates[_activeConversationId]?.isLoadingOlder ?? false);
 
   bool get canLoadOlderHistory {
     final activeId = _activeConversationId;
-    if (activeId == null ||
-        _connectionState != ChatGatewayConnectionState.connected) {
+    if (activeId == null || !_connectionSnapshot.isConnected) {
       return false;
     }
     final state = _historyStates[activeId];
@@ -148,6 +163,10 @@ final class ChatController extends ChangeNotifier {
 
   Future<void> detachGateway() {
     return _service.disconnect();
+  }
+
+  Future<void> reconnectNow() {
+    return _service.reconnectNow();
   }
 
   Future<String?> syncConversations() async {
@@ -278,8 +297,28 @@ final class ChatController extends ChangeNotifier {
       );
     }
 
-    unawaited(_service.dispatchOutboxMessage(enqueued));
+    unawaited(_service.flushOutbox());
     return true;
+  }
+
+  Future<void> retryOutboxMessage(String clientMessageId) async {
+    if (_composerError != null) {
+      _composerError = null;
+      notifyListeners();
+    }
+    await _service.retryOutboxMessage(clientMessageId);
+  }
+
+  Future<void> retryActiveFailedTurn() async {
+    final activeId = _activeConversationId;
+    if (activeId == null) {
+      return;
+    }
+    if (_composerError != null) {
+      _composerError = null;
+      notifyListeners();
+    }
+    await _service.retryFailedTurn(activeId);
   }
 
   Future<bool> stopActiveTurn() async {
@@ -383,10 +422,11 @@ final class ChatController extends ChangeNotifier {
     unawaited(_activeTurnsSub.cancel());
     unawaited(_stoppingTurnsSub.cancel());
     unawaited(_streamingDraftsSub.cancel());
+    unawaited(_failedTurnsSub.cancel());
     unawaited(_historyStatesSub.cancel());
     unawaited(_recordedMessagesSub.cancel());
     unawaited(_deletedConversationsSub.cancel());
-    unawaited(_connectionStateSub.cancel());
+    unawaited(_connectionSnapshotSub.cancel());
 
     _clearActiveConversationState();
     super.dispose();

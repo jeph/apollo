@@ -1,5 +1,6 @@
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:meta/meta.dart';
 
 const List<String> _weekdayNames = [
@@ -184,6 +185,32 @@ String formatClockTime(DateTime localTime) {
   final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
   final minute = localTime.minute.toString().padLeft(2, '0');
   return '$hour12:$minute $period';
+}
+
+String? formatConnectionBannerSubtitle(ChatConnectionSnapshot snapshot) {
+  if (!snapshot.isUnreachable) {
+    return null;
+  }
+  return switch (snapshot.unreachableReason!) {
+    ChatUnreachableReason.relay => "Can't reach the relay",
+    ChatUnreachableReason.hermes => 'Hermes is out of reach',
+  };
+}
+
+String? formatConnectionStatusLine(ChatConnectionSnapshot snapshot) {
+  if (!snapshot.isUnreachable) {
+    return null;
+  }
+  final since = snapshot.disconnectedSince;
+  if (since == null) {
+    return null;
+  }
+  final formattedTime = formatClockTime(since.toLocal());
+  return switch (snapshot.unreachableReason!) {
+    ChatUnreachableReason.relay =>
+      'No answer from the relay since $formattedTime',
+    ChatUnreachableReason.hermes => 'Connection lost at $formattedTime',
+  };
 }
 
 bool isSameLocalDay(DateTime a, DateTime b) {

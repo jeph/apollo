@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:meta/meta.dart';
@@ -11,6 +12,107 @@ enum ChatGatewayConnectionState { disconnected, connecting, connected }
 enum ChatConversationTitleSource { derived, llm, user }
 
 enum ChatConversationAction { created, updated, deleted }
+
+@immutable
+final class ChatConnectionSnapshot {
+  new({
+    required this.state,
+    this.unreachableReason,
+    DateTime? disconnectedSince,
+    this.detail,
+  }) : disconnectedSince = disconnectedSince?.toUtc();
+
+  const new initial()
+    : state = ChatGatewayConnectionState.disconnected,
+      unreachableReason = null,
+      disconnectedSince = null,
+      detail = null;
+
+  const new connected()
+    : state = ChatGatewayConnectionState.connected,
+      unreachableReason = null,
+      disconnectedSince = null,
+      detail = null;
+
+  final ChatGatewayConnectionState state;
+  final ChatUnreachableReason? unreachableReason;
+  final DateTime? disconnectedSince;
+  final String? detail;
+
+  bool get isConnected => state == ChatGatewayConnectionState.connected;
+
+  bool get isUnreachable => !isConnected && unreachableReason != null;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is ChatConnectionSnapshot &&
+            other.state == state &&
+            other.unreachableReason == unreachableReason &&
+            other.disconnectedSince == disconnectedSince &&
+            other.detail == detail);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(state, unreachableReason, disconnectedSince, detail);
+
+  @override
+  String toString() =>
+      'ChatConnectionSnapshot(state: $state, '
+      'unreachableReason: $unreachableReason, '
+      'disconnectedSince: $disconnectedSince, detail: $detail)';
+}
+
+@immutable
+final class ChatReconnectPolicy {
+  new({
+    this.initialDelay = defaultInitialReconnectDelay,
+    this.maxDelay = defaultMaxReconnectDelay,
+  }) {
+    if (initialDelay <= Duration.zero) {
+      throw ArgumentError.value(
+        initialDelay,
+        'initialDelay',
+        'must be positive',
+      );
+    }
+    if (maxDelay < initialDelay) {
+      throw ArgumentError.value(
+        maxDelay,
+        'maxDelay',
+        'must be at least initialDelay',
+      );
+    }
+  }
+
+  const new standard()
+    : initialDelay = defaultInitialReconnectDelay,
+      maxDelay = defaultMaxReconnectDelay;
+
+  final Duration initialDelay;
+  final Duration maxDelay;
+
+  Duration delayForAttempt(int attempt) {
+    if (attempt <= 1) {
+      return initialDelay;
+    }
+    var delayMs = initialDelay.inMilliseconds;
+    final maxMs = maxDelay.inMilliseconds;
+    for (var i = 1; i < attempt && delayMs < maxMs; i++) {
+      delayMs *= 2;
+    }
+    return Duration(milliseconds: delayMs > maxMs ? maxMs : delayMs);
+  }
+}
+
+abstract interface class ChatTimerHandle {
+  void cancel();
+}
+
+abstract interface class ChatDelayScheduler {
+  ChatTimerHandle schedule(Duration delay, void Function() callback);
+}
 
 @immutable
 final class ChatGatewayTarget {
