@@ -1,5 +1,183 @@
 {
   "$defs": {
+    "ConversationEventParams": {
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/WireConversationAction"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "created_at_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At Ms"
+        },
+        "latest_message_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latest Message Id"
+        },
+        "timestamp_ms": {
+          "title": "Timestamp Ms",
+          "type": "integer"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "title_source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireTitleSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "updated_at_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At Ms"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "action",
+        "timestamp_ms",
+        "title",
+        "title_source",
+        "latest_message_id",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "title": "ConversationEventParams",
+      "type": "object"
+    },
+    "ConversationSummaryWire": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "created_at_ms": {
+          "title": "Created At Ms",
+          "type": "integer"
+        },
+        "latest_message_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latest Message Id"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "title_source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireTitleSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "updated_at_ms": {
+          "title": "Updated At Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "title",
+        "title_source",
+        "latest_message_id",
+        "created_at_ms",
+        "updated_at_ms"
+      ],
+      "title": "ConversationSummaryWire",
+      "type": "object"
+    },
+    "DeleteParams": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id"
+      ],
+      "title": "DeleteParams",
+      "type": "object"
+    },
+    "DeleteResult": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "deleted": {
+          "title": "Deleted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "deleted"
+      ],
+      "title": "DeleteResult",
+      "type": "object"
+    },
     "DeltaEventParams": {
       "properties": {
         "conversation_id": {
@@ -159,6 +337,46 @@
       "title": "PairResult",
       "type": "object"
     },
+    "RenameParams": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "title"
+      ],
+      "title": "RenameParams",
+      "type": "object"
+    },
+    "RenameResult": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "title_source": {
+          "$ref": "#/$defs/WireTitleSource"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "title",
+        "title_source"
+      ],
+      "title": "RenameResult",
+      "type": "object"
+    },
     "RpcErrorData": {
       "properties": {
         "details": {
@@ -280,6 +498,27 @@
       "title": "StopResult",
       "type": "object"
     },
+    "SyncParams": {
+      "properties": {},
+      "title": "SyncParams",
+      "type": "object"
+    },
+    "SyncResult": {
+      "properties": {
+        "conversations": {
+          "items": {
+            "$ref": "#/$defs/ConversationSummaryWire"
+          },
+          "title": "Conversations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "conversations"
+      ],
+      "title": "SyncResult",
+      "type": "object"
+    },
     "TurnEventParams": {
       "properties": {
         "client_message_id": {
@@ -328,12 +567,30 @@
       "title": "TurnEventParams",
       "type": "object"
     },
+    "WireConversationAction": {
+      "enum": [
+        "created",
+        "updated",
+        "deleted"
+      ],
+      "title": "WireConversationAction",
+      "type": "string"
+    },
     "WireMessageRole": {
       "enum": [
         "user",
         "assistant"
       ],
       "title": "WireMessageRole",
+      "type": "string"
+    },
+    "WireTitleSource": {
+      "enum": [
+        "derived",
+        "llm",
+        "user"
+      ],
+      "title": "WireTitleSource",
       "type": "string"
     },
     "WireTurnStatus": {
@@ -348,6 +605,15 @@
     }
   },
   "properties": {
+    "conversation_event_params": {
+      "$ref": "#/$defs/ConversationEventParams"
+    },
+    "delete_params": {
+      "$ref": "#/$defs/DeleteParams"
+    },
+    "delete_result": {
+      "$ref": "#/$defs/DeleteResult"
+    },
     "delta_event_params": {
       "$ref": "#/$defs/DeltaEventParams"
     },
@@ -366,6 +632,12 @@
     "pair_result": {
       "$ref": "#/$defs/PairResult"
     },
+    "rename_params": {
+      "$ref": "#/$defs/RenameParams"
+    },
+    "rename_result": {
+      "$ref": "#/$defs/RenameResult"
+    },
     "rpc_error_data": {
       "$ref": "#/$defs/RpcErrorData"
     },
@@ -381,6 +653,12 @@
     "stop_result": {
       "$ref": "#/$defs/StopResult"
     },
+    "sync_params": {
+      "$ref": "#/$defs/SyncParams"
+    },
+    "sync_result": {
+      "$ref": "#/$defs/SyncResult"
+    },
     "turn_event_params": {
       "$ref": "#/$defs/TurnEventParams"
     }
@@ -394,9 +672,16 @@
     "send_result",
     "stop_params",
     "stop_result",
+    "sync_params",
+    "sync_result",
+    "rename_params",
+    "rename_result",
+    "delete_params",
+    "delete_result",
     "turn_event_params",
     "message_event_params",
     "delta_event_params",
+    "conversation_event_params",
     "rpc_error_data"
   ],
   "title": "ApolloWireSchema",

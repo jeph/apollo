@@ -195,6 +195,12 @@ class DeltaFlushScheduler(Protocol):
     ) -> None: ...
 
 
+class TurnLifecycleListener(Protocol):
+    def on_turn_started(self, conversation_id: str) -> None: ...
+
+    def on_turn_completed(self, conversation_id: str) -> None: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class DeltaBatchConfig:
     interval: dt.timedelta = DEFAULT_DELTA_BATCH_INTERVAL
@@ -209,6 +215,7 @@ class ChatDependencies:
     transcript_reader: ConversationTranscriptReader
     clock: Callable[[], dt.datetime]
     flush_scheduler: DeltaFlushScheduler
+    turn_lifecycle_listener: TurnLifecycleListener | None = None
 
 
 @dataclasses.dataclass
@@ -275,6 +282,7 @@ class ChatService:
         self._transcript_reader = deps.transcript_reader
         self._clock = deps.clock
         self._flush_scheduler = deps.flush_scheduler
+        self._turn_lifecycle_listener = deps.turn_lifecycle_listener
         self._delta_batch_config = (
             delta_batch_config if delta_batch_config is not None else DeltaBatchConfig()
         )
@@ -383,6 +391,9 @@ class ChatService:
             if not turn.stream_sealed
         )
 
+    def clear_conversation_state(self, conversation_id: str) -> None:
+        self._watermarks.pop(conversation_id, None)
+
     def close(self) -> None:
         for turn in self._active_turns.values():
             self._cancel_flush_timer(turn)
@@ -419,6 +430,8 @@ class ChatService:
                 client_message_id=client_message_id,
             ),
         )
+        if self._turn_lifecycle_listener is not None:
+            self._turn_lifecycle_listener.on_turn_started(conversation_id)
 
     def on_stream_delta(
         self,
@@ -573,6 +586,8 @@ class ChatService:
                 error=error,
             ),
         )
+        if self._turn_lifecycle_listener is not None:
+            self._turn_lifecycle_listener.on_turn_completed(conversation_id)
 
     def _has_drainable_deltas(
         self,

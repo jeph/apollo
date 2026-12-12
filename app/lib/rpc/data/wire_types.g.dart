@@ -11,36 +11,55 @@ String apolloWireSchemaToJson(ApolloWireSchema data) =>
     json.encode(data.toJson());
 
 class ApolloWireSchema {
+  final ConversationEventParams conversationEventParams;
+  final DeleteParams deleteParams;
+  final DeleteResult deleteResult;
   final DeltaEventParams deltaEventParams;
   final HelloParams helloParams;
   final HelloResult helloResult;
   final MessageEventParams messageEventParams;
   final PairParams pairParams;
   final PairResult pairResult;
+  final RenameParams renameParams;
+  final RenameResult renameResult;
   final RpcErrorData rpcErrorData;
   final SendParams sendParams;
   final SendResult sendResult;
   final StopParams stopParams;
   final StopResult stopResult;
+  final Map<String, dynamic> syncParams;
+  final SyncResult syncResult;
   final TurnEventParams turnEventParams;
 
   ApolloWireSchema({
+    required this.conversationEventParams,
+    required this.deleteParams,
+    required this.deleteResult,
     required this.deltaEventParams,
     required this.helloParams,
     required this.helloResult,
     required this.messageEventParams,
     required this.pairParams,
     required this.pairResult,
+    required this.renameParams,
+    required this.renameResult,
     required this.rpcErrorData,
     required this.sendParams,
     required this.sendResult,
     required this.stopParams,
     required this.stopResult,
+    required this.syncParams,
+    required this.syncResult,
     required this.turnEventParams,
   });
 
   factory ApolloWireSchema.fromJson(Map<String, dynamic> json) =>
       ApolloWireSchema(
+        conversationEventParams: ConversationEventParams.fromJson(
+          json["conversation_event_params"],
+        ),
+        deleteParams: DeleteParams.fromJson(json["delete_params"]),
+        deleteResult: DeleteResult.fromJson(json["delete_result"]),
         deltaEventParams: DeltaEventParams.fromJson(json["delta_event_params"]),
         helloParams: HelloParams.fromJson(json["hello_params"]),
         helloResult: HelloResult.fromJson(json["hello_result"]),
@@ -49,27 +68,129 @@ class ApolloWireSchema {
         ),
         pairParams: PairParams.fromJson(json["pair_params"]),
         pairResult: PairResult.fromJson(json["pair_result"]),
+        renameParams: RenameParams.fromJson(json["rename_params"]),
+        renameResult: RenameResult.fromJson(json["rename_result"]),
         rpcErrorData: RpcErrorData.fromJson(json["rpc_error_data"]),
         sendParams: SendParams.fromJson(json["send_params"]),
         sendResult: SendResult.fromJson(json["send_result"]),
         stopParams: StopParams.fromJson(json["stop_params"]),
         stopResult: StopResult.fromJson(json["stop_result"]),
+        syncParams: Map.from(json["sync_params"])
+            .map((k, v) => MapEntry<String, dynamic>(k, v)),
+        syncResult: SyncResult.fromJson(json["sync_result"]),
         turnEventParams: TurnEventParams.fromJson(json["turn_event_params"]),
       );
 
   Map<String, dynamic> toJson() => {
+    "conversation_event_params": conversationEventParams.toJson(),
+    "delete_params": deleteParams.toJson(),
+    "delete_result": deleteResult.toJson(),
     "delta_event_params": deltaEventParams.toJson(),
     "hello_params": helloParams.toJson(),
     "hello_result": helloResult.toJson(),
     "message_event_params": messageEventParams.toJson(),
     "pair_params": pairParams.toJson(),
     "pair_result": pairResult.toJson(),
+    "rename_params": renameParams.toJson(),
+    "rename_result": renameResult.toJson(),
     "rpc_error_data": rpcErrorData.toJson(),
     "send_params": sendParams.toJson(),
     "send_result": sendResult.toJson(),
     "stop_params": stopParams.toJson(),
     "stop_result": stopResult.toJson(),
+    "sync_params": Map.from(syncParams)
+        .map((k, v) => MapEntry<String, dynamic>(k, v)),
+    "sync_result": syncResult.toJson(),
     "turn_event_params": turnEventParams.toJson(),
+  };
+}
+
+class ConversationEventParams {
+  final WireConversationAction action;
+  final String conversationId;
+  final int? createdAtMs;
+  final int? latestMessageId;
+  final int timestampMs;
+  final String? title;
+  final WireTitleSource? titleSource;
+  final int? updatedAtMs;
+
+  ConversationEventParams({
+    required this.action,
+    required this.conversationId,
+    required this.createdAtMs,
+    required this.latestMessageId,
+    required this.timestampMs,
+    required this.title,
+    required this.titleSource,
+    required this.updatedAtMs,
+  });
+
+  factory ConversationEventParams.fromJson(Map<String, dynamic> json) =>
+      ConversationEventParams(
+        action: wireConversationActionValues.map[json["action"]]!,
+        conversationId: json["conversation_id"],
+        createdAtMs: json["created_at_ms"],
+        latestMessageId: json["latest_message_id"],
+        timestampMs: json["timestamp_ms"],
+        title: json["title"],
+        titleSource: wireTitleSourceValues.map[json["title_source"]],
+        updatedAtMs: json["updated_at_ms"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "action": wireConversationActionValues.reverse[action],
+    "conversation_id": conversationId,
+    "created_at_ms": createdAtMs,
+    "latest_message_id": latestMessageId,
+    "timestamp_ms": timestampMs,
+    "title": title,
+    "title_source": wireTitleSourceValues.reverse[titleSource],
+    "updated_at_ms": updatedAtMs,
+  };
+}
+
+enum WireConversationAction { CREATED, DELETED, UPDATED }
+
+final wireConversationActionValues = EnumValues({
+  "created": WireConversationAction.CREATED,
+  "deleted": WireConversationAction.DELETED,
+  "updated": WireConversationAction.UPDATED,
+});
+
+enum WireTitleSource { DERIVED, LLM, USER }
+
+final wireTitleSourceValues = EnumValues({
+  "derived": WireTitleSource.DERIVED,
+  "llm": WireTitleSource.LLM,
+  "user": WireTitleSource.USER,
+});
+
+class DeleteParams {
+  final String conversationId;
+
+  DeleteParams({required this.conversationId});
+
+  factory DeleteParams.fromJson(Map<String, dynamic> json) =>
+      DeleteParams(conversationId: json["conversation_id"]);
+
+  Map<String, dynamic> toJson() => {"conversation_id": conversationId};
+}
+
+class DeleteResult {
+  final String conversationId;
+  final bool deleted;
+
+  DeleteResult({required this.conversationId, required this.deleted});
+
+  factory DeleteResult.fromJson(Map<String, dynamic> json) => DeleteResult(
+    conversationId: json["conversation_id"],
+    deleted: json["deleted"],
+  );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "deleted": deleted,
   };
 }
 
@@ -220,6 +341,47 @@ class PairResult {
   };
 }
 
+class RenameParams {
+  final String conversationId;
+  final String title;
+
+  RenameParams({required this.conversationId, required this.title});
+
+  factory RenameParams.fromJson(Map<String, dynamic> json) => RenameParams(
+    conversationId: json["conversation_id"],
+    title: json["title"],
+  );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "title": title,
+  };
+}
+
+class RenameResult {
+  final String conversationId;
+  final String title;
+  final WireTitleSource titleSource;
+
+  RenameResult({
+    required this.conversationId,
+    required this.title,
+    required this.titleSource,
+  });
+
+  factory RenameResult.fromJson(Map<String, dynamic> json) => RenameResult(
+    conversationId: json["conversation_id"],
+    title: json["title"],
+    titleSource: wireTitleSourceValues.map[json["title_source"]]!,
+  );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "title": title,
+    "title_source": wireTitleSourceValues.reverse[titleSource],
+  };
+}
+
 class RpcErrorData {
   final String details;
   final int? maxProtocolVersion;
@@ -321,6 +483,59 @@ class StopResult {
   Map<String, dynamic> toJson() => {
     "conversation_id": conversationId,
     "stopped": stopped,
+  };
+}
+
+class SyncResult {
+  final List<ConversationSummaryWire> conversations;
+
+  SyncResult({required this.conversations});
+
+  factory SyncResult.fromJson(Map<String, dynamic> json) => SyncResult(
+    conversations: List<ConversationSummaryWire>.from(
+      json["conversations"].map((x) => ConversationSummaryWire.fromJson(x)),
+    ),
+  );
+
+  Map<String, dynamic> toJson() => {
+    "conversations": List<dynamic>.from(conversations.map((x) => x.toJson())),
+  };
+}
+
+class ConversationSummaryWire {
+  final String conversationId;
+  final int createdAtMs;
+  final int? latestMessageId;
+  final String? title;
+  final WireTitleSource? titleSource;
+  final int updatedAtMs;
+
+  ConversationSummaryWire({
+    required this.conversationId,
+    required this.createdAtMs,
+    required this.latestMessageId,
+    required this.title,
+    required this.titleSource,
+    required this.updatedAtMs,
+  });
+
+  factory ConversationSummaryWire.fromJson(Map<String, dynamic> json) =>
+      ConversationSummaryWire(
+        conversationId: json["conversation_id"],
+        createdAtMs: json["created_at_ms"],
+        latestMessageId: json["latest_message_id"],
+        title: json["title"],
+        titleSource: wireTitleSourceValues.map[json["title_source"]],
+        updatedAtMs: json["updated_at_ms"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "created_at_ms": createdAtMs,
+    "latest_message_id": latestMessageId,
+    "title": title,
+    "title_source": wireTitleSourceValues.reverse[titleSource],
+    "updated_at_ms": updatedAtMs,
   };
 }
 

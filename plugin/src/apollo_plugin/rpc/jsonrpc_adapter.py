@@ -27,6 +27,8 @@ ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION = -32001
 ERROR_CODE_PAIRING_UNAVAILABLE = -32002
 ERROR_CODE_UNAUTHORIZED = -32003
 ERROR_CODE_GATEWAY_UNAVAILABLE = -32004
+ERROR_CODE_NOT_FOUND = -32005
+ERROR_CODE_CONFLICT = -32006
 
 _ParamsT = TypeVar("_ParamsT", bound=wire_models.ApolloWireModel)
 _ResultT = TypeVar("_ResultT", bound=wire_models.ApolloWireModel)
@@ -77,6 +79,18 @@ _SIMPLE_ERROR_SPECS: tuple[
         ERROR_CODE_GATEWAY_UNAVAILABLE,
         "Gateway unavailable",
         wire_models.REASON_GATEWAY_UNAVAILABLE,
+    ),
+    (
+        rpc_domain.NotFoundError,
+        ERROR_CODE_NOT_FOUND,
+        "Not found",
+        wire_models.REASON_NOT_FOUND,
+    ),
+    (
+        rpc_domain.ConflictError,
+        ERROR_CODE_CONFLICT,
+        "Conflict",
+        wire_models.REASON_CONFLICT,
     ),
 )
 
@@ -165,6 +179,30 @@ def build_rpc_methods(
         )
         return wire_models.stop_result_from_domain(response)
 
+    async def _handle_sync(
+        params: wire_models.SyncParams,
+    ) -> wire_models.SyncResult:
+        response = await service.handle_sync(
+            wire_models.sync_params_to_domain(params),
+        )
+        return wire_models.sync_result_from_domain(response)
+
+    async def _handle_rename(
+        params: wire_models.RenameParams,
+    ) -> wire_models.RenameResult:
+        response = await service.handle_rename(
+            wire_models.rename_params_to_domain(params),
+        )
+        return wire_models.rename_result_from_domain(response)
+
+    async def _handle_delete(
+        params: wire_models.DeleteParams,
+    ) -> wire_models.DeleteResult:
+        response = await service.handle_delete(
+            wire_models.delete_params_to_domain(params),
+        )
+        return wire_models.delete_result_from_domain(response)
+
     methods: dict[str, JsonRpcMethod] = {
         rpc_domain.METHOD_HELLO: _make_typed_method(
             wire_models.HelloParams,
@@ -181,6 +219,18 @@ def build_rpc_methods(
         rpc_domain.METHOD_STOP: _make_typed_method(
             wire_models.StopParams,
             _handle_stop,
+        ),
+        rpc_domain.METHOD_SYNC: _make_typed_method(
+            wire_models.SyncParams,
+            _handle_sync,
+        ),
+        rpc_domain.METHOD_RENAME: _make_typed_method(
+            wire_models.RenameParams,
+            _handle_rename,
+        ),
+        rpc_domain.METHOD_DELETE: _make_typed_method(
+            wire_models.DeleteParams,
+            _handle_delete,
         ),
     }
     if extra_methods is not None:

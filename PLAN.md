@@ -70,7 +70,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 ## Phase 4 — Multi-Thread Sync & Offline Resilience (Sheets 04, 11 screens 45–47)
 
-- [ ] **15. `plugin` — Conversation list (`sync`), title polling & rename/delete**
+- [x] **15. `plugin` — Conversation list (`sync`), title polling & rename/delete**
   Read sessions via `open_persistence_reader` for `sync` summaries, poll session titles until model-written/user-typed (`conversation` event), and implement `rename`/`delete` RPCs.
 - [ ] **16. `app` — Conversations list, rename/delete & Settings**
   Conversations list screen (12), rename/delete actions, and Settings screen (14: appearance, gateway info, unpair).

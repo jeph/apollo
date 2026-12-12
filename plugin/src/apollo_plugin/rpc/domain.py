@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import enum
 import unicodedata
 from typing import TYPE_CHECKING, Protocol
 
@@ -16,10 +17,20 @@ METHOD_HELLO = "hello"
 METHOD_PAIR = "pair"
 METHOD_SEND = "send"
 METHOD_STOP = "stop"
+METHOD_SYNC = "sync"
+METHOD_RENAME = "rename"
+METHOD_DELETE = "delete"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
 EVENT_DELTA = "delta"
+EVENT_CONVERSATION = "conversation"
+
+
+class ConversationTitleSource(enum.StrEnum):
+    DERIVED = "derived"
+    LLM = "llm"
+    USER = "user"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -70,6 +81,50 @@ class StopRequest:
 class StopResponse:
     conversation_id: str
     stopped: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class ConversationSummary:
+    conversation_id: str
+    title: str | None
+    title_source: ConversationTitleSource | None
+    latest_message_id: int | None
+    created_at_ms: int
+    updated_at_ms: int
+
+
+@dataclasses.dataclass(frozen=True)
+class SyncRequest:
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class SyncResponse:
+    conversations: tuple[ConversationSummary, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class RenameRequest:
+    conversation_id: str
+    title: str
+
+
+@dataclasses.dataclass(frozen=True)
+class RenameResponse:
+    conversation_id: str
+    title: str
+    title_source: ConversationTitleSource
+
+
+@dataclasses.dataclass(frozen=True)
+class DeleteRequest:
+    conversation_id: str
+
+
+@dataclasses.dataclass(frozen=True)
+class DeleteResponse:
+    conversation_id: str
+    deleted: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -128,6 +183,14 @@ class GatewayUnavailableError(RpcDomainError):
     pass
 
 
+class NotFoundError(RpcDomainError):
+    pass
+
+
+class ConflictError(RpcDomainError):
+    pass
+
+
 class InvalidParamsError(RpcDomainError):
     @classmethod
     def empty_device_name(cls) -> InvalidParamsError:
@@ -160,6 +223,18 @@ class SendHandler(Protocol):
 
 class StopHandler(Protocol):
     async def handle_stop(self, request: StopRequest) -> StopResponse: ...
+
+
+class SyncHandler(Protocol):
+    async def handle_sync(self, request: SyncRequest) -> SyncResponse: ...
+
+
+class RenameHandler(Protocol):
+    async def handle_rename(self, request: RenameRequest) -> RenameResponse: ...
+
+
+class DeleteHandler(Protocol):
+    async def handle_delete(self, request: DeleteRequest) -> DeleteResponse: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -195,6 +270,9 @@ class RpcHandlers:
     pair_handler: PairHandler | None = None
     send_handler: SendHandler | None = None
     stop_handler: StopHandler | None = None
+    sync_handler: SyncHandler | None = None
+    rename_handler: RenameHandler | None = None
+    delete_handler: DeleteHandler | None = None
 
 
 class CoreRpcService:
@@ -219,6 +297,9 @@ class CoreRpcService:
         self._pair_handler = resolved.pair_handler
         self._send_handler = resolved.send_handler
         self._stop_handler = resolved.stop_handler
+        self._sync_handler = resolved.sync_handler
+        self._rename_handler = resolved.rename_handler
+        self._delete_handler = resolved.delete_handler
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if (
@@ -254,6 +335,21 @@ class CoreRpcService:
         if self._stop_handler is None:
             raise UnauthorizedError
         return await self._stop_handler.handle_stop(request)
+
+    async def handle_sync(self, request: SyncRequest) -> SyncResponse:
+        if self._sync_handler is None:
+            raise UnauthorizedError
+        return await self._sync_handler.handle_sync(request)
+
+    async def handle_rename(self, request: RenameRequest) -> RenameResponse:
+        if self._rename_handler is None:
+            raise UnauthorizedError
+        return await self._rename_handler.handle_rename(request)
+
+    async def handle_delete(self, request: DeleteRequest) -> DeleteResponse:
+        if self._delete_handler is None:
+            raise UnauthorizedError
+        return await self._delete_handler.handle_delete(request)
 
 
 def _normalize_device_name(raw_name: str) -> str:

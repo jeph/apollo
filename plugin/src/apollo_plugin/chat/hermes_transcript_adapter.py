@@ -3,43 +3,18 @@ from __future__ import annotations
 import asyncio
 import importlib
 import logging
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING
 
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.chat import hermes_persistence
 
 if TYPE_CHECKING:
-    import contextlib
     import pathlib
     from collections.abc import Callable, Sequence
 
 _LOGGER = logging.getLogger(__name__)
-_HERMES_STATE_DB_FILENAME = "state.db"
-
-
-class _SessionStoreHandle(Protocol):
-    def list_gateway_sessions(
-        self,
-        *,
-        platform: str | None = None,
-        active_only: bool = True,
-    ) -> Sequence[object]: ...
-
-
-class _MessageStoreHandle(Protocol):
-    def read_transcript(
-        self,
-        session_id: object,
-        *args: object,
-    ) -> Sequence[object]: ...
-
-
-class PersistenceHandle(Protocol):
-    @property
-    def sessions(self) -> _SessionStoreHandle: ...
-
-    @property
-    def messages(self) -> _MessageStoreHandle: ...
+PersistenceHandle = hermes_persistence.PersistenceHandle
 
 
 class HermesTranscriptReader:
@@ -47,13 +22,7 @@ class HermesTranscriptReader:
         self,
         hermes_home: pathlib.Path,
         *,
-        persistence_opener: (
-            Callable[
-                [pathlib.Path],
-                contextlib.AbstractContextManager[PersistenceHandle],
-            ]
-            | None
-        ) = None,
+        persistence_opener: hermes_persistence.PersistenceOpener | None = None,
         transcript_read_factory: Callable[..., object] | None = None,
     ) -> None:
         self._hermes_home = hermes_home
@@ -77,12 +46,13 @@ class HermesTranscriptReader:
         conversation_id: str,
         limit: int,
     ) -> tuple[chat_domain.PersistedMessage, ...]:
-        opener = self._resolve_opener()
+        opener = hermes_persistence.resolve_persistence_reader_opener(
+            self._persistence_opener,
+        )
         if opener is None:
             return ()
-        if (
-            self._persistence_opener is None
-            and not (self._hermes_home / _HERMES_STATE_DB_FILENAME).is_file()
+        if self._persistence_opener is None and not hermes_persistence.state_db_exists(
+            self._hermes_home
         ):
             return ()
 
@@ -121,12 +91,13 @@ class HermesTranscriptReader:
     def resolve_conversation_id(self, session_id: str) -> str | None:
         if not session_id:
             return None
-        opener = self._resolve_opener()
+        opener = hermes_persistence.resolve_persistence_reader_opener(
+            self._persistence_opener,
+        )
         if opener is None:
             return None
-        if (
-            self._persistence_opener is None
-            and not (self._hermes_home / _HERMES_STATE_DB_FILENAME).is_file()
+        if self._persistence_opener is None and not hermes_persistence.state_db_exists(
+            self._hermes_home
         ):
             return None
         try:
@@ -141,35 +112,6 @@ class HermesTranscriptReader:
                 exc,
             )
             return None
-
-    def _resolve_opener(
-        self,
-    ) -> (
-        Callable[
-            [pathlib.Path],
-            contextlib.AbstractContextManager[PersistenceHandle],
-        ]
-        | None
-    ):
-        if self._persistence_opener is not None:
-            return self._persistence_opener
-        try:
-            module = importlib.import_module("persistence_assembly")
-        except ImportError:
-            return None
-        raw_opener = getattr(module, "open_persistence_reader", None)
-        if not callable(raw_opener):
-            return None
-
-        def _open(
-            path: pathlib.Path,
-        ) -> contextlib.AbstractContextManager[PersistenceHandle]:
-            return cast(
-                "contextlib.AbstractContextManager[PersistenceHandle]",
-                raw_opener(path),
-            )
-
-        return _open
 
 
 def _load_transcript_read_class() -> Callable[..., object] | None:
@@ -213,23 +155,6 @@ def _find_conversation_session_id(
     return None
 
 
-def _extract_session_conversation_id(session: object) -> str | None:
-    raw_source = getattr(session, "source", None)
-    if (
-        isinstance(raw_source, str)
-        and raw_source
-        and raw_source.lower() != plugin_config.PLUGIN_NAME
-    ):
-        return None
-    chat_id = getattr(session, "chat_id", None)
-    if isinstance(chat_id, str) and chat_id:
-        return chat_id
-    thread_id = getattr(session, "thread_id", None)
-    if isinstance(thread_id, str) and thread_id:
-        return thread_id
-    return None
-
-
 def _resolve_session_conversation_id(
     store: PersistenceHandle,
     session_id: str,
@@ -238,7 +163,7 @@ def _resolve_session_conversation_id(
     if callable(get_session):
         record = get_session(session_id)
         if record is not None:
-            return _extract_session_conversation_id(record)
+            return hermes_persistence.extract_session_conversation_id(record)
 
     entries = store.sessions.list_gateway_sessions(
         platform=plugin_config.PLUGIN_NAME,
@@ -247,7 +172,7 @@ def _resolve_session_conversation_id(
     for entry in entries:
         session = getattr(entry, "session", entry)
         if getattr(session, "session_id", None) == session_id:
-            return _extract_session_conversation_id(session)
+            return hermes_persistence.extract_session_conversation_id(session)
     return None
 
 

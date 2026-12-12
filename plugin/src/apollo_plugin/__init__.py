@@ -7,15 +7,17 @@ import uuid
 from typing import TYPE_CHECKING
 
 from apollo_plugin import config as plugin_config
-from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.chat import (
+    conversations,
     event_broadcaster,
+    hermes_conversation_store,
     hermes_platform_adapter,
     hermes_stream_hook,
     hermes_transcript_adapter,
     rpc_adapter,
     sqlalchemy_store,
 )
+from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.credentials import crypto_adapter, file_store
 from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.lifecycle import domain as lifecycle_domain
@@ -106,6 +108,33 @@ def _compose_surfaces(
         flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
         engine = sqlalchemy_db.create_sqlite_engine(runtime_config.database_path)
         dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
+        route_cleaner = (
+            dispatcher.remove_session_routes
+            if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
+            else None
+        )
+        conversation_store = hermes_conversation_store.HermesConversationStore(
+            hermes_home,
+            route_cleaner=route_cleaner,
+        )
+        chat_service_ref: list[chat_domain.ChatService] = []
+        conversation_service = conversations.ConversationService(
+            conversations.ConversationDependencies(
+                store=conversation_store,
+                event_publisher=event_publisher,
+                clock=_utc_now,
+                scheduler=flush_scheduler,
+                is_turn_active=lambda conv_id: (
+                    bool(chat_service_ref)
+                    and chat_service_ref[0].has_active_turn(conv_id)
+                ),
+                on_conversation_deleted=lambda conv_id: (
+                    chat_service_ref[0].clear_conversation_state(conv_id)
+                    if chat_service_ref
+                    else None
+                ),
+            ),
+        )
         chat_service = chat_domain.ChatService(
             chat_domain.ChatDependencies(
                 dedup_store=dedup_store,
@@ -114,7 +143,12 @@ def _compose_surfaces(
                 transcript_reader=transcript_reader,
                 clock=_utc_now,
                 flush_scheduler=flush_scheduler,
+                turn_lifecycle_listener=conversation_service,
             ),
+        )
+        chat_service_ref.append(chat_service)
+        conversation_rpc_adapter = rpc_adapter.ConversationRpcAdapter(
+            conversation_service=conversation_service,
         )
         event_hub.set_catchup_events_factory(
             lambda: event_publisher.build_catchup_events(
@@ -127,10 +161,11 @@ def _compose_surfaces(
             context: rpc_domain.RpcSessionContext,
         ) -> tuple[
             rpc_adapter.ChatRpcAdapter | None,
+            rpc_adapter.ConversationRpcAdapter | None,
             rpc_domain.SessionEventObserver | None,
         ]:
             if context.authenticated_device is None:
-                return None, None
+                return None, None, None
             sender = chat_domain.AuthenticatedSender(
                 device_id=context.authenticated_device.device_id,
                 device_name=context.authenticated_device.device_name,
@@ -140,19 +175,23 @@ def _compose_surfaces(
                     chat_service=chat_service,
                     sender=sender,
                 ),
+                conversation_rpc_adapter,
                 event_hub,
             )
 
         def _build_rpc_server(
             context: rpc_domain.RpcSessionContext,
         ) -> rpc_domain.RpcSessionServer:
-            chat_handler, observer = _build_session_handlers(context)
+            chat_handler, conv_handler, observer = _build_session_handlers(context)
             rpc_service = rpc_domain.CoreRpcService(
                 plugin_version=PLUGIN_METADATA.version,
                 handlers=rpc_domain.RpcHandlers(
                     pair_handler=context.pair_handler,
                     send_handler=chat_handler,
                     stop_handler=chat_handler,
+                    sync_handler=conv_handler,
+                    rename_handler=conv_handler,
+                    delete_handler=conv_handler,
                 ),
             )
             return jsonrpc_adapter.JsonRpcNoiseServer(
@@ -161,6 +200,7 @@ def _compose_surfaces(
             )
 
         def _close_resources() -> None:
+            conversation_service.close()
             flush_scheduler.close()
             dedup_store.close()
 

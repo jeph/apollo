@@ -275,19 +275,29 @@ class TestWireSchemaExport:
         defs = schema["$defs"]
 
         assert set(defs.keys()) == {
+            "ConversationEventParams",
+            "ConversationSummaryWire",
+            "DeleteParams",
+            "DeleteResult",
             "DeltaEventParams",
             "HelloParams",
             "HelloResult",
             "MessageEventParams",
             "PairParams",
             "PairResult",
+            "RenameParams",
+            "RenameResult",
             "RpcErrorData",
             "SendParams",
             "SendResult",
             "StopParams",
             "StopResult",
+            "SyncParams",
+            "SyncResult",
             "TurnEventParams",
+            "WireConversationAction",
             "WireMessageRole",
+            "WireTitleSource",
             "WireTurnStatus",
         }
         assert set(defs["RpcErrorData"]["required"]) == {

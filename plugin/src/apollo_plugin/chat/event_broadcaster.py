@@ -12,6 +12,7 @@ from apollo_plugin.rpc import wire_models
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Mapping, Sequence
 
+    from apollo_plugin.chat import conversations
     from apollo_plugin.chat import domain as chat_domain
 
 _LOGGER = logging.getLogger(__name__)
@@ -212,6 +213,29 @@ class RpcChatEventPublisher:
         )
         await self._hub.broadcast(
             rpc_domain.EVENT_DELTA,
+            wire_payload.model_dump(mode="json"),
+        )
+
+    async def publish_conversation(
+        self,
+        event: conversations.ConversationEvent,
+    ) -> None:
+        wire_payload = wire_models.ConversationEventParams(
+            conversation_id=event.conversation_id,
+            action=wire_models.WireConversationAction(event.action.value),
+            timestamp_ms=event.timestamp_ms,
+            title=event.title,
+            title_source=(
+                wire_models.WireTitleSource(event.title_source.value)
+                if event.title_source is not None
+                else None
+            ),
+            latest_message_id=event.latest_message_id,
+            created_at_ms=event.created_at_ms,
+            updated_at_ms=event.updated_at_ms,
+        )
+        await self._hub.broadcast(
+            rpc_domain.EVENT_CONVERSATION,
             wire_payload.model_dump(mode="json"),
         )
 

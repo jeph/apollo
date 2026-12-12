@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from apollo_plugin.chat import conversations, event_broadcaster
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.chat import event_broadcaster
 from apollo_plugin.rpc import domain as rpc_domain
 
 if TYPE_CHECKING:
@@ -226,3 +226,63 @@ class TestSessionEventHubAndPublisher:
         ran = asyncio.run(_scenario())
 
         assert sorted(ran) == ["fired", "immediate"]
+
+    def test_should_broadcast_conversation_created_updated_and_deleted_events(
+        self,
+    ) -> None:
+        hub = event_broadcaster.SessionEventHub()
+        publisher = event_broadcaster.RpcChatEventPublisher(hub)
+        device = _RecordingEventSender()
+
+        async def _emit() -> None:
+            await hub.register(device)
+            await publisher.publish_conversation(
+                conversations.ConversationEvent(
+                    conversation_id="conv-1",
+                    action=conversations.ConversationEventAction.UPDATED,
+                    title="NAS Cleanup",
+                    title_source=conversations.TitleSource.LLM,
+                    latest_message_id=12,
+                    created_at_ms=1_700_000_000_000,
+                    updated_at_ms=1_700_000_005_000,
+                    timestamp_ms=1_700_000_006_000,
+                ),
+            )
+            await publisher.publish_conversation(
+                conversations.ConversationEvent(
+                    conversation_id="conv-1",
+                    action=conversations.ConversationEventAction.DELETED,
+                    timestamp_ms=1_700_000_010_000,
+                ),
+            )
+
+        asyncio.run(_emit())
+
+        assert device.events == [
+            (
+                rpc_domain.EVENT_CONVERSATION,
+                {
+                    "conversation_id": "conv-1",
+                    "action": "updated",
+                    "timestamp_ms": 1_700_000_006_000,
+                    "title": "NAS Cleanup",
+                    "title_source": "llm",
+                    "latest_message_id": 12,
+                    "created_at_ms": 1_700_000_000_000,
+                    "updated_at_ms": 1_700_000_005_000,
+                },
+            ),
+            (
+                rpc_domain.EVENT_CONVERSATION,
+                {
+                    "conversation_id": "conv-1",
+                    "action": "deleted",
+                    "timestamp_ms": 1_700_000_010_000,
+                    "title": None,
+                    "title_source": None,
+                    "latest_message_id": None,
+                    "created_at_ms": None,
+                    "updated_at_ms": None,
+                },
+            ),
+        ]

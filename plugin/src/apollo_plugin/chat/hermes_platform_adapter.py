@@ -10,7 +10,7 @@ from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping
+    from collections.abc import Awaitable, Callable, Mapping, Sequence
 
 APOLLO_MAX_MESSAGE_LENGTH = chat_domain.MAX_MESSAGE_TEXT_BYTES
 _INTERNAL_STOP_ANCHOR_PREFIX = "__apollo_stop__"
@@ -80,6 +80,13 @@ class LateBoundTurnDispatcher:
         if self._target is None:
             raise chat_domain.GatewayUnavailableError
         return await self._target.stop_conversation(conversation_id, sender=sender)
+
+    def remove_session_routes(self, session_ids: Sequence[str]) -> None:
+        if self._target is None:
+            return
+        cleaner = getattr(self._target, "remove_session_routes", None)
+        if callable(cleaner):
+            cleaner(session_ids)
 
 
 def extract_relay_url_override(platform_config: object) -> str | None:
@@ -381,6 +388,16 @@ class _ApolloAdapterMixin:
         outcome: object,
     ) -> None:
         await self._apollo_core.on_processing_complete(event, outcome)
+
+    def remove_session_routes(self, session_ids: Sequence[str]) -> None:
+        runner = getattr(self, "gateway_runner", None)
+        session_store = getattr(runner, "session_store", None)
+        remove_fn = getattr(session_store, "remove_by_session_id", None)
+        if not callable(remove_fn):
+            return
+        for session_id in session_ids:
+            if session_id:
+                remove_fn(session_id)
 
     async def get_chat_info(self, chat_id: str) -> dict[str, object]:
         return {"name": chat_id, "type": "dm"}

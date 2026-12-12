@@ -11,6 +11,8 @@ REASON_PAIRING_UNAVAILABLE = "pairing_unavailable"
 REASON_UNAUTHORIZED = "unauthorized"
 REASON_GATEWAY_UNAVAILABLE = "gateway_unavailable"
 REASON_INVALID_PARAMS = "invalid_params"
+REASON_NOT_FOUND = "not_found"
+REASON_CONFLICT = "conflict"
 
 
 class ApolloWireModel(pydantic.BaseModel):
@@ -30,6 +32,18 @@ class WireTurnStatus(enum.StrEnum):
 class WireMessageRole(enum.StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
+
+
+class WireTitleSource(enum.StrEnum):
+    DERIVED = "derived"
+    LLM = "llm"
+    USER = "user"
+
+
+class WireConversationAction(enum.StrEnum):
+    CREATED = "created"
+    UPDATED = "updated"
+    DELETED = "deleted"
 
 
 class HelloParams(ApolloWireModel):
@@ -74,6 +88,43 @@ class StopResult(ApolloWireModel):
     stopped: bool
 
 
+class ConversationSummaryWire(ApolloWireModel):
+    conversation_id: str
+    title: str | None = None
+    title_source: WireTitleSource | None = None
+    latest_message_id: int | None = None
+    created_at_ms: int
+    updated_at_ms: int
+
+
+class SyncParams(ApolloWireModel):
+    pass
+
+
+class SyncResult(ApolloWireModel):
+    conversations: list[ConversationSummaryWire]
+
+
+class RenameParams(ApolloWireModel):
+    conversation_id: str
+    title: str
+
+
+class RenameResult(ApolloWireModel):
+    conversation_id: str
+    title: str
+    title_source: WireTitleSource
+
+
+class DeleteParams(ApolloWireModel):
+    conversation_id: str
+
+
+class DeleteResult(ApolloWireModel):
+    conversation_id: str
+    deleted: bool
+
+
 class TurnEventParams(ApolloWireModel):
     conversation_id: str
     status: WireTurnStatus
@@ -98,6 +149,17 @@ class DeltaEventParams(ApolloWireModel):
     reset: bool = False
 
 
+class ConversationEventParams(ApolloWireModel):
+    conversation_id: str
+    action: WireConversationAction
+    timestamp_ms: int
+    title: str | None = None
+    title_source: WireTitleSource | None = None
+    latest_message_id: int | None = None
+    created_at_ms: int | None = None
+    updated_at_ms: int | None = None
+
+
 class RpcErrorData(ApolloWireModel):
     reason: str
     details: str
@@ -114,9 +176,16 @@ class ApolloWireSchema(ApolloWireModel):
     send_result: SendResult
     stop_params: StopParams
     stop_result: StopResult
+    sync_params: SyncParams
+    sync_result: SyncResult
+    rename_params: RenameParams
+    rename_result: RenameResult
+    delete_params: DeleteParams
+    delete_result: DeleteResult
     turn_event_params: TurnEventParams
     message_event_params: MessageEventParams
     delta_event_params: DeltaEventParams
+    conversation_event_params: ConversationEventParams
     rpc_error_data: RpcErrorData
 
 
@@ -169,4 +238,60 @@ def stop_result_from_domain(response: rpc_domain.StopResponse) -> StopResult:
     return StopResult(
         conversation_id=response.conversation_id,
         stopped=response.stopped,
+    )
+
+
+def sync_params_to_domain(params: SyncParams) -> rpc_domain.SyncRequest:
+    del params
+    return rpc_domain.SyncRequest()
+
+
+def _conversation_summary_from_domain(
+    summary: rpc_domain.ConversationSummary,
+) -> ConversationSummaryWire:
+    return ConversationSummaryWire(
+        conversation_id=summary.conversation_id,
+        title=summary.title,
+        title_source=(
+            WireTitleSource(summary.title_source.value)
+            if summary.title_source is not None
+            else None
+        ),
+        latest_message_id=summary.latest_message_id,
+        created_at_ms=summary.created_at_ms,
+        updated_at_ms=summary.updated_at_ms,
+    )
+
+
+def sync_result_from_domain(response: rpc_domain.SyncResponse) -> SyncResult:
+    return SyncResult(
+        conversations=[
+            _conversation_summary_from_domain(item) for item in response.conversations
+        ],
+    )
+
+
+def rename_params_to_domain(params: RenameParams) -> rpc_domain.RenameRequest:
+    return rpc_domain.RenameRequest(
+        conversation_id=params.conversation_id,
+        title=params.title,
+    )
+
+
+def rename_result_from_domain(response: rpc_domain.RenameResponse) -> RenameResult:
+    return RenameResult(
+        conversation_id=response.conversation_id,
+        title=response.title,
+        title_source=WireTitleSource(response.title_source.value),
+    )
+
+
+def delete_params_to_domain(params: DeleteParams) -> rpc_domain.DeleteRequest:
+    return rpc_domain.DeleteRequest(conversation_id=params.conversation_id)
+
+
+def delete_result_from_domain(response: rpc_domain.DeleteResponse) -> DeleteResult:
+    return DeleteResult(
+        conversation_id=response.conversation_id,
+        deleted=response.deleted,
     )

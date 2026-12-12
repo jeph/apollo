@@ -8,8 +8,13 @@ from typing import TYPE_CHECKING, Any
 
 import jsonrpcclient
 
+from apollo_plugin.chat import (
+    conversations,
+    event_broadcaster,
+    rpc_adapter,
+    sqlalchemy_store,
+)
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.chat import event_broadcaster, rpc_adapter, sqlalchemy_store
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.noise import domain as noise_domain
@@ -108,11 +113,60 @@ class _EmptyTranscriptReader:
         return ()
 
 
+class _InMemoryConversationStore:
+    def __init__(self) -> None:
+        self.items: dict[str, conversations.ConversationSummary] = {}
+
+    async def list_conversations(self) -> tuple[conversations.ConversationSummary, ...]:
+        return tuple(
+            sorted(
+                self.items.values(),
+                key=lambda item: item.updated_at_ms,
+                reverse=True,
+            ),
+        )
+
+    async def get_conversation(
+        self,
+        conversation_id: str,
+    ) -> conversations.ConversationSummary | None:
+        return self.items.get(conversation_id)
+
+    async def rename_conversation(
+        self,
+        conversation_id: str,
+        title: str,
+    ) -> conversations.ConversationSummary:
+        existing = self.items.get(conversation_id)
+        if existing is None:
+            msg = f"conversation {conversation_id!r} not found"
+            raise conversations.ConversationNotFoundError(msg)
+        for other_id, other in self.items.items():
+            if other_id != conversation_id and other.title == title:
+                msg = f"Title '{title}' is already in use by session {other_id}"
+                raise conversations.ConversationConflictError(msg)
+        updated = conversations.ConversationSummary(
+            conversation_id=conversation_id,
+            title=title,
+            title_source=conversations.TitleSource.USER,
+            latest_message_id=existing.latest_message_id,
+            created_at_ms=existing.created_at_ms,
+            updated_at_ms=existing.updated_at_ms,
+        )
+        self.items[conversation_id] = updated
+        return updated
+
+    async def delete_conversation(self, conversation_id: str) -> bool:
+        return self.items.pop(conversation_id, None) is not None
+
+
 @dataclasses.dataclass
 class _RpcHarness:
     keypair: credentials_domain.KeyPair
     pairing_psk: bytes
     dispatcher: _StubDispatcher
+    conversation_store: _InMemoryConversationStore
+    conversation_service: conversations.ConversationService
     chat_service: chat_domain.ChatService
     flush_scheduler: event_broadcaster.AsyncioDeltaFlushScheduler
     dedup_store: sqlalchemy_store.SqlAlchemyClientMessageDedupStore
@@ -164,6 +218,22 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
     publisher = event_broadcaster.RpcChatEventPublisher(hub)
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     dispatcher = _StubDispatcher()
+    conversation_store = _InMemoryConversationStore()
+    chat_ref: list[chat_domain.ChatService] = []
+    conversation_service = conversations.ConversationService(
+        conversations.ConversationDependencies(
+            store=conversation_store,
+            event_publisher=publisher,
+            clock=lambda: _FIXED_TIME,
+            scheduler=flush_scheduler,
+            is_turn_active=lambda conv_id: (
+                bool(chat_ref) and chat_ref[0].has_active_turn(conv_id)
+            ),
+            on_conversation_deleted=lambda conv_id: (
+                chat_ref[0].clear_conversation_state(conv_id) if chat_ref else None
+            ),
+        ),
+    )
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
             dedup_store=dedup_store,
@@ -172,11 +242,16 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
             transcript_reader=_EmptyTranscriptReader(),
             clock=lambda: _FIXED_TIME,
             flush_scheduler=flush_scheduler,
+            turn_lifecycle_listener=conversation_service,
         ),
         delta_batch_config=chat_domain.DeltaBatchConfig(
             interval=dt.timedelta(milliseconds=10),
             max_bytes=4096,
         ),
+    )
+    chat_ref.append(chat_service)
+    conv_adapter = rpc_adapter.ConversationRpcAdapter(
+        conversation_service=conversation_service,
     )
     hub.set_catchup_events_factory(
         lambda: publisher.build_catchup_events(
@@ -189,6 +264,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
         context: rpc_domain.RpcSessionContext,
     ) -> rpc_domain.RpcSessionServer:
         chat_handler: rpc_adapter.ChatRpcAdapter | None = None
+        conv_handler: rpc_adapter.ConversationRpcAdapter | None = None
         observer: rpc_domain.SessionEventObserver | None = None
         if context.authenticated_device is not None:
             chat_handler = rpc_adapter.ChatRpcAdapter(
@@ -198,6 +274,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
                     device_name=context.authenticated_device.device_name,
                 ),
             )
+            conv_handler = conv_adapter
             observer = hub
         rpc_service = rpc_domain.CoreRpcService(
             plugin_version="0.1.0",
@@ -205,6 +282,9 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
                 pair_handler=context.pair_handler,
                 send_handler=chat_handler,
                 stop_handler=chat_handler,
+                sync_handler=conv_handler,
+                rename_handler=conv_handler,
+                delete_handler=conv_handler,
             ),
         )
         return jsonrpc_adapter.JsonRpcNoiseServer(
@@ -222,6 +302,8 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
         keypair=keypair,
         pairing_psk=pairing_session.payload.pairing_secret,
         dispatcher=dispatcher,
+        conversation_store=conversation_store,
+        conversation_service=conversation_service,
         chat_service=chat_service,
         flush_scheduler=flush_scheduler,
         dedup_store=dedup_store,
@@ -661,8 +743,239 @@ class TestChatRpcOverNoise:
                 await ch_unpaired.close()
                 await ch_paired.close()
                 await asyncio.gather(task_unpaired, task_paired)
+                harness.conversation_service.close()
                 harness.chat_service.close()
                 harness.flush_scheduler.close()
                 harness.dedup_store.close()
+
+        asyncio.run(_scenario())
+
+    def test_should_sync_rename_delete_and_broadcast_conversation_events(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            harness.conversation_store.items["conv-1"] = (
+                conversations.ConversationSummary(
+                    conversation_id="conv-1",
+                    title="Initial Title",
+                    title_source=conversations.TitleSource.DERIVED,
+                    latest_message_id=10,
+                    created_at_ms=1_700_000_000_000,
+                    updated_at_ms=1_700_000_005_000,
+                )
+            )
+            harness.conversation_store.items["conv-2"] = (
+                conversations.ConversationSummary(
+                    conversation_id="conv-2",
+                    title="Other Chat",
+                    title_source=conversations.TitleSource.LLM,
+                    latest_message_id=20,
+                    created_at_ms=1_700_000_001_000,
+                    updated_at_ms=1_700_000_010_000,
+                )
+            )
+            ch_a, task_a = await _connect_client(
+                harness,
+                psk=_PHONE_A_PSK,
+                device_id="phone-a",
+                session_id="sess-a",
+            )
+            ch_b, task_b = await _connect_client(
+                harness,
+                psk=_PHONE_B_PSK,
+                device_id="phone-b",
+                session_id="sess-b",
+            )
+            try:
+                for ch in (ch_a, ch_b):
+                    hello_req = jsonrpcclient.request_json(
+                        rpc_domain.METHOD_HELLO,
+                        params={"protocol_version": 1},
+                        id=1,
+                    )
+                    await ch.send_message(hello_req.encode("utf-8"))
+                    assert (await _recv_json(ch))["result"]["protocol_version"] == 1
+
+                sync_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_SYNC,
+                    params={},
+                    id=2,
+                )
+                await ch_a.send_message(sync_req.encode("utf-8"))
+                sync_reply = await _recv_json(ch_a)
+                assert sync_reply["result"] == {
+                    "conversations": [
+                        {
+                            "conversation_id": "conv-2",
+                            "title": "Other Chat",
+                            "title_source": "llm",
+                            "latest_message_id": 20,
+                            "created_at_ms": 1_700_000_001_000,
+                            "updated_at_ms": 1_700_000_010_000,
+                        },
+                        {
+                            "conversation_id": "conv-1",
+                            "title": "Initial Title",
+                            "title_source": "derived",
+                            "latest_message_id": 10,
+                            "created_at_ms": 1_700_000_000_000,
+                            "updated_at_ms": 1_700_000_005_000,
+                        },
+                    ],
+                }
+
+                rename_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_RENAME,
+                    params={"conversation_id": "conv-1", "title": "NAS Backups 🚀"},
+                    id=3,
+                )
+                await ch_a.send_message(rename_req.encode("utf-8"))
+                a_frames = [await _recv_json(ch_a), await _recv_json(ch_a)]
+                a_result = next(frame for frame in a_frames if "result" in frame)
+                a_event = next(frame for frame in a_frames if "method" in frame)
+                b_event = await _recv_json(ch_b)
+                assert a_result["result"] == {
+                    "conversation_id": "conv-1",
+                    "title": "NAS Backups 🚀",
+                    "title_source": "user",
+                }
+                assert a_event["method"] == rpc_domain.EVENT_CONVERSATION
+                assert a_event["params"]["action"] == "updated"
+                assert a_event["params"]["title"] == "NAS Backups 🚀"
+                assert a_event["params"]["title_source"] == "user"
+                assert b_event == a_event
+
+                delete_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_DELETE,
+                    params={"conversation_id": "conv-1"},
+                    id=4,
+                )
+                await ch_a.send_message(delete_req.encode("utf-8"))
+                del_frames = [await _recv_json(ch_a), await _recv_json(ch_a)]
+                del_result = next(frame for frame in del_frames if "result" in frame)
+                del_event = next(frame for frame in del_frames if "method" in frame)
+                b_del_event = await _recv_json(ch_b)
+                assert del_result["result"] == {
+                    "conversation_id": "conv-1",
+                    "deleted": True,
+                }
+                assert del_event["method"] == rpc_domain.EVENT_CONVERSATION
+                assert del_event["params"]["action"] == "deleted"
+                assert del_event["params"]["conversation_id"] == "conv-1"
+                assert b_del_event == del_event
+            finally:
+                harness.conversation_service.close()
+                await _close_sessions(harness, [(ch_a, task_a), (ch_b, task_b)])
+
+        asyncio.run(_scenario())
+
+    def test_should_return_not_found_and_conflict_errors_on_rename(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            harness.conversation_store.items["conv-1"] = (
+                conversations.ConversationSummary(
+                    conversation_id="conv-1",
+                    title="First",
+                    title_source=conversations.TitleSource.DERIVED,
+                    latest_message_id=1,
+                    created_at_ms=1_700_000_000_000,
+                    updated_at_ms=1_700_000_000_000,
+                )
+            )
+            harness.conversation_store.items["conv-2"] = (
+                conversations.ConversationSummary(
+                    conversation_id="conv-2",
+                    title="Taken Title",
+                    title_source=conversations.TitleSource.LLM,
+                    latest_message_id=2,
+                    created_at_ms=1_700_000_000_000,
+                    updated_at_ms=1_700_000_000_000,
+                )
+            )
+            ch_a, task_a = await _connect_client(
+                harness,
+                psk=_PHONE_A_PSK,
+                device_id="phone-a",
+                session_id="sess-err",
+            )
+            try:
+                conflict_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_RENAME,
+                    params={"conversation_id": "conv-1", "title": "Taken Title"},
+                    id=1,
+                )
+                await ch_a.send_message(conflict_req.encode("utf-8"))
+                conflict_reply = await _recv_json(ch_a)
+                assert (
+                    conflict_reply["error"]["code"]
+                    == jsonrpc_adapter.ERROR_CODE_CONFLICT
+                )
+                assert (
+                    conflict_reply["error"]["data"]["reason"]
+                    == wire_models.REASON_CONFLICT
+                )
+
+                missing_req = jsonrpcclient.request_json(
+                    rpc_domain.METHOD_RENAME,
+                    params={"conversation_id": "conv-missing", "title": "Valid"},
+                    id=2,
+                )
+                await ch_a.send_message(missing_req.encode("utf-8"))
+                missing_reply = await _recv_json(ch_a)
+                assert (
+                    missing_reply["error"]["code"]
+                    == jsonrpc_adapter.ERROR_CODE_NOT_FOUND
+                )
+                assert (
+                    missing_reply["error"]["data"]["reason"]
+                    == wire_models.REASON_NOT_FOUND
+                )
+            finally:
+                harness.conversation_service.close()
+                await _close_sessions(harness, [(ch_a, task_a)])
+
+        asyncio.run(_scenario())
+
+    def test_should_reject_unpaired_sync_rename_and_delete_calls(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            ch_unpaired, task_unpaired = await _connect_client(
+                harness,
+                psk=harness.pairing_psk,
+                device_id=None,
+                session_id="sess-unpaired-conv",
+            )
+            try:
+                requests = [
+                    jsonrpcclient.request_json(rpc_domain.METHOD_SYNC, params={}, id=1),
+                    jsonrpcclient.request_json(
+                        rpc_domain.METHOD_RENAME,
+                        params={"conversation_id": "conv-1", "title": "X"},
+                        id=2,
+                    ),
+                    jsonrpcclient.request_json(
+                        rpc_domain.METHOD_DELETE,
+                        params={"conversation_id": "conv-1"},
+                        id=3,
+                    ),
+                ]
+                for payload in requests:
+                    await ch_unpaired.send_message(payload.encode("utf-8"))
+                    reply = await _recv_json(ch_unpaired)
+                    assert (
+                        reply["error"]["code"]
+                        == jsonrpc_adapter.ERROR_CODE_UNAUTHORIZED
+                    )
+            finally:
+                harness.conversation_service.close()
+                await _close_sessions(harness, [(ch_unpaired, task_unpaired)])
 
         asyncio.run(_scenario())
