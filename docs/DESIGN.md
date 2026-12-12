@@ -634,7 +634,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 ### Overlay
 
 - Android only. iOS has no equivalent.
-- An Apollo bubble stays on screen, over other apps, until bubbles are switched off in settings.
+- With Android's “Display over other apps” permission, a foreground service keeps an Apollo bubble over other apps until bubbles are switched off in Settings or permission is revoked. Android can hide overlays on sensitive screens.
 - Tapping it brings a prompt up from the bottom edge, with a row of bubbles above it: the Apollo bubble, one per open thread, and "+".
 - The prompt goes to a new conversation unless a thread's bubble is chosen. The answer appears in a panel above the prompt, as tall as it needs to be; dragging the panel up shows the whole thread.
 - The Apollo bubble in the row lists every thread. Tapping a thread there gives it a bubble of its own.
@@ -710,7 +710,6 @@ Not checked: streaming by editing a message (the fake model answers too fast to 
 - **Generated Dart.** Tried outside the app, as recorded under Message definitions. Not tried: inside the Flutter app, and with the real messages once their fields are settled.
 - **Relay.** Which Rust libraries it uses for WebSocket and JSON-RPC; none has been evaluated. That Caddy keeps long-lived WebSockets open, and that the plugin reconnects cleanly when Caddy reloads its configuration.
 - **`noiseprotocol` inside Hermes.** Checked: it installed without changing Hermes's packages and the handshake ran in Hermes's Python 3.14.
-- **Overlay.** Whether Android's Bubbles API allows a permanent bubble, an app-drawn "+" bubble and a bottom prompt. If not, this needs the "display over other apps" permission and a custom overlay, which is native Android code outside Flutter.
 - **Assistant gesture.** Whether Apollo can register as the phone's assistant app, so the gesture that opens Gemini opens the prompt instead.
 - **Inbox replies.** Checked in both forms. Left: how the quoted card then appears in the stored conversation.
 - **Inbox wrapper.** The header and footer can be turned off per job (`--no-wrap-response`) or for all jobs (`cron.wrap_response`). Left: whether Apollo requires that or removes them itself.

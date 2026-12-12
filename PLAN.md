@@ -127,7 +127,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 - [x] **35. `app` — Wide-screen responsive layout (foldables, tablets & iPhone Duo)**
   Width breakpoints (<600 phone, 600–800 collapsible sidebar, ≥800 persistent two-pane + centered chat), constrained menu/question width, split-screen fallback, short cover screen, and half-folded hinge alignment where exposed (19–21, 52–61).
-- [ ] **36. `android` — Native floating overlay & bubble host (Kotlin)**
+- [x] **36. `android` — Native floating overlay & bubble host (Kotlin)**
   Persistent Apollo bubble, thread bubble strip, drag-to-close target, and embedded Flutter surface hosting.
 - [ ] **37. `app` — Floating overlay surfaces & Settings toggle**
   Compact bottom prompt, quick-answer expandable panel, all-threads switcher, full-thread overlay view, and bubbles toggle in Settings (22–27).

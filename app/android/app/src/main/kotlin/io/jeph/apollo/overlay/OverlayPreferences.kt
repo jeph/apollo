@@ -1,0 +1,40 @@
+package io.jeph.apollo.overlay
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import io.jeph.apollo.MainActivity
+
+class ApolloApplication : Application() {
+    val overlayPreferences by lazy { OverlayPreferences(this) }
+}
+
+data class BubbleThread(val id: String, val title: String)
+
+class OverlayPreferences(context: Context) {
+    private val preferences = context.getSharedPreferences("apollo.bubbles", Context.MODE_PRIVATE)
+
+    var enabled: Boolean
+        get() = preferences.getBoolean("enabled", false)
+        set(value) {
+            preferences.edit().putBoolean("enabled", value).apply()
+        }
+
+    var count: Int
+        get() = preferences.getInt("unread", 0)
+        set(value) {
+            preferences.edit().putInt("unread", value).apply()
+        }
+
+    var expanded = false
+}
+
+internal const val SHOW_BUBBLES = "io.jeph.apollo.SHOW_BUBBLES"
+
+fun openOverlay(context: Context) {
+    context.startActivity(
+        Intent(context, MainActivity::class.java)
+            .setAction(SHOW_BUBBLES)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    )
+}
