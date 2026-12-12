@@ -110,7 +110,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Inbox card list (07) and replying to a card to start a new conversation seeded with that card (07b).
 - [ ] **29. `app` — In-app banners, unread marks & foreground `ack`**
   Unread badges in conversation list (38), top in-app banners for replies/waiting prompts in other threads (36–37), and foreground-only `ack` calls to the plugin.
-- [ ] **30. `relay` — FCM push delivery**
+- [x] **30. `relay` — FCM push delivery**
   Accept push requests from plugins over the control WS, deliver through FCM with short retries, and return dead-token notifications to the plugin.
 - [ ] **31. `plugin` — Push tokens, `ack` timers & encrypted previews**
   Store push tokens (`set_push_token`), track in-memory `ack` timers, encrypt previews with `preview_key` (`ChaCha20-Poly1305` + shared cross-platform test vector), and request relay pushes for reply/waiting/Inbox/failure (plus timeout replacement via `tag`/`apns-collapse-id`).

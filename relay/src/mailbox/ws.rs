@@ -1,4 +1,3 @@
-use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use axum::Json;
@@ -18,12 +17,15 @@ use axum::response::Response;
 use axum::routing::get;
 use futures_util::SinkExt;
 use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use futures_util::stream::SplitSink;
 use futures_util::stream::SplitStream;
 use serde::Deserialize;
 use serde::Serialize;
+use tokio::sync::{Semaphore, mpsc};
 
 use crate::mailbox::control_rpc;
+use crate::mailbox::control_rpc::{ControlAction, PushError};
 use crate::mailbox::domain::AppSessionError;
 use crate::mailbox::domain::DeviceId;
 use crate::mailbox::domain::MailboxConfig;
@@ -31,8 +33,13 @@ use crate::mailbox::domain::MailboxId;
 use crate::mailbox::domain::MailboxRegistry;
 use crate::mailbox::domain::PendingAppSession;
 use crate::mailbox::domain::PendingSessionFailure;
+use crate::mailbox::domain::PluginControlCommand;
 use crate::mailbox::domain::SessionAttachError;
 use crate::mailbox::domain::SessionId;
+use crate::push::domain::{Delivery, Push, PushSender};
+
+const MAX_PUSHES_PER_SOCKET: usize = 8;
+const MAX_CONCURRENT_PUSHES: usize = 64;
 
 pub const CLOSE_CODE_UNSUPPORTED_DATA: u16 = 1003;
 pub const CLOSE_CODE_MESSAGE_TOO_BIG: u16 = 1009;
@@ -141,11 +148,67 @@ enum DirectionEnd {
     TransportEnded,
 }
 
-pub fn router(registry: Arc<MailboxRegistry<WebSocket>>) -> Router {
+struct ControlState {
+    registry: Arc<MailboxRegistry<WebSocket>>,
+    push: Option<Arc<dyn PushSender>>,
+    push_slots: Semaphore,
+}
+
+enum ControlReply<F> {
+    Immediate(Option<String>),
+    Pending(F),
+}
+
+impl ControlState {
+    fn dispatch(
+        &self,
+        action: ControlAction,
+        in_flight: usize,
+    ) -> ControlReply<impl Future<Output = Option<String>> + '_> {
+        let (id, push) = match action {
+            ControlAction::Reply(reply) => return ControlReply::Immediate(Some(reply)),
+            ControlAction::Push { id, push } => (id, push),
+        };
+        match self.try_push(push, in_flight) {
+            Ok(delivery) => ControlReply::Pending(async move {
+                control_rpc::encode_push_response(id, Ok(delivery.await))
+            }),
+            Err(error) => {
+                ControlReply::Immediate(control_rpc::encode_push_response(id, Err(error)))
+            }
+        }
+    }
+
+    fn try_push(
+        &self,
+        push: Push,
+        in_flight: usize,
+    ) -> Result<impl Future<Output = Delivery> + '_, PushError> {
+        let sender = self.push.as_deref().ok_or(PushError::Disabled)?;
+        if in_flight >= MAX_PUSHES_PER_SOCKET {
+            return Err(PushError::Busy);
+        }
+        let permit = self.push_slots.try_acquire().map_err(|_| PushError::Busy)?;
+        Ok(async move {
+            let _permit = permit;
+            sender.send(push).await
+        })
+    }
+}
+
+pub fn router(
+    registry: Arc<MailboxRegistry<WebSocket>>,
+    push: Option<Arc<dyn PushSender>>,
+) -> Router {
+    let control = Arc::new(ControlState {
+        registry: Arc::clone(&registry),
+        push,
+        push_slots: Semaphore::new(MAX_CONCURRENT_PUSHES),
+    });
     Router::new()
         .route(
             "/v1/plugin/control/{mailbox_id}",
-            get(upgrade_plugin_control),
+            get(upgrade_plugin_control).with_state(control),
         )
         .route(
             "/v1/plugin/data/{mailbox_id}/{session_id}",
@@ -158,17 +221,17 @@ pub fn router(registry: Arc<MailboxRegistry<WebSocket>>) -> Router {
 async fn upgrade_plugin_control(
     ws: WebSocketUpgrade,
     Path(raw_mailbox_id): Path<String>,
-    State(registry): State<Arc<MailboxRegistry<WebSocket>>>,
+    State(control): State<Arc<ControlState>>,
 ) -> Response {
     let mailbox_id = match MailboxId::new(raw_mailbox_id) {
         Ok(id) => id,
         Err(error) => return bad_request_response(&error.to_string()),
     };
-    let max_bytes = registry.config().max_control_message_bytes;
+    let max_bytes = control.registry.config().max_control_message_bytes;
 
     ws.max_message_size(max_bytes)
         .max_frame_size(max_bytes)
-        .on_upgrade(move |socket| handle_plugin_control(socket, mailbox_id, registry))
+        .on_upgrade(move |socket| handle_plugin_control(socket, mailbox_id, control))
 }
 
 async fn upgrade_plugin_data(
@@ -225,12 +288,10 @@ fn bad_request_response(message: &str) -> Response {
 async fn handle_plugin_control(
     mut socket: WebSocket,
     mailbox_id: MailboxId,
-    registry: Arc<MailboxRegistry<WebSocket>>,
+    control: Arc<ControlState>,
 ) {
-    let registration = registry.register_plugin(mailbox_id.clone()).await;
+    let registration = control.registry.register_plugin(mailbox_id.clone()).await;
     let registration_id = registration.registration_id;
-    let mut commands = registration.commands;
-    let mut replaced = registration.replaced;
 
     tracing::info!(
         mailbox_id = %mailbox_id,
@@ -238,39 +299,24 @@ async fn handle_plugin_control(
         "plugin control websocket registered"
     );
 
-    loop {
-        tokio::select! {
-            biased;
-            _ = &mut replaced => {
-                tracing::info!(
-                    mailbox_id = %mailbox_id,
-                    registration_id = registration_id.as_u64(),
-                    "plugin control websocket replaced by newer connection"
-                );
-                close_socket(&mut socket, RelayClose::PluginReplaced).await;
-                break;
-            }
-            maybe_command = commands.recv() => {
-                let Some(command) = maybe_command else {
-                    break;
-                };
-                let Ok(payload) = control_rpc::encode_control_command(&command) else {
-                    tracing::error!(mailbox_id = %mailbox_id, "failed to serialize control command");
-                    continue;
-                };
-                if socket.send(Message::Text(Utf8Bytes::from(payload))).await.is_err() {
-                    break;
-                }
-            }
-            maybe_message = socket.recv() => {
-                if handle_control_frame(&mut socket, maybe_message).await.is_break() {
-                    break;
-                }
-            }
+    let close = tokio::select! {
+        biased;
+        _ = registration.replaced => {
+            tracing::info!(
+                mailbox_id = %mailbox_id,
+                registration_id = registration_id.as_u64(),
+                "plugin control websocket replaced by newer connection"
+            );
+            Some(RelayClose::PluginReplaced)
         }
+        reason = control_loop(&mut socket, &mailbox_id, registration.commands, &control) => reason,
+    };
+    if let Some(reason) = close {
+        close_socket(&mut socket, reason).await;
     }
 
-    registry
+    control
+        .registry
         .unregister_plugin(&mailbox_id, registration_id)
         .await;
     tracing::info!(
@@ -280,30 +326,48 @@ async fn handle_plugin_control(
     );
 }
 
-async fn handle_control_frame(
+async fn control_loop(
     socket: &mut WebSocket,
-    maybe_message: Option<Result<Message, axum::Error>>,
-) -> ControlFlow<()> {
-    match maybe_message {
-        Some(Ok(Message::Text(text))) => {
-            let Some(reply) = control_rpc::handle_incoming_message(&text) else {
-                return ControlFlow::Continue(());
-            };
-            if socket
-                .send(Message::Text(Utf8Bytes::from(reply)))
-                .await
-                .is_err()
-            {
-                return ControlFlow::Break(());
+    mailbox_id: &MailboxId,
+    mut commands: mpsc::Receiver<PluginControlCommand>,
+    control: &ControlState,
+) -> Option<RelayClose> {
+    let mut pushes = FuturesUnordered::new();
+    loop {
+        let reply = tokio::select! {
+            command = commands.recv() => {
+                let Ok(payload) = control_rpc::encode_control_command(&command?) else {
+                    tracing::error!(mailbox_id = %mailbox_id, "failed to serialize control command");
+                    continue;
+                };
+                Some(payload)
             }
-            ControlFlow::Continue(())
+            Some(response) = pushes.next(), if !pushes.is_empty() => response,
+            frame = socket.recv() => {
+                let text = match frame?.ok()? {
+                    Message::Text(text) => text,
+                    Message::Binary(_) => return Some(RelayClose::UnsupportedControlFrame),
+                    Message::Ping(_) | Message::Pong(_) => continue,
+                    Message::Close(_) => return None,
+                };
+                let Some(action) = control_rpc::handle_incoming_message(&text) else {
+                    continue;
+                };
+                match control.dispatch(action, pushes.len()) {
+                    ControlReply::Pending(pending) => {
+                        pushes.push(pending);
+                        continue;
+                    }
+                    ControlReply::Immediate(reply) => reply,
+                }
+            }
+        };
+        if let Some(payload) = reply {
+            socket
+                .send(Message::Text(Utf8Bytes::from(payload)))
+                .await
+                .ok()?;
         }
-        Some(Ok(Message::Binary(_))) => {
-            close_socket(socket, RelayClose::UnsupportedControlFrame).await;
-            ControlFlow::Break(())
-        }
-        Some(Ok(Message::Ping(_) | Message::Pong(_))) => ControlFlow::Continue(()),
-        Some(Ok(Message::Close(_)) | Err(_)) | None => ControlFlow::Break(()),
     }
 }
 
@@ -534,6 +598,7 @@ async fn close_socket(socket: &mut WebSocket, close: RelayClose) {
 mod mailbox_ws {
     use std::error::Error;
     use std::net::SocketAddr;
+    use std::pin::Pin;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -543,7 +608,7 @@ mod mailbox_ws {
     use serde_json::Value;
     use serde_json::json;
     use tokio::net::TcpListener;
-    use tokio::sync::oneshot;
+    use tokio::sync::{mpsc, oneshot};
     use tokio_tungstenite::MaybeTlsStream;
     use tokio_tungstenite::WebSocketStream;
     use tokio_tungstenite::connect_async;
@@ -559,12 +624,31 @@ mod mailbox_ws {
     use super::CLOSE_CODE_SESSION_NOT_FOUND;
     use super::CLOSE_CODE_UNSUPPORTED_DATA;
     use super::router;
+    use super::{MAX_CONCURRENT_PUSHES, MAX_PUSHES_PER_SOCKET};
     use crate::mailbox::domain::MailboxConfig;
     use crate::mailbox::domain::MailboxRegistry;
     use crate::mailbox::random_id::RandomSessionIdGenerator;
+    use crate::push::domain::{Delivery, Kind, Push, PushSender};
     use crate::server;
 
     type ClientWs = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
+    const TEST_TIMEOUT: Duration = Duration::from_secs(3);
+    type PushAttempt = (Push, oneshot::Sender<Delivery>);
+    type PushAttempts = mpsc::UnboundedReceiver<PushAttempt>;
+
+    struct TestPushSender(mpsc::UnboundedSender<PushAttempt>);
+
+    impl PushSender for TestPushSender {
+        fn send(&self, push: Push) -> Pin<Box<dyn Future<Output = Delivery> + Send + '_>> {
+            Box::pin(async move {
+                let (complete, outcome) = oneshot::channel();
+                if self.0.send((push, complete)).is_err() {
+                    return Delivery::Failed;
+                }
+                outcome.await.unwrap_or(Delivery::Failed)
+            })
+        }
+    }
 
     struct TestRelay {
         addr: SocketAddr,
@@ -574,13 +658,30 @@ mod mailbox_ws {
 
     impl TestRelay {
         async fn start(config: MailboxConfig) -> Result<Self, Box<dyn Error>> {
+            Self::start_with_sender(config, None).await
+        }
+
+        async fn with_push() -> Result<(Self, PushAttempts), Box<dyn Error>> {
+            let (sender, attempts) = mpsc::unbounded_channel();
+            let relay = Self::start_with_sender(
+                MailboxConfig::default(),
+                Some(Arc::new(TestPushSender(sender))),
+            )
+            .await?;
+            Ok((relay, attempts))
+        }
+
+        async fn start_with_sender(
+            config: MailboxConfig,
+            push: Option<Arc<dyn PushSender>>,
+        ) -> Result<Self, Box<dyn Error>> {
             let listener = TcpListener::bind("127.0.0.1:0").await?;
             let addr = listener.local_addr()?;
             let registry = Arc::new(MailboxRegistry::<WebSocket>::new(
                 config,
                 Arc::new(RandomSessionIdGenerator),
             ));
-            let app = router(registry);
+            let app = router(registry, push);
             let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
             let task = tokio::spawn(async move {
@@ -601,6 +702,12 @@ mod mailbox_ws {
             format!("ws://{}{path}", self.addr)
         }
 
+        async fn control(&self, mailbox: &str) -> Result<ClientWs, Box<dyn Error>> {
+            let (ws, _) =
+                connect_async(self.ws_url(&format!("/v1/plugin/control/{mailbox}"))).await?;
+            Ok(ws)
+        }
+
         async fn stop(mut self) -> Result<(), Box<dyn Error>> {
             if let Some(tx) = self.shutdown_tx.take() {
                 let _ = tx.send(());
@@ -611,7 +718,7 @@ mod mailbox_ws {
     }
 
     async fn next_message(ws: &mut ClientWs) -> Result<ClientMessage, Box<dyn Error>> {
-        let item = tokio::time::timeout(Duration::from_secs(3), ws.next())
+        let item = tokio::time::timeout(TEST_TIMEOUT, ws.next())
             .await?
             .ok_or("websocket stream ended unexpectedly")?;
         Ok(item?)
@@ -971,6 +1078,241 @@ mod mailbox_ws {
 
         relay.stop().await?;
         Ok(())
+    }
+
+    async fn send_json(ws: &mut ClientWs, value: &Value) -> Result<(), WsError> {
+        ws.send(ClientMessage::Text(value.to_string().into())).await
+    }
+
+    fn push_request(id: usize) -> Value {
+        json!({
+            "jsonrpc": "2.0", "id": id, "method": "push",
+            "params": {"token": "test-token", "conversation_id": "thread-41", "kind": "reply"}
+        })
+    }
+
+    async fn next_push(attempts: &mut PushAttempts) -> Result<PushAttempt, Box<dyn Error>> {
+        tokio::time::timeout(TEST_TIMEOUT, attempts.recv())
+            .await?
+            .ok_or_else(|| "push sender stopped".into())
+    }
+
+    #[tokio::test]
+    async fn should_correlate_out_of_order_push_results_without_echoing_tokens()
+    -> Result<(), Box<dyn Error>> {
+        let (relay, mut attempts) = TestRelay::with_push().await?;
+        let mut control = relay.control("push").await?;
+        let preview = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0";
+        let request = json!({
+            "jsonrpc": "2.0", "id": "old-device", "method": "push",
+            "params": {
+                "token": "old-token", "conversation_id": "thread-12",
+                "kind": "approval_timeout", "preview": preview
+            }
+        });
+        send_json(&mut control, &request).await?;
+        let (push, old) = next_push(&mut attempts).await?;
+        assert_eq!(
+            Some(push),
+            Push::new(
+                "old-token".into(),
+                "thread-12".into(),
+                Kind::ApprovalTimeout,
+                Some(preview.into()),
+            )
+        );
+        send_json(&mut control, &push_request(19)).await?;
+        let (push, current) = next_push(&mut attempts).await?;
+        assert_eq!(
+            Some(push),
+            Push::new("test-token".into(), "thread-41".into(), Kind::Reply, None,)
+        );
+
+        current
+            .send(Delivery::Sent)
+            .map_err(|_| "current push cancelled")?;
+        assert_eq!(
+            read_json_text(&mut control).await?,
+            json!({
+                "jsonrpc": "2.0", "id": 19, "result": {"status": "sent"}
+            })
+        );
+        old.send(Delivery::DeadToken)
+            .map_err(|_| "old push cancelled")?;
+        assert_eq!(
+            read_json_text(&mut control).await?,
+            json!({
+                "jsonrpc": "2.0", "id": "old-device", "result": {"status": "dead_token"}
+            })
+        );
+        relay.stop().await
+    }
+
+    #[tokio::test]
+    async fn should_answer_ping_and_forward_app_connect_while_a_push_is_pending()
+    -> Result<(), Box<dyn Error>> {
+        let (relay, mut attempts) = TestRelay::with_push().await?;
+        let mut control = relay.control("pending").await?;
+        send_json(&mut control, &push_request(21)).await?;
+        let (_, complete) = next_push(&mut attempts).await?;
+
+        send_json(
+            &mut control,
+            &json!({"jsonrpc":"2.0", "id":22, "method":"ping"}),
+        )
+        .await?;
+        assert_eq!(
+            read_json_text(&mut control).await?,
+            json!({
+                "jsonrpc":"2.0", "id":22, "result":{"ok":true}
+            })
+        );
+        let (_app, _) = connect_async(relay.ws_url("/v1/app/pending")).await?;
+        let notification = read_json_text(&mut control).await?;
+        assert_eq!(notification.get("method"), Some(&json!("app_connect")));
+        complete
+            .send(Delivery::Failed)
+            .map_err(|_| "push cancelled")?;
+        assert_eq!(
+            read_json_text(&mut control).await?,
+            json!({
+                "jsonrpc":"2.0", "id":21, "result":{"status":"failed"}
+            })
+        );
+        relay.stop().await
+    }
+
+    #[tokio::test]
+    async fn should_ignore_push_notifications_and_reject_invalid_requests_without_dispatch()
+    -> Result<(), Box<dyn Error>> {
+        let (relay, mut attempts) = TestRelay::with_push().await?;
+        let mut control = relay.control("invalid").await?;
+        send_json(
+            &mut control,
+            &json!({
+                "jsonrpc":"2.0", "method":"push",
+                "params":{"token":"private", "conversation_id":"inbox", "kind":"inbox"}
+            }),
+        )
+        .await?;
+        let expected = json!({
+            "jsonrpc":"2.0", "id":31, "error":{"code":-32602, "message":"invalid params"}
+        });
+        for params in [
+            Value::Null,
+            json!(["private", "thread", "reply", null]),
+            json!({"conversation_id":"thread", "kind":"reply"}),
+            json!({"token":"private", "conversation_id":"thread", "kind":"Reply"}),
+            json!({"token":"private", "conversation_id":"thread", "kind":"inbox"}),
+            json!({"token":"private", "conversation_id":"thread", "kind":"reply", "extra":"hidden"}),
+            json!({"token":"private", "conversation_id":"thread", "kind":"reply", "preview":42}),
+            json!({"token":"private", "conversation_id":"thread", "kind":"reply", "preview":"plain text"}),
+        ] {
+            send_json(
+                &mut control,
+                &json!({
+                    "jsonrpc":"2.0", "id":31, "method":"push", "params":params
+                }),
+            )
+            .await?;
+            assert_eq!(read_json_text(&mut control).await?, expected);
+        }
+        assert!(attempts.try_recv().is_err());
+        relay.stop().await
+    }
+
+    #[tokio::test]
+    async fn should_report_push_disabled_when_no_sender_is_configured() -> Result<(), Box<dyn Error>>
+    {
+        let relay = TestRelay::start(MailboxConfig::default()).await?;
+        let mut control = relay.control("disabled").await?;
+        send_json(&mut control, &push_request(44)).await?;
+        assert_eq!(
+            read_json_text(&mut control).await?,
+            json!({
+                "jsonrpc":"2.0", "id":44, "error":{"code":-32001, "message":"push disabled"}
+            })
+        );
+        relay.stop().await
+    }
+
+    async fn occupy_slots(
+        control: &mut ClientWs,
+        attempts: &mut PushAttempts,
+        count: usize,
+    ) -> Result<Vec<oneshot::Sender<Delivery>>, Box<dyn Error>> {
+        let mut pending = Vec::with_capacity(count);
+        for id in 0..count {
+            send_json(control, &push_request(id)).await?;
+            pending.push(next_push(attempts).await?.1);
+        }
+        Ok(pending)
+    }
+
+    async fn assert_push_busy(control: &mut ClientWs) -> Result<(), Box<dyn Error>> {
+        send_json(control, &push_request(999)).await?;
+        assert_eq!(
+            read_json_text(control).await?,
+            json!({
+                "jsonrpc":"2.0", "id":999, "error":{"code":-32002, "message":"push busy"}
+            })
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn should_limit_pushes_per_socket_and_cancel_them_on_replacement()
+    -> Result<(), Box<dyn Error>> {
+        let (relay, mut attempts) = TestRelay::with_push().await?;
+        let mut control = relay.control("replaced").await?;
+        let pending = occupy_slots(&mut control, &mut attempts, MAX_PUSHES_PER_SOCKET).await?;
+        assert_push_busy(&mut control).await?;
+
+        let _replacement = relay.control("replaced").await?;
+        assert_eq!(
+            read_close_code(&mut control).await?,
+            CLOSE_CODE_PLUGIN_REPLACED
+        );
+        for mut completion in pending {
+            tokio::time::timeout(TEST_TIMEOUT, completion.closed()).await?;
+        }
+        relay.stop().await
+    }
+
+    #[tokio::test]
+    async fn should_share_push_capacity_across_mailboxes_and_release_it_on_disconnect()
+    -> Result<(), Box<dyn Error>> {
+        let (relay, mut attempts) = TestRelay::with_push().await?;
+        let mut sockets = Vec::new();
+        let mut pending = Vec::new();
+        while pending.len() < MAX_CONCURRENT_PUSHES {
+            let mut ws = relay.control(&format!("busy-{}", sockets.len())).await?;
+            let count = (MAX_CONCURRENT_PUSHES - pending.len()).min(MAX_PUSHES_PER_SOCKET);
+            pending.extend(occupy_slots(&mut ws, &mut attempts, count).await?);
+            sockets.push(ws);
+        }
+        let mut control = relay.control("another").await?;
+        assert_push_busy(&mut control).await?;
+
+        sockets
+            .pop()
+            .ok_or("missing busy socket")?
+            .close(None)
+            .await?;
+        let mut completion = pending.pop().ok_or("missing pending push")?;
+        tokio::time::timeout(TEST_TIMEOUT, completion.closed()).await?;
+        send_json(&mut control, &push_request(80)).await?;
+        let (_, complete) = next_push(&mut attempts).await?;
+        complete
+            .send(Delivery::Sent)
+            .map_err(|_| "push cancelled")?;
+        assert_eq!(
+            read_json_text(&mut control).await?,
+            json!({
+                "jsonrpc":"2.0", "id":80, "result":{"status":"sent"}
+            })
+        );
+        relay.stop().await
     }
 
     #[tokio::test]

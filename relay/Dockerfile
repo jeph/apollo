@@ -2,6 +2,8 @@ FROM rust:1-slim AS builder
 
 ARG BUILD_PROFILE=release
 
+RUN apt-get update && apt-get install -y --no-install-recommends cmake && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /build
 
 COPY Cargo.toml Cargo.lock ./

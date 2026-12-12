@@ -1,16 +1,45 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::mailbox::domain::DeviceId;
-use crate::mailbox::domain::PluginControlCommand;
+use crate::mailbox::domain::{DeviceId, PluginControlCommand};
+use crate::push::domain::{Delivery, Kind, Push};
 
 pub const JSONRPC_VERSION: &str = "2.0";
 pub const METHOD_APP_CONNECT: &str = "app_connect";
 pub const METHOD_PING: &str = "ping";
+const METHOD_PUSH: &str = "push";
 
 pub const ERROR_CODE_PARSE_ERROR: i64 = -32700;
 pub const ERROR_CODE_INVALID_REQUEST: i64 = -32600;
 pub const ERROR_CODE_METHOD_NOT_FOUND: i64 = -32601;
+const ERROR_CODE_INVALID_PARAMS: i64 = -32602;
+const ERROR_CODE_PUSH_DISABLED: i64 = -32001;
+const ERROR_CODE_PUSH_BUSY: i64 = -32002;
+
+pub(super) enum ControlAction {
+    Reply(String),
+    Push { id: Value, push: Push },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum PushError {
+    Disabled,
+    Busy,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PushParams {
+    token: String,
+    conversation_id: String,
+    kind: String,
+    preview: Option<String>,
+}
+
+#[derive(Serialize)]
+struct PushResult {
+    status: &'static str,
+}
 
 #[derive(Debug, Serialize)]
 struct AppConnectParams<'a> {
@@ -76,39 +105,68 @@ pub fn encode_control_command(command: &PluginControlCommand) -> Result<String, 
 }
 
 #[must_use]
-pub fn handle_incoming_message(raw: &str) -> Option<String> {
-    let Ok(value) = serde_json::from_str::<Value>(raw) else {
-        return encode_error(Value::Null, ERROR_CODE_PARSE_ERROR, "parse error");
+pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
+    let Ok(mut value) = serde_json::from_str::<Value>(raw) else {
+        return encode_error(Value::Null, ERROR_CODE_PARSE_ERROR, "parse error")
+            .map(ControlAction::Reply);
     };
-
-    let Some(object) = value.as_object() else {
-        return encode_error(Value::Null, ERROR_CODE_INVALID_REQUEST, "invalid request");
+    let Some(object) = value.as_object_mut() else {
+        return invalid_request();
     };
-
-    let version_ok = object
-        .get("jsonrpc")
-        .and_then(Value::as_str)
-        .is_some_and(|version| version == JSONRPC_VERSION);
+    let id = object.remove("id");
     let Some(method) = object.get("method").and_then(Value::as_str) else {
-        return encode_error(Value::Null, ERROR_CODE_INVALID_REQUEST, "invalid request");
+        return invalid_request();
     };
-    if !version_ok || method.is_empty() {
-        return encode_error(Value::Null, ERROR_CODE_INVALID_REQUEST, "invalid request");
+    if object.get("jsonrpc").and_then(Value::as_str) != Some(JSONRPC_VERSION) || method.is_empty() {
+        return invalid_request();
+    }
+    let id = id?;
+    if !is_valid_jsonrpc_id(&id) {
+        return invalid_request();
     }
 
-    let id = match object.get("id") {
-        None => return None,
-        Some(raw_id) if is_valid_jsonrpc_id(raw_id) => raw_id.clone(),
-        Some(_) => {
-            return encode_error(Value::Null, ERROR_CODE_INVALID_REQUEST, "invalid request");
+    let reply = match method {
+        METHOD_PING => encode_success(id, PingResult { ok: true }),
+        METHOD_PUSH => {
+            if let Some(push) = decode_push(object.remove("params")) {
+                return Some(ControlAction::Push { id, push });
+            }
+            encode_error(id, ERROR_CODE_INVALID_PARAMS, "invalid params")
         }
+        _ => encode_error(id, ERROR_CODE_METHOD_NOT_FOUND, "method not found"),
     };
+    reply.map(ControlAction::Reply)
+}
 
-    if method == METHOD_PING {
-        return encode_success(id, PingResult { ok: true });
-    }
+fn invalid_request() -> Option<ControlAction> {
+    encode_error(Value::Null, ERROR_CODE_INVALID_REQUEST, "invalid request")
+        .map(ControlAction::Reply)
+}
 
-    encode_error(id, ERROR_CODE_METHOD_NOT_FOUND, "method not found")
+fn decode_push(value: Option<Value>) -> Option<Push> {
+    let params: PushParams = serde_json::from_value(value.filter(Value::is_object)?).ok()?;
+    Push::new(
+        params.token,
+        params.conversation_id,
+        Kind::parse(&params.kind)?,
+        params.preview,
+    )
+}
+
+pub(super) fn encode_push_response(
+    id: Value,
+    outcome: Result<Delivery, PushError>,
+) -> Option<String> {
+    let status = match outcome {
+        Ok(Delivery::Sent) => "sent",
+        Ok(Delivery::DeadToken) => "dead_token",
+        Ok(Delivery::Failed) => "failed",
+        Err(PushError::Disabled) => {
+            return encode_error(id, ERROR_CODE_PUSH_DISABLED, "push disabled");
+        }
+        Err(PushError::Busy) => return encode_error(id, ERROR_CODE_PUSH_BUSY, "push busy"),
+    };
+    encode_success(id, PushResult { status })
 }
 
 fn is_valid_jsonrpc_id(value: &Value) -> bool {
@@ -140,6 +198,7 @@ mod control_rpc_codec {
     use serde_json::Value;
     use serde_json::json;
 
+    use super::ControlAction;
     use super::ERROR_CODE_INVALID_REQUEST;
     use super::ERROR_CODE_METHOD_NOT_FOUND;
     use super::ERROR_CODE_PARSE_ERROR;
@@ -149,6 +208,13 @@ mod control_rpc_codec {
     use crate::mailbox::domain::MailboxId;
     use crate::mailbox::domain::PluginControlCommand;
     use crate::mailbox::domain::SessionId;
+
+    fn read_reply(raw: &str) -> Result<Value, Box<dyn Error>> {
+        let Some(ControlAction::Reply(reply)) = handle_incoming_message(raw) else {
+            return Err("expected reply".into());
+        };
+        Ok(serde_json::from_str(&reply)?)
+    }
 
     #[test]
     fn should_encode_app_connect_notification_with_device_id() -> Result<(), Box<dyn Error>> {
@@ -207,8 +273,7 @@ mod control_rpc_codec {
             "result": { "ok": true }
         });
 
-        let reply = handle_incoming_message(raw).ok_or("expected reply")?;
-        let actual: Value = serde_json::from_str(&reply)?;
+        let actual = read_reply(raw)?;
 
         assert_eq!(actual, expected);
         Ok(())
@@ -226,8 +291,7 @@ mod control_rpc_codec {
             }
         });
 
-        let reply = handle_incoming_message(raw).ok_or("expected reply")?;
-        let actual: Value = serde_json::from_str(&reply)?;
+        let actual = read_reply(raw)?;
 
         assert_eq!(actual, expected);
         Ok(())
@@ -239,7 +303,7 @@ mod control_rpc_codec {
 
         let reply = handle_incoming_message(raw);
 
-        assert_eq!(reply, None);
+        assert!(reply.is_none());
     }
 
     #[test]
@@ -253,8 +317,7 @@ mod control_rpc_codec {
             }
         });
 
-        let reply = handle_incoming_message("{not valid json").ok_or("expected reply")?;
-        let actual: Value = serde_json::from_str(&reply)?;
+        let actual = read_reply("{not valid json")?;
 
         assert_eq!(actual, expected);
         Ok(())
@@ -277,8 +340,7 @@ mod control_rpc_codec {
             r#"{"jsonrpc":"2.0","id":1}"#,
             r#"{"jsonrpc":"2.0","id":{"bad":true},"method":"ping"}"#,
         ] {
-            let reply = handle_incoming_message(raw).ok_or("expected reply")?;
-            let actual: Value = serde_json::from_str(&reply)?;
+            let actual = read_reply(raw)?;
             assert_eq!(actual, expected, "unexpected response for payload '{raw}'");
         }
         Ok(())

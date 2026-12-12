@@ -9,12 +9,14 @@ use crate::health::domain::HealthReporter;
 use crate::health::http;
 use crate::mailbox::domain::MailboxRegistry;
 use crate::mailbox::ws;
+use crate::push::domain::PushSender;
 
 pub fn build_router(
     reporter: Arc<dyn HealthReporter>,
     registry: Arc<MailboxRegistry<WebSocket>>,
+    push: Option<Arc<dyn PushSender>>,
 ) -> Router {
-    http::router(reporter).merge(ws::router(registry))
+    http::router(reporter).merge(ws::router(registry, push))
 }
 
 pub async fn serve<F>(listener: TcpListener, router: Router, shutdown: F) -> io::Result<()>
@@ -50,7 +52,7 @@ mod server_lifecycle {
             MailboxConfig::default(),
             Arc::new(RandomSessionIdGenerator),
         ));
-        let router = build_router(reporter, registry);
+        let router = build_router(reporter, registry, None);
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
         let server_task = tokio::spawn(async move {

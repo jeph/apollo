@@ -14,9 +14,11 @@ use apollo_relay::config::ServerConfig;
 use apollo_relay::health::domain::StaticHealthReporter;
 use apollo_relay::mailbox::domain::MailboxRegistry;
 use apollo_relay::mailbox::random_id::RandomSessionIdGenerator;
+use apollo_relay::push;
 use apollo_relay::server;
 
 const BIND_ADDR_ENV: &str = "RELAY_BIND_ADDR";
+const CREDENTIALS_ENV: &str = "GOOGLE_APPLICATION_CREDENTIALS";
 const LOG_FILTER_ENV: &str = "RUST_LOG";
 const CONNECT_TIMEOUT_MS_ENV: &str = "RELAY_CONNECT_TIMEOUT_MS";
 const SERVICE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -40,6 +42,18 @@ async fn main() -> ExitCode {
         Ok(server_config) => server_config,
         Err(error) => {
             tracing::error!(%error, "failed to load server configuration");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let push = match env::var_os(CREDENTIALS_ENV)
+        .as_deref()
+        .map(|path| push::from_service_account(path.as_ref()))
+        .transpose()
+    {
+        Ok(sender) => sender,
+        Err(error) => {
+            tracing::error!(%error, "failed to configure FCM delivery");
             return ExitCode::FAILURE;
         }
     };
@@ -75,7 +89,7 @@ async fn main() -> ExitCode {
         server_config.mailbox,
         id_generator,
     ));
-    let router = server::build_router(reporter, registry);
+    let router = server::build_router(reporter, registry, push);
 
     if let Err(error) = server::serve(listener, router, shutdown_signal()).await {
         tracing::error!(%error, "server exited with error");

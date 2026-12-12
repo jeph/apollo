@@ -127,6 +127,8 @@ Invalid payloads (unknown fields, wrong types, empty reply lists, invalid tool-c
 - **Prod (`cargo build --release` / Docker default `BUILD_PROFILE=release`):** optimized (`opt-level = 3`, thin LTO, `codegen-units = 1`, stripped symbols), structured JSON logs, default `RUST_LOG` filter `info`.
 - Override the local stack's relay profile with `APOLLO_RELAY_PROFILE=release` (or `dev`) and log filter with `APOLLO_RELAY_LOG=...`.
 
+To enable push delivery, grant a service account permission to send Firebase Cloud Messaging messages in its own project and enable the FCM HTTP v1 API. Set `GOOGLE_APPLICATION_CREDENTIALS` to the path of its JSON key file on the relay. In Docker, mount the file read-only outside the build context and make it readable by UID 10001. A configured but unreadable or malformed key stops startup. Leave the variable unset to run the relay without push delivery.
+
 #### Mobile app (`app/`)
 
 Both Android and iOS define `dev` and `prod` flavors with distinct application/bundle IDs and display names so dev and production builds can be installed side by side on the same device:
