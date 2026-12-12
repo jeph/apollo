@@ -42,6 +42,71 @@ def active_prompt_to_rpc(
         if prompt.approval is not None
         else None
     )
+    model_picker = (
+        rpc_domain.ModelPickerPrompt(
+            current_model=prompt.model_picker.current_model,
+            current_provider=prompt.model_picker.current_provider,
+            current_provider_name=prompt.model_picker.current_provider_name,
+            providers=tuple(
+                rpc_domain.ModelPickerProvider(
+                    slug=provider.slug,
+                    name=provider.name,
+                    is_current=provider.is_current,
+                    total_models=provider.total_models,
+                    plan_line=provider.plan_line,
+                    models=tuple(
+                        rpc_domain.ModelPickerModel(
+                            model_id=model.model_id,
+                            label=model.label,
+                            is_current=model.is_current,
+                            usage_badge=model.usage_badge,
+                        )
+                        for model in provider.models
+                    ),
+                )
+                for provider in prompt.model_picker.providers
+            ),
+            timeout_seconds=prompt.model_picker.timeout_seconds,
+        )
+        if prompt.model_picker is not None
+        else None
+    )
+    choice_picker = (
+        rpc_domain.ChoicePickerPrompt(
+            title=prompt.choice_picker.title,
+            subtitle=prompt.choice_picker.subtitle,
+            choices=tuple(
+                rpc_domain.ChoicePickerOption(
+                    value=option.value,
+                    label=option.label,
+                    is_current=option.is_current,
+                )
+                for option in prompt.choice_picker.choices
+            ),
+            allow_cancel=prompt.choice_picker.allow_cancel,
+            is_offer=prompt.choice_picker.is_offer,
+            timeout_seconds=prompt.choice_picker.timeout_seconds,
+        )
+        if prompt.choice_picker is not None
+        else None
+    )
+    slash_confirm = (
+        rpc_domain.SlashConfirmPrompt(
+            title=prompt.slash_confirm.title,
+            message=prompt.slash_confirm.message,
+            actions=tuple(
+                rpc_domain.SlashConfirmAction(
+                    label=action.label,
+                    choice=action.choice.value,
+                    style=rpc_domain.PromptActionStyle(action.style.value),
+                )
+                for action in prompt.slash_confirm.actions
+            ),
+            timeout_seconds=prompt.slash_confirm.timeout_seconds,
+        )
+        if prompt.slash_confirm is not None
+        else None
+    )
     return rpc_domain.PendingPrompt(
         prompt_id=prompt.prompt_id,
         conversation_id=prompt.conversation_id,
@@ -49,6 +114,9 @@ def active_prompt_to_rpc(
         timestamp_ms=prompt.timestamp_ms,
         question=question,
         approval=approval,
+        model_picker=model_picker,
+        choice_picker=choice_picker,
+        slash_confirm=slash_confirm,
     )
 
 
@@ -71,6 +139,7 @@ class PromptRpcAdapter:
                     conversation_id=request.conversation_id,
                     choice=request.choice,
                     choices=request.choices,
+                    provider=request.provider,
                     text=request.text,
                     skip=request.skip,
                     cancel=request.cancel,

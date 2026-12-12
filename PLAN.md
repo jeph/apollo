@@ -95,7 +95,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Wire `send_clarify` (extract Recommended flag, strip skip hint) and `_send_exec_approval_prompt` (omit generic `"dangerous command"`), emit `prompt`/`prompt_closed`, and handle `respond` RPC (pick one, pick several, free text, Skip, approval buttons).
 - [x] **24. `app` — Question & approval panels**
   Replace composer with Question panel (single/multi-select, wrapping rows, Recommended label, free text, Skip) and Approval panel (full command, optional reason, Hermes's exact buttons), recording answered prompts as activity steps (28–33).
-- [ ] **25. `plugin` — Slash command registry & menu hooks**
+- [x] **25. `plugin` — Slash command registry & menu hooks**
   Implement `commands` RPC from Hermes's command registry plus `send_model_picker`, `send_choice_picker`, `send_slash_confirm`, and usage-limit model offers.
 - [ ] **26. `app` — Slash autocomplete & menu panels**
   `/` autocomplete list (39), `/model` provider→model picker with cross-provider search (40–41b), `/reasoning`/`/fast` choice list (42), `/new`/`/reset`/`/undo`/`/reload mcp` confirm panel (43), plain-text command answers (44), and usage-limit offer menu (48).

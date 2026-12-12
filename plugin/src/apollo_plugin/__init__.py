@@ -21,6 +21,9 @@ from apollo_plugin.chat import (
     sqlalchemy_store,
 )
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.commands import domain as commands_domain
+from apollo_plugin.commands import hermes_adapter as commands_hermes
+from apollo_plugin.commands import rpc_adapter as commands_rpc_adapter
 from apollo_plugin.credentials import crypto_adapter, file_store
 from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.lifecycle import domain as lifecycle_domain
@@ -65,6 +68,16 @@ def _utc_now() -> dt.datetime:
     return dt.datetime.now(tz=dt.UTC)
 
 
+class _ChatPromptReplyPublisher:
+    def __init__(self, chat_service_ref: list[chat_domain.ChatService]) -> None:
+        self._chat_service_ref = chat_service_ref
+
+    async def publish_reply(self, conversation_id: str, content: str) -> None:
+        if not self._chat_service_ref:
+            return
+        await self._chat_service_ref[0].on_assistant_reply(conversation_id, content)
+
+
 def _build_platform_runtime(
     ctx: _CompositionContext,
     dispatcher: chat_domain.ChatTurnDispatcher,
@@ -79,11 +92,16 @@ def _build_platform_runtime(
         if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
         else None
     )
+    chat_service_ref: list[chat_domain.ChatService] = []
     prompt_bridge = prompts_hermes.HermesPromptBridge()
     prompt_service = prompts_domain.PromptService(
         prompts_domain.PromptDependencies(
             clarify_resolver=prompt_bridge,
             approval_resolver=prompt_bridge,
+            slash_confirm_resolver=prompt_bridge,
+            model_selection_guard=prompt_bridge,
+            reply_publisher=_ChatPromptReplyPublisher(chat_service_ref),
+            timer_scheduler=flush_scheduler,
             event_publisher=event_publisher,
             clock=_utc_now,
             id_factory=lambda: uuid.uuid4().hex,
@@ -92,11 +110,16 @@ def _build_platform_runtime(
     prompt_rpc_adapter = prompts_rpc_adapter.PromptRpcAdapter(
         prompt_service=prompt_service,
     )
+    command_service = commands_domain.CommandRegistryService(
+        catalog=commands_hermes.HermesCommandRegistryAdapter(),
+    )
+    commands_rpc = commands_rpc_adapter.CommandsRpcAdapter(
+        command_service=command_service,
+    )
     conversation_store = hermes_conversation_store.HermesConversationStore(
         ctx.hermes_home,
         route_cleaner=route_cleaner,
     )
-    chat_service_ref: list[chat_domain.ChatService] = []
 
     def _on_conversation_deleted(conv_id: str) -> None:
         if chat_service_ref:
@@ -169,6 +192,7 @@ def _build_platform_runtime(
                 delete_handler=conversation_rpc_adapter,
                 history_handler=history_rpc_adapter,
                 respond_handler=prompt_rpc_adapter,
+                commands_handler=commands_rpc,
             )
             observer = event_hub
         rpc_service = rpc_domain.CoreRpcService(

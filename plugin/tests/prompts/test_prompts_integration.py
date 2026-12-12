@@ -517,6 +517,9 @@ class TestPlatformPromptHooksAndRpc:
                         "allow_skip": True,
                     },
                     "approval": None,
+                    "model_picker": None,
+                    "choice_picker": None,
+                    "slash_confirm": None,
                 },
             }
             assert event_a == expected_prompt_event

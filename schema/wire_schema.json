@@ -179,6 +179,110 @@
       "title": "ApprovalPromptWire",
       "type": "object"
     },
+    "ChoicePickerOptionWire": {
+      "properties": {
+        "is_current": {
+          "default": false,
+          "title": "Is Current",
+          "type": "boolean"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "label",
+        "is_current"
+      ],
+      "title": "ChoicePickerOptionWire",
+      "type": "object"
+    },
+    "ChoicePickerPromptWire": {
+      "properties": {
+        "allow_cancel": {
+          "default": true,
+          "title": "Allow Cancel",
+          "type": "boolean"
+        },
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/ChoicePickerOptionWire"
+          },
+          "title": "Choices",
+          "type": "array"
+        },
+        "is_offer": {
+          "default": false,
+          "title": "Is Offer",
+          "type": "boolean"
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subtitle"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "subtitle",
+        "choices",
+        "allow_cancel",
+        "is_offer",
+        "timeout_seconds"
+      ],
+      "title": "ChoicePickerPromptWire",
+      "type": "object"
+    },
+    "CommandsParams": {
+      "properties": {},
+      "title": "CommandsParams",
+      "type": "object"
+    },
+    "CommandsResult": {
+      "properties": {
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/SlashCommandWire"
+          },
+          "title": "Commands",
+          "type": "array"
+        }
+      },
+      "required": [
+        "commands"
+      ],
+      "title": "CommandsResult",
+      "type": "object"
+    },
     "ConversationEventParams": {
       "properties": {
         "action": {
@@ -629,6 +733,162 @@
       "title": "MessageEventParams",
       "type": "object"
     },
+    "ModelPickerModelWire": {
+      "properties": {
+        "is_current": {
+          "default": false,
+          "title": "Is Current",
+          "type": "boolean"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "usage_badge": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Usage Badge"
+        }
+      },
+      "required": [
+        "model_id",
+        "label",
+        "is_current",
+        "usage_badge"
+      ],
+      "title": "ModelPickerModelWire",
+      "type": "object"
+    },
+    "ModelPickerPromptWire": {
+      "properties": {
+        "current_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Model"
+        },
+        "current_provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Provider"
+        },
+        "current_provider_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Provider Name"
+        },
+        "providers": {
+          "items": {
+            "$ref": "#/$defs/ModelPickerProviderWire"
+          },
+          "title": "Providers",
+          "type": "array"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
+        }
+      },
+      "required": [
+        "current_model",
+        "current_provider",
+        "current_provider_name",
+        "providers",
+        "timeout_seconds"
+      ],
+      "title": "ModelPickerPromptWire",
+      "type": "object"
+    },
+    "ModelPickerProviderWire": {
+      "properties": {
+        "is_current": {
+          "default": false,
+          "title": "Is Current",
+          "type": "boolean"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ModelPickerModelWire"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "plan_line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Plan Line"
+        },
+        "slug": {
+          "title": "Slug",
+          "type": "string"
+        },
+        "total_models": {
+          "default": 0,
+          "title": "Total Models",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slug",
+        "name",
+        "is_current",
+        "total_models",
+        "plan_line",
+        "models"
+      ],
+      "title": "ModelPickerProviderWire",
+      "type": "object"
+    },
     "PairParams": {
       "properties": {
         "device_name": {
@@ -728,12 +988,34 @@
           ],
           "default": null
         },
+        "choice_picker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChoicePickerPromptWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "conversation_id": {
           "title": "Conversation Id",
           "type": "string"
         },
         "kind": {
           "$ref": "#/$defs/WirePromptKind"
+        },
+        "model_picker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelPickerPromptWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "prompt_id": {
           "title": "Prompt Id",
@@ -743,6 +1025,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/QuestionPromptWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "slash_confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SlashConfirmPromptWire"
             },
             {
               "type": "null"
@@ -761,7 +1054,10 @@
         "kind",
         "timestamp_ms",
         "question",
-        "approval"
+        "approval",
+        "model_picker",
+        "choice_picker",
+        "slash_confirm"
       ],
       "title": "PromptEventParams",
       "type": "object"
@@ -887,6 +1183,18 @@
           "title": "Prompt Id",
           "type": "string"
         },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        },
         "skip": {
           "default": false,
           "title": "Skip",
@@ -910,6 +1218,7 @@
         "conversation_id",
         "choice",
         "choices",
+        "provider",
         "text",
         "skip",
         "cancel"
@@ -1032,6 +1341,127 @@
         "deduplicated"
       ],
       "title": "SendResult",
+      "type": "object"
+    },
+    "SlashCommandWire": {
+      "properties": {
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "args_hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Args Hint"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Category"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "subcommands": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Subcommands",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "aliases",
+        "args_hint",
+        "category",
+        "subcommands"
+      ],
+      "title": "SlashCommandWire",
+      "type": "object"
+    },
+    "SlashConfirmActionWire": {
+      "properties": {
+        "choice": {
+          "title": "Choice",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/WirePromptActionStyle"
+        }
+      },
+      "required": [
+        "label",
+        "choice",
+        "style"
+      ],
+      "title": "SlashConfirmActionWire",
+      "type": "object"
+    },
+    "SlashConfirmPromptWire": {
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/SlashConfirmActionWire"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "message",
+        "actions",
+        "timeout_seconds"
+      ],
+      "title": "SlashConfirmPromptWire",
       "type": "object"
     },
     "StepEventParams": {
@@ -1290,7 +1720,10 @@
     "WirePromptKind": {
       "enum": [
         "question",
-        "approval"
+        "approval",
+        "model_picker",
+        "choice_picker",
+        "slash_confirm"
       ],
       "title": "WirePromptKind",
       "type": "string"
@@ -1333,6 +1766,12 @@
     }
   },
   "properties": {
+    "commands_params": {
+      "$ref": "#/$defs/CommandsParams"
+    },
+    "commands_result": {
+      "$ref": "#/$defs/CommandsResult"
+    },
     "conversation_event_params": {
       "$ref": "#/$defs/ConversationEventParams"
     },
@@ -1431,6 +1870,8 @@
     "history_result",
     "respond_params",
     "respond_result",
+    "commands_params",
+    "commands_result",
     "turn_event_params",
     "message_event_params",
     "delta_event_params",

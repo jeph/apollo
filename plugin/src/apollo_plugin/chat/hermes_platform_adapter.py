@@ -54,6 +54,37 @@ class _ClarifyHookCall:
 
 
 @dataclasses.dataclass(frozen=True)
+class _ModelPickerHookCall:
+    chat_id: str
+    providers: Sequence[object]
+    current_model: str
+    current_provider: str
+    session_key: str
+    on_model_selected: Callable[[str, str, str], Awaitable[str | None]]
+    metadata: Mapping[str, object] | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class _ChoicePickerHookCall:
+    chat_id: str
+    title: str
+    choices: Sequence[object]
+    session_key: str
+    on_choice_selected: Callable[[str, str], Awaitable[str | None]]
+    metadata: Mapping[str, object] | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class _SlashConfirmHookCall:
+    chat_id: str
+    title: str
+    message: str
+    session_key: str
+    confirm_id: str
+    metadata: Mapping[str, object] | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class PlatformAdapterRuntime:
     session: GatewaySessionController
     chat_service: chat_domain.ChatService
@@ -259,6 +290,10 @@ class _ApolloAdapterCore:
         conversation_id = _extract_conversation_id(event)
         if conversation_id is None:
             return
+        if self._runtime.prompt_service is not None:
+            await self._runtime.prompt_service.on_conversation_turn_started(
+                conversation_id,
+            )
         await self._runtime.chat_service.on_turn_started(
             conversation_id,
             client_message_id=client_message_id,
@@ -471,6 +506,139 @@ class _ApolloAdapterCore:
                 task.cancel()
         self._background_tasks.clear()
 
+    async def send_model_picker(self, call: _ModelPickerHookCall) -> object:
+        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
+        if conversation_id is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="missing Apollo conversation_id",
+            )
+        prompt_service = self._runtime.prompt_service
+        prompt_bridge = self._runtime.prompt_bridge
+        if prompt_service is None or prompt_bridge is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="Apollo prompt service unavailable",
+            )
+        raw_providers = _extract_raw_model_picker_providers(
+            call.providers,
+            prompt_bridge=prompt_bridge,
+        )
+        if not raw_providers:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="model picker has no providers",
+            )
+        try:
+            active = await prompt_service.open_model_picker(
+                prompts_domain.OpenModelPickerInput(
+                    conversation_id=conversation_id,
+                    session_key=call.session_key,
+                    chat_id=call.chat_id,
+                    raw_providers=raw_providers,
+                    on_model_selected=call.on_model_selected,
+                    current_model=call.current_model,
+                    current_provider=call.current_provider,
+                    current_provider_name=prompt_bridge.provider_display_name(
+                        call.current_provider,
+                    ),
+                    warning_confirm_label=prompt_bridge.model_warning_confirm_label(),
+                    cancel_label=prompt_bridge.cancel_label(),
+                ),
+            )
+        except prompts_domain.PromptError as exc:
+            return self._symbols.send_result_cls(
+                success=False,
+                error=exc.details,
+            )
+        return self._symbols.send_result_cls(
+            success=True,
+            message_id=active.prompt_id,
+        )
+
+    async def send_choice_picker(self, call: _ChoicePickerHookCall) -> object:
+        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
+        if conversation_id is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="missing Apollo conversation_id",
+            )
+        prompt_service = self._runtime.prompt_service
+        prompt_bridge = self._runtime.prompt_bridge
+        if prompt_service is None or prompt_bridge is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="Apollo prompt service unavailable",
+            )
+        raw_choices = _extract_raw_choice_picker_options(call.choices)
+        if not raw_choices:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="choice picker has no options",
+            )
+        try:
+            active = await prompt_service.open_choice_picker(
+                prompts_domain.OpenChoicePickerInput(
+                    conversation_id=conversation_id,
+                    session_key=call.session_key,
+                    chat_id=call.chat_id,
+                    raw_title=call.title,
+                    raw_choices=raw_choices,
+                    on_choice_selected=call.on_choice_selected,
+                    is_offer=prompt_bridge.is_usage_limit_offer_title(call.title),
+                ),
+            )
+        except prompts_domain.PromptError as exc:
+            return self._symbols.send_result_cls(
+                success=False,
+                error=exc.details,
+            )
+        return self._symbols.send_result_cls(
+            success=True,
+            message_id=active.prompt_id,
+        )
+
+    async def send_slash_confirm(self, call: _SlashConfirmHookCall) -> object:
+        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
+        if conversation_id is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="missing Apollo conversation_id",
+            )
+        prompt_service = self._runtime.prompt_service
+        prompt_bridge = self._runtime.prompt_bridge
+        if prompt_service is None or prompt_bridge is None:
+            return self._symbols.send_result_cls(
+                success=False,
+                error="Apollo prompt service unavailable",
+            )
+        approve_once_label, always_approve_label, cancel_label = (
+            prompt_bridge.slash_confirm_action_labels()
+        )
+        try:
+            active = await prompt_service.open_slash_confirm(
+                prompts_domain.OpenSlashConfirmInput(
+                    conversation_id=conversation_id,
+                    session_key=call.session_key,
+                    confirm_id=call.confirm_id,
+                    title=call.title,
+                    raw_message=call.message,
+                    approve_once_label=approve_once_label,
+                    always_approve_label=always_approve_label,
+                    cancel_label=cancel_label,
+                    timeout_seconds=prompt_bridge.slash_confirm_timeout_seconds(),
+                ),
+            )
+        except prompts_domain.PromptError as exc:
+            return self._symbols.send_result_cls(
+                success=False,
+                error=exc.details,
+            )
+        return self._symbols.send_result_cls(
+            success=True,
+            message_id=active.prompt_id,
+        )
+
     async def on_processing_complete(
         self,
         event: object,
@@ -488,9 +656,8 @@ class _ApolloAdapterCore:
             client_message_id=client_message_id,
         )
         if self._runtime.prompt_service is not None:
-            await self._runtime.prompt_service.close_prompts_for_conversation(
+            await self._runtime.prompt_service.on_conversation_turn_completed(
                 conversation_id,
-                reason=prompts_domain.PromptCloseReason.CANCELLED,
             )
 
 
@@ -612,6 +779,68 @@ class _ApolloAdapterMixin:
     async def _send_exec_approval_prompt(self, prompt: object) -> object:
         return await self._apollo_core.send_exec_approval_prompt(prompt)
 
+    async def send_model_picker(  # noqa: PLR0913, PLR0917 - signature fixed by Hermes gateway send_model_picker
+        self,
+        chat_id: str,
+        providers: Sequence[object],
+        current_model: str,
+        current_provider: str,
+        session_key: str,
+        on_model_selected: Callable[[str, str, str], Awaitable[str | None]],
+        metadata: Mapping[str, object] | None = None,
+    ) -> object:
+        return await self._apollo_core.send_model_picker(
+            _ModelPickerHookCall(
+                chat_id=chat_id,
+                providers=providers,
+                current_model=current_model,
+                current_provider=current_provider,
+                session_key=session_key,
+                on_model_selected=on_model_selected,
+                metadata=metadata,
+            ),
+        )
+
+    async def send_choice_picker(  # noqa: PLR0913, PLR0917 - signature fixed by Hermes gateway send_choice_picker
+        self,
+        chat_id: str,
+        title: str,
+        choices: Sequence[object],
+        session_key: str,
+        on_choice_selected: Callable[[str, str], Awaitable[str | None]],
+        metadata: Mapping[str, object] | None = None,
+    ) -> object:
+        return await self._apollo_core.send_choice_picker(
+            _ChoicePickerHookCall(
+                chat_id=chat_id,
+                title=title,
+                choices=choices,
+                session_key=session_key,
+                on_choice_selected=on_choice_selected,
+                metadata=metadata,
+            ),
+        )
+
+    async def send_slash_confirm(  # noqa: PLR0913, PLR0917 - signature fixed by Hermes BasePlatformAdapter.send_slash_confirm
+        self,
+        chat_id: str,
+        title: str,
+        message: str,
+        session_key: str,
+        confirm_id: str,
+        metadata: Mapping[str, object] | None = None,
+    ) -> object:
+        return await self._apollo_core.send_slash_confirm(
+            _SlashConfirmHookCall(
+                chat_id=chat_id,
+                title=title,
+                message=message,
+                session_key=session_key,
+                confirm_id=confirm_id,
+                metadata=metadata,
+            ),
+        )
+
     async def on_processing_complete(
         self,
         event: object,
@@ -705,6 +934,88 @@ def _extract_raw_approval_actions(
                 label=label,
                 choice=choice,
                 style=style,
+            ),
+        )
+    return tuple(extracted)
+
+
+def _extract_raw_model_picker_models(
+    provider_item: dict[str, Any],
+    *,
+    prompt_bridge: prompts_hermes.HermesPromptBridge,
+) -> tuple[prompts_domain.RawModelPickerModel, ...]:
+    raw_models = provider_item.get("models")
+    if not isinstance(raw_models, (list, tuple)):
+        return ()
+    models: list[prompts_domain.RawModelPickerModel] = []
+    for raw_model in raw_models:
+        model_id = str(raw_model or "").strip()
+        if not model_id:
+            continue
+        models.append(
+            prompts_domain.RawModelPickerModel(
+                model_id=model_id,
+                label=model_id,
+                usage_badge=prompt_bridge.model_usage_badge(provider_item, model_id),
+            ),
+        )
+    return tuple(models)
+
+
+def _extract_raw_model_picker_providers(
+    raw_providers: Sequence[object],
+    *,
+    prompt_bridge: prompts_hermes.HermesPromptBridge,
+) -> tuple[prompts_domain.RawModelPickerProvider, ...]:
+    extracted: list[prompts_domain.RawModelPickerProvider] = []
+    for item in raw_providers:
+        if not isinstance(item, dict):
+            continue
+        slug = str(item.get("slug") or "").strip()
+        if not slug:
+            continue
+        name = str(item.get("name") or slug).strip()
+        models = _extract_raw_model_picker_models(
+            item,
+            prompt_bridge=prompt_bridge,
+        )
+        raw_total = item.get("total_models")
+        total_models = (
+            raw_total
+            if isinstance(raw_total, int) and not isinstance(raw_total, bool)
+            else None
+        )
+        raw_plan_line = item.get("plan_line")
+        plan_line = raw_plan_line if isinstance(raw_plan_line, str) else None
+        extracted.append(
+            prompts_domain.RawModelPickerProvider(
+                slug=slug,
+                name=name,
+                is_current=bool(item.get("is_current", False)),
+                total_models=total_models,
+                plan_line=plan_line,
+                models=models,
+            ),
+        )
+    return tuple(extracted)
+
+
+def _extract_raw_choice_picker_options(
+    raw_choices: Sequence[object],
+) -> tuple[prompts_domain.RawChoicePickerOption, ...]:
+    extracted: list[prompts_domain.RawChoicePickerOption] = []
+    for item in raw_choices:
+        if not isinstance(item, dict):
+            continue
+        value = str(item.get("value") or "").strip()
+        if not value:
+            continue
+        label = str(item.get("label") or value).strip()
+        extracted.append(
+            prompts_domain.RawChoicePickerOption(
+                value=value,
+                label=label,
+                is_current=bool(item.get("is_current", False)),
             ),
         )
     return tuple(extracted)

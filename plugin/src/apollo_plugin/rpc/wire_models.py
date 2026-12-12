@@ -60,6 +60,9 @@ class WireStepStatus(enum.StrEnum):
 class WirePromptKind(enum.StrEnum):
     QUESTION = "question"
     APPROVAL = "approval"
+    MODEL_PICKER = "model_picker"
+    CHOICE_PICKER = "choice_picker"
+    SLASH_CONFIRM = "slash_confirm"
 
 
 class WirePromptActionStyle(enum.StrEnum):
@@ -157,6 +160,58 @@ class ApprovalPromptWire(ApolloWireModel):
     timeout_seconds: int | None = None
 
 
+class ModelPickerModelWire(ApolloWireModel):
+    model_id: str
+    label: str
+    is_current: bool = False
+    usage_badge: str | None = None
+
+
+class ModelPickerProviderWire(ApolloWireModel):
+    slug: str
+    name: str
+    is_current: bool = False
+    total_models: int = 0
+    plan_line: str | None = None
+    models: list[ModelPickerModelWire] = pydantic.Field(default_factory=list)
+
+
+class ModelPickerPromptWire(ApolloWireModel):
+    current_model: str | None = None
+    current_provider: str | None = None
+    current_provider_name: str | None = None
+    providers: list[ModelPickerProviderWire] = pydantic.Field(default_factory=list)
+    timeout_seconds: int | None = None
+
+
+class ChoicePickerOptionWire(ApolloWireModel):
+    value: str
+    label: str
+    is_current: bool = False
+
+
+class ChoicePickerPromptWire(ApolloWireModel):
+    title: str
+    subtitle: str | None = None
+    choices: list[ChoicePickerOptionWire] = pydantic.Field(default_factory=list)
+    allow_cancel: bool = True
+    is_offer: bool = False
+    timeout_seconds: int | None = None
+
+
+class SlashConfirmActionWire(ApolloWireModel):
+    label: str
+    choice: str
+    style: WirePromptActionStyle
+
+
+class SlashConfirmPromptWire(ApolloWireModel):
+    title: str
+    message: str
+    actions: list[SlashConfirmActionWire]
+    timeout_seconds: int | None = None
+
+
 class PromptEventParams(ApolloWireModel):
     prompt_id: str
     conversation_id: str
@@ -164,6 +219,9 @@ class PromptEventParams(ApolloWireModel):
     timestamp_ms: int
     question: QuestionPromptWire | None = None
     approval: ApprovalPromptWire | None = None
+    model_picker: ModelPickerPromptWire | None = None
+    choice_picker: ChoicePickerPromptWire | None = None
+    slash_confirm: SlashConfirmPromptWire | None = None
 
 
 class PromptClosedEventParams(ApolloWireModel):
@@ -179,6 +237,7 @@ class RespondParams(ApolloWireModel):
     conversation_id: str
     choice: str | None = None
     choices: list[str] | None = None
+    provider: str | None = None
     text: str | None = None
     skip: bool = False
     cancel: bool = False
@@ -189,6 +248,23 @@ class RespondResult(ApolloWireModel):
     conversation_id: str
     accepted: bool
     reason: WirePromptCloseReason
+
+
+class CommandsParams(ApolloWireModel):
+    pass
+
+
+class SlashCommandWire(ApolloWireModel):
+    name: str
+    description: str
+    aliases: list[str] = pydantic.Field(default_factory=list)
+    args_hint: str | None = None
+    category: str | None = None
+    subcommands: list[str] = pydantic.Field(default_factory=list)
+
+
+class CommandsResult(ApolloWireModel):
+    commands: list[SlashCommandWire] = pydantic.Field(default_factory=list)
 
 
 class SyncResult(ApolloWireModel):
@@ -329,6 +405,8 @@ class ApolloWireSchema(ApolloWireModel):
     history_result: HistoryResult
     respond_params: RespondParams
     respond_result: RespondResult
+    commands_params: CommandsParams
+    commands_result: CommandsResult
     turn_event_params: TurnEventParams
     message_event_params: MessageEventParams
     delta_event_params: DeltaEventParams
@@ -458,6 +536,83 @@ def pending_prompt_from_domain(
         timestamp_ms=prompt.timestamp_ms,
         question=question,
         approval=approval,
+        model_picker=_model_picker_from_domain(prompt.model_picker),
+        choice_picker=_choice_picker_from_domain(prompt.choice_picker),
+        slash_confirm=_slash_confirm_from_domain(prompt.slash_confirm),
+    )
+
+
+def _model_picker_from_domain(
+    picker: rpc_domain.ModelPickerPrompt | None,
+) -> ModelPickerPromptWire | None:
+    if picker is None:
+        return None
+    return ModelPickerPromptWire(
+        current_model=picker.current_model,
+        current_provider=picker.current_provider,
+        current_provider_name=picker.current_provider_name,
+        providers=[
+            ModelPickerProviderWire(
+                slug=provider.slug,
+                name=provider.name,
+                is_current=provider.is_current,
+                total_models=provider.total_models,
+                plan_line=provider.plan_line,
+                models=[
+                    ModelPickerModelWire(
+                        model_id=model.model_id,
+                        label=model.label,
+                        is_current=model.is_current,
+                        usage_badge=model.usage_badge,
+                    )
+                    for model in provider.models
+                ],
+            )
+            for provider in picker.providers
+        ],
+        timeout_seconds=picker.timeout_seconds,
+    )
+
+
+def _choice_picker_from_domain(
+    picker: rpc_domain.ChoicePickerPrompt | None,
+) -> ChoicePickerPromptWire | None:
+    if picker is None:
+        return None
+    return ChoicePickerPromptWire(
+        title=picker.title,
+        subtitle=picker.subtitle,
+        choices=[
+            ChoicePickerOptionWire(
+                value=option.value,
+                label=option.label,
+                is_current=option.is_current,
+            )
+            for option in picker.choices
+        ],
+        allow_cancel=picker.allow_cancel,
+        is_offer=picker.is_offer,
+        timeout_seconds=picker.timeout_seconds,
+    )
+
+
+def _slash_confirm_from_domain(
+    confirm: rpc_domain.SlashConfirmPrompt | None,
+) -> SlashConfirmPromptWire | None:
+    if confirm is None:
+        return None
+    return SlashConfirmPromptWire(
+        title=confirm.title,
+        message=confirm.message,
+        actions=[
+            SlashConfirmActionWire(
+                label=action.label,
+                choice=action.choice,
+                style=WirePromptActionStyle(action.style.value),
+            )
+            for action in confirm.actions
+        ],
+        timeout_seconds=confirm.timeout_seconds,
     )
 
 
@@ -476,6 +631,7 @@ def respond_params_to_domain(params: RespondParams) -> rpc_domain.RespondRequest
         conversation_id=params.conversation_id,
         choice=params.choice,
         choices=tuple(params.choices) if params.choices is not None else None,
+        provider=params.provider,
         text=params.text,
         skip=params.skip,
         cancel=params.cancel,
@@ -488,6 +644,29 @@ def respond_result_from_domain(response: rpc_domain.RespondResponse) -> RespondR
         conversation_id=response.conversation_id,
         accepted=response.accepted,
         reason=WirePromptCloseReason(response.reason.value),
+    )
+
+
+def commands_params_to_domain(params: CommandsParams) -> rpc_domain.CommandsRequest:
+    del params
+    return rpc_domain.CommandsRequest()
+
+
+def commands_result_from_domain(
+    response: rpc_domain.CommandsResponse,
+) -> CommandsResult:
+    return CommandsResult(
+        commands=[
+            SlashCommandWire(
+                name=command.name,
+                description=command.description,
+                aliases=list(command.aliases),
+                args_hint=command.args_hint,
+                category=command.category,
+                subcommands=list(command.subcommands),
+            )
+            for command in response.commands
+        ],
     )
 
 

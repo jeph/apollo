@@ -83,10 +83,13 @@ RpcConversationSummary conversationSummaryFromWire(
   );
 }
 
-RpcPromptKind _promptKindFromWire(WirePromptKind kind) {
+RpcPromptKind? _tryPromptKindFromWire(WirePromptKind kind) {
   return switch (kind) {
     WirePromptKind.QUESTION => RpcPromptKind.question,
     WirePromptKind.APPROVAL => RpcPromptKind.approval,
+    WirePromptKind.MODEL_PICKER ||
+    WirePromptKind.CHOICE_PICKER ||
+    WirePromptKind.SLASH_CONFIRM => null,
   };
 }
 
@@ -142,11 +145,15 @@ RpcApprovalPrompt _approvalPromptFromWire(ApprovalPromptWire wire) {
   );
 }
 
-RpcActivePrompt activePromptFromWire(PromptEventParams wire) {
+RpcActivePrompt? activePromptFromWire(PromptEventParams wire) {
+  final kind = _tryPromptKindFromWire(wire.kind);
+  if (kind == null) {
+    return null;
+  }
   return RpcActivePrompt(
     promptId: wire.promptId,
     conversationId: wire.conversationId,
-    kind: _promptKindFromWire(wire.kind),
+    kind: kind,
     timestampMs: wire.timestampMs,
     question: wire.question == null
         ? null
@@ -157,17 +164,25 @@ RpcActivePrompt activePromptFromWire(PromptEventParams wire) {
   );
 }
 
-PromptServerEvent promptServerEventFromWire(PromptEventParams wire) {
-  return PromptServerEvent(prompt: activePromptFromWire(wire));
+PromptServerEvent? promptServerEventFromWire(PromptEventParams wire) {
+  final prompt = activePromptFromWire(wire);
+  if (prompt == null) {
+    return null;
+  }
+  return PromptServerEvent(prompt: prompt);
 }
 
-PromptClosedServerEvent promptClosedServerEventFromWire(
+PromptClosedServerEvent? promptClosedServerEventFromWire(
   PromptClosedEventParams wire,
 ) {
+  final kind = _tryPromptKindFromWire(wire.kind);
+  if (kind == null) {
+    return null;
+  }
   return PromptClosedServerEvent(
     promptId: wire.promptId,
     conversationId: wire.conversationId,
-    kind: _promptKindFromWire(wire.kind),
+    kind: kind,
     reason: _promptCloseReasonFromWire(wire.reason),
     timestampMs: wire.timestampMs,
   );
@@ -178,6 +193,7 @@ Map<String, dynamic> respondParamsToWireJson({
   required String conversationId,
   String? choice,
   List<String>? choices,
+  String? provider,
   String? text,
   bool skip = false,
   bool cancel = false,
@@ -187,6 +203,7 @@ Map<String, dynamic> respondParamsToWireJson({
     conversationId: conversationId,
     choice: choice,
     choices: choices,
+    provider: provider,
     text: text,
     skip: skip,
     cancel: cancel,
@@ -211,7 +228,10 @@ SyncSnapshot syncSnapshotFromWire(SyncResult wire) {
     conversations: wire.conversations
         .map(conversationSummaryFromWire)
         .toList(growable: false),
-    prompts: wire.prompts.map(activePromptFromWire).toList(growable: false),
+    prompts: wire.prompts
+        .map(activePromptFromWire)
+        .whereType<RpcActivePrompt>()
+        .toList(growable: false),
   );
 }
 
@@ -447,7 +467,7 @@ ApolloRpcException mapRpcErrorToDomain({
 
 T? _tryParseJson<T>(
   Map<String, dynamic>? json,
-  T Function(Map<String, dynamic> json) parse,
+  T? Function(Map<String, dynamic> json) parse,
 ) {
   if (json == null) {
     return null;

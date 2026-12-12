@@ -230,6 +230,12 @@ def build_rpc_methods(
             service.handle_respond,
             wire_models.respond_result_from_domain,
         ),
+        rpc_domain.METHOD_COMMANDS: _bind_async_method(
+            wire_models.CommandsParams,
+            wire_models.commands_params_to_domain,
+            service.handle_commands,
+            wire_models.commands_result_from_domain,
+        ),
     }
     if extra_methods is not None:
         methods.update(extra_methods)

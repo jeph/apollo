@@ -11,6 +11,8 @@ String apolloWireSchemaToJson(ApolloWireSchema data) =>
     json.encode(data.toJson());
 
 class ApolloWireSchema {
+  final Map<String, dynamic> commandsParams;
+  final CommandsResult commandsResult;
   final ConversationEventParams conversationEventParams;
   final DeleteParams deleteParams;
   final DeleteResult deleteResult;
@@ -39,6 +41,8 @@ class ApolloWireSchema {
   final TurnEventParams turnEventParams;
 
   ApolloWireSchema({
+    required this.commandsParams,
+    required this.commandsResult,
     required this.conversationEventParams,
     required this.deleteParams,
     required this.deleteResult,
@@ -69,6 +73,9 @@ class ApolloWireSchema {
 
   factory ApolloWireSchema.fromJson(Map<String, dynamic> json) =>
       ApolloWireSchema(
+        commandsParams: Map.from(json["commands_params"])
+            .map((k, v) => MapEntry<String, dynamic>(k, v)),
+        commandsResult: CommandsResult.fromJson(json["commands_result"]),
         conversationEventParams: ConversationEventParams.fromJson(
           json["conversation_event_params"],
         ),
@@ -107,6 +114,9 @@ class ApolloWireSchema {
       );
 
   Map<String, dynamic> toJson() => {
+    "commands_params": Map.from(commandsParams)
+        .map((k, v) => MapEntry<String, dynamic>(k, v)),
+    "commands_result": commandsResult.toJson(),
     "conversation_event_params": conversationEventParams.toJson(),
     "delete_params": deleteParams.toJson(),
     "delete_result": deleteResult.toJson(),
@@ -134,6 +144,59 @@ class ApolloWireSchema {
         .map((k, v) => MapEntry<String, dynamic>(k, v)),
     "sync_result": syncResult.toJson(),
     "turn_event_params": turnEventParams.toJson(),
+  };
+}
+
+class CommandsResult {
+  final List<SlashCommandWire> commands;
+
+  CommandsResult({required this.commands});
+
+  factory CommandsResult.fromJson(Map<String, dynamic> json) => CommandsResult(
+    commands: List<SlashCommandWire>.from(
+      json["commands"].map((x) => SlashCommandWire.fromJson(x)),
+    ),
+  );
+
+  Map<String, dynamic> toJson() => {
+    "commands": List<dynamic>.from(commands.map((x) => x.toJson())),
+  };
+}
+
+class SlashCommandWire {
+  final List<String> aliases;
+  final String? argsHint;
+  final String? category;
+  final String description;
+  final String name;
+  final List<String> subcommands;
+
+  SlashCommandWire({
+    required this.aliases,
+    required this.argsHint,
+    required this.category,
+    required this.description,
+    required this.name,
+    required this.subcommands,
+  });
+
+  factory SlashCommandWire.fromJson(Map<String, dynamic> json) =>
+      SlashCommandWire(
+        aliases: List<String>.from(json["aliases"].map((x) => x)),
+        argsHint: json["args_hint"],
+        category: json["category"],
+        description: json["description"],
+        name: json["name"],
+        subcommands: List<String>.from(json["subcommands"].map((x) => x)),
+      );
+
+  Map<String, dynamic> toJson() => {
+    "aliases": List<dynamic>.from(aliases.map((x) => x)),
+    "args_hint": argsHint,
+    "category": category,
+    "description": description,
+    "name": name,
+    "subcommands": List<dynamic>.from(subcommands.map((x) => x)),
   };
 }
 
@@ -579,11 +642,20 @@ class PromptClosedEventParams {
   };
 }
 
-enum WirePromptKind { APPROVAL, QUESTION }
+enum WirePromptKind {
+  APPROVAL,
+  CHOICE_PICKER,
+  MODEL_PICKER,
+  QUESTION,
+  SLASH_CONFIRM,
+}
 
 final wirePromptKindValues = EnumValues({
   "approval": WirePromptKind.APPROVAL,
+  "choice_picker": WirePromptKind.CHOICE_PICKER,
+  "model_picker": WirePromptKind.MODEL_PICKER,
   "question": WirePromptKind.QUESTION,
+  "slash_confirm": WirePromptKind.SLASH_CONFIRM,
 });
 
 enum WirePromptCloseReason { ANSWERED, CANCELLED, SKIPPED, TIMED_OUT }
@@ -597,18 +669,24 @@ final wirePromptCloseReasonValues = EnumValues({
 
 class PromptEventParams {
   final ApprovalPromptWire? approval;
+  final ChoicePickerPromptWire? choicePicker;
   final String conversationId;
   final WirePromptKind kind;
+  final ModelPickerPromptWire? modelPicker;
   final String promptId;
   final QuestionPromptWire? question;
+  final SlashConfirmPromptWire? slashConfirm;
   final int timestampMs;
 
   PromptEventParams({
     required this.approval,
+    required this.choicePicker,
     required this.conversationId,
     required this.kind,
+    required this.modelPicker,
     required this.promptId,
     required this.question,
+    required this.slashConfirm,
     required this.timestampMs,
   });
 
@@ -617,21 +695,33 @@ class PromptEventParams {
         approval: json["approval"] == null
             ? null
             : ApprovalPromptWire.fromJson(json["approval"]),
+        choicePicker: json["choice_picker"] == null
+            ? null
+            : ChoicePickerPromptWire.fromJson(json["choice_picker"]),
         conversationId: json["conversation_id"],
         kind: wirePromptKindValues.map[json["kind"]]!,
+        modelPicker: json["model_picker"] == null
+            ? null
+            : ModelPickerPromptWire.fromJson(json["model_picker"]),
         promptId: json["prompt_id"],
         question: json["question"] == null
             ? null
             : QuestionPromptWire.fromJson(json["question"]),
+        slashConfirm: json["slash_confirm"] == null
+            ? null
+            : SlashConfirmPromptWire.fromJson(json["slash_confirm"]),
         timestampMs: json["timestamp_ms"],
       );
 
   Map<String, dynamic> toJson() => {
     "approval": approval?.toJson(),
+    "choice_picker": choicePicker?.toJson(),
     "conversation_id": conversationId,
     "kind": wirePromptKindValues.reverse[kind],
+    "model_picker": modelPicker?.toJson(),
     "prompt_id": promptId,
     "question": question?.toJson(),
+    "slash_confirm": slashConfirm?.toJson(),
     "timestamp_ms": timestampMs,
   };
 }
@@ -704,6 +794,173 @@ final wirePromptActionStyleValues = EnumValues({
   "secondary": WirePromptActionStyle.SECONDARY,
 });
 
+class ChoicePickerPromptWire {
+  final bool allowCancel;
+  final List<ChoicePickerOptionWire> choices;
+  final bool isOffer;
+  final String? subtitle;
+  final int? timeoutSeconds;
+  final String title;
+
+  ChoicePickerPromptWire({
+    required this.allowCancel,
+    required this.choices,
+    required this.isOffer,
+    required this.subtitle,
+    required this.timeoutSeconds,
+    required this.title,
+  });
+
+  factory ChoicePickerPromptWire.fromJson(Map<String, dynamic> json) =>
+      ChoicePickerPromptWire(
+        allowCancel: json["allow_cancel"],
+        choices: List<ChoicePickerOptionWire>.from(
+          json["choices"].map((x) => ChoicePickerOptionWire.fromJson(x)),
+        ),
+        isOffer: json["is_offer"],
+        subtitle: json["subtitle"],
+        timeoutSeconds: json["timeout_seconds"],
+        title: json["title"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "allow_cancel": allowCancel,
+    "choices": List<dynamic>.from(choices.map((x) => x.toJson())),
+    "is_offer": isOffer,
+    "subtitle": subtitle,
+    "timeout_seconds": timeoutSeconds,
+    "title": title,
+  };
+}
+
+class ChoicePickerOptionWire {
+  final bool isCurrent;
+  final String label;
+  final String value;
+
+  ChoicePickerOptionWire({
+    required this.isCurrent,
+    required this.label,
+    required this.value,
+  });
+
+  factory ChoicePickerOptionWire.fromJson(Map<String, dynamic> json) =>
+      ChoicePickerOptionWire(
+        isCurrent: json["is_current"],
+        label: json["label"],
+        value: json["value"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "is_current": isCurrent,
+    "label": label,
+    "value": value,
+  };
+}
+
+class ModelPickerPromptWire {
+  final String? currentModel;
+  final String? currentProvider;
+  final String? currentProviderName;
+  final List<ModelPickerProviderWire> providers;
+  final int? timeoutSeconds;
+
+  ModelPickerPromptWire({
+    required this.currentModel,
+    required this.currentProvider,
+    required this.currentProviderName,
+    required this.providers,
+    required this.timeoutSeconds,
+  });
+
+  factory ModelPickerPromptWire.fromJson(Map<String, dynamic> json) =>
+      ModelPickerPromptWire(
+        currentModel: json["current_model"],
+        currentProvider: json["current_provider"],
+        currentProviderName: json["current_provider_name"],
+        providers: List<ModelPickerProviderWire>.from(
+          json["providers"].map((x) => ModelPickerProviderWire.fromJson(x)),
+        ),
+        timeoutSeconds: json["timeout_seconds"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "current_model": currentModel,
+    "current_provider": currentProvider,
+    "current_provider_name": currentProviderName,
+    "providers": List<dynamic>.from(providers.map((x) => x.toJson())),
+    "timeout_seconds": timeoutSeconds,
+  };
+}
+
+class ModelPickerProviderWire {
+  final bool isCurrent;
+  final List<ModelPickerModelWire> models;
+  final String name;
+  final String? planLine;
+  final String slug;
+  final int totalModels;
+
+  ModelPickerProviderWire({
+    required this.isCurrent,
+    required this.models,
+    required this.name,
+    required this.planLine,
+    required this.slug,
+    required this.totalModels,
+  });
+
+  factory ModelPickerProviderWire.fromJson(Map<String, dynamic> json) =>
+      ModelPickerProviderWire(
+        isCurrent: json["is_current"],
+        models: List<ModelPickerModelWire>.from(
+          json["models"].map((x) => ModelPickerModelWire.fromJson(x)),
+        ),
+        name: json["name"],
+        planLine: json["plan_line"],
+        slug: json["slug"],
+        totalModels: json["total_models"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "is_current": isCurrent,
+    "models": List<dynamic>.from(models.map((x) => x.toJson())),
+    "name": name,
+    "plan_line": planLine,
+    "slug": slug,
+    "total_models": totalModels,
+  };
+}
+
+class ModelPickerModelWire {
+  final bool isCurrent;
+  final String label;
+  final String modelId;
+  final String? usageBadge;
+
+  ModelPickerModelWire({
+    required this.isCurrent,
+    required this.label,
+    required this.modelId,
+    required this.usageBadge,
+  });
+
+  factory ModelPickerModelWire.fromJson(Map<String, dynamic> json) =>
+      ModelPickerModelWire(
+        isCurrent: json["is_current"],
+        label: json["label"],
+        modelId: json["model_id"],
+        usageBadge: json["usage_badge"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "is_current": isCurrent,
+    "label": label,
+    "model_id": modelId,
+    "usage_badge": usageBadge,
+  };
+}
+
 class QuestionPromptWire {
   final bool allowFreeText;
   final bool allowSkip;
@@ -749,6 +1006,62 @@ class PromptChoiceWire {
       PromptChoiceWire(label: json["label"], recommended: json["recommended"]);
 
   Map<String, dynamic> toJson() => {"label": label, "recommended": recommended};
+}
+
+class SlashConfirmPromptWire {
+  final List<SlashConfirmActionWire> actions;
+  final String message;
+  final int? timeoutSeconds;
+  final String title;
+
+  SlashConfirmPromptWire({
+    required this.actions,
+    required this.message,
+    required this.timeoutSeconds,
+    required this.title,
+  });
+
+  factory SlashConfirmPromptWire.fromJson(Map<String, dynamic> json) =>
+      SlashConfirmPromptWire(
+        actions: List<SlashConfirmActionWire>.from(
+          json["actions"].map((x) => SlashConfirmActionWire.fromJson(x)),
+        ),
+        message: json["message"],
+        timeoutSeconds: json["timeout_seconds"],
+        title: json["title"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "actions": List<dynamic>.from(actions.map((x) => x.toJson())),
+    "message": message,
+    "timeout_seconds": timeoutSeconds,
+    "title": title,
+  };
+}
+
+class SlashConfirmActionWire {
+  final String choice;
+  final String label;
+  final WirePromptActionStyle style;
+
+  SlashConfirmActionWire({
+    required this.choice,
+    required this.label,
+    required this.style,
+  });
+
+  factory SlashConfirmActionWire.fromJson(Map<String, dynamic> json) =>
+      SlashConfirmActionWire(
+        choice: json["choice"],
+        label: json["label"],
+        style: wirePromptActionStyleValues.map[json["style"]]!,
+      );
+
+  Map<String, dynamic> toJson() => {
+    "choice": choice,
+    "label": label,
+    "style": wirePromptActionStyleValues.reverse[style],
+  };
 }
 
 class RenameParams {
@@ -798,6 +1111,7 @@ class RespondParams {
   final List<String>? choices;
   final String conversationId;
   final String promptId;
+  final String? provider;
   final bool skip;
   final String? text;
 
@@ -807,6 +1121,7 @@ class RespondParams {
     required this.choices,
     required this.conversationId,
     required this.promptId,
+    required this.provider,
     required this.skip,
     required this.text,
   });
@@ -819,6 +1134,7 @@ class RespondParams {
         : List<String>.from(json["choices"]!.map((x) => x)),
     conversationId: json["conversation_id"],
     promptId: json["prompt_id"],
+    provider: json["provider"],
     skip: json["skip"],
     text: json["text"],
   );
@@ -831,6 +1147,7 @@ class RespondParams {
         : List<dynamic>.from(choices!.map((x) => x)),
     "conversation_id": conversationId,
     "prompt_id": promptId,
+    "provider": provider,
     "skip": skip,
     "text": text,
   };

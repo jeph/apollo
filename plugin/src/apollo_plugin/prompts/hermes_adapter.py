@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import importlib
 from typing import TYPE_CHECKING, Any
@@ -7,13 +8,18 @@ from typing import TYPE_CHECKING, Any
 from apollo_plugin.prompts import domain as prompts_domain
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Awaitable, Callable, Sequence
 
 _CHOICE_DICT_KEYS = ("label", "description", "text", "title")
 _I18N_KEY_SKIP_HINT = "gateway.clarify.skip_hint"
 _I18N_KEY_CLARIFY_CANCELLED = "gateway.clarify.cancelled"
 _I18N_KEY_CLARIFY_EXPIRED = "gateway.clarify.expired"
 _I18N_KEY_CLARIFY_ANSWERED = "gateway.clarify.answered"
+_I18N_KEY_USAGE_LIMIT_TITLE = "gateway.usage_limit.picker_title"
+_I18N_KEY_SLASH_CONFIRM_ONCE = "platform.discord.slash_confirm.approve_once"
+_I18N_KEY_SLASH_CONFIRM_ALWAYS = "platform.discord.slash_confirm.always_approve"
+_I18N_KEY_SLASH_CONFIRM_CANCEL = "platform.discord.slash_confirm.cancel"
+_I18N_KEY_PICKER_SWITCH_ANYWAY = "platform.discord.picker.switch_anyway"
 _APPROVAL_SETTLE_TIMEOUT = "timeout"
 _APPROVAL_SETTLE_RESOLVED = "resolved"
 
@@ -29,15 +35,41 @@ class HermesPromptSymbols:
     approval_timeout_seconds: Callable[[], int]
     ea_default_reason_text: Callable[[], str]
     translate: Callable[..., str]
+    resolve_slash_confirm: Callable[..., Awaitable[str | None]] | None = None
+    get_pending_slash_confirm: Callable[[str], dict[str, object] | None] | None = None
+    clear_slash_confirm: Callable[..., bool] | None = None
+    clear_if_stale_slash_confirm: Callable[..., bool] | None = None
+    slash_confirm_default_timeout: int = (
+        prompts_domain.DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS
+    )
+    combined_selection_warning: Callable[..., object | None] | None = None
+    get_provider_label: Callable[[str], str] | None = None
+    picker_row_suffix: Callable[[object, str], str] | None = None
 
 
 def _load_hermes_prompt_symbols() -> HermesPromptSymbols:
     clarify_mod: Any = importlib.import_module("approval.clarify_gateway")
     gate_mod: Any = importlib.import_module("approval.gate")
+    slash_confirm_mod: Any = importlib.import_module("approval.slash_confirm")
     exec_approval_mod: Any = importlib.import_module(
         "gateway.platforms.base_exec_approval",
     )
     i18n_mod: Any = importlib.import_module("agent.i18n")
+    guards_mod: Any = importlib.import_module("hermes_cli.model_selection_guards")
+    providers_mod: Any = importlib.import_module("hermes_cli.providers")
+    usage_mod: Any = importlib.import_module("hermes_cli.model_picker_usage")
+    raw_timeout = getattr(
+        slash_confirm_mod,
+        "DEFAULT_TIMEOUT_SECONDS",
+        prompts_domain.DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS,
+    )
+    slash_timeout = (
+        raw_timeout
+        if isinstance(raw_timeout, int)
+        and not isinstance(raw_timeout, bool)
+        and raw_timeout > 0
+        else prompts_domain.DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS
+    )
     return HermesPromptSymbols(
         resolve_gateway_clarify=clarify_mod.resolve_gateway_clarify,
         get_pending_clarify=clarify_mod.get_pending,
@@ -48,6 +80,14 @@ def _load_hermes_prompt_symbols() -> HermesPromptSymbols:
         approval_timeout_seconds=exec_approval_mod.approval_timeout_seconds,
         ea_default_reason_text=exec_approval_mod.ea_default_reason_text,
         translate=i18n_mod.t,
+        resolve_slash_confirm=slash_confirm_mod.resolve,
+        get_pending_slash_confirm=slash_confirm_mod.get_pending,
+        clear_slash_confirm=slash_confirm_mod.clear,
+        clear_if_stale_slash_confirm=slash_confirm_mod.clear_if_stale,
+        slash_confirm_default_timeout=slash_timeout,
+        combined_selection_warning=guards_mod.combined_selection_warning,
+        get_provider_label=providers_mod.get_label,
+        picker_row_suffix=usage_mod.picker_row_suffix,
     )
 
 
@@ -216,6 +256,161 @@ class HermesPromptBridge:
             return prompts_domain.PromptCloseReason.ANSWERED
 
         return prompts_domain.PromptCloseReason.CANCELLED
+
+    async def resolve_slash_confirm(
+        self,
+        session_key: str,
+        confirm_id: str,
+        choice: prompts_domain.SlashConfirmDecision,
+    ) -> prompts_domain.SlashConfirmResolution:
+        symbols = self._get_symbols()
+        resolve_fn = symbols.resolve_slash_confirm
+        if resolve_fn is None:
+            return prompts_domain.SlashConfirmResolution(resolved=False)
+
+        if not self.is_slash_confirm_pending(session_key, confirm_id):
+            return prompts_domain.SlashConfirmResolution(resolved=False)
+
+        reply = await resolve_fn(session_key, confirm_id, choice.value)
+        reply_text = reply if isinstance(reply, str) and reply.strip() else None
+        return prompts_domain.SlashConfirmResolution(
+            resolved=True,
+            reply_text=reply_text,
+        )
+
+    def clear_slash_confirm(
+        self,
+        session_key: str,
+        *,
+        confirm_id: str | None = None,
+    ) -> bool:
+        clear_fn = self._get_symbols().clear_slash_confirm
+        if clear_fn is None:
+            return False
+        return bool(clear_fn(session_key, confirm_id=confirm_id))
+
+    def is_slash_confirm_pending(
+        self,
+        session_key: str,
+        confirm_id: str,
+    ) -> bool:
+        symbols = self._get_symbols()
+        clear_if_stale_fn = symbols.clear_if_stale_slash_confirm
+        if clear_if_stale_fn is not None:
+            clear_if_stale_fn(
+                session_key, timeout=symbols.slash_confirm_default_timeout
+            )
+        get_pending_fn = symbols.get_pending_slash_confirm
+        if get_pending_fn is None:
+            return False
+        pending = get_pending_fn(session_key)
+        if not isinstance(pending, dict):
+            return False
+        return str(pending.get("confirm_id") or "") == confirm_id
+
+    def slash_confirm_timeout_seconds(self) -> int:
+        timeout = self._get_symbols().slash_confirm_default_timeout
+        if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0:
+            return timeout
+        return prompts_domain.DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS
+
+    def slash_confirm_action_labels(self) -> tuple[str, str, str]:
+        return (
+            self._safe_translate(_I18N_KEY_SLASH_CONFIRM_ONCE)
+            or prompts_domain.DEFAULT_SLASH_CONFIRM_APPROVE_ONCE_LABEL,
+            self._safe_translate(_I18N_KEY_SLASH_CONFIRM_ALWAYS)
+            or prompts_domain.DEFAULT_SLASH_CONFIRM_ALWAYS_APPROVE_LABEL,
+            self._safe_translate(_I18N_KEY_SLASH_CONFIRM_CANCEL)
+            or prompts_domain.DEFAULT_SLASH_CONFIRM_CANCEL_LABEL,
+        )
+
+    def model_warning_confirm_label(self) -> str:
+        return (
+            self._safe_translate(_I18N_KEY_PICKER_SWITCH_ANYWAY)
+            or prompts_domain.DEFAULT_MODEL_WARNING_CONFIRM_LABEL
+        )
+
+    def cancel_label(self) -> str:
+        return (
+            self._safe_translate(_I18N_KEY_SLASH_CONFIRM_CANCEL)
+            or prompts_domain.DEFAULT_SLASH_CONFIRM_CANCEL_LABEL
+        )
+
+    def provider_display_name(self, provider_slug: str) -> str | None:
+        cleaned = provider_slug.strip()
+        if not cleaned:
+            return None
+        get_label_fn = self._get_symbols().get_provider_label
+        if get_label_fn is None:
+            return cleaned
+        try:
+            rendered = get_label_fn(cleaned)
+        except (AttributeError, KeyError, LookupError, RuntimeError, TypeError):
+            return cleaned
+        if isinstance(rendered, str) and rendered.strip():
+            return rendered.strip()
+        return cleaned
+
+    def model_usage_badge(
+        self,
+        provider_row: object,
+        model_id: str,
+    ) -> str | None:
+        suffix_fn = self._get_symbols().picker_row_suffix
+        if suffix_fn is None:
+            return None
+        try:
+            rendered = suffix_fn(provider_row, model_id)
+        except (AttributeError, KeyError, LookupError, RuntimeError, TypeError):
+            return None
+        if isinstance(rendered, str) and rendered.strip():
+            return rendered.strip()
+        return None
+
+    def is_usage_limit_offer_title(self, raw_title: str) -> bool:
+        title, _ = prompts_domain.split_choice_picker_title(raw_title)
+        if not title:
+            return False
+        offer_title = self._safe_translate(_I18N_KEY_USAGE_LIMIT_TITLE)
+        if offer_title is None:
+            return False
+        return title.casefold() == offer_title.casefold()
+
+    async def check_model_selection(
+        self,
+        model_id: str,
+        *,
+        provider: str,
+    ) -> prompts_domain.ModelSelectionWarning | None:
+        guard_fn = self._get_symbols().combined_selection_warning
+        if guard_fn is None:
+            return None
+        try:
+            warning = await asyncio.to_thread(guard_fn, model_id, provider=provider)
+        except (
+            AttributeError,
+            KeyError,
+            LookupError,
+            OSError,
+            RuntimeError,
+            TypeError,
+        ):
+            return None
+        if warning is None:
+            return None
+        message = str(getattr(warning, "message", "") or "").strip()
+        if not message:
+            return None
+        return prompts_domain.ModelSelectionWarning(
+            kind=str(getattr(warning, "kind", "") or "warning"),
+            title=str(
+                getattr(warning, "title", "")
+                or prompts_domain.DEFAULT_MODEL_GUARD_CONFIRM_TITLE,
+            ),
+            model=str(getattr(warning, "model", model_id) or model_id),
+            provider=str(getattr(warning, "provider", provider) or provider),
+            message=message,
+        )
 
     def _safe_translate(self, key: str, **kwargs: object) -> str | None:
         try:

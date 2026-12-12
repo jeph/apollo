@@ -22,6 +22,7 @@ METHOD_RENAME = "rename"
 METHOD_DELETE = "delete"
 METHOD_HISTORY = "history"
 METHOD_RESPOND = "respond"
+METHOD_COMMANDS = "commands"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
@@ -57,6 +58,9 @@ class StepStatus(enum.StrEnum):
 class PromptKind(enum.StrEnum):
     QUESTION = "question"
     APPROVAL = "approval"
+    MODEL_PICKER = "model_picker"
+    CHOICE_PICKER = "choice_picker"
+    SLASH_CONFIRM = "slash_confirm"
 
 
 class PromptActionStyle(enum.StrEnum):
@@ -169,6 +173,65 @@ class ApprovalPrompt:
 
 
 @dataclasses.dataclass(frozen=True)
+class ModelPickerModel:
+    model_id: str
+    label: str
+    is_current: bool = False
+    usage_badge: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class ModelPickerProvider:
+    slug: str
+    name: str
+    is_current: bool = False
+    total_models: int = 0
+    plan_line: str | None = None
+    models: tuple[ModelPickerModel, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class ModelPickerPrompt:
+    current_model: str | None = None
+    current_provider: str | None = None
+    current_provider_name: str | None = None
+    providers: tuple[ModelPickerProvider, ...] = ()
+    timeout_seconds: int | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class ChoicePickerOption:
+    value: str
+    label: str
+    is_current: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class ChoicePickerPrompt:
+    title: str
+    subtitle: str | None = None
+    choices: tuple[ChoicePickerOption, ...] = ()
+    allow_cancel: bool = True
+    is_offer: bool = False
+    timeout_seconds: int | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class SlashConfirmAction:
+    label: str
+    choice: str
+    style: PromptActionStyle
+
+
+@dataclasses.dataclass(frozen=True)
+class SlashConfirmPrompt:
+    title: str
+    message: str
+    actions: tuple[SlashConfirmAction, ...] = ()
+    timeout_seconds: int | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class PendingPrompt:
     prompt_id: str
     conversation_id: str
@@ -176,6 +239,9 @@ class PendingPrompt:
     timestamp_ms: int
     question: QuestionPrompt | None = None
     approval: ApprovalPrompt | None = None
+    model_picker: ModelPickerPrompt | None = None
+    choice_picker: ChoicePickerPrompt | None = None
+    slash_confirm: SlashConfirmPrompt | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -190,6 +256,7 @@ class RespondRequest:
     conversation_id: str
     choice: str | None = None
     choices: tuple[str, ...] | None = None
+    provider: str | None = None
     text: str | None = None
     skip: bool = False
     cancel: bool = False
@@ -201,6 +268,26 @@ class RespondResponse:
     conversation_id: str
     accepted: bool
     reason: PromptCloseReason
+
+
+@dataclasses.dataclass(frozen=True)
+class SlashCommand:
+    name: str
+    description: str
+    aliases: tuple[str, ...] = ()
+    args_hint: str | None = None
+    category: str | None = None
+    subcommands: tuple[str, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class CommandsRequest:
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class CommandsResponse:
+    commands: tuple[SlashCommand, ...]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -387,6 +474,10 @@ class RespondHandler(Protocol):
     async def handle_respond(self, request: RespondRequest) -> RespondResponse: ...
 
 
+class CommandsHandler(Protocol):
+    async def handle_commands(self, request: CommandsRequest) -> CommandsResponse: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class ActivePairingChallenge:
     psk: bytes
@@ -425,6 +516,7 @@ class RpcHandlers:
     delete_handler: DeleteHandler | None = None
     history_handler: HistoryHandler | None = None
     respond_handler: RespondHandler | None = None
+    commands_handler: CommandsHandler | None = None
 
 
 class CoreRpcService:
@@ -454,6 +546,7 @@ class CoreRpcService:
         self._delete_handler = resolved.delete_handler
         self._history_handler = resolved.history_handler
         self._respond_handler = resolved.respond_handler
+        self._commands_handler = resolved.commands_handler
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if (
@@ -514,6 +607,11 @@ class CoreRpcService:
         if self._respond_handler is None:
             raise UnauthorizedError
         return await self._respond_handler.handle_respond(request)
+
+    async def handle_commands(self, request: CommandsRequest) -> CommandsResponse:
+        if self._commands_handler is None:
+            raise UnauthorizedError
+        return await self._commands_handler.handle_commands(request)
 
 
 def _normalize_device_name(raw_name: str) -> str:
