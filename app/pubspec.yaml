@@ -10,8 +10,11 @@ dependencies:
   cryptography: ^2.9.0
   flutter:
     sdk: flutter
+  json_rpc_2: ^4.1.0
   material_ui: ^1.13.0
   meta: ^1.15.0
+  stream_channel: ^2.1.4
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:

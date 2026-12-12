@@ -1,0 +1,78 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:apollo/noise/domain/binary_transport_channel.dart';
+import 'package:apollo/rpc/domain/rpc_client_port.dart';
+import 'package:apollo/rpc/domain/rpc_exceptions.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+typedef WebSocketChannelOpener = WebSocketChannel Function(Uri uri);
+
+final class WebSocketBinaryChannel implements BinaryTransportChannel {
+  new(this._channel) : _iterator = StreamIterator<Object?>(_channel.stream);
+
+  final WebSocketChannel _channel;
+  final StreamIterator<Object?> _iterator;
+  bool _closed = false;
+
+  @override
+  Future<Uint8List?> receiveBytes() async {
+    if (_closed) {
+      return null;
+    }
+    try {
+      final hasNext = await _iterator.moveNext();
+      if (!hasNext) {
+        return null;
+      }
+    } on WebSocketChannelException catch (error) {
+      throw RpcTransportException('WebSocket receive failed: $error');
+    }
+
+    final frame = _iterator.current;
+    if (frame is Uint8List) {
+      return frame;
+    }
+    if (frame is List<int>) {
+      return Uint8List.fromList(frame);
+    }
+    throw const RpcTransportException('expected binary WebSocket frame');
+  }
+
+  @override
+  Future<void> sendBytes(Uint8List payload) async {
+    if (_closed) {
+      throw const RpcTransportException('WebSocket channel is closed');
+    }
+    _channel.sink.add(payload);
+  }
+
+  @override
+  Future<void> close() async {
+    if (_closed) {
+      return;
+    }
+    _closed = true;
+    await _iterator.cancel();
+    await _channel.sink.close();
+  }
+}
+
+final class WebSocketChannelConnector implements WebSocketTransportConnector {
+  new({WebSocketChannelOpener? opener})
+    : _opener = opener ?? WebSocketChannel.connect;
+
+  final WebSocketChannelOpener _opener;
+
+  @override
+  Future<BinaryTransportChannel> connect(Uri uri) async {
+    final channel = _opener(uri);
+    try {
+      await channel.ready;
+    } on Object catch (error) {
+      await channel.sink.close();
+      throw RpcTransportException('failed to connect to relay $uri: $error');
+    }
+    return WebSocketBinaryChannel(channel);
+  }
+}

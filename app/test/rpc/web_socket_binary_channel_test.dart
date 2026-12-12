@@ -1,0 +1,116 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
+import 'package:apollo/rpc/domain/rpc_exceptions.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stream_channel/stream_channel.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+final class _FakeWebSocketSink implements WebSocketSink {
+  final List<Object?> sent = [];
+  final Completer<void> _done = Completer<void>();
+  bool closed = false;
+
+  @override
+  void add(dynamic data) {
+    sent.add(data);
+  }
+
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) {}
+
+  @override
+  Future<void> addStream(Stream<dynamic> stream) => stream.forEach(add);
+
+  @override
+  Future<void> close([int? closeCode, String? closeReason]) async {
+    if (!closed) {
+      closed = true;
+      _done.complete();
+    }
+  }
+
+  @override
+  Future<void> get done => _done.future;
+}
+
+final class _FakeWebSocketChannel extends StreamChannelMixin<dynamic>
+    implements WebSocketChannel {
+  new({Future<void>? ready}) : _ready = ready ?? Future<void>.syncValue(null);
+
+  final StreamController<dynamic> controller = StreamController<dynamic>();
+  final _FakeWebSocketSink fakeSink = _FakeWebSocketSink();
+  final Future<void> _ready;
+
+  @override
+  int? get closeCode => null;
+
+  @override
+  String? get closeReason => null;
+
+  @override
+  String? get protocol => null;
+
+  @override
+  Future<void> get ready => _ready;
+
+  @override
+  WebSocketSink get sink => fakeSink;
+
+  @override
+  Stream<dynamic> get stream => controller.stream;
+}
+
+void main() {
+  group('WebSocketBinaryChannel and WebSocketChannelConnector', () {
+    test('should send and receive binary frames and close cleanly', () async {
+      final fakeWs = _FakeWebSocketChannel();
+      final connector = WebSocketChannelConnector(opener: (_) => fakeWs);
+      final channel = await connector.connect(Uri.parse('ws://127.0.0.1:8080'));
+
+      final outbound = Uint8List.fromList([1, 2, 3]);
+      await channel.sendBytes(outbound);
+      expect(fakeWs.fakeSink.sent, equals([outbound]));
+
+      fakeWs.controller.add(Uint8List.fromList([4, 5]));
+      fakeWs.controller.add(<int>[6, 7]);
+      unawaited(fakeWs.controller.close());
+
+      expect(await channel.receiveBytes(), equals(Uint8List.fromList([4, 5])));
+      expect(await channel.receiveBytes(), equals(Uint8List.fromList([6, 7])));
+      expect(await channel.receiveBytes(), isNull);
+
+      await channel.close();
+      expect(fakeWs.fakeSink.closed, isTrue);
+    });
+
+    test('should reject unexpected text frames on binary channel', () async {
+      final fakeWs = _FakeWebSocketChannel();
+      final channel = WebSocketBinaryChannel(fakeWs);
+      fakeWs.controller.add('unexpected-text');
+
+      await expectLater(
+        channel.receiveBytes(),
+        throwsA(isA<RpcTransportException>()),
+      );
+      await channel.close();
+    });
+
+    test(
+      'should wrap ready failure in RpcTransportException and close sink',
+      () async {
+        final fakeWs = _FakeWebSocketChannel(
+          ready: Future<void>.error(WebSocketChannelException('refused')),
+        );
+        final connector = WebSocketChannelConnector(opener: (_) => fakeWs);
+
+        await expectLater(
+          connector.connect(Uri.parse('ws://127.0.0.1:8080')),
+          throwsA(isA<RpcTransportException>()),
+        );
+        expect(fakeWs.fakeSink.closed, isTrue);
+      },
+    );
+  });
+}

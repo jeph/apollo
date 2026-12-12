@@ -37,7 +37,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Dart `cryptography` handshake + matching chunking/reassembly; verified against the same `cacophony.txt` vectors and cross-language handshake tests against `plugin`.
 - [x] **5. `plugin` — Wire schema bootstrap (`hello`, `pair`) & JSON-RPC server**
   Pydantic models for `hello`/`pair`/errors, JSON Schema exporter (`defaults_required`), and `jsonrpcserver`/`jsonrpcclient` wired over the Noise channel.
-- [ ] **6. `app` — Dart wire codegen (`quicktype`) & JSON-RPC client**
+- [x] **6. `app` — Dart wire codegen (`quicktype`) & JSON-RPC client**
   Generate `*.g.dart` from the exported schema (with a schema-sync check) and wire `json_rpc_2` + `web_socket_channel` over Noise for `hello` version negotiation.
 
 ---

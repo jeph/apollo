@@ -1,0 +1,133 @@
+import 'dart:async';
+
+import 'package:apollo/noise/domain/noise_session.dart';
+import 'package:apollo/rpc/data/noise_stream_channel.dart';
+import 'package:apollo/rpc/data/wire_mappers.dart';
+import 'package:apollo/rpc/data/wire_types.g.dart';
+import 'package:apollo/rpc/domain/rpc_client_port.dart';
+import 'package:apollo/rpc/domain/rpc_constants.dart';
+import 'package:apollo/rpc/domain/rpc_exceptions.dart';
+import 'package:apollo/rpc/domain/rpc_models.dart';
+import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
+import 'package:stream_channel/stream_channel.dart';
+
+final class JsonRpcClientAdapter implements ApolloRpcClient {
+  new(StreamChannel<String> channel) : _peer = json_rpc_2.Peer(channel) {
+    _peer.registerFallback(_handleServerNotification);
+    _listenFuture = _peer.listen();
+    unawaited(_listenFuture.whenComplete(_closeEvents));
+  }
+
+  factory overNoise(NoiseEncryptedChannel channel) {
+    return JsonRpcClientAdapter(NoiseStringStreamChannel(channel));
+  }
+
+  final json_rpc_2.Peer _peer;
+  final StreamController<RpcServerEvent> _eventsController =
+      StreamController<RpcServerEvent>.broadcast();
+  late final Future<void> _listenFuture;
+
+  @override
+  Stream<RpcServerEvent> get events => _eventsController.stream;
+
+  @override
+  Future<HelloInfo> hello({int protocolVersion = apolloProtocolVersion}) {
+    return _callTyped(
+      method: rpcMethodHello,
+      params: HelloParams(protocolVersion: protocolVersion).toJson(),
+      parse: (json) => helloInfoFromWire(HelloResult.fromJson(json)),
+    );
+  }
+
+  @override
+  Future<PairCredentials> pair({required String deviceName}) {
+    return _callTyped(
+      method: rpcMethodPair,
+      params: PairParams(deviceName: deviceName).toJson(),
+      parse: (json) => pairCredentialsFromWire(PairResult.fromJson(json)),
+    );
+  }
+
+  @override
+  Future<void> close() async {
+    await _peer.close();
+    await _ignoreShutdownErrors(_listenFuture);
+    await _closeEvents();
+  }
+
+  Future<T> _callTyped<T>({
+    required String method,
+    required Map<String, dynamic> params,
+    required T Function(Map<String, dynamic> json) parse,
+  }) async {
+    final result = await _sendMapRequest(method, params);
+    try {
+      return parse(result);
+    } on Object catch (error) {
+      throw RpcTransportException('invalid $method response payload: $error');
+    }
+  }
+
+  Future<Map<String, dynamic>> _sendMapRequest(
+    String method,
+    Map<String, dynamic> params,
+  ) async {
+    if (_peer.isClosed) {
+      throw const RpcTransportException('RPC connection is closed');
+    }
+    final Object? rawResult;
+    try {
+      rawResult = await _peer.sendRequest(method, params);
+    } on json_rpc_2.RpcException catch (error) {
+      throw mapRpcErrorToDomain(
+        code: error.code,
+        message: error.message,
+        data: error.data,
+      );
+    } on Object catch (error) {
+      throw RpcTransportException('RPC request $method failed: $error');
+    }
+
+    final normalized = tryAsStringKeyedMap(rawResult);
+    if (normalized == null) {
+      throw RpcTransportException('expected JSON object result for $method');
+    }
+    return normalized;
+  }
+
+  void _handleServerNotification(json_rpc_2.Parameters parameters) {
+    if (_eventsController.isClosed) {
+      return;
+    }
+    final parsed = tryAsStringKeyedMap(parameters.value);
+    final paramsMap = parsed == null
+        ? const <String, Object?>{}
+        : Map<String, Object?>.from(parsed);
+    _eventsController.add(
+      RpcServerEvent(method: parameters.method, params: paramsMap),
+    );
+  }
+
+  Future<void> _closeEvents() async {
+    if (!_eventsController.isClosed) {
+      await _eventsController.close();
+    }
+  }
+}
+
+final class JsonRpcClientFactory implements ApolloRpcClientFactory {
+  const new();
+
+  @override
+  ApolloRpcClient create(NoiseEncryptedChannel channel) {
+    return JsonRpcClientAdapter.overNoise(channel);
+  }
+}
+
+Future<void> _ignoreShutdownErrors(Future<void> future) async {
+  try {
+    await future;
+  } on Object {
+    return;
+  }
+}

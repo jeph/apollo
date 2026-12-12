@@ -1,0 +1,42 @@
+sealed class ApolloRpcException implements Exception {
+  const new(this.message);
+
+  final String message;
+
+  String get errorType => switch (this) {
+    UnsupportedProtocolVersionException() =>
+      'UnsupportedProtocolVersionException',
+    PairingUnavailableException() => 'PairingUnavailableException',
+    PairingExpiredException() => 'PairingExpiredException',
+    InvalidRpcParamsException() => 'InvalidRpcParamsException',
+    RpcTransportException() => 'RpcTransportException',
+  };
+
+  @override
+  String toString() => '$errorType: $message';
+}
+
+final class UnsupportedProtocolVersionException extends ApolloRpcException {
+  const new(super.message, {this.minProtocolVersion, this.maxProtocolVersion});
+
+  final int? minProtocolVersion;
+  final int? maxProtocolVersion;
+}
+
+final class PairingUnavailableException extends ApolloRpcException {
+  const new(super.message);
+}
+
+final class PairingExpiredException extends ApolloRpcException {
+  const new(super.message);
+}
+
+final class InvalidRpcParamsException extends ApolloRpcException {
+  const new(super.message);
+}
+
+final class RpcTransportException extends ApolloRpcException {
+  const new(super.message, {this.errorCode});
+
+  final int? errorCode;
+}
