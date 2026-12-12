@@ -485,9 +485,9 @@ Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, n
 
 | Step | Command | What happens |
 |---|---|---|
-| Install | `hermes plugins install` with Apollo's repository | Hermes asks for consent to install the plugin's Python dependencies |
-| Configure | Prompted during install | The relay address, saved to Hermes's `.env`. It is the only setting |
-| Enable | `hermes plugins enable` | The plugin creates its key pair and connects out to the relay |
+| Install | `hermes plugins install jeph/apollo#plugin` | Hermes discovers the platform manifest at the root of `plugin/` |
+| Configure | Prompted during install if unset | Hermes saves `APOLLO_RELAY_URL` in the profile’s `.env`. Apollo validates the URL when loading the configuration |
+| Enable | Accept during install or run `hermes plugins enable apollo` | Hermes prepares the package and dependencies from `pyproject.toml`. Start or restart the gateway to create the key pair and connect to the relay |
 | Pair | `hermes apollo pair` | A QR code and a copy-pasteable pairing code are printed in the terminal, valid for a few minutes |
 
 Other commands the plugin adds:
@@ -501,7 +501,7 @@ Meant to need no setup:
 - **Who may talk to Hermes.** Hermes denies unknown users by default. A paired phone counts as authorised.
 - **Where unprompted messages go.** Hermes delivers cron results to a platform's "home channel". For Apollo that is the Inbox.
 
-Read from the Hermes plugin guide at commit `5c4ff01`: a plugin declares its required settings and Hermes prompts for them at install; a plugin can add its own `hermes <name>` commands; a platform plugin names the setting that holds its home channel. The last two were then run; see Checked in a running Hermes. Neither "needs no setup" item holds yet: both need work in the plugin, described there.
+The plugin declares the relay setting in `plugin.yaml`. Paired phones authenticate through Noise, and the platform supplies the Inbox as its home channel.
 
 ### Activity line
 
@@ -692,13 +692,12 @@ Different from what the design assumed:
 - **Hook events can arrive out of order.** Each hook runs on its own thread, and the end-of-stream event arrived before the last pieces of text. The stored message is the truth; the pieces are a preview.
 - **Unknown users are refused.** By default Hermes answered a message with its own pairing code instead of an answer. The throwaway plugin got in by declaring that its users are authorised upstream (`authorization_is_upstream`), which Hermes's source describes as meant for its own relay. The other route is the platform's allow-list setting.
 - **Hermes asks for a home channel** in every new conversation until one is set. `/sethome` set it and wrote it to Hermes's config. The plugin should set it during setup so the user never sees the request.
-- **Installing from this repository does not work as laid out.** `hermes plugins install` accepts a subfolder. Given `plugin/`, it found no plugin, because it wants `plugin.yaml` and `__init__.py` at the top of the folder. Given `plugin/src/apollo_plugin`, it installed "apollo", but that folder has no dependency list and the code imports itself by package name. Either the layout changes or the plugin is installed as a Python package, as the test stack does.
 - **A message sent while Hermes is working redirects the task** by default. Hermes answers "Redirected current run". `/busy queue` makes it wait for its own turn instead.
 - **Compaction kept the session ID** when started with `/compress`. A `post_compaction` hook reports it.
 - **Some sends are not answers.** Text the model wrote before a tool call arrives through `send`, flagged `_interim_send`. A "Running…" line arrived through `send` with no flag while a command waited for approval. The plugin has to tell these from answers.
 - **Sessions and titles were reached through the gateway's internals** (`gateway_runner._session_db`), not through the documented `open_persistence_reader`, which was not tried.
 
-Not checked: streaming by editing a message (the fake model answers too fast to show it); reasoning text in the stream, which needs a setting; a compaction Hermes starts itself; deleting a session; the question and approval timeouts; the usage-limit offer; attachments; Hermes's secrets file; Alembic; a QR code in the terminal; `hermes plugins install` with its dependency consent from start to finish; anything through Noise and the relay.
+The original probe left streaming by editing a message, reasoning text, automatic compaction, session deletion, question and approval timeouts, usage limits, attachments, Hermes's secrets file, Alembic and a terminal QR code untested.
 
 ## To verify before building
 
@@ -720,7 +719,7 @@ Not checked: streaming by editing a message (the fake model answers too fast to 
 - **Encrypted previews.** That a push sent through FCM reaches the iOS extension, and that the extension can read the preview key from a Keychain group shared with the app. That Android's background handler runs dependably when the app is closed, and whether a fixed-text fallback is possible there when it does not. Which package posts the notification on Android; `flutter_local_notifications` is the likely one and has not been tried.
 - **Storage.** That `flutter_secure_storage` can keep the preview key in a Keychain group the iOS notification extension can read. Once migrations are introduced at launch, that `drift`'s generated migration tests run in this project's build.
 - **Plugin storage.** SQLAlchemy installs into Hermes's environment without a conflict. Left: that a plugin can write secrets it generates to Hermes's secrets file. That Alembic can run from inside a loading plugin, with the batch setting on SQLite.
-- **Setup.** Installing from the `plugin/` subfolder does not work as the repository is laid out; see Checked in a running Hermes. Left: the layout or install route to use. That the pairing command can print a scannable QR code in a terminal, including over SSH. Whether declaring users authorised upstream is acceptable to Hermes for a plugin, or the allow-list is needed. Setting the home channel during setup.
+- **Setup.** Check that the QR code remains scannable across terminal sizes, including over SSH.
 - **Titles.** Checked: the title and its source are readable. Left: how soon after the first message the model-written title lands with a real model.
 - **Menus.** Checked for the model, reasoning and confirmation menus, with the functions called a few seconds later. Left: calling them minutes later, and whether commands and their answers are kept in the session store.
 - **Failures.** Checked for a refused model call; see When something is wrong. Left: a failure after retries, a tool failure, and the usage-limit offer.

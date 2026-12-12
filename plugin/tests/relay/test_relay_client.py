@@ -144,6 +144,14 @@ class TestRelayConfig:
             "https://relay.example.com",
             "http://127.0.0.1:8080",
             "ws://relay.example.com?token=1",
+            "wss://user:password@relay.example.com",
+            "wss://relay.example.com/#secret",
+            "wss://relay.example.com:65536",
+            "wss://relay.example.com:invalid",
+            "wss://relay.example.com:",
+            "ws://:8080",
+            "ws://[::1",
+            "wss://bad host",
             "ws://",
             "",
         ],
@@ -151,6 +159,11 @@ class TestRelayConfig:
     def test_should_reject_invalid_relay_url(self, bad_url: str) -> None:
         with pytest.raises(domain.RelayConfigError):
             domain.RelayConfig(relay_url=bad_url)
+
+    def test_should_keep_a_relay_path_and_ipv6_port_when_pasted(self) -> None:
+        config = domain.RelayConfig(relay_url="  wss://[::1]:9443/apollo/  ")
+
+        assert config.relay_url == "wss://[::1]:9443/apollo"
 
     def test_should_compute_capped_exponential_backoff_delays(self) -> None:
         config = domain.RelayConfig(

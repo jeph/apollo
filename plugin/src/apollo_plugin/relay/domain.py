@@ -44,6 +44,26 @@ class ConnectionState(enum.StrEnum):
     RECONNECTING = "reconnecting"
 
 
+def _normalize_relay_url(raw: str) -> str:
+    url = raw.strip().rstrip("/")
+    message = "Expected a ws:// or wss:// URL without credentials, query or fragment"
+    try:
+        parsed = urllib_parse.urlsplit(url)
+        port = parsed.port
+    except ValueError as error:
+        raise RelayConfigError(message) from error
+    if (
+        parsed.scheme not in _ALLOWED_WS_SCHEMES
+        or parsed.hostname is None
+        or parsed.username is not None
+        or port == 0
+        or parsed.netloc.endswith(":")
+        or any(char.isspace() or char in "?#\\" for char in url)
+    ):
+        raise RelayConfigError(message)
+    return url
+
+
 @dataclasses.dataclass(frozen=True)
 class RelayConfig:
     relay_url: str
@@ -54,17 +74,7 @@ class RelayConfig:
     push_timeout_seconds: float = DEFAULT_PUSH_TIMEOUT_SECONDS
 
     def __post_init__(self) -> None:
-        normalized = self.relay_url.strip().rstrip("/")
-        parsed = urllib_parse.urlparse(normalized)
-        if parsed.scheme not in _ALLOWED_WS_SCHEMES or not parsed.netloc:
-            msg = (
-                f"relay_url must be a valid ws:// or wss:// URL, got {self.relay_url!r}"
-            )
-            raise RelayConfigError(msg)
-        if parsed.query or parsed.fragment:
-            msg = f"relay_url must not contain query or fragment: {self.relay_url!r}"
-            raise RelayConfigError(msg)
-        object.__setattr__(self, "relay_url", normalized)
+        object.__setattr__(self, "relay_url", _normalize_relay_url(self.relay_url))
         if self.initial_backoff_seconds <= 0:
             msg = "initial_backoff_seconds must be positive"
             raise RelayConfigError(msg)

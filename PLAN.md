@@ -131,7 +131,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Persistent Apollo bubble, thread bubble strip, drag-to-close target, and embedded Flutter surface hosting.
 - [x] **37. `app` — Floating overlay surfaces & Settings toggle**
   Compact bottom prompt, quick-answer expandable panel, all-threads switcher, full-thread overlay view, and bubbles toggle in Settings (22–27).
-- [ ] **38. `plugin` — Install packaging & setup prompts**
+- [x] **38. `plugin` — Install packaging & setup prompts**
   Finalize `hermes plugins install` package layout and install-time relay URL prompt (`docs/DESIGN.md`).
 
 ---

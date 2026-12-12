@@ -377,12 +377,13 @@ def _compose_surfaces(
     )
     random_bytes = pairing_file_store.SecretsRandomBytesGenerator()
     qr_renderer = qr_adapter.QrcodeTerminalRenderer()
+    has_relay_setting = plugin_config.APOLLO_RELAY_URL_ENV in env
 
     def _resolve_relay_url() -> str | None:
-        if runtime_config.relay_url is not None:
+        if has_relay_setting:
             return runtime_config.relay_url
-        snapshot, _ = file_status.read_status()
-        if snapshot is not None:
+        snapshot, running = file_status.read_status()
+        if running and snapshot is not None:
             return snapshot.relay_url
         return None
 

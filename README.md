@@ -21,6 +21,21 @@ Apollo is a personal mobile chat app for a self-hosted [Hermes Agent](https://gi
 - `dev/` — Local Docker testing environment (`relay`, `hermes` with editable `plugin/`, `fake-llm`, and the `apollo-dev` Python CLI).
 - `docs/` — Design specification and mockups.
 
+## Install Apollo on the Hermes machine
+
+Use a Hermes release with Python plugin dependency management. Run this in the Hermes profile that will serve your phone.
+
+```bash
+hermes plugins install jeph/apollo#plugin
+```
+
+1. When Hermes asks for `APOLLO_RELAY_URL`, enter the WebSocket base URL both the phone and Hermes can reach, such as `wss://relay.example.com`. Omit credentials, query strings and fragments. Production apps require `wss://`.
+2. Enable `apollo` and approve the Python dependencies. If you deferred activation, run `hermes plugins enable apollo`.
+3. Start or restart the gateway. Use `hermes gateway restart` for an installed service or `hermes gateway run` for a foreground process.
+4. Check `hermes apollo status` for a connected relay. Run `hermes apollo pair` and scan the QR code or paste the short-lived code into the app. Keep both private.
+
+Hermes skips the prompt if the variable is already set. It saves a nonempty answer in the profile’s `.env` before Apollo validates it. If you skipped the prompt or entered an invalid address, set `APOLLO_RELAY_URL` in that file and restart the gateway.
+
 ## Development
 
 ### Prerequisites

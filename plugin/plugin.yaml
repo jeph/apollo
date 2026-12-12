@@ -1,0 +1,10 @@
+name: apollo
+version: 0.1.0
+description: Hermes gateway platform plugin for Apollo
+kind: platform
+requires_env:
+  - name: APOLLO_RELAY_URL
+    description: >-
+      Apollo relay WebSocket URL reachable from both Hermes and your phone
+      (for example, wss://relay.example.com). Omit credentials, query strings
+      and fragments. Use ws:// only for local development.
