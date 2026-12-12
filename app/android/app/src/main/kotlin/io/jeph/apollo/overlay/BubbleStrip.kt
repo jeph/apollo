@@ -8,16 +8,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
-import android.icu.text.BreakIterator
-import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -36,7 +31,6 @@ class BubbleStrip(
     private val gap = dp(12)
     private val edge = dp(16)
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val characters = BreakIterator.getCharacterInstance()
     private val row = LinearLayout(context).apply {
         clipChildren = false
         clipToPadding = false
@@ -54,24 +48,11 @@ class BubbleStrip(
         minWidth = dp(24)
         setPadding(dp(7), 0, dp(7), 0)
     }
-    private val target = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
+    private val trail = BubbleTrail(context).apply {
         visibility = INVISIBLE
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        addView(label(32f).apply {
-            text = "×"
-            background = circle(0x660a080e, Color.WHITE, dp(2))
-        }, dp(72), dp(72))
-        addView(label(13f).apply {
-            text = "Release to close"
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            background = rounded(0x990a080e.toInt(), dp(14))
-        }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(10)
-        })
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-
+    private var returning = false
     private var threads = emptyList<BubbleThread>()
     private var dark = false
     private var unread = -1
@@ -83,28 +64,22 @@ class BubbleStrip(
 
     init {
         clipChildren = false
-        addView(target, LayoutParams(
-            LayoutParams.WRAP_CONTENT,
-            LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-        ))
         addView(scroll, LayoutParams(LayoutParams.WRAP_CONTENT, diameter))
         addView(pointer, edge, edge)
         addView(badge, LayoutParams.WRAP_CONTENT, dp(24))
+        addView(trail, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
     }
 
     fun render(threads: List<BubbleThread>, selected: String?, unread: Int, dark: Boolean) {
         val rebuild = row.childCount == 0 || this.dark != dark || this.threads != threads
         if (rebuild) {
-            endDrag()
+            if (!returning) endDrag()
             this.dark = dark
             this.threads = threads
             row.removeAllViews()
             addBubble("", "Apollo", "")
             for (thread in threads) {
-                val title = thread.title.trim().ifEmpty { "Conversation" }
-                characters.setText(title)
-                addBubble(thread.id, title, title.substring(0, characters.next()).uppercase())
+                addBubble(thread.id, thread.title, thread.glyph)
             }
             addBubble(null, "New conversation", "+")
             pointer.background = rounded(panelColor, dp(3))
@@ -113,7 +88,7 @@ class BubbleStrip(
         }
         if (rebuild || this.unread != unread) {
             this.unread = unread
-            badge.visibility = if (unread > 0) VISIBLE else GONE
+            badge.visibility = if (trail.visibility != VISIBLE && unread > 0) VISIBLE else GONE
             badge.text = if (unread > 99) "99+" else unread.toString()
             row.getChildAt(0).contentDescription = if (unread > 0) {
                 "Apollo, all conversations, $unread unread"
@@ -195,9 +170,9 @@ class BubbleStrip(
             elevation = dp(6).toFloat()
             isFocusable = true
             setOnClickListener { onSelect(id) }
-            if (!id.isNullOrEmpty()) {
-                setAccessibilityDelegate(closeAction)
-                setOnKeyListener(closeOnDelete(id))
+            if (id != null) {
+                val action = if (id.isEmpty()) "Remove all bubbles" else "Remove bubble"
+                enableDismissal(action) { onClose(id) }
             }
         }
         row.addView(bubble, LinearLayout.LayoutParams(diameter, diameter).apply {
@@ -205,43 +180,20 @@ class BubbleStrip(
         })
     }
 
-    private fun closeOnDelete(id: String) = OnKeyListener { _, key, event ->
-        if (key != KeyEvent.KEYCODE_DEL && key != KeyEvent.KEYCODE_FORWARD_DEL) {
-            return@OnKeyListener false
-        }
-        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onClose(id)
-        true
-    }
-    private val closeAction = object : AccessibilityDelegate() {
-        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-            super.onInitializeAccessibilityNodeInfo(host, info)
-            info.isDismissable = true
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction(
-                AccessibilityNodeInfo.ACTION_DISMISS,
-                "Close bubble",
-            ))
-        }
-
-        override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
-            if (action != AccessibilityNodeInfo.ACTION_DISMISS) {
-                return super.performAccessibilityAction(host, action, args)
-            }
-            onClose(host.tag as String)
-            return true
-        }
-    }
-
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (returning) return true
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_DOWN) {
             downX = event.x
             downY = event.y
             val bubble = bubbleAt(downX, downY) ?: return false
-            candidate = bubble.takeUnless { (it.tag as String?).isNullOrEmpty() }
+            candidate = bubble.takeIf { it.tag != null }
+            trail.track(event)
             return super.dispatchTouchEvent(event)
         }
         val bubble = candidate ?: return super.dispatchTouchEvent(event)
-        if (target.visibility != VISIBLE) {
+        trail.track(event)
+        if (trail.visibility != VISIBLE) {
             if (!shouldDrag(event)) return super.dispatchTouchEvent(event)
             val cancel = MotionEvent.obtain(event)
             cancel.action = MotionEvent.ACTION_CANCEL
@@ -249,15 +201,22 @@ class BubbleStrip(
             cancel.recycle()
             startDrag(bubble)
         }
-        if (action == MotionEvent.ACTION_MOVE) {
-            moveDrag(bubble, event.x, event.y)
-            return true
+        val x = bubbleCenterX(bubble)
+        val y = scroll.y + diameter / 2f
+        trail.follow(x + event.x - downX, y + event.y - downY)
+        if (action == MotionEvent.ACTION_MOVE) return true
+        returning = true
+        val id = bubble.tag as String
+        val removed = trail.finish(event, x, y, x > width / 2) { remove ->
+            endDrag()
+            if (remove && id.isEmpty()) onClose(id)
         }
-        val close = action == MotionEvent.ACTION_UP && moveDrag(bubble, event.x, event.y)
-        endDrag()
-        if (close) onClose(bubble.tag as String)
+        if (removed && id.isNotEmpty()) onClose(id)
         return true
     }
+
+    private fun bubbleCenterX(bubble: View) =
+        scroll.x + row.x + bubble.x - scroll.scrollX + diameter / 2f
 
     private fun bubbleAt(x: Float, y: Float): View? {
         if (y < scroll.y || y >= scroll.y + diameter) return null
@@ -275,8 +234,10 @@ class BubbleStrip(
     private fun shouldDrag(event: MotionEvent): Boolean {
         val dx = abs(event.x - downX)
         val dy = event.y - downY
-        if (event.actionMasked == MotionEvent.ACTION_MOVE && dy > slop && dy > dx) return true
-        if (event.actionMasked != MotionEvent.ACTION_MOVE || dx > slop || dy < -slop) {
+        val moving = event.actionMasked == MotionEvent.ACTION_MOVE ||
+            event.actionMasked == MotionEvent.ACTION_UP
+        if (moving && abs(dy) > slop && abs(dy) > dx) return true
+        if (!moving || dx > slop) {
             candidate = null
         }
         return false
@@ -288,53 +249,37 @@ class BubbleStrip(
         val location = IntArray(2)
         getLocationOnScreen(location)
         val bottom = minOf(height, visible.bottom - location[1])
-        target.y = (bottom - dp(66) - target.getChildAt(0).height).toFloat()
-        setBackgroundColor(0x770a080e)
+        val stack = bubble.tag == ""
+        if (stack) {
+            trail.faces(null, threads, unread)
+        } else {
+            trail.faces((bubble as Button).text.toString(), emptyList(), 0)
+        }
+        val x = bubbleCenterX(bubble)
+        trail.place(x, scroll.y + diameter / 2f, x > width / 2)
+        trail.begin(width, bottom)
+        trail.visibility = VISIBLE
+        scroll.visibility = INVISIBLE
+        badge.visibility = INVISIBLE
+        pointer.visibility = INVISIBLE
         onDrag(true)
-        target.visibility = VISIBLE
-        setOtherBubblesVisible(bubble, false)
-        bubble.translationZ = dp(8).toFloat()
-        bubble.scaleX = 1.08f
-        bubble.scaleY = 1.08f
-    }
-
-    private fun moveDrag(bubble: View, x: Float, y: Float): Boolean {
-        bubble.x = x - scroll.left - row.left + scroll.scrollX - diameter / 2f
-        bubble.y = y - scroll.y - diameter / 2f
-        val radius = target.getChildAt(0).height / 2f
-        val dx = x - width / 2f
-        val dy = y - target.y - radius
-        val hit = dx * dx + dy * dy <= radius * radius
-        if (hit && !target.isActivated) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-        target.isActivated = hit
-        target.alpha = if (hit) 1f else 0.8f
-        return hit
     }
 
     private fun endDrag() {
-        val bubble = candidate ?: return
         candidate = null
-        if (target.visibility != VISIBLE) return
-        bubble.translationX = 0f
-        bubble.translationY = 0f
-        bubble.translationZ = 0f
-        bubble.scaleX = 1f
-        bubble.scaleY = 1f
-        target.isActivated = false
-        target.visibility = INVISIBLE
-        setBackgroundColor(Color.TRANSPARENT)
+        if (trail.visibility != VISIBLE) return
+        trail.reset()
+        returning = false
+        trail.visibility = INVISIBLE
+        scroll.visibility = VISIBLE
+        badge.visibility = if (unread > 0) VISIBLE else GONE
+        pointer.visibility = VISIBLE
         onDrag(false)
-        setOtherBubblesVisible(bubble, true)
     }
 
-    private fun setOtherBubblesVisible(dragged: View, visible: Boolean) {
-        val state = if (visible) VISIBLE else INVISIBLE
-        pointer.visibility = state
-        if (unread > 0) badge.visibility = state
-        for (index in 0 until row.childCount) {
-            val bubble = row.getChildAt(index)
-            if (bubble !== dragged) bubble.visibility = state
-        }
+    override fun onDetachedFromWindow() {
+        endDrag()
+        super.onDetachedFromWindow()
     }
 
     private val panelColor get() = if (dark) 0xff1e1e2e.toInt() else 0xffeff1f5.toInt()

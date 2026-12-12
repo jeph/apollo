@@ -31,8 +31,7 @@ class BubbleService : Service() {
     private val permissionListener = AppOpsManager.OnOpChangedListener { _, _ ->
         handler.post {
             if (!Settings.canDrawOverlays(this)) {
-                preferences.enabled = false
-                preferences.count = 0
+                preferences.disable()
                 stopSelf()
             }
         }
@@ -56,14 +55,14 @@ class BubbleService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (preferences.expanded) {
+        if (preferences.expanded && !preferences.restoring) {
             bubble?.hide()
             return START_STICKY
         }
 
         val stack = bubble ?: createBubble().also { bubble = it }
         try {
-            stack.show(preferences.count)
+            stack.show()
         } catch (error: WindowManager.BadTokenException) {
             Log.w(TAG, "Android rejected the bubble window", error)
             stopSelf()
@@ -89,7 +88,10 @@ class BubbleService : Service() {
         } else {
             this
         }
-        return CollapsedBubble(context, type).apply {
+        return CollapsedBubble(context, type, preferences) {
+            preferences.disable()
+            stopSelf()
+        }.apply {
             setOnClickListener { openOverlay(this@BubbleService) }
         }
     }

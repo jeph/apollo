@@ -12,7 +12,7 @@ final class BubbleController extends ChangeNotifier
   final _closures = StreamController<String>.broadcast();
   BubbleState _state = (enabled: false, expanded: false);
   BubbleFailure? _failure;
-  ({int unread, BubblePanel? panel})? _lastRender;
+  ({int unread, Map<String, String> threads, BubblePanel? panel})? _lastRender;
 
   bool get enabled => _state.enabled;
   bool get expanded => _state.expanded;
@@ -30,6 +30,7 @@ final class BubbleController extends ChangeNotifier
     _platform.listen(
       onVisibility: (visible) =>
           _apply((enabled: visible || enabled, expanded: visible)),
+      onDisabled: () => _apply((enabled: false, expanded: false)),
       onSelect: _selections.add,
       onClose: _closures.add,
     );
@@ -55,21 +56,18 @@ final class BubbleController extends ChangeNotifier
     if (!enabled) return;
     BubblePanel? panel;
     if (expanded && panelTop != null) {
-      panel = (
-        threads: _snapshot(threads),
-        selected: selected,
-        dark: dark,
-        top: panelTop,
-      );
+      panel = (selected: selected, dark: dark, top: panelTop);
     }
-    final frame = (unread: unread, panel: panel);
+    final frame = (unread: unread, panel: panel, threads: _snapshot(threads));
     if (_lastRender == frame) return;
     _lastRender = frame;
-    await _sync(_platform.render(unread: unread, panel: panel));
+    await _sync(
+      _platform.render(unread: unread, panel: panel, threads: frame.threads),
+    );
   }
 
   Map<String, String> _snapshot(Map<String, String> threads) {
-    final previous = _lastRender?.panel?.threads;
+    final previous = _lastRender?.threads;
     if (previous == null || previous.length != threads.length) {
       return Map.of(threads);
     }

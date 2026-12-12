@@ -81,6 +81,10 @@ void main() {
       await launch(tester);
       await tester.enterText(input, 'Main draft');
       await event(tester, 'visibility', true);
+      expect(find.text('Conversations'), findsOneWidget);
+      expect(input, findsNothing);
+      await tester.tap(find.text('New conversation'));
+      await tester.pumpAndSettle();
       await tester.enterText(input, 'Tokyo train');
       await tester.pump();
       await tester.tap(find.byTooltip('Send message'));
@@ -91,6 +95,23 @@ void main() {
       expect(find.text('Main draft'), findsOneWidget);
       expect(stack.controller.activeConversationId, isNull);
     });
+    testWidgets(
+      'should dismiss the bubble before going back in the main chat',
+      (tester) async {
+        await launch(tester);
+        stack.controller.openConversation('trip');
+        await settleLiveStreams(tester);
+        await tester.enterText(input, 'Trip draft');
+        await event(tester, 'visibility', true);
+        await tester.binding.handlePopRoute();
+        await settleLiveStreams(tester);
+        expect(find.text('Trip draft'), findsOneWidget);
+        expect(stack.controller.activeConversationId, 'trip');
+        await tester.binding.handlePopRoute();
+        await settleLiveStreams(tester);
+        expect(stack.controller.activeConversationId, isNull);
+      },
+    );
     testWidgets('should keep bubble drafts when the relay is down', (
       tester,
     ) async {
@@ -100,6 +121,7 @@ void main() {
       );
       await launch(tester);
       await event(tester, 'visibility', true);
+      await event(tester, 'select', null);
       expect(find.text("Can't reach the relay"), findsOneWidget);
       await tester.enterText(input, 'Tokyo train');
       await tester.pump();
@@ -135,7 +157,24 @@ void main() {
       await event(tester, 'close', 'other');
       expect(find.text('Follow up'), findsOneWidget);
       await event(tester, 'close', 'trip');
-      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Conversations'), findsOneWidget);
+      expect(input, findsNothing);
+    });
+    testWidgets('should always reopen Conversations even with a chat open', (
+      tester,
+    ) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      await event(tester, 'select', 'trip');
+      await event(tester, 'select', '');
+      expect(find.text('Conversations'), findsOneWidget);
+      await event(tester, 'select', 'trip');
+      expect(input, findsOneWidget);
+      await event(tester, 'visibility', false);
+      await event(tester, 'visibility', true);
+      expect(find.text('Conversations'), findsOneWidget);
+      expect(input, findsNothing);
+      expect(stack.gatewayClient.sentMessages, isEmpty);
     });
     testWidgets('should open the shared Inbox through the switcher', (
       tester,

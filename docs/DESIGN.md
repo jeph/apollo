@@ -634,11 +634,9 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 ### Overlay
 
 - Android only. iOS has no equivalent.
-- With Android's “Display over other apps” permission, a foreground service keeps an Apollo bubble over other apps until bubbles are switched off in Settings or permission is revoked. Android can hide overlays on sensitive screens.
-- Tapping it brings a prompt up from the bottom edge, with a row of bubbles above it: the Apollo bubble, one per open thread, and "+".
-- The prompt goes to a new conversation unless a thread's bubble is chosen. The answer appears in a panel above the prompt, as tall as it needs to be; dragging the panel up shows the whole thread.
-- The Apollo bubble in the row lists every thread. Tapping a thread there gives it a bubble of its own.
-- A thread's bubble is closed by dragging it down.
+- With Android's “Display over other apps” permission, a foreground service keeps the Apollo bubble over other apps. Android can hide overlays on sensitive screens.
+- Tap the Apollo bubble to open Conversations. Select a thread to give it a bubble, or tap + to start a new chat. Drag the panel up to see the whole thread.
+- Drag the Apollo bubble to reposition the stack. Open threads follow it. Fling down or drag to the removal target to dismiss a thread or the whole stack. Dismissing the stack switches bubbles off in Settings. Saved chats stay in Conversations.
 
 ### Attachments
 

@@ -10,11 +10,14 @@ final class AndroidBubbles implements BubblePlatform {
   @override
   void listen({
     required void Function(bool) onVisibility,
+    required void Function() onDisabled,
     required void Function(String?) onSelect,
     required void Function(String) onClose,
   }) {
     _channel.setMethodCallHandler((call) async {
       switch ((call.method, call.arguments)) {
+        case ('disabled', null):
+          onDisabled();
         case ('visibility', final bool visible):
           onVisibility(visible);
         case ('select', null):
@@ -43,15 +46,16 @@ final class AndroidBubbles implements BubblePlatform {
   @override
   Future<BubbleState> render({
     required int unread,
+    required Map<String, String> threads,
     required BubblePanel? panel,
   }) {
     return _invoke('render', {
       'unread': unread,
+      'threads': [
+        for (final entry in threads.entries)
+          {'id': entry.key, 'title': entry.value},
+      ],
       if (panel != null) ...{
-        'threads': [
-          for (final entry in panel.threads.entries)
-            {'id': entry.key, 'title': entry.value},
-        ],
         'selected': panel.selected,
         'dark': panel.dark,
         'panelTop': panel.top,

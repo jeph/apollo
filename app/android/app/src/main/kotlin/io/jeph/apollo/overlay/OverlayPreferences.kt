@@ -3,13 +3,21 @@ package io.jeph.apollo.overlay
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.graphics.PointF
+import android.icu.text.BreakIterator
 import io.jeph.apollo.MainActivity
 
 class ApolloApplication : Application() {
     val overlayPreferences by lazy { OverlayPreferences(this) }
 }
 
-data class BubbleThread(val id: String, val title: String)
+data class BubbleThread(val id: String, val title: String) {
+    val glyph by lazy {
+        val characters = BreakIterator.getCharacterInstance()
+        characters.setText(title)
+        title.substring(0, characters.next()).uppercase()
+    }
+}
 
 class OverlayPreferences(context: Context) {
     private val preferences = context.getSharedPreferences("apollo.bubbles", Context.MODE_PRIVATE)
@@ -27,6 +35,17 @@ class OverlayPreferences(context: Context) {
         }
 
     var expanded = false
+    var restoring = false
+    val anchor = PointF()
+    var threads = emptyList<BubbleThread>()
+    var onDisabled: (() -> Unit)? = null
+
+    fun disable() {
+        enabled = false
+        count = 0
+        threads = emptyList()
+        onDisabled?.invoke()
+    }
 }
 
 internal const val SHOW_BUBBLES = "io.jeph.apollo.SHOW_BUBBLES"
@@ -35,6 +54,9 @@ fun openOverlay(context: Context) {
     context.startActivity(
         Intent(context, MainActivity::class.java)
             .setAction(SHOW_BUBBLES)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION,
+            ),
     )
 }

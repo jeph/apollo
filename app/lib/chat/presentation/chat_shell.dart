@@ -93,6 +93,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _gatewaySnapshot = ValueNotifier<_GatewaySnapshot>(_currentSnapshot());
+    widget.bubbles?.addListener(_syncBubbleNavigation);
     widget.chatController.addListener(_syncHistory);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncHistory();
@@ -111,6 +112,13 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant ChatShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.bubbles != widget.bubbles) {
+      oldWidget.bubbles?.removeListener(_syncBubbleNavigation);
+      widget.bubbles?.addListener(_syncBubbleNavigation);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncBubbleNavigation();
+      });
+    }
     if (oldWidget.chatController != widget.chatController) {
       oldWidget.chatController.removeListener(_syncHistory);
       widget.chatController.addListener(_syncHistory);
@@ -137,10 +145,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.chatController.removeListener(_syncHistory);
-    _syncSidebarEntry(false);
-    while (_entries.isNotEmpty) {
-      _entries.remove(_entries.keys.first)!.remove();
-    }
+    widget.bubbles?.removeListener(_syncBubbleNavigation);
+    _removeBackEntries();
     _gatewaySnapshot.dispose();
     unawaited(widget.chatController.detachGateway());
     super.dispose();
@@ -164,7 +170,27 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     );
   }
 
+  bool get _bubbleOpen => widget.bubbles?.expanded ?? false;
+
+  void _removeBackEntries() {
+    _currentPage = null;
+    _syncSidebarEntry(false);
+    while (_entries.isNotEmpty) {
+      _entries.remove(_entries.keys.first)!.remove();
+    }
+  }
+
+  void _syncBubbleNavigation() {
+    if (_bubbleOpen) {
+      _removeBackEntries();
+      return;
+    }
+    _syncHistory();
+    _syncSidebarEntry(_sidebar && !_defaultSplit);
+  }
+
   void _syncHistory() {
+    if (_bubbleOpen) return;
     final controller = widget.chatController;
     final previous = controller.previousPages;
     if (_currentPage == controller.page && previous.length == _entries.length) {
@@ -193,14 +219,16 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   void _notifyBackAvailability() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+      if (!mounted || _bubbleOpen || ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
       NavigationNotification(canHandlePop: Navigator.of(context).canPop())
           .dispatch(context);
     });
   }
 
   void _syncSidebarEntry(bool expanded) {
-    if (!expanded) {
+    if (!expanded || _bubbleOpen) {
       final entry = _sidebarEntry;
       _sidebarEntry = null;
       entry?.remove();

@@ -166,30 +166,49 @@ void main() {
       expect(closed, ['chat-7']);
     });
 
-    test('should update only the badge until bubbles are disabled', () async {
-      permitted = true;
-      await controller.initialize();
-      await controller.enable();
-      Future<void> badge(int unread, String title) => controller.render(
-        threads: {'chat-7': title},
-        selected: 'chat-7',
-        unread: unread,
-        dark: true,
-        panelTop: null,
-      );
+    test(
+      'should keep collapsed thread faces current until dismissed',
+      () async {
+        permitted = true;
+        await controller.initialize();
+        await controller.enable();
+        Future<void> badge(int unread, String title) => controller.render(
+          threads: {'chat-7': title},
+          selected: 'chat-7',
+          unread: unread,
+          dark: true,
+          panelTop: null,
+        );
 
-      await badge(2, 'Plan');
-      await badge(2, 'Revised plan');
-      await badge(0, 'Revised plan');
-      await controller.disable();
-      await badge(4, 'Plan');
+        await badge(2, 'Plan');
+        await badge(2, 'Revised plan');
+        await badge(0, 'Revised plan');
+        await event('disabled', null);
+        await badge(4, 'Plan');
 
-      expect(enabled, isFalse);
-      expect(renders, [
-        {'unread': 2},
-        {'unread': 0},
-      ]);
-    });
+        expect(controller.enabled, isFalse);
+        expect(renders, [
+          {
+            'unread': 2,
+            'threads': [
+              {'id': 'chat-7', 'title': 'Plan'},
+            ],
+          },
+          {
+            'unread': 2,
+            'threads': [
+              {'id': 'chat-7', 'title': 'Revised plan'},
+            ],
+          },
+          {
+            'unread': 0,
+            'threads': [
+              {'id': 'chat-7', 'title': 'Revised plan'},
+            ],
+          },
+        ]);
+      },
+    );
 
     test('should preserve thread order when reusing a map', () async {
       permitted = enabled = expanded = true;

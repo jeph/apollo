@@ -30,11 +30,11 @@ class _BubbleLayerState extends State<BubbleLayer> {
   late final StreamSubscription<String> _deletions;
   ChatController? _overlay;
   bool _visible = false;
-  bool _switcher = false;
+  bool get _switcher => _overlay == null;
   bool _scheduled = false;
   bool _covered = false;
   BubbleController get _host => widget.controller;
-  ChatController get _chat => _visible ? _overlay! : widget.primary;
+  ChatController get _chat => _overlay ?? widget.primary;
 
   @override
   void initState() {
@@ -61,18 +61,14 @@ class _BubbleLayerState extends State<BubbleLayer> {
   void _visibilityChanged() => setState(_syncVisibility);
 
   void _syncVisibility() {
-    if (!_host.enabled) {
-      _threads.clear();
-      _overlay?.dispose();
-      _overlay = null;
-    }
+    if (!_host.enabled) _threads.clear();
     final visible = _host.enabled && _host.expanded;
     if (_visible == visible) return;
     _visible = visible;
-    _switcher = false;
-    if (!visible) return;
-    _overlay ??= widget.primary.createView()..addListener(_changed);
-    _overlay!.startNewConversation();
+    if (!visible) {
+      _showConversations();
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _visible) {
         Navigator.of(context).popUntil((route) => route.isFirst);
@@ -80,28 +76,42 @@ class _BubbleLayerState extends State<BubbleLayer> {
     });
   }
 
+  void _showConversations() {
+    _overlay?.dispose();
+    _overlay = null;
+  }
+
+  ChatController _openPanel() =>
+      _overlay ??= widget.primary.createView()..addListener(_changed);
+
   void _changed() {
     if (!_visible) return;
     final id = _chat.activeConversationId;
     if (id != null) _threads.add(id);
-    if (id != null || _chat.showingInbox) _switcher = false;
     setState(() {});
   }
 
   void _select(String? id) {
     if (!_visible) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    if (id == null || id.isEmpty) {
-      _chat.startNewConversation();
-      setState(() => _switcher = id != null);
+    if (id == '') {
+      setState(_showConversations);
       return;
     }
-    _chat.openConversation(id);
+    final panel = _openPanel();
+    if (id == null) {
+      panel.startNewConversation();
+      setState(() {});
+    } else {
+      panel.openConversation(id);
+    }
   }
 
   void _close(String id) {
     if (!_threads.remove(id)) return;
-    if (_visible && _chat.activeConversationId == id) _select(null);
+    if (_visible && !_switcher && _chat.activeConversationId == id) {
+      _select('');
+    }
     _scheduleRender();
   }
 
@@ -173,6 +183,7 @@ class _BubbleLayerState extends State<BubbleLayer> {
               onLayout: _scheduleRender,
               switcher: _switcher,
               onSelect: _select,
+              onOpenInbox: () => _openPanel().openInbox(),
               onDismiss: () => unawaited(_host.dismiss()),
             ),
           ),

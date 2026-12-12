@@ -146,7 +146,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Animate the sidebar and support Android Back across the menu, new chats and existing conversations.
 - [x] **42. `app` — Relay availability**
   Show a banner in chat and block sends until the relay reconnects.
-- [ ] **43. `android` — Floating chat gestures and transitions**
+- [x] **43. `android` — Floating chat gestures and transitions**
   Trail open threads during drags, support swipe dismissal and animate opening Conversations from the main bubble.
 - [x] **44. `app` — Settings before pairing**
   Offer Auto, Light and Dark from the landing screen.
