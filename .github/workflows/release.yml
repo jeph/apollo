@@ -1,0 +1,379 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: apollo-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/jeph/apollo-relay
+  BUILD_TOOLS: 37.0.0
+
+jobs:
+  version:
+    name: Authorize main push and select version
+    if: >-
+      github.repository == 'jeph/apollo' && github.repository_id == '1492227096' &&
+      github.repository_owner_id == '23463082' && !github.event.repository.fork &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      !github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.number.outputs.version }}
+    steps:
+      - id: number
+        name: Reserve the workflow run number and skip published releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="0.1.$((GITHUB_RUN_NUMBER - 1))"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version")
+          existing=$(jq -r --arg tag "refs/tags/v$version" '.[] | select(.ref == $tag) | .object.sha' <<< "$refs")
+          if [[ -n "$existing" ]]; then
+            [[ "$existing" == "$GITHUB_SHA" ]] || { echo 'Release tag already belongs to another commit' >&2; exit 1; }
+            echo "v$version already tagged"
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  plugin:
+    name: Package Hermes plugin
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.15
+          checksum: 0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
+          enable-cache: false
+          python-version: '3.12'
+      - name: Check the plugin and archive its tracked install tree
+        working-directory: plugin
+        run: |
+          uv run --locked ruff format --check
+          uv run --locked ruff check
+          uv run --locked ty check
+          uv run --locked pytest
+          git -C .. archive --format=tar.gz --prefix=apollo/ --output=plugin.tar.gz HEAD:plugin \
+            __init__.py plugin.yaml pyproject.toml uv.lock src
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-${{ github.run_attempt }}
+          path: plugin.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  relay-amd64:
+    name: Build Linux amd64 relay
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps: &relay-steps
+      - *checkout
+      - name: Check the relay
+        if: runner.arch == 'X64'
+        working-directory: relay
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo test --locked
+      - name: Build and exercise the native image
+        id: image
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          arch=$(dpkg --print-architecture)
+          tag="$IMAGE:$VERSION-$arch"
+          docker build --provenance=false --platform "linux/$arch" --tag "$tag" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" relay
+          container=$(docker run -d --name "apollo-release-$GITHUB_RUN_ID-$arch" "$tag")
+          trap 'docker rm -f "$container"' EXIT
+          docker exec "$container" curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/health
+          docker save "$tag" | gzip -1 > "relay-$arch.tar.gz"
+          echo "arch=$arch" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relay-${{ runner.arch }}-${{ github.run_attempt }}
+          path: relay-${{ steps.image.outputs.arch }}.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  relay-arm64:
+    name: Build Linux arm64 relay
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps: *relay-steps
+
+  android:
+    name: Build universal APK
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - *checkout
+      - &flutter
+        name: Install verified Flutter SDK
+        run: bash .github/release/flutter.sh
+      - name: Check and build production APK
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          FIREBASE_CONFIG: ${{ vars.ANDROID_GOOGLE_SERVICES_BASE64 }}
+        run: bash .github/release/mobile.sh android
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-${{ github.run_attempt }}
+          path: |
+            built.apk
+            mapping.txt.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    name: Package unsigned iOS app
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - *checkout
+      - *flutter
+      - name: Build unsigned iOS device package
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+          VERSION: ${{ needs.version.outputs.version }}
+          FIREBASE_CONFIG: ${{ vars.IOS_GOOGLE_SERVICE_INFO_BASE64 }}
+        run: bash .github/release/mobile.sh ios
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-${{ github.run_attempt }}
+          path: unsigned.ipa
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    name: Sign Android release
+    needs: [version, android, ios, plugin, relay-amd64, relay-arm64]
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.android.outputs.artifact }}
+          path: android
+          merge-multiple: true
+      - name: Align and sign with the Apollo release certificate
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ vars.ANDROID_RELEASE_KEY_ALIAS }}
+          CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -eu
+          umask 077
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          printf '%s' "${KEYSTORE:?missing release keystore}" | base64 --decode > "$work/key.p12"
+          unset KEYSTORE
+          : "${PASSWORD:?missing keystore password}"
+          "$tools/zipalign" -P 16 -f 4 android/built.apk "$work/aligned.apk"
+          "$tools/apksigner" sign --ks "$work/key.p12" --ks-type PKCS12 --ks-pass env:PASSWORD \
+            --ks-key-alias "${ALIAS:?missing key alias}" --v4-signing-enabled false \
+            --out signed.apk "$work/aligned.apk"
+          unset PASSWORD
+          certificates=$("$tools/apksigner" verify --print-certs signed.apk)
+          actual=$(sed -n 's/^.*certificate SHA-256 digest: //p' <<< "$certificates" | sort -u)
+          expected=$(tr -d ':' <<< "$CERT" | tr 'A-F' 'a-f')
+          [[ "$expected" =~ ^[a-f0-9]{64}$ && "$actual" == "$expected" ]]
+          badging=$("$tools/aapt2" dump badging signed.apk)
+          package="package: name='io.jeph.apollo' versionCode='$GITHUB_RUN_NUMBER' versionName='$VERSION'"
+          [[ "$badging" == "$package"* && "$badging" != *application-debuggable* ]]
+          mv android/mapping.txt.gz mapping.txt.gz
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ github.run_attempt }}
+          path: |
+            signed.apk
+            mapping.txt.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  registry:
+    name: Publish relay by digest
+    needs: [version, sign, relay-amd64, relay-arm64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      packages: write # Upload native images and the multi-platform index to GHCR.
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.relay-amd64.outputs.artifact }},${{ needs.relay-arm64.outputs.artifact }}
+          path: images
+      - &login
+        name: Authenticate to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish the verified platforms under one version
+        id: push
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sources=()
+          for platform in X64:amd64 ARM64:arm64; do
+            arch=${platform#*:}
+            archive=(images/relay-"${platform%:*}"-*/relay-"$arch".tar.gz)
+            source="docker-archive:${archive[0]}"
+            [[ $(skopeo inspect --format '{{.Os}}/{{.Architecture}}' "$source") == "linux/$arch" ]]
+            skopeo copy --digestfile digest "$source" "docker://$IMAGE:$VERSION-$arch"
+            sources+=("$IMAGE@$(<digest)")
+          done
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" --metadata-file index.json "${sources[@]}"
+          digest=$(jq -er '."containerimage.descriptor".digest | select(test("^sha256:[0-9a-f]{64}$"))' index.json)
+          docker buildx imagetools inspect --raw "$IMAGE@$digest" | jq -e '
+            [.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]'
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish GitHub release
+    needs: [version, sign, plugin, ios, relay-amd64, relay-arm64, registry]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # Create the release and tag at the original push SHA.
+      attestations: write # Record provenance for public releases.
+      id-token: write # Authenticate the workflow to Sigstore without a stored key.
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      DIGEST: ${{ needs.registry.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact }},${{ needs.plugin.outputs.artifact }},${{ needs.ios.outputs.artifact }},${{ needs.relay-amd64.outputs.artifact }},${{ needs.relay-arm64.outputs.artifact }}
+          path: artifacts
+      - name: Assemble the release and calculate checksums
+        run: |
+          mkdir dist
+          mv artifacts/signed-*/signed.apk "dist/apollo-v$VERSION.apk"
+          mv artifacts/signed-*/mapping.txt.gz "dist/apollo-v$VERSION-mapping.txt.gz"
+          mv artifacts/ios-*/unsigned.ipa "dist/apollo-v$VERSION-ios-unsigned.ipa"
+          mv artifacts/plugin-*/plugin.tar.gz "dist/apollo-plugin-v$VERSION.tar.gz"
+          mv artifacts/relay-X64-*/relay-amd64.tar.gz "dist/apollo-relay-v$VERSION-linux-amd64.tar.gz"
+          mv artifacts/relay-ARM64-*/relay-arm64.tar.gz "dist/apollo-relay-v$VERSION-linux-arm64.tar.gz"
+          cd dist
+          for file in ./*; do [[ -f "$file" && -s "$file" && ! -L "$file" ]]; done
+          sha256sum ./* > SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: github.event.repository.visibility == 'public'
+        with:
+          subject-path: dist/*
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: github.event.repository.visibility == 'public'
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+      - name: Release the pushed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<EOF
+          **Android** · Install the signed universal APK. The mapping file is for crash reports.
+
+          **iOS** · The unsigned IPA requires signing and provisioning the app and its notification extension before installation.
+
+          **Hermes** · Install this exact plugin revision with
+          \`hermes plugins install jeph/apollo#plugin --ref $GITHUB_SHA\`.
+          To change an existing pin, add \`--force\` and restart the gateway after installation.
+
+          **Relay** · Pull the amd64 or arm64 image with \`docker pull $IMAGE@$DIGEST\` or use \`docker load -i\` with the matching Linux archive.
+
+          [Installation and configuration](https://github.com/jeph/apollo/blob/$GITHUB_SHA/README.md)
+          EOF
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "Apollo $VERSION" \
+            --notes-file notes.md --generate-notes --latest=false
+
+  promote:
+    name: Update release aliases
+    needs: [version, registry, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      packages: write # Point latest at the newest published relay digest.
+      contents: write # Set GitHub's latest release to the same version.
+    steps:
+      - *login
+      - name: Promote the published image and release without rolling latest back
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          DIGEST: ${{ needs.registry.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tags=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')
+          newest=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -1)
+          if [[ "$newest" == "v$VERSION" ]]; then
+            docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE@$DIGEST"
+            gh release edit "v$VERSION" --latest
+          fi

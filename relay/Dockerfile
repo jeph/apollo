@@ -1,4 +1,4 @@
-FROM rust:1-slim AS builder
+FROM rust:1-slim@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS builder
 
 ARG BUILD_PROFILE=release
 
@@ -11,8 +11,8 @@ RUN set -eu; \
     mkdir -p src; \
     printf 'fn main() {}\n' > src/main.rs; \
     case "$BUILD_PROFILE" in \
-        dev) cargo build ;; \
-        release) cargo build --release ;; \
+        dev) cargo build --locked ;; \
+        release) cargo build --locked --release ;; \
         *) echo "Unsupported BUILD_PROFILE: $BUILD_PROFILE (expected 'dev' or 'release')" >&2; exit 2 ;; \
     esac; \
     rm -rf src
@@ -23,16 +23,16 @@ RUN set -eu; \
     mkdir -p /out; \
     case "$BUILD_PROFILE" in \
         dev) \
-            cargo build; \
+            cargo build --locked; \
             cp target/debug/apollo-relay /out/apollo-relay \
             ;; \
         release) \
-            cargo build --release; \
+            cargo build --locked --release; \
             cp target/release/apollo-relay /out/apollo-relay \
             ;; \
     esac
 
-FROM debian:trixie-slim AS runtime
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl && \
