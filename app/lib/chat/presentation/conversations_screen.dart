@@ -369,7 +369,7 @@ class _ConversationsHeader extends StatelessWidget {
                 onPressed: onCollapseSidebar ?? onStartNewConversation,
                 icon: sidebar
                     ? const Icon(Icons.view_sidebar_outlined)
-                    : const Icon(Icons.edit_outlined),
+                    : const Icon(Icons.add_comment_outlined),
               ),
               const SizedBox(width: 8),
               ApolloRoundIconButton(

@@ -165,7 +165,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Reduce ordinary body text while keeping emphasis and headings legible at their existing sizes.
 - [x] **49. `plugin` — Hindsight recall classification**
   Check whether Hermes reports recall as a tool or thinking step and group only structured activity.
-- [ ] **50. `app` — New conversation icon**
+- [x] **50. `app` — New conversation icon**
   Use a recognizable new chat action across conversation surfaces.
 
 ---

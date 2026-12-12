@@ -435,7 +435,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
               trailing: ApolloRoundIconButton(
                 tooltip: 'New conversation',
                 onPressed: widget.onStartNewConversation,
-                icon: const Icon(Icons.edit_note_rounded),
+                icon: const Icon(Icons.add_comment_outlined),
               ),
             ),
           Expanded(child: _buildThread(rows, compactInput: compactInput)),

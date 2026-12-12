@@ -141,7 +141,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
             trailing: ApolloRoundIconButton(
               tooltip: 'New conversation',
               onPressed: widget.onStartNewConversation,
-              icon: const Icon(Icons.edit_note_rounded),
+              icon: const Icon(Icons.add_comment_outlined),
             ),
           ),
           Expanded(
