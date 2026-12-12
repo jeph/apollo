@@ -7,19 +7,18 @@ This file is a **general guideline** for building Apollo incrementally in small,
 - **One numbered item = one task.** Work through tasks in dependency order (see ordering notes at the bottom where tasks are independent) on a loop.
 - **Per-task loop:** For every individual task:
   1. Create a **new, dedicated `git worktree`** for the task.
-  2. Implement the task using `docs/DESIGN.md`, `docs/mockups/`, and `AGENTS.md` for context.
+  2. Implement the task using the codebase, `docs/DESIGN.md`, `docs/mockups/`, and `AGENTS.md` for context.
   3. Run full verification per `AGENTS.md` (static checks, unit tests, and end-to-end proof with realistic edge cases) and clean up ephemeral verification resources (`apollo-dev` stacks, simulators/emulators, processes).
   4. Run the read-only `AGENTS.md` compliance review subagent (skipped only for pure documentation changes, per `AGENTS.md`) and fix any genuine findings in the task's changes (re-verifying after fixes).
   5. Mark the task complete (`- [x]`) in `PLAN.md`.
   6. Commit (unsigned, Conventional Commits), integrate onto the branch, and **push** to the remote once confident the changes are correct.
   7. Delete the task's `git worktree` (and temporary branch), then start the next task in a fresh worktree and repeat.
 - **Track progress here only.** Keep `PLAN.md` up to date with which tasks are done (`- [x]`) and which remain (`- [ ]`). Do **not** edit `docs/DESIGN.md` or other files in `docs/` to track task progress.
+- **No context notes or decision logs in `PLAN.md`.** Do **not** use `PLAN.md` to record implementation notes, rationale, or decision commentary. The **codebase** and **`docs/DESIGN.md`** (with `docs/mockups/`) are the only sources of context; `PLAN.md` holds only the task list and completion checkboxes.
 - **Update the plan or design when reality changes.** This plan is a living guide, not a rigid script:
   - If a task no longer makes sense as written (already covered, needs reordering, needs splitting, or requires a missing prerequisite), update `PLAN.md` to reflect the real sequence.
   - If implementation reveals that part of `docs/DESIGN.md` no longer makes sense or is inaccurate, update `docs/DESIGN.md` so the design stays true.
   - Minor adjustments off-script are fine to handle directly; **for larger scope, architectural, or direction changes, confirm with the user first.**
-
-**Current baseline (already in place):** `dev/` Docker stack (`relay`, `hermes`, `fake-llm`) and `apollo-dev` CLI, `relay/` `/health` endpoint, `plugin/` minimal lifecycle/unload registration, and `app/` `dev`/`prod` flavors, config/logging, and placeholder home screen.
 
 **Wire-schema convention (Phases 3–6):** When a `plugin` task introduces or modifies wire calls/events, it updates the Pydantic models and exports the JSON Schema; the following `app` task regenerates `*.g.dart` via `quicktype` and implements the client side.
 
