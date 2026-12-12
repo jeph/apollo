@@ -58,20 +58,11 @@ class NoiseRpcSessionHandler:
     ) -> None:
         auth = self._resolve_auth(signal)
         if auth is None:
-            _LOGGER.warning(
-                "refusing connection without recognized credentials "
-                "session_id=%s device_id=%s",
-                signal.session_id,
-                signal.device_id,
-            )
+            _LOGGER.warning("refusing connection without recognized credentials")
             await data_channel.close()
             return
 
-        encrypted_channel = await self._accept_encrypted_channel(
-            signal,
-            data_channel,
-            auth.psk,
-        )
+        encrypted_channel = await self._accept_encrypted_channel(data_channel, auth.psk)
         if encrypted_channel is None:
             await data_channel.close()
             return
@@ -87,7 +78,6 @@ class NoiseRpcSessionHandler:
 
     async def _accept_encrypted_channel(
         self,
-        signal: relay_domain.AppConnectSignal,
         data_channel: relay_domain.DataChannel,
         psk: bytes,
     ) -> noise_domain.NoiseEncryptedChannel | None:
@@ -106,12 +96,7 @@ class NoiseRpcSessionHandler:
                 framing_config=self._framing_config,
             )
         except noise_domain.NoiseSessionError as exc:
-            _LOGGER.warning(
-                "Noise handshake failed session_id=%s device_id=%s: %s",
-                signal.session_id,
-                signal.device_id,
-                exc,
-            )
+            _LOGGER.warning("Noise handshake failed: %s", type(exc).__name__)
             return None
         return encrypted_channel
 

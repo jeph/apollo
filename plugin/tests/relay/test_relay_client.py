@@ -7,9 +7,13 @@ import json
 import logging
 from typing import TYPE_CHECKING
 
+import noise.connection
 import pytest
 import websockets.asyncio.server
+import websockets.exceptions
 
+from apollo_plugin.credentials import crypto_adapter
+from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.push import domain as push_domain
 from apollo_plugin.relay import control_rpc, domain, status_store, ws_adapter
 
@@ -75,19 +79,15 @@ class FakeRelayTransport:
     def __init__(
         self,
         control_outcomes: list[FakeControlChannel | Exception],
-        data_channels: dict[tuple[str, str], FakeDataChannel] | None = None,
+        data_channels: dict[str, FakeDataChannel] | None = None,
     ) -> None:
         self._control_outcomes = list(control_outcomes)
         self._data_channels = data_channels or {}
-        self.control_connections: list[tuple[str, str]] = []
-        self.data_connections: list[tuple[str, str, str]] = []
+        self.control_connections = 0
+        self.data_connections: list[str] = []
 
-    async def connect_control(
-        self,
-        relay_url: str,
-        mailbox_id: str,
-    ) -> FakeControlChannel:
-        self.control_connections.append((relay_url, mailbox_id))
+    async def connect_control(self) -> FakeControlChannel:
+        self.control_connections += 1
         if not self._control_outcomes:
             msg = "no more scripted control outcomes"
             raise domain.RelayTransportError(msg)
@@ -96,16 +96,10 @@ class FakeRelayTransport:
             raise outcome
         return outcome
 
-    async def connect_data(
-        self,
-        relay_url: str,
-        mailbox_id: str,
-        session_id: str,
-    ) -> FakeDataChannel:
-        self.data_connections.append((relay_url, mailbox_id, session_id))
-        key = (mailbox_id, session_id)
-        if key in self._data_channels:
-            return self._data_channels[key]
+    async def connect_data(self, session_id: str) -> FakeDataChannel:
+        self.data_connections.append(session_id)
+        if session_id in self._data_channels:
+            return self._data_channels[session_id]
         return FakeDataChannel([None])
 
 
@@ -125,23 +119,17 @@ class RecordingStatusSink:
 
 
 class TestRelayConfig:
-    def test_should_normalize_relay_url_and_build_ws_endpoint_urls(self) -> None:
+    def test_should_normalize_relay_url(self) -> None:
         config = domain.RelayConfig(relay_url="  wss://relay.example.com/  ")
 
         assert config.relay_url == "wss://relay.example.com"
-        assert (
-            ws_adapter.build_control_ws_url(config.relay_url, "mb-01")
-            == "wss://relay.example.com/v1/plugin/control/mb-01"
-        )
-        assert (
-            ws_adapter.build_data_ws_url(config.relay_url, "mb-01", "sess-99")
-            == "wss://relay.example.com/v1/plugin/data/mb-01/sess-99"
-        )
 
     @pytest.mark.parametrize(
         "bad_url",
         [
             "https://relay.example.com",
+            "ws://relay.example.com",
+            "ws://127.0.0.1:8080",
             "http://127.0.0.1:8080",
             "ws://relay.example.com?token=1",
             "wss://user:password@relay.example.com",
@@ -167,7 +155,7 @@ class TestRelayConfig:
 
     def test_should_compute_capped_exponential_backoff_delays(self) -> None:
         config = domain.RelayConfig(
-            relay_url="ws://127.0.0.1:8080",
+            relay_url="wss://relay.example.com",
             initial_backoff_seconds=0.5,
             max_backoff_seconds=3.0,
             backoff_multiplier=2.0,
@@ -176,6 +164,7 @@ class TestRelayConfig:
         delays = [config.backoff_delay_seconds(attempt) for attempt in (1, 2, 3, 4, 5)]
 
         assert delays == [0.5, 1.0, 2.0, 3.0, 3.0]
+        assert config.backoff_delay_seconds(1025) == 3.0
 
 
 class TestControlMessageParser:
@@ -274,8 +263,16 @@ class TestControlMessageParser:
         assert control_rpc.parse_control_message(raw) is None
 
 
+async def _echo_data(
+    signal: domain.AppConnectSignal, channel: domain.DataChannel
+) -> None:
+    del signal
+    while (frame := await channel.recv_bytes()) is not None:
+        await channel.send_bytes(frame)
+
+
 @contextlib.asynccontextmanager
-async def _connected_relay(
+async def _starting_relay(
     *, push_timeout_seconds: float = domain.DEFAULT_PUSH_TIMEOUT_SECONDS
 ) -> AsyncGenerator[
     tuple[
@@ -296,15 +293,16 @@ async def _connected_relay(
         port = server.sockets[0].getsockname()[1]
         config = domain.RelayConfig(
             relay_url=f"ws://127.0.0.1:{port}",
+            allow_insecure_ws=True,
+            initial_backoff_seconds=0.01,
             push_timeout_seconds=push_timeout_seconds,
         )
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
         client = domain.RelayClient(
             config=config,
-            mailbox_id="mb-01",
-            transport=ws_adapter.WebsocketsRelayTransport(
-                config.connect_timeout_seconds
-            ),
-            session_handler=domain.drain_data_session,
+            mailbox_id=keypair.mailbox_id,
+            transport=ws_adapter.WebsocketsRelayTransport(config, keypair),
+            session_handler=_echo_data,
             runtime=domain.RelayRuntime(
                 status_sink=RecordingStatusSink(),
                 clock=lambda: dt.datetime.now(UTC),
@@ -314,10 +312,159 @@ async def _connected_relay(
         )
         client.start()
         try:
-            assert await client.wait_connected(wait_seconds=1)
             yield client, sockets
         finally:
             await client.stop()
+
+
+async def _challenge(
+    socket: websockets.asyncio.server.ServerConnection, channel: str, mailbox_id: str
+) -> noise.connection.NoiseConnection:
+    public_key = await socket.recv()
+    assert isinstance(public_key, bytes)
+    assert len(public_key) == 32
+    assert credentials_domain.derive_mailbox_id(public_key) == mailbox_id
+    proof = noise.connection.NoiseConnection.from_name(
+        b"Noise_NK_25519_ChaChaPoly_SHA256"
+    )
+    assert isinstance(proof, noise.connection.NoiseConnection)
+    proof.set_as_initiator()
+    proof.set_keypair_from_public_bytes(
+        noise.connection.Keypair.REMOTE_STATIC, public_key
+    )
+    proof.set_prologue(f"apollo-relay-v2:{channel}".encode("ascii"))
+    proof.start_handshake()
+    await socket.send(bytes(proof.write_message()))
+    return proof
+
+
+async def _verify_proof(
+    socket: websockets.asyncio.server.ServerConnection,
+    channel: str,
+    expected: bytes,
+    mailbox_id: str,
+) -> None:
+    assert socket.request is not None
+    assert socket.request.path == f"/v2/plugin/{channel}"
+    proof = await _challenge(socket, channel, mailbox_id)
+    response = await socket.recv()
+    assert isinstance(response, bytes)
+    assert proof.read_message(response) == expected
+    assert proof.handshake_finished
+
+
+@contextlib.asynccontextmanager
+async def _connected_relay(
+    *, push_timeout_seconds: float = domain.DEFAULT_PUSH_TIMEOUT_SECONDS
+) -> AsyncGenerator[
+    tuple[
+        domain.RelayClient, asyncio.Queue[websockets.asyncio.server.ServerConnection]
+    ],
+    None,
+]:
+    async with _starting_relay(push_timeout_seconds=push_timeout_seconds) as (
+        client,
+        sockets,
+    ):
+        control = await sockets.get()
+        await _verify_proof(control, "control", b"", client.status().mailbox_id)
+        assert client.status().state == domain.ConnectionState.CONNECTING
+        await control.send("ok")
+        assert await client.wait_connected(wait_seconds=1)
+        sockets.put_nowait(control)
+        yield client, sockets
+
+
+class TestRelayProof:
+    def test_should_reject_binary_data_ack_and_keep_control_connected(self) -> None:
+        async def run() -> None:
+            async with _connected_relay() as (client, sockets):
+                control = await sockets.get()
+                mailbox_id = client.status().mailbox_id
+                await control.send(
+                    json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "method": "app_connect",
+                            "params": {
+                                "mailbox_id": mailbox_id,
+                                "session_id": "pending",
+                            },
+                        }
+                    )
+                )
+                data = await sockets.get()
+                await _verify_proof(data, "data", b"pending", mailbox_id)
+                await data.send(b"ok")
+                with pytest.raises(websockets.exceptions.ConnectionClosedError):
+                    await data.recv()
+                assert data.close_code == 1008
+                assert client.active_session_ids() == frozenset()
+                assert client.status().state == domain.ConnectionState.CONNECTED
+
+        asyncio.run(run())
+
+    @pytest.mark.parametrize("challenge", ["ok", b"short", bytes(48)])
+    def test_should_reject_invalid_challenges_and_retry(
+        self, challenge: str | bytes
+    ) -> None:
+        async def run() -> None:
+            async with _starting_relay() as (client, sockets):
+                control = await sockets.get()
+                await control.recv()
+                await control.send(challenge)
+                with pytest.raises(websockets.exceptions.ConnectionClosedError):
+                    await control.recv()
+                assert control.close_code == 1008
+                retry = await sockets.get()
+                await _verify_proof(retry, "control", b"", client.status().mailbox_id)
+                assert client.status().state == domain.ConnectionState.RECONNECTING
+                await retry.send("ok")
+                assert await client.wait_connected(wait_seconds=1)
+
+        asyncio.run(run())
+
+    def test_should_reject_data_challenge_on_control(self) -> None:
+        async def run() -> None:
+            async with _starting_relay() as (client, sockets):
+                control = await sockets.get()
+                await _challenge(control, "data", client.status().mailbox_id)
+                with pytest.raises(websockets.exceptions.ConnectionClosedError):
+                    await control.recv()
+                assert control.close_code == 1008
+                assert client.status().connected_at is None
+
+        asyncio.run(run())
+
+    @pytest.mark.parametrize("ack", [b"ok", "OK", "{}"])
+    def test_should_reject_invalid_ack_before_using_control(
+        self, ack: bytes | str
+    ) -> None:
+        async def run() -> None:
+            async with _starting_relay() as (client, sockets):
+                control = await sockets.get()
+                await _verify_proof(control, "control", b"", client.status().mailbox_id)
+                await control.send(ack)
+                await control.wait_closed()
+                assert control.close_code == 1008
+                assert client.status().connected_at is None
+
+        asyncio.run(run())
+
+    def test_should_time_out_waiting_for_ack(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(domain, "PROOF_TIMEOUT_SECONDS", 0.2)
+
+        async def run() -> None:
+            async with _starting_relay() as (client, sockets):
+                control = await sockets.get()
+                await _verify_proof(control, "control", b"", client.status().mailbox_id)
+                await control.wait_closed()
+                assert control.close_code == 1008
+                assert client.status().connected_at is None
+
+        asyncio.run(run())
 
 
 _FIRST_DEVICE = "sample-device"
@@ -374,8 +521,16 @@ class TestRelayPush:
 
                 await _send_result(control, other["id"], "dead_token")
                 await control.send(
-                    '{"jsonrpc":"2.0","method":"app_connect",'
-                    '"params":{"session_id":"sess-1","mailbox_id":"mb-01"}}'
+                    json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "method": "app_connect",
+                            "params": {
+                                "session_id": "sess-1",
+                                "mailbox_id": client.status().mailbox_id,
+                            },
+                        }
+                    )
                 )
                 await _send_result(control, request["id"], "sent")
 
@@ -384,8 +539,14 @@ class TestRelayPush:
                     push_domain.Delivery.UNREGISTERED,
                 ]
                 data = await sockets.get()
-                assert data.request is not None
-                assert data.request.path == "/v1/plugin/data/mb-01/sess-1"
+                await _verify_proof(data, "data", b"sess-1", client.status().mailbox_id)
+                assert client.active_session_ids() == frozenset()
+                await data.send("ok")
+                await data.send(b"first app frame")
+                assert await data.recv() == b"first app frame"
+                assert client.active_session_ids() == {"sess-1"}
+                assert client.status().mailbox_id not in caplog.text
+                assert "sess-1" not in caplog.text
 
         asyncio.run(run())
         assert _FIRST_DEVICE not in caplog.text
@@ -466,7 +627,7 @@ class TestRelayClient:
     def test_should_reconnect_with_exponential_backoff_after_failures(self) -> None:
         async def run() -> None:
             config = domain.RelayConfig(
-                relay_url="ws://relay.test:8080",
+                relay_url="wss://relay.test:8080",
                 initial_backoff_seconds=0.5,
                 max_backoff_seconds=4.0,
                 backoff_multiplier=2.0,
@@ -508,7 +669,7 @@ class TestRelayClient:
             await asyncio.wait_for(sink.reached_target.wait(), timeout=2.0)
 
             assert recorded_delays == [0.5, 1.0, 0.5]
-            assert len(transport.control_connections) == 4
+            assert transport.control_connections == 4
             assert client.status().state == domain.ConnectionState.CONNECTED
 
             await client.stop()
@@ -521,13 +682,13 @@ class TestRelayClient:
         self,
     ) -> None:
         async def run() -> None:
-            config = domain.RelayConfig(relay_url="ws://relay.test:8080")
+            config = domain.RelayConfig(relay_url="wss://relay.test:8080")
             mailbox_id = "mb-alpha"
             data_channel = FakeDataChannel([b"\x01\x02hello", None])
             control_channel = FakeControlChannel([])
             transport = FakeRelayTransport(
                 control_outcomes=[control_channel],
-                data_channels={(mailbox_id, "sess-42"): data_channel},
+                data_channels={"sess-42": data_channel},
             )
 
             handled_signals: list[domain.AppConnectSignal] = []
@@ -588,9 +749,7 @@ class TestRelayClient:
                     device_id="iphone-1",
                 )
             ]
-            assert transport.data_connections == [
-                ("ws://relay.test:8080", mailbox_id, "sess-42")
-            ]
+            assert transport.data_connections == ["sess-42"]
             assert received_payloads == [b"\x01\x02hello"]
             assert data_channel.sent_bytes == [b"reply:\x01\x02hello"]
             assert data_channel.closed is True

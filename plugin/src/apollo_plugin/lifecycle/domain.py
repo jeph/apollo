@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 from typing import TYPE_CHECKING, Protocol
 
@@ -57,14 +58,17 @@ class ApolloGatewaySession:
         self,
         runtime_config: plugin_config.PluginRuntimeConfig,
         secrets_service: credentials_domain.SecretsService,
-        transport: relay_domain.RelayTransport,
+        transport_factory: Callable[
+            [relay_domain.RelayConfig, credentials_domain.KeyPair],
+            relay_domain.RelayTransport,
+        ],
         runtime: relay_domain.RelayRuntime,
         *,
         session_handler: relay_domain.DataSessionHandler | None = None,
     ) -> None:
         self._runtime_config = runtime_config
         self._secrets_service = secrets_service
-        self._transport = transport
+        self._transport_factory = transport_factory
         self._runtime = runtime
         self._session_handler = (
             session_handler
@@ -84,8 +88,12 @@ class ApolloGatewaySession:
         initial_wait_seconds: float = INITIAL_CONNECT_WAIT_SECONDS,
     ) -> bool:
         relay_config = (
-            plugin_config.try_parse_relay_config(relay_url_override)
-            or self._runtime_config.relay_config
+            plugin_config.try_parse_relay_config(
+                relay_url_override,
+                allow_insecure_ws=self._runtime_config.allow_insecure_ws,
+            )
+            if relay_url_override is not None
+            else self._runtime_config.relay_config
         )
         if relay_config is None:
             return False
@@ -94,13 +102,17 @@ class ApolloGatewaySession:
         client = relay_domain.RelayClient(
             config=relay_config,
             mailbox_id=keypair.mailbox_id,
-            transport=self._transport,
+            transport=self._transport_factory(relay_config, keypair),
             session_handler=self._session_handler,
             runtime=self._runtime,
         )
         self._relay_client = client
         client.start()
-        await client.wait_connected(initial_wait_seconds)
+        try:
+            await client.wait_connected(initial_wait_seconds)
+        except asyncio.CancelledError:
+            await self.disconnect()
+            raise
         return True
 
     async def disconnect(self) -> None:

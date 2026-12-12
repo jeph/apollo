@@ -992,7 +992,9 @@ class TestNoiseRpcSessionHandler:
 
         asyncio.run(_scenario())
 
-    def test_should_refuse_unknown_device_id_before_handshake(self) -> None:
+    def test_should_refuse_unknown_device_id_before_handshake(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
         async def _scenario() -> None:
             keypair = crypto_adapter.X25519KeyPairGenerator().generate()
             repo = _InMemorySecretsRepo(
@@ -1012,6 +1014,9 @@ class TestNoiseRpcSessionHandler:
             )
 
             await handler(signal, resp_transport)
+            assert "revoked-phone" not in caplog.text
+            assert "sess-unknown" not in caplog.text
+            assert keypair.mailbox_id not in caplog.text
 
             assert resp_transport.closed is True
             assert await init_transport.recv_bytes() is None

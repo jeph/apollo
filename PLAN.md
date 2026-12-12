@@ -174,6 +174,15 @@ This file is a **general guideline** for building Apollo incrementally in small,
 - [x] **53. `app` — 14-point chat text**
   Use 14-point text for regular messages and the composer while preserving bold text and headings.
 
+## Phase 11 — Relay security and availability
+
+- [x] **54. `relay` + `plugin` — Authenticate mailbox ownership**
+  Require fresh proof of the existing plugin identity before registration or replacement. Bind data sockets to single-use pending sessions, preserve pairing and redact routing identifiers.
+- [ ] **55. `relay` — Isolate push delivery from slow sockets**
+  Separate delivery capacity from response writes, bound queues and verify automatic recovery with stalled peers.
+- [ ] **56. `relay` + `plugin` — Bound connections and enforce liveness**
+  Cap sockets, attempts and sessions, reserve room for plugin control, and enforce handshake, heartbeat and write deadlines with aggregate diagnostics.
+
 ---
 ## Ordering Notes
 

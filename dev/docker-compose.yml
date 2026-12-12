@@ -36,6 +36,7 @@ services:
       HERMES_GATEWAY_NO_SUPERVISE: "1"
       OPENAI_API_KEY: "fake-local-key"
       APOLLO_RELAY_URL: "ws://relay:8080"
+      APOLLO_ALLOW_INSECURE_WS: "1"
     volumes:
       - hermes-data:/opt/data
       - ../plugin:/opt/apollo-plugin:ro

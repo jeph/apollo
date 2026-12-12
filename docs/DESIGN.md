@@ -312,8 +312,8 @@ Why the app's handshake is written by us:
 
 **Plugin-to-relay link.**
 
-- The plugin keeps one outbound WebSocket to the relay, registered under its mailbox ID. It carries JSON-RPC, and the plugin reconnects with a growing delay when it drops.
-- When an app connects, the relay tells the plugin over that connection. The plugin opens a second WebSocket for that app, and the relay passes messages between the two unchanged.
+- The plugin opens `/v2/plugin/control` over WSS and sends its 32-byte X25519 public key. The relay derives the mailbox ID from that key. It initiates `Noise_NK_25519_ChaChaPoly_SHA256` with this responder key, prologue `apollo-relay-v2:control` and fresh ephemeral keys. Each handshake message occupies one binary frame. Both payloads are empty. Only a successful handshake within five seconds can register or replace a plugin. The relay sends the text frame `ok` before JSON-RPC starts.
+- The relay sends a single-use random session ID to the registered control connection when an app connects. The plugin opens `/v2/plugin/data` with the same identity, prologue `apollo-relay-v2:data` and that ASCII ID in the encrypted response payload. The relay acknowledges a matching pending session with `ok` before bridging phone traffic unchanged. Expiry, replacement and disconnect invalidate pending sessions.
 - Push requests go over the first connection.
 - The relay holds only live connections, in memory.
 - Not chosen: carrying every app connection inside the one connection, which needs framing of our own. Tunnel tools such as frp, which are built to expose a port and have no way to carry push requests.
@@ -322,8 +322,7 @@ Why the app's handshake is written by us:
 
 - The app's handshake code is ours. A mistake could weaken the end-to-end layer; the tests above guard against that, and HTTPS still protects against everyone but the relay.
 - `noiseprotocol` was last released in 2020. If a future Python or `cryptography` version breaks it, the replacement is a handshake like the app's, checked against the same test vector.
-- Anyone can claim a mailbox ID on the open relay. They cannot complete the handshake, so the worst case is disrupted routing.
-- Anyone can use the relay to forward traffic or request pushes.
+- Anyone can create their own plugin identity. Proof of mailbox ownership does not authorize a push destination. An authenticated plugin can still submit an arbitrary push token.
 - The relay sees metadata: timing, sizes, IP addresses, mailbox IDs, device IDs, and the push token when a push is requested.
 
 **Tested on 2026-12-11.** Throwaway code on a Mac, not kept in this repository. Python 3.14 with `noiseprotocol` 0.3.1, `websockets` 15.0.1 and `cryptography` 50.0.2; Dart 3.14.3 with `cryptography` 2.9.0 and `web_socket_channel` 3.0.3.

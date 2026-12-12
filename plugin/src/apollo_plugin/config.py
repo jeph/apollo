@@ -14,6 +14,7 @@ PLUGIN_NAME = "apollo"
 PLUGIN_DIST_NAME = "apollo-plugin"
 
 APOLLO_RELAY_URL_ENV = "APOLLO_RELAY_URL"
+APOLLO_ALLOW_INSECURE_WS_ENV = "APOLLO_ALLOW_INSECURE_WS"
 APOLLO_DATA_DIR_ENV = "APOLLO_DATA_DIR"
 HERMES_HOME_ENV = "HERMES_HOME"
 
@@ -35,12 +36,16 @@ def non_blank(raw: str | None) -> str | None:
     return trimmed or None
 
 
-def try_parse_relay_config(raw_url: str | None) -> relay_domain.RelayConfig | None:
+def try_parse_relay_config(
+    raw_url: str | None, *, allow_insecure_ws: bool
+) -> relay_domain.RelayConfig | None:
     normalized = non_blank(raw_url)
     if normalized is None:
         return None
     try:
-        return relay_domain.RelayConfig(relay_url=normalized)
+        return relay_domain.RelayConfig(
+            relay_url=normalized, allow_insecure_ws=allow_insecure_ws
+        )
     except relay_domain.RelayConfigError:
         return None
 
@@ -49,6 +54,7 @@ def try_parse_relay_config(raw_url: str | None) -> relay_domain.RelayConfig | No
 class PluginRuntimeConfig:
     data_dir: pathlib.Path
     relay_config: relay_domain.RelayConfig | None
+    allow_insecure_ws: bool = False
 
     @property
     def secrets_path(self) -> pathlib.Path:
@@ -84,8 +90,15 @@ def resolve_runtime_config(
         default_hermes_home,
         default_data_dir=default_data_dir,
     )
-    relay_config = try_parse_relay_config(env.get(APOLLO_RELAY_URL_ENV))
-    return PluginRuntimeConfig(data_dir=data_dir, relay_config=relay_config)
+    allow_insecure_ws = env.get(APOLLO_ALLOW_INSECURE_WS_ENV) == "1"
+    relay_config = try_parse_relay_config(
+        env.get(APOLLO_RELAY_URL_ENV), allow_insecure_ws=allow_insecure_ws
+    )
+    return PluginRuntimeConfig(
+        data_dir=data_dir,
+        relay_config=relay_config,
+        allow_insecure_ws=allow_insecure_ws,
+    )
 
 
 def plugin_data_dir_under(hermes_home: pathlib.Path) -> pathlib.Path:

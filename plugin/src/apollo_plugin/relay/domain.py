@@ -18,6 +18,7 @@ DEFAULT_INITIAL_BACKOFF_SECONDS = 0.5
 DEFAULT_MAX_BACKOFF_SECONDS = 30.0
 DEFAULT_BACKOFF_MULTIPLIER = 2.0
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 10.0
+PROOF_TIMEOUT_SECONDS = 5.0
 DEFAULT_PUSH_TIMEOUT_SECONDS = 20.0
 _PUSH_CONCURRENCY = 4
 
@@ -44,7 +45,7 @@ class ConnectionState(enum.StrEnum):
     RECONNECTING = "reconnecting"
 
 
-def _normalize_relay_url(raw: str) -> str:
+def normalize_relay_url(raw: str) -> str:
     url = raw.strip().rstrip("/")
     message = "Expected a ws:// or wss:// URL without credentials, query or fragment"
     try:
@@ -73,8 +74,14 @@ class RelayConfig:
     connect_timeout_seconds: float = DEFAULT_CONNECT_TIMEOUT_SECONDS
     push_timeout_seconds: float = DEFAULT_PUSH_TIMEOUT_SECONDS
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "relay_url", _normalize_relay_url(self.relay_url))
+    allow_insecure_ws: dataclasses.InitVar[bool] = False
+
+    def __post_init__(self, allow_insecure_ws: bool) -> None:
+        url = normalize_relay_url(self.relay_url)
+        if not allow_insecure_ws and urllib_parse.urlsplit(url).scheme != "wss":
+            msg = "Relay connections require wss:// outside local development"
+            raise RelayConfigError(msg)
+        object.__setattr__(self, "relay_url", url)
         if self.initial_backoff_seconds <= 0:
             msg = "initial_backoff_seconds must be positive"
             raise RelayConfigError(msg)
@@ -93,7 +100,10 @@ class RelayConfig:
 
     def backoff_delay_seconds(self, attempt: int) -> float:
         exponent = max(attempt - 1, 0)
-        delay = self.initial_backoff_seconds * (self.backoff_multiplier**exponent)
+        try:
+            delay = self.initial_backoff_seconds * (self.backoff_multiplier**exponent)
+        except OverflowError:
+            return self.max_backoff_seconds
         return min(delay, self.max_backoff_seconds)
 
 
@@ -134,18 +144,9 @@ class DataChannel(Protocol):
 
 
 class RelayTransport(Protocol):
-    async def connect_control(
-        self,
-        relay_url: str,
-        mailbox_id: str,
-    ) -> ControlChannel: ...
+    async def connect_control(self) -> ControlChannel: ...
 
-    async def connect_data(
-        self,
-        relay_url: str,
-        mailbox_id: str,
-        session_id: str,
-    ) -> DataChannel: ...
+    async def connect_data(self, session_id: str) -> DataChannel: ...
 
 
 class StatusSink(Protocol):
@@ -171,11 +172,7 @@ async def drain_data_session(
     signal: AppConnectSignal,
     data_channel: DataChannel,
 ) -> None:
-    _LOGGER.debug(
-        "holding data session open mailbox_id=%s session_id=%s",
-        signal.mailbox_id,
-        signal.session_id,
-    )
+    del signal
     while await data_channel.recv_bytes() is not None:
         pass
 
@@ -231,7 +228,7 @@ class RelayClient:
         self._connected_event.clear()
         self._control_task = asyncio.create_task(
             self._control_loop(),
-            name=f"apollo-relay-control-{self._mailbox_id}",
+            name="apollo-relay-control",
         )
 
     async def wait_connected(self, wait_seconds: float) -> bool:
@@ -305,10 +302,7 @@ class RelayClient:
 
     async def _run_single_control_connection(self) -> str:
         try:
-            control = await self._transport.connect_control(
-                self._config.relay_url,
-                self._mailbox_id,
-            )
+            control = await self._transport.connect_control()
         except (RelayTransportError, OSError) as exc:
             _LOGGER.warning("failed to connect relay control channel: %s", exc)
             return str(exc)
@@ -318,11 +312,7 @@ class RelayClient:
         self._connected_at = self._runtime.clock()
         self._publish_state(ConnectionState.CONNECTED, last_error=None)
         self._connected_event.set()
-        _LOGGER.info(
-            "connected relay control channel relay_url=%s mailbox_id=%s",
-            self._config.relay_url,
-            self._mailbox_id,
-        )
+        _LOGGER.info("connected relay control channel")
 
         try:
             return await self._read_control_signals(control)
@@ -350,11 +340,7 @@ class RelayClient:
 
     def _handle_connect_signal(self, signal: AppConnectSignal) -> None:
         if signal.mailbox_id != self._mailbox_id:
-            _LOGGER.warning(
-                "ignoring app_connect for mismatched mailbox_id=%s expected=%s",
-                signal.mailbox_id,
-                self._mailbox_id,
-            )
+            _LOGGER.warning("ignoring app_connect for mismatched mailbox")
             return
         self._spawn_data_session(signal)
 
@@ -363,26 +349,20 @@ class RelayClient:
             return
         task = asyncio.create_task(
             self._run_data_session(signal),
-            name=f"apollo-relay-data-{signal.session_id}",
+            name="apollo-relay-data",
         )
         self._session_tasks[signal.session_id] = task
 
     async def _run_data_session(self, signal: AppConnectSignal) -> None:
         data_channel: DataChannel | None = None
         try:
-            data_channel = await self._transport.connect_data(
-                self._config.relay_url,
-                signal.mailbox_id,
-                signal.session_id,
-            )
+            data_channel = await self._transport.connect_data(signal.session_id)
             self._active_sessions.add(signal.session_id)
             self._publish_snapshot()
             await self._session_handler(signal, data_channel)
         except (RelayTransportError, OSError) as exc:
             _LOGGER.debug(
-                "data session ended with transport error session_id=%s error=%s",
-                signal.session_id,
-                exc,
+                "data session ended with transport error: %s", type(exc).__name__
             )
         finally:
             self._active_sessions.discard(signal.session_id)

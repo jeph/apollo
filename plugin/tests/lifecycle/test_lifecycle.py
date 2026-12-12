@@ -179,6 +179,16 @@ class TestRegister:
 
 
 class TestRuntimeConfig:
+    def test_should_require_explicit_development_opt_in_for_plaintext(self) -> None:
+        home = pathlib.Path("/opt/default-hermes")
+        env = {"APOLLO_RELAY_URL": "ws://relay:8080"}
+        assert plugin_config.resolve_runtime_config(env, home).relay_url is None
+        env["APOLLO_ALLOW_INSECURE_WS"] = "1"
+        assert (
+            plugin_config.resolve_runtime_config(env, home).relay_url
+            == "ws://relay:8080"
+        )
+
     def test_should_resolve_data_dir_under_hermes_home_when_not_overridden(
         self,
     ) -> None:

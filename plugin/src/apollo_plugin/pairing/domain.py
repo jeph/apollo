@@ -134,9 +134,7 @@ class PairingPayload:
             msg = f"unsupported pairing code version: {self.version}"
             raise InvalidPairingCodeError(msg)
         try:
-            normalized_relay = relay_domain.RelayConfig(
-                relay_url=self.relay_url,
-            ).relay_url
+            normalized_relay = relay_domain.normalize_relay_url(self.relay_url)
         except relay_domain.RelayConfigError as exc:
             raise InvalidPairingCodeError(str(exc)) from exc
         object.__setattr__(self, "relay_url", normalized_relay)
@@ -305,7 +303,7 @@ class PairingService:
         raw_relay_url = self._relay_url_resolver()
         if raw_relay_url is None:
             raise RelayNotConfiguredError
-        relay_url = relay_domain.RelayConfig(relay_url=raw_relay_url).relay_url
+        relay_url = relay_domain.normalize_relay_url(raw_relay_url)
 
         keypair = self._secrets_service.ensure_identity()
         now = self._clock()

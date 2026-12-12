@@ -155,7 +155,13 @@ def register_hermes_surfaces(
     def _validate_config(platform_config: object) -> bool:
         override = hermes_platform_adapter.extract_relay_url_override(platform_config)
         if override is not None:
-            return plugin_config.try_parse_relay_config(override) is not None
+            return (
+                plugin_config.try_parse_relay_config(
+                    override,
+                    allow_insecure_ws=surfaces.runtime_config.allow_insecure_ws,
+                )
+                is not None
+            )
         return surfaces.runtime_config.relay_config is not None
 
     def _env_enablement() -> dict[str, object] | None:

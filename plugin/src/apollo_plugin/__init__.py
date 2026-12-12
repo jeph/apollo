@@ -74,7 +74,6 @@ class _CompositionContext:
     secrets_service: credentials_domain.SecretsService
     file_status: status_store.FileStatusStore
     pairing_service: pairing_domain.PairingService
-    connect_timeout: float
     turn_hook_bridge: hermes_turn_hooks.HermesTurnHookBridge
 
 
@@ -160,9 +159,7 @@ def _build_session(
     return lifecycle_domain.ApolloGatewaySession(
         runtime_config=ctx.runtime_config,
         secrets_service=ctx.secrets_service,
-        transport=ws_adapter.WebsocketsRelayTransport(
-            connect_timeout_seconds=ctx.connect_timeout,
-        ),
+        transport_factory=ws_adapter.WebsocketsRelayTransport,
         runtime=relay_domain.RelayRuntime(
             status_sink=ctx.file_status,
             clock=_utc_now,
@@ -404,11 +401,6 @@ def _compose_surfaces(
         random_bytes=random_bytes,
         relay_url_resolver=_resolve_relay_url,
     )
-    connect_timeout = (
-        runtime_config.relay_config.connect_timeout_seconds
-        if runtime_config.relay_config is not None
-        else relay_domain.DEFAULT_CONNECT_TIMEOUT_SECONDS
-    )
     transcript_reader = hermes_transcript_adapter.HermesTranscriptReader(
         hermes_home,
     )
@@ -421,7 +413,6 @@ def _compose_surfaces(
         secrets_service=secrets_service,
         file_status=file_status,
         pairing_service=pairing_service,
-        connect_timeout=connect_timeout,
         turn_hook_bridge=turn_hook_bridge,
     )
     return hermes_adapter.HermesSurfaces(
