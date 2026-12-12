@@ -44,7 +44,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 ## Phase 2 — Theme & Pairing (`docs/mockups/`: Sheets 01, 05 base, 11 pairing/version errors)
 
-- [ ] **7. `app` — Theme, typography & appearance preference**
+- [x] **7. `app` — Theme, typography & appearance preference**
   Catppuccin Mocha/Latte tokens with Mauve accent, typography (`Plus Jakarta Sans`, `Geist Mono`), base controls, and Auto/Light/Dark persisted via `shared_preferences`.
 - [ ] **8. `plugin` — Pairing RPC & device management CLI**
   `hermes apollo pair` (expiring one-time secret, terminal QR via `qrcode` + copy-paste code), `pair` RPC (burns secret, issues `device_id`, device secret, and `preview_key`), `hermes apollo devices`, and `hermes apollo revoke <phone>`.
