@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 
 final RegExp _identifierPattern = RegExp(
@@ -45,18 +46,24 @@ String validatePromptId(String raw) {
   return raw;
 }
 
-String? outgoingMessageValidationError(String raw) {
-  if (raw.trim().isEmpty) {
+String? outgoingMessageValidationError(
+  String raw, {
+  List<OutgoingAttachment> attachments = const [],
+}) {
+  if (attachments.isEmpty && raw.trim().isEmpty) {
     return 'message text must not be empty';
   }
   if (utf8.encode(raw).length > maxOutgoingMessageTextBytes) {
     return 'message text exceeds $maxOutgoingMessageTextBytes bytes';
   }
-  return null;
+  return outgoingAttachmentValidationError(attachments);
 }
 
-String validateOutgoingMessageText(String raw) {
-  final error = outgoingMessageValidationError(raw);
+String validateOutgoingMessageText(
+  String raw, {
+  List<OutgoingAttachment> attachments = const [],
+}) {
+  final error = outgoingMessageValidationError(raw, attachments: attachments);
   if (error != null) {
     throw ArgumentError.value(raw, 'text', error);
   }
@@ -103,6 +110,9 @@ bool _containsDisallowedControlChar(String raw) {
   }
   return false;
 }
+
+String messagePreviewSource(String content, String? attachmentName) =>
+    attachmentName != null && content.trim().isEmpty ? attachmentName : content;
 
 String deriveMessagePreview(String content) {
   final collapsed = content.replaceAll(_whitespaceCollapsePattern, ' ').trim();

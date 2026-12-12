@@ -150,7 +150,10 @@ final class DriftMessageRepository implements MessageRepository {
     await syncConversationActivity(
       _db,
       conversationId: message.conversationId,
-      content: message.content,
+      content: messagePreviewSource(
+        message.content,
+        message.attachments.firstOrNull?.name,
+      ),
       activityAt: message.createdAt,
       serverMessageId: message.serverMessageId,
     );
@@ -207,6 +210,9 @@ final class DriftMessageRepository implements MessageRepository {
             clientMessageId: Value(message.clientMessageId),
             role: chatMessageRoleToStorage(message.role),
             content: message.content,
+            attachmentsJson: Value(
+              encodeMessageAttachments(message.attachments),
+            ),
             createdAtMs: toUtcEpochMs(message.createdAt),
           ),
         );
@@ -221,6 +227,7 @@ final class DriftMessageRepository implements MessageRepository {
       content: message.content,
       createdAt: message.createdAt,
       steps: initialSteps,
+      attachments: message.attachments,
     );
   }
 
@@ -239,6 +246,7 @@ final class DriftMessageRepository implements MessageRepository {
         clientMessageId: Value(clientMessageId),
         role: Value(chatMessageRoleToStorage(incoming.role)),
         content: Value(incoming.content),
+        attachmentsJson: Value(encodeMessageAttachments(incoming.attachments)),
         createdAtMs: Value(toUtcEpochMs(incoming.createdAt)),
       ),
     );
@@ -260,6 +268,7 @@ final class DriftMessageRepository implements MessageRepository {
       content: incoming.content,
       createdAt: incoming.createdAt,
       steps: resolvedSteps,
+      attachments: incoming.attachments,
     );
   }
 
@@ -305,11 +314,17 @@ final class DriftMessageRepository implements MessageRepository {
       ConversationsTableCompanion(
         latestMessageId: Value(newLatestId),
         lastReadMessageId: Value(clampedReadId),
-        latestMessagePreview: Value(
-          latestAny == null ? null : deriveMessagePreview(latestAny.content),
-        ),
+        latestMessagePreview: Value(_preview(latestAny)),
       ),
     );
+  }
+
+  String? _preview(MessageRow? row) {
+    if (row == null) return null;
+    final file = row.content.trimLeft().isEmpty
+        ? decodeMessageAttachments(row.attachmentsJson).firstOrNull
+        : null;
+    return deriveMessagePreview(messagePreviewSource(row.content, file?.name));
   }
 
   Future<MessageRow?> _findByServerId(

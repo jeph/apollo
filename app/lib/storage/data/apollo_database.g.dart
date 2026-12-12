@@ -582,6 +582,17 @@ class $MessagesTableTable extends MessagesTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _attachmentsJsonMeta = const VerificationMeta(
+    'attachmentsJson',
+  );
+  @override
+  late final GeneratedColumn<String> attachmentsJson = GeneratedColumn<String>(
+    'attachments_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
     'createdAtMs',
   );
@@ -601,6 +612,7 @@ class $MessagesTableTable extends MessagesTable
     clientMessageId,
     role,
     content,
+    attachmentsJson,
     createdAtMs,
   ];
   @override
@@ -666,6 +678,15 @@ class $MessagesTableTable extends MessagesTable
     } else if (isInserting) {
       context.missing(_contentMeta);
     }
+    if (data.containsKey('attachments_json')) {
+      context.handle(
+        _attachmentsJsonMeta,
+        attachmentsJson.isAcceptableOrUnknown(
+          data['attachments_json']!,
+          _attachmentsJsonMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at_ms')) {
       context.handle(
         _createdAtMsMeta,
@@ -715,6 +736,10 @@ class $MessagesTableTable extends MessagesTable
         DriftSqlType.string,
         data['${effectivePrefix}content'],
       )!,
+      attachmentsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}attachments_json'],
+      ),
       createdAtMs: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}created_at_ms'],
@@ -735,6 +760,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
   final String? clientMessageId;
   final String role;
   final String content;
+  final String? attachmentsJson;
   final int createdAtMs;
   const MessageRow({
     required this.localId,
@@ -743,6 +769,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     this.clientMessageId,
     required this.role,
     required this.content,
+    this.attachmentsJson,
     required this.createdAtMs,
   });
   @override
@@ -758,6 +785,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     }
     map['role'] = Variable<String>(role);
     map['content'] = Variable<String>(content);
+    if (!nullToAbsent || attachmentsJson != null) {
+      map['attachments_json'] = Variable<String>(attachmentsJson);
+    }
     map['created_at_ms'] = Variable<int>(createdAtMs);
     return map;
   }
@@ -774,6 +804,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           : Value(clientMessageId),
       role: Value(role),
       content: Value(content),
+      attachmentsJson: attachmentsJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attachmentsJson),
       createdAtMs: Value(createdAtMs),
     );
   }
@@ -790,6 +823,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       clientMessageId: serializer.fromJson<String?>(json['clientMessageId']),
       role: serializer.fromJson<String>(json['role']),
       content: serializer.fromJson<String>(json['content']),
+      attachmentsJson: serializer.fromJson<String?>(json['attachmentsJson']),
       createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
     );
   }
@@ -803,6 +837,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       'clientMessageId': serializer.toJson<String?>(clientMessageId),
       'role': serializer.toJson<String>(role),
       'content': serializer.toJson<String>(content),
+      'attachmentsJson': serializer.toJson<String?>(attachmentsJson),
       'createdAtMs': serializer.toJson<int>(createdAtMs),
     };
   }
@@ -814,6 +849,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     Value<String?> clientMessageId = const Value.absent(),
     String? role,
     String? content,
+    Value<String?> attachmentsJson = const Value.absent(),
     int? createdAtMs,
   }) => MessageRow(
     localId: localId ?? this.localId,
@@ -826,6 +862,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
         : this.clientMessageId,
     role: role ?? this.role,
     content: content ?? this.content,
+    attachmentsJson: attachmentsJson.present
+        ? attachmentsJson.value
+        : this.attachmentsJson,
     createdAtMs: createdAtMs ?? this.createdAtMs,
   );
   MessageRow copyWithCompanion(MessagesTableCompanion data) {
@@ -842,6 +881,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           : this.clientMessageId,
       role: data.role.present ? data.role.value : this.role,
       content: data.content.present ? data.content.value : this.content,
+      attachmentsJson: data.attachmentsJson.present
+          ? data.attachmentsJson.value
+          : this.attachmentsJson,
       createdAtMs: data.createdAtMs.present
           ? data.createdAtMs.value
           : this.createdAtMs,
@@ -857,6 +899,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           ..write('clientMessageId: $clientMessageId, ')
           ..write('role: $role, ')
           ..write('content: $content, ')
+          ..write('attachmentsJson: $attachmentsJson, ')
           ..write('createdAtMs: $createdAtMs')
           ..write(')'))
         .toString();
@@ -870,6 +913,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     clientMessageId,
     role,
     content,
+    attachmentsJson,
     createdAtMs,
   );
   @override
@@ -882,6 +926,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           other.clientMessageId == this.clientMessageId &&
           other.role == this.role &&
           other.content == this.content &&
+          other.attachmentsJson == this.attachmentsJson &&
           other.createdAtMs == this.createdAtMs);
 }
 
@@ -892,6 +937,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
   final Value<String?> clientMessageId;
   final Value<String> role;
   final Value<String> content;
+  final Value<String?> attachmentsJson;
   final Value<int> createdAtMs;
   const MessagesTableCompanion({
     this.localId = const Value.absent(),
@@ -900,6 +946,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
     this.clientMessageId = const Value.absent(),
     this.role = const Value.absent(),
     this.content = const Value.absent(),
+    this.attachmentsJson = const Value.absent(),
     this.createdAtMs = const Value.absent(),
   });
   MessagesTableCompanion.insert({
@@ -909,6 +956,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
     this.clientMessageId = const Value.absent(),
     required String role,
     required String content,
+    this.attachmentsJson = const Value.absent(),
     required int createdAtMs,
   }) : conversationId = Value(conversationId),
        role = Value(role),
@@ -921,6 +969,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
     Expression<String>? clientMessageId,
     Expression<String>? role,
     Expression<String>? content,
+    Expression<String>? attachmentsJson,
     Expression<int>? createdAtMs,
   }) {
     return RawValuesInsertable({
@@ -930,6 +979,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
       if (clientMessageId != null) 'client_message_id': clientMessageId,
       if (role != null) 'role': role,
       if (content != null) 'content': content,
+      if (attachmentsJson != null) 'attachments_json': attachmentsJson,
       if (createdAtMs != null) 'created_at_ms': createdAtMs,
     });
   }
@@ -941,6 +991,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
     Value<String?>? clientMessageId,
     Value<String>? role,
     Value<String>? content,
+    Value<String?>? attachmentsJson,
     Value<int>? createdAtMs,
   }) {
     return MessagesTableCompanion(
@@ -950,6 +1001,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
       clientMessageId: clientMessageId ?? this.clientMessageId,
       role: role ?? this.role,
       content: content ?? this.content,
+      attachmentsJson: attachmentsJson ?? this.attachmentsJson,
       createdAtMs: createdAtMs ?? this.createdAtMs,
     );
   }
@@ -975,6 +1027,9 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
     if (content.present) {
       map['content'] = Variable<String>(content.value);
     }
+    if (attachmentsJson.present) {
+      map['attachments_json'] = Variable<String>(attachmentsJson.value);
+    }
     if (createdAtMs.present) {
       map['created_at_ms'] = Variable<int>(createdAtMs.value);
     }
@@ -990,6 +1045,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
           ..write('clientMessageId: $clientMessageId, ')
           ..write('role: $role, ')
           ..write('content: $content, ')
+          ..write('attachmentsJson: $attachmentsJson, ')
           ..write('createdAtMs: $createdAtMs')
           ..write(')'))
         .toString();
@@ -1814,6 +1870,21 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _hasAttachmentsMeta = const VerificationMeta(
+    'hasAttachments',
+  );
+  @override
+  late final GeneratedColumn<bool> hasAttachments = GeneratedColumn<bool>(
+    'has_attachments',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("has_attachments" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _statusMeta = const VerificationMeta('status');
   @override
   late final GeneratedColumn<String> status = GeneratedColumn<String>(
@@ -1874,6 +1945,7 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     conversationId,
     inboxCardId,
     content,
+    hasAttachments,
     status,
     errorMessage,
     attemptCount,
@@ -1930,6 +2002,15 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
       );
     } else if (isInserting) {
       context.missing(_contentMeta);
+    }
+    if (data.containsKey('has_attachments')) {
+      context.handle(
+        _hasAttachmentsMeta,
+        hasAttachments.isAcceptableOrUnknown(
+          data['has_attachments']!,
+          _hasAttachmentsMeta,
+        ),
+      );
     }
     if (data.containsKey('status')) {
       context.handle(
@@ -2004,6 +2085,10 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         DriftSqlType.string,
         data['${effectivePrefix}content'],
       )!,
+      hasAttachments: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}has_attachments'],
+      )!,
       status: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}status'],
@@ -2039,6 +2124,7 @@ class OutboxMessageRow extends DataClass
   final String conversationId;
   final int? inboxCardId;
   final String content;
+  final bool hasAttachments;
   final String status;
   final String? errorMessage;
   final int attemptCount;
@@ -2049,6 +2135,7 @@ class OutboxMessageRow extends DataClass
     required this.conversationId,
     this.inboxCardId,
     required this.content,
+    required this.hasAttachments,
     required this.status,
     this.errorMessage,
     required this.attemptCount,
@@ -2064,6 +2151,7 @@ class OutboxMessageRow extends DataClass
       map['inbox_card_id'] = Variable<int>(inboxCardId);
     }
     map['content'] = Variable<String>(content);
+    map['has_attachments'] = Variable<bool>(hasAttachments);
     map['status'] = Variable<String>(status);
     if (!nullToAbsent || errorMessage != null) {
       map['error_message'] = Variable<String>(errorMessage);
@@ -2082,6 +2170,7 @@ class OutboxMessageRow extends DataClass
           ? const Value.absent()
           : Value(inboxCardId),
       content: Value(content),
+      hasAttachments: Value(hasAttachments),
       status: Value(status),
       errorMessage: errorMessage == null && nullToAbsent
           ? const Value.absent()
@@ -2102,6 +2191,7 @@ class OutboxMessageRow extends DataClass
       conversationId: serializer.fromJson<String>(json['conversationId']),
       inboxCardId: serializer.fromJson<int?>(json['inboxCardId']),
       content: serializer.fromJson<String>(json['content']),
+      hasAttachments: serializer.fromJson<bool>(json['hasAttachments']),
       status: serializer.fromJson<String>(json['status']),
       errorMessage: serializer.fromJson<String?>(json['errorMessage']),
       attemptCount: serializer.fromJson<int>(json['attemptCount']),
@@ -2117,6 +2207,7 @@ class OutboxMessageRow extends DataClass
       'conversationId': serializer.toJson<String>(conversationId),
       'inboxCardId': serializer.toJson<int?>(inboxCardId),
       'content': serializer.toJson<String>(content),
+      'hasAttachments': serializer.toJson<bool>(hasAttachments),
       'status': serializer.toJson<String>(status),
       'errorMessage': serializer.toJson<String?>(errorMessage),
       'attemptCount': serializer.toJson<int>(attemptCount),
@@ -2130,6 +2221,7 @@ class OutboxMessageRow extends DataClass
     String? conversationId,
     Value<int?> inboxCardId = const Value.absent(),
     String? content,
+    bool? hasAttachments,
     String? status,
     Value<String?> errorMessage = const Value.absent(),
     int? attemptCount,
@@ -2140,6 +2232,7 @@ class OutboxMessageRow extends DataClass
     conversationId: conversationId ?? this.conversationId,
     inboxCardId: inboxCardId.present ? inboxCardId.value : this.inboxCardId,
     content: content ?? this.content,
+    hasAttachments: hasAttachments ?? this.hasAttachments,
     status: status ?? this.status,
     errorMessage: errorMessage.present ? errorMessage.value : this.errorMessage,
     attemptCount: attemptCount ?? this.attemptCount,
@@ -2158,6 +2251,9 @@ class OutboxMessageRow extends DataClass
           ? data.inboxCardId.value
           : this.inboxCardId,
       content: data.content.present ? data.content.value : this.content,
+      hasAttachments: data.hasAttachments.present
+          ? data.hasAttachments.value
+          : this.hasAttachments,
       status: data.status.present ? data.status.value : this.status,
       errorMessage: data.errorMessage.present
           ? data.errorMessage.value
@@ -2181,6 +2277,7 @@ class OutboxMessageRow extends DataClass
           ..write('conversationId: $conversationId, ')
           ..write('inboxCardId: $inboxCardId, ')
           ..write('content: $content, ')
+          ..write('hasAttachments: $hasAttachments, ')
           ..write('status: $status, ')
           ..write('errorMessage: $errorMessage, ')
           ..write('attemptCount: $attemptCount, ')
@@ -2196,6 +2293,7 @@ class OutboxMessageRow extends DataClass
     conversationId,
     inboxCardId,
     content,
+    hasAttachments,
     status,
     errorMessage,
     attemptCount,
@@ -2210,6 +2308,7 @@ class OutboxMessageRow extends DataClass
           other.conversationId == this.conversationId &&
           other.inboxCardId == this.inboxCardId &&
           other.content == this.content &&
+          other.hasAttachments == this.hasAttachments &&
           other.status == this.status &&
           other.errorMessage == this.errorMessage &&
           other.attemptCount == this.attemptCount &&
@@ -2222,6 +2321,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   final Value<String> conversationId;
   final Value<int?> inboxCardId;
   final Value<String> content;
+  final Value<bool> hasAttachments;
   final Value<String> status;
   final Value<String?> errorMessage;
   final Value<int> attemptCount;
@@ -2233,6 +2333,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     this.conversationId = const Value.absent(),
     this.inboxCardId = const Value.absent(),
     this.content = const Value.absent(),
+    this.hasAttachments = const Value.absent(),
     this.status = const Value.absent(),
     this.errorMessage = const Value.absent(),
     this.attemptCount = const Value.absent(),
@@ -2245,6 +2346,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     required String conversationId,
     this.inboxCardId = const Value.absent(),
     required String content,
+    this.hasAttachments = const Value.absent(),
     required String status,
     this.errorMessage = const Value.absent(),
     this.attemptCount = const Value.absent(),
@@ -2262,6 +2364,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Expression<String>? conversationId,
     Expression<int>? inboxCardId,
     Expression<String>? content,
+    Expression<bool>? hasAttachments,
     Expression<String>? status,
     Expression<String>? errorMessage,
     Expression<int>? attemptCount,
@@ -2274,6 +2377,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       if (conversationId != null) 'conversation_id': conversationId,
       if (inboxCardId != null) 'inbox_card_id': inboxCardId,
       if (content != null) 'content': content,
+      if (hasAttachments != null) 'has_attachments': hasAttachments,
       if (status != null) 'status': status,
       if (errorMessage != null) 'error_message': errorMessage,
       if (attemptCount != null) 'attempt_count': attemptCount,
@@ -2288,6 +2392,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Value<String>? conversationId,
     Value<int?>? inboxCardId,
     Value<String>? content,
+    Value<bool>? hasAttachments,
     Value<String>? status,
     Value<String?>? errorMessage,
     Value<int>? attemptCount,
@@ -2300,6 +2405,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       conversationId: conversationId ?? this.conversationId,
       inboxCardId: inboxCardId ?? this.inboxCardId,
       content: content ?? this.content,
+      hasAttachments: hasAttachments ?? this.hasAttachments,
       status: status ?? this.status,
       errorMessage: errorMessage ?? this.errorMessage,
       attemptCount: attemptCount ?? this.attemptCount,
@@ -2323,6 +2429,9 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     }
     if (content.present) {
       map['content'] = Variable<String>(content.value);
+    }
+    if (hasAttachments.present) {
+      map['has_attachments'] = Variable<bool>(hasAttachments.value);
     }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
@@ -2352,11 +2461,391 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
           ..write('conversationId: $conversationId, ')
           ..write('inboxCardId: $inboxCardId, ')
           ..write('content: $content, ')
+          ..write('hasAttachments: $hasAttachments, ')
           ..write('status: $status, ')
           ..write('errorMessage: $errorMessage, ')
           ..write('attemptCount: $attemptCount, ')
           ..write('createdAtMs: $createdAtMs, ')
           ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $OutboxAttachmentsTableTable extends OutboxAttachmentsTable
+    with TableInfo<$OutboxAttachmentsTableTable, OutboxAttachmentRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OutboxAttachmentsTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _clientMessageIdMeta = const VerificationMeta(
+    'clientMessageId',
+  );
+  @override
+  late final GeneratedColumn<String> clientMessageId = GeneratedColumn<String>(
+    'client_message_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES outbox_messages (client_message_id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _mimeTypeMeta = const VerificationMeta(
+    'mimeType',
+  );
+  @override
+  late final GeneratedColumn<String> mimeType = GeneratedColumn<String>(
+    'mime_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bytesMeta = const VerificationMeta('bytes');
+  @override
+  late final GeneratedColumn<Uint8List> bytes = GeneratedColumn<Uint8List>(
+    'bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    clientMessageId,
+    position,
+    name,
+    mimeType,
+    bytes,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'outbox_attachments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OutboxAttachmentRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('client_message_id')) {
+      context.handle(
+        _clientMessageIdMeta,
+        clientMessageId.isAcceptableOrUnknown(
+          data['client_message_id']!,
+          _clientMessageIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_clientMessageIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('mime_type')) {
+      context.handle(
+        _mimeTypeMeta,
+        mimeType.isAcceptableOrUnknown(data['mime_type']!, _mimeTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_mimeTypeMeta);
+    }
+    if (data.containsKey('bytes')) {
+      context.handle(
+        _bytesMeta,
+        bytes.isAcceptableOrUnknown(data['bytes']!, _bytesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bytesMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {clientMessageId, position};
+  @override
+  OutboxAttachmentRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OutboxAttachmentRow(
+      clientMessageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}client_message_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      mimeType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime_type'],
+      )!,
+      bytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}bytes'],
+      )!,
+    );
+  }
+
+  @override
+  $OutboxAttachmentsTableTable createAlias(String alias) {
+    return $OutboxAttachmentsTableTable(attachedDatabase, alias);
+  }
+}
+
+class OutboxAttachmentRow extends DataClass
+    implements Insertable<OutboxAttachmentRow> {
+  final String clientMessageId;
+  final int position;
+  final String name;
+  final String mimeType;
+  final Uint8List bytes;
+  const OutboxAttachmentRow({
+    required this.clientMessageId,
+    required this.position,
+    required this.name,
+    required this.mimeType,
+    required this.bytes,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['client_message_id'] = Variable<String>(clientMessageId);
+    map['position'] = Variable<int>(position);
+    map['name'] = Variable<String>(name);
+    map['mime_type'] = Variable<String>(mimeType);
+    map['bytes'] = Variable<Uint8List>(bytes);
+    return map;
+  }
+
+  OutboxAttachmentsTableCompanion toCompanion(bool nullToAbsent) {
+    return OutboxAttachmentsTableCompanion(
+      clientMessageId: Value(clientMessageId),
+      position: Value(position),
+      name: Value(name),
+      mimeType: Value(mimeType),
+      bytes: Value(bytes),
+    );
+  }
+
+  factory OutboxAttachmentRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OutboxAttachmentRow(
+      clientMessageId: serializer.fromJson<String>(json['clientMessageId']),
+      position: serializer.fromJson<int>(json['position']),
+      name: serializer.fromJson<String>(json['name']),
+      mimeType: serializer.fromJson<String>(json['mimeType']),
+      bytes: serializer.fromJson<Uint8List>(json['bytes']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'clientMessageId': serializer.toJson<String>(clientMessageId),
+      'position': serializer.toJson<int>(position),
+      'name': serializer.toJson<String>(name),
+      'mimeType': serializer.toJson<String>(mimeType),
+      'bytes': serializer.toJson<Uint8List>(bytes),
+    };
+  }
+
+  OutboxAttachmentRow copyWith({
+    String? clientMessageId,
+    int? position,
+    String? name,
+    String? mimeType,
+    Uint8List? bytes,
+  }) => OutboxAttachmentRow(
+    clientMessageId: clientMessageId ?? this.clientMessageId,
+    position: position ?? this.position,
+    name: name ?? this.name,
+    mimeType: mimeType ?? this.mimeType,
+    bytes: bytes ?? this.bytes,
+  );
+  OutboxAttachmentRow copyWithCompanion(OutboxAttachmentsTableCompanion data) {
+    return OutboxAttachmentRow(
+      clientMessageId: data.clientMessageId.present
+          ? data.clientMessageId.value
+          : this.clientMessageId,
+      position: data.position.present ? data.position.value : this.position,
+      name: data.name.present ? data.name.value : this.name,
+      mimeType: data.mimeType.present ? data.mimeType.value : this.mimeType,
+      bytes: data.bytes.present ? data.bytes.value : this.bytes,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutboxAttachmentRow(')
+          ..write('clientMessageId: $clientMessageId, ')
+          ..write('position: $position, ')
+          ..write('name: $name, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('bytes: $bytes')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    clientMessageId,
+    position,
+    name,
+    mimeType,
+    $driftBlobEquality.hash(bytes),
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OutboxAttachmentRow &&
+          other.clientMessageId == this.clientMessageId &&
+          other.position == this.position &&
+          other.name == this.name &&
+          other.mimeType == this.mimeType &&
+          $driftBlobEquality.equals(other.bytes, this.bytes));
+}
+
+class OutboxAttachmentsTableCompanion
+    extends UpdateCompanion<OutboxAttachmentRow> {
+  final Value<String> clientMessageId;
+  final Value<int> position;
+  final Value<String> name;
+  final Value<String> mimeType;
+  final Value<Uint8List> bytes;
+  final Value<int> rowid;
+  const OutboxAttachmentsTableCompanion({
+    this.clientMessageId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.name = const Value.absent(),
+    this.mimeType = const Value.absent(),
+    this.bytes = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OutboxAttachmentsTableCompanion.insert({
+    required String clientMessageId,
+    required int position,
+    required String name,
+    required String mimeType,
+    required Uint8List bytes,
+    this.rowid = const Value.absent(),
+  }) : clientMessageId = Value(clientMessageId),
+       position = Value(position),
+       name = Value(name),
+       mimeType = Value(mimeType),
+       bytes = Value(bytes);
+  static Insertable<OutboxAttachmentRow> custom({
+    Expression<String>? clientMessageId,
+    Expression<int>? position,
+    Expression<String>? name,
+    Expression<String>? mimeType,
+    Expression<Uint8List>? bytes,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (clientMessageId != null) 'client_message_id': clientMessageId,
+      if (position != null) 'position': position,
+      if (name != null) 'name': name,
+      if (mimeType != null) 'mime_type': mimeType,
+      if (bytes != null) 'bytes': bytes,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OutboxAttachmentsTableCompanion copyWith({
+    Value<String>? clientMessageId,
+    Value<int>? position,
+    Value<String>? name,
+    Value<String>? mimeType,
+    Value<Uint8List>? bytes,
+    Value<int>? rowid,
+  }) {
+    return OutboxAttachmentsTableCompanion(
+      clientMessageId: clientMessageId ?? this.clientMessageId,
+      position: position ?? this.position,
+      name: name ?? this.name,
+      mimeType: mimeType ?? this.mimeType,
+      bytes: bytes ?? this.bytes,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (clientMessageId.present) {
+      map['client_message_id'] = Variable<String>(clientMessageId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (mimeType.present) {
+      map['mime_type'] = Variable<String>(mimeType.value);
+    }
+    if (bytes.present) {
+      map['bytes'] = Variable<Uint8List>(bytes.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutboxAttachmentsTableCompanion(')
+          ..write('clientMessageId: $clientMessageId, ')
+          ..write('position: $position, ')
+          ..write('name: $name, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('bytes: $bytes, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3035,6 +3524,8 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
       $ActivityStepsTableTable(this);
   late final $OutboxMessagesTableTable outboxMessagesTable =
       $OutboxMessagesTableTable(this);
+  late final $OutboxAttachmentsTableTable outboxAttachmentsTable =
+      $OutboxAttachmentsTableTable(this);
   late final $InboxCardsTableTable inboxCardsTable = $InboxCardsTableTable(
     this,
   );
@@ -3069,6 +3560,7 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
     messagesTable,
     activityStepsTable,
     outboxMessagesTable,
+    outboxAttachmentsTable,
     inboxCardsTable,
     inboxReadStateTable,
     idxConversationsUpdatedAt,
@@ -3092,6 +3584,13 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('activity_steps', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'outbox_messages',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('outbox_attachments', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -3470,6 +3969,7 @@ typedef $$MessagesTableTableCreateCompanionBuilder =
       Value<String?> clientMessageId,
       required String role,
       required String content,
+      Value<String?> attachmentsJson,
       required int createdAtMs,
     });
 typedef $$MessagesTableTableUpdateCompanionBuilder =
@@ -3480,6 +3980,7 @@ typedef $$MessagesTableTableUpdateCompanionBuilder =
       Value<String?> clientMessageId,
       Value<String> role,
       Value<String> content,
+      Value<String?> attachmentsJson,
       Value<int> createdAtMs,
     });
 
@@ -3571,6 +4072,11 @@ class $$MessagesTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get attachmentsJson => $composableBuilder(
+    column: $table.attachmentsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get createdAtMs => $composableBuilder(
     column: $table.createdAtMs,
     builder: (column) => ColumnFilters(column),
@@ -3659,6 +4165,11 @@ class $$MessagesTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get attachmentsJson => $composableBuilder(
+    column: $table.attachmentsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get createdAtMs => $composableBuilder(
     column: $table.createdAtMs,
     builder: (column) => ColumnOrderings(column),
@@ -3715,6 +4226,11 @@ class $$MessagesTableTableAnnotationComposer
 
   GeneratedColumn<String> get content =>
       $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<String> get attachmentsJson => $composableBuilder(
+    column: $table.attachmentsJson,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<int> get createdAtMs => $composableBuilder(
     column: $table.createdAtMs,
@@ -3811,6 +4327,7 @@ class $$MessagesTableTableTableManager
                 Value<String?> clientMessageId = const Value.absent(),
                 Value<String> role = const Value.absent(),
                 Value<String> content = const Value.absent(),
+                Value<String?> attachmentsJson = const Value.absent(),
                 Value<int> createdAtMs = const Value.absent(),
               }) => MessagesTableCompanion(
                 localId: localId,
@@ -3819,6 +4336,7 @@ class $$MessagesTableTableTableManager
                 clientMessageId: clientMessageId,
                 role: role,
                 content: content,
+                attachmentsJson: attachmentsJson,
                 createdAtMs: createdAtMs,
               ),
           createCompanionCallback:
@@ -3829,6 +4347,7 @@ class $$MessagesTableTableTableManager
                 Value<String?> clientMessageId = const Value.absent(),
                 required String role,
                 required String content,
+                Value<String?> attachmentsJson = const Value.absent(),
                 required int createdAtMs,
               }) => MessagesTableCompanion.insert(
                 localId: localId,
@@ -3837,6 +4356,7 @@ class $$MessagesTableTableTableManager
                 clientMessageId: clientMessageId,
                 role: role,
                 content: content,
+                attachmentsJson: attachmentsJson,
                 createdAtMs: createdAtMs,
               ),
           withReferenceMapper: (p0) => p0
@@ -4416,6 +4936,7 @@ typedef $$OutboxMessagesTableTableCreateCompanionBuilder =
       required String conversationId,
       Value<int?> inboxCardId,
       required String content,
+      Value<bool> hasAttachments,
       required String status,
       Value<String?> errorMessage,
       Value<int> attemptCount,
@@ -4429,6 +4950,7 @@ typedef $$OutboxMessagesTableTableUpdateCompanionBuilder =
       Value<String> conversationId,
       Value<int?> inboxCardId,
       Value<String> content,
+      Value<bool> hasAttachments,
       Value<String> status,
       Value<String?> errorMessage,
       Value<int> attemptCount,
@@ -4436,6 +4958,50 @@ typedef $$OutboxMessagesTableTableUpdateCompanionBuilder =
       Value<int> updatedAtMs,
       Value<int> rowid,
     });
+
+final class $$OutboxMessagesTableTableReferences
+    extends
+        BaseReferences<
+          _$ApolloDatabase,
+          $OutboxMessagesTableTable,
+          OutboxMessageRow
+        > {
+  $$OutboxMessagesTableTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<
+    $OutboxAttachmentsTableTable,
+    List<OutboxAttachmentRow>
+  >
+  _outboxAttachmentsTableRefsTable(_$ApolloDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.outboxAttachmentsTable,
+        aliasName: 'outbox_messages__client_message_id__outbox_attachments__client_message_id',
+      );
+
+  $$OutboxAttachmentsTableTableProcessedTableManager
+  get outboxAttachmentsTableRefs {
+    final manager =
+        $$OutboxAttachmentsTableTableTableManager(
+          $_db,
+          $_db.outboxAttachmentsTable,
+        ).filter(
+          (f) => f.clientMessageId.clientMessageId.sqlEquals(
+            $_itemColumn<String>('client_message_id')!,
+          ),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _outboxAttachmentsTableRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
 
 class $$OutboxMessagesTableTableFilterComposer
     extends Composer<_$ApolloDatabase, $OutboxMessagesTableTable> {
@@ -4466,6 +5032,11 @@ class $$OutboxMessagesTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get hasAttachments => $composableBuilder(
+    column: $table.hasAttachments,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get status => $composableBuilder(
     column: $table.status,
     builder: (column) => ColumnFilters(column),
@@ -4490,6 +5061,32 @@ class $$OutboxMessagesTableTableFilterComposer
     column: $table.updatedAtMs,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> outboxAttachmentsTableRefs(
+    Expression<bool> Function($$OutboxAttachmentsTableTableFilterComposer f) f,
+  ) {
+    final $$OutboxAttachmentsTableTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.clientMessageId,
+          referencedTable: $db.outboxAttachmentsTable,
+          getReferencedColumn: (t) => t.clientMessageId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$OutboxAttachmentsTableTableFilterComposer(
+                $db: $db,
+                $table: $db.outboxAttachmentsTable,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$OutboxMessagesTableTableOrderingComposer
@@ -4518,6 +5115,11 @@ class $$OutboxMessagesTableTableOrderingComposer
 
   ColumnOrderings<String> get content => $composableBuilder(
     column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get hasAttachments => $composableBuilder(
+    column: $table.hasAttachments,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -4574,6 +5176,11 @@ class $$OutboxMessagesTableTableAnnotationComposer
   GeneratedColumn<String> get content =>
       $composableBuilder(column: $table.content, builder: (column) => column);
 
+  GeneratedColumn<bool> get hasAttachments => $composableBuilder(
+    column: $table.hasAttachments,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
 
@@ -4596,6 +5203,32 @@ class $$OutboxMessagesTableTableAnnotationComposer
     column: $table.updatedAtMs,
     builder: (column) => column,
   );
+
+  Expression<T> outboxAttachmentsTableRefs<T extends Object>(
+    Expression<T> Function($$OutboxAttachmentsTableTableAnnotationComposer a) f,
+  ) {
+    final $$OutboxAttachmentsTableTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.clientMessageId,
+          referencedTable: $db.outboxAttachmentsTable,
+          getReferencedColumn: (t) => t.clientMessageId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$OutboxAttachmentsTableTableAnnotationComposer(
+                $db: $db,
+                $table: $db.outboxAttachmentsTable,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$OutboxMessagesTableTableTableManager
@@ -4609,16 +5242,9 @@ class $$OutboxMessagesTableTableTableManager
           $$OutboxMessagesTableTableAnnotationComposer,
           $$OutboxMessagesTableTableCreateCompanionBuilder,
           $$OutboxMessagesTableTableUpdateCompanionBuilder,
-          (
-            OutboxMessageRow,
-            BaseReferences<
-              _$ApolloDatabase,
-              $OutboxMessagesTableTable,
-              OutboxMessageRow
-            >,
-          ),
+          (OutboxMessageRow, $$OutboxMessagesTableTableReferences),
           OutboxMessageRow,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool outboxAttachmentsTableRefs})
         > {
   $$OutboxMessagesTableTableTableManager(
     _$ApolloDatabase db,
@@ -4645,6 +5271,7 @@ class $$OutboxMessagesTableTableTableManager
                 Value<String> conversationId = const Value.absent(),
                 Value<int?> inboxCardId = const Value.absent(),
                 Value<String> content = const Value.absent(),
+                Value<bool> hasAttachments = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> errorMessage = const Value.absent(),
                 Value<int> attemptCount = const Value.absent(),
@@ -4656,6 +5283,7 @@ class $$OutboxMessagesTableTableTableManager
                 conversationId: conversationId,
                 inboxCardId: inboxCardId,
                 content: content,
+                hasAttachments: hasAttachments,
                 status: status,
                 errorMessage: errorMessage,
                 attemptCount: attemptCount,
@@ -4669,6 +5297,7 @@ class $$OutboxMessagesTableTableTableManager
                 required String conversationId,
                 Value<int?> inboxCardId = const Value.absent(),
                 required String content,
+                Value<bool> hasAttachments = const Value.absent(),
                 required String status,
                 Value<String?> errorMessage = const Value.absent(),
                 Value<int> attemptCount = const Value.absent(),
@@ -4680,6 +5309,7 @@ class $$OutboxMessagesTableTableTableManager
                 conversationId: conversationId,
                 inboxCardId: inboxCardId,
                 content: content,
+                hasAttachments: hasAttachments,
                 status: status,
                 errorMessage: errorMessage,
                 attemptCount: attemptCount,
@@ -4693,15 +5323,43 @@ class $$OutboxMessagesTableTableTableManager
                   e.readTable<$OutboxMessagesTableTable, OutboxMessageRow>(
                     table,
                   ),
-                  BaseReferences<
-                    _$ApolloDatabase,
-                    $OutboxMessagesTableTable,
-                    OutboxMessageRow
-                  >(db, table, e),
+                  $$OutboxMessagesTableTableReferences(db, table, e),
                 ),
               )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({outboxAttachmentsTableRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (outboxAttachmentsTableRefs) db.outboxAttachmentsTable,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (outboxAttachmentsTableRefs)
+                    await $_getPrefetchedDataByColumns<
+                      OutboxMessageRow,
+                      $OutboxMessagesTableTable,
+                      OutboxAttachmentRow,
+                      $OutboxAttachmentsTableTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$OutboxMessagesTableTableReferences
+                          ._outboxAttachmentsTableRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$OutboxMessagesTableTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).outboxAttachmentsTableRefs,
+                      currentColumn: 'client_message_id',
+                      referencedColumn: 'client_message_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
         ),
       );
 }
@@ -4716,16 +5374,353 @@ typedef $$OutboxMessagesTableTableProcessedTableManager =
       $$OutboxMessagesTableTableAnnotationComposer,
       $$OutboxMessagesTableTableCreateCompanionBuilder,
       $$OutboxMessagesTableTableUpdateCompanionBuilder,
-      (
-        OutboxMessageRow,
+      (OutboxMessageRow, $$OutboxMessagesTableTableReferences),
+      OutboxMessageRow,
+      PrefetchHooks Function({bool outboxAttachmentsTableRefs})
+    >;
+typedef $$OutboxAttachmentsTableTableCreateCompanionBuilder =
+    OutboxAttachmentsTableCompanion Function({
+      required String clientMessageId,
+      required int position,
+      required String name,
+      required String mimeType,
+      required Uint8List bytes,
+      Value<int> rowid,
+    });
+typedef $$OutboxAttachmentsTableTableUpdateCompanionBuilder =
+    OutboxAttachmentsTableCompanion Function({
+      Value<String> clientMessageId,
+      Value<int> position,
+      Value<String> name,
+      Value<String> mimeType,
+      Value<Uint8List> bytes,
+      Value<int> rowid,
+    });
+
+final class $$OutboxAttachmentsTableTableReferences
+    extends
         BaseReferences<
           _$ApolloDatabase,
-          $OutboxMessagesTableTable,
-          OutboxMessageRow
-        >,
-      ),
-      OutboxMessageRow,
-      PrefetchHooks Function()
+          $OutboxAttachmentsTableTable,
+          OutboxAttachmentRow
+        > {
+  $$OutboxAttachmentsTableTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $OutboxMessagesTableTable _clientMessageIdTable(
+    _$ApolloDatabase db,
+  ) => db.outboxMessagesTable.createAlias(
+    'outbox_attachments__client_message_id__outbox_messages__client_message_id',
+  );
+
+  $$OutboxMessagesTableTableProcessedTableManager get clientMessageId {
+    final $_column = $_itemColumn<String>('client_message_id')!;
+
+    final manager = $$OutboxMessagesTableTableTableManager(
+      $_db,
+      $_db.outboxMessagesTable,
+    ).filter((f) => f.clientMessageId.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_clientMessageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$OutboxAttachmentsTableTableFilterComposer
+    extends Composer<_$ApolloDatabase, $OutboxAttachmentsTableTable> {
+  $$OutboxAttachmentsTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get bytes => $composableBuilder(
+    column: $table.bytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$OutboxMessagesTableTableFilterComposer get clientMessageId {
+    final $$OutboxMessagesTableTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.clientMessageId,
+      referencedTable: $db.outboxMessagesTable,
+      getReferencedColumn: (t) => t.clientMessageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$OutboxMessagesTableTableFilterComposer(
+            $db: $db,
+            $table: $db.outboxMessagesTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$OutboxAttachmentsTableTableOrderingComposer
+    extends Composer<_$ApolloDatabase, $OutboxAttachmentsTableTable> {
+  $$OutboxAttachmentsTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get bytes => $composableBuilder(
+    column: $table.bytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$OutboxMessagesTableTableOrderingComposer get clientMessageId {
+    final $$OutboxMessagesTableTableOrderingComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.clientMessageId,
+          referencedTable: $db.outboxMessagesTable,
+          getReferencedColumn: (t) => t.clientMessageId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$OutboxMessagesTableTableOrderingComposer(
+                $db: $db,
+                $table: $db.outboxMessagesTable,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+}
+
+class $$OutboxAttachmentsTableTableAnnotationComposer
+    extends Composer<_$ApolloDatabase, $OutboxAttachmentsTableTable> {
+  $$OutboxAttachmentsTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get mimeType =>
+      $composableBuilder(column: $table.mimeType, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get bytes =>
+      $composableBuilder(column: $table.bytes, builder: (column) => column);
+
+  $$OutboxMessagesTableTableAnnotationComposer get clientMessageId {
+    final $$OutboxMessagesTableTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.clientMessageId,
+          referencedTable: $db.outboxMessagesTable,
+          getReferencedColumn: (t) => t.clientMessageId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$OutboxMessagesTableTableAnnotationComposer(
+                $db: $db,
+                $table: $db.outboxMessagesTable,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+}
+
+class $$OutboxAttachmentsTableTableTableManager
+    extends
+        RootTableManager<
+          _$ApolloDatabase,
+          $OutboxAttachmentsTableTable,
+          OutboxAttachmentRow,
+          $$OutboxAttachmentsTableTableFilterComposer,
+          $$OutboxAttachmentsTableTableOrderingComposer,
+          $$OutboxAttachmentsTableTableAnnotationComposer,
+          $$OutboxAttachmentsTableTableCreateCompanionBuilder,
+          $$OutboxAttachmentsTableTableUpdateCompanionBuilder,
+          (OutboxAttachmentRow, $$OutboxAttachmentsTableTableReferences),
+          OutboxAttachmentRow,
+          PrefetchHooks Function({bool clientMessageId})
+        > {
+  $$OutboxAttachmentsTableTableTableManager(
+    _$ApolloDatabase db,
+    $OutboxAttachmentsTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OutboxAttachmentsTableTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$OutboxAttachmentsTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$OutboxAttachmentsTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> clientMessageId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> mimeType = const Value.absent(),
+                Value<Uint8List> bytes = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OutboxAttachmentsTableCompanion(
+                clientMessageId: clientMessageId,
+                position: position,
+                name: name,
+                mimeType: mimeType,
+                bytes: bytes,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String clientMessageId,
+                required int position,
+                required String name,
+                required String mimeType,
+                required Uint8List bytes,
+                Value<int> rowid = const Value.absent(),
+              }) => OutboxAttachmentsTableCompanion.insert(
+                clientMessageId: clientMessageId,
+                position: position,
+                name: name,
+                mimeType: mimeType,
+                bytes: bytes,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $OutboxAttachmentsTableTable,
+                    OutboxAttachmentRow
+                  >(table),
+                  $$OutboxAttachmentsTableTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({clientMessageId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (clientMessageId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.clientMessageId,
+                        referencedTable: $$OutboxAttachmentsTableTableReferences
+                            ._clientMessageIdTable(db),
+                        referencedColumn:
+                            $$OutboxAttachmentsTableTableReferences
+                                ._clientMessageIdTable(db)
+                                .clientMessageId,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$OutboxAttachmentsTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$ApolloDatabase,
+      $OutboxAttachmentsTableTable,
+      OutboxAttachmentRow,
+      $$OutboxAttachmentsTableTableFilterComposer,
+      $$OutboxAttachmentsTableTableOrderingComposer,
+      $$OutboxAttachmentsTableTableAnnotationComposer,
+      $$OutboxAttachmentsTableTableCreateCompanionBuilder,
+      $$OutboxAttachmentsTableTableUpdateCompanionBuilder,
+      (OutboxAttachmentRow, $$OutboxAttachmentsTableTableReferences),
+      OutboxAttachmentRow,
+      PrefetchHooks Function({bool clientMessageId})
     >;
 typedef $$InboxCardsTableTableCreateCompanionBuilder =
     InboxCardsTableCompanion Function({
@@ -5154,6 +6149,11 @@ class $ApolloDatabaseManager {
       $$ActivityStepsTableTableTableManager(_db, _db.activityStepsTable);
   $$OutboxMessagesTableTableTableManager get outboxMessagesTable =>
       $$OutboxMessagesTableTableTableManager(_db, _db.outboxMessagesTable);
+  $$OutboxAttachmentsTableTableTableManager get outboxAttachmentsTable =>
+      $$OutboxAttachmentsTableTableTableManager(
+        _db,
+        _db.outboxAttachmentsTable,
+      );
   $$InboxCardsTableTableTableManager get inboxCardsTable =>
       $$InboxCardsTableTableTableManager(_db, _db.inboxCardsTable);
   $$InboxReadStateTableTableTableManager get inboxReadStateTable =>

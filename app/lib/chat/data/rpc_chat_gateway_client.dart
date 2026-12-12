@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -60,6 +62,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required String clientMessageId,
     required String text,
     int? inboxCardId,
+    List<OutgoingAttachment> attachments = const [],
   }) {
     return _runSessionCall((session) async {
       final SendReceipt receipt;
@@ -69,6 +72,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           clientMessageId: clientMessageId,
           text: text,
           inboxCardId: inboxCardId,
+          attachments: attachments,
         );
       } on NotFoundRpcException catch (error) {
         if (inboxCardId == null) rethrow;
@@ -80,7 +84,21 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         conversationId: receipt.conversationId,
         clientMessageId: receipt.clientMessageId,
         deduplicated: receipt.deduplicated,
+        attachments: receipt.attachments,
       );
+    });
+  }
+
+  @override
+  Future<Uint8List> downloadAttachment(ChatAttachment attachment) {
+    return _runSessionCall((session) async {
+      try {
+        return await session.client.downloadAttachment(attachment);
+      } on NotFoundRpcException {
+        throw const ChatAttachmentUnavailableException('Attachment not found.');
+      } on InvalidRpcParamsException {
+        throw const ChatAttachmentUnavailableException('Invalid attachment.');
+      }
     });
   }
 
@@ -250,6 +268,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           content: item.content,
           timestampMs: item.timestampMs,
           steps: item.steps,
+          attachments: item.attachments,
         );
         if (mapped != null) {
           messages.add(mapped);
@@ -762,6 +781,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       role: event.role,
       content: event.content,
       timestampMs: event.timestampMs,
+      attachments: event.attachments,
     );
     return incoming == null
         ? null
@@ -775,6 +795,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required RpcMessageRole role,
     required String content,
     required int timestampMs,
+    required List<ChatAttachment> attachments,
     List<RpcActivityStep>? steps,
   }) {
     if (clientMessageId != null && !isValidClientMessageId(clientMessageId)) {
@@ -794,6 +815,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       content: content,
       createdAt: DateTime.fromMillisecondsSinceEpoch(timestampMs, isUtc: true),
       steps: mappedSteps,
+      attachments: attachments,
     );
   }
 

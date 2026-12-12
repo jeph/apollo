@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
@@ -15,7 +18,10 @@ abstract interface class ApolloRpcClient {
     required String clientMessageId,
     required String text,
     int? inboxCardId,
+    List<OutgoingAttachment> attachments = const [],
   });
+
+  Future<Uint8List> downloadAttachment(ChatAttachment attachment);
 
   Future<void> readInbox({required int throughId});
 

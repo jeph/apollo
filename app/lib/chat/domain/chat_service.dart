@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -379,11 +381,15 @@ final class ChatService {
     await _gatewayClient.disconnect();
   }
 
+  Future<Uint8List> downloadAttachment(ChatAttachment attachment) =>
+      _gatewayClient.downloadAttachment(attachment);
+
   Future<OutboxMessage> enqueueNewConversation(
     String rawText, {
     int? inboxCardId,
+    List<OutgoingAttachment> attachments = const [],
   }) {
-    final text = validateOutgoingMessageText(rawText);
+    final text = validateOutgoingMessageText(rawText, attachments: attachments);
     final conversationId = validateConversationId(
       _idGenerator.nextConversationId(),
     );
@@ -391,19 +397,22 @@ final class ChatService {
       conversationId: conversationId,
       text: text,
       inboxCardId: inboxCardId,
+      attachments: attachments,
     );
   }
 
   Future<OutboxMessage> enqueueMessage({
     required String conversationId,
     required String rawText,
+    List<OutgoingAttachment> attachments = const [],
   }) {
     final validatedConversationId = validateConversationId(conversationId);
-    final text = validateOutgoingMessageText(rawText);
+    final text = validateOutgoingMessageText(rawText, attachments: attachments);
     _clearFailedTurn(validatedConversationId);
     return _enqueueValidatedMessage(
       conversationId: validatedConversationId,
       text: text,
+      attachments: attachments,
     );
   }
 
@@ -657,7 +666,14 @@ final class ChatService {
         clientMessageId: message.clientMessageId,
         text: message.text,
         inboxCardId: message.inboxCardId,
+        attachments: message.attachments,
       );
+      if (receipt.deduplicated &&
+          receipt.attachments.length != message.attachments.length) {
+        throw const ChatSendRejectedException(
+          'Hermes could not confirm all attachments.',
+        );
+      }
       if (receipt.deduplicated) {
         await _localStore.recordServerMessage(
           IncomingChatMessage(
@@ -665,6 +681,7 @@ final class ChatService {
             clientMessageId: message.clientMessageId,
             role: ChatMessageRole.user,
             content: message.text,
+            attachments: receipt.attachments,
             createdAt: message.createdAt,
           ),
         );
@@ -1072,6 +1089,7 @@ final class ChatService {
     required String conversationId,
     required String text,
     int? inboxCardId,
+    List<OutgoingAttachment> attachments = const [],
   }) async {
     final clientMessageId = validateClientMessageId(
       _idGenerator.nextClientMessageId(),
@@ -1081,6 +1099,7 @@ final class ChatService {
       inboxCardId: inboxCardId,
       clientMessageId: clientMessageId,
       conversationId: conversationId,
+      attachments: attachments,
       text: text,
       createdAt: timestamp,
       updatedAt: timestamp,

@@ -154,7 +154,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 - [x] **45. `plugin` — Encrypted file and photo delivery**
   Accept uploads into Hermes, handle returned files and make them available in history.
-- [ ] **46. `app` — Attachment transport and storage**
+- [x] **46. `app` — Attachment transport and storage**
   Send photos and documents, retain pending uploads and retrieve Hermes files.
 - [ ] **47. `app` — Photo and file controls**
   Pick and remove photos and files, preview received attachments and save a copy.

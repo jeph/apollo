@@ -1,3 +1,4 @@
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
@@ -46,11 +47,35 @@ PairCredentials pairCredentialsFromWire(PairResult wire) {
   );
 }
 
+List<ChatAttachment> _attachmentsFromWire(List<AttachmentWire>? files) {
+  if (files == null || files.isEmpty) return const [];
+  if (files.length > maxAttachmentCount) {
+    throw const FormatException('Too many attachments');
+  }
+  var total = 0;
+  return List.unmodifiable(
+    files.map((file) {
+      final attachment = ChatAttachment(
+        id: file.id,
+        name: file.name,
+        mimeType: file.mimeType,
+        sizeBytes: file.sizeBytes,
+      );
+      total += file.sizeBytes;
+      if (!attachment.isValid || total > maxAttachmentBytes) {
+        throw const FormatException('Invalid attachment metadata');
+      }
+      return attachment;
+    }),
+  );
+}
+
 SendReceipt sendReceiptFromWire(SendResult wire) {
   return SendReceipt(
     conversationId: wire.conversationId,
     clientMessageId: wire.clientMessageId,
     deduplicated: wire.deduplicated,
+    attachments: _attachmentsFromWire(wire.attachments),
   );
 }
 
@@ -384,6 +409,7 @@ RpcHistoryMessage historyMessageFromWire(HistoryMessageWire wire) {
     timestampMs: wire.timestampMs,
     clientMessageId: wire.clientMessageId,
     steps: wire.steps.map(activityStepFromWire).toList(growable: false),
+    attachments: _attachmentsFromWire(wire.attachments),
   );
 }
 
@@ -443,6 +469,7 @@ MessageServerEvent messageServerEventFromWire(MessageEventParams wire) {
     timestampMs: wire.timestampMs,
     messageId: wire.messageId,
     clientMessageId: wire.clientMessageId,
+    attachments: _attachmentsFromWire(wire.attachments),
   );
 }
 

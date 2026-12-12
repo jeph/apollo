@@ -162,7 +162,10 @@ final class DriftChatLocalStore implements ChatLocalStore {
       await syncConversationActivity(
         _db,
         conversationId: outboxMessage.conversationId,
-        content: outboxMessage.text,
+        content: messagePreviewSource(
+          outboxMessage.text,
+          outboxMessage.attachments.firstOrNull?.name,
+        ),
         activityAt: outboxMessage.createdAt,
         conversationCreatedAt: conversationCreatedAt,
       );

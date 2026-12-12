@@ -19,6 +19,8 @@ class ApolloWireSchema {
   final DeleteParams deleteParams;
   final DeleteResult deleteResult;
   final DeltaEventParams deltaEventParams;
+  final GetAttachmentParams getAttachmentParams;
+  final GetAttachmentResult getAttachmentResult;
   final HelloParams helloParams;
   final HelloResult helloResult;
   final HistoryParams historyParams;
@@ -56,6 +58,8 @@ class ApolloWireSchema {
     required this.deleteParams,
     required this.deleteResult,
     required this.deltaEventParams,
+    required this.getAttachmentParams,
+    required this.getAttachmentResult,
     required this.helloParams,
     required this.helloResult,
     required this.historyParams,
@@ -98,6 +102,12 @@ class ApolloWireSchema {
         deleteParams: DeleteParams.fromJson(json["delete_params"]),
         deleteResult: DeleteResult.fromJson(json["delete_result"]),
         deltaEventParams: DeltaEventParams.fromJson(json["delta_event_params"]),
+        getAttachmentParams: GetAttachmentParams.fromJson(
+          json["get_attachment_params"],
+        ),
+        getAttachmentResult: GetAttachmentResult.fromJson(
+          json["get_attachment_result"],
+        ),
         helloParams: HelloParams.fromJson(json["hello_params"]),
         helloResult: HelloResult.fromJson(json["hello_result"]),
         historyParams: HistoryParams.fromJson(json["history_params"]),
@@ -148,6 +158,8 @@ class ApolloWireSchema {
     "delete_params": deleteParams.toJson(),
     "delete_result": deleteResult.toJson(),
     "delta_event_params": deltaEventParams.toJson(),
+    "get_attachment_params": getAttachmentParams.toJson(),
+    "get_attachment_result": getAttachmentResult.toJson(),
     "hello_params": helloParams.toJson(),
     "hello_result": helloResult.toJson(),
     "history_params": historyParams.toJson(),
@@ -372,6 +384,28 @@ class DeltaEventParams {
   };
 }
 
+class GetAttachmentParams {
+  final String id;
+
+  GetAttachmentParams({required this.id});
+
+  factory GetAttachmentParams.fromJson(Map<String, dynamic> json) =>
+      GetAttachmentParams(id: json["id"]);
+
+  Map<String, dynamic> toJson() => {"id": id};
+}
+
+class GetAttachmentResult {
+  final String dataBase64;
+
+  GetAttachmentResult({required this.dataBase64});
+
+  factory GetAttachmentResult.fromJson(Map<String, dynamic> json) =>
+      GetAttachmentResult(dataBase64: json["data_base64"]);
+
+  Map<String, dynamic> toJson() => {"data_base64": dataBase64};
+}
+
 class HelloParams {
   final int protocolVersion;
 
@@ -478,6 +512,7 @@ class HistoryResult {
 }
 
 class HistoryMessageWire {
+  final List<AttachmentWire>? attachments;
   final String? clientMessageId;
   final String content;
   final int messageId;
@@ -486,6 +521,7 @@ class HistoryMessageWire {
   final int timestampMs;
 
   HistoryMessageWire({
+    this.attachments,
     required this.clientMessageId,
     required this.content,
     required this.messageId,
@@ -496,6 +532,11 @@ class HistoryMessageWire {
 
   factory HistoryMessageWire.fromJson(Map<String, dynamic> json) =>
       HistoryMessageWire(
+        attachments: json["attachments"] == null
+            ? []
+            : List<AttachmentWire>.from(
+                json["attachments"]!.map((x) => AttachmentWire.fromJson(x)),
+              ),
         clientMessageId: json["client_message_id"],
         content: json["content"],
         messageId: json["message_id"],
@@ -507,12 +548,43 @@ class HistoryMessageWire {
       );
 
   Map<String, dynamic> toJson() => {
+    "attachments": attachments == null
+        ? []
+        : List<dynamic>.from(attachments!.map((x) => x.toJson())),
     "client_message_id": clientMessageId,
     "content": content,
     "message_id": messageId,
     "role": wireMessageRoleValues.reverse[role],
     "steps": List<dynamic>.from(steps.map((x) => x.toJson())),
     "timestamp_ms": timestampMs,
+  };
+}
+
+class AttachmentWire {
+  final String id;
+  final String mimeType;
+  final String name;
+  final int sizeBytes;
+
+  AttachmentWire({
+    required this.id,
+    required this.mimeType,
+    required this.name,
+    required this.sizeBytes,
+  });
+
+  factory AttachmentWire.fromJson(Map<String, dynamic> json) => AttachmentWire(
+    id: json["id"],
+    mimeType: json["mime_type"],
+    name: json["name"],
+    sizeBytes: json["size_bytes"],
+  );
+
+  Map<String, dynamic> toJson() => {
+    "id": id,
+    "mime_type": mimeType,
+    "name": name,
+    "size_bytes": sizeBytes,
   };
 }
 
@@ -632,6 +704,7 @@ class InboxCardWire {
 }
 
 class MessageEventParams {
+  final List<AttachmentWire>? attachments;
   final String? clientMessageId;
   final String content;
   final String conversationId;
@@ -641,6 +714,7 @@ class MessageEventParams {
   final int timestampMs;
 
   MessageEventParams({
+    this.attachments,
     required this.clientMessageId,
     required this.content,
     required this.conversationId,
@@ -652,6 +726,11 @@ class MessageEventParams {
 
   factory MessageEventParams.fromJson(Map<String, dynamic> json) =>
       MessageEventParams(
+        attachments: json["attachments"] == null
+            ? []
+            : List<AttachmentWire>.from(
+                json["attachments"]!.map((x) => AttachmentWire.fromJson(x)),
+              ),
         clientMessageId: json["client_message_id"],
         content: json["content"],
         conversationId: json["conversation_id"],
@@ -662,6 +741,9 @@ class MessageEventParams {
       );
 
   Map<String, dynamic> toJson() => {
+    "attachments": attachments == null
+        ? []
+        : List<dynamic>.from(attachments!.map((x) => x.toJson())),
     "client_message_id": clientMessageId,
     "content": content,
     "conversation_id": conversationId,
@@ -1334,12 +1416,14 @@ class RpcErrorData {
 }
 
 class SendParams {
+  final List<UploadWire>? attachments;
   final String clientMessageId;
   final String conversationId;
   final int? inboxCardId;
   final String text;
 
   SendParams({
+    this.attachments,
     required this.clientMessageId,
     required this.conversationId,
     required this.inboxCardId,
@@ -1347,6 +1431,11 @@ class SendParams {
   });
 
   factory SendParams.fromJson(Map<String, dynamic> json) => SendParams(
+    attachments: json["attachments"] == null
+        ? []
+        : List<UploadWire>.from(
+            json["attachments"]!.map((x) => UploadWire.fromJson(x)),
+          ),
     clientMessageId: json["client_message_id"],
     conversationId: json["conversation_id"],
     inboxCardId: json["inbox_card_id"],
@@ -1354,6 +1443,9 @@ class SendParams {
   );
 
   Map<String, dynamic> toJson() => {
+    "attachments": attachments == null
+        ? []
+        : List<dynamic>.from(attachments!.map((x) => x.toJson())),
     "client_message_id": clientMessageId,
     "conversation_id": conversationId,
     "inbox_card_id": inboxCardId,
@@ -1361,24 +1453,58 @@ class SendParams {
   };
 }
 
+class UploadWire {
+  final String dataBase64;
+  final String mimeType;
+  final String name;
+
+  UploadWire({
+    required this.dataBase64,
+    required this.mimeType,
+    required this.name,
+  });
+
+  factory UploadWire.fromJson(Map<String, dynamic> json) => UploadWire(
+    dataBase64: json["data_base64"],
+    mimeType: json["mime_type"],
+    name: json["name"],
+  );
+
+  Map<String, dynamic> toJson() => {
+    "data_base64": dataBase64,
+    "mime_type": mimeType,
+    "name": name,
+  };
+}
+
 class SendResult {
+  final List<AttachmentWire>? attachments;
   final String clientMessageId;
   final String conversationId;
   final bool deduplicated;
 
   SendResult({
+    this.attachments,
     required this.clientMessageId,
     required this.conversationId,
     required this.deduplicated,
   });
 
   factory SendResult.fromJson(Map<String, dynamic> json) => SendResult(
+    attachments: json["attachments"] == null
+        ? []
+        : List<AttachmentWire>.from(
+            json["attachments"]!.map((x) => AttachmentWire.fromJson(x)),
+          ),
     clientMessageId: json["client_message_id"],
     conversationId: json["conversation_id"],
     deduplicated: json["deduplicated"],
   );
 
   Map<String, dynamic> toJson() => {
+    "attachments": attachments == null
+        ? []
+        : List<dynamic>.from(attachments!.map((x) => x.toJson())),
     "client_message_id": clientMessageId,
     "conversation_id": conversationId,
     "deduplicated": deduplicated,

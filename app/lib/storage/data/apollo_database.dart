@@ -11,6 +11,7 @@ part 'apollo_database.g.dart';
     MessagesTable,
     ActivityStepsTable,
     OutboxMessagesTable,
+    OutboxAttachmentsTable,
     InboxCardsTable,
     InboxReadStateTable,
   ],
@@ -23,7 +24,7 @@ class ApolloDatabase extends _$ApolloDatabase {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

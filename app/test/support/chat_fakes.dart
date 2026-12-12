@@ -4,6 +4,7 @@ import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -12,6 +13,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
@@ -25,12 +27,14 @@ final class RecordedChatSend {
     required this.clientMessageId,
     required this.text,
     this.inboxCardId,
+    this.attachments = const [],
   });
 
   final String conversationId;
   final String clientMessageId;
   final String text;
   final int? inboxCardId;
+  final List<OutgoingAttachment> attachments;
 
   @override
   bool operator ==(Object other) =>
@@ -39,11 +43,17 @@ final class RecordedChatSend {
           conversationId == other.conversationId &&
           clientMessageId == other.clientMessageId &&
           text == other.text &&
-          inboxCardId == other.inboxCardId;
+          inboxCardId == other.inboxCardId &&
+          listsEqual(attachments, other.attachments);
 
   @override
-  int get hashCode =>
-      Object.hash(conversationId, clientMessageId, text, inboxCardId);
+  int get hashCode => Object.hash(
+    conversationId,
+    clientMessageId,
+    text,
+    inboxCardId,
+    Object.hashAll(attachments),
+  );
 }
 
 @immutable
@@ -333,14 +343,27 @@ final class FakeChatGatewayClient implements ChatGatewayClient {
     }
   }
 
+  final downloads = <String, Uint8List>{};
+
+  @override
+  Future<Uint8List> downloadAttachment(ChatAttachment attachment) async {
+    final bytes = downloads[attachment.id];
+    if (bytes == null) {
+      throw const ChatGatewayUnavailableException('Attachment unavailable');
+    }
+    return bytes;
+  }
+
   @override
   Future<ChatSendReceipt> sendMessage({
     required String conversationId,
     required String clientMessageId,
     required String text,
     int? inboxCardId,
+    List<OutgoingAttachment> attachments = const [],
   }) async {
     final recorded = RecordedChatSend(
+      attachments: attachments,
       inboxCardId: inboxCardId,
       conversationId: conversationId,
       clientMessageId: clientMessageId,

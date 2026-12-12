@@ -1,3 +1,4 @@
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
@@ -28,6 +29,32 @@ void main() {
   final sha256 = CryptographySha256Digest();
 
   group('computeHistoryPageFingerprint', () {
+    test(
+      'should include opaque attachment metadata in v2 fingerprints',
+      () async {
+        const photo = ChatAttachment(
+          id: '0123456789abcdef0123456789abcdef',
+          name: 'café.png',
+          mimeType: 'image/png',
+          sizeBytes: 3,
+        );
+        final hash = await computeHistoryPageFingerprint([
+          ChatMessage(
+            localId: 1,
+            serverMessageId: 7,
+            conversationId: 'thread',
+            role: ChatMessageRole.user,
+            content: '',
+            createdAt: DateTime.utc(2026),
+            attachments: const [photo],
+          ),
+        ], sha256: sha256);
+        expect(
+          hash,
+          'v2:edc1cfb4ad7cdc29c09c95605218c323b8d7d75829680f987e3a043844874b03',
+        );
+      },
+    );
     test('should match plugin v2 golden vectors for empty, Unicode multiline, '
         'delimiter-boundary, and activity-step messages', () async {
       final emptyFp = await computeHistoryPageFingerprint(

@@ -46,6 +46,8 @@ class MessagesTable extends Table {
 
   TextColumn get content => text()();
 
+  TextColumn get attachmentsJson => text().nullable()();
+
   IntColumn get createdAtMs => integer()();
 
   @override
@@ -118,6 +120,9 @@ class OutboxMessagesTable extends Table {
 
   TextColumn get content => text()();
 
+  BoolColumn get hasAttachments =>
+      boolean().withDefault(const Constant(false))();
+
   TextColumn get status => text()();
 
   TextColumn get errorMessage => text().nullable()();
@@ -130,6 +135,29 @@ class OutboxMessagesTable extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {clientMessageId};
+}
+
+@DataClassName('OutboxAttachmentRow')
+class OutboxAttachmentsTable extends Table {
+  @override
+  String get tableName => 'outbox_attachments';
+
+  TextColumn get clientMessageId => text().references(
+    OutboxMessagesTable,
+    #clientMessageId,
+    onDelete: KeyAction.cascade,
+  )();
+
+  IntColumn get position => integer()();
+
+  TextColumn get name => text()();
+
+  TextColumn get mimeType => text()();
+
+  BlobColumn get bytes => blob()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {clientMessageId, position};
 }
 
 @DataClassName('InboxCardRow')

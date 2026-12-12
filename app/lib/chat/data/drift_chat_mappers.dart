@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
@@ -146,6 +149,35 @@ ActivityStepsTableCompanion activityStepToCompanion({
   );
 }
 
+String? encodeMessageAttachments(List<ChatAttachment> attachments) {
+  if (attachments.isEmpty) return null;
+  return jsonEncode([
+    for (final file in attachments)
+      {
+        'id': file.id,
+        'name': file.name,
+        'mimeType': file.mimeType,
+        'sizeBytes': file.sizeBytes,
+      },
+  ]);
+}
+
+List<ChatAttachment> decodeMessageAttachments(String? encoded) {
+  if (encoded == null) return const [];
+  final rows = jsonDecode(encoded) as List<Object?>;
+  return rows
+      .map((row) {
+        final file = row! as Map<String, Object?>;
+        return ChatAttachment(
+          id: file['id']! as String,
+          name: file['name']! as String,
+          mimeType: file['mimeType']! as String,
+          sizeBytes: file['sizeBytes']! as int,
+        );
+      })
+      .toList(growable: false);
+}
+
 ChatMessage chatMessageFromRow(
   MessageRow row, {
   List<ActivityStep> steps = const [],
@@ -159,15 +191,20 @@ ChatMessage chatMessageFromRow(
     content: row.content,
     createdAt: fromUtcEpochMs(row.createdAtMs),
     steps: steps,
+    attachments: decodeMessageAttachments(row.attachmentsJson),
   );
 }
 
-OutboxMessage outboxMessageFromRow(OutboxMessageRow row) {
+OutboxMessage outboxMessageFromRow(
+  OutboxMessageRow row,
+  List<OutgoingAttachment> attachments,
+) {
   return OutboxMessage(
     clientMessageId: row.clientMessageId,
     conversationId: row.conversationId,
     inboxCardId: row.inboxCardId,
     text: row.content,
+    attachments: attachments,
     status: outboxStatusFromStorage(row.status),
     attemptCount: row.attemptCount,
     errorMessage: row.errorMessage,
@@ -182,6 +219,7 @@ OutboxMessagesTableCompanion outboxMessageToCompanion(OutboxMessage message) {
     conversationId: message.conversationId,
     inboxCardId: Value(message.inboxCardId),
     content: message.text,
+    hasAttachments: Value(message.attachments.isNotEmpty),
     status: outboxStatusToStorage(message.status),
     errorMessage: Value(message.errorMessage),
     attemptCount: Value(message.attemptCount),

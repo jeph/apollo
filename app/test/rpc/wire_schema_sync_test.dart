@@ -64,6 +64,7 @@ void main() {
           'client_message_id': 'msg-1',
           'text': 'Hello 🚀\n```dart\nprint("café");\n```',
           'inbox_card_id': null,
+          'attachments': <Object?>[],
         }),
       );
 

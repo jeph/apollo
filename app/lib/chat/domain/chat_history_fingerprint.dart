@@ -28,6 +28,13 @@ Future<String> computeHistoryPageFingerprint(
     for (final step in message.steps) {
       _appendStepFingerprint(builder, step);
     }
+    for (final attachment in message.attachments) {
+      builder.add(ascii.encode('attachment:'));
+      _appendLengthPrefixed(builder, attachment.id);
+      _appendLengthPrefixed(builder, attachment.name);
+      _appendLengthPrefixed(builder, attachment.mimeType);
+      builder.add(ascii.encode(':${attachment.sizeBytes}\n'));
+    }
   }
   final digest = await sha256.hash(builder.takeBytes());
   return '$historyFingerprintVersion:${encodeLowerHex(digest)}';

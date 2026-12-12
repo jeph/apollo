@@ -4,6 +4,7 @@ const rpcMethodHello = 'hello';
 const rpcMethodPair = 'pair';
 const rpcMethodSetPushToken = 'set_push_token';
 const rpcMethodSend = 'send';
+const rpcMethodGetAttachment = 'get_attachment';
 const rpcMethodStop = 'stop';
 const rpcMethodRespond = 'respond';
 const rpcMethodSync = 'sync';

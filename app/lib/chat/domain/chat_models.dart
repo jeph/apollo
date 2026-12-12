@@ -1,4 +1,6 @@
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
 enum ChatMessageRole { user, assistant }
@@ -169,7 +171,9 @@ final class ChatMessage {
     this.serverMessageId,
     String? clientMessageId,
     List<ActivityStep> steps = const [],
-  }) : conversationId = validateConversationId(conversationId),
+    List<ChatAttachment> attachments = const [],
+  }) : attachments = List.unmodifiable(attachments),
+       conversationId = validateConversationId(conversationId),
        clientMessageId = clientMessageId == null
            ? null
            : validateClientMessageId(clientMessageId),
@@ -183,6 +187,7 @@ final class ChatMessage {
   final ChatMessageRole role;
   final String content;
   final DateTime createdAt;
+  final List<ChatAttachment> attachments;
   final List<ActivityStep> steps;
 
   @override
@@ -197,6 +202,7 @@ final class ChatMessage {
         other.clientMessageId == clientMessageId &&
         other.role == role &&
         other.content == content &&
+        listsEqual(attachments, other.attachments) &&
         other.createdAt == createdAt &&
         _activityStepsEqual(other.steps, steps);
   }
@@ -210,6 +216,7 @@ final class ChatMessage {
     role,
     content,
     createdAt,
+    Object.hashAll(attachments),
     Object.hashAll(steps),
   );
 
@@ -230,7 +237,9 @@ final class IncomingChatMessage {
     this.serverMessageId,
     String? clientMessageId,
     List<ActivityStep>? steps,
-  }) : conversationId = validateConversationId(conversationId),
+    List<ChatAttachment> attachments = const [],
+  }) : attachments = List.unmodifiable(attachments),
+       conversationId = validateConversationId(conversationId),
        clientMessageId = clientMessageId == null
            ? null
            : validateClientMessageId(clientMessageId),
@@ -243,6 +252,7 @@ final class IncomingChatMessage {
   final ChatMessageRole role;
   final String content;
   final DateTime createdAt;
+  final List<ChatAttachment> attachments;
   final List<ActivityStep>? steps;
 
   IncomingChatMessage withSteps(List<ActivityStep>? nextSteps) {
@@ -254,6 +264,7 @@ final class IncomingChatMessage {
       content: content,
       createdAt: createdAt,
       steps: nextSteps,
+      attachments: attachments,
     );
   }
 
@@ -268,6 +279,7 @@ final class IncomingChatMessage {
         other.clientMessageId == clientMessageId &&
         other.role == role &&
         other.content == content &&
+        listsEqual(attachments, other.attachments) &&
         other.createdAt == createdAt &&
         _nullableActivityStepsEqual(other.steps, steps);
   }
@@ -280,6 +292,7 @@ final class IncomingChatMessage {
     role,
     content,
     createdAt,
+    Object.hashAll(attachments),
     steps == null ? null : Object.hashAll(steps!),
   );
 }
@@ -314,13 +327,15 @@ final class OutboxMessage {
     required String text,
     required DateTime createdAt,
     required DateTime updatedAt,
+    List<OutgoingAttachment> attachments = const [],
     this.inboxCardId,
     this.status = OutboxMessageStatus.pending,
     this.attemptCount = 0,
     this.errorMessage,
   }) : clientMessageId = validateClientMessageId(clientMessageId),
        conversationId = validateConversationId(conversationId),
-       text = validateOutgoingMessageText(text),
+       text = validateOutgoingMessageText(text, attachments: attachments),
+       attachments = List.unmodifiable(attachments),
        createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc() {
     if (inboxCardId case final id? when id <= 0) {
@@ -338,6 +353,7 @@ final class OutboxMessage {
   final String clientMessageId;
   final String conversationId;
   final String text;
+  final List<OutgoingAttachment> attachments;
   final int? inboxCardId;
   final OutboxMessageStatus status;
   final int attemptCount;
@@ -352,6 +368,7 @@ final class OutboxMessage {
             other.clientMessageId == clientMessageId &&
             other.conversationId == conversationId &&
             other.text == text &&
+            listsEqual(attachments, other.attachments) &&
             other.inboxCardId == inboxCardId &&
             other.status == status &&
             other.attemptCount == attemptCount &&
@@ -365,6 +382,7 @@ final class OutboxMessage {
     clientMessageId,
     conversationId,
     text,
+    Object.hashAll(attachments),
     inboxCardId,
     status,
     attemptCount,

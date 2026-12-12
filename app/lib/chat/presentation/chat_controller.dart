@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -483,11 +484,20 @@ final class ChatController extends ChangeNotifier {
     }
   }
 
-  Future<bool> submitMessage(String rawText) async {
+  Future<Uint8List> downloadAttachment(ChatAttachment attachment) =>
+      _service.downloadAttachment(attachment);
+
+  Future<bool> submitMessage(
+    String rawText, {
+    List<OutgoingAttachment> attachments = const [],
+  }) async {
     if (showingInbox || _service.connectionSnapshot.isRelayUnreachable) {
       return false;
     }
-    final validationError = outgoingMessageValidationError(rawText);
+    final validationError = outgoingMessageValidationError(
+      rawText,
+      attachments: attachments,
+    );
     if (validationError != null) {
       _composerError = validationError;
       notifyListeners();
@@ -500,8 +510,9 @@ final class ChatController extends ChangeNotifier {
       await _service.enqueueMessage(
         conversationId: currentId,
         rawText: rawText,
+        attachments: attachments,
       );
-    } else if (!await _startThread(rawText)) {
+    } else if (!await _startThread(rawText, attachments)) {
       return false;
     }
     if (!_isDisposed) {
@@ -510,7 +521,10 @@ final class ChatController extends ChangeNotifier {
     return true;
   }
 
-  Future<bool> _startThread(String rawText) async {
+  Future<bool> _startThread(
+    String rawText,
+    List<OutgoingAttachment> attachments,
+  ) async {
     final OutboxMessage enqueued;
     final origin = _page;
     final draft = origin.reply;
@@ -518,6 +532,7 @@ final class ChatController extends ChangeNotifier {
       enqueued = await _service.enqueueNewConversation(
         rawText,
         inboxCardId: draft?.cardId,
+        attachments: attachments,
       );
     } on InboxReplyUnavailableException {
       if (!_isDisposed && _page == origin) {

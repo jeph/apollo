@@ -8,6 +8,8 @@ sealed class ChatException implements Exception {
   String get errorType => switch (this) {
     ChatGatewayUnavailableException() => 'ChatGatewayUnavailableException',
     ChatSendRejectedException() => 'ChatSendRejectedException',
+    ChatAttachmentUnavailableException() =>
+      'ChatAttachmentUnavailableException',
     ChatConversationNotFoundException() => 'ChatConversationNotFoundException',
     ChatConversationConflictException() => 'ChatConversationConflictException',
     ChatUnauthorizedException() => 'ChatUnauthorizedException',
@@ -21,6 +23,10 @@ final class ChatGatewayUnavailableException extends ChatException {
   const new(super.message, {this.reason = ChatUnreachableReason.hermes});
 
   final ChatUnreachableReason reason;
+}
+
+final class ChatAttachmentUnavailableException extends ChatException {
+  const new(super.message);
 }
 
 final class ChatSendRejectedException extends ChatException {

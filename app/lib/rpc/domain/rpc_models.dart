@@ -1,3 +1,4 @@
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
@@ -77,11 +78,13 @@ final class SendReceipt {
     required this.conversationId,
     required this.clientMessageId,
     required this.deduplicated,
+    this.attachments = const [],
   });
 
   final String conversationId;
   final String clientMessageId;
   final bool deduplicated;
+  final List<ChatAttachment> attachments;
 
   @override
   bool operator ==(Object other) {
@@ -89,12 +92,17 @@ final class SendReceipt {
         (other is SendReceipt &&
             other.conversationId == conversationId &&
             other.clientMessageId == clientMessageId &&
-            other.deduplicated == deduplicated);
+            other.deduplicated == deduplicated &&
+            listsEqual(attachments, other.attachments));
   }
 
   @override
-  int get hashCode =>
-      Object.hash(conversationId, clientMessageId, deduplicated);
+  int get hashCode => Object.hash(
+    conversationId,
+    clientMessageId,
+    deduplicated,
+    Object.hashAll(attachments),
+  );
 
   @override
   String toString() =>
@@ -898,7 +906,9 @@ final class RpcHistoryMessage {
     required this.timestampMs,
     this.clientMessageId,
     List<RpcActivityStep> steps = const [],
-  }) : steps = List<RpcActivityStep>.unmodifiable(steps);
+    List<ChatAttachment> attachments = const [],
+  }) : attachments = List.unmodifiable(attachments),
+       steps = List<RpcActivityStep>.unmodifiable(steps);
 
   final int messageId;
   final RpcMessageRole role;
@@ -906,6 +916,7 @@ final class RpcHistoryMessage {
   final int timestampMs;
   final String? clientMessageId;
   final List<RpcActivityStep> steps;
+  final List<ChatAttachment> attachments;
 
   @override
   bool operator ==(Object other) {
@@ -918,6 +929,7 @@ final class RpcHistoryMessage {
         other.content != content ||
         other.timestampMs != timestampMs ||
         other.clientMessageId != clientMessageId ||
+        !listsEqual(attachments, other.attachments) ||
         other.steps.length != steps.length) {
       return false;
     }
@@ -937,6 +949,7 @@ final class RpcHistoryMessage {
     timestampMs,
     clientMessageId,
     Object.hashAll(steps),
+    Object.hashAll(attachments),
   );
 
   @override
@@ -1086,6 +1099,7 @@ final class MessageServerEvent extends RpcServerEvent {
     required this.timestampMs,
     this.messageId,
     this.clientMessageId,
+    this.attachments = const [],
     super.eventId,
   });
 
@@ -1095,6 +1109,7 @@ final class MessageServerEvent extends RpcServerEvent {
   final int timestampMs;
   final int? messageId;
   final String? clientMessageId;
+  final List<ChatAttachment> attachments;
 
   @override
   String get method => rpcEventMessage;
@@ -1109,6 +1124,7 @@ final class MessageServerEvent extends RpcServerEvent {
             other.content == content &&
             other.timestampMs == timestampMs &&
             other.messageId == messageId &&
+            listsEqual(attachments, other.attachments) &&
             other.clientMessageId == clientMessageId);
   }
 
@@ -1121,6 +1137,7 @@ final class MessageServerEvent extends RpcServerEvent {
     messageId,
     clientMessageId,
     eventId,
+    Object.hashAll(attachments),
   );
 
   @override

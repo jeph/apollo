@@ -1,5 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:isolate';
+import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/data/noise_stream_channel.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
@@ -73,8 +77,14 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String clientMessageId,
     required String text,
     int? inboxCardId,
-  }) {
+    List<OutgoingAttachment> attachments = const [],
+  }) async {
+    final error = outgoingAttachmentValidationError(attachments);
+    if (error != null) throw InvalidRpcParamsException(error);
     final params = SendParams(
+      attachments: attachments.isEmpty
+          ? null
+          : await _encodeUploads(attachments),
       conversationId: conversationId,
       clientMessageId: clientMessageId,
       text: text,
@@ -83,11 +93,31 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     if (inboxCardId == null) {
       params.remove('inbox_card_id');
     }
-    return _callTyped(
+    if (attachments.isEmpty) {
+      params.remove('attachments');
+    }
+    return await _callTyped(
       method: rpcMethodSend,
+      failureMessage: attachments.isEmpty
+          ? null
+          : 'Could not send attachments.',
       params: params,
       parse: (json) => sendReceiptFromWire(SendResult.fromJson(json)),
     );
+  }
+
+  @override
+  Future<Uint8List> downloadAttachment(ChatAttachment attachment) async {
+    if (!attachment.isValid) {
+      throw const InvalidRpcParamsException('Invalid attachment.');
+    }
+    final result = await _callTyped(
+      method: rpcMethodGetAttachment,
+      params: GetAttachmentParams(id: attachment.id).toJson(),
+      parse: GetAttachmentResult.fromJson,
+      failureMessage: 'Could not retrieve the attachment.',
+    );
+    return await _decodeDownload(result.dataBase64, attachment.sizeBytes);
   }
 
   @override
@@ -312,6 +342,31 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     }
   }
 }
+
+Future<List<UploadWire>> _encodeUploads(List<OutgoingAttachment> files) =>
+    Isolate.run(
+      () => [
+        for (final file in files)
+          UploadWire(
+            name: file.name,
+            mimeType: file.mimeType,
+            dataBase64: base64Encode(file.bytes),
+          ),
+      ],
+    );
+
+Future<Uint8List> _decodeDownload(String encoded, int expectedSize) =>
+    Isolate.run(() {
+      const invalid = InvalidRpcParamsException('Invalid attachment data.');
+      if (encoded.length != ((expectedSize + 2) ~/ 3) * 4) throw invalid;
+      try {
+        final bytes = base64Decode(encoded);
+        if (bytes.length != expectedSize) throw invalid;
+        return bytes;
+      } on FormatException {
+        throw invalid;
+      }
+    });
 
 final class JsonRpcClientFactory implements ApolloRpcClientFactory {
   const new();

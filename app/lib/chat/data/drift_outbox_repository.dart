@@ -1,4 +1,5 @@
 import 'package:apollo/chat/data/drift_chat_mappers.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
@@ -12,9 +13,7 @@ final class DriftOutboxRepository implements OutboxRepository {
 
   @override
   Stream<List<OutboxMessage>> watchAll() {
-    return _selectOrderedOutbox().watch().map(
-      (rows) => rows.map(outboxMessageFromRow).toList(growable: false),
-    );
+    return _watch(_selectOrderedOutbox());
   }
 
   @override
@@ -22,9 +21,47 @@ final class DriftOutboxRepository implements OutboxRepository {
     final validatedId = validateConversationId(conversationId);
     final query = _selectOrderedOutbox()
       ..where((table) => table.conversationId.equals(validatedId));
-    return query.watch().map(
-      (rows) => rows.map(outboxMessageFromRow).toList(growable: false),
-    );
+    return _watch(query);
+  }
+
+  Stream<List<OutboxMessage>> _watch(
+    SimpleSelectStatement<$OutboxMessagesTableTable, OutboxMessageRow> query,
+  ) {
+    final files = <String, List<OutgoingAttachment>>{};
+    return query.watch().asyncMap((rows) => _hydrate(rows, files));
+  }
+
+  Future<List<OutboxMessage>> _hydrate(
+    List<OutboxMessageRow> rows,
+    Map<String, List<OutgoingAttachment>> files,
+  ) async {
+    final ids = {
+      for (final row in rows)
+        if (row.hasAttachments) row.clientMessageId,
+    };
+    files.removeWhere((id, _) => !ids.contains(id));
+    ids.removeAll(files.keys);
+    if (ids.isNotEmpty) {
+      final uploads =
+          await (_db.select(_db.outboxAttachmentsTable)
+                ..where((table) => table.clientMessageId.isIn(ids))
+                ..orderBy([(table) => OrderingTerm.asc(table.position)]))
+              .get();
+      for (final upload in uploads) {
+        (files[upload.clientMessageId] ??= []).add(
+          OutgoingAttachment(
+            name: upload.name,
+            mimeType: upload.mimeType,
+            bytes: upload.bytes,
+          ),
+        );
+      }
+    }
+    return [
+      for (final row in rows)
+        if (!row.hasAttachments || files.containsKey(row.clientMessageId))
+          outboxMessageFromRow(row, files[row.clientMessageId] ?? const []),
+    ];
   }
 
   @override
@@ -47,7 +84,7 @@ final class DriftOutboxRepository implements OutboxRepository {
                 row.conversationId.isNotInQuery(unacceptedReplies)),
       );
     final rows = await query.get();
-    return rows.map(outboxMessageFromRow).toList(growable: false);
+    return await _hydrate(rows, {});
   }
 
   @override
@@ -57,14 +94,27 @@ final class DriftOutboxRepository implements OutboxRepository {
         await (_db.select(_db.outboxMessagesTable)
               ..where((table) => table.clientMessageId.equals(validatedId)))
             .getSingleOrNull();
-    return row == null ? null : outboxMessageFromRow(row);
+    if (row == null) return null;
+    return (await _hydrate([row], {})).singleOrNull;
   }
 
   @override
   Future<void> enqueue(OutboxMessage message) async {
-    await _db
-        .into(_db.outboxMessagesTable)
-        .insert(outboxMessageToCompanion(message));
+    await _db.batch((batch) {
+      batch.insert(_db.outboxMessagesTable, outboxMessageToCompanion(message));
+      for (final (position, file) in message.attachments.indexed) {
+        batch.insert(
+          _db.outboxAttachmentsTable,
+          OutboxAttachmentsTableCompanion.insert(
+            clientMessageId: message.clientMessageId,
+            position: position,
+            name: file.name,
+            mimeType: file.mimeType,
+            bytes: file.bytes,
+          ),
+        );
+      }
+    });
   }
 
   @override

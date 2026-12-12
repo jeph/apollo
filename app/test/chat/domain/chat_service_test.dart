@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
@@ -93,6 +95,174 @@ void main() {
           OutboxMessageEntry(stillQueued),
         ]),
       );
+    });
+  });
+
+  group('Chat attachments', () {
+    test('should keep files available to retry when a duplicate receipt '
+        'omits their metadata', () async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      await stack.service.connect(_buildTarget());
+      stack.gatewayClient.onSendMessage = (request) async => ChatSendReceipt(
+        conversationId: request.conversationId,
+        clientMessageId: request.clientMessageId,
+        deduplicated: true,
+      );
+      final queued = await stack.service.enqueueNewConversation(
+        '',
+        attachments: [
+          OutgoingAttachment(
+            name: 'file',
+            mimeType: 'text/plain',
+            bytes: Uint8List.fromList([97]),
+          ),
+        ],
+      );
+
+      await stack.service.dispatchOutboxMessage(queued);
+
+      final failed = await stack.outbox.findByClientMessageId(
+        queued.clientMessageId,
+      );
+      expect(failed?.status, OutboxMessageStatus.failed);
+      expect(failed?.attachments, queued.attachments);
+      expect(
+        await stack.messages.listByConversation(queued.conversationId),
+        isEmpty,
+      );
+    });
+
+    const photo = ChatAttachment(
+      id: '0123456789abcdef0123456789abcdef',
+      name: 'café.png',
+      mimeType: 'image/png',
+      sizeBytes: 3,
+    );
+    test('should retry a rejected file without losing its bytes or ID and '
+        'resolve a duplicate receipt to a downloadable file', () async {
+      final stack = await TestChatStack.open(
+        sendError: const ChatSendRejectedException('refused'),
+      );
+      addTearDown(stack.dispose);
+      await stack.service.connect(_buildTarget());
+      final upload = OutgoingAttachment(
+        name: photo.name,
+        mimeType: photo.mimeType,
+        bytes: Uint8List.fromList([0, 255, 128]),
+      );
+      expect(
+        await stack.controller.submitMessage('', attachments: [upload]),
+        isTrue,
+      );
+      await stack.service.waitForOutboxFlush();
+      final failed = await stack.outbox.findByClientMessageId('msg-1');
+      expect(failed?.status, OutboxMessageStatus.failed);
+      expect(failed?.attachments, [upload]);
+      stack.gatewayClient
+        ..sendError = null
+        ..downloads[photo.id] = upload.bytes
+        ..onSendMessage = (request) async => ChatSendReceipt(
+          conversationId: request.conversationId,
+          clientMessageId: request.clientMessageId,
+          deduplicated: true,
+          attachments: const [photo],
+        );
+
+      await stack.controller.retryOutboxMessage('msg-1');
+
+      final expected = RecordedChatSend(
+        conversationId: 'conv-1',
+        clientMessageId: 'msg-1',
+        text: '',
+        attachments: [upload],
+      );
+      expect(stack.gatewayClient.sentMessages, [expected, expected]);
+      expect(await stack.outbox.findByClientMessageId('msg-1'), isNull);
+      final stored = await stack.messages.listByConversation('conv-1');
+      expect(stored.single.attachments, const [photo]);
+      expect(
+        await stack.controller.downloadAttachment(
+          stored.single.attachments.single,
+        ),
+        [0, 255, 128],
+      );
+    });
+
+    test('should accept an eight-file message exactly at the byte limit and '
+        'reject one extra byte before creating a thread', () async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      final small = OutgoingAttachment(
+        name: 'a',
+        mimeType: 'text/plain',
+        bytes: Uint8List(1),
+      );
+      final files = List.filled(maxAttachmentCount, small);
+      const limit = maxAttachmentBytes - (maxAttachmentCount - 1);
+      files[0] = OutgoingAttachment(
+        name: 'b',
+        mimeType: 'application/octet-stream',
+        bytes: Uint8List(limit + 1),
+      );
+      expect(
+        await stack.controller.submitMessage('caption', attachments: files),
+        isFalse,
+      );
+      expect(stack.controller.composerError, isNotNull);
+      expect(await stack.conversations.listAll(), isEmpty);
+      files[0] = OutgoingAttachment(
+        name: 'b',
+        mimeType: 'application/octet-stream',
+        bytes: Uint8List.sublistView(files.first.bytes, 0, limit),
+      );
+      expect(
+        await stack.controller.submitMessage('caption', attachments: files),
+        isTrue,
+      );
+      expect(stack.controller.composerError, isNull);
+    });
+
+    test('should reject empty files, invalid paths, MIME and excessive counts '
+        'before they reach the outbox', () async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      final upload = OutgoingAttachment(
+        name: photo.name,
+        mimeType: photo.mimeType,
+        bytes: Uint8List.fromList([0, 255, 128]),
+      );
+      for (final files in [
+        [
+          OutgoingAttachment(
+            name: 'empty',
+            mimeType: 'text/plain',
+            bytes: Uint8List(0),
+          ),
+        ],
+        [
+          OutgoingAttachment(
+            name: '../file',
+            mimeType: 'text/plain',
+            bytes: upload.bytes,
+          ),
+        ],
+        [OutgoingAttachment(name: 'a', mimeType: 'x/\n', bytes: upload.bytes)],
+        [
+          OutgoingAttachment(
+            name: 'é' * 128,
+            mimeType: 'text/plain',
+            bytes: upload.bytes,
+          ),
+        ],
+        List.filled(maxAttachmentCount + 1, upload),
+      ]) {
+        expect(
+          await stack.controller.submitMessage('hello', attachments: files),
+          isFalse,
+        );
+      }
+      expect(await stack.outbox.watchAll().first, isEmpty);
     });
   });
 

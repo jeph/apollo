@@ -1,11 +1,13 @@
 import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
 enum ChatTurnStatus { started, finished, stopped, failed }
@@ -150,12 +152,15 @@ final class ChatSendReceipt {
     required String conversationId,
     required String clientMessageId,
     required this.deduplicated,
-  }) : conversationId = validateConversationId(conversationId),
+    List<ChatAttachment> attachments = const [],
+  }) : attachments = List.unmodifiable(attachments),
+       conversationId = validateConversationId(conversationId),
        clientMessageId = validateClientMessageId(clientMessageId);
 
   final String conversationId;
   final String clientMessageId;
   final bool deduplicated;
+  final List<ChatAttachment> attachments;
 
   @override
   bool operator ==(Object other) {
@@ -163,12 +168,17 @@ final class ChatSendReceipt {
         (other is ChatSendReceipt &&
             other.conversationId == conversationId &&
             other.clientMessageId == clientMessageId &&
-            other.deduplicated == deduplicated);
+            other.deduplicated == deduplicated &&
+            listsEqual(attachments, other.attachments));
   }
 
   @override
-  int get hashCode =>
-      Object.hash(conversationId, clientMessageId, deduplicated);
+  int get hashCode => Object.hash(
+    conversationId,
+    clientMessageId,
+    deduplicated,
+    Object.hashAll(attachments),
+  );
 }
 
 @immutable
@@ -635,7 +645,10 @@ abstract interface class ChatGatewayClient {
     required String clientMessageId,
     required String text,
     int? inboxCardId,
+    List<OutgoingAttachment> attachments = const [],
   });
+
+  Future<Uint8List> downloadAttachment(ChatAttachment attachment);
 
   Future<void> readInbox({required int throughId});
 

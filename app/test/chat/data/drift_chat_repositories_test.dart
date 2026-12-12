@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
@@ -477,6 +479,140 @@ void main() {
 
         await localStore.clearAll();
         expect(await outbox.listPending(), isEmpty);
+      },
+    );
+
+    const photo = ChatAttachment(
+      id: '0123456789abcdef0123456789abcdef',
+      name: 'café.png',
+      mimeType: 'image/png',
+      sizeBytes: 3,
+    );
+    test('should restore file-only uploads in order after a restart and '
+        'remove their bytes when history arrives', () async {
+      final dir = await Directory.systemTemp.createTemp('task46_uploads_');
+      addTearDown(() async {
+        await dir.delete(recursive: true);
+      });
+      final file = File('${dir.path}/chat.sqlite');
+      final upload = OutboxMessage(
+        conversationId: 'thread',
+        clientMessageId: 'client',
+        text: '',
+        createdAt: _utc(10),
+        updatedAt: _utc(10),
+        attachments: [
+          OutgoingAttachment(
+            name: photo.name,
+            mimeType: photo.mimeType,
+            bytes: Uint8List.fromList([0, 255, 128]),
+          ),
+          OutgoingAttachment(
+            name: 'notes.txt',
+            mimeType: 'text/plain',
+            bytes: utf8.encode('ok'),
+          ),
+        ],
+      );
+      final first = ApolloDatabase(NativeDatabase(file));
+      try {
+        await DriftChatLocalStore(first).enqueueLocalMessage(
+          outboxMessage: upload,
+          conversationCreatedAt: _utc(10),
+        );
+        await DriftOutboxRepository(first)
+            .markSending('client', updatedAt: _utc(11));
+      } finally {
+        await first.close();
+      }
+
+      final reopened = ApolloDatabase(NativeDatabase(file));
+      addTearDown(reopened.close);
+      final queue = DriftOutboxRepository(reopened);
+      await queue.resetInFlightToPending(updatedAt: _utc(12));
+      final pending = OutboxMessage(
+        conversationId: 'thread',
+        clientMessageId: 'client',
+        text: '',
+        createdAt: _utc(10),
+        updatedAt: _utc(12),
+        attemptCount: 1,
+        attachments: upload.attachments,
+      );
+      expect(await queue.listPending(), [pending]);
+      expect(await queue.watchByConversation('thread').first, [pending]);
+      expect(
+        (await DriftConversationRepository(reopened).findById('thread'))
+            ?.latestMessagePreview,
+        'café.png',
+      );
+      const files = [
+        photo,
+        ChatAttachment(
+          id: 'abcdef0123456789abcdef0123456789',
+          name: 'notes.txt',
+          mimeType: 'text/plain',
+          sizeBytes: 2,
+        ),
+      ];
+      await DriftChatLocalStore(reopened).reconcileHistoryPage(
+        conversationId: 'thread',
+        beforeServerMessageId: null,
+        hasMore: false,
+        messages: [
+          IncomingChatMessage(
+            conversationId: 'thread',
+            clientMessageId: 'client',
+            serverMessageId: 7,
+            role: ChatMessageRole.user,
+            content: '',
+            createdAt: _utc(10),
+            attachments: files,
+          ),
+        ],
+      );
+      expect(await queue.watchAll().first, isEmpty);
+      expect(
+        await reopened.select(reopened.outboxAttachmentsTable).get(),
+        isEmpty,
+      );
+      final page = await DriftMessageRepository(reopened).listPage('thread');
+      expect(page.single.attachments, files);
+    });
+
+    test(
+      'should replace the assistant text and attachments by server ID',
+      () async {
+        final original = await localStore.recordServerMessage(
+          IncomingChatMessage(
+            conversationId: 'thread',
+            serverMessageId: 7,
+            role: ChatMessageRole.assistant,
+            content: 'draft',
+            createdAt: _utc(20),
+          ),
+        );
+        await localStore.recordServerMessage(
+          IncomingChatMessage(
+            conversationId: 'thread',
+            serverMessageId: 7,
+            role: ChatMessageRole.assistant,
+            content: 'done',
+            createdAt: _utc(21),
+            attachments: const [photo],
+          ),
+        );
+        expect(await messages.watchByConversation('thread').first, [
+          ChatMessage(
+            localId: original.localId,
+            conversationId: 'thread',
+            serverMessageId: 7,
+            role: ChatMessageRole.assistant,
+            content: 'done',
+            createdAt: _utc(21),
+            attachments: const [photo],
+          ),
+        ]);
       },
     );
 

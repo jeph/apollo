@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
@@ -109,6 +111,224 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
 }
 
 void main() {
+  group('Attachments over Noise', () {
+    const file = ChatAttachment(
+      id: '0123456789abcdef0123456789abcdef',
+      name: 'café.png',
+      mimeType: 'image/png',
+      sizeBytes: 3,
+    );
+    const metadata = {
+      'id': '0123456789abcdef0123456789abcdef',
+      'name': 'café.png',
+      'mime_type': 'image/png',
+      'size_bytes': 3,
+    };
+
+    test(
+      'should upload a file without text and keep its deduplication receipt',
+      () async {
+        final requests = <Object?>[];
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod('send', (json_rpc_2.Parameters params) {
+            requests.add(params.asMap);
+            return const {
+              'conversation_id': 'thread',
+              'client_message_id': 'post',
+              'deduplicated': true,
+              'attachments': [metadata],
+            };
+          });
+        });
+
+        final receipt = await gateway.client.sendMessage(
+          conversationId: 'thread',
+          clientMessageId: 'post',
+          text: '',
+          attachments: [
+            OutgoingAttachment(
+              name: file.name,
+              mimeType: file.mimeType,
+              bytes: Uint8List.fromList([0, 255, 128]),
+            ),
+          ],
+        );
+
+        expect(requests, [
+          {
+            'conversation_id': 'thread',
+            'client_message_id': 'post',
+            'text': '',
+            'attachments': [
+              {
+                'name': 'café.png',
+                'mime_type': 'image/png',
+                'data_base64': 'AP+A',
+              },
+            ],
+          },
+        ]);
+        expect(
+          receipt,
+          ChatSendReceipt(
+            conversationId: 'thread',
+            clientMessageId: 'post',
+            deduplicated: true,
+            attachments: const [file],
+          ),
+        );
+      },
+    );
+
+    test(
+      'should resolve live and history files by opaque ID on demand',
+      () async {
+        const message = {
+          'role': 'assistant',
+          'message_id': 7,
+          'content': '',
+          'timestamp_ms': 1700000000123,
+          'attachments': [metadata],
+        };
+        final downloads = <Object?>[];
+        final gateway = await _connectChat((peer) {
+          peer
+            ..registerMethod(
+              'history',
+              (json_rpc_2.Parameters _) => const {
+                'conversation_id': 'thread',
+                'messages': [
+                  {...message, 'steps': <Object?>[]},
+                ],
+                'fingerprint': 'v2:example',
+                'has_more': false,
+                'unchanged': false,
+              },
+            )
+            ..registerMethod('get_attachment', (json_rpc_2.Parameters params) {
+              downloads.add(params.asMap);
+              return {'data_base64': 'AP+A'};
+            });
+        });
+        final event = gateway.client.events.first;
+        gateway.peer
+          ..sendNotification('message', {
+            ...message,
+            'conversation_id': 'thread',
+            'attachments': [
+              {...metadata, 'name': '../private.png'},
+            ],
+          })
+          ..sendNotification('message', {
+            ...message,
+            'conversation_id': 'thread',
+          });
+
+        final incoming = IncomingChatMessage(
+          conversationId: 'thread',
+          serverMessageId: 7,
+          role: ChatMessageRole.assistant,
+          content: '',
+          createdAt: DateTime.utc(2023, 11, 14, 22, 13, 20, 123),
+          attachments: const [file],
+        );
+        expect(await event, ChatIncomingMessageEvent(incoming));
+        final page = await gateway.client.fetchHistory(
+          conversationId: 'thread',
+        );
+        expect(page.messages, [incoming.withSteps(const [])]);
+        expect(downloads, isEmpty);
+        expect(
+          await gateway.client.downloadAttachment(
+            page.messages.single.attachments.single,
+          ),
+          [0, 255, 128],
+        );
+        expect(downloads, [
+          {'id': file.id},
+        ]);
+      },
+    );
+
+    for (final payload in ['*BAD', 'AQI=', 'AAECAw==']) {
+      test('should reject malformed or wrong-size download $payload', () async {
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod(
+            'get_attachment',
+            (json_rpc_2.Parameters _) => {'data_base64': payload},
+          );
+        });
+        await expectLater(
+          gateway.client.downloadAttachment(file),
+          throwsA(isA<ChatAttachmentUnavailableException>()),
+        );
+      });
+    }
+
+    test(
+      'should preserve binary data across multiple encrypted frames',
+      () async {
+        final bytes = Uint8List(noiseMaxChunkPayloadBytes + 1)
+          ..first = 254
+          ..last = 192;
+        final gateway = await _connectChat((peer) {
+          late String encoded;
+          peer
+            ..registerMethod('send', (json_rpc_2.Parameters params) {
+              encoded = params['attachments'][0]['data_base64'].asString;
+              return {
+                'conversation_id': 'thread',
+                'client_message_id': 'post',
+                'deduplicated': false,
+                'attachments': [
+                  {...metadata, 'size_bytes': bytes.length},
+                ],
+              };
+            })
+            ..registerMethod(
+              'get_attachment',
+              (json_rpc_2.Parameters _) => {'data_base64': encoded},
+            );
+        });
+        final receipt = await gateway.client.sendMessage(
+          conversationId: 'thread',
+          clientMessageId: 'post',
+          text: 'caption',
+          attachments: [
+            OutgoingAttachment(
+              name: file.name,
+              mimeType: file.mimeType,
+              bytes: bytes,
+            ),
+          ],
+        );
+        final retrieved = await gateway.client.downloadAttachment(
+          receipt.attachments.single,
+        );
+        expect(retrieved, bytes);
+      },
+    );
+    test('should leave the gateway connected after a missing file', () async {
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('get_attachment', (json_rpc_2.Parameters _) {
+          throw json_rpc_2.RpcException(
+            -32004,
+            'missing',
+            data: {'reason': 'not_found', 'details': 'Attachment not found'},
+          );
+        });
+      });
+      await expectLater(
+        gateway.client.downloadAttachment(file),
+        throwsA(isA<ChatAttachmentUnavailableException>()),
+      );
+      expect(
+        gateway.client.connectionState,
+        ChatGatewayConnectionState.connected,
+      );
+    });
+  });
+
   group('Push token updates over Noise', () {
     test('should send an opaque token and clear it with null', () async {
       final calls = <Object?>[];
@@ -549,6 +769,7 @@ void main() {
               expect(params['client_message_id'].asString, equals('msg-1'));
               expect(params['text'].asString, equals('Hello Hermes! 🚀'));
               expect(params.asMap, isNot(contains('inbox_card_id')));
+              expect(params.asMap, isNot(contains('attachments')));
               return {
                 'conversation_id': 'conv-alpha',
                 'client_message_id': 'msg-1',
