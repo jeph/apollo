@@ -1,6 +1,13 @@
 # OS / Editors
 .DS_Store
 
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.ph
+*.p8
+
 # Python (plugin/, dev/, dev/fake-llm/)
 plugin/.venv/
 plugin/.pytest_cache/
