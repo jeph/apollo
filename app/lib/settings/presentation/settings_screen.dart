@@ -14,6 +14,22 @@ import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
+class LicensesButton extends StatelessWidget {
+  const new({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: TextButton(
+      onPressed: () => showLicensePage(context: context),
+      child: Text(
+        'Licenses',
+        style: ApolloTypography.quietButtonLabel(context.apolloColors.ink2),
+      ),
+    ),
+  );
+}
+
 class UnpairedSettingsScreen extends StatelessWidget {
   const new({required this.appearanceController, super.key});
 
@@ -24,6 +40,7 @@ class UnpairedSettingsScreen extends StatelessWidget {
     children: [
       _AppearanceSection(controller: appearanceController),
       const UpdatesEntry(),
+      const LicensesButton(),
     ],
   );
 }
@@ -141,6 +158,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         ],
+        const LicensesButton(),
       ],
     );
   }

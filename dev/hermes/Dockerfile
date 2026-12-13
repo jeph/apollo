@@ -1,6 +1,6 @@
 FROM nousresearch/hermes-agent:stable
 
-COPY plugin/pyproject.toml /opt/apollo-plugin/pyproject.toml
+COPY plugin/pyproject.toml plugin/LICENSE /opt/apollo-plugin/
 COPY plugin/src /opt/apollo-plugin/src
 
 RUN set -eu; \

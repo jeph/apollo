@@ -97,7 +97,7 @@ BEGIN
             VALUE "FileDescription", APOLLO_TITLE "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "apollo" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 io.jeph. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Jeph. MIT License." "\0"
             VALUE "OriginalFilename", "apollo.exe" "\0"
             VALUE "ProductName", APOLLO_TITLE "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

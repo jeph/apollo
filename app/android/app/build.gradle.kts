@@ -1,5 +1,8 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import com.google.gms.googleservices.GoogleServicesTask
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -20,6 +23,64 @@ tasks.withType<GoogleServicesTask>().configureEach {
             check(output.deleteRecursively()) { "Cannot remove $output" }
         }
     }
+}
+
+abstract class CollectAndroidLicenses : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val libraries: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun collect() {
+        val notices = sortedMapOf<String, MutableSet<String>>()
+        for (file in libraries.files) {
+            if (file.extension != "aar" && file.extension != "jar") continue
+            ZipFile(file).use { archive ->
+                collectSdkNotices(archive, notices)
+                for (entry in archive.entries()) {
+                    if (entry.isDirectory || !entry.name.matches(licensePath)) continue
+                    val text = archive.getInputStream(entry).bufferedReader().use { it.readText() }
+                    notices.getOrPut(text.trim()) { sortedSetOf() }.add(file.nameWithoutExtension)
+                }
+            }
+        }
+        val output = assets.file("flutter_assets/android_licenses.json").get().asFile
+        output.parentFile.mkdirs()
+        output.writeText(JsonOutput.toJson(notices))
+    }
+
+    private val licensePath = Regex(
+        "(?:META-INF/(?:.*/)?)?(?:LICENSE|NOTICE)(?:[.-].*)?",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun collectSdkNotices(archive: ZipFile, notices: MutableMap<String, MutableSet<String>>) {
+        val index = archive.getEntry("third_party_licenses.json") ?: return
+        val ranges = archive.getInputStream(index).use { JsonSlurper().parse(it) as Map<*, *> }
+        val bundle = archive.getEntry("third_party_licenses.txt")
+        val bytes = archive.getInputStream(bundle).use { it.readBytes() }
+        for ((name, range) in ranges) {
+            val offsets = range as Map<*, *>
+            val start = offsets["start"] as Int
+            val length = offsets["length"] as Int
+            val text = String(bytes, start, length, Charsets.UTF_8).trim()
+            notices.getOrPut(text) { sortedSetOf() }.add(name as String)
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val dependencies = variant.runtimeConfiguration.incoming.artifactView {
+        componentFilter { it is ModuleComponentIdentifier }
+    }
+    val variantName = variant.name.replaceFirstChar { it.uppercase() }
+    val collect = tasks.register<CollectAndroidLicenses>("collect${variantName}Licenses") {
+        libraries.from(dependencies.files)
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(collect, CollectAndroidLicenses::assets)
 }
 
 android {

@@ -2,6 +2,8 @@
 name = "apollo-fake-llm"
 version = "0.1.0"
 description = "Scriptable fake OpenAI-compatible LLM server for local Apollo E2E testing"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.15"
 dependencies = []
 

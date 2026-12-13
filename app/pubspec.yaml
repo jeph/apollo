@@ -51,7 +51,10 @@ dev_dependencies:
 flutter:
   default-flavor: dev
   uses-material-design: true
+  licenses:
+    - assets/fonts/OFL.txt
   assets:
+    - LICENSE
     - path: assets/branding/
       platforms: [macos, windows]
   fonts:

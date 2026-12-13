@@ -18,6 +18,8 @@ RUN set -eu; \
     rm -rf src
 
 COPY src ./src
+COPY LICENSE licenses.sh ./
+RUN bash licenses.sh /out/licenses
 RUN set -eu; \
     touch src/main.rs; \
     mkdir -p /out; \
@@ -40,6 +42,8 @@ RUN apt-get update && \
     useradd --system --no-create-home --uid 10001 apollo
 
 COPY --from=builder /out/apollo-relay /usr/local/bin/apollo-relay
+COPY --from=builder /out/licenses /usr/share/doc/apollo-relay/
+LABEL org.opencontainers.image.licenses="MIT"
 
 ENV RELAY_BIND_ADDR=0.0.0.0:8080
 EXPOSE 8080

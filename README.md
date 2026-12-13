@@ -2,6 +2,8 @@
 
 Apollo is a chat app for people who use [Hermes](https://github.com/NousResearch/hermes-agent) as a personal assistant.
 
+Apollo is available under the [MIT License](LICENSE). See [Licensing](#licensing) for third-party notices.
+
 ## Install the Hermes plugin
 
 Your phone and Hermes both connect to the same relay. If you don't have a relay URL yet, [set up the relay](#set-up-the-relay) first.
@@ -78,6 +80,8 @@ hermes apollo pair
 ```
 
 Open Apollo, tap **Pair with Hermes** and scan the QR code. You can also tap **Paste pairing code** and paste the full `apollo://pair` link. Keep the code private. It works once and expires after five minutes by default. Run the command again if it expires.
+
+On Android, [Google ML Kit](https://developers.google.com/ml-kit/terms) reads the QR code on your device. It sends performance and usage metrics to Google. The scanner does not send camera images or scan results to Google. You can use **Paste pairing code** to skip the scanner.
 
 Run `hermes apollo devices` to see paired phones. To disconnect one, run `hermes apollo revoke <device-id>`. This leaves the chat history on that phone.
 
@@ -311,3 +315,12 @@ Without a client config the app skips notification setup.
 (cd dev && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 (cd dev/fake-llm && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 ```
+
+## Licensing
+
+Apollo’s original code and documentation are [MIT licensed](LICENSE). Keep the copyright and license notice with copies or substantial portions you redistribute. Third-party materials retain their own terms.
+
+- Open **Settings → Licenses** in the app or **Licenses** on the desktop pairing screen. The app includes Flutter and package notices, the [SIL Open Font License 1.1 for Plus Jakarta Sans and Geist Mono](app/assets/fonts/OFL.txt), and [notices for Catppuccin, Highlight.js and native libraries](app/NOTICES). The mockups also use the Catppuccin palette.
+- The relay image contains Apollo’s license and Rust dependency notices in `/usr/share/doc/apollo-relay/`. Debian package copyright files are under `/usr/share/doc/<package>/copyright`.
+- The Hermes plugin includes its own copy of [Apollo’s license](plugin/LICENSE). Hermes installs the Python dependencies separately.
+- The [development guides](.agents/skills/) credit their sources individually. They condense and adapt Google’s [Python](https://google.github.io/styleguide/pyguide.html) and [Rust](https://google.github.io/styleguide/rustguide.html) guides under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), and [Effective Dart](https://dart.dev/effective-dart) and the [Android Kotlin style guide](https://developer.android.com/kotlin/style-guide) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

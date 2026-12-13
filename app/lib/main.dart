@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:apollo/app.dart';
@@ -68,8 +69,28 @@ import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+Stream<LicenseEntry> _androidLicenses() async* {
+  final data = await rootBundle.loadString(
+    'android_licenses.json',
+    cache: false,
+  );
+  final notices = jsonDecode(data) as Map<String, dynamic>;
+  for (final entry in notices.entries) {
+    final packages = (entry.value as List<dynamic>).cast<String>();
+    yield LicenseEntryWithLineBreaks(packages, entry.key);
+  }
+}
+
 Future<void> main() async {
+  // Flutter pins the first registered license above the alphabetical list.
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('LICENSE');
+    yield LicenseEntryWithLineBreaks(const ['Apollo'], text);
+  });
   WidgetsFlutterBinding.ensureInitialized();
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    LicenseRegistry.addLicense(_androidLicenses);
+  }
 
   final environment = AppEnvironment.fromFlavor(
     appFlavor,

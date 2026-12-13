@@ -8,6 +8,7 @@ ENV FAKE_LLM_PORT=8000
 ENV FAKE_LLM_MODEL=fake-gpt
 
 WORKDIR /app
+COPY LICENSE ./
 COPY src ./src
 
 RUN useradd --system --no-create-home --uid 10001 fakellm
