@@ -489,7 +489,7 @@ jobs:
           cat > notes.md <<EOF
           **Android** · Install the signed universal APK. The mapping file is for crash reports.
 
-          **macOS** · Open the signed and notarized universal DMG and drag Apollo to Applications. Supports Apple silicon and Intel.
+          **macOS** · Run \`brew install --cask jeph/tap/apollo\` for the latest release, or open this version's signed and notarized universal DMG and drag Apollo to Applications. Supports Apple silicon and Intel.
 
           **Windows x64** · Extract the entire ZIP and run \`apollo.exe\` inside the Apollo folder. The Windows executable is unsigned.
 
@@ -529,3 +529,53 @@ jobs:
             docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE@$DIGEST"
             gh release edit "v$VERSION" --latest
           fi
+
+  homebrew:
+    name: Update Homebrew cask
+    needs: [version, promote]
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jeph/homebrew-tap
+          path: tap
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the published DMG and generate the cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: bash .github/release/cask.sh
+      - name: Publish the cask with the tap deploy key
+        working-directory: tap
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          if [[ ! -f Casks/apollo.rb ]]; then exit 0; fi
+          git add Casks/apollo.rb
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore(cask): update Apollo to $VERSION"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          (umask 077; printf '%s\n' "${DEPLOY_KEY:?}" > "$work/key")
+          unset DEPLOY_KEY
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$work/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $work/key -o IdentityAgent=none -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts"
+          git remote set-url origin git@github.com:jeph/homebrew-tap.git
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            if [[ $attempt == 3 ]]; then exit 1; fi
+            git fetch origin main
+            if git merge-base --is-ancestor HEAD FETCH_HEAD; then exit 0; fi
+            if git merge-base --is-ancestor FETCH_HEAD HEAD; then exit 1; fi
+            git rebase FETCH_HEAD
+          done

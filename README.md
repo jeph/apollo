@@ -45,7 +45,15 @@ Connect your iPhone, select the `prod` scheme and your phone in Xcode, then choo
 
 ### Desktop
 
-Download Apollo from the [latest release](https://github.com/jeph/apollo/releases/latest).
+On macOS, install Apollo with [Homebrew](https://brew.sh/).
+
+```bash
+brew install --cask jeph/tap/apollo
+```
+
+Update it with `brew upgrade --cask jeph/tap/apollo`.
+
+You can also download Apollo from the [latest release](https://github.com/jeph/apollo/releases/latest).
 
 - **macOS** — Open `apollo-v<version>-macos-universal.dmg` and drag Apollo to Applications. The app is signed and notarized for Apple silicon and Intel Macs.
 - **Windows x64** — Extract the entire `apollo-v<version>-windows-x64.zip` archive and open `Apollo\apollo.exe`. Keep the DLLs and `data` folder beside it. Windows may show a SmartScreen warning because the executable is unsigned.
