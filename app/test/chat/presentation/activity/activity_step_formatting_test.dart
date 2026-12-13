@@ -233,16 +233,18 @@ void main() {
         expect(structured!.displayCount, equals(8));
         expect(
           structured.items,
-          equals(const [
+          equals([
             ActivityStepResultItem(
               title: 'Osteria Lume',
               subtitle: 'osterialume.example',
+              destination: Uri.parse('https://www.osterialume.example/book'),
             ),
             ActivityStepResultItem(
               title: 'Via Tessa',
               subtitle: 'viatessa.example',
+              destination: Uri.parse('https://viatessa.example/menu'),
             ),
-            ActivityStepResultItem(
+            const ActivityStepResultItem(
               title: 'Pasta Fiore',
               subtitle: 'pastafiore.example',
             ),

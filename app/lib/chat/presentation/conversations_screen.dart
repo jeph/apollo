@@ -712,7 +712,7 @@ class _InboxTile extends StatelessWidget {
         child: Semantics(
           button: true,
           selected: selected,
-          child: InkWell(
+          child: ApolloInkWell(
             key: const ValueKey<String>('inbox-row'),
             borderRadius: radius,
             onTap: onTap,
@@ -874,7 +874,7 @@ class _ConversationListTile extends StatelessWidget {
                   : context.apolloColors.sunk
             : Colors.transparent,
         borderRadius: radius,
-        child: InkWell(
+        child: ApolloInkWell(
           onTap: onTap,
           onLongPress: onOpenActions,
           onSecondaryTap: onOpenActions,
@@ -1197,7 +1197,7 @@ class _ActionSheetRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    return InkWell(
+    return ApolloInkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),

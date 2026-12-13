@@ -185,7 +185,7 @@ class _RecentConversationsSection extends StatelessWidget {
           ApolloGroupedCard(
             rows: [
               for (final conversation in conversations)
-                InkWell(
+                ApolloInkWell(
                   onTap: () => onSelect(conversation.id),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(

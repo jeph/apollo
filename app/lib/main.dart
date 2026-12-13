@@ -18,6 +18,7 @@ import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:apollo/config/data/developer_log_sink.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
@@ -60,6 +61,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -227,20 +229,23 @@ Future<void> main() async {
         temporaryDirectory: voiceDirectory,
         createRecorder: AudioRecorder.new,
       ),
-      child: ApolloApp(
-        config: config,
-        appInfoRepository: repository,
-        appearanceController: appearanceController,
-        windowBuilder: isDesktop
-            ? desktopTitleBar(const MethodChannel('apollo/window'))
-            : null,
-        pairingController: pairingController,
-        chatController: chatController,
-        push: push,
-        bubbles: bubbles,
-        updates: android && config.isProd
-            ? const AndroidUpdates(MethodChannel('apollo/updates'))
-            : null,
+      child: ExternalLinks(
+        launch: (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+        child: ApolloApp(
+          config: config,
+          appInfoRepository: repository,
+          appearanceController: appearanceController,
+          windowBuilder: isDesktop
+              ? desktopTitleBar(const MethodChannel('apollo/window'))
+              : null,
+          pairingController: pairingController,
+          chatController: chatController,
+          push: push,
+          bubbles: bubbles,
+          updates: android && config.isProd
+              ? const AndroidUpdates(MethodChannel('apollo/updates'))
+              : null,
+        ),
       ),
     ),
   );

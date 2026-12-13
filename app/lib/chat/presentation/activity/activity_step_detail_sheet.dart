@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/clipboard_copy_feedback.dart';
+import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:material_ui/material_ui.dart';
 
 const IconData defaultActivityStepIcon = Icons.auto_awesome_rounded;
@@ -430,50 +431,66 @@ class _StructuredResultList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < results.items.length; i++)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 7),
-            decoration: i > 0
-                ? BoxDecoration(
-                    border: Border(top: BorderSide(color: colors.line)),
-                  )
-                : null,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(
-                  child: Text(
-                    results.items[i].title,
-                    style: ApolloTypography.rowValue(colors).copyWith(
-                      fontSize: 15,
-                      height: 20 / 15,
-                      color: colors.ink,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (results.items[i].subtitle case final subtitle?) ...[
-                  const SizedBox(width: 12),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 160),
-                    child: Text(
-                      subtitle,
-                      style: ApolloTypography.mono(colors).copyWith(
-                        fontSize: 12,
-                        height: 16 / 12,
-                        color: colors.ink3,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ],
+        for (final (index, item) in results.items.indexed) ...[
+          if (index > 0) Divider(color: colors.line),
+          _ResultRow(item: item),
+        ],
+      ],
+    );
+  }
+}
+
+class _ResultRow extends StatelessWidget {
+  const new({required this.item});
+
+  final ActivityStepResultItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final destination = item.destination;
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Expanded(
+            child: Text(
+              item.title,
+              style: ApolloTypography.rowValue(colors).copyWith(
+                fontSize: 15,
+                height: 20 / 15,
+                color: destination == null ? colors.ink : colors.accent,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-      ],
+          if (item.subtitle case final subtitle?) ...[
+            const SizedBox(width: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Text(
+                subtitle,
+                style: ApolloTypography.mono(
+                  colors,
+                ).copyWith(fontSize: 12, height: 16 / 12, color: colors.ink3),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    if (destination == null) return row;
+    return Semantics(
+      link: true,
+      child: ApolloInkWell(
+        onTap: () => unawaited(ExternalLinks.open(context, destination)),
+        child: row,
+      ),
     );
   }
 }
@@ -499,7 +516,7 @@ class _PopupActionChip extends StatelessWidget {
     return Material(
       color: active ? colors.wash : colors.popSunk,
       borderRadius: BorderRadius.circular(20),
-      child: InkWell(
+      child: ApolloInkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: onPressed,
         child: SizedBox(

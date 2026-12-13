@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -165,7 +166,7 @@ class PromptOptionRow extends StatelessWidget {
       child: Material(
         color: selected ? colors.wash : colors.popSunk,
         borderRadius: radius,
-        child: InkWell(
+        child: ApolloInkWell(
           onTap: enabled ? onTap : null,
           borderRadius: radius,
           child: Container(
@@ -201,7 +202,7 @@ class PromptHeaderButton extends StatelessWidget {
       button: true,
       enabled: onTap != null,
       label: semanticLabel ?? label,
-      child: InkWell(
+      child: ApolloInkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
@@ -250,7 +251,7 @@ class PromptActionButton extends StatelessWidget {
       child: Material(
         color: resolved.background,
         borderRadius: ApolloRadii.buttonBorder,
-        child: InkWell(
+        child: ApolloInkWell(
           onTap: onPressed,
           borderRadius: ApolloRadii.buttonBorder,
           child: Padding(

@@ -240,14 +240,17 @@ class _Waveform extends StatelessWidget {
       decreasedValue: '${math.max(percent - 10, 0)}%',
       onIncrease: seek == null ? null : () => seek(progress + 0.1),
       onDecrease: seek == null ? null : () => seek(progress - 0.1),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapUp: (event) => seek?.call(event.localPosition.dx / width),
-        onHorizontalDragUpdate: (event) =>
-            seek?.call(event.localPosition.dx / width),
-        child: CustomPaint(
-          size: Size(width, 48),
-          painter: _Bars(samples, progress, colors.ink2, colors.accent),
+      child: MouseRegion(
+        cursor: seek == null ? MouseCursor.defer : SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (event) => seek?.call(event.localPosition.dx / width),
+          onHorizontalDragUpdate: (event) =>
+              seek?.call(event.localPosition.dx / width),
+          child: CustomPaint(
+            size: Size(width, 48),
+            painter: _Bars(samples, progress, colors.ink2, colors.accent),
+          ),
         ),
       ),
     );

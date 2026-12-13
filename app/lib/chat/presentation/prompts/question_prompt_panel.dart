@@ -406,7 +406,7 @@ class _QuestionFreeTextField extends StatelessWidget {
                 child: Material(
                   color: buttonBackground,
                   shape: const CircleBorder(),
-                  child: InkWell(
+                  child: ApolloInkWell(
                     key: const ValueKey<String>('question-free-text-send'),
                     onTap: canSend ? onSubmit : null,
                     customBorder: const CircleBorder(),

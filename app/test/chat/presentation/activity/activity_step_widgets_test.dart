@@ -6,6 +6,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,11 +29,12 @@ Widget _wrapTestApp(
   Widget child, {
   Brightness brightness = Brightness.dark,
   bool disableAnimations = true,
+  Future<bool> Function(Uri)? launch,
 }) {
   final theme = brightness == Brightness.dark
       ? ApolloTheme.dark()
       : ApolloTheme.light();
-  return MaterialApp(
+  final app = MaterialApp(
     theme: theme,
     home: MediaQuery(
       data: MediaQueryData(
@@ -42,6 +44,7 @@ Widget _wrapTestApp(
       child: child,
     ),
   );
+  return launch == null ? app : ExternalLinks(launch: launch, child: app);
 }
 
 List<ActivityStep> _sampleDinnerSteps() {
@@ -232,6 +235,7 @@ void main() {
       'open tool and thought detail sheets with copy and raw toggle',
       (tester) async {
         final t0 = DateTime.utc(2026, 12, 10, 19, 26);
+        final opened = <Uri>[];
         final steps = _sampleDinnerSteps();
         final conversation = Conversation(
           id: 'conv-dinner',
@@ -273,6 +277,10 @@ void main() {
               onStartNewConversation: () {},
               onSubmitMessage: (_, {required attachments}) async => true,
             ),
+            launch: (uri) async {
+              opened.add(uri);
+              return true;
+            },
           ),
         );
 
@@ -319,6 +327,8 @@ void main() {
         expect(find.text('Result · 8 found'), findsOneWidget);
         expect(find.text('Osteria Lume'), findsOneWidget);
         expect(find.text('osterialume.example'), findsOneWidget);
+        await tester.tap(find.text('Osteria Lume'));
+        expect(opened, [Uri.parse('https://osterialume.example/book')]);
 
         await tester.tap(
           find.byKey(const ValueKey<String>('step-detail-raw-toggle')),

@@ -1,4 +1,5 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:material_ui/material_ui.dart';
@@ -81,7 +82,7 @@ class _SlashCommandRow extends StatelessWidget {
         key: ValueKey<String>('slash-command-${suggestion.displayCommand}'),
         color: highlighted ? colors.popSunk : Colors.transparent,
         borderRadius: BorderRadius.circular(22),
-        child: InkWell(
+        child: ApolloInkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(22),
           child: Padding(

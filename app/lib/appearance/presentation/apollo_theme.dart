@@ -19,6 +19,9 @@ abstract final class ApolloTheme {
 
   static ThemeData _build(ApolloColors colors, Brightness brightness) {
     final textTheme = ApolloTypography.buildTextTheme(colors);
+    const clickable = ButtonStyle(
+      mouseCursor: WidgetStateMouseCursor.clickable,
+    );
     final colorScheme = ColorScheme(
       brightness: brightness,
       primary: colors.accent,
@@ -54,6 +57,14 @@ abstract final class ApolloTheme {
       dividerColor: colors.line,
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
+      hoverColor: colors.line,
+      iconButtonTheme: const IconButtonThemeData(style: clickable),
+      filledButtonTheme: const FilledButtonThemeData(style: clickable),
+      textButtonTheme: const TextButtonThemeData(style: clickable),
+      menuButtonTheme: const MenuButtonThemeData(style: clickable),
+      radioTheme: const RadioThemeData(
+        mouseCursor: WidgetStateMouseCursor.clickable,
+      ),
       textTheme: textTheme,
       extensions: <ThemeExtension<dynamic>>[colors],
       appBarTheme: AppBarTheme(

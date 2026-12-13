@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
@@ -266,29 +267,26 @@ class _ExpandableActivitySectionState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        _ActivityRow(
+          height: 32,
           onTap: canExpand ? _toggleExpanded : null,
-          child: SizedBox(
-            height: 28,
-            child: Row(
-              children: [
-                if (widget.expandHeader)
-                  Expanded(child: widget.header)
-                else
-                  Flexible(child: widget.header),
-                if (canExpand) ...[
-                  const SizedBox(width: 8),
-                  Icon(
-                    _expanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 16,
-                    color: colors.ink3,
-                  ),
-                ],
+          child: Row(
+            children: [
+              if (widget.expandHeader)
+                Expanded(child: widget.header)
+              else
+                Flexible(child: widget.header),
+              if (canExpand) ...[
+                const SizedBox(width: 8),
+                Icon(
+                  _expanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  size: 16,
+                  color: colors.ink3,
+                ),
               ],
-            ),
+            ],
           ),
         ),
         if (_expanded && canExpand)
@@ -298,6 +296,50 @@ class _ExpandableActivitySectionState
             onSelectStep: (step) => unawaited(_openStepDetail(step)),
           ),
       ],
+    );
+  }
+}
+
+class _ActivityRow extends StatelessWidget {
+  const new({
+    required this.height,
+    required this.onTap,
+    required this.child,
+    this.selected = false,
+  });
+
+  final double height;
+  final VoidCallback? onTap;
+  final Widget child;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    const inset = 10.0;
+    const radius = BorderRadius.all(Radius.circular(14));
+    return SizedBox(
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            left: -inset,
+            right: -inset,
+            child: Material(
+              color: selected ? context.apolloColors.sunk : Colors.transparent,
+              borderRadius: radius,
+              child: ApolloInkWell(
+                onTap: onTap,
+                borderRadius: radius,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: inset),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -382,11 +424,13 @@ class _ActivityStepRow extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
     );
 
-    final rowContent = SizedBox(
+    return _ActivityRow(
       height: 38,
+      onTap: onTap,
+      selected: selected,
       child: Row(
         children: [
-          ColoredBox(
+          Ink(
             color: rowBackground,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -425,30 +469,6 @@ class _ActivityStepRow extends StatelessWidget {
                   .copyWith(fontSize: 12, height: 16 / 12, color: colors.ink3),
             ),
           ],
-        ],
-      ),
-    );
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          if (selected)
-            Positioned(
-              left: -10,
-              right: -10,
-              top: 0,
-              bottom: 0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.sunk,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-          rowContent,
         ],
       ),
     );

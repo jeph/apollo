@@ -112,7 +112,7 @@ class _CardAction extends StatelessWidget {
     final action = continued ? 'Continued in a thread' : 'Reply';
     return Semantics(
       button: true,
-      child: InkWell(
+      child: ApolloInkWell(
         key: ValueKey<String>('inbox-open-${card.cardId}'),
         onTap: onOpen,
         borderRadius: ApolloRadii.switchTrackBorder,

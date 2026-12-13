@@ -52,7 +52,7 @@ class PairingCameraTopBar extends StatelessWidget {
                 child: Material(
                   color: pairingCameraButtonBackground,
                   shape: const CircleBorder(),
-                  child: InkWell(
+                  child: ApolloInkWell(
                     onTap: onClose,
                     customBorder: const CircleBorder(),
                     child: Center(
@@ -230,7 +230,7 @@ class DesktopGatewayCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (status case final status?) ...[
-            InkWell(
+            ApolloInkWell(
               onTap: status.onCheck,
               child: row(
                 'Status',

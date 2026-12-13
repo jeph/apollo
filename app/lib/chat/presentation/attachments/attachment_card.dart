@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_preview.dart';
@@ -85,7 +86,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
               child: Semantics(
                 button: true,
                 label: 'View $name, $description',
-                child: InkWell(
+                child: ApolloInkWell(
                   onTap: () => _open(context),
                   child: ExcludeSemantics(
                     child: _details(colors, description, draft: draft),

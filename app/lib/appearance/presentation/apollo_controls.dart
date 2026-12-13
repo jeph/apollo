@@ -3,6 +3,18 @@ import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
+class ApolloInkWell extends InkWell {
+  const new({
+    required super.onTap,
+    required super.child,
+    super.borderRadius,
+    super.customBorder,
+    super.onLongPress,
+    super.onSecondaryTap,
+    super.key,
+  }) : super(mouseCursor: WidgetStateMouseCursor.clickable);
+}
+
 enum ApolloButtonVariant { primary, soft, quiet, danger }
 
 class ApolloButton extends StatelessWidget {
@@ -33,7 +45,7 @@ class ApolloButton extends StatelessWidget {
       child: Material(
         color: style.background,
         borderRadius: ApolloRadii.buttonBorder,
-        child: InkWell(
+        child: ApolloInkWell(
           onTap: onPressed,
           borderRadius: ApolloRadii.buttonBorder,
           child: Padding(
@@ -122,7 +134,7 @@ class ApolloRoundIconButton extends StatelessWidget {
         child: Material(
           color: transparent ? Colors.transparent : colors.sunk,
           shape: const CircleBorder(),
-          child: InkWell(
+          child: ApolloInkWell(
             onTap: onPressed,
             customBorder: const CircleBorder(),
             child: Center(
@@ -209,7 +221,7 @@ class _SegmentItem<T> extends StatelessWidget {
       child: Material(
         color: isSelected ? colors.bubble : Colors.transparent,
         borderRadius: ApolloRadii.segmentBorder,
-        child: InkWell(
+        child: ApolloInkWell(
           onTap: onTap,
           borderRadius: ApolloRadii.segmentBorder,
           child: SizedBox(
@@ -246,22 +258,18 @@ class ApolloGroupedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.sunk,
-        borderRadius: ApolloRadii.cardBorder,
-      ),
-      child: ClipRRect(
-        borderRadius: ApolloRadii.cardBorder,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) Divider(height: 1, thickness: 1, color: colors.line),
-              rows[i],
-            ],
+    return Material(
+      color: colors.sunk,
+      borderRadius: ApolloRadii.cardBorder,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) Divider(height: 1, thickness: 1, color: colors.line),
+            rows[i],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -278,7 +286,8 @@ class ApolloSwitch extends StatelessWidget {
     final colors = context.apolloColors;
     return Semantics(
       toggled: value,
-      child: GestureDetector(
+      child: ApolloInkWell(
+        borderRadius: ApolloRadii.switchTrackBorder,
         onTap: () => onChanged(!value),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
@@ -363,7 +372,7 @@ class ApolloInfoRow extends StatelessWidget {
     if (onTap == null) {
       return content;
     }
-    return InkWell(onTap: onTap, child: content);
+    return ApolloInkWell(onTap: onTap, child: content);
   }
 }
 

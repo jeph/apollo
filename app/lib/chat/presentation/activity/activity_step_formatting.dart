@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:flutter/foundation.dart';
 
 const defaultLiveActivityLabel = 'Thinking';
@@ -58,21 +59,23 @@ final class ActivityStepInputSection {
 
 @immutable
 final class ActivityStepResultItem {
-  const new({required this.title, this.subtitle});
+  const new({required this.title, this.subtitle, this.destination});
 
   final String title;
   final String? subtitle;
+  final Uri? destination;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is ActivityStepResultItem &&
             other.title == title &&
-            other.subtitle == subtitle);
+            other.subtitle == subtitle &&
+            other.destination == destination);
   }
 
   @override
-  int get hashCode => Object.hash(title, subtitle);
+  int get hashCode => Object.hash(title, subtitle, destination);
 }
 
 @immutable
@@ -628,18 +631,23 @@ ActivityStepResultItem? _parseResultItem(Object? element) {
   if (title == null) {
     return null;
   }
-  final rawSubtitle = _firstNonEmptyString(map, const [
-    'host',
-    'domain',
-    'url',
-    'link',
-    'subtitle',
-    'source',
-  ]);
-  final subtitle = rawSubtitle == null
-      ? null
-      : (_extractHost(rawSubtitle) ?? rawSubtitle);
-  return ActivityStepResultItem(title: title, subtitle: subtitle);
+  final href = _firstNonEmptyString(map, const ['url', 'link']);
+  final destination = ExternalLinks.destination(href);
+  final subtitle = destination == null
+      ? _firstNonEmptyString(map, const [
+          'host',
+          'domain',
+          'url',
+          'link',
+          'subtitle',
+          'source',
+        ])
+      : href;
+  return ActivityStepResultItem(
+    title: title,
+    subtitle: subtitle == null ? null : _extractHost(subtitle) ?? subtitle,
+    destination: destination,
+  );
 }
 
 String _buildRawCopyPayload(ActivityStep step) {

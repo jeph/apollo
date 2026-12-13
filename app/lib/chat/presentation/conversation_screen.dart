@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
@@ -1093,7 +1094,7 @@ class _OutboxStatusMeta extends StatelessWidget {
             ],
           ),
           if (onRetry != null)
-            InkWell(
+            ApolloInkWell(
               onTap: onRetry,
               borderRadius: BorderRadius.circular(8),
               child: Padding(
@@ -1155,7 +1156,7 @@ class _FailedTurnRetrySection extends StatelessWidget {
         Material(
           color: colors.sunk,
           borderRadius: BorderRadius.circular(20),
-          child: InkWell(
+          child: ApolloInkWell(
             key: const ValueKey<String>('retry-failed-turn-button'),
             onTap: onRetry == null ? null : () => unawaited(onRetry!()),
             borderRadius: BorderRadius.circular(20),

@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/presentation/clipboard_copy_feedback.dart';
+import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:apollo/chat/presentation/markdown/catppuccin_code_theme.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -40,7 +42,13 @@ class ApolloMarkdownBody extends StatelessWidget {
       softLineBreak: true,
       extensionSet: md.ExtensionSet.gitHubFlavored,
       styleSheet: _styles[colors] ??= _buildStyleSheet(colors),
-      onTapLink: (text, href, _) => onTapLink?.call(text, href),
+      onTapLink: (text, href, _) {
+        if (onTapLink case final handler?) {
+          handler(text, href);
+          return;
+        }
+        unawaited(ExternalLinks.open(context, ExternalLinks.destination(href)));
+      },
       builders: <String, MarkdownElementBuilder>{
         'pre': _CodeBlockElementBuilder(
           colors: colors,
@@ -230,34 +238,33 @@ class _ApolloCodeBlockCardState extends State<_ApolloCodeBlockCard>
         ? 'code'
         : widget.language!.trim();
 
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Material(
         color: colors.sunk,
         borderRadius: BorderRadius.circular(18),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SelectionContainer.disabled(
-            child: _CodeBlockHeader(
-              label: label,
-              copied: isCopied,
-              colors: colors,
-              onCopy: () => unawaited(copyTextWithFeedback(widget.code)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SelectionContainer.disabled(
+              child: _CodeBlockHeader(
+                label: label,
+                copied: isCopied,
+                colors: colors,
+                onCopy: () => unawaited(copyTextWithFeedback(widget.code)),
+              ),
             ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-            child: widget.selectable
-                ? SelectableText.rich(highlighted)
-                : Text.rich(highlighted),
-          ),
-        ],
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              child: widget.selectable
+                  ? SelectableText.rich(highlighted)
+                  : Text.rich(highlighted),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -294,7 +301,7 @@ class _CodeBlockHeader extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          InkWell(
+          ApolloInkWell(
             onTap: onCopy,
             borderRadius: BorderRadius.circular(12),
             child: Padding(

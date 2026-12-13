@@ -429,7 +429,7 @@ class _ModelPickerHeader extends StatelessWidget {
               button: true,
               enabled: !isSubmitting,
               label: 'Back to providers',
-              child: InkWell(
+              child: ApolloInkWell(
                 key: const ValueKey<String>('model-picker-back-button'),
                 onTap: isSubmitting ? null : onBack,
                 borderRadius: BorderRadius.circular(12),
@@ -497,7 +497,7 @@ class _MenuSearchField extends StatelessWidget {
     final colors = context.apolloColors;
     final hasText = controller.text.isNotEmpty;
 
-    return Container(
+    return Ink(
       height: 46,
       decoration: BoxDecoration(
         color: colors.popSunk,
@@ -533,7 +533,7 @@ class _MenuSearchField extends StatelessWidget {
             Semantics(
               button: true,
               label: 'Clear search',
-              child: InkWell(
+              child: ApolloInkWell(
                 key: const ValueKey<String>('model-picker-clear-search'),
                 onTap: enabled ? controller.clear : null,
                 borderRadius: BorderRadius.circular(12),

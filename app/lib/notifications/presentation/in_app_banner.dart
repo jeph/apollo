@@ -1,4 +1,5 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
@@ -45,7 +46,7 @@ final class InAppBanner extends StatelessWidget {
           side: BorderSide(color: colors.line),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: ApolloInkWell(
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 18, 12),
