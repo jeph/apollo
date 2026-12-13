@@ -32,8 +32,8 @@ class InboxScreen extends StatefulWidget {
 
 class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   final GlobalKey _listKey = GlobalKey();
-  int? _lastSeen;
-  int? _firstUnread;
+  int _lastSeen = 0;
+  int? _lowestUnreadId;
   bool _readScheduled = false;
 
   @override
@@ -51,13 +51,13 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _updateUnread([int start = 0]) {
-    final seen = _lastSeen;
-    final index = widget.cards.indexWhere(
-      (card) => !card.isRead && (seen == null || card.cardId > seen),
-      start,
-    );
-    _firstUnread = index == -1 ? null : widget.cards[index].cardId;
+  void _updateUnread() {
+    int? lowest;
+    for (final card in widget.cards) {
+      if (card.isRead || card.cardId <= _lastSeen) continue;
+      if (lowest == null || card.cardId < lowest) lowest = card.cardId;
+    }
+    _lowestUnreadId = lowest;
   }
 
   @override
@@ -75,7 +75,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   }
 
   void _scheduleRead() {
-    if (_readScheduled || _firstUnread == null) {
+    if (_readScheduled || _lowestUnreadId == null) {
       return;
     }
     _readScheduled = true;
@@ -86,7 +86,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   }
 
   void _readVisibleCards() {
-    final unread = _firstUnread;
+    final unread = _lowestUnreadId;
     if (!mounted ||
         unread == null ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
@@ -99,6 +99,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     if (list is! RenderSliverList || list.geometry?.visible != true) {
       return;
     }
+    var throughId = _lastSeen;
     for (
       var child = list.firstChild;
       child != null;
@@ -108,23 +109,16 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
       if (row.isOdd) {
         continue;
       }
-      final index = _cardIndex(row);
-      final card = widget.cards[index];
-      if (card.cardId < unread) {
-        return;
-      }
       final start = list.childMainAxisPosition(child);
-      if (start >= list.geometry!.paintExtent) {
-        return;
-      }
-      if (start + child.size.height <= 0) {
-        continue;
-      }
-      _lastSeen = card.cardId;
-      _updateUnread(index + 1);
-      widget.onRead(card.cardId);
-      return;
+      if (start >= list.geometry!.paintExtent) break;
+      if (start + child.size.height <= 0) continue;
+      final id = widget.cards[_cardIndex(row)].cardId;
+      if (id > throughId) throughId = id;
     }
+    if (throughId < unread) return;
+    _lastSeen = throughId;
+    _updateUnread();
+    widget.onRead(throughId);
   }
 
   @override

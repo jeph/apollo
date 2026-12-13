@@ -101,6 +101,20 @@ void main() {
       },
     );
 
+    testWidgets('should read through the highest visible ID even when an '
+        'older message arrived late', (tester) async {
+      final seen = <int>[];
+      final cards = [
+        _card(3, createdAt: DateTime(2026, 12, 12, 0, 18)),
+        _card(1, createdAt: DateTime(2026, 12, 12, 2, 5)),
+        _card(2, createdAt: DateTime(2026, 12, 12, 8, 30)),
+      ];
+      await tester.pumpWidget(_app(_inbox(cards, onRead: seen.add)));
+      await tester.pumpWidget(_app(_inbox([...cards], onRead: seen.add)));
+
+      expect(seen, [3]);
+    });
+
     testWidgets(
       'should defer reading an arrival until the covering route closes',
       (tester) async {
@@ -269,8 +283,8 @@ void main() {
       stack = await TestChatStack.open(
         syncedInbox: [
           _card(1, isRead: true),
-          _card(2),
-          _card(3, title: 'Lease', content: 'Call\nthe landlord'),
+          _card(2, title: 'Lease', content: 'Call\nthe landlord'),
+          _card(3, createdAt: _now.subtract(const Duration(hours: 1))),
         ],
       );
     });

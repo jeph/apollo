@@ -160,6 +160,8 @@ class _MarkdownSection extends StatelessWidget {
     return MarkdownBody(
       data: data,
       selectable: selectLocally,
+      contextMenuBuilder: (_, state) =>
+          AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
       softLineBreak: true,
       extensionSet: _extensionSet,
       styleSheet: _styles[colors] ??= _buildStyleSheet(colors),
