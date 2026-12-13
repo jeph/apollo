@@ -99,10 +99,8 @@ abstract class ApolloActivity(
         super.onStart()
         val warm = app.chatEngine != null
         if (fragment == null) attachChat()
-        val host = requireNotNull(overlay)
-        if (this is BubbleActivity) host.expand()
+        requireNotNull(overlay).start()
         if (isFinishing) return
-        host.start()
         val launch = pendingIntent ?: return
         pendingIntent = null
         if (warm) fragment?.onNewIntent(launch)

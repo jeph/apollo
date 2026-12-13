@@ -17,6 +17,7 @@ import androidx.core.view.doOnLayout
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.jeph.apollo.BubbleActivity
 
 class OverlayHost(
     private val activity: Activity,
@@ -29,7 +30,6 @@ class OverlayHost(
     private var transition: ValueAnimator? = null
     private var progress = 0f
     private var closing = false
-    private var pendingBackground = false
     private var openingSettings = false
     private var pickingFile = false
     private val permitted get() = Settings.canDrawOverlays(activity)
@@ -45,8 +45,11 @@ class OverlayHost(
         }
     }
 
-    fun expand() {
-        pendingBackground = false
+    fun start() {
+        if (activity !is BubbleActivity) {
+            preferences.activityVisible = true
+            return
+        }
         if (preferences.expanded) return
         surface.alpha = 0f
         if (!preferences.enabled || !permitted) {
@@ -57,12 +60,9 @@ class OverlayHost(
         channel.invokeMethod("visibility", true)
     }
 
-    fun start() {
-        if (!preferences.expanded) preferences.activityVisible = true
-    }
-
     fun resume() {
         start()
+        if (activity.isFinishing) return
         if (openingSettings) {
             openingSettings = false
             if (permitted) preferences.enabled = true
@@ -97,7 +97,6 @@ class OverlayHost(
     }
 
     fun stop() {
-        pendingBackground = false
         if (pickingFile && preferences.expanded) return
         hide()
         preferences.activityVisible = false
@@ -250,27 +249,7 @@ class OverlayHost(
         if (!preferences.expanded || closing) return
         closing = true
         val row = strip
-        if (row == null || !row.isLaidOut) finishClosing() else animate(row, opening = false)
-    }
-
-    private fun finishClosing() {
-        val panel = surface
-        pendingBackground = true
-        hide()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && panel.isHardwareAccelerated) {
-            panel.viewTreeObserver.registerFrameCommitCallback {
-                panel.postOnAnimation { backgroundAfterDraw() }
-            }
-            panel.invalidate()
-        } else {
-            panel.postOnAnimation { panel.postOnAnimation { backgroundAfterDraw() } }
-        }
-    }
-
-    private fun backgroundAfterDraw() {
-        if (!pendingBackground) return
-        pendingBackground = false
-        background()
+        if (row == null || !row.isLaidOut) background() else animate(row, opening = false)
     }
 
     private fun background() {
@@ -321,7 +300,7 @@ class OverlayHost(
                 reveal.set(bounds)
                 reveal.bottom = bounds.top + (bounds.height() * expansion).toInt()
                 panel.clipBounds = if (progress == 1f) null else reveal
-                if (!opening && it.animatedFraction == 1f) finishClosing()
+                if (!opening && it.animatedFraction == 1f) background()
             }
         }
         transition = animator
