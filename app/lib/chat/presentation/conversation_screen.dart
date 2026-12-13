@@ -591,7 +591,18 @@ class _JumpToBottomButton extends StatelessWidget {
       child: ApolloRoundIconButton(
         tooltip: 'Jump to bottom',
         transparent: true,
-        onPressed: () => controller.jumpTo(controller.position.minScrollExtent),
+        onPressed: () async {
+          final bottom = controller.position.minScrollExtent;
+          if (MediaQuery.disableAnimationsOf(context)) {
+            controller.jumpTo(bottom);
+            return;
+          }
+          await controller.animateTo(
+            bottom,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+          );
+        },
         icon: const Icon(Icons.arrow_downward_rounded),
       ),
     );

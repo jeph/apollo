@@ -155,7 +155,14 @@ void main() {
 
         await back(tester);
         expect(tester.getTopLeft(dinner), dinnerPosition);
-        await tap(tester, jump);
+        final scroll = tester.widget<CustomScrollView>(history).controller!;
+        final start = scroll.offset;
+        await tester.tap(jump);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(scroll.offset, inExclusiveRange(0, start));
+        await tester.pump(const Duration(milliseconds: 170));
+        expect(scroll.offset, 0);
         expect(find.text('Dinner item 101').hitTestable(), findsOneWidget);
         expect(jump, findsNothing);
         await tap(tester, find.byTooltip('Conversations'));
