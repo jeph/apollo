@@ -12,21 +12,6 @@ const List<String> _weekdayNames = [
   'Sunday',
 ];
 
-const List<String> _monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
 const List<String> _shortWeekdayNames = [
   'Mon',
   'Tue',
@@ -82,8 +67,8 @@ String formatTimeOfDayGreeting(DateTime localTime) {
 
 String formatLongCalendarDate(DateTime localTime) {
   final weekday = _weekdayNames[localTime.weekday - 1];
-  final month = _monthNames[localTime.month - 1];
-  return '$weekday ${localTime.day} $month';
+  final month = _shortMonthNames[localTime.month - 1];
+  return '$weekday $month ${localTime.day}';
 }
 
 String formatConversationTimestamp(

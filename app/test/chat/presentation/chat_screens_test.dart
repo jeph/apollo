@@ -190,7 +190,7 @@ void main() {
         await tester.pumpWidget(_buildShell(stack: stack));
         await settleLiveStreams(tester);
 
-        expect(find.text('Thursday 10 December'), findsOneWidget);
+        expect(find.text('Thursday Dec 10'), findsOneWidget);
         expect(find.text('Good evening'), findsOneWidget);
         expect(find.text('Ask anything'), findsOneWidget);
         expect(find.text('Pick up where you left off'), findsNothing);
@@ -204,6 +204,7 @@ void main() {
         await settleLiveStreams(tester);
 
         expect(stack.controller.activeConversationId, equals('conv-1'));
+        expect(find.text('Thursday Dec 10'), findsOneWidget);
         expect(
           find.text('Find a table for four on Saturday 🍝'),
           findsNWidgets(2),

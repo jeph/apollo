@@ -261,7 +261,7 @@ void main() {
         );
         expect(find.text('[Replying to maintenance]'), findsOneWidget);
         expect(find.text('Today'), findsOneWidget);
-        expect(find.text('Saturday 12 December'), findsNothing);
+        expect(find.text('Saturday Dec 12'), findsNothing);
         expect(find.text('Continued in a thread'), findsNothing);
         expect(
           tester.getTopLeft(find.text('Backup check')).dy,

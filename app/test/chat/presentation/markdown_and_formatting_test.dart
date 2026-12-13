@@ -41,7 +41,7 @@ void main() {
       final today = DateTime(2026, 12, 10, 19, 26);
       final earlierDay = DateTime(2026, 12, 8, 9, 5);
 
-      expect(formatLongCalendarDate(today), 'Thursday 10 December');
+      expect(formatLongCalendarDate(today), 'Thursday Dec 10');
       expect(formatConversationTimestamp(today, now: today), equals('7:26 PM'));
       expect(
         formatConversationTimestamp(earlierDay, now: today),
