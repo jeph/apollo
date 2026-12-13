@@ -29,8 +29,6 @@ class _VoiceMemoState extends State<VoiceMemo> with WidgetsBindingObserver {
   StreamSubscription<bool>? _playing;
   bool _failed = false;
   bool _active = false;
-  bool _muted = false;
-  double _speed = 1;
   Duration _position = Duration.zero;
 
   @override
@@ -88,18 +86,6 @@ class _VoiceMemoState extends State<VoiceMemo> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _changeSpeed() async {
-    final next = _speed == 2 ? 1.0 : _speed + 0.5;
-    await _track!.setSpeed(next);
-    if (mounted) setState(() => _speed = next);
-  }
-
-  Future<void> _toggleSound() async {
-    final muted = !_muted;
-    await _track!.setMuted(muted: muted);
-    if (mounted) setState(() => _muted = muted);
-  }
-
   void _seek(double fraction) {
     final position = _track!.duration * fraction.clamp(0, 1);
     setState(() => _position = position);
@@ -114,7 +100,6 @@ class _VoiceMemoState extends State<VoiceMemo> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final track = _track;
     return Align(
       alignment: Alignment.centerLeft,
       widthFactor: 1,
@@ -145,21 +130,8 @@ class _VoiceMemoState extends State<VoiceMemo> with WidgetsBindingObserver {
                         color: colors.ink2,
                         icon: const Icon(Icons.file_download_outlined),
                       ),
-                    ] else ...[
+                    ] else
                       ..._timeline(colors),
-                      IconButton(
-                        tooltip: _muted ? 'Unmute' : 'Mute',
-                        onPressed: track == null
-                            ? null
-                            : () => unawaited(_control(_toggleSound)),
-                        color: colors.ink2,
-                        icon: Icon(
-                          _muted
-                              ? Icons.volume_off_rounded
-                              : Icons.volume_up_rounded,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -194,11 +166,7 @@ class _VoiceMemoState extends State<VoiceMemo> with WidgetsBindingObserver {
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
-      const SizedBox(width: 6),
-      _SpeedButton(
-        speed: _speed,
-        onTap: track == null ? null : () => unawaited(_control(_changeSpeed)),
-      ),
+      const SizedBox(width: 12),
     ];
   }
 
@@ -245,43 +213,6 @@ class _VoiceMemoState extends State<VoiceMemo> with WidgetsBindingObserver {
 String _clock(Duration time) {
   final seconds = time.inSeconds.remainder(60).toString().padLeft(2, '0');
   return '${time.inMinutes}:$seconds';
-}
-
-class _SpeedButton extends StatelessWidget {
-  const new({required this.speed, required this.onTap});
-  final double speed;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    final label = speed == 1.5 ? '1.5X' : '${speed.toInt()}X';
-    return Semantics(
-      container: true,
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 5),
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 38),
-            padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 5),
-            decoration: BoxDecoration(
-              color: colors.popSunk,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              semanticsLabel: 'Playback speed $label',
-              style: ApolloTypography.caption(colors)
-                  .copyWith(fontWeight: FontWeight.w700, color: colors.ink),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _Waveform extends StatelessWidget {
