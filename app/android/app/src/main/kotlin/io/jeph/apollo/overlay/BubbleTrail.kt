@@ -263,13 +263,13 @@ internal open class BubbleTrail(context: Context) : View(context) {
     private fun drawTarget(canvas: Canvas) {
         canvas.save()
         canvas.translate(targetX, targetY)
-        val radius = if (hit) 46f else 36f
+        val targetRadius = if (hit) radius + 4f else radius
         fill.color = if (hit) 0xfff38ba8.toInt() else 0xdd1e1e2e.toInt()
-        canvas.drawCircle(0f, 0f, radius, fill)
+        canvas.drawCircle(0f, 0f, targetRadius, fill)
         fill.color = Color.WHITE
         fill.style = Paint.Style.STROKE
         fill.strokeWidth = 2f
-        canvas.drawCircle(0f, 0f, radius, fill)
+        canvas.drawCircle(0f, 0f, targetRadius, fill)
         fill.strokeWidth = 3f
         canvas.drawLine(-10f, -10f, 10f, 10f, fill)
         canvas.drawLine(-10f, 10f, 10f, -10f, fill)
