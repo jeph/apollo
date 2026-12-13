@@ -131,7 +131,7 @@ function navigate(page) {
   desktop.querySelector('.dock').hidden = ['inbox', 'dinner', 'backup'].includes(page);
   const entry = desktop.querySelector('.dock .entry');
   entry.classList.toggle('filled', page === 'lisbon');
-  entry.querySelector('span').textContent = page === 'lisbon' ? 'Make a matching one for Porto' : page === 'new' ? 'Ask Hermes anything' : 'Message Hermes';
+  entry.querySelector('span').textContent = page === 'lisbon' ? 'Make a matching one for Porto' : page === 'new' ? 'Ask anything' : 'Ask a follow-up';
   const scroller = stream.parentElement;
   scroller.scrollTop = ['dinner', 'backup'].includes(page) ? scroller.scrollHeight : 0;
 }

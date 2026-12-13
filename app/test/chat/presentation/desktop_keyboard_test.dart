@@ -53,7 +53,6 @@ Future<void> _pumpComposer(
       theme: ApolloTheme.dark(),
       home: Scaffold(
         body: ChatComposer(
-          placeholder: 'Ask Hermes',
           connectionSnapshot: connection,
           isWorking: working,
           onStop: () async {},
@@ -188,7 +187,10 @@ void main() {
     ) async {
       await _pumpComposer(tester, []);
       final center = tester.getCenter(find.byIcon(Icons.add_rounded)).dy;
-      expect(tester.getCenter(find.text('Ask Hermes')).dy, closeTo(center, 1));
+      expect(
+        tester.getCenter(find.text('Ask anything')).dy,
+        closeTo(center, 1),
+      );
 
       await tester.enterText(_input, 'What changed?');
       await tester.pumpAndSettle();

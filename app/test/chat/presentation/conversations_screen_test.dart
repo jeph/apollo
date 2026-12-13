@@ -188,13 +188,13 @@ void main() {
       await launch(tester, const Size(390, 844));
       await tester.tap(find.text('Dinner plans'));
       await tester.pump();
-      expect(find.text('Ask Hermes anything'), findsNothing);
+      expect(find.text('Ask anything'), findsNothing);
       expect(tester.getCenter(input).dx, inExclusiveRange(0, 390));
       await settleLiveStreams(tester);
 
       await tester.binding.handlePopRoute();
       await tester.pump();
-      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Ask anything'), findsOneWidget);
       expect(input, findsOneWidget);
       await settleLiveStreams(tester);
     });
@@ -210,7 +210,7 @@ void main() {
       await tap(tester, find.byTooltip('Close conversations'));
       expect(find.text('Before 9'), findsOneWidget);
       await back(tester);
-      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Ask anything'), findsOneWidget);
     });
 
     testWidgets(
@@ -330,7 +330,7 @@ void main() {
         await back(tester);
         expect(find.text('Lease renewal'), findsNWidgets(2));
         await back(tester);
-        expect(find.text('Ask Hermes anything'), findsOneWidget);
+        expect(find.text('Ask anything'), findsOneWidget);
         expect(list, findsOneWidget);
         await tester.binding.handlePopRoute();
         await tester.pump();
@@ -361,7 +361,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Lease renewal'), findsOneWidget);
       await back(tester);
-      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Ask anything'), findsOneWidget);
       expect(find.text('Dinner plans'), findsNothing);
     });
 

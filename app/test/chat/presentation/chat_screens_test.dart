@@ -119,7 +119,7 @@ void main() {
 
         expect(find.text('Thursday 10 December'), findsOneWidget);
         expect(find.text('Good evening'), findsOneWidget);
-        expect(find.text('Ask Hermes anything'), findsOneWidget);
+        expect(find.text('Ask anything'), findsOneWidget);
         expect(find.text('Pick up where you left off'), findsNothing);
 
         await tester.enterText(

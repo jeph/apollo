@@ -529,7 +529,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         connectionSnapshot: widget.connectionSnapshot,
         placeholder: widget.inboxCard == null
             ? 'Ask a follow-up'
-            : 'Reply to Hermes',
+            : 'Write a reply',
         slashCommands: widget.slashCommands,
         onSubmit: _handleSubmitMessage,
         isWorking: widget.isWorking,

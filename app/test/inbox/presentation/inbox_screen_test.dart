@@ -203,7 +203,7 @@ void main() {
       await tester.pumpWidget(_app(_thread(_card(1, title: 'Backup check'))));
       expect(find.text('Backup check'), findsNWidgets(2));
       expect(find.text('Today'), findsOneWidget);
-      expect(find.text('Reply to Hermes'), findsOneWidget);
+      expect(find.text('Write a reply'), findsOneWidget);
       expect(find.text('Reply'), findsNothing);
       expect(find.text('Continued in a thread'), findsNothing);
     });

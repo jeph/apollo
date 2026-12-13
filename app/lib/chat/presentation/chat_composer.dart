@@ -40,8 +40,8 @@ typedef SubmitChatMessage = Future<bool> Function(
 
 class ChatComposer extends StatefulWidget {
   const new({
-    required this.placeholder,
     required this.onSubmit,
+    this.placeholder = 'Ask anything',
     this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.slashCommands = const [],
     this.isWorking = false,

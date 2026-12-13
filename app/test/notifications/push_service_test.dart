@@ -327,7 +327,7 @@ void main() {
       tester,
     ) async {
       await choose(tester, 'Not now');
-      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Ask anything'), findsOneWidget);
       expect(messaging.prompts, 0);
       expect((await consent.load()).pairing, isNull);
       expect(client.pushRequests, isEmpty);
@@ -336,7 +336,7 @@ void main() {
     testWidgets('should enter chat without push after denial', (tester) async {
       messaging.enabled = false;
       await choose(tester, 'Allow notifications');
-      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Ask anything'), findsOneWidget);
       expect(messaging.prompts, 1);
       expect((await consent.load()).pairing, isNull);
       expect(client.pushRequests, isEmpty);
@@ -349,7 +349,7 @@ void main() {
       expect((await consent.load()).enabledPairing, _pairing);
       expect(client.pushRequests, [(fid: _fid, requestId: _id)]);
       expect(client.pushConfirmations, isEmpty);
-      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Ask anything'), findsOneWidget);
     });
     testWidgets(
       'should confirm only once when a challenge beats the begin response',
@@ -419,7 +419,7 @@ void main() {
       await launch(tester);
       await push.refresh();
       expect(client.pushRequests, [(fid: _fid, requestId: _id)]);
-      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Ask anything'), findsOneWidget);
       client.pushError = null;
       await tester.pump(const Duration(minutes: 20));
       expect(client.pushRequests.last, (fid: _fid, requestId: _answer));
@@ -561,7 +561,7 @@ void main() {
       expect(stack.controller.showingInbox, isTrue);
       await tester.binding.handlePopRoute();
       await settleLiveStreams(tester);
-      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Ask anything'), findsOneWidget);
       expect(find.byTooltip('Conversations'), findsOneWidget);
     });
     testWidgets('should prefer a newer tap over a delayed launch', (

@@ -93,7 +93,6 @@ class NewConversationScreen extends StatelessWidget {
         ConstrainedBox(
           constraints: constraints.loosen(),
           child: ChatComposer(
-            placeholder: 'Ask Hermes anything',
             connectionSnapshot: connectionSnapshot,
             slashCommands: slashCommands,
             onSubmit: onSubmitMessage,

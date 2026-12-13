@@ -314,7 +314,7 @@ void main() {
           ),
         );
 
-        expect(find.text('Ask Hermes anything'), findsOneWidget);
+        expect(find.text('Ask anything'), findsOneWidget);
         expect(find.byType(CheckedModeBanner), findsOneWidget);
 
         await _openSettingsFromNewConversation(tester);
@@ -359,7 +359,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(find.text('Ask anything'), findsOneWidget);
       await settleLiveStreams(tester);
       expect(find.byType(CheckedModeBanner), findsNothing);
     });
@@ -508,7 +508,7 @@ void main() {
         await tester.tap(find.byTooltip('Close'));
         await settleLiveStreams(tester);
 
-        expect(find.text('Ask Hermes anything'), findsOneWidget);
+        expect(find.text('Ask anything'), findsOneWidget);
         expect(
           await tester.runAsync(() => chatStack.conversations.listAll()),
           hasLength(1),

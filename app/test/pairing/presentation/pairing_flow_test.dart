@@ -428,7 +428,7 @@ void main() {
         await tester.tap(find.text('Continue'));
         await settleLiveStreams(tester);
 
-        expect(find.text('Ask Hermes anything'), findsOneWidget);
+        expect(find.text('Ask anything'), findsOneWidget);
       },
     );
 
@@ -580,7 +580,7 @@ void main() {
         await controller.load();
         await tester.pumpAndSettle();
 
-        expect(find.text('Ask Hermes anything'), findsOneWidget);
+        expect(find.text('Ask anything'), findsOneWidget);
         await settleLiveStreams(tester);
         expect(find.text('This phone is no longer paired'), findsNothing);
 

@@ -85,6 +85,7 @@ void main() {
       expect(input, findsNothing);
       await tester.tap(find.text('New conversation'));
       await tester.pumpAndSettle();
+      expect(find.text('Ask anything'), findsOneWidget);
       await tester.enterText(input, 'Tokyo train');
       await tester.pump();
       await tester.tap(find.byTooltip('Send message'));
