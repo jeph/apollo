@@ -216,7 +216,7 @@ class SessionEventHub:
             method == rpc_domain.EVENT_MESSAGE
             and params.get("role") == wire_models.WireMessageRole.ASSISTANT
         ):
-            history = slot.activity(key)
+            history = [] if "activity" in params else slot.activity(key)
             slot.clear(key)
             history.append((method, params))
             return history
@@ -389,6 +389,7 @@ class RpcChatEventPublisher:
                 )
             )
         wire_payload = wire_models.MessageEventParams(
+            activity=wire_models.completed_activity(event.steps),
             event_id=event_id,
             conversation_id=event.conversation_id,
             role=wire_models.WireMessageRole(event.role.value),

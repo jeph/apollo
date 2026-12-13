@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from apollo_plugin.chat import conversations, event_broadcaster
+from apollo_plugin.chat import activity, conversations, event_broadcaster
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.rpc import domain as rpc_domain
 
@@ -44,6 +44,58 @@ class _SlowEventSender:
 
 
 class TestSessionEventHubAndPublisher:
+    def test_should_send_saved_activity_instead_of_replaying_nested_calls(self) -> None:
+        async def run() -> None:
+            hub = event_broadcaster.SessionEventHub()
+            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            phone = _RecordingEventSender()
+            await hub.register(phone, filtered=True)
+            nested = activity.ActivityStep(
+                "nested",
+                activity.StepKind.TOOL,
+                activity.StepStatus.COMPLETED,
+                1,
+                tool_name="read_file",
+            )
+            saved = activity.ActivityStep(
+                "parent",
+                activity.StepKind.TOOL,
+                activity.StepStatus.COMPLETED,
+                2,
+                tool_name="execute_code",
+                result="done",
+            )
+            await publisher.publish_step(activity.StepEvent("trip", nested))
+            await publisher.publish_message(
+                chat_domain.ChatMessageEvent(
+                    "trip",
+                    chat_domain.MessageRole.ASSISTANT,
+                    "Done",
+                    3,
+                    message_id=7,
+                    steps=(saved,),
+                )
+            )
+            assert [method for method, _ in phone.events] == [rpc_domain.EVENT_MESSAGE]
+            assert phone.events[0][1]["activity"] == {
+                "steps": [
+                    {
+                        "step_id": "parent",
+                        "kind": "tool",
+                        "status": "completed",
+                        "timestamp_ms": 2,
+                        "tool_name": "execute_code",
+                        "result": "done",
+                        "text": None,
+                        "duration_ms": None,
+                        "arguments": None,
+                        "error": None,
+                    }
+                ]
+            }
+
+        asyncio.run(run())
+
     def test_should_order_a_promotion_before_live_text_and_cancel_stale_previews(
         self,
     ) -> None:

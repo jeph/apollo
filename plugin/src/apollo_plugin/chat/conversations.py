@@ -15,7 +15,8 @@ if TYPE_CHECKING:
 MAX_TITLE_LENGTH = 100
 MAX_PREVIEW_LENGTH = 160
 DEFAULT_TITLE_POLL_INTERVAL = dt.timedelta(seconds=1)
-DEFAULT_TITLE_POST_TURN_WINDOW = dt.timedelta(seconds=10)
+DEFAULT_TITLE_POST_TURN_WINDOW = dt.timedelta(minutes=1)
+MAX_TITLE_POST_TURN_INTERVAL = dt.timedelta(seconds=8)
 
 _WHITESPACE_RUN_PATTERN = re.compile(r"\s+")
 _INVISIBLE_TITLE_CHARS = frozenset(
@@ -126,6 +127,8 @@ class ConversationStore(Protocol):
     async def get_conversation(
         self,
         conversation_id: str,
+        *,
+        include_history: bool = True,
     ) -> ConversationSummary | None: ...
 
     async def rename_conversation(
@@ -153,12 +156,9 @@ class ConversationDependencies:
 
 @dataclasses.dataclass
 class _TitlePollerState:
-    generation: int
-    turn_active: bool = False
     post_turn_deadline: dt.datetime | None = None
     timer: chat_domain.TimerHandle | None = None
-    poll_in_progress: bool = False
-    reschedule_requested: bool = False
+    poll_immediately: bool = False
 
 
 def is_final_title_source(source: TitleSource | None) -> bool:
@@ -199,13 +199,15 @@ class ConversationService:
         self._known_titles: dict[str, tuple[str | None, TitleSource | None]] = {}
         self._settled_conversations: set[str] = set()
         self._pollers: dict[str, _TitlePollerState] = {}
-        self._generation = 0
         self._closed = False
 
     async def sync_conversations(self) -> tuple[ConversationSummary, ...]:
         summaries = await self._store.list_conversations()
         for summary in summaries:
-            self._record_known_summary(summary)
+            if summary.conversation_id in self._pollers:
+                await self._handle_polled_summary(summary)
+            else:
+                self._record_known_summary(summary)
         return summaries
 
     async def rename_conversation(
@@ -275,146 +277,57 @@ class ConversationService:
         )
 
     def on_turn_started(self, conversation_id: str) -> None:
-        if self._closed or conversation_id in self._settled_conversations:
-            return
-        poller = self._pollers.get(conversation_id)
-        if poller is None:
-            poller = self._create_poller(conversation_id, turn_active=True)
-            self._arm_poll_timer(
-                conversation_id,
-                poller,
-                self._polling_config.poll_interval.total_seconds(),
-            )
-            return
-        poller.turn_active = True
-        poller.post_turn_deadline = None
-        if poller.timer is None and not poller.poll_in_progress:
-            self._arm_poll_timer(
-                conversation_id,
-                poller,
-                self._polling_config.poll_interval.total_seconds(),
-            )
+        self._reset_polling(conversation_id, post_turn=False)
 
     def on_turn_completed(self, conversation_id: str) -> None:
-        if self._closed or conversation_id in self._settled_conversations:
-            return
-        deadline = self._clock() + self._polling_config.post_turn_window
-        poller = self._pollers.get(conversation_id)
-        if poller is None:
-            poller = self._create_poller(
-                conversation_id,
-                turn_active=False,
-                post_turn_deadline=deadline,
-            )
-            self._schedule_immediate_poll(conversation_id, poller)
-            return
-        poller.turn_active = False
-        poller.post_turn_deadline = deadline
-        self._cancel_timer(poller)
-        if poller.poll_in_progress:
-            poller.reschedule_requested = True
-            return
-        self._schedule_immediate_poll(conversation_id, poller)
+        self._reset_polling(conversation_id, post_turn=True)
 
     def close(self) -> None:
         self._closed = True
         for conversation_id in list(self._pollers):
             self._cancel_poller(conversation_id)
 
-    def _create_poller(
-        self,
-        conversation_id: str,
-        *,
-        turn_active: bool,
-        post_turn_deadline: dt.datetime | None = None,
-    ) -> _TitlePollerState:
-        self._generation += 1
-        poller = _TitlePollerState(
-            generation=self._generation,
-            turn_active=turn_active,
-            post_turn_deadline=post_turn_deadline,
+    def _reset_polling(self, conversation_id: str, *, post_turn: bool) -> None:
+        if self._closed or conversation_id in self._settled_conversations:
+            return
+        poller = self._pollers.get(conversation_id)
+        queued_or_running = poller is not None and poller.timer is None
+        if poller is None:
+            poller = _TitlePollerState()
+            self._pollers[conversation_id] = poller
+        elif poller.timer is not None:
+            poller.timer.cancel()
+            poller.timer = None
+        poller.post_turn_deadline = (
+            self._clock() + self._polling_config.post_turn_window if post_turn else None
         )
-        self._pollers[conversation_id] = poller
-        return poller
+        poller.poll_immediately = post_turn
+        if not queued_or_running:
+            self._schedule_next_poll_or_stop(conversation_id, poller)
 
     def _cancel_poller(self, conversation_id: str) -> None:
         poller = self._pollers.pop(conversation_id, None)
-        if poller is not None:
-            self._cancel_timer(poller)
-
-    def _cancel_timer(self, poller: _TitlePollerState) -> None:
-        if poller.timer is not None:
+        if poller is not None and poller.timer is not None:
             poller.timer.cancel()
-            poller.timer = None
-
-    def _schedule_immediate_poll(
-        self,
-        conversation_id: str,
-        poller: _TitlePollerState,
-    ) -> None:
-        self._scheduler.schedule_soon(
-            lambda: self._run_poll_tick(conversation_id, poller),
-        )
-
-    def _arm_poll_timer(
-        self,
-        conversation_id: str,
-        poller: _TitlePollerState,
-        delay_seconds: float,
-    ) -> None:
-        poller.timer = self._scheduler.schedule_later(
-            delay_seconds,
-            lambda: self._run_poll_tick(conversation_id, poller),
-        )
-
-    def _is_current_poller(
-        self,
-        conversation_id: str,
-        poller: _TitlePollerState,
-    ) -> bool:
-        return (
-            not self._closed
-            and self._pollers.get(conversation_id) is poller
-            and conversation_id not in self._settled_conversations
-        )
 
     async def _run_poll_tick(
         self,
         conversation_id: str,
         poller: _TitlePollerState,
     ) -> None:
-        if not self._is_current_poller(conversation_id, poller):
-            return
-        if poller.poll_in_progress:
+        if self._pollers.get(conversation_id) is not poller:
             return
         poller.timer = None
-        poller.poll_in_progress = True
-        poller.reschedule_requested = False
+        poller.poll_immediately = False
         try:
-            should_continue = await self._poll_once(conversation_id, poller)
+            summary = await self._store.get_conversation(
+                conversation_id, include_history=False
+            )
+            if summary is not None and self._pollers.get(conversation_id) is poller:
+                await self._handle_polled_summary(summary)
         finally:
-            poller.poll_in_progress = False
-
-        if should_continue and self._is_current_poller(conversation_id, poller):
-            self._schedule_next_poll_or_stop(conversation_id, poller)
-
-    async def _poll_once(
-        self,
-        conversation_id: str,
-        poller: _TitlePollerState,
-    ) -> bool:
-        summary = await self._store.get_conversation(conversation_id)
-        if not self._is_current_poller(conversation_id, poller):
-            return False
-        if summary is None:
-            return True
-        await self._handle_polled_summary(summary)
-        if not self._is_current_poller(conversation_id, poller):
-            return False
-        if is_final_title_source(summary.title_source):
-            self._cancel_poller(conversation_id)
-            return False
-        return True
+            if self._pollers.get(conversation_id) is poller:
+                self._schedule_next_poll_or_stop(conversation_id, poller)
 
     async def _handle_polled_summary(
         self,
@@ -454,28 +367,24 @@ class ConversationService:
         conversation_id: str,
         poller: _TitlePollerState,
     ) -> None:
-        if poller.reschedule_requested:
-            poller.reschedule_requested = False
-            self._schedule_immediate_poll(conversation_id, poller)
+        if poller.poll_immediately:
+            self._scheduler.schedule_soon(
+                lambda: self._run_poll_tick(conversation_id, poller),
+            )
             return
 
-        interval_seconds = self._polling_config.poll_interval.total_seconds()
-        if poller.turn_active:
-            self._arm_poll_timer(conversation_id, poller, interval_seconds)
-            return
-
-        deadline = poller.post_turn_deadline
-        if deadline is None:
-            self._cancel_poller(conversation_id)
-            return
-        remaining_seconds = (deadline - self._clock()).total_seconds()
-        if remaining_seconds <= 0:
-            self._cancel_poller(conversation_id)
-            return
-        self._arm_poll_timer(
-            conversation_id,
-            poller,
-            min(interval_seconds, remaining_seconds),
+        interval = self._polling_config.poll_interval
+        if poller.post_turn_deadline is not None:
+            remaining = poller.post_turn_deadline - self._clock()
+            if remaining <= dt.timedelta(0):
+                self._cancel_poller(conversation_id)
+                return
+            elapsed = self._polling_config.post_turn_window - remaining
+            backoff = min(elapsed, MAX_TITLE_POST_TURN_INTERVAL)
+            interval = min(max(interval, backoff), remaining)
+        poller.timer = self._scheduler.schedule_later(
+            interval.total_seconds(),
+            lambda: self._run_poll_tick(conversation_id, poller),
         )
 
     def _record_known_summary(self, summary: ConversationSummary) -> None:
@@ -485,6 +394,7 @@ class ConversationService:
         )
         if is_final_title_source(summary.title_source):
             self._settled_conversations.add(summary.conversation_id)
+            self._cancel_poller(summary.conversation_id)
 
     def _now_ms(self) -> int:
         return chat_domain.datetime_to_epoch_ms(self._clock())

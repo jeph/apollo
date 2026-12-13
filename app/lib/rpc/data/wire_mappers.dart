@@ -467,6 +467,9 @@ TurnServerEvent turnServerEventFromWire(TurnEventParams wire) {
 
 MessageServerEvent messageServerEventFromWire(MessageEventParams wire) {
   return MessageServerEvent(
+    steps: wire.activity?.steps
+        .map(activityStepFromWire)
+        .toList(growable: false),
     eventId: wire.eventId,
     conversationId: wire.conversationId,
     role: _messageRoleFromWire(wire.role),

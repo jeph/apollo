@@ -156,13 +156,17 @@ class _InMemoryDedupStore:
 
 
 class _EmptyTranscriptReader:
+    async def latest_message_id(self, conversation_id: str) -> int:
+        del conversation_id
+        return 0
+
     async def find_recent_messages(
         self,
         conversation_id: str,
         *,
-        limit: int = chat_domain.DEFAULT_TRANSCRIPT_LOOKUP_LIMIT,
+        after_id: int = 0,
     ) -> tuple[chat_domain.PersistedMessage, ...]:
-        del conversation_id, limit
+        del conversation_id, after_id
         return ()
 
 
@@ -182,8 +186,10 @@ class _StubConversationStore:
     async def get_conversation(
         self,
         conversation_id: str,
+        *,
+        include_history: bool = True,
     ) -> conversations.ConversationSummary | None:
-        del conversation_id
+        del conversation_id, include_history
         return None
 
     async def rename_conversation(

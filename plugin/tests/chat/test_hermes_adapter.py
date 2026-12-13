@@ -265,13 +265,17 @@ class _RecordingPublisher:
 
 
 class _EmptyTranscriptReader:
+    async def latest_message_id(self, conversation_id: str) -> int:
+        del conversation_id
+        return 0
+
     async def find_recent_messages(
         self,
         conversation_id: str,
         *,
-        limit: int = chat_domain.DEFAULT_TRANSCRIPT_LOOKUP_LIMIT,
+        after_id: int = 0,
     ) -> tuple[chat_domain.PersistedMessage, ...]:
-        del conversation_id, limit
+        del conversation_id, after_id
         return ()
 
 
@@ -988,7 +992,8 @@ class TestHermesTranscriptReader:
                 platform: str | None = None,
                 active_only: bool = True,
             ) -> Sequence[object]:
-                if platform == "apollo" and active_only:
+                del active_only
+                if platform == "apollo":
                     return (fake_session_entry,)
                 return ()
 

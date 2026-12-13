@@ -14,6 +14,7 @@ from apollo_plugin.chat import (
     hermes_conversation_store,
     hermes_history_store,
     hermes_persistence,
+    hermes_transcript_adapter,
     history,
 )
 from apollo_plugin.chat import domain as chat_domain
@@ -73,7 +74,10 @@ class _FakeRow:
 
 @dataclasses.dataclass(frozen=True)
 class _FakeTranscriptRead:
-    view: object
+    view: object = None
+    after_id: int | None = None
+    limit: int | None = None
+    latest: bool = False
 
 
 class _FakeSessionRepo:
@@ -142,7 +146,14 @@ class _FakeMessageRepo:
         self.read_calls.append((session_id, args))
         if not isinstance(session_id, str):
             return ()
-        return tuple(self._rows_by_session.get(session_id, ()))
+        rows = self._rows_by_session.get(session_id, ())
+        if args and isinstance(args[0], _FakeTranscriptRead):
+            query = args[0]
+            if query.after_id is not None:
+                return tuple(row for row in rows if row.id > query.after_id)
+            if query.latest and query.limit is not None:
+                return rows[-query.limit :]
+        return rows
 
 
 class _FakePersistenceHandle:
@@ -177,6 +188,48 @@ def _make_opener(
 
 
 class TestHermesHistoryStore:
+    def test_should_keep_the_turn_anchor_and_history_steps_across_49_rows(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        rows = [_FakeRow(10, "assistant", "Same answer")]
+        handle = _FakePersistenceHandle(
+            _FakeSessionRepo([_FakeEntry(_FakeSession("session", chat_id="trip"))]),
+            _FakeMessageRepo({"session": rows}),
+        )
+        opener = _make_opener(handle)
+        reader = hermes_transcript_adapter.HermesTranscriptReader(
+            tmp_path,
+            persistence_opener=opener,
+            transcript_read_factory=_FakeTranscriptRead,
+        )
+        baseline = asyncio.run(reader.latest_message_id("trip"))
+        rows.append(_FakeRow(11, "user", "Check 東京", platform_message_id="client"))
+        for batch in range(10):
+            calls = [
+                {"id": f"call-{batch}-{index}", "name": "lookup"}
+                for index in range(4 if batch < 7 else 3)
+            ]
+            rows.append(_FakeRow(10 + len(rows), "assistant", "", tool_calls=calls))
+            for call in calls:
+                rows.append(
+                    _FakeRow(10 + len(rows), "tool", "found", tool_call_id=call["id"])
+                )
+        rows.append(_FakeRow(59, "assistant", "Same answer", reasoning="Checked"))
+
+        live = asyncio.run(reader.find_recent_messages("trip", after_id=baseline))
+        store = hermes_history_store.HermesHistoryStore(tmp_path, reader_opener=opener)
+        restored = asyncio.run(store.read_conversation_history("trip"))
+
+        assert restored is not None
+        assert [(row.message_id, row.platform_message_id) for row in live] == [
+            (11, "client"),
+            (59, None),
+        ]
+        assert len(live[-1].steps) == 38
+        assert live[-1].steps == restored[-1].steps
+        assert live[-1].steps[0].result == "found"
+        assert live[-1].steps[-1].text == "Checked"
+
     def test_should_restore_steering_without_routing_headers_or_losing_activity(
         self, tmp_path: pathlib.Path
     ) -> None:
@@ -216,12 +269,18 @@ class TestHermesHistoryStore:
             "Direct\n東京\nAfter noon",
             1700000001000,
             "one",
+            is_steering=True,
             merged_client_message_ids=("two",),
             steering_lines=(2,),
         )
         assert messages[1].steps[0].text == "Checking"
         assert messages[2] == history.HistoryMessage(
-            4, chat_domain.MessageRole.USER, "Refund", 1700000001000, "late"
+            4,
+            chat_domain.MessageRole.USER,
+            "Refund",
+            1700000001000,
+            "late",
+            is_steering=True,
         )
 
     def test_should_restore_original_captions_and_attachment_order_without_hermes_paths(

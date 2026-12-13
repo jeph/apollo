@@ -121,6 +121,27 @@ void main() {
   });
 
   group('Active history', () {
+    test(
+      'should check a whole cached page for duplicates without rewriting it',
+      () async {
+        await messages.upsertAll([
+          for (var i = 1; i <= 50; i++) message('thread', i, steps: 1),
+          message('thread', null, text: 'Transient notice'),
+        ]);
+        final before = await writes();
+        reads.reset();
+
+        final page = await messages.listPage('thread');
+
+        expect(page.map((m) => m.serverMessageId), [
+          for (var i = 1; i <= 50; i++) i,
+        ]);
+        expect(reads.queries, lessThanOrEqualTo(3));
+        expect(reads.rows, 100);
+        expect(await writes(), before);
+      },
+    );
+
     test('should read only new bodies and steps on a mixed append', () async {
       await messages.upsertAll([
         for (var i = 1; i <= 250; i++) message('thread', i, steps: 4),

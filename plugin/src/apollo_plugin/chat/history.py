@@ -64,6 +64,7 @@ class HistoryMessage:
     client_message_id: str | None = None
     steps: tuple[activity.ActivityStep, ...] = ()
     attachments: tuple[media.Attachment, ...] = ()
+    is_steering: bool = False
     merged_client_message_ids: tuple[str, ...] = ()
     steering_lines: tuple[int, ...] = ()
 
@@ -349,6 +350,7 @@ def project_visible_history(
                     content=row.content,
                     timestamp_ms=row.timestamp_ms,
                     client_message_id=row.client_message_id,
+                    is_steering=row.is_steering,
                     merged_client_message_ids=row.merged_client_message_ids,
                     steering_lines=row.steering_lines,
                 ),

@@ -1137,6 +1137,7 @@ final class MessageServerEvent extends RpcServerEvent {
     required this.role,
     required this.content,
     required this.timestampMs,
+    this.steps,
     this.messageId,
     this.clientMessageId,
     this.attachments = const [],
@@ -1155,6 +1156,8 @@ final class MessageServerEvent extends RpcServerEvent {
   final List<String> mergedClientMessageIds;
   final List<int> steeringLines;
 
+  final List<RpcActivityStep>? steps;
+
   @override
   String get method => rpcEventMessage;
 
@@ -1162,6 +1165,9 @@ final class MessageServerEvent extends RpcServerEvent {
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is MessageServerEvent &&
+            (steps == null
+                ? other.steps == null
+                : other.steps != null && listsEqual(steps!, other.steps!)) &&
             other.eventId == eventId &&
             other.conversationId == conversationId &&
             other.role == role &&
@@ -1184,6 +1190,7 @@ final class MessageServerEvent extends RpcServerEvent {
     clientMessageId,
     eventId,
     Object.hashAll(attachments),
+    steps == null ? null : Object.hashAll(steps!),
     Object.hashAll(mergedClientMessageIds),
     Object.hashAll(steeringLines),
   );

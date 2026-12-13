@@ -440,6 +440,22 @@
       "title": "CommandsResult",
       "type": "object"
     },
+    "CompletedActivityWire": {
+      "properties": {
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/ActivityStepWire"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "title": "CompletedActivityWire",
+      "type": "object"
+    },
     "ConfirmPushParams": {
       "additionalProperties": false,
       "properties": {
@@ -1030,6 +1046,17 @@
     },
     "MessageEventParams": {
       "properties": {
+        "activity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompletedActivityWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "attachments": {
           "items": {
             "$ref": "#/$defs/AttachmentWire"

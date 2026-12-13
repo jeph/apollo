@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import datetime as dt
 from typing import TYPE_CHECKING
 
@@ -56,14 +57,22 @@ class _FakeScheduler:
             ran += 1
         return ran
 
-    async def fire_next_timer(self) -> float | None:
+    async def fire_next_timer(self, clock: _FakeClock | None = None) -> float | None:
         while self.later_entries:
             delay, callback, handle = self.later_entries.pop(0)
             if handle.cancelled:
                 continue
+            if clock is not None:
+                clock.advance(dt.timedelta(seconds=delay))
             await callback()
             return delay
         return None
+
+    async def fire_until(self, clock: _FakeClock, target: dt.datetime) -> None:
+        while clock.now < target:
+            delay = await self.fire_next_timer(clock)
+            assert delay is not None
+            assert delay > 0
 
     def pending_timer_count(self) -> int:
         return sum(1 for _, _, handle in self.later_entries if not handle.cancelled)
@@ -106,13 +115,20 @@ class _FakeConversationStore:
     async def get_conversation(
         self,
         conversation_id: str,
+        *,
+        include_history: bool = True,
     ) -> conversations.ConversationSummary | None:
         self.get_calls.append(conversation_id)
+        summary = self.items.get(conversation_id)
         if self.get_started is not None:
             self.get_started.set()
         if self.get_gate is not None:
             await self.get_gate.wait()
-        return self.items.get(conversation_id)
+        if summary is None or include_history:
+            return summary
+        return dataclasses.replace(
+            summary, latest_message_id=None, latest_message_preview=None
+        )
 
     async def rename_conversation(
         self,
@@ -342,11 +358,15 @@ class TestConversationSyncRenameDelete:
             ),
         )
 
+        service.on_turn_completed("conv-del")
         deleted = asyncio.run(
             service.delete_conversation(
                 conversations.DeleteConversationRequest(conversation_id="conv-del"),
             ),
         )
+        asyncio.run(scheduler.flush_soon())
+        assert store.get_calls == []
+        assert scheduler.pending_timer_count() == 0
         missing = asyncio.run(
             service.delete_conversation(
                 conversations.DeleteConversationRequest(conversation_id="conv-del"),
@@ -439,7 +459,7 @@ class TestTitlePollingLifecycle:
                 action=conversations.ConversationEventAction.CREATED,
                 title="Free up space on NAS",
                 title_source=conversations.TitleSource.DERIVED,
-                latest_message_id=1,
+                latest_message_id=None,
                 created_at_ms=1_700_000_000_000,
                 updated_at_ms=2_000,
                 timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
@@ -465,7 +485,7 @@ class TestTitlePollingLifecycle:
                 action=conversations.ConversationEventAction.UPDATED,
                 title="NAS Cleanup Plan",
                 title_source=conversations.TitleSource.LLM,
-                latest_message_id=2,
+                latest_message_id=None,
                 created_at_ms=1_700_000_000_000,
                 updated_at_ms=3_000,
                 timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
@@ -511,7 +531,7 @@ class TestTitlePollingLifecycle:
                 ),
                 polling_config=conversations.TitlePollingConfig(
                     poll_interval=dt.timedelta(seconds=1),
-                    post_turn_window=dt.timedelta(seconds=3),
+                    post_turn_window=dt.timedelta(seconds=5),
                 ),
             )
 
@@ -537,13 +557,187 @@ class TestTitlePollingLifecycle:
 
             service.on_turn_started("conv-stuck")
             service.on_turn_completed("conv-stuck")
+            deadline = clock.now + dt.timedelta(seconds=5)
             await scheduler.flush_soon()
-            clock.advance(dt.timedelta(seconds=1))
-            await scheduler.fire_next_timer()
-            clock.advance(dt.timedelta(seconds=1))
-            await scheduler.fire_next_timer()
-            clock.advance(dt.timedelta(seconds=1))
-            await scheduler.fire_next_timer()
+            await scheduler.fire_until(clock, deadline)
+            assert clock.now == deadline
+            assert scheduler.pending_timer_count() == 0
+
+        asyncio.run(_scenario())
+
+    def test_should_back_off_and_publish_a_title_generated_after_ten_seconds(
+        self,
+    ) -> None:
+        async def _scenario() -> None:
+            clock = _FakeClock(dt.datetime(2026, 12, 12, 10, 0, tzinfo=dt.UTC))
+            scheduler = _FakeScheduler()
+            publisher = _RecordingEventPublisher()
+            initial = _summary(
+                "conv-late",
+                title="Draft",
+                title_source=conversations.TitleSource.DERIVED,
+            )
+            store = _FakeConversationStore({"conv-late": initial})
+            service = conversations.ConversationService(
+                conversations.ConversationDependencies(
+                    store, publisher, clock, scheduler
+                )
+            )
+            await service.sync_conversations()
+            service.on_turn_completed("conv-late")
+            await scheduler.flush_soon()
+            late = clock.now + dt.timedelta(seconds=15)
+            assert await scheduler.fire_next_timer(clock) == 1
+            await scheduler.fire_until(clock, late)
+            assert len(store.get_calls) < 10
+
+            store.items["conv-late"] = dataclasses.replace(
+                initial,
+                title="Storage plan",
+                title_source=conversations.TitleSource.LLM,
+                latest_message_id=98,
+            )
+            await scheduler.fire_next_timer(clock)
+
+            assert publisher.events == [
+                conversations.ConversationEvent(
+                    conversation_id="conv-late",
+                    action=conversations.ConversationEventAction.UPDATED,
+                    title="Storage plan",
+                    title_source=conversations.TitleSource.LLM,
+                    created_at_ms=initial.created_at_ms,
+                    updated_at_ms=initial.updated_at_ms,
+                    timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
+                )
+            ]
+            assert scheduler.pending_timer_count() == 0
+
+        asyncio.run(_scenario())
+
+    def test_should_restart_fast_polling_for_a_new_turn_during_backoff(self) -> None:
+        async def _scenario() -> None:
+            clock = _FakeClock(dt.datetime(2026, 12, 12, 10, 0, tzinfo=dt.UTC))
+            scheduler = _FakeScheduler()
+            publisher = _RecordingEventPublisher()
+            store = _FakeConversationStore()
+            service = conversations.ConversationService(
+                conversations.ConversationDependencies(
+                    store, publisher, clock, scheduler
+                )
+            )
+            service.on_turn_completed("conv-next")
+            await scheduler.flush_soon()
+            await scheduler.fire_until(clock, clock.now + dt.timedelta(seconds=7))
+
+            service.on_turn_started("conv-next")
+            assert await scheduler.fire_next_timer(clock) == 1
+            assert scheduler.pending_timer_count() == 1
+            service.on_turn_completed("conv-next")
+            service.on_turn_started("conv-next")
+            await scheduler.flush_soon()
+            assert scheduler.pending_timer_count() == 1
+            assert await scheduler.fire_next_timer(clock) == 1
+            service.close()
+            assert scheduler.pending_timer_count() == 0
+
+        asyncio.run(_scenario())
+
+    @pytest.mark.parametrize(
+        "source", [conversations.TitleSource.LLM, conversations.TitleSource.USER]
+    )
+    def test_should_broadcast_once_when_sync_finds_a_final_title_during_a_poll(
+        self, source: conversations.TitleSource
+    ) -> None:
+        async def _scenario() -> None:
+            clock = _FakeClock(dt.datetime(2026, 12, 12, 10, 0, tzinfo=dt.UTC))
+            scheduler = _FakeScheduler()
+            publisher = _RecordingEventPublisher()
+            initial = _summary(
+                "conv-sync",
+                title="A title",
+                title_source=conversations.TitleSource.DERIVED,
+            )
+            store = _FakeConversationStore({"conv-sync": initial})
+            store.get_started = asyncio.Event()
+            store.get_gate = asyncio.Event()
+            service = conversations.ConversationService(
+                conversations.ConversationDependencies(
+                    store, publisher, clock, scheduler
+                )
+            )
+            await service.sync_conversations()
+            service.on_turn_started("conv-sync")
+            poll = asyncio.create_task(scheduler.fire_next_timer())
+            await store.get_started.wait()
+            final = dataclasses.replace(
+                initial,
+                title_source=source,
+                latest_message_id=21,
+                latest_message_preview="Done",
+            )
+            store.items["conv-sync"] = final
+
+            assert await service.sync_conversations() == (final,)
+            store.get_gate.set()
+            await poll
+            assert await service.sync_conversations() == (final,)
+            service.on_turn_completed("conv-sync")
+            assert publisher.events == [
+                conversations.ConversationEvent(
+                    conversation_id="conv-sync",
+                    action=conversations.ConversationEventAction.UPDATED,
+                    title=final.title,
+                    title_source=source,
+                    latest_message_id=21,
+                    created_at_ms=final.created_at_ms,
+                    updated_at_ms=final.updated_at_ms,
+                    timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
+                )
+            ]
+            assert not scheduler.soon_callbacks
+            assert scheduler.pending_timer_count() == 0
+
+        asyncio.run(_scenario())
+
+    def test_should_recheck_immediately_when_a_turn_ends_during_a_poll(self) -> None:
+        async def _scenario() -> None:
+            clock = _FakeClock(dt.datetime(2026, 12, 12, 10, 0, tzinfo=dt.UTC))
+            scheduler = _FakeScheduler()
+            publisher = _RecordingEventPublisher()
+            store = _FakeConversationStore()
+            store.get_started = asyncio.Event()
+            store.get_gate = asyncio.Event()
+            service = conversations.ConversationService(
+                conversations.ConversationDependencies(
+                    store, publisher, clock, scheduler
+                )
+            )
+            service.on_turn_started("conv-finishing")
+            poll = asyncio.create_task(scheduler.fire_next_timer(clock))
+            await store.get_started.wait()
+            final = _summary(
+                "conv-finishing",
+                title="Latest title",
+                title_source=conversations.TitleSource.LLM,
+            )
+            store.items["conv-finishing"] = final
+
+            service.on_turn_completed("conv-finishing")
+            store.get_gate.set()
+            await poll
+            await scheduler.flush_soon()
+
+            assert publisher.events == [
+                conversations.ConversationEvent(
+                    conversation_id="conv-finishing",
+                    action=conversations.ConversationEventAction.CREATED,
+                    title=final.title,
+                    title_source=final.title_source,
+                    created_at_ms=final.created_at_ms,
+                    updated_at_ms=final.updated_at_ms,
+                    timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
+                )
+            ]
             assert scheduler.pending_timer_count() == 0
 
         asyncio.run(_scenario())

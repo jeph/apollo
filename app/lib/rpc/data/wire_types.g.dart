@@ -957,6 +957,7 @@ class InboxCardWire {
 }
 
 class MessageEventParams {
+  final CompletedActivityWire? activity;
   final List<AttachmentWire>? attachments;
   final String? clientMessageId;
   final String content;
@@ -969,6 +970,7 @@ class MessageEventParams {
   final int timestampMs;
 
   MessageEventParams({
+    this.activity,
     this.attachments,
     required this.clientMessageId,
     required this.content,
@@ -983,6 +985,9 @@ class MessageEventParams {
 
   factory MessageEventParams.fromJson(Map<String, dynamic> json) =>
       MessageEventParams(
+        activity: json["activity"] == null
+            ? null
+            : CompletedActivityWire.fromJson(json["activity"]),
         attachments: json["attachments"] == null
             ? []
             : List<AttachmentWire>.from(
@@ -1006,6 +1011,7 @@ class MessageEventParams {
       );
 
   Map<String, dynamic> toJson() => {
+    "activity": activity?.toJson(),
     "attachments": attachments == null
         ? []
         : List<dynamic>.from(attachments!.map((x) => x.toJson())),
@@ -1022,6 +1028,23 @@ class MessageEventParams {
         ? []
         : List<dynamic>.from(steeringLines!.map((x) => x)),
     "timestamp_ms": timestampMs,
+  };
+}
+
+class CompletedActivityWire {
+  final List<ActivityStepWire> steps;
+
+  CompletedActivityWire({required this.steps});
+
+  factory CompletedActivityWire.fromJson(Map<String, dynamic> json) =>
+      CompletedActivityWire(
+        steps: List<ActivityStepWire>.from(
+          json["steps"].map((x) => ActivityStepWire.fromJson(x)),
+        ),
+      );
+
+  Map<String, dynamic> toJson() => {
+    "steps": List<dynamic>.from(steps.map((x) => x.toJson())),
   };
 }
 

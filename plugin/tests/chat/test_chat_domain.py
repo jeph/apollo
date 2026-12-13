@@ -184,14 +184,18 @@ class _FakeTranscriptReader:
             by_conversation if by_conversation is not None else {}
         )
 
+    async def latest_message_id(self, conversation_id: str) -> int:
+        rows = self.by_conversation.get(conversation_id, [])
+        return rows[-1].message_id if rows else 0
+
     async def find_recent_messages(
         self,
         conversation_id: str,
         *,
-        limit: int = chat_domain.DEFAULT_TRANSCRIPT_LOOKUP_LIMIT,
+        after_id: int = 0,
     ) -> tuple[chat_domain.PersistedMessage, ...]:
         rows = self.by_conversation.get(conversation_id, [])
-        return tuple(rows[-limit:])
+        return tuple(row for row in rows if row.message_id > after_id)
 
 
 def _build_service(
@@ -662,6 +666,7 @@ class TestChatService:
                 timestamp_ms=1_700_000_002_000,
                 message_id=11,
                 client_message_id=None,
+                steps=(),
             ),
         ]
 
@@ -1116,6 +1121,7 @@ class TestChatServiceTurnFailure:
                 timestamp_ms=1_700_000_002_000,
                 message_id=11,
                 client_message_id=None,
+                steps=(),
                 is_failure=True,
             ),
         ]

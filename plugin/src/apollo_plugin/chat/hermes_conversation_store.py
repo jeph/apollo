@@ -52,10 +52,13 @@ class HermesConversationStore:
     async def get_conversation(
         self,
         conversation_id: str,
+        *,
+        include_history: bool = True,
     ) -> conversations.ConversationSummary | None:
         return await asyncio.to_thread(
             self._get_conversation_sync,
             conversation_id,
+            include_history=include_history,
         )
 
     async def rename_conversation(
@@ -93,6 +96,8 @@ class HermesConversationStore:
     def _get_conversation_sync(
         self,
         conversation_id: str,
+        *,
+        include_history: bool,
     ) -> conversations.ConversationSummary | None:
         opener = hermes_persistence.resolve_persistence_reader_opener(
             self._reader_opener,
@@ -104,7 +109,9 @@ class HermesConversationStore:
                 entry = _find_conversation_entry(store, conversation_id)
                 if entry is None:
                     return None
-                return _map_entry_to_summary(store, entry)
+                return _map_entry_to_summary(
+                    store, entry, include_history=include_history
+                )
         except FileNotFoundError:
             return None
         except OSError as exc:
@@ -319,6 +326,7 @@ def _map_entry_to_summary(
     *,
     gateway_entries: Sequence[object] | None = None,
     history_store: hermes_history_store.HermesHistoryStore | None = None,
+    include_history: bool = True,
 ) -> conversations.ConversationSummary | None:
     session = getattr(entry, "session", entry)
     if hermes_persistence.is_excluded_session(session):
@@ -347,18 +355,12 @@ def _map_entry_to_summary(
     raw_title = getattr(session, "title", None)
     title = raw_title if isinstance(raw_title, str) and raw_title else None
     title_source = _map_title_source(getattr(session, "title_source", None))
-    session_id = getattr(session, "session_id", None)
-    has_rows, messages = hermes_history_store.read_visible_history_in_store(
-        store, conversation_id, gateway_entries=gateway_entries
-    )
     latest_message_id = None
     preview = None
-    if messages is not None and messages:
-        latest_message_id = messages[-1].message_id
-        if history_store is not None:
-            preview = history_store.latest_preview(conversation_id, messages)
-    elif not has_rows and isinstance(session_id, str) and session_id:
-        latest_message_id = _read_latest_message_id(store, session_id)
+    if include_history:
+        latest_message_id, preview = _read_latest_message(
+            store, conversation_id, session, gateway_entries, history_store
+        )
 
     return conversations.ConversationSummary(
         conversation_id=conversation_id,
@@ -369,6 +371,29 @@ def _map_entry_to_summary(
         created_at_ms=created_at_ms,
         updated_at_ms=updated_at_ms,
     )
+
+
+def _read_latest_message(
+    store: hermes_persistence.PersistenceHandle,
+    conversation_id: str,
+    session: object,
+    gateway_entries: Sequence[object] | None,
+    history_store: hermes_history_store.HermesHistoryStore | None,
+) -> tuple[int | None, str | None]:
+    has_rows, messages = hermes_history_store.read_visible_history_in_store(
+        store, conversation_id, gateway_entries=gateway_entries
+    )
+    if messages is not None and messages:
+        preview = (
+            history_store.latest_preview(conversation_id, messages)
+            if history_store is not None
+            else None
+        )
+        return messages[-1].message_id, preview
+    session_id = getattr(session, "session_id", None)
+    if not has_rows and isinstance(session_id, str) and session_id:
+        return _read_latest_message_id(store, session_id), None
+    return None, None
 
 
 def _map_title_source(raw: object) -> conversations.TitleSource | None:

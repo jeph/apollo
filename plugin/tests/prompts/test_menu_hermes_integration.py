@@ -74,14 +74,17 @@ class _FakeDedupStore:
 
 
 class _FakeTranscriptReader:
+    async def latest_message_id(self, conversation_id: str) -> int:
+        del conversation_id
+        return 0
+
     async def find_recent_messages(
         self,
         conversation_id: str,
         *,
-        after_id: int | None = None,
-        limit: int = 20,
+        after_id: int = 0,
     ) -> tuple[chat_domain.PersistedMessage, ...]:
-        del conversation_id, after_id, limit
+        del conversation_id, after_id
         return ()
 
 

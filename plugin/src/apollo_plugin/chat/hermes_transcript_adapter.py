@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING
 
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.chat import hermes_persistence
+from apollo_plugin.chat import hermes_history_store, hermes_persistence, history
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable
 
     from apollo_plugin.inbox import domain as inbox_domain
 
@@ -33,51 +33,67 @@ class HermesTranscriptReader:
         self._lookup_card = lookup_card
         self._transcript_read_factory = transcript_read_factory
 
-    async def find_recent_messages(
-        self,
-        conversation_id: str,
-        *,
-        limit: int = chat_domain.DEFAULT_TRANSCRIPT_LOOKUP_LIMIT,
-    ) -> tuple[chat_domain.PersistedMessage, ...]:
-        return await asyncio.to_thread(
-            self._read_recent_sync,
-            conversation_id,
-            limit,
-        )
+    async def latest_message_id(self, conversation_id: str) -> int:
+        return await asyncio.to_thread(self._latest_message_id, conversation_id)
 
-    def _read_recent_sync(
-        self,
-        conversation_id: str,
-        limit: int,
-    ) -> tuple[chat_domain.PersistedMessage, ...]:
-        opener = hermes_persistence.resolve_persistence_reader_opener(
-            self._persistence_opener,
-        )
+    def _latest_message_id(self, conversation_id: str) -> int:
+        opener = self._reader()
         if opener is None:
-            return ()
-        if self._persistence_opener is None and not hermes_persistence.state_db_exists(
-            self._hermes_home
-        ):
-            return ()
-
-        transcript_read_cls = (
-            self._transcript_read_factory
-            if self._transcript_read_factory is not None
-            else hermes_persistence.load_transcript_read_class()
-        )
+            return 0
         try:
             with opener(self._hermes_home) as store:
                 session_id = _find_conversation_session_id(store, conversation_id)
                 if session_id is None:
-                    return ()
-                raw_rows = _read_session_rows(
-                    store,
-                    session_id,
-                    limit=limit,
-                    transcript_read_cls=transcript_read_cls,
+                    return 0
+                factory = (
+                    self._transcript_read_factory
+                    or hermes_persistence.load_transcript_read_class()
                 )
-        except FileNotFoundError:
+                if factory is None:
+                    rows = store.messages.read_transcript(session_id)
+                else:
+                    rows = store.messages.read_transcript(
+                        session_id, factory(latest=True, limit=1)
+                    )
+                return int(getattr(rows[-1], "id", 0)) if rows else 0
+        except OSError as exc:
+            _LOGGER.warning(
+                "failed to read Hermes watermark for %s: %s", conversation_id, exc
+            )
+            return 0
+
+    def _reader(self) -> hermes_persistence.PersistenceOpener | None:
+        if self._persistence_opener is None and not hermes_persistence.state_db_exists(
+            self._hermes_home
+        ):
+            return None
+        return hermes_persistence.resolve_persistence_reader_opener(
+            self._persistence_opener
+        )
+
+    async def find_recent_messages(
+        self, conversation_id: str, *, after_id: int = 0
+    ) -> tuple[chat_domain.PersistedMessage, ...]:
+        return await asyncio.to_thread(
+            self._read_recent_sync, conversation_id, after_id
+        )
+
+    def _read_recent_sync(
+        self, conversation_id: str, after_id: int
+    ) -> tuple[chat_domain.PersistedMessage, ...]:
+        opener = self._reader()
+        if opener is None:
             return ()
+        try:
+            with opener(self._hermes_home) as store:
+                _, messages = hermes_history_store.read_visible_history_in_store(
+                    store,
+                    conversation_id,
+                    after_id=after_id,
+                    transcript_types=(self._transcript_read_factory, None)
+                    if self._transcript_read_factory
+                    else None,
+                )
         except OSError as exc:
             _LOGGER.warning(
                 "failed to read Hermes transcript for conversation %s: %s",
@@ -85,14 +101,13 @@ class HermesTranscriptReader:
                 exc,
             )
             return ()
-
-        messages = tuple(
-            mapped
-            for row in raw_rows
-            if (mapped := _map_transcript_row(row, conversation_id)) is not None
-        )
-        return hermes_persistence.without_inbox_quote(
+        if messages is None:
+            return ()
+        visible = hermes_persistence.without_inbox_quote(
             conversation_id, messages, self._lookup_card
+        )
+        return tuple(
+            _persisted_message(row) for row in visible if row.message_id > after_id
         )
 
     async def append_media_reply(
@@ -153,21 +168,6 @@ class HermesTranscriptReader:
             return None
 
 
-def _read_session_rows(
-    store: PersistenceHandle,
-    session_id: object,
-    *,
-    limit: int,
-    transcript_read_cls: Callable[..., object] | None,
-) -> Sequence[object]:
-    if transcript_read_cls is not None:
-        return store.messages.read_transcript(
-            session_id,
-            transcript_read_cls(limit=limit, latest=True),
-        )
-    return store.messages.read_transcript(session_id)[-limit:]
-
-
 def _find_conversation_session_id(
     store: PersistenceHandle,
     conversation_id: str,
@@ -206,41 +206,15 @@ def _resolve_session_conversation_id(
     return None
 
 
-def _map_transcript_row(
-    row: object, conversation_id: str
-) -> chat_domain.PersistedMessage | None:
-    raw_role = getattr(row, "role", None)
-    if raw_role == chat_domain.MessageRole.USER.value:
-        role = chat_domain.MessageRole.USER
-    elif raw_role == chat_domain.MessageRole.ASSISTANT.value:
-        role = chat_domain.MessageRole.ASSISTANT
-    else:
-        return None
-
-    raw_id = getattr(row, "id", None)
-    if raw_id is None:
-        return None
-
-    raw_timestamp = getattr(row, "timestamp", None)
-    timestamp_ms = (
-        round(float(raw_timestamp) * 1000)
-        if isinstance(raw_timestamp, (int, float))
-        else 0
-    )
-    platform_message_id = getattr(row, "platform_message_id", None)
-    content = hermes_persistence.extract_text_content(getattr(row, "content", None))
-    steer = hermes_persistence.read_steering_message(row, content, conversation_id)
-    if steer and steer.client_ids:
-        platform_message_id = steer.client_ids[0]
+def _persisted_message(row: history.HistoryMessage) -> chat_domain.PersistedMessage:
     return chat_domain.PersistedMessage(
-        message_id=int(raw_id),
-        role=role,
-        content=steer.text if steer else content,
-        merged_client_message_ids=steer.client_ids[1:] if steer else (),
-        steering_lines=steer.steering_lines if steer else (),
-        is_steering=steer is not None,
-        timestamp_ms=timestamp_ms,
-        platform_message_id=(
-            str(platform_message_id) if platform_message_id is not None else None
-        ),
+        message_id=row.message_id,
+        role=row.role,
+        content=row.content,
+        timestamp_ms=row.timestamp_ms,
+        platform_message_id=row.client_message_id,
+        is_steering=row.is_steering,
+        steps=row.steps,
+        merged_client_message_ids=row.merged_client_message_ids,
+        steering_lines=row.steering_lines,
     )

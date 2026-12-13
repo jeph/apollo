@@ -368,11 +368,18 @@ def read_session_all_rows(
     store: PersistenceHandle,
     session_id: str,
     *,
+    after_id: int | None = None,
     transcript_read_factory: Callable[..., object] | None = None,
     transcript_view_all: object = None,
 ) -> Sequence[object]:
     read_cls = transcript_read_factory
     view_all = transcript_view_all
+    if after_id is not None:
+        read_cls = read_cls or load_transcript_read_class()
+        if read_cls is not None:
+            return store.messages.read_transcript(
+                session_id, read_cls(after_id=after_id)
+            )
     if read_cls is None or view_all is None:
         loaded = load_transcript_read_types()
         if loaded is not None:

@@ -131,7 +131,9 @@ def _build_pushes(
     relay: Callable[[], relay_domain.RelayClient | None],
 ) -> tuple[push_service.PushService, registration.RegistrationService]:
     async def _title(conversation_id: str) -> str | None:
-        summary = await conversation_store.get_conversation(conversation_id)
+        summary = await conversation_store.get_conversation(
+            conversation_id, include_history=False
+        )
         return summary.title if summary is not None else None
 
     async def _send_push(push: push_domain.Push) -> push_domain.Delivery:

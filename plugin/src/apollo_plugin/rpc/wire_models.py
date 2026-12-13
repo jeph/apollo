@@ -6,6 +6,7 @@ from typing import Annotated, TypeAlias
 
 import pydantic
 
+from apollo_plugin.chat import activity
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.rpc import domain as rpc_domain
@@ -539,7 +540,14 @@ class TurnEventParams(_AcknowledgableEvent):
     error: str | None = None
 
 
+class CompletedActivityWire(ApolloWireModel):
+    steps: list[ActivityStepWire]
+
+
 class MessageEventParams(_AcknowledgableEvent):
+    activity: CompletedActivityWire | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     conversation_id: str
     role: WireMessageRole
     content: str
@@ -1083,7 +1091,19 @@ def history_params_to_domain(params: HistoryParams) -> rpc_domain.HistoryRequest
     )
 
 
-def _activity_step_from_domain(step: rpc_domain.ActivityStep) -> ActivityStepWire:
+def completed_activity(
+    steps: tuple[activity.ActivityStep, ...] | None,
+) -> CompletedActivityWire | None:
+    if steps is None:
+        return None
+    return CompletedActivityWire(
+        steps=[_activity_step_from_domain(step) for step in steps]
+    )
+
+
+def _activity_step_from_domain(
+    step: rpc_domain.ActivityStep | activity.ActivityStep,
+) -> ActivityStepWire:
     return ActivityStepWire(
         step_id=step.step_id,
         kind=WireStepKind(step.kind.value),

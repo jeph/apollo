@@ -46,7 +46,10 @@ final class DriftChatLocalStore implements ChatLocalStore {
 
   @override
   Future<ChatMessage> recordServerMessage(IncomingChatMessage message) {
-    return _db.transaction(() => _recordServerMessageInTransaction(message));
+    return _db.transaction(() async {
+      await _acknowledgeOutbox(message);
+      return await _messages.upsert(message);
+    });
   }
 
   @override
@@ -54,11 +57,14 @@ final class DriftChatLocalStore implements ChatLocalStore {
     if (messages.isEmpty) {
       return;
     }
-    await _db.transaction(() async {
-      for (final message in messages) {
-        await _recordServerMessageInTransaction(message);
-      }
-    });
+    await _db.transaction(() => _recordHistory(messages));
+  }
+
+  Future<void> _recordHistory(List<IncomingChatMessage> messages) async {
+    for (final message in messages) {
+      await _acknowledgeOutbox(message);
+    }
+    await _messages.upsertAll(messages);
   }
 
   @override
@@ -102,17 +108,19 @@ final class DriftChatLocalStore implements ChatLocalStore {
         freshServerIds: freshServerIds..addAll(liveServerIds),
         hasMore: hasMore,
       );
-      for (final message in messages) {
-        if (liveServerIds.contains(message.serverMessageId)) continue;
-        await _recordServerMessageInTransaction(message);
-      }
+      await _recordHistory(
+        liveServerIds.isEmpty
+            ? messages
+            : [
+                for (final message in messages)
+                  if (!liveServerIds.contains(message.serverMessageId)) message,
+              ],
+      );
       await _messages.recalculateConversationSummary(validatedId);
     });
   }
 
-  Future<ChatMessage> _recordServerMessageInTransaction(
-    IncomingChatMessage message,
-  ) async {
+  Future<void> _acknowledgeOutbox(IncomingChatMessage message) async {
     if (message.mergedClientMessageIds.isNotEmpty) {
       await (_db.delete(_db.outboxMessagesTable)..where(
             (row) =>
@@ -128,12 +136,10 @@ final class DriftChatLocalStore implements ChatLocalStore {
           ))
           .go();
     }
-    final stored = await _messages.upsert(message);
     final clientMessageId = message.clientMessageId;
     if (clientMessageId != null) {
       await _outbox.remove(clientMessageId);
     }
-    return stored;
   }
 
   Future<void> _deleteStaleMessagesInWindow({

@@ -122,13 +122,17 @@ class _StubDispatcher:
 
 
 class _EmptyTranscriptReader:
+    async def latest_message_id(self, conversation_id: str) -> int:
+        del conversation_id
+        return 0
+
     async def find_recent_messages(
         self,
         conversation_id: str,
         *,
-        limit: int = chat_domain.DEFAULT_TRANSCRIPT_LOOKUP_LIMIT,
+        after_id: int = 0,
     ) -> tuple[chat_domain.PersistedMessage, ...]:
-        del conversation_id, limit
+        del conversation_id, after_id
         return ()
 
 
@@ -148,8 +152,15 @@ class _InMemoryConversationStore:
     async def get_conversation(
         self,
         conversation_id: str,
+        *,
+        include_history: bool = True,
     ) -> conversations.ConversationSummary | None:
-        return self.items.get(conversation_id)
+        summary = self.items.get(conversation_id)
+        if summary is None or include_history:
+            return summary
+        return dataclasses.replace(
+            summary, latest_message_id=None, latest_message_preview=None
+        )
 
     async def rename_conversation(
         self,

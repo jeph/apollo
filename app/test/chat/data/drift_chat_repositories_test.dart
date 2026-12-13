@@ -528,6 +528,170 @@ void main() {
       mimeType: 'image/png',
       sizeBytes: 3,
     );
+    group('Assistant replies', () {
+      final time = _utc(10);
+      final liveSteps = [
+        ActivityStep(
+          stepId: 'nested',
+          kind: ActivityStepKind.tool,
+          status: ActivityStepStatus.completed,
+          timestamp: _utc(8),
+          toolName: 'lookup',
+        ),
+      ];
+      final historySteps = [
+        ActivityStep(
+          stepId: 'saved',
+          kind: ActivityStepKind.thought,
+          status: ActivityStepStatus.completed,
+          timestamp: _utc(1),
+          text: 'Check the report',
+        ),
+      ];
+      IncomingChatMessage reply({
+        int? id,
+        int lag = 0,
+        String? clientId,
+        List<ChatAttachment> attachments = const [],
+        List<ActivityStep>? steps,
+      }) => IncomingChatMessage(
+        conversationId: 'report',
+        serverMessageId: id,
+        clientMessageId: clientId,
+        role: ChatMessageRole.assistant,
+        content: 'Done',
+        createdAt: time.add(Duration(milliseconds: lag)),
+        attachments: attachments,
+        steps: steps,
+      );
+
+      test(
+        'should promote the live reply and replace activity from history',
+        () async {
+          final live = await localStore.recordServerMessage(
+            reply(lag: 210, steps: liveSteps, attachments: const [photo]),
+          );
+          await localStore.reconcileHistoryPage(
+            conversationId: 'report',
+            beforeServerMessageId: null,
+            hasMore: false,
+            messages: [
+              reply(id: 2, steps: historySteps, attachments: const [photo]),
+            ],
+          );
+
+          expect(await messages.watchByConversation('report').first, [
+            ChatMessage(
+              localId: live.localId,
+              conversationId: 'report',
+              serverMessageId: 2,
+              role: ChatMessageRole.assistant,
+              content: 'Done',
+              createdAt: time,
+              attachments: const [photo],
+              steps: historySteps,
+            ),
+          ]);
+        },
+      );
+
+      test(
+        'should keep steps and timestamp when history arrives first',
+        () async {
+          final saved = await localStore.recordServerMessage(
+            reply(id: 2, steps: historySteps),
+          );
+          final summary = await conversations.findById('report');
+
+          final live = await localStore.recordServerMessage(
+            reply(lag: 210, steps: liveSteps),
+          );
+
+          expect(live, saved);
+          expect(await messages.listByConversation('report'), [saved]);
+          expect(await conversations.findById('report'), summary);
+        },
+      );
+
+      test(
+        'should keep replies separated by a new turn in the same page',
+        () async {
+          final live = await localStore.recordServerMessage(
+            reply(lag: 210, steps: liveSteps),
+          );
+          await localStore.recordHistoryBatch([
+            reply(id: 2, steps: historySteps),
+            IncomingChatMessage(
+              conversationId: 'report',
+              serverMessageId: 3,
+              role: ChatMessageRole.user,
+              content: 'Again',
+              createdAt: time.add(const Duration(milliseconds: 100)),
+            ),
+          ]);
+
+          final rows = await messages.listByConversation('report');
+          expect(rows.map((row) => row.serverMessageId), [2, 3, null]);
+          expect(rows.last, live);
+        },
+      );
+
+      test(
+        'should keep repeated real replies when a delivery is ambiguous',
+        () async {
+          final live = await localStore.recordServerMessage(
+            reply(lag: 210, steps: liveSteps),
+          );
+          await localStore.recordHistoryBatch([
+            reply(id: 2, steps: historySteps),
+            reply(id: 3, lag: 100, steps: historySteps),
+          ]);
+
+          final rows = await messages.listByConversation('report');
+          expect(rows.map((row) => row.serverMessageId), [2, 3, null]);
+          expect(rows.last, live);
+        },
+      );
+
+      test('should preserve both plausible live deliveries', () async {
+        final first = await messages.upsert(reply(lag: 210, steps: liveSteps));
+        final second = await messages.upsert(reply(lag: 310, steps: liveSteps));
+        final saved = await messages.upsert(reply(id: 2, steps: historySteps));
+
+        expect(await messages.listByConversation('report'), [
+          saved,
+          first,
+          second,
+        ]);
+      });
+
+      for (final (description, other) in [
+        ('an earlier reply', reply(lag: -210, steps: liveSteps)),
+        ('an ephemeral notice without activity', reply(lag: 210)),
+        (
+          'an unrelated file',
+          reply(lag: 210, steps: liveSteps, attachments: const [photo]),
+        ),
+        (
+          'a reply with its own client ID',
+          reply(lag: 210, clientId: 'delivery', steps: liveSteps),
+        ),
+        ('a later reply', reply(lag: 4500, steps: liveSteps)),
+      ]) {
+        test('should preserve $description with identical text', () async {
+          final live = await messages.upsert(other);
+          final saved = await messages.upsert(
+            reply(id: 2, steps: historySteps),
+          );
+
+          expect(
+            await messages.listByConversation('report'),
+            unorderedEquals([live, saved]),
+          );
+        });
+      }
+    });
+
     test('should restore file-only uploads in order after a restart and '
         'remove their bytes when history arrives', () async {
       final dir = await Directory.systemTemp.createTemp('task46_uploads_');

@@ -301,6 +301,126 @@ void main() {
   });
 
   group('ChatService live and persisted activity steps lifecycle', () {
+    Future<ChatMessage> cacheDuplicate(TestChatStack stack) async {
+      final db = stack.db;
+      final time = stack.clock.now();
+      final saved = await stack.localStore.recordServerMessage(
+        IncomingChatMessage(
+          conversationId: 'cached',
+          serverMessageId: 42,
+          role: ChatMessageRole.assistant,
+          content: 'Updated report',
+          createdAt: time,
+          steps: [
+            ActivityStep(
+              stepId: 'saved',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.completed,
+              timestamp: time,
+              toolName: 'run',
+            ),
+          ],
+        ),
+      );
+      final live = await db
+          .into(db.messagesTable)
+          .insert(
+            MessagesTableCompanion.insert(
+              conversationId: 'cached',
+              role: 'assistant',
+              content: 'Updated report',
+              createdAtMs: time.millisecondsSinceEpoch + 210,
+            ),
+          );
+      await db
+          .into(db.activityStepsTable)
+          .insert(
+            ActivityStepsTableCompanion.insert(
+              messageLocalId: live,
+              stepOrder: 0,
+              stepId: 'live',
+              kind: 'tool',
+              status: 'completed',
+              timestampMs: time.millisecondsSinceEpoch,
+            ),
+          );
+      return saved;
+    }
+
+    test('should keep the server row when repairing an edited page', () async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      final saved = await cacheDuplicate(stack);
+
+      await stack.localStore.reconcileHistoryPage(
+        conversationId: 'cached',
+        beforeServerMessageId: null,
+        hasMore: false,
+        messages: [
+          IncomingChatMessage(
+            conversationId: 'cached',
+            serverMessageId: 42,
+            role: ChatMessageRole.assistant,
+            content: saved.content,
+            createdAt: saved.createdAt,
+            steps: const [],
+          ),
+        ],
+      );
+
+      expect(await stack.messages.listByConversation('cached'), [
+        ChatMessage(
+          localId: saved.localId,
+          conversationId: 'cached',
+          serverMessageId: 42,
+          role: ChatMessageRole.assistant,
+          content: saved.content,
+          createdAt: saved.createdAt,
+        ),
+      ]);
+      expect(await stack.db.select(stack.db.activityStepsTable).get(), isEmpty);
+    });
+
+    test(
+      'should repair duplicates even when the history fingerprint matches',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        final db = stack.db;
+        final saved = await cacheDuplicate(stack);
+        final time = stack.clock.now();
+        stack.gatewayClient
+          ..syncedConversations = [
+            ChatConversationSummary(
+              conversationId: 'cached',
+              createdAt: time,
+              updatedAt: time,
+              latestMessageId: 42,
+            ),
+          ]
+          ..onFetchHistory = (request) async => ChatHistoryPage(
+            conversationId: 'cached',
+            unchanged: true,
+            hasMore: false,
+            fingerprint: request.fingerprint!,
+            messages: const [],
+          );
+        await stack.service.connect(_buildGatewayTarget());
+
+        await stack.service.reconcileConversationOnOpen('cached');
+
+        expect(await stack.messages.watchByConversation('cached').first, [
+          saved,
+        ]);
+        expect(
+          (await db.select(db.activityStepsTable).get()).map(
+            (row) => row.stepId,
+          ),
+          ['saved'],
+        );
+      },
+    );
+
     test(
       'should merge live step updates by stepId, attach them to assistant '
       'messages on arrival, and clear live state on turn end or disconnect',

@@ -41,10 +41,7 @@ class HermesHistoryStore:
         self._reader_opener = reader_opener
         self._attachments = attachment_store
         self._lookup_card = lookup_card
-        self._transcript_read_factory, self._transcript_view_all = transcript_types or (
-            None,
-            None,
-        )
+        self._transcript_types = transcript_types
 
     async def read_conversation_history(
         self,
@@ -75,8 +72,7 @@ class HermesHistoryStore:
                 _, messages = read_visible_history_in_store(
                     store,
                     conversation_id,
-                    transcript_read_factory=self._transcript_read_factory,
-                    transcript_view_all=self._transcript_view_all,
+                    transcript_types=self._transcript_types,
                 )
             if messages is None:
                 return None
@@ -139,8 +135,8 @@ def read_visible_history_in_store(
     conversation_id: str,
     *,
     gateway_entries: Sequence[object] | None = None,
-    transcript_read_factory: Callable[..., object] | None = None,
-    transcript_view_all: object = None,
+    after_id: int | None = None,
+    transcript_types: tuple[Callable[..., object], object] | None = None,
 ) -> tuple[bool, tuple[history.HistoryMessage, ...] | None]:
     with hermes_persistence.enter_read_snapshot(store):
         sessions = hermes_persistence.collect_conversation_sessions(
@@ -154,8 +150,8 @@ def read_visible_history_in_store(
             store,
             sessions,
             conversation_id=conversation_id,
-            transcript_read_factory=transcript_read_factory,
-            transcript_view_all=transcript_view_all,
+            after_id=after_id if len(sessions) == 1 else None,
+            transcript_types=transcript_types,
         )
     return saw_any_raw_row, history.project_visible_history(stored_rows)
 
@@ -165,11 +161,12 @@ def _collect_stored_rows(
     sessions: Sequence[object],
     *,
     conversation_id: str,
-    transcript_read_factory: Callable[..., object] | None = None,
-    transcript_view_all: object = None,
+    after_id: int | None,
+    transcript_types: tuple[Callable[..., object], object] | None = None,
 ) -> tuple[bool, list[history.StoredTranscriptRow]]:
     saw_any_raw_row = False
     stored_rows: list[history.StoredTranscriptRow] = []
+    transcript_read_factory, transcript_view_all = transcript_types or (None, None)
     for session_index, session in enumerate(sessions):
         session_id = getattr(session, "session_id", None)
         if not isinstance(session_id, str) or not session_id:
@@ -177,6 +174,7 @@ def _collect_stored_rows(
         raw_rows = hermes_persistence.read_session_all_rows(
             store,
             session_id,
+            after_id=after_id,
             transcript_read_factory=transcript_read_factory,
             transcript_view_all=transcript_view_all,
         )
@@ -254,7 +252,9 @@ def map_raw_transcript_row(
         message_uid=message_uid,
         platform_message_id=platform_message_id,
         compressed_summary=bool(getattr(row, "compressed_summary", False)),
-        display_kind=display_kind,
+        display_kind=history.STEER_DISPLAY_KIND
+        if steer and display_kind is None
+        else display_kind,
         merged_client_message_ids=steer.client_ids[1:] if steer else (),
         steering_lines=steer.steering_lines if steer else (),
         model_only=model_only,

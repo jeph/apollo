@@ -18,7 +18,6 @@ if TYPE_CHECKING:
 MAX_IDENTIFIER_LENGTH = 128
 MAX_MESSAGE_TEXT_BYTES = 512 * 1024
 DEFAULT_DEDUP_RETENTION = dt.timedelta(days=7)
-DEFAULT_TRANSCRIPT_LOOKUP_LIMIT = 20
 DEFAULT_DELTA_BATCH_INTERVAL = dt.timedelta(milliseconds=64)
 
 DEFAULT_DELTA_BATCH_MAX_BYTES = 4096
@@ -158,6 +157,7 @@ class ChatMessageEvent:
     attachments: tuple[media.Attachment, ...] = ()
     is_update: bool = False
     pending_kind: PendingKind | None = None
+    steps: tuple[activity.ActivityStep, ...] | None = None
     merged_client_message_ids: tuple[str, ...] = ()
     steering_lines: tuple[int, ...] = ()
 
@@ -187,6 +187,7 @@ class PersistedMessage:
     timestamp_ms: int
     platform_message_id: str | None = None
     is_steering: bool = False
+    steps: tuple[activity.ActivityStep, ...] = ()
     merged_client_message_ids: tuple[str, ...] = ()
     steering_lines: tuple[int, ...] = ()
 
@@ -226,11 +227,13 @@ class ChatTurnDispatcher(Protocol):
 
 
 class ConversationTranscriptReader(Protocol):
+    async def latest_message_id(self, conversation_id: str) -> int: ...
+
     async def find_recent_messages(
         self,
         conversation_id: str,
         *,
-        limit: int = DEFAULT_TRANSCRIPT_LOOKUP_LIMIT,
+        after_id: int = 0,
     ) -> tuple[PersistedMessage, ...]: ...
 
 
@@ -742,11 +745,9 @@ class ChatService:
         client_message_id: str | None = None,
     ) -> None:
         if conversation_id not in self._watermarks:
-            recent = await self._transcript_reader.find_recent_messages(conversation_id)
-            self._watermarks[conversation_id] = max(
-                (msg.message_id for msg in recent),
-                default=0,
-            )
+            self._watermarks[
+                conversation_id
+            ] = await self._transcript_reader.latest_message_id(conversation_id)
 
         previous = self._active_turns.get(conversation_id)
         if previous is not None:
@@ -1004,9 +1005,10 @@ class ChatService:
         if is_interim:
             return f"interim-{self._now_ms()}"
 
-        recent = await self._transcript_reader.find_recent_messages(conversation_id)
         baseline_id = self._watermarks.get(conversation_id, 0)
-        new_rows = tuple(row for row in recent if row.message_id > baseline_id)
+        new_rows = await self._transcript_reader.find_recent_messages(
+            conversation_id, after_id=baseline_id
+        )
 
         user_row = _match_user_row(new_rows, reply_to_client_message_id)
         min_message_id = user_row.message_id if user_row is not None else baseline_id
@@ -1121,6 +1123,7 @@ class ChatService:
                 if assistant_row is not None
                 else None,
                 is_failure=is_failure,
+                steps=assistant_row.steps if assistant_row is not None else None,
             ),
         )
         if assistant_row is not None:
@@ -1162,6 +1165,7 @@ class ChatService:
                 message_id=reply.message_id,
                 attachments=saved.attachments,
                 is_update=is_update,
+                steps=None if is_update else reply.steps,
             )
         )
         return str(reply.message_id)
@@ -1174,9 +1178,9 @@ class ChatService:
         name: str,
     ) -> PersistedMessage:
         if turn:
-            recent = await self._transcript_reader.find_recent_messages(conversation_id)
-            baseline = self._watermarks.get(conversation_id, 0)
-            fresh = tuple(row for row in recent if row.message_id > baseline)
+            fresh = await self._transcript_reader.find_recent_messages(
+                conversation_id, after_id=self._watermarks.get(conversation_id, 0)
+            )
             user = _match_user_row(fresh, turn.client_message_id)
             if user:
                 await self._publish_persisted_user_row(

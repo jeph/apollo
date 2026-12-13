@@ -6,7 +6,7 @@ import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
 const _roleUser = 'user';
-const _roleAssistant = 'assistant';
+const storedAssistantRole = 'assistant';
 const _roleSteers = 'user_steers';
 
 const _outboxStatusPending = 'pending';
@@ -28,7 +28,7 @@ const _stepStatusFailed = 'failed';
   }
   final role = switch (message.role) {
     ChatMessageRole.user => _roleUser,
-    ChatMessageRole.assistant => _roleAssistant,
+    ChatMessageRole.assistant => storedAssistantRole,
   };
   return (role: role, content: message.content);
 }
@@ -36,7 +36,7 @@ const _stepStatusFailed = 'failed';
 ChatMessageRole chatMessageRoleFromStorage(String raw) {
   return switch (raw) {
     _roleUser || _roleSteers => ChatMessageRole.user,
-    _roleAssistant => ChatMessageRole.assistant,
+    storedAssistantRole => ChatMessageRole.assistant,
     _ => throw FormatException('Unknown stored chat message role: $raw'),
   };
 }

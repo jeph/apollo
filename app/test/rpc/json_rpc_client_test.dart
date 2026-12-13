@@ -1239,6 +1239,17 @@ void main() {
           'role': 'assistant',
           'content': 'Reply 日本語',
           'timestamp_ms': 1700000001000,
+          'activity': {
+            'steps': [
+              {
+                'step_id': 'lookup',
+                'kind': 'tool',
+                'status': 'completed',
+                'timestamp_ms': 1700000000400,
+                'tool_name': 'search',
+              },
+            ],
+          },
           'message_id': 2,
           'client_message_id': null,
         });
@@ -1269,6 +1280,15 @@ void main() {
             role: RpcMessageRole.assistant,
             content: 'Reply 日本語',
             timestampMs: 1700000001000,
+            steps: [
+              RpcActivityStep(
+                stepId: 'lookup',
+                kind: RpcStepKind.tool,
+                status: RpcStepStatus.completed,
+                timestampMs: 1700000000400,
+                toolName: 'search',
+              ),
+            ],
             messageId: 2,
           ),
         ]),

@@ -366,6 +366,7 @@ class TestWireSchemaExport:
             "ClearPushResult",
             "CommandsParams",
             "CommandsResult",
+            "CompletedActivityWire",
             "ConfirmPushParams",
             "ConfirmPushResult",
             "ConversationEventParams",

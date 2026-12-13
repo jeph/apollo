@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import dataclasses
+import types
 from typing import TYPE_CHECKING
 
 import pytest
@@ -143,6 +144,8 @@ class _FakeMessageRepo:
         self._revisions = revisions if revisions is not None else {}
         self._watermarks = watermarks if watermarks is not None else {}
         self._use_revision = use_revision
+        self.rows: tuple[object, ...] = ()
+        self.transcript_reads = 0
 
     def read_transcript(
         self,
@@ -150,7 +153,8 @@ class _FakeMessageRepo:
         *args: object,
     ) -> Sequence[object]:
         del session_id, args
-        return ()
+        self.transcript_reads += 1
+        return self.rows
 
     def conversation_revision(
         self,
@@ -278,6 +282,50 @@ class TestHermesConversationStore:
                 latest_message_id=14,
                 created_at_ms=1_700_000_000_000,
                 updated_at_ms=1_700_000_100_000,
+            ),
+        )
+
+    def test_should_read_title_metadata_without_history_or_a_raw_message_id(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        session = _FakeSessionRecord(
+            session_id="sess-1", chat_id="conv-1", title="Dinner", title_source="llm"
+        )
+        sessions = _FakeSessionRepo(
+            [_FakeRecencyEntry(session, last_active=1_700_000_500.0)]
+        )
+        messages = _FakeMessageRepo(revisions={"sess-1": 12}, watermarks={"sess-1": 12})
+        messages.rows = (
+            types.SimpleNamespace(id=11, role="assistant", content="Dinner is booked"),
+            types.SimpleNamespace(id=12, role="tool", content="Internal result"),
+        )
+        adapter = hermes_conversation_store.HermesConversationStore(
+            hermes_history_store.HermesHistoryStore(tmp_path),
+            reader_opener=_make_opener(_FakePersistenceStore(sessions, messages)),
+        )
+        expected = conversations.ConversationSummary(
+            conversation_id="conv-1",
+            title="Dinner",
+            title_source=conversations.TitleSource.LLM,
+            latest_message_id=None,
+            created_at_ms=1_700_000_000_000,
+            updated_at_ms=1_700_000_500_000,
+        )
+
+        metadata = asyncio.run(
+            adapter.get_conversation("conv-1", include_history=False)
+        )
+
+        assert metadata == expected
+        assert messages.transcript_reads == 0
+        assert asyncio.run(adapter.get_conversation("conv-1")) == dataclasses.replace(
+            expected, latest_message_id=11
+        )
+        assert asyncio.run(adapter.list_conversations()) == (
+            dataclasses.replace(
+                expected,
+                latest_message_id=11,
+                latest_message_preview="Dinner is booked",
             ),
         )
 

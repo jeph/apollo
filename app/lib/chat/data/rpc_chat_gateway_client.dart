@@ -839,6 +839,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     final incoming = _buildIncomingMessage(
       conversationId: event.conversationId,
       serverMessageId: event.messageId,
+      steps: event.steps,
       clientMessageId: event.clientMessageId,
       mergedClientMessageIds: event.mergedClientMessageIds,
       steeringLines: event.steeringLines,
