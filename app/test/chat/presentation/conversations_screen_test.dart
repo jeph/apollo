@@ -114,12 +114,16 @@ void main() {
       expect(stack.gatewayClient.historyRequests, isEmpty);
     });
 
-    testWidgets('should mark only the working chat until its turn ends', (
+    testWidgets('should replace the unread dot while a chat is working', (
       tester,
     ) async {
       seedThreads();
       await launch(tester, const Size(1200, 800));
       final working = find.bySemanticsLabel(RegExp('Working'));
+      final unread = find.bySemanticsLabel(
+        RegExp('Lease renewal.*Unread', dotAll: true),
+      );
+      expect(unread, findsOneWidget);
       stack.gatewayClient.emitEvent(
         ChatTurnEvent(
           conversationId: 'Lease',
@@ -130,6 +134,7 @@ void main() {
       await settleLiveStreams(tester, settleAnimations: false);
 
       expect(working, findsOneWidget);
+      expect(unread, findsNothing);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('conversation-row-Lease')),
@@ -149,6 +154,7 @@ void main() {
 
       expect(working, findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(unread, findsOneWidget);
     });
 
     testWidgets('should unwind Settings and a sliding phone menu before chat', (

@@ -970,21 +970,16 @@ class _ConversationTileContent extends StatelessWidget {
                   color: isDesktop ? colors.ink2 : null,
                 ),
               ),
-              if (isWorking || isUnread) ...[
-                SizedBox(height: isWorking ? 7 : 9),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (isWorking) const _WorkingIndicator(),
-                    if (isWorking && isUnread) const SizedBox(width: 6),
-                    if (isUnread)
-                      Icon(
-                        Icons.circle,
-                        size: 8,
-                        color: colors.accent,
-                        semanticLabel: 'Unread',
-                      ),
-                  ],
+              if (isWorking) ...[
+                const SizedBox(height: 7),
+                const _WorkingIndicator(),
+              ] else if (isUnread) ...[
+                const SizedBox(height: 9),
+                Icon(
+                  Icons.circle,
+                  size: 8,
+                  color: colors.accent,
+                  semanticLabel: 'Unread',
                 ),
               ],
             ],
