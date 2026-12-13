@@ -26,6 +26,7 @@ dependencies:
   flutter_markdown_plus: ^1.1.0
   flutter_secure_storage: ^11.2.0
   http: ^1.7.0
+  image_picker: ^1.2.4
   json_rpc_2: ^4.1.0
   markdown: ^7.4.0
   material_ui: ^1.13.0

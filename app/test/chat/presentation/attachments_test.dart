@@ -68,6 +68,7 @@ final class _Microphone implements VoiceRecorder, VoiceRecording {
 }
 
 final class _Files implements AttachmentFiles {
+  final captures = <OutgoingAttachment>[];
   final photos = <OutgoingAttachment>[];
   final documents = <OutgoingAttachment>[];
   final saved = <OutgoingAttachment>[];
@@ -80,7 +81,11 @@ final class _Files implements AttachmentFiles {
     List<OutgoingAttachment> existing,
   ) async {
     if (error case final failure?) throw failure;
-    return source == AttachmentSource.photos ? photos : documents;
+    return switch (source) {
+      AttachmentSource.camera => captures,
+      AttachmentSource.photos => photos,
+      AttachmentSource.files => documents,
+    };
   }
 
   @override
@@ -358,11 +363,17 @@ void main() {
       expect(sent.attachments, [skill]);
     });
 
-    testWidgets('should offer both sources in a mobile sheet', (tester) async {
+    testWidgets('should offer camera, photos and files on mobile', (
+      tester,
+    ) async {
       await launch(tester);
       await tester.tap(attach);
       await tester.pumpAndSettle();
       final sheet = find.byType(BottomSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.text('Take photo')),
+        findsOneWidget,
+      );
       expect(
         find.descendant(of: sheet, matching: find.text('Photos')),
         findsOneWidget,
@@ -374,6 +385,55 @@ void main() {
     });
 
     testWidgets(
+      'should keep a captured photo in the draft until sent with its caption',
+      (tester) async {
+        files.captures.add(photo);
+        await launch(tester);
+        await tester.enterText(input, 'Sunrise');
+        await pick(tester, 'Take photo');
+        expect(find.byTooltip('Remove sunrise.png'), findsOneWidget);
+        expect(stack.gatewayClient.sentMessages, isEmpty);
+        expect(files.saved, isEmpty);
+
+        await tester.tap(find.byTooltip('Send message'));
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.sentMessages, [
+          RecordedChatSend(
+            conversationId: 'conv-1',
+            clientMessageId: 'msg-1',
+            text: 'Sunrise',
+            attachments: [photo],
+          ),
+        ]);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
+
+    testWidgets(
+      'should keep the caption and file when the camera is cancelled',
+      (tester) async {
+        files.documents.add(skill);
+        await launch(tester);
+        await tester.enterText(input, 'Review this');
+        await pick(tester, 'Files');
+        await pick(tester, 'Take photo');
+        await tester.tap(find.byTooltip('Send message'));
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.sentMessages, [
+          RecordedChatSend(
+            conversationId: 'conv-1',
+            clientMessageId: 'msg-1',
+            text: 'Review this',
+            attachments: [skill],
+          ),
+        ]);
+      },
+    );
+
+    testWidgets(
       'should open above the desktop button and dismiss without picking',
       (tester) async {
         tester.view.physicalSize = const Size(1100, 720);
@@ -382,6 +442,7 @@ void main() {
         await tester.tap(attach);
         await tester.pumpAndSettle();
         expect(find.byType(BottomSheet), findsNothing);
+        expect(find.text('Take photo'), findsNothing);
         expect(find.text('Photos'), findsOneWidget);
         expect(
           tester.getBottomLeft(find.text('Files')).dy,

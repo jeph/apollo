@@ -657,6 +657,8 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 ### Attachments
 
+On Android and iOS, tap **+** and choose **Take photo** to open the camera. Confirm the photo to add it to the draft. Apollo doesn’t save it to the photo library. You can preview or remove it before tapping **Send**.
+
 A chat message can include photos and files with an optional caption. Hermes can also send files to the conversation. The phone requests a file when the user opens its card. Downloads and uploads share the encrypted chat connection. A message can carry up to 25 attachments totaling 128 MiB. Apollo transfers large attachments in chunks. If the connection drops before a message is sent, the app retries the upload from the beginning.
 
 ## Deferred

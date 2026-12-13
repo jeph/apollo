@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:mime/mime.dart';
 
-enum AttachmentSource { photos, files }
+enum AttachmentSource { camera, photos, files }
 
 typedef AttachmentInput = ({
   String name,

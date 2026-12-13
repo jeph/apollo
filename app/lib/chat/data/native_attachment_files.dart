@@ -1,16 +1,23 @@
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 final class NativeAttachmentFiles implements AttachmentFiles {
   const new(
     this._picker, {
+    required this.camera,
+    required this.clock,
     required this.clearTemporaryFiles,
     this.onPickerVisibility,
   });
 
+  final ImagePicker camera;
+  final ChatClock clock;
   final bool clearTemporaryFiles;
 
   final FilePickerPlatform _picker;
@@ -30,6 +37,9 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     AttachmentSource source,
     List<OutgoingAttachment> existing,
   ) async {
+    if (source == AttachmentSource.camera) {
+      return await _withPicker(() => _takePhoto(existing));
+    }
     final files = await _withPicker(
       () => _picker.pickFiles(
         type: source == AttachmentSource.photos ? FileType.image : FileType.any,
@@ -52,6 +62,38 @@ final class NativeAttachmentFiles implements AttachmentFiles {
       );
     } finally {
       if (clearTemporaryFiles) await _picker.clearTemporaryFiles();
+    }
+  }
+
+  Future<List<OutgoingAttachment>> _takePhoto(
+    List<OutgoingAttachment> existing,
+  ) async {
+    final XFile? photo;
+    try {
+      photo = await camera.pickImage(
+        source: ImageSource.camera,
+        requestFullMetadata: false,
+      );
+    } on PlatformException catch (error) {
+      throw AttachmentSelectionException(switch (error.code) {
+        'camera_access_denied' =>
+          'Allow camera access in Settings to take a photo.',
+        'camera_access_restricted' ||
+        'no_available_camera' => 'The camera is unavailable on this device.',
+        _ => 'Couldn’t take a photo. Try again.',
+      });
+    }
+    if (photo == null) return const [];
+    try {
+      return await readAttachments([
+        (
+          name: 'photo-${clock.now().millisecondsSinceEpoch}.jpg',
+          length: photo.length,
+          readAsBytes: photo.readAsBytes,
+        ),
+      ], existing);
+    } finally {
+      await File(photo.path).delete();
     }
   }
 

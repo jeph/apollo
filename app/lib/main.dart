@@ -66,6 +66,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -237,6 +238,8 @@ Future<void> main() async {
   }
   final files = NativeAttachmentFiles(
     FilePickerPlatform.instance,
+    camera: ImagePicker(),
+    clock: const SystemChatClock(),
     clearTemporaryFiles: !isDesktop,
     onPickerVisibility: android
         ? (visible) => bubbleChannel.invokeMethod<void>('filePicker', visible)

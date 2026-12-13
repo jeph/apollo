@@ -8,6 +8,10 @@ const List<(AttachmentSource, String, IconData)> _sources = [
   (AttachmentSource.photos, 'Photos', Icons.photo_library_outlined),
   (AttachmentSource.files, 'Files', Icons.folder_open_rounded),
 ];
+const List<(AttachmentSource, String, IconData)> _mobileSources = [
+  (AttachmentSource.camera, 'Take photo', Icons.photo_camera_outlined),
+  ..._sources,
+];
 
 class AttachmentButton extends StatelessWidget {
   const new({required this.enabled, required this.onSelected, super.key});
@@ -74,7 +78,7 @@ Future<AttachmentSource?> _chooseAttachmentSource(BuildContext context) {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final (source, label, icon) in _sources)
+            for (final (source, label, icon) in _mobileSources)
               ListTile(
                 leading: Icon(icon, color: colors.accent),
                 title: Text(label, style: ApolloTypography.barTitle(colors)),
