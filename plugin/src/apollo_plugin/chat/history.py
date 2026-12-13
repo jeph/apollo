@@ -416,18 +416,23 @@ def _deduplicate_logical_rows(
     rows: Sequence[StoredTranscriptRow],
 ) -> list[_LogicalTranscriptRow]:
     ordered_rows = sorted(
-        rows,
+        (row for row in rows if row.row_id > 0),
         key=lambda item: (item.session_index, item.row_id),
     )
+    client_ids: dict[str, str] = {}
+    for row in ordered_rows:
+        if (
+            row.role == "user"
+            and row.message_uid is not None
+            and row.message_uid
+            and row.platform_message_id is not None
+            and row.platform_message_id
+        ):
+            client_ids[row.message_uid] = row.platform_message_id
+
     groups: dict[tuple[str, str | int], list[StoredTranscriptRow]] = {}
     for row in ordered_rows:
-        if row.row_id <= 0:
-            continue
-        identity: tuple[str, str | int] = (
-            ("uid", row.message_uid)
-            if row.message_uid is not None and bool(row.message_uid)
-            else ("row", row.row_id)
-        )
+        identity = _row_identity(row, client_ids)
         groups.setdefault(identity, []).append(row)
 
     logical: list[_LogicalTranscriptRow] = []
@@ -438,6 +443,21 @@ def _deduplicate_logical_rows(
 
     logical.sort(key=lambda item: item.message_id)
     return logical
+
+
+def _row_identity(
+    row: StoredTranscriptRow, client_ids: dict[str, str]
+) -> tuple[str, str | int]:
+    uid = row.message_uid
+    if row.role == "user":
+        client_id = row.platform_message_id
+        if client_id is None and uid is not None:
+            client_id = client_ids.get(uid)
+        if client_id is not None and client_id:
+            return "client", client_id
+    if uid is not None and uid:
+        return "uid", uid
+    return "row", row.row_id
 
 
 def _merge_logical_row(
@@ -455,7 +475,9 @@ def _merge_logical_row(
         if first_row.timestamp_ms > 0
         else latest_row.timestamp_ms
     )
-    client_message_id = latest_row.platform_message_id or first_row.platform_message_id
+    client_message_id = _first_non_empty_text(
+        row.platform_message_id for row in reversed(group)
+    )
     reasoning = _first_non_empty_text(row.reasoning for row in reversed(group))
     tool_calls = _first_non_empty_tool_calls(row.tool_calls for row in reversed(group))
     has_tool_calls = any(row.has_tool_calls for row in group) or bool(tool_calls)

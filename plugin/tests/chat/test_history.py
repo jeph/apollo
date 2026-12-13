@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 
 import pytest
 
@@ -129,6 +130,87 @@ class TestComputePageFingerprint:
 
 
 class TestProjectVisibleHistory:
+    @pytest.mark.parametrize("copied_uid", ["new-uid", None])
+    def test_should_keep_copied_questions_before_their_replies_after_compression(
+        self, copied_uid: str | None
+    ) -> None:
+        question = history.StoredTranscriptRow(
+            row_id=1,
+            session_index=0,
+            role="user",
+            content="Why?",
+            timestamp_ms=1000,
+            message_uid="original",
+            platform_message_id="first",
+        )
+        reply = history.StoredTranscriptRow(
+            row_id=2,
+            session_index=0,
+            role="assistant",
+            content="Because.",
+            timestamp_ms=2000,
+            message_uid="reply",
+        )
+        repeated = dataclasses.replace(
+            question,
+            row_id=3,
+            timestamp_ms=3000,
+            message_uid="repeated",
+            platform_message_id="second",
+        )
+        rows = (
+            question,
+            reply,
+            repeated,
+            dataclasses.replace(
+                question, row_id=4, session_index=1, message_uid=copied_uid
+            ),
+            dataclasses.replace(reply, row_id=5, session_index=1),
+            dataclasses.replace(
+                repeated, row_id=6, session_index=1, message_uid="another-uid"
+            ),
+        )
+
+        assert history.project_visible_history(rows) == (
+            _msg(
+                1,
+                chat_domain.MessageRole.USER,
+                "Why?",
+                timestamp_ms=0,
+                client_message_id="first",
+            ),
+            _msg(2, chat_domain.MessageRole.ASSISTANT, "Because.", timestamp_ms=0),
+            _msg(
+                3,
+                chat_domain.MessageRole.USER,
+                "Why?",
+                timestamp_ms=0,
+                client_message_id="second",
+            ),
+        )
+
+    def test_should_hide_a_question_rewound_after_its_uid_changed(self) -> None:
+        question = history.StoredTranscriptRow(
+            row_id=1,
+            session_index=0,
+            role="user",
+            content="Undo this",
+            timestamp_ms=1000,
+            message_uid="original",
+            platform_message_id="client",
+        )
+        copied = dataclasses.replace(
+            question, row_id=2, session_index=1, message_uid="copy"
+        )
+        rewound = dataclasses.replace(
+            copied,
+            row_id=3,
+            platform_message_id=None,
+            visibility=history.RowVisibility.REWOUND,
+        )
+
+        assert history.project_visible_history((question, copied, rewound)) == ()
+
     def test_should_preserve_durable_ids_and_dedupe_across_compaction(self) -> None:
         rows = (
             history.StoredTranscriptRow(
