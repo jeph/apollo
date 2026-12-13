@@ -238,14 +238,21 @@ class _ExpandableActivitySection extends StatefulWidget {
 
 class _ExpandableActivitySectionState
     extends State<_ExpandableActivitySection> {
-  bool _expanded = false;
+  late String? _expandedStepId =
+      PageStorage.maybeOf(context)?.readState(context) as String?;
   String? _selectedStepId;
+
+  bool get _expanded =>
+      widget.steps.isNotEmpty && widget.steps.first.stepId == _expandedStepId;
 
   void _toggleExpanded() {
     if (widget.steps.isEmpty) {
       return;
     }
-    setState(() => _expanded = !_expanded);
+    setState(
+      () => _expandedStepId = _expanded ? null : widget.steps.first.stepId,
+    );
+    PageStorage.maybeOf(context)?.writeState(context, _expandedStepId);
   }
 
   Future<void> _openStepDetail(ActivityStep step) async {
@@ -289,7 +296,7 @@ class _ExpandableActivitySectionState
             ],
           ),
         ),
-        if (_expanded && canExpand)
+        if (_expanded)
           ActivityStepList(
             steps: widget.steps,
             selectedStepId: _selectedStepId,

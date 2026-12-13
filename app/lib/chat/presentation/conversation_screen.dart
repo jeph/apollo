@@ -355,7 +355,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
         Padding(
           padding: EdgeInsets.only(top: isFirst ? 0 : 12),
           child: SelectionContainer.disabled(
-            child: LiveActivityLine(steps: steps, activePrompt: activePrompt),
+            child: LiveActivityLine(
+              key: PageStorageKey(widget.conversation?.id),
+              steps: steps,
+              activePrompt: activePrompt,
+            ),
           ),
         ),
       _StreamingTailRow(:final streamingText, :final isFirst) => Padding(
@@ -1228,7 +1232,7 @@ class _AssistantMessageBlock extends StatelessWidget {
         if (message.steps.isNotEmpty)
           SelectionContainer.disabled(
             child: CompletedActivityFold(
-              key: ValueKey<String>('activity-fold-${message.localId}'),
+              key: PageStorageKey((message.conversationId, message.localId)),
               steps: message.steps,
             ),
           ),

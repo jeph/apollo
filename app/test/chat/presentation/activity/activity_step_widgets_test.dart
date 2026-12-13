@@ -232,6 +232,82 @@ void main() {
       },
     );
 
+    testWidgets('should restore open and closed activity menus per chat', (
+      tester,
+    ) async {
+      final time = DateTime.utc(2026, 12, 10);
+      final calendar = ActivityStep(
+        stepId: 'calendar',
+        kind: ActivityStepKind.tool,
+        status: ActivityStepStatus.completed,
+        timestamp: time,
+        toolName: 'calendar_check',
+      );
+
+      Future<void> openChat(String id, {String liveId = 'search'}) async {
+        await tester.pumpWidget(
+          _wrapTestApp(
+            ConversationScreen(
+              key: ValueKey(id),
+              conversation: Conversation(
+                id: id,
+                createdAt: time,
+                updatedAt: time,
+              ),
+              timeline: [
+                PersistedMessageEntry(
+                  ChatMessage(
+                    localId: 1,
+                    conversationId: id,
+                    role: ChatMessageRole.assistant,
+                    content: 'Your calendar is clear.',
+                    createdAt: time,
+                    steps: [calendar],
+                  ),
+                ),
+              ],
+              isWorking: true,
+              liveActivitySteps: [
+                ActivityStep(
+                  stepId: liveId,
+                  kind: ActivityStepKind.tool,
+                  status: ActivityStepStatus.running,
+                  timestamp: time,
+                  toolName: 'web_search',
+                ),
+              ],
+              onOpenMenu: () {},
+              onStartNewConversation: () {},
+              onSubmitMessage: (_, {required attachments}) async => true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await openChat('conv-a');
+      await tester.tap(find.text('Done · 1 step'));
+      await tester.pumpAndSettle();
+      await openChat('conv-b');
+      expect(find.text('Checked your calendar'), findsNothing);
+      await tester.tap(find.text('Searching the web'));
+      await tester.pumpAndSettle();
+
+      await openChat('conv-a');
+      expect(find.text('Checked your calendar'), findsOneWidget);
+      expect(find.text('Searched the web'), findsNothing);
+      await tester.tap(find.text('Done · 1 step'));
+      await tester.pumpAndSettle();
+
+      await openChat('conv-b');
+      expect(find.text('Searched the web'), findsOneWidget);
+      await openChat('conv-a');
+      expect(find.text('Done · 1 step'), findsOneWidget);
+      expect(find.text('Checked your calendar'), findsNothing);
+      await openChat('conv-b', liveId: 'next-search');
+      expect(find.text('Searched the web'), findsNothing);
+    });
+
     testWidgets(
       'should collapse persisted steps to Done summary, expand timeline, and '
       'open tool and thought detail sheets with copy and raw toggle',
