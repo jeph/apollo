@@ -60,7 +60,7 @@ class ChatShell extends StatefulWidget {
 class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   late final ValueNotifier<_GatewaySnapshot> _gatewaySnapshot;
   final FocusNode? _searchFocus = isDesktop ? FocusNode() : null;
-  final FocusNode? _composerFocus = isDesktop ? FocusNode() : null;
+  FocusNode? _composerFocus = isDesktop ? FocusNode() : null;
   bool _phone = true;
   bool _sidebar = false;
   bool _defaultSplit = false;
@@ -206,7 +206,13 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       return;
     }
     if (_currentPage != controller.page && isDesktop) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _focusComposer());
+      // Reusing a focused node skips the new field's text input connection.
+      final previousFocus = _currentPage == null ? null : _composerFocus;
+      if (previousFocus != null) _composerFocus = FocusNode();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        previousFocus?.dispose();
+        _focusComposer();
+      });
     }
     _currentPage = controller.page;
     final pages = previous.toSet();

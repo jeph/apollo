@@ -399,6 +399,43 @@ void main() {
       await settleLiveStreams(tester);
     }
 
+    testWidgets(
+      'should paste immediately after opening a new chat from a focused draft',
+      (tester) async {
+        await launch(tester, 1100);
+        await tester.enterText(_input, 'Keep my draft');
+        final modifier =
+            Theme.of(tester.element(_input)).platform == TargetPlatform.macOS
+            ? LogicalKeyboardKey.metaLeft
+            : LogicalKeyboardKey.controlLeft;
+        final messenger = tester.binding.defaultBinaryMessenger;
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.getData') {
+            return {'text': 'Olá — 東京\nSecond line'};
+          }
+          return null;
+        });
+
+        await _chord(tester, modifier, LogicalKeyboardKey.keyN);
+        await _chord(tester, modifier, LogicalKeyboardKey.keyV);
+        expect(
+          tester.widget<TextField>(_input).controller!.text,
+          'Olá — 東京\nSecond line',
+        );
+
+        await tester.binding.handlePopRoute();
+        await settleLiveStreams(tester);
+        expect(find.text('Keep my draft'), findsOneWidget);
+      },
+      variant: _desktop,
+    );
+
     testWidgets('should clear search then restore draft selection on Escape', (
       tester,
     ) async {

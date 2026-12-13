@@ -1,7 +1,22 @@
 import Cocoa
 import FlutterMacOS
+import IOKit.hidsystem
 
 class MainFlutterWindow: NSWindow {
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    // Flutter tracks left and right Command separately. Dictation apps can send only .command.
+    let flags = event.modifierFlags
+    guard event.type == .keyDown,
+          flags.intersection([.command, .option, .control, .shift]) == .command,
+          flags.rawValue & UInt(NX_DEVICELCMDKEYMASK | NX_DEVICERCMDKEYMASK) == 0,
+          event.charactersIgnoringModifiers?.lowercased() == "v",
+          let paste = event.cgEvent?.copy() else {
+      return super.performKeyEquivalent(with: event)
+    }
+    paste.flags.insert(CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK)))
+    return super.performKeyEquivalent(with: NSEvent(cgEvent: paste) ?? event)
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     contentViewController = flutterViewController
