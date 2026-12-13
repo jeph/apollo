@@ -9,6 +9,7 @@ class UpdateScope extends StatefulWidget {
     required this.child,
     this.onOpen,
     this.onAvailable,
+    this.now = DateTime.now,
     super.key,
   });
 
@@ -16,6 +17,7 @@ class UpdateScope extends StatefulWidget {
   final Widget child;
   final VoidCallback? onOpen;
   final ValueChanged<String>? onAvailable;
+  final DateTime Function() now;
 
   static UpdateView? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<UpdateView>();
@@ -37,6 +39,9 @@ class UpdateView extends InheritedWidget {
   final UpdateStatus? status;
   final String? error;
   final bool busy;
+
+  Duration get checkWait =>
+      status?.nextManualCheck?.difference(_owner.widget.now()) ?? Duration.zero;
 
   void refresh() => _owner.refresh();
 
@@ -145,7 +150,7 @@ class _UpdateScopeState extends State<UpdateScope> with WidgetsBindingObserver {
     owner: this,
     status: _status,
     error: _error,
-    busy: _busy,
+    busy: _busy || (_status?.checking ?? false),
     child: widget.child,
   );
 }

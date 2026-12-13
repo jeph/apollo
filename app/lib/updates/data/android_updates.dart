@@ -29,16 +29,22 @@ final class AndroidUpdates implements UpdatePlatform {
               'phase': final String phase,
             } &&
             final Map<Object?, Object?> data) {
-      final checked = data['checked'] as int?;
+      DateTime? timestamp(String key) {
+        final millis = data[key] as int?;
+        return millis == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(millis);
+      }
+
       return (
         status: (
           installed: installed,
           checks: checks,
           downloads: downloads,
           allowed: allowed,
-          checked: checked == null
-              ? null
-              : DateTime.fromMillisecondsSinceEpoch(checked),
+          checked: timestamp('checked'),
+          checking: data['checking'] == true,
+          nextManualCheck: timestamp('nextManualCheck'),
           version: data['version'] as String?,
           size: data['size'] as int?,
           notes: (data['notes'] as String?)?.trim(),

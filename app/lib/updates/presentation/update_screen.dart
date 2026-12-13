@@ -16,7 +16,6 @@ String _summary(UpdateView view) {
   final status = view.status;
   if (status == null) return view.error ?? 'Loading…';
   return switch (status.phase) {
-    UpdatePhase.checking => 'Checking for updates…',
     UpdatePhase.downloading => switch (status.progress) {
       null => 'Downloading…',
       final progress => 'Downloading · $progress%',
@@ -24,7 +23,7 @@ String _summary(UpdateView view) {
     UpdatePhase.ready => 'Ready to install',
     UpdatePhase.installing => 'Installing…',
     UpdatePhase.idle when status.version != null => 'Update available',
-    UpdatePhase.idle when view.error != null => 'Couldn’t check for updates',
+    UpdatePhase.idle when view.error != null => 'Check failed',
     UpdatePhase.idle when status.checked == null => 'Not checked yet',
     UpdatePhase.idle => 'Up to date',
   };
@@ -170,14 +169,6 @@ class _Release extends StatelessWidget {
                   'Apollo $version$sizeLabel',
                   style: ApolloTypography.rowValue(colors),
                 ),
-              if (view.error case final error?) ...[
-                const SizedBox(height: 8),
-                Text(
-                  error,
-                  style: ApolloTypography.message(colors)
-                      .copyWith(color: colors.alert),
-                ),
-              ],
               if (permission) ...[
                 const SizedBox(height: 8),
                 Text(
@@ -208,24 +199,91 @@ class _Release extends StatelessWidget {
             _button('Install', UpdateAction.install)
           else if (status.version != null)
             _button('Update now', UpdateAction.download),
-          _button(
-            'Check now',
-            UpdateAction.check,
-            quiet: status.version != null,
-          ),
+          _CheckButton(view: view, status: status),
         ],
       ],
     );
   }
 
-  Widget _button(String label, UpdateAction action, {bool quiet = false}) =>
-      ApolloButton(
-        label: label,
-        variant: quiet
-            ? ApolloButtonVariant.quiet
-            : ApolloButtonVariant.primary,
-        onPressed: view.busy ? null : () => view.run(action),
-      );
+  Widget _button(String label, UpdateAction action) => ApolloButton(
+    label: label,
+    onPressed: view.busy ? null : () => view.run(action),
+  );
+}
+
+class _CheckButton extends StatefulWidget {
+  const new({required this.view, required this.status});
+
+  final UpdateView view;
+  final UpdateStatus status;
+
+  @override
+  State<_CheckButton> createState() => _CheckButtonState();
+}
+
+class _CheckButtonState extends State<_CheckButton> {
+  Timer? _timer;
+  var _label = 'Check now';
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleLabel();
+  }
+
+  @override
+  void didUpdateWidget(_CheckButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.status.checking != oldWidget.status.checking ||
+        widget.status.nextManualCheck != oldWidget.status.nextManualCheck) {
+      _timer?.cancel();
+      _scheduleLabel();
+    }
+  }
+
+  void _scheduleLabel() {
+    if (widget.status.checking) {
+      _label = 'Check now';
+      _timer = Timer(const Duration(milliseconds: 400), () {
+        setState(() => _label = 'Checking…');
+      });
+    } else {
+      _updateCountdown();
+    }
+  }
+
+  void _updateCountdown() {
+    final wait = widget.view.checkWait;
+    if (wait <= Duration.zero) {
+      _label = 'Check now';
+      return;
+    }
+    final seconds = (wait.inMicroseconds / Duration.microsecondsPerSecond)
+        .ceil();
+    _label = 'Check in ${seconds}s';
+    final untilNextSecond = wait - Duration(seconds: seconds - 1);
+    _timer = Timer(untilNextSecond, () => setState(_updateCountdown));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final view = widget.view;
+    return ApolloButton(
+      label: _label,
+      variant: widget.status.version == null
+          ? ApolloButtonVariant.primary
+          : ApolloButtonVariant.quiet,
+      onPressed: view.busy || view.checkWait > Duration.zero
+          ? null
+          : () => view.run(UpdateAction.check),
+    );
+  }
 }
 
 class _Preferences extends StatelessWidget {
@@ -278,10 +336,16 @@ class _Preferences extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: Text(
-            'Apollo checks GitHub for new releases. You choose when to '
-            'install each update.',
-            style: ApolloTypography.caption(colors),
+          child: Semantics(
+            liveRegion: view.error != null,
+            child: Text(
+              view.error ??
+                  'Apollo checks GitHub for new releases. You choose when to '
+                      'install each update.',
+              style: ApolloTypography.caption(colors).copyWith(
+                color: view.error == null ? colors.ink2 : colors.alert,
+              ),
+            ),
           ),
         ),
       ],

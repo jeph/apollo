@@ -1,4 +1,4 @@
-enum UpdatePhase { idle, checking, downloading, ready, installing }
+enum UpdatePhase { idle, downloading, ready, installing }
 
 enum UpdateAction { check, download, install, permission }
 
@@ -8,6 +8,8 @@ typedef UpdateStatus = ({
   bool downloads,
   bool allowed,
   DateTime? checked,
+  bool checking,
+  DateTime? nextManualCheck,
   String? version,
   int? size,
   String? notes,

@@ -4,6 +4,8 @@ import android.content.SharedPreferences
 import java.io.File
 import java.io.IOException
 
+private const val MANUAL_CHECK_INTERVAL_MS = 60_000L
+
 internal class UpdateStorage(
     private val preferences: SharedPreferences,
     private val directory: File,
@@ -38,6 +40,18 @@ internal class UpdateStorage(
 
     fun configure(checks: Boolean, downloads: Boolean) {
         preferences.edit().putBoolean("checks", checks).putBoolean("downloads", downloads).apply()
+    }
+
+    fun nextManualCheck(now: Long): Long? {
+        val last = preferences.getLong("manualCheck", 0)
+        if (last == 0L || now < last || now - last >= MANUAL_CHECK_INTERVAL_MS) return null
+        return last + MANUAL_CHECK_INTERVAL_MS
+    }
+
+    fun beginManualCheck(now: Long): Boolean {
+        if (nextManualCheck(now) != null) return false
+        preferences.edit().putLong("manualCheck", now).apply()
+        return true
     }
 
     fun announce(version: String) {

@@ -61,6 +61,7 @@ void main() {
       await tester.pumpWidget(
         UpdateScope(
           updates: const AndroidUpdates(channel),
+          now: tester.binding.clock.now,
           child: MaterialApp(
             home: UnpairedSettingsScreen(appearanceController: appearance),
           ),
@@ -69,6 +70,125 @@ void main() {
       await tester.tap(find.text('Updates'));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('should keep the controls still and skip loading feedback for '
+        'a quick check', (tester) async {
+      final actions = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'status') return status;
+        actions.add(call.method);
+        status['checking'] = true;
+        return null;
+      });
+      await openSettings(tester);
+      final check = find.text('Check now');
+      final daily = find.text('Check daily');
+      final original = tester.getRect(daily);
+
+      await tester.tap(check);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('Not checked yet'), findsOneWidget);
+      expect(tester.getRect(daily), original);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await tester.tap(check);
+      final now = tester.binding.clock.now().millisecondsSinceEpoch;
+      status.addAll({
+        'checking': false,
+        'checked': now,
+        'nextManualCheck': now + 60000,
+      });
+      await changed(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Up to date'), findsOneWidget);
+      expect(tester.getRect(daily), original);
+      await tester.tap(find.text('Check in 60s'));
+      expect(actions, ['check']);
+      await tester.pump(const Duration(seconds: 60));
+      expect(tester.getRect(daily), original);
+      expect(check, findsOneWidget);
+    });
+
+    testWidgets('should keep the install action and preferences in place '
+        'during a slow check and allow installation during cooldown', (
+      tester,
+    ) async {
+      status.addAll({'phase': 'ready', 'allowed': true, 'version': '1.2.0'});
+      final actions = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'status') return status;
+        actions.add(call.method);
+        if (call.method == 'check') status['checking'] = true;
+        return null;
+      });
+      await openSettings(tester);
+      final install = find.text('Install');
+      final daily = find.text('Check daily');
+      final positions = (tester.getRect(install), tester.getRect(daily));
+
+      await tester.tap(find.text('Check now'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Checking…'), findsOneWidget);
+      expect(find.text('Ready to install'), findsOneWidget);
+      expect((tester.getRect(install), tester.getRect(daily)), positions);
+      await tester.tap(install);
+      await tester.tap(find.text('Checking…'));
+      expect(actions, ['check']);
+
+      status.addAll({
+        'checking': false,
+        'nextManualCheck':
+            tester.binding.clock.now().millisecondsSinceEpoch + 50000,
+      });
+      await changed(tester);
+      await tester.pumpAndSettle();
+      expect((tester.getRect(install), tester.getRect(daily)), positions);
+      await tester.tap(install);
+      await tester.pumpAndSettle();
+      expect(actions, ['check', 'install']);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('should block retries after failure even when reopened and '
+        'enable them at the deadline', (tester) async {
+      final actions = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'status') return status;
+        actions.add(call.method);
+        status.addAll({
+          'error': 'Couldn’t reach GitHub.',
+          'nextManualCheck':
+              tester.binding.clock.now().millisecondsSinceEpoch + 60000,
+        });
+        return null;
+      });
+      await openSettings(tester);
+      final daily = find.text('Check daily');
+      final original = tester.getRect(daily);
+      await tester.tap(find.text('Check now'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(daily), original);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Updates'));
+      await tester.pumpAndSettle();
+      await resume(tester);
+      final deadline = DateTime.fromMillisecondsSinceEpoch(
+        status['nextManualCheck']! as int,
+      );
+      final wait = deadline.difference(tester.binding.clock.now());
+      await tester.pump(wait - const Duration(milliseconds: 1));
+      expect(find.text('Couldn’t reach GitHub.'), findsOneWidget);
+      await tester.tap(find.text('Check in 1s'));
+      expect(actions, ['check']);
+
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.tap(find.text('Check now'));
+      await tester.pumpAndSettle();
+      expect(actions, ['check', 'check']);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('should wait for Install after download and permission grant', (
       tester,

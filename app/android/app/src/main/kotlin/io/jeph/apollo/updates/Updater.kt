@@ -25,8 +25,8 @@ internal fun createUpdater(context: Context) = Updater(
     main = Handler(Looper.getMainLooper()),
 )
 
-private enum class Phase(val wire: String, val failure: String) {
-    CHECK("checking", "Couldn’t check GitHub. Check your connection and try again."),
+private enum class Phase(val wire: String?, val failure: String) {
+    CHECK(null, "Couldn’t check GitHub. Check your connection and try again."),
     DOWNLOAD("downloading", "Download failed. Check your connection and available space."),
     INSTALL("installing", "Couldn’t read the update. Download it again."),
 }
@@ -71,6 +71,8 @@ internal class Updater(
             "checks" to storage.checks,
             "downloads" to storage.downloads,
             "checked" to storage.checked,
+            "checking" to (operation?.phase == Phase.CHECK),
+            "nextManualCheck" to storage.nextManualCheck(now()),
             "version" to release?.version,
             "size" to release?.size,
             "notes" to release?.notes,
@@ -87,7 +89,8 @@ internal class Updater(
         if (download && (!storage.downloads || storage.ready() || storage.release == null)) {
             return false
         }
-        if (operation != null || (download && !schedule.onWifi())) {
+        val blocked = if (download) !schedule.onWifi() else storage.nextManualCheck(now()) != null
+        if (operation != null || blocked) {
             main.post { finished(true) }
             return true
         }
@@ -102,6 +105,7 @@ internal class Updater(
 
     fun check(finished: ((Boolean) -> Unit)? = null) =
         run(Phase.CHECK, finished, { releases.latest(storage.installed) }) { latest ->
+            error = null
             storage.save(latest, now())
             if (latest != null && latest.version != storage.announced) {
                 if (finished == null || notice.show(latest.version)) storage.announce(latest.version)
@@ -151,9 +155,12 @@ internal class Updater(
         complete: (T) -> Unit,
     ): Boolean {
         if (operation != null) return false
+        if (phase == Phase.CHECK && finished == null && !storage.beginManualCheck(now())) {
+            return false
+        }
         val task = Operation(phase, finished)
         operation = task
-        error = null
+        if (phase != Phase.CHECK) error = null
         changed?.invoke()
         worker.execute {
             try {
