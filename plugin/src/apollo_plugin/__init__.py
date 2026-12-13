@@ -295,6 +295,7 @@ def _build_platform_runtime(
     event_hub.set_catchup_events_factory(
         lambda: event_publisher.build_catchup_events(
             chat_service.snapshot_active_turns(),
+            pending_messages=chat_service.pending_messages(),
             active_prompts=prompt_service.list_active_prompts(),
             timestamp_ms=chat_domain.datetime_to_epoch_ms(_utc_now()),
         ),
@@ -320,6 +321,7 @@ def _build_platform_runtime(
                 send_handler=chat_handler,
                 get_attachment_handler=chat_handler,
                 stop_handler=chat_handler,
+                cancel_queued_handler=chat_handler,
                 sync_handler=conversation_rpc_adapter,
                 rename_handler=conversation_rpc_adapter,
                 delete_handler=conversation_rpc_adapter,
@@ -449,6 +451,7 @@ def _compose_surfaces(
             on_stream_delta=turn_hook_bridge.handle_stream_delta,
             on_stream_end=turn_hook_bridge.handle_stream_end,
             api_request_error=turn_hook_bridge.handle_api_request_error,
+            pre_api_request=turn_hook_bridge.handle_pre_api_request,
             post_api_request=turn_hook_bridge.handle_post_api_request,
             on_interim_message=turn_hook_bridge.handle_interim_message,
             on_tool_start=turn_hook_bridge.handle_tool_start,

@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_button.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
@@ -40,6 +41,10 @@ typedef SubmitChatMessage = Future<bool> Function(
   required List<OutgoingAttachment> attachments,
 });
 
+typedef TakeQueuedMessage = Future<List<OutgoingAttachment>?> Function(
+  PendingChatMessage message,
+);
+
 class ChatComposer extends StatefulWidget {
   const new({
     required this.onSubmit,
@@ -49,6 +54,8 @@ class ChatComposer extends StatefulWidget {
     this.isWorking = false,
     this.isStopping = false,
     this.onStop,
+    this.pendingMessages = const [],
+    this.onTakeQueuedMessage,
     this.errorText,
     this.autofocus = false,
     super.key,
@@ -61,6 +68,8 @@ class ChatComposer extends StatefulWidget {
   final bool isWorking;
   final bool isStopping;
   final Future<void> Function()? onStop;
+  final List<PendingChatMessage> pendingMessages;
+  final TakeQueuedMessage? onTakeQueuedMessage;
   final String? errorText;
   final bool autofocus;
 
@@ -80,7 +89,16 @@ class _ChatComposerState extends State<ChatComposer> {
   String? _localError;
   List<OutgoingAttachment> _attachments = const [];
 
-  bool get _busy => _isSubmitting || _picking;
+  String? _editingId;
+  bool get _editing => _editingId != null || (_page?.editingQueued ?? false);
+  bool get _busy => _isSubmitting || _picking || _editing;
+  bool get _canEdit =>
+      !_busy &&
+      !widget.isStopping &&
+      widget.connectionSnapshot.isConnected &&
+      widget.onTakeQueuedMessage != null &&
+      _textController.text.isEmpty &&
+      _attachments.isEmpty;
   bool get _hasDraft => _hasNonBlankText || _attachments.isNotEmpty;
   bool get _canSend =>
       !_busy &&
@@ -104,6 +122,14 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void didUpdateWidget(covariant ChatComposer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final page = _page;
+    if (page != null &&
+        !_editing &&
+        !_hasDraft &&
+        _textController.text.isEmpty) {
+      _attachments = page.draftAttachments;
+      if (page.draft.isNotEmpty) _fillDraft(page.draft);
+    }
     if (oldWidget.slashCommands != widget.slashCommands ||
         oldWidget.isWorking != widget.isWorking) {
       _slashSuggestions = _suggestions(_textController.text);
@@ -128,7 +154,8 @@ class _ChatComposerState extends State<ChatComposer> {
     if (nextText == _previousText) {
       return;
     }
-    final isSlashModeChanged =
+    final modeChanged =
+        nextText.isEmpty != _previousText.isEmpty ||
         nextText.startsWith('/') != _previousText.startsWith('/');
     _previousText = nextText;
     _page?.draft = nextText;
@@ -136,7 +163,7 @@ class _ChatComposerState extends State<ChatComposer> {
     final nextSuggestions = _suggestions(nextText);
     if (nextHasText != _hasNonBlankText ||
         !listsEqual(nextSuggestions, _slashSuggestions) ||
-        isSlashModeChanged) {
+        modeChanged) {
       setState(() {
         _hasNonBlankText = nextHasText;
         _slashSuggestions = nextSuggestions;
@@ -144,8 +171,24 @@ class _ChatComposerState extends State<ChatComposer> {
     }
   }
 
-  void _applySlashSuggestion(SlashCommandSuggestion suggestion) {
-    final text = suggestion.insertText;
+  Future<void> _editQueued(PendingChatMessage message) async {
+    if (!_canEdit) return;
+    setState(() {
+      _editingId = message.clientMessageId;
+      _localError = null;
+    });
+    try {
+      final files = await widget.onTakeQueuedMessage!(message);
+      if (!mounted || files == null) return;
+      _attachments = files;
+      _page?.draftAttachments = files;
+      _fillDraft(message.text);
+    } finally {
+      if (mounted) setState(() => _editingId = null);
+    }
+  }
+
+  void _fillDraft(String text) {
     _textController.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -223,12 +266,14 @@ class _ChatComposerState extends State<ChatComposer> {
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
-    final shortcut = keyboard.isMetaPressed || keyboard.isControlPressed;
     if (keyboard.isAltPressed ||
-        (shortcut && (!widget.isWorking || keyboard.isShiftPressed))) {
+        keyboard.isMetaPressed ||
+        keyboard.isControlPressed) {
       return KeyEventResult.ignored;
     }
-    if (event is KeyRepeatEvent) return KeyEventResult.handled;
+    if (event is KeyRepeatEvent || _editing) {
+      return KeyEventResult.handled;
+    }
     if (keyboard.isShiftPressed) {
       final selection = value.selection;
       if (!selection.isValid) return KeyEventResult.ignored;
@@ -236,39 +281,21 @@ class _ChatComposerState extends State<ChatComposer> {
         text: value.text.replaceRange(selection.start, selection.end, '\n'),
         selection: TextSelection.collapsed(offset: selection.start + 1),
       );
-    } else if (shortcut) {
-      if (_attachments.isEmpty) unawaited(_submit(action: FollowUp.steer));
     } else {
       unawaited(_submit());
     }
     return KeyEventResult.handled;
   }
 
-  Future<void> _submit({FollowUp? action}) async {
+  Future<void> _submit() async {
     if (!_canSend) return;
     final text = _textController.text;
-    var outgoing = text;
-    if (widget.isWorking) {
-      final typed = FollowUp.fromText(text);
-      final body = typed?.payload(text) ?? text;
-      if (_attachments.isEmpty && body.trim().isEmpty) {
-        setState(() => _localError = 'Add a message after the command.');
-        return;
-      }
-      final followUp = _attachments.isEmpty
-          ? action ?? typed ?? FollowUp.queue
-          : FollowUp.queue;
-      outgoing = followUp.apply(body);
-    }
     setState(() {
       _isSubmitting = true;
       _localError = null;
     });
     try {
-      final accepted = await widget.onSubmit(
-        outgoing,
-        attachments: _attachments,
-      );
+      final accepted = await widget.onSubmit(text, attachments: _attachments);
       if (!accepted) return;
       if (_page?.draft == text) _page?.draft = '';
       _page?.draftAttachments = const [];
@@ -318,7 +345,8 @@ class _ChatComposerState extends State<ChatComposer> {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: SlashCommandAutocomplete(
                         suggestions: _slashSuggestions,
-                        onSelect: _applySlashSuggestion,
+                        onSelect: (suggestion) =>
+                            _fillDraft(suggestion.insertText),
                       ),
                     ),
                   ),
@@ -345,19 +373,12 @@ class _ChatComposerState extends State<ChatComposer> {
                       onRemove: _remove,
                     ),
                   ),
-                if (widget.isWorking && _hasDraft)
+                if (widget.pendingMessages.isNotEmpty)
                   Flexible(
-                    child: SingleChildScrollView(
-                      primary: false,
-                      child: Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: 8,
-                        children: [
-                          if (_attachments.isEmpty)
-                            _followUpButton(context, FollowUp.steer),
-                          _followUpButton(context, FollowUp.queue),
-                        ],
-                      ),
+                    child: _PendingMessages(
+                      messages: widget.pendingMessages,
+                      editingId: _editingId,
+                      onEdit: _canEdit ? _editQueued : null,
                     ),
                   ),
                 RepaintBoundary(child: _buildInput(context, inputHeight)),
@@ -365,9 +386,9 @@ class _ChatComposerState extends State<ChatComposer> {
                   Padding(
                     padding: const EdgeInsets.only(top: 9),
                     child: Text(
-                      widget.isWorking
-                          ? 'Enter to queue  ·  Shift + Enter for a new line'
-                          : 'Enter to send  ·  Shift + Enter for a new line',
+                      'Enter to send  ·  Shift + Enter for a new line',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: ApolloTypography.caption(colors)
                           .copyWith(fontSize: 12, color: colors.ink2),
@@ -381,36 +402,12 @@ class _ChatComposerState extends State<ChatComposer> {
     );
   }
 
-  Widget _followUpButton(BuildContext context, FollowUp action) {
-    final colors = context.apolloColors;
-    final queue = action == FollowUp.queue;
-    final shortcut = Theme.of(context).platform == TargetPlatform.macOS
-        ? '⌘ + Enter'
-        : 'Ctrl + Enter';
-    return Tooltip(
-      message: queue
-          ? 'Send after this response'
-          : 'Guide this response${isDesktop ? ' ($shortcut)' : ''}',
-      child: TextButton.icon(
-        style: TextButton.styleFrom(
-          backgroundColor: queue ? colors.accent : colors.wash,
-          foregroundColor: queue ? colors.accentInk : colors.accent,
-          textStyle: ApolloTypography.sectionLabel(colors),
-        ),
-        onPressed: _canSend ? () => unawaited(_submit(action: action)) : null,
-        icon: Icon(
-          queue ? Icons.playlist_add_rounded : Icons.alt_route_rounded,
-          size: 18,
-        ),
-        label: Text(queue ? 'Queue' : 'Steer'),
-      ),
-    );
-  }
-
   Widget _buildInput(BuildContext context, double maxHeight) {
     final colors = context.apolloColors;
     final canStop =
-        !widget.isStopping && !widget.connectionSnapshot.isUnreachable;
+        !_busy &&
+        !widget.isStopping &&
+        !widget.connectionSnapshot.isUnreachable;
     final isSlashInput = _textController.text.startsWith('/');
     final inputStyle = isSlashInput
         ? ApolloTypography.mono(colors)
@@ -438,6 +435,7 @@ class _ChatComposerState extends State<ChatComposer> {
               child: TextField(
                 key: const ValueKey<String>('chat-composer-input'),
                 controller: _textController,
+                readOnly: _editing,
                 focusNode: _focusNode,
                 autofocus: isDesktop || widget.autofocus,
                 selectAllOnFocus: isDesktop ? false : null,
@@ -470,12 +468,12 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
         ),
         const SizedBox(width: 10),
-        if (widget.isWorking && widget.onStop != null)
+        if (!_hasDraft && widget.isWorking && widget.onStop != null)
           _StopButton(
             enabled: canStop,
             onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
           )
-        else if (!_hasNonBlankText && _attachments.isEmpty)
+        else if (!_hasDraft)
           VoiceButton(
             enabled: !_busy && !widget.connectionSnapshot.isRelayUnreachable,
             recorder: () => AttachmentScope.of(context).recorder,
@@ -515,6 +513,143 @@ class _ChatComposerState extends State<ChatComposer> {
           child: input,
         ),
       ),
+    );
+  }
+}
+
+class _PendingMessages extends StatelessWidget {
+  const new({
+    required this.messages,
+    required this.editingId,
+    required this.onEdit,
+  });
+
+  final List<PendingChatMessage> messages;
+  final String? editingId;
+  final Future<void> Function(PendingChatMessage)? onEdit;
+
+  static final _whitespace = RegExp(r'\s+');
+
+  String _preview(PendingChatMessage message) {
+    final text = message.text;
+    const limit = 160;
+    final truncated = text.length > limit;
+    final prefix = truncated
+        ? text.substring(0, limit).characters.skipLast(1).toString()
+        : text;
+    final line = prefix.replaceAll(_whitespace, ' ').trim();
+    if (truncated) return '$line…';
+    if (line.isNotEmpty || message.attachments.isEmpty) return line;
+    return message.attachments.first.name;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      constraints: const BoxConstraints(maxHeight: 144),
+      decoration: BoxDecoration(
+        color: colors.wash,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.line2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListView.separated(
+        primary: false,
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        itemCount: messages.length,
+        separatorBuilder: (_, _) =>
+            Divider(height: 1, indent: 14, endIndent: 14, color: colors.line2),
+        itemBuilder: (context, index) {
+          final message = messages[index];
+          final tint = message.isQueued ? colors.ink2 : colors.accent;
+          final edit = onEdit;
+          return Padding(
+            padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 46),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Icon(
+                    message.isQueued
+                        ? Icons.schedule_rounded
+                        : Icons.alt_route_rounded,
+                    size: 16,
+                    color: tint,
+                  ),
+                  Flexible(
+                    child: Text(
+                      message.isQueued ? 'Queued' : 'Steering',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ApolloTypography.sectionLabel(colors)
+                          .copyWith(color: tint),
+                    ),
+                  ),
+                  if (message.attachments.isNotEmpty)
+                    Icon(
+                      Icons.attach_file_rounded,
+                      size: 15,
+                      color: colors.ink2,
+                    ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      _preview(message),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ApolloTypography.caption(colors)
+                          .copyWith(color: colors.ink),
+                    ),
+                  ),
+                  if (message.isQueued)
+                    _EditQueuedButton(
+                      editing: editingId == message.clientMessageId,
+                      onPressed: edit == null
+                          ? null
+                          : () => unawaited(edit(message)),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _EditQueuedButton extends StatelessWidget {
+  const new({required this.editing, required this.onPressed});
+
+  final bool editing;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return IconButton.filled(
+      tooltip: 'Edit queued message',
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: colors.accent,
+        foregroundColor: colors.accentInk,
+        disabledBackgroundColor: colors.line2,
+        disabledForegroundColor: colors.ink3,
+        minimumSize: const Size.square(32),
+        padding: const EdgeInsets.all(6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      icon: editing
+          ? const SizedBox.square(
+              dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.edit_rounded, size: 20),
     );
   }
 }

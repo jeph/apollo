@@ -40,6 +40,12 @@ class TurnStatus(enum.StrEnum):
     FAILED = "failed"
 
 
+class PendingKind(enum.StrEnum):
+    QUEUED = "queued"
+    STEERING = "steering"
+    REMOVED = "removed"
+
+
 class MessageRole(enum.StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
@@ -100,6 +106,7 @@ class SendMessageResult:
     client_message_id: str
     deduplicated: bool
     attachments: tuple[media.Attachment, ...] = ()
+    pending: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -148,6 +155,7 @@ class ChatMessageEvent:
     is_failure: bool = False
     attachments: tuple[media.Attachment, ...] = ()
     is_update: bool = False
+    pending_kind: PendingKind | None = None
     merged_client_message_ids: tuple[str, ...] = ()
 
 
@@ -193,7 +201,17 @@ class ClientMessageDedupStore(Protocol):
 
 
 class ChatTurnDispatcher(Protocol):
-    async def dispatch_message(self, message: InboundChatMessage) -> None: ...
+    async def dispatch_message(
+        self, message: InboundChatMessage
+    ) -> PendingKind | None: ...
+
+    async def cancel_queued(
+        self,
+        conversation_id: str,
+        client_message_id: str,
+        *,
+        sender: AuthenticatedSender,
+    ) -> bool: ...
 
     async def stop_conversation(
         self,
@@ -362,7 +380,9 @@ class ChatService:
         self._delta_batch_config = (
             delta_batch_config if delta_batch_config is not None else DeltaBatchConfig()
         )
-        self._pending_uploads: dict[str, asyncio.Event] = {}
+        self._dispatches: dict[str, asyncio.Event] = {}
+        self._pending_messages: dict[str, ChatMessageEvent] = {}
+        self._injected_during_dispatch: set[str] = set()
         self._watermarks: dict[str, int] = {}
         self._active_turns: dict[str, _ActiveTurnState] = {}
         self._completed_turn_ids: collections.deque[str] = collections.deque(
@@ -384,7 +404,7 @@ class ChatService:
             msg = "Invalid attachment or message attachment limit exceeded"
             raise InvalidChatParamsError(msg)
 
-        while (pending := self._pending_uploads.get(client_message_id)) is not None:
+        while (pending := self._dispatches.get(client_message_id)) is not None:
             await pending.wait()
         key = media.user_key(client_message_id)
         previous = (
@@ -405,6 +425,7 @@ class ChatService:
                 conversation_id=conversation_id,
                 client_message_id=client_message_id,
                 deduplicated=True,
+                pending=client_message_id in self._pending_messages,
                 attachments=previous.attachments if previous else (),
             )
 
@@ -415,45 +436,49 @@ class ChatService:
             sender=sender,
             attachments=request.attachments,
         )
-        saved = await self._dispatch_once(inbound, key, request.inbox_card_id)
-
-        await self._event_publisher.publish_message(
-            ChatMessageEvent(
-                conversation_id=conversation_id,
-                role=MessageRole.USER,
-                content=text,
-                timestamp_ms=datetime_to_epoch_ms(now),
-                message_id=None,
-                client_message_id=client_message_id,
-                attachments=saved.attachments if saved else (),
-            ),
+        saved, kind = await self._dispatch_once(inbound, key, request.inbox_card_id)
+        files = saved.attachments if saved else ()
+        payload = inbound.follow_up_text if kind is not None else None
+        event = ChatMessageEvent(
+            conversation_id=conversation_id,
+            role=MessageRole.USER,
+            content=text if payload is None else payload,
+            timestamp_ms=datetime_to_epoch_ms(now),
+            client_message_id=client_message_id,
+            attachments=files,
+            pending_kind=kind,
         )
+        if kind is not None:
+            self._pending_messages[client_message_id] = event
+        await self._event_publisher.publish_message(event)
         return SendMessageResult(
             conversation_id=conversation_id,
             client_message_id=client_message_id,
             deduplicated=False,
-            attachments=saved.attachments if saved else (),
+            attachments=files,
+            pending=kind is not None,
         )
 
     async def _dispatch_once(
         self, inbound: InboundChatMessage, key: str, card_id: int | None
-    ) -> media.Message | None:
+    ) -> tuple[media.Message | None, PendingKind | None]:
         client_id = inbound.client_message_id
-        if inbound.attachments:
-            self._pending_uploads[client_id] = asyncio.Event()
+        self._dispatches[client_id] = asyncio.Event()
         saved: media.Message | None = None
         try:
             saved = await self._save_uploads(inbound, key)
-            await self._dispatch(inbound, card_id)
+            kind = await self._dispatch(inbound, card_id)
+            if client_id in self._injected_during_dispatch:
+                kind = None
         except BaseException:
             self._dedup_store.delete(client_id)
             if saved and self._attachments:
                 self._attachments.delete(inbound.conversation_id, key)
             raise
         finally:
-            if inbound.attachments:
-                self._pending_uploads.pop(client_id).set()
-        return saved
+            self._injected_during_dispatch.discard(client_id)
+            self._dispatches.pop(client_id).set()
+        return saved, kind
 
     async def _save_uploads(
         self, inbound: InboundChatMessage, key: str
@@ -475,16 +500,78 @@ class ChatService:
             raise GatewayUnavailableError
         return await self._attachments.read(attachment_id)
 
-    async def _dispatch(self, inbound: InboundChatMessage, card_id: int | None) -> None:
+    async def _dispatch(
+        self, inbound: InboundChatMessage, card_id: int | None
+    ) -> PendingKind | None:
         if card_id is None:
-            await self._dispatcher.dispatch_message(inbound)
-            return
+            return await self._dispatcher.dispatch_message(inbound)
         if self._inbox is None:
             raise GatewayUnavailableError
         async with self._inbox.reply_to(card_id, inbound.conversation_id) as card:
-            await self._dispatcher.dispatch_message(
+            return await self._dispatcher.dispatch_message(
                 dataclasses.replace(inbound, reply_to=card)
             )
+
+    def pending_messages(self) -> tuple[ChatMessageEvent, ...]:
+        return tuple(self._pending_messages.values())
+
+    async def cancel_queued(
+        self,
+        conversation_id: str,
+        client_message_id: str,
+        *,
+        sender: AuthenticatedSender,
+    ) -> bool:
+        validate_conversation_id(conversation_id)
+        validate_client_message_id(client_message_id)
+        event = self._pending_messages.get(client_message_id)
+        if (
+            event is None
+            or event.conversation_id != conversation_id
+            or event.pending_kind is not PendingKind.QUEUED
+        ):
+            return False
+        if not await self._dispatcher.cancel_queued(
+            conversation_id, client_message_id, sender=sender
+        ):
+            return False
+        await self._discard_pending(client_message_id)
+        return True
+
+    async def _discard_pending(self, client_id: str) -> None:
+        event = self._pending_messages.pop(client_id, None)
+        if event is None:
+            return
+        if event.attachments and self._attachments:
+            self._attachments.delete(event.conversation_id, media.user_key(client_id))
+        await self._event_publisher.publish_message(
+            dataclasses.replace(
+                event, content="", attachments=(), pending_kind=PendingKind.REMOVED
+            )
+        )
+
+    def _take_pending(
+        self, conversation_id: str, client_id: str
+    ) -> ChatMessageEvent | None:
+        if client_id in self._dispatches:
+            self._injected_during_dispatch.add(client_id)
+        event = self._pending_messages.get(client_id)
+        if event is None or event.conversation_id != conversation_id:
+            return None
+        del self._pending_messages[client_id]
+        return dataclasses.replace(
+            event, timestamp_ms=self._now_ms(), pending_kind=None
+        )
+
+    def on_guidance_injected(
+        self, conversation_id: str, client_ids: tuple[str, ...]
+    ) -> None:
+        for client_id in client_ids:
+            event = self._take_pending(conversation_id, client_id)
+            if event is not None:
+                self._flush_scheduler.schedule_soon(
+                    lambda event=event: self._event_publisher.publish_message(event)
+                )
 
     async def stop_turn(
         self,
@@ -538,6 +625,9 @@ class ChatService:
         )
 
     def clear_conversation_state(self, conversation_id: str) -> None:
+        for client_id, event in tuple(self._pending_messages.items()):
+            if event.conversation_id == conversation_id:
+                del self._pending_messages[client_id]
         self._watermarks.pop(conversation_id, None)
         if self._attachments:
             self._attachments.delete(conversation_id)
@@ -546,6 +636,7 @@ class ChatService:
         for turn in self._active_turns.values():
             self._cancel_flush_timer(turn)
         self._active_turns.clear()
+        self._pending_messages.clear()
 
     async def on_turn_started(
         self,
@@ -570,6 +661,10 @@ class ChatService:
             started_timestamp_ms=now_ms,
             client_message_id=client_message_id,
         )
+        if client_message_id is not None:
+            pending = self._take_pending(conversation_id, client_message_id)
+            if pending is not None:
+                await self._event_publisher.publish_message(pending)
         await self._event_publisher.publish_turn(
             TurnEvent(
                 conversation_id=conversation_id,
@@ -860,6 +955,10 @@ class ChatService:
         client_id = user_row.platform_message_id
         if not user_row.is_steering and client_id is None:
             client_id = reply_to_client_message_id
+        if client_id is not None:
+            self._pending_messages.pop(client_id, None)
+        for merged_id in user_row.merged_client_message_ids:
+            self._pending_messages.pop(merged_id, None)
         original = (
             self._attachments.lookup(conversation_id, media.user_key(client_id))
             if self._attachments and client_id is not None
@@ -999,6 +1098,12 @@ class ChatService:
             error=error,
         )
 
+        for client_id, event in tuple(self._pending_messages.items()):
+            if event.conversation_id == conversation_id and (
+                effective_status is TurnStatus.STOPPED
+                or event.pending_kind is PendingKind.STEERING
+            ):
+                await self._discard_pending(client_id)
         await self._event_publisher.publish_turn(
             TurnEvent(
                 conversation_id=conversation_id,

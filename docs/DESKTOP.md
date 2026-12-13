@@ -21,7 +21,7 @@ On Windows, enable Developer Mode for plugin symlinks. The first build needs int
 2. In Apollo, type or paste the code and press Enter. Each computer needs a fresh code. Desktop pairing never needs a camera. Phones can still scan a QR code.
 3. Send with Enter. Use Shift+Enter for a new line. Press ⌘K to search, ⌘N for a new conversation and ⌘, for Settings. On Windows use Ctrl in place of ⌘. Resize the window below 800 logical pixels to switch to an overlay conversation list.
 
-While Hermes is working, press Enter to **Queue** a follow-up or ⌘+Enter (Ctrl+Enter on Windows) to **Steer** the current response. Messages with attachments can only be queued.
+While Hermes is working, typing a message replaces **Stop** with **Send**. Press Enter to send it using the busy mode configured in Hermes. Clear the draft to bring back **Stop**. Queued messages appear above the composer. With an empty draft, select **Edit** to remove a queued message and restore its text and attachments. Steering messages move into the chat when Hermes adds them to its context.
 
 Drag files onto the message field, or click **+** and choose **Photos** or **Files**. You can attach up to 8 files totaling 8 MiB per message. Add an optional caption and press Enter to send.
 

@@ -98,6 +98,54 @@ void main() {
     });
   });
 
+  group('Pending follow-ups', () {
+    test(
+      'should keep a retried steer out of history until Hermes injects it',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        await stack.service.connect(_buildTarget());
+        final item = await stack.service.enqueueMessage(
+          conversationId: 'trip',
+          rawText: 'Direct only',
+        );
+        stack.gatewayClient.onSendMessage = (request) async => ChatSendReceipt(
+          conversationId: request.conversationId,
+          clientMessageId: request.clientMessageId,
+          deduplicated: true,
+          pending: true,
+        );
+        await stack.service.dispatchOutboxMessage(item);
+        final pending = PendingChatMessage(
+          conversationId: 'trip',
+          clientMessageId: item.clientMessageId,
+          text: item.text,
+          isQueued: false,
+        );
+        final added = stack.service.pendingChanges.first;
+        stack.gatewayClient.emitEvent(ChatPendingMessageEvent(pending));
+        await added;
+        expect(stack.service.pendingMessages('trip'), [pending]);
+        expect(await stack.outbox.watchAll().first, isEmpty);
+        expect(await stack.messages.listByConversation('trip'), isEmpty);
+        final recorded = stack.service.watchRecordedMessages().first;
+        stack.gatewayClient.emitEvent(
+          ChatIncomingMessageEvent(
+            IncomingChatMessage(
+              conversationId: 'trip',
+              clientMessageId: item.clientMessageId,
+              role: ChatMessageRole.user,
+              content: item.text,
+              createdAt: stack.clock.now(),
+            ),
+          ),
+        );
+        expect((await recorded).content, 'Direct only');
+        expect(stack.service.pendingMessages('trip'), isEmpty);
+      },
+    );
+  });
+
   group('Chat attachments', () {
     test('should keep files available to retry when a duplicate receipt '
         'omits their metadata', () async {

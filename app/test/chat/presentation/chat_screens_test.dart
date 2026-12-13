@@ -253,7 +253,7 @@ void main() {
     );
 
     testWidgets(
-      'should queue and steer while keeping the live reply and Stop available',
+      'should swap Stop for Send and pass plain text during a live reply',
       (tester) async {
         await tester.pumpWidget(_buildShell(stack: stack));
         await settleLiveStreams(tester);
@@ -275,31 +275,155 @@ void main() {
           );
         await settleLiveStreams(tester);
         final field = find.byType(TextField);
+        expect(find.byTooltip('Stop response'), findsOneWidget);
         await tester.enterText(field, 'Also check buses');
         await tester.pump();
-        await tester.tap(find.text('Queue'));
+        expect(find.byTooltip('Stop response'), findsNothing);
+        expect(find.text('Steer'), findsNothing);
+        expect(find.text('Queue'), findsNothing);
+        await tester.tap(find.byTooltip('Send message'));
         await settleLiveStreams(tester);
-        expect(find.text('Queued'), findsOneWidget);
-        expect(find.text('Also check buses'), findsOneWidget);
-        await tester.enterText(field, '/steer Direct only');
-        await tester.pump();
-        await tester.tap(find.text('Steer'));
-        await settleLiveStreams(tester);
-
+        final sent = stack.gatewayClient.sentMessages.single;
         expect(
-          stack.gatewayClient.sentMessages.map(
-            (m) => (m.conversationId, m.text),
-          ),
-          [
-            ('travel', '/queue Also check buses'),
-            ('travel', '/steer Direct only'),
-          ],
+          (sent.conversationId, sent.text),
+          ('travel', 'Also check buses'),
         );
-        expect(find.text('Direct only'), findsOneWidget);
+        expect(find.text('Also check buses'), findsNothing);
+        expect(
+          (await stack.conversations.findById('travel'))?.latestMessagePreview,
+          isNot('Also check buses'),
+        );
         expect(find.text('Checking trains'), findsOneWidget);
         expect(find.byTooltip('Stop response'), findsOneWidget);
         expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-        expect(find.text('Queue'), findsNothing);
+      },
+    );
+
+    void pending(String id, String text, {bool queued = true}) {
+      stack.gatewayClient.emitEvent(
+        ChatPendingMessageEvent(
+          PendingChatMessage(
+            conversationId: 'travel',
+            clientMessageId: id,
+            text: text,
+            isQueued: queued,
+          ),
+        ),
+      );
+    }
+
+    testWidgets(
+      'should bound pending previews and restore the entire queued draft',
+      (tester) async {
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester);
+        stack.controller.openConversation('travel');
+        await settleLiveStreams(tester);
+        final text = 'Check\n東京 ${'𝄞' * 500}\nLast line';
+        pending('trains', text);
+        pending('filter', 'Direct only', queued: false);
+        await settleLiveStreams(tester);
+        expect(find.text('Queued'), findsOneWidget);
+        expect(find.text('Steering'), findsOneWidget);
+        expect(find.text('Direct only'), findsOneWidget);
+        final preview = find.textContaining('Check 東京');
+        final line = tester.widget<Text>(preview).data!;
+        expect(line, endsWith('…'));
+        expect(line.length, lessThan(200));
+        expect(line, endsWith('𝄞…'));
+        final input = find.byType(TextField);
+        expect(
+          tester.getBottomLeft(preview).dy,
+          lessThan(tester.getTopLeft(input).dy),
+        );
+        await tester.tap(find.byTooltip('Edit queued message'));
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.cancelledMessageIds, ['trains']);
+        expect(find.text('Queued'), findsNothing);
+        expect(find.text('Steering'), findsOneWidget);
+        final field = tester.widget<TextField>(input);
+        expect(field.controller!.text, text);
+        expect(field.focusNode!.hasFocus, isTrue);
+      },
+    );
+
+    testWidgets(
+      'should restore an edit to the original chat after switching away',
+      (tester) async {
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester);
+        stack.controller.openConversation('travel');
+        await settleLiveStreams(tester);
+        pending('buses', 'Find buses');
+        await settleLiveStreams(tester);
+        final cancellation = Completer<bool>();
+        stack.gatewayClient.pendingCancellation = cancellation;
+        await tester.tap(find.byTooltip('Edit queued message'));
+        await tester.pump();
+        stack.controller.openConversation('work');
+        await settleLiveStreams(tester, settleAnimations: false);
+        cancellation.complete(true);
+        await settleLiveStreams(tester);
+        final input = find.byType(TextField);
+        expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+        stack.controller.goBack();
+        await settleLiveStreams(tester);
+        expect(tester.widget<TextField>(input).controller!.text, 'Find buses');
+        expect(find.byTooltip('Edit queued message'), findsNothing);
+      },
+    );
+
+    testWidgets('should scroll pending messages independently of the input', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 480);
+      await tester.pumpWidget(_buildShell(stack: stack));
+      await settleLiveStreams(tester);
+      stack.controller.openConversation('travel');
+      await settleLiveStreams(tester);
+      for (var i = 0; i < 12; i++) {
+        pending('trip-$i', 'Trip $i');
+      }
+      await settleLiveStreams(tester);
+      final input = find.byType(TextField);
+      final position = tester.getCenter(input);
+      await tester.drag(find.text('Trip 0'), const Offset(0, -600));
+      await settleLiveStreams(tester);
+      expect(find.text('Trip 11').hitTestable(), findsOneWidget);
+      expect(tester.getCenter(input), position);
+      await tester.enterText(input, 'One more');
+      await tester.pump();
+      expect(find.byTooltip('Send message'), findsOneWidget);
+    });
+
+    testWidgets(
+      'should protect drafts and leave refused edits out of the composer',
+      (tester) async {
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester);
+        stack.controller.openConversation('travel');
+        await settleLiveStreams(tester);
+        pending('buses', 'Find buses');
+        await settleLiveStreams(tester);
+        final input = find.byType(TextField);
+        final edit = find.byTooltip('Edit queued message');
+        await tester.enterText(input, 'My unsent draft');
+        await tester.pump();
+        await tester.tap(edit);
+        await tester.pump();
+        expect(stack.gatewayClient.cancelledMessageIds, isEmpty);
+        expect(
+          tester.widget<TextField>(input).controller!.text,
+          'My unsent draft',
+        );
+        await tester.enterText(input, '');
+        await tester.pump();
+        stack.gatewayClient.cancelQueuedResult = false;
+        await tester.tap(edit);
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.cancelledMessageIds, ['buses']);
+        expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+        expect(find.text(stack.controller.composerError!), findsOneWidget);
       },
     );
 

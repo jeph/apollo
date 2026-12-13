@@ -35,6 +35,11 @@ abstract interface class ApolloRpcClient {
 
   Future<void> ack({required String eventId});
 
+  Future<bool> cancelQueued({
+    required String conversationId,
+    required String clientMessageId,
+  });
+
   Future<StopReceipt> stop({required String conversationId});
 
   Future<RespondReceipt> respond({

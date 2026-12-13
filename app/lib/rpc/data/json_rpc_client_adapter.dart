@@ -170,6 +170,21 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
+  Future<bool> cancelQueued({
+    required String conversationId,
+    required String clientMessageId,
+  }) {
+    return _callTyped(
+      method: rpcMethodCancelQueued,
+      params: CancelQueuedParams(
+        conversationId: conversationId,
+        clientMessageId: clientMessageId,
+      ).toJson(),
+      parse: (json) => CancelQueuedResult.fromJson(json).cancelled,
+    );
+  }
+
+  @override
   Future<StopReceipt> stop({required String conversationId}) {
     return _callTyped(
       method: rpcMethodStop,

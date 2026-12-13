@@ -4,7 +4,6 @@ import 'package:apollo/chat/data/drift_chat_mappers.dart';
 import 'package:apollo/chat/data/drift_conversation_summary.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
-import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
@@ -117,8 +116,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
             (row) =>
                 row.conversationId.equals(message.conversationId) &
                 row.serverMessageId.isNull() &
-                row.clientMessageId.isIn(message.mergedClientMessageIds) &
-                row.content.like('${FollowUp.steer.command} %'),
+                row.clientMessageId.isIn(message.mergedClientMessageIds),
           ))
           .go();
     }

@@ -76,6 +76,7 @@ SendReceipt sendReceiptFromWire(SendResult wire) {
     conversationId: wire.conversationId,
     clientMessageId: wire.clientMessageId,
     deduplicated: wire.deduplicated,
+    pending: wire.pending ?? false,
     attachments: _attachmentsFromWire(wire.attachments),
   );
 }
@@ -521,6 +522,17 @@ RpcServerEvent? tryParseServerEvent({
       parsed,
       (json) => turnServerEventFromWire(TurnEventParams.fromJson(json)),
     ),
+    rpcEventPendingMessage => _tryParseJson(parsed, (json) {
+      final wire = PendingMessageParams.fromJson(json);
+      return PendingMessageServerEvent(
+        conversationId: wire.conversationId,
+        clientMessageId: wire.clientMessageId,
+        text: wire.text,
+        isQueued: wire.isQueued,
+        removed: wire.removed,
+        attachments: _attachmentsFromWire(wire.attachments),
+      );
+    }),
     rpcEventMessage => _tryParseJson(
       parsed,
       (json) => messageServerEventFromWire(MessageEventParams.fromJson(json)),

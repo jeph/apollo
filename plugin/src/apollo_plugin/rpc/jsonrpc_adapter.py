@@ -238,6 +238,12 @@ def build_rpc_methods(
             service.handle_get_attachment,
             wire_models.get_attachment_result_from_domain,
         ),
+        rpc_domain.METHOD_CANCEL_QUEUED: _bind_async_method(
+            wire_models.CancelQueuedParams,
+            wire_models.cancel_queued_params_to_domain,
+            service.handle_cancel_queued,
+            wire_models.cancel_queued_result_from_domain,
+        ),
         rpc_domain.METHOD_STOP: _bind_async_method(
             wire_models.StopParams,
             wire_models.stop_params_to_domain,

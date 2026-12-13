@@ -151,6 +151,7 @@ class TestRegister:
             "on_stream_delta",
             "on_stream_end",
             "api_request_error",
+            "pre_api_request",
             "post_api_request",
             "on_interim_message",
             "on_tool_start",

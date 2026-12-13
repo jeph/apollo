@@ -24,6 +24,7 @@ METHOD_ACK = "ack"
 METHOD_SEND = "send"
 METHOD_GET_ATTACHMENT = "get_attachment"
 METHOD_STOP = "stop"
+METHOD_CANCEL_QUEUED = "cancel_queued"
 METHOD_SYNC = "sync"
 METHOD_READ_INBOX = "read_inbox"
 METHOD_RENAME = "rename"
@@ -34,6 +35,7 @@ METHOD_COMMANDS = "commands"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
+EVENT_PENDING_MESSAGE = "pending_message"
 EVENT_DELTA = "delta"
 EVENT_STEP = "step"
 EVENT_CONVERSATION = "conversation"
@@ -166,6 +168,18 @@ class SendResponse:
     client_message_id: str
     deduplicated: bool
     attachments: tuple[media.Attachment, ...] = ()
+    pending: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class CancelQueuedRequest:
+    conversation_id: str
+    client_message_id: str
+
+
+@dataclasses.dataclass(frozen=True)
+class CancelQueuedResponse:
+    cancelled: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -560,6 +574,12 @@ class GetAttachmentHandler(Protocol):
     ) -> GetAttachmentResponse: ...
 
 
+class CancelQueuedHandler(Protocol):
+    async def handle_cancel_queued(
+        self, request: CancelQueuedRequest
+    ) -> CancelQueuedResponse: ...
+
+
 class StopHandler(Protocol):
     async def handle_stop(self, request: StopRequest) -> StopResponse: ...
 
@@ -629,6 +649,7 @@ class RpcHandlers:
     send_handler: SendHandler | None = None
     get_attachment_handler: GetAttachmentHandler | None = None
     stop_handler: StopHandler | None = None
+    cancel_queued_handler: CancelQueuedHandler | None = None
     sync_handler: SyncHandler | None = None
     rename_handler: RenameHandler | None = None
     delete_handler: DeleteHandler | None = None
@@ -663,6 +684,7 @@ class CoreRpcService:
         self._send_handler = resolved.send_handler
         self._get_attachment_handler = resolved.get_attachment_handler
         self._stop_handler = resolved.stop_handler
+        self._cancel_queued_handler = resolved.cancel_queued_handler
         self._sync_handler = resolved.sync_handler
         self._read_inbox_handler = resolved.read_inbox_handler
         self._rename_handler = resolved.rename_handler
@@ -726,6 +748,13 @@ class CoreRpcService:
         if self._get_attachment_handler is None:
             raise UnauthorizedError
         return await self._get_attachment_handler.handle_get_attachment(request)
+
+    async def handle_cancel_queued(
+        self, request: CancelQueuedRequest
+    ) -> CancelQueuedResponse:
+        if self._cancel_queued_handler is None:
+            raise UnauthorizedError
+        return await self._cancel_queued_handler.handle_cancel_queued(request)
 
     async def handle_stop(self, request: StopRequest) -> StopResponse:
         if self._stop_handler is None:

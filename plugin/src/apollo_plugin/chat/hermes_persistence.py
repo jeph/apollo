@@ -44,7 +44,17 @@ def read_steering_message(
         row, "platform_message_id", None
     ):
         return None
-    if getattr(row, "display_kind", None) == history.STEER_DISPLAY_KIND:
+    return steering_from_content(
+        content,
+        conversation_id,
+        marked=getattr(row, "display_kind", None) == history.STEER_DISPLAY_KIND,
+    )
+
+
+def steering_from_content(
+    content: str, conversation_id: str, *, marked: bool
+) -> SteeringMessage | None:
+    if marked:
         if content.startswith("[OUT-OF-BAND USER MESSAGE"):
             content = content.partition("\n")[2].removesuffix(
                 "\n[/OUT-OF-BAND USER MESSAGE]"
@@ -64,7 +74,7 @@ def read_steering_message(
         return ""
 
     body = _STEER_ORIGIN.sub(strip_origin, content)
-    return SteeringMessage(f"{chat_domain.STEER_COMMAND} {body}", tuple(ids))
+    return SteeringMessage(body, tuple(ids))
 
 
 def _origin_client_id(origin: dict[str, object], conversation_id: str) -> str | None:

@@ -419,7 +419,7 @@ void main() {
               conversationId: 'trip',
               clientMessageId: id,
               role: ChatMessageRole.user,
-              content: '/steer $text',
+              content: text,
               createdAt: _utc(1),
             );
         await localStore.recordServerMessage(steer('one', 'Direct'));
@@ -433,15 +433,15 @@ void main() {
             clientMessageId: 'one',
             mergedClientMessageIds: const ['two'],
             role: ChatMessageRole.user,
-            content: '/steer Direct\nNoon',
+            content: 'Direct\nNoon',
             createdAt: _utc(1),
           ),
         ]);
 
         final rows = await messages.listByConversation('trip');
         expect(rows.map((m) => (m.serverMessageId, m.content)), [
-          (4, '/steer Direct\nNoon'),
-          (null, '/steer Window seat'),
+          (4, 'Direct\nNoon'),
+          (null, 'Window seat'),
         ]);
       },
     );

@@ -53,6 +53,7 @@ class ChatRpcAdapter:
             conversation_id=result.conversation_id,
             client_message_id=result.client_message_id,
             deduplicated=result.deduplicated,
+            pending=result.pending,
             attachments=result.attachments,
         )
 
@@ -68,6 +69,19 @@ class ChatRpcAdapter:
             msg = "attachment not found"
             raise rpc_domain.NotFoundError(msg)
         return rpc_domain.GetAttachmentResponse(data=data)
+
+    async def handle_cancel_queued(
+        self, request: rpc_domain.CancelQueuedRequest
+    ) -> rpc_domain.CancelQueuedResponse:
+        try:
+            cancelled = await self._chat_service.cancel_queued(
+                request.conversation_id, request.client_message_id, sender=self._sender
+            )
+        except chat_domain.InvalidChatParamsError as exc:
+            raise rpc_domain.InvalidParamsError(exc.details) from exc
+        except chat_domain.GatewayUnavailableError as exc:
+            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        return rpc_domain.CancelQueuedResponse(cancelled)
 
     async def handle_stop(
         self,

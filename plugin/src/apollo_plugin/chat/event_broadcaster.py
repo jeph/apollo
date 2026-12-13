@@ -225,6 +225,12 @@ class RpcChatEventPublisher:
         )
 
     async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
+        if event.pending_kind is not None:
+            await self._hub.broadcast(
+                rpc_domain.EVENT_PENDING_MESSAGE,
+                _pending_payload(event).model_dump(mode="json"),
+            )
+            return
         event_id = None
         if (
             event.role == chat_domain.MessageRole.ASSISTANT
@@ -342,6 +348,7 @@ class RpcChatEventPublisher:
         snapshots: Sequence[chat_domain.ActiveTurnSnapshot],
         *,
         active_prompts: Sequence[prompts_domain.ActivePrompt] = (),
+        pending_messages: Sequence[chat_domain.ChatMessageEvent] = (),
         timestamp_ms: int,
     ) -> tuple[tuple[str, dict[str, object]], ...]:
         events: list[tuple[str, dict[str, object]]] = []
@@ -370,12 +377,37 @@ class RpcChatEventPublisher:
                 events.append(
                     (rpc_domain.EVENT_DELTA, delta_payload.model_dump(mode="json")),
                 )
+        events.extend(
+            (
+                rpc_domain.EVENT_PENDING_MESSAGE,
+                _pending_payload(item).model_dump(mode="json"),
+            )
+            for item in pending_messages
+        )
         for prompt in active_prompts:
             prompt_payload = _prompt_event_wire_payload(prompt)
             events.append(
                 (rpc_domain.EVENT_PROMPT, prompt_payload.model_dump(mode="json")),
             )
         return tuple(events)
+
+
+def _pending_payload(
+    event: chat_domain.ChatMessageEvent,
+) -> wire_models.PendingMessageParams:
+    if event.client_message_id is None:
+        msg = "Pending messages must have a client ID"
+        raise ValueError(msg)
+    return wire_models.PendingMessageParams(
+        conversation_id=event.conversation_id,
+        client_message_id=event.client_message_id,
+        text=event.content,
+        is_queued=event.pending_kind is chat_domain.PendingKind.QUEUED,
+        removed=event.pending_kind is chat_domain.PendingKind.REMOVED,
+        attachments=[
+            wire_models.attachment_from_domain(item) for item in event.attachments
+        ],
+    )
 
 
 def _prompt_event_wire_payload(

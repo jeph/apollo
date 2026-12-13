@@ -62,14 +62,33 @@ class _RecordingDispatcher:
         self.stopped: list[tuple[str, chat_domain.AuthenticatedSender]] = []
         self.error = error
         self.stop_result = stop_result
+        self.pending_kind: chat_domain.PendingKind | None = None
 
     async def dispatch_message(
         self,
         message: chat_domain.InboundChatMessage,
-    ) -> None:
+    ) -> chat_domain.PendingKind | None:
         if self.error is not None:
             raise self.error
         self.dispatched.append(message)
+        return self.pending_kind
+
+    async def cancel_queued(
+        self,
+        conversation_id: str,
+        client_message_id: str,
+        *,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> bool:
+        for message in self.dispatched:
+            if (
+                message.conversation_id == conversation_id
+                and message.client_message_id == client_message_id
+                and message.sender == sender
+            ):
+                self.dispatched.remove(message)
+                return True
+        return False
 
     async def stop_conversation(
         self,
@@ -266,6 +285,37 @@ class TestChatValidation:
 
 
 class TestChatService:
+    def test_should_publish_steering_only_once_when_injected_even_after_a_retry(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, dispatcher, publisher, _ = _build_service(scheduler=scheduler)
+        dispatcher.pending_kind = chat_domain.PendingKind.STEERING
+        request = chat_domain.SendMessageRequest("travel", "guide", "Direct only")
+
+        async def run() -> None:
+            await service.on_turn_started("travel", client_message_id="original")
+            await service.send_message(request, sender=_DEFAULT_SENDER)
+            retry = await service.send_message(request, sender=_DEFAULT_SENDER)
+            assert retry.pending
+            assert retry.deduplicated
+            assert publisher.messages == list(service.pending_messages())
+            assert [event.pending_kind for event in publisher.messages] == [
+                chat_domain.PendingKind.STEERING
+            ]
+            assert not await service.cancel_queued(
+                "travel", "guide", sender=_DEFAULT_SENDER
+            )
+            service.on_guidance_injected("travel", ("guide",))
+            service.on_guidance_injected("travel", ("guide",))
+            await scheduler.run_immediate()
+
+        asyncio.run(run())
+        assert service.pending_messages() == ()
+        assert [
+            (event.content, event.pending_kind) for event in publisher.messages
+        ] == [("Direct only", chat_domain.PendingKind.STEERING), ("Direct only", None)]
+
     def test_should_dispatch_new_message_record_dedup_and_emit_user_event(
         self,
     ) -> None:

@@ -13,6 +13,7 @@ import pytest
 
 from apollo_plugin.chat import (
     activity,
+    attachments,
     event_broadcaster,
     hermes_platform_adapter,
     hermes_transcript_adapter,
@@ -34,6 +35,7 @@ class _FakePlatform(enum.StrEnum):
 class _FakeMessageType(enum.StrEnum):
     TEXT = "text"
     COMMAND = "command"
+    DOCUMENT = "document"
 
 
 class _FakeOutcome(enum.StrEnum):
@@ -57,6 +59,9 @@ class _FakeSource:
     user_id: str | None
     user_name: str | None
     message_id: str | None
+    profile: str | None = None
+    platform: _FakePlatform = _FakePlatform.APOLLO
+    thread_id: str | None = None
 
 
 @dataclasses.dataclass
@@ -69,6 +74,16 @@ class _FakeMessageEvent:
     message_id: str | None
     reply_to_message_id: str | None = None
     reply_to_text: str | None = None
+    media_urls: list[str] = dataclasses.field(default_factory=list)
+    media_types: list[str] = dataclasses.field(default_factory=list)
+    media_filenames: list[str] = dataclasses.field(default_factory=list)
+    _gateway_accepted: bool = False
+
+    def get_command(self) -> str | None:
+        return self.text.split()[0][1:] if self.text.startswith("/") else None
+
+    def admit(self) -> None:
+        self._gateway_accepted = True
 
 
 class _FakeBasePlatformAdapter:
@@ -82,8 +97,11 @@ class _FakeBasePlatformAdapter:
         self.marked_connected = False
         self.marked_disconnected = False
 
+    def _source_session_key(self, source: _FakeSource) -> str:
+        return f"apollo:dm:{source.chat_id}"
+
     def _event_session_key(self, event: _FakeMessageEvent) -> str:
-        return f"apollo:dm:{event.source.chat_id}"
+        return self._source_session_key(event.source)
 
     def start_session(self, event: _FakeMessageEvent) -> None:
         self._active_sessions[self._event_session_key(event)] = asyncio.Event()
@@ -109,6 +127,82 @@ class _FakeBasePlatformAdapter:
 
     async def handle_message(self, event: _FakeMessageEvent) -> None:
         self.handled_events.append(event)
+
+
+def _install_module(
+    monkeypatch: pytest.MonkeyPatch, name: str, **members: object
+) -> None:
+    module = types.ModuleType(name)
+    vars(module).update(members)
+    monkeypatch.setitem(sys.modules, name, module)
+
+
+class _AdmissionRefusedError(Exception):
+    reason = "stale_generation"
+
+
+class _NativeQueue:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.status = "queued"
+        self.claim_on_cancel = False
+        self.runner = types.SimpleNamespace(
+            session_store=types.SimpleNamespace(
+                peek_session_id={"apollo:dm:conv-1": "compressed"}.get
+            ),
+            session_authority=self,
+        )
+        self.profile_id = "primary"
+        self.persistence = types.SimpleNamespace(admissions=self)
+        _install_module(
+            monkeypatch, "gateway.session_identity", identity_of=lambda _: None
+        )
+        _install_module(
+            monkeypatch,
+            "gateway.session_authorities",
+            active_authority=lambda runner: runner.session_authority,
+        )
+        _install_module(
+            monkeypatch,
+            "gateway.session_contract",
+            SessionActor=lambda *args: args,
+            SessionRef=lambda *args: args,
+        )
+        _install_module(
+            monkeypatch,
+            "persistence.core.errors",
+            AuthorityRefusal=_AdmissionRefusedError,
+        )
+
+    def logical_owner(self, current: str | None) -> str | None:
+        return "root" if current == "compressed" else current
+
+    def find(
+        self, *, principal_id: str, session_id: str, request_id: str
+    ) -> object | None:
+        if (principal_id, session_id, request_id) != (
+            'messaging:[null,"apollo","conv-1",null,"dev-1"]',
+            "root",
+            "msg-2",
+        ):
+            return None
+        return types.SimpleNamespace(
+            status=self.status, target_session_id=session_id, admission_id="admission-2"
+        )
+
+    async def cancel_queued(
+        self, actor: tuple[object, ...], ref: tuple[str, str], admission_id: str
+    ) -> object:
+        if (
+            actor[0] != 'messaging:[null,"apollo","conv-1",null,"dev-1"]'
+            or ref != ("primary", "root")
+            or admission_id != "admission-2"
+        ):
+            raise _AdmissionRefusedError
+        if self.claim_on_cancel:
+            self.status = "started"
+            raise _AdmissionRefusedError
+        self.status = "terminal"
+        return types.SimpleNamespace(status=self.status, outcome="cancelled")
 
 
 class _FakeGatewaySession:
@@ -320,11 +414,16 @@ class TestHermesPlatformAdapter:
         assert [msg.content for msg in publisher.messages] == ["Help reply"]
 
     @pytest.mark.parametrize(
-        ("command", "reply"),
-        [("/queue", "Queued. (2 queued)"), ("/steer", "Steering run with guidance")],
+        ("command", "reply", "kind"),
+        [
+            ("/queue", "Queued. (2 queued)", chat_domain.PendingKind.QUEUED),
+            ("/steer", "Steering run with guidance", chat_domain.PendingKind.STEERING),
+            ("/steer", "Starting.", chat_domain.PendingKind.QUEUED),
+            ("/steer", "Next turn.", chat_domain.PendingKind.QUEUED),
+        ],
     )
     def test_should_keep_follow_up_receipts_out_of_the_running_reply(
-        self, command: str, reply: str
+        self, command: str, reply: str, kind: chat_domain.PendingKind
     ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
 
@@ -347,7 +446,7 @@ class TestHermesPlatformAdapter:
             )
             await asyncio.sleep(0)
             await adapter.send("conv-1", reply, reply_to="msg-2")
-            await follow_up
+            assert await follow_up is kind
             await adapter.send("conv-1", "First answer", reply_to="msg-1")
             await adapter.on_processing_complete(first, _FakeOutcome.SUCCESS)
             second = adapter.handled_events[1]
@@ -450,6 +549,273 @@ class TestHermesPlatformAdapter:
             chat_domain.TurnStatus.STARTED,
             chat_domain.TurnStatus.STOPPED,
         ]
+
+
+class TestHermesBusyInput:
+    @pytest.mark.parametrize(
+        ("admitted", "notice", "expected"),
+        [
+            (True, None, chat_domain.PendingKind.QUEUED),
+            (True, "Will respond later", chat_domain.PendingKind.QUEUED),
+            (False, None, chat_domain.PendingKind.STEERING),
+            (False, "Changing course", chat_domain.PendingKind.STEERING),
+        ],
+    )
+    def test_should_route_plain_text_during_a_turn_without_an_adapter_guard(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        admitted: bool,
+        notice: str | None,
+        expected: chat_domain.PendingKind,
+    ) -> None:
+        adapter, _, publisher, _ = _create_test_adapter()
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+        _install_module(
+            monkeypatch,
+            "gateway.platforms.base",
+            coerce_plaintext_gateway_command=lambda event: event,
+        )
+
+        async def _dispatch(
+            host: _FakeBasePlatformAdapter,
+            event: _FakeMessageEvent,
+            session_key: str,
+            *,
+            durable: bool,
+        ) -> None:
+            assert session_key == "apollo:dm:conv-1"
+            assert durable
+            await host.handle_message(event)
+            if notice is not None:
+                await adapter.send("conv-1", notice, reply_to=event.message_id)
+            if admitted:
+                event.admit()
+
+        _install_module(
+            monkeypatch, "gateway.session_ingress", dispatch_shared_busy=_dispatch
+        )
+
+        async def _exercise() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
+            )
+            await adapter.on_processing_start(adapter.handled_events[0])
+            kind = await adapter.dispatch_message(
+                chat_domain.InboundChatMessage(
+                    "conv-1", "msg-2", "New direction", sender
+                )
+            )
+            assert kind is expected
+            await adapter.send("conv-1", "Final answer", reply_to="msg-2")
+            await adapter.disconnect()
+
+        asyncio.run(_exercise())
+        assert [
+            (event.message_type, event.text) for event in adapter.handled_events
+        ] == [
+            (_FakeMessageType.TEXT, "First"),
+            (_FakeMessageType.TEXT, "New direction"),
+        ]
+        assert [msg.content for msg in publisher.messages] == ["Final answer"]
+
+    def test_should_surface_a_refused_busy_admission_without_reporting_a_steer(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        adapter, _, publisher, _ = _create_test_adapter()
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+        _install_module(
+            monkeypatch,
+            "gateway.platforms.base",
+            coerce_plaintext_gateway_command=lambda event: event,
+        )
+
+        async def _dispatch(
+            host: _FakeBasePlatformAdapter,
+            event: _FakeMessageEvent,
+            session_key: str,
+            *,
+            durable: bool,
+        ) -> None:
+            del host, session_key, durable
+            await adapter.send("conv-1", "Busy", reply_to=event.message_id)
+            await adapter.send(
+                "conv-1",
+                "Queue full",
+                reply_to=event.message_id,
+                metadata={"notify": True},
+            )
+
+        _install_module(
+            monkeypatch, "gateway.session_ingress", dispatch_shared_busy=_dispatch
+        )
+
+        async def _exercise() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
+            )
+            adapter.start_session(adapter.handled_events[0])
+            with pytest.raises(chat_domain.InvalidChatParamsError, match="Queue full"):
+                await adapter.dispatch_message(
+                    chat_domain.InboundChatMessage(
+                        "conv-1", "msg-2", "Follow-up", sender
+                    )
+                )
+            await adapter.disconnect()
+
+        asyncio.run(_exercise())
+        assert publisher.messages == []
+
+    def test_should_keep_a_redirected_answer_sent_while_busy_input_is_resolving(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        adapter, _, publisher, _ = _create_test_adapter()
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+        _install_module(
+            monkeypatch,
+            "gateway.platforms.base",
+            coerce_plaintext_gateway_command=lambda event: event,
+        )
+        received = asyncio.Event()
+        answered = asyncio.Event()
+
+        async def _dispatch(
+            host: _FakeBasePlatformAdapter,
+            event: _FakeMessageEvent,
+            session_key: str,
+            *,
+            durable: bool,
+        ) -> None:
+            del host, session_key, durable
+            received.set()
+            await answered.wait()
+            await adapter.send("conv-1", "Redirected", reply_to=event.message_id)
+
+        _install_module(
+            monkeypatch, "gateway.session_ingress", dispatch_shared_busy=_dispatch
+        )
+
+        async def _exercise() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
+            )
+            adapter.start_session(adapter.handled_events[0])
+            dispatch = asyncio.create_task(
+                adapter.dispatch_message(
+                    chat_domain.InboundChatMessage(
+                        "conv-1", "msg-2", "New direction", sender
+                    )
+                )
+            )
+            async with asyncio.timeout(1):
+                await received.wait()
+                await adapter.send(
+                    "conv-1",
+                    "Final answer",
+                    reply_to="msg-2",
+                    metadata={"notify": True},
+                )
+                answered.set()
+                assert await dispatch is chat_domain.PendingKind.STEERING
+            await adapter.disconnect()
+
+        asyncio.run(_exercise())
+        assert [msg.content for msg in publisher.messages] == ["Final answer"]
+
+    def test_should_cancel_only_the_senders_queued_admission_and_release_its_media(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+    ) -> None:
+        adapter, _, _, _ = _create_test_adapter()
+        queue = _NativeQueue(monkeypatch)
+        adapter.gateway_runner = queue.runner
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+        other = chat_domain.AuthenticatedSender("dev-2", "Phone")
+        cached = tmp_path / "queued.txt"
+
+        async def _cache(data: bytes, *, filename: str, mime_type: str) -> object:
+            del filename
+            await asyncio.to_thread(cached.write_bytes, data)
+            return types.SimpleNamespace(path=str(cached), media_type=mime_type)
+
+        async def _dispatch(
+            host: _FakeBasePlatformAdapter,
+            event: _FakeMessageEvent,
+            session_key: str,
+            *,
+            durable: bool,
+        ) -> None:
+            del host, session_key, durable
+            event.admit()
+
+        _install_module(
+            monkeypatch, "gateway.session_ingress", dispatch_shared_busy=_dispatch
+        )
+        _install_module(
+            monkeypatch, "gateway.platforms.event", MessageType=_FakeMessageType
+        )
+        _install_module(
+            monkeypatch,
+            "gateway.platforms.base",
+            cache_media_bytes_async=_cache,
+            coerce_plaintext_gateway_command=lambda event: event,
+        )
+
+        async def _exercise() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
+            )
+            adapter.start_session(adapter.handled_events[0])
+            assert (
+                await adapter.dispatch_message(
+                    chat_domain.InboundChatMessage(
+                        "conv-1",
+                        "msg-2",
+                        "File",
+                        sender,
+                        attachments=(
+                            attachments.Upload("note.txt", "text/plain", b"content"),
+                        ),
+                    )
+                )
+                is chat_domain.PendingKind.QUEUED
+            )
+            assert not await adapter.cancel_queued("conv-1", "msg-2", sender=other)
+            assert not await adapter.cancel_queued("conv-2", "msg-2", sender=sender)
+            assert not await adapter.cancel_queued("conv-1", "msg-1", sender=sender)
+            assert await asyncio.to_thread(cached.read_bytes) == b"content"
+            assert await adapter.cancel_queued("conv-1", "msg-2", sender=sender)
+            assert not await asyncio.to_thread(cached.exists)
+            assert not await adapter.cancel_queued("conv-1", "msg-2", sender=sender)
+            await adapter.disconnect()
+
+        asyncio.run(_exercise())
+        assert queue.status == "terminal"
+
+    def test_should_leave_a_claimed_turn_running_when_cancel_loses_the_race(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        adapter, _, _, _ = _create_test_adapter()
+        queue = _NativeQueue(monkeypatch)
+        queue.claim_on_cancel = True
+        adapter.gateway_runner = queue.runner
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+
+        async def _exercise() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            assert not await adapter.cancel_queued("conv-1", "msg-2", sender=sender)
+            await adapter.disconnect()
+
+        asyncio.run(_exercise())
+        assert queue.status == "started"
 
 
 class TestHermesTranscriptReader:

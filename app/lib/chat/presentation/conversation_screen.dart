@@ -51,6 +51,8 @@ class ConversationScreen extends StatefulWidget {
     this.onRetryOutboxMessage,
     this.onRetryFailedTurn,
     this.composerError,
+    this.pendingMessages = const [],
+    this.onTakeQueuedMessage,
     this.onTapLink,
     super.key,
   });
@@ -89,6 +91,8 @@ class ConversationScreen extends StatefulWidget {
       onRetryOutboxMessage: controller.retryOutboxMessage,
       onRetryFailedTurn: controller.retryActiveFailedTurn,
       composerError: controller.composerError,
+      pendingMessages: controller.activePendingMessages,
+      onTakeQueuedMessage: controller.takeQueuedMessage,
     );
   }
 
@@ -117,6 +121,8 @@ class ConversationScreen extends StatefulWidget {
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final Future<void> Function()? onRetryFailedTurn;
   final String? composerError;
+  final List<PendingChatMessage> pendingMessages;
+  final TakeQueuedMessage? onTakeQueuedMessage;
   final ApolloMarkdownLinkHandler? onTapLink;
 
   @override
@@ -558,6 +564,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
         isStopping: widget.isStopping,
         onStop: widget.onStopTurn,
         errorText: widget.composerError,
+        pendingMessages: widget.pendingMessages,
+        onTakeQueuedMessage: widget.onTakeQueuedMessage,
       ),
     );
   }
@@ -1102,9 +1110,7 @@ class _UserMessageBubble extends StatelessWidget {
       296,
       MediaQuery.sizeOf(context).width * 0.78,
     );
-    final followUp = FollowUp.fromText(text);
-    final bodyText = followUp?.payload(text) ?? text;
-    if (isVoiceMessage(bodyText, attachments)) {
+    if (isVoiceMessage(text, attachments)) {
       return _withStatus(
         attachments.first.voicePlayer(context),
         maxBubbleWidth,
@@ -1115,31 +1121,22 @@ class _UserMessageBubble extends StatelessWidget {
     final isOutlined = isQueued || isFailed;
     final textColor = isOutlined ? colors.ink : colors.bubbleInk;
 
-    final textStyle = isSlashCommandText(bodyText)
+    final textStyle = isSlashCommandText(text)
         ? ApolloTypography.mono(colors)
               .copyWith(fontSize: 14.5, height: 22 / 14.5, color: textColor)
         : ApolloTypography.message(colors).copyWith(color: textColor);
 
     final message = SelectionContainer.maybeOf(context) != null
-        ? Text(bodyText, style: textStyle)
-        : SelectableText(bodyText, style: textStyle);
+        ? Text(text, style: textStyle)
+        : SelectableText(text, style: textStyle);
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-      child: attachments.isEmpty && followUp == null
+      child: attachments.isEmpty
           ? message
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 8,
-              children: [
-                if (followUp != null)
-                  Text(
-                    followUp == FollowUp.queue ? 'Queued' : 'Steering',
-                    style: ApolloTypography.caption(colors)
-                        .copyWith(color: textColor),
-                  ),
-                ...attachments,
-                if (bodyText.isNotEmpty) message,
-              ],
+              children: [...attachments, if (text.isNotEmpty) message],
             ),
     );
 

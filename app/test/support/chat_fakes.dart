@@ -294,6 +294,9 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
 
   final List<RecordedChatSend> sentMessages = <RecordedChatSend>[];
   final List<String> stopRequests = <String>[];
+  final cancelledMessageIds = <String>[];
+  bool cancelQueuedResult = true;
+  Completer<bool>? pendingCancellation;
   final List<RecordedPromptResponse> promptResponses =
       <RecordedPromptResponse>[];
   final List<RecordedChatRename> renameRequests = <RecordedChatRename>[];
@@ -387,6 +390,15 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   final downloads = <String, Uint8List>{};
+
+  @override
+  Future<bool> cancelQueued({
+    required String conversationId,
+    required String clientMessageId,
+  }) {
+    cancelledMessageIds.add(clientMessageId);
+    return pendingCancellation?.future ?? Future.syncValue(cancelQueuedResult);
+  }
 
   @override
   Future<Uint8List> downloadAttachment(ChatAttachment attachment) async {

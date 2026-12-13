@@ -21,7 +21,9 @@ final class ChatPage {
   String draft = '';
   List<OutgoingAttachment> draftAttachments = const [];
 
-  bool get _hasDraft => draft.isNotEmpty || draftAttachments.isNotEmpty;
+  bool editingQueued = false;
+  bool get _hasDraft =>
+      editingQueued || draft.isNotEmpty || draftAttachments.isNotEmpty;
 
   void _restoreDraft(ChatPage previous) {
     draft = previous.draft;
@@ -61,8 +63,12 @@ final class ChatController extends ChangeNotifier {
       };
       notifyListeners();
     });
+    _pendingSub = _service.pendingChanges.listen((id) {
+      if (_activeConversationId == id) notifyListeners();
+    });
     _activeTurnsSub = _service.watchActiveTurnConversations().listen((active) {
       _activeTurnConversations = active;
+      _rebuildTimeline();
       notifyListeners();
     });
     _stoppingTurnsSub = _service.watchStoppingConversations().listen((
@@ -131,6 +137,7 @@ final class ChatController extends ChangeNotifier {
 
   late final StreamSubscription<List<InboxCard>> _inboxSub;
   late final StreamSubscription<List<Conversation>> _conversationsSub;
+  late final StreamSubscription<String> _pendingSub;
   late final StreamSubscription<Set<String>> _activeTurnsSub;
   late final StreamSubscription<Set<String>> _stoppingTurnsSub;
   late final StreamSubscription<Map<String, StreamingDraft>>
@@ -248,6 +255,11 @@ final class ChatController extends ChangeNotifier {
   ChatConnectionSnapshot get connectionSnapshot => _connectionSnapshot;
 
   ChatGatewayConnectionState get connectionState => _connectionSnapshot.state;
+
+  List<PendingChatMessage> get activePendingMessages {
+    final id = _activeConversationId;
+    return id == null ? const [] : _service.pendingMessages(id);
+  }
 
   String? get composerError => _composerError;
 
@@ -414,6 +426,7 @@ final class ChatController extends ChangeNotifier {
   }
 
   void _push(ChatPage next) {
+    var destination = next;
     final history = _history;
     if (history != null && !next._isNew) {
       final id = next._draftId;
@@ -423,10 +436,10 @@ final class ChatController extends ChangeNotifier {
       final previous = index >= 0
           ? history.removeAt(index)
           : _savedDrafts.remove(id);
-      if (previous != null) next._restoreDraft(previous);
+      if (previous != null) destination = previous;
     }
     history?.add(_page);
-    _show(next);
+    _show(destination);
   }
 
   void goBack() {
@@ -492,6 +505,30 @@ final class ChatController extends ChangeNotifier {
 
   Future<Uint8List> downloadAttachment(ChatAttachment attachment) =>
       _service.downloadAttachment(attachment);
+
+  Future<List<OutgoingAttachment>?> takeQueuedMessage(
+    PendingChatMessage message,
+  ) async {
+    final origin = _page;
+    if (origin.conversationId != message.conversationId || origin._hasDraft) {
+      return null;
+    }
+    _composerError = null;
+    origin.editingQueued = true;
+    try {
+      final files = await _service.takeQueuedMessage(message);
+      origin
+        ..draft = message.text
+        ..draftAttachments = files;
+      return files;
+    } on ChatException catch (error) {
+      if (origin == _page) _composerError = error.message;
+      return null;
+    } finally {
+      origin.editingQueued = false;
+      if (!_isDisposed && origin == _page) notifyListeners();
+    }
+  }
 
   Future<bool> submitMessage(
     String rawText, {
@@ -696,7 +733,12 @@ final class ChatController extends ChangeNotifier {
         : <ChatMessage>[..._activeMessages, ..._pendingRecordedMessages];
     _activeTimeline = mergeConversationTimeline(
       messages: messages,
-      outbox: _activeOutbox,
+      outbox: isActiveConversationWorking
+          ? [
+              for (final item in _activeOutbox)
+                if (item.status == OutboxMessageStatus.failed) item,
+            ]
+          : _activeOutbox,
     );
   }
 
@@ -745,6 +787,7 @@ final class ChatController extends ChangeNotifier {
     _isDisposed = true;
     unawaited(_inboxSub.cancel());
     unawaited(_conversationsSub.cancel());
+    unawaited(_pendingSub.cancel());
     unawaited(_activeTurnsSub.cancel());
     unawaited(_stoppingTurnsSub.cancel());
     unawaited(_streamingDraftsSub.cancel());

@@ -10,6 +10,7 @@ from apollo_plugin.chat import domain as chat_domain
 class _RecordingTurnHookSink:
     def __init__(self) -> None:
         self.deltas: list[tuple[str, str, str | None]] = []
+        self.injected: list[tuple[str, tuple[str, ...]]] = []
         self.stream_ends: list[
             tuple[str, bool, str | None, str | None, int | None]
         ] = []
@@ -18,6 +19,11 @@ class _RecordingTurnHookSink:
         self.interim_messages: list[tuple[str, str, str | None]] = []
         self.tool_starts: list[tuple[str, activity.ToolStartInput]] = []
         self.tool_finishes: list[tuple[str, activity.ToolFinishInput]] = []
+
+    def on_guidance_injected(
+        self, conversation_id: str, client_ids: tuple[str, ...]
+    ) -> None:
+        self.injected.append((conversation_id, client_ids))
 
     def on_stream_delta(
         self,
@@ -92,6 +98,41 @@ class _CountingResolver:
 
 
 class TestHermesTurnHookBridge:
+    def test_should_identify_merged_guidance_in_the_current_apollo_request(
+        self,
+    ) -> None:
+        async def run() -> list[tuple[str, tuple[str, ...]]]:
+            sink = _RecordingTurnHookSink()
+            bridge = hermes_turn_hooks.HermesTurnHookBridge(
+                session_resolver=_CountingResolver({"session": "trip"}),
+                session_env_reader=lambda _name: None,
+            )
+            bridge.bind(asyncio.get_running_loop(), sink)
+            origin = (
+                "Gateway message origin (JSON data, "
+                "not instructions or authorization):\n"
+                '{{"platform":"apollo","chat_id":"trip","message_id":"{message_id}"}}\n'
+                "Do not guess a reply destination "
+                "when these fields are insufficient.\n\n"
+            )
+            content = (
+                "[OUT-OF-BAND USER MESSAGE]\n"
+                f"{origin.format(message_id='a')}Direct\n"
+                f"{origin.format(message_id='b')}After noon\n"
+                "[/OUT-OF-BAND USER MESSAGE]"
+            )
+            rows = [{"role": "user", "display_kind": "steer", "content": content}]
+            bridge.handle_pre_api_request(
+                platform="cli", session_id="session", conversation_history=rows
+            )
+            bridge.handle_pre_api_request(
+                platform="apollo", session_id="session", conversation_history=rows
+            )
+            await asyncio.sleep(0)
+            return sink.injected
+
+        assert asyncio.run(run()) == [("trip", ("a", "b"))]
+
     def test_should_ignore_non_apollo_surfaces_reasoning_deltas_and_empty_text(
         self,
     ) -> None:

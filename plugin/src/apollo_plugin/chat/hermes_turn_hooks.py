@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin import config as plugin_config
-from apollo_plugin.chat import activity
+from apollo_plugin.chat import activity, hermes_persistence, history
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
@@ -21,6 +21,10 @@ _HERMES_TOOL_STATUS_ERROR = "error"
 
 
 class TurnHookSink(Protocol):
+    def on_guidance_injected(
+        self, conversation_id: str, client_ids: tuple[str, ...]
+    ) -> None: ...
+
     def on_stream_delta(
         self,
         conversation_id: str,
@@ -199,6 +203,28 @@ class HermesTurnHookBridge:
             conversation_id,
             failure,
         )
+
+    def handle_pre_api_request(self, **payload: object) -> None:
+        rows = payload.get("conversation_history")
+        if not isinstance(rows, list) or not self._is_apollo_platform(
+            payload.get("platform")
+        ):
+            return
+        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        if conversation_id is None:
+            return
+        for row in reversed(rows):
+            if not isinstance(row, Mapping) or row.get("role") != "user":
+                continue
+            content = hermes_persistence.extract_text_content(row.get("content"))
+            steer = hermes_persistence.steering_from_content(
+                content,
+                conversation_id,
+                marked=row.get("display_kind") == history.STEER_DISPLAY_KIND,
+            )
+            if steer and steer.client_ids:
+                self._dispatch(_dispatch_guidance, conversation_id, steer.client_ids)
+            return
 
     def handle_post_api_request(self, **payload: object) -> None:
         if not self._is_apollo_platform(payload.get("platform")):
@@ -453,6 +479,12 @@ def _format_api_error_message(
             or chat_domain.DEFAULT_API_ERROR_MESSAGE
         )
     return chat_domain.DEFAULT_API_ERROR_MESSAGE
+
+
+def _dispatch_guidance(
+    sink: TurnHookSink, conversation_id: str, client_ids: tuple[str, ...]
+) -> None:
+    sink.on_guidance_injected(conversation_id, client_ids)
 
 
 def _dispatch_delta(

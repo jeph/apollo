@@ -213,14 +213,14 @@ class TestHermesHistoryStore:
         assert messages[0] == history.HistoryMessage(
             2,
             chat_domain.MessageRole.USER,
-            "/steer Direct\nAfter noon",
+            "Direct\nAfter noon",
             1700000001000,
             "one",
             merged_client_message_ids=("two",),
         )
         assert messages[1].steps[0].text == "Checking"
         assert messages[2] == history.HistoryMessage(
-            4, chat_domain.MessageRole.USER, "/steer Refund", 1700000001000, "late"
+            4, chat_domain.MessageRole.USER, "Refund", 1700000001000, "late"
         )
 
     def test_should_restore_original_captions_and_attachment_order_without_hermes_paths(

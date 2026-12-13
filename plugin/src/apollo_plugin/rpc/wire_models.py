@@ -196,10 +196,29 @@ class SendResult(ApolloWireModel):
     conversation_id: str
     client_message_id: str
     deduplicated: bool
+    pending: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
     attachments: list[AttachmentWire] = pydantic.Field(
         default_factory=list,
         exclude_if=lambda value: not value,
     )
+
+
+class CancelQueuedParams(ApolloWireModel):
+    conversation_id: str
+    client_message_id: str
+
+
+class CancelQueuedResult(ApolloWireModel):
+    cancelled: bool
+
+
+class PendingMessageParams(ApolloWireModel):
+    conversation_id: str
+    client_message_id: str
+    text: str
+    is_queued: bool
+    removed: bool
+    attachments: list[AttachmentWire]
 
 
 class StopParams(ApolloWireModel):
@@ -537,6 +556,9 @@ class ApolloWireSchema(ApolloWireModel):
     get_attachment_result: GetAttachmentResult
     stop_params: StopParams
     stop_result: StopResult
+    cancel_queued_params: CancelQueuedParams
+    cancel_queued_result: CancelQueuedResult
+    pending_message_params: PendingMessageParams
     sync_params: SyncParams
     sync_result: SyncResult
     read_inbox_params: ReadInboxParams
@@ -680,8 +702,23 @@ def send_result_from_domain(response: rpc_domain.SendResponse) -> SendResult:
         conversation_id=response.conversation_id,
         client_message_id=response.client_message_id,
         deduplicated=response.deduplicated,
+        pending=response.pending,
         attachments=[attachment_from_domain(item) for item in response.attachments],
     )
+
+
+def cancel_queued_params_to_domain(
+    params: CancelQueuedParams,
+) -> rpc_domain.CancelQueuedRequest:
+    return rpc_domain.CancelQueuedRequest(
+        params.conversation_id, params.client_message_id
+    )
+
+
+def cancel_queued_result_from_domain(
+    response: rpc_domain.CancelQueuedResponse,
+) -> CancelQueuedResult:
+    return CancelQueuedResult(cancelled=response.cancelled)
 
 
 def stop_params_to_domain(params: StopParams) -> rpc_domain.StopRequest:

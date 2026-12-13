@@ -80,15 +80,34 @@ class _StubDispatcher:
     def __init__(self, *, fail_unavailable: bool = False) -> None:
         self.fail_unavailable = fail_unavailable
         self.messages: list[chat_domain.InboundChatMessage] = []
+        self.pending_kind: chat_domain.PendingKind | None = None
         self.stopped: list[tuple[str, chat_domain.AuthenticatedSender]] = []
 
     async def dispatch_message(
         self,
         message: chat_domain.InboundChatMessage,
-    ) -> None:
+    ) -> chat_domain.PendingKind | None:
         if self.fail_unavailable:
             raise chat_domain.GatewayUnavailableError
         self.messages.append(message)
+        return self.pending_kind
+
+    async def cancel_queued(
+        self,
+        conversation_id: str,
+        client_message_id: str,
+        *,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> bool:
+        for message in self.messages:
+            if (
+                message.conversation_id == conversation_id
+                and message.client_message_id == client_message_id
+                and message.sender == sender
+            ):
+                self.messages.remove(message)
+                return True
+        return False
 
     async def stop_conversation(
         self,
@@ -292,6 +311,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
     hub.set_catchup_events_factory(
         lambda: publisher.build_catchup_events(
             chat_service.snapshot_active_turns(),
+            pending_messages=chat_service.pending_messages(),
             timestamp_ms=chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
         ),
     )
@@ -321,6 +341,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
                 send_handler=chat_handler,
                 get_attachment_handler=chat_handler,
                 stop_handler=chat_handler,
+                cancel_queued_handler=chat_handler,
                 sync_handler=conv_handler,
                 rename_handler=conv_handler,
                 delete_handler=conv_handler,
@@ -461,6 +482,58 @@ class TestInboxReplies:
 
 
 class TestChatRpcOverNoise:
+    def test_should_replay_queued_drafts_and_remove_only_cancelled_messages(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def run() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            harness.dispatcher.pending_kind = chat_domain.PendingKind.QUEUED
+            first = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
+            )
+            phone = first[0]
+            sessions: list[
+                tuple[
+                    noise_domain.NoiseEncryptedChannel | None, asyncio.Task[None] | None
+                ]
+            ] = [first]
+            try:
+                ids = {"conversation_id": "travel", "client_message_id": "trains"}
+                await phone.send_message(
+                    jsonrpcclient.request_json(
+                        "send", params={**ids, "text": "Direct only"}
+                    ).encode()
+                )
+                event = await _recv_json(phone)
+                assert event["method"] == "pending_message"
+                assert event["params"] == {
+                    **ids,
+                    "text": "Direct only",
+                    "removed": False,
+                    "is_queued": True,
+                    "attachments": [],
+                }
+                assert (await _recv_json(phone))["result"]["pending"] is True
+                peer = await _connect_client(
+                    harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="peer"
+                )
+                sessions.append(peer)
+                assert await _recv_json(peer[0]) == event
+                cancel = jsonrpcclient.request_json(
+                    "cancel_queued", params=ids
+                ).encode()
+                await phone.send_message(cancel)
+                removed = await _recv_json(phone)
+                assert removed["params"]["removed"] is True
+                assert await _recv_json(peer[0]) == removed
+                assert (await _recv_json(phone))["result"] == {"cancelled": True}
+                await phone.send_message(cancel)
+                assert (await _recv_json(phone))["result"] == {"cancelled": False}
+            finally:
+                await _close_sessions(harness, sessions)
+
+        asyncio.run(asyncio.wait_for(run(), timeout=5))
+
     def test_should_disconnect_all_idle_sessions_only_for_the_revoked_device(
         self, tmp_path: pathlib.Path
     ) -> None:

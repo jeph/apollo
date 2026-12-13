@@ -78,12 +78,14 @@ final class SendReceipt {
     required this.conversationId,
     required this.clientMessageId,
     required this.deduplicated,
+    this.pending = false,
     this.attachments = const [],
   });
 
   final String conversationId;
   final String clientMessageId;
   final bool deduplicated;
+  final bool pending;
   final List<ChatAttachment> attachments;
 
   @override
@@ -93,6 +95,7 @@ final class SendReceipt {
             other.conversationId == conversationId &&
             other.clientMessageId == clientMessageId &&
             other.deduplicated == deduplicated &&
+            other.pending == pending &&
             listsEqual(attachments, other.attachments));
   }
 
@@ -101,6 +104,7 @@ final class SendReceipt {
     conversationId,
     clientMessageId,
     deduplicated,
+    pending,
     Object.hashAll(attachments),
   );
 
@@ -1028,6 +1032,28 @@ sealed class RpcServerEvent {
   final String? eventId;
 
   String get method;
+}
+
+@immutable
+final class PendingMessageServerEvent extends RpcServerEvent {
+  const new({
+    required this.conversationId,
+    required this.clientMessageId,
+    required this.text,
+    required this.isQueued,
+    required this.removed,
+    required this.attachments,
+  });
+
+  final String conversationId;
+  final String clientMessageId;
+  final String text;
+  final bool isQueued;
+  final bool removed;
+  final List<ChatAttachment> attachments;
+
+  @override
+  String get method => rpcEventPendingMessage;
 }
 
 @immutable

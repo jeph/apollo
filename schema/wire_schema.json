@@ -278,6 +278,37 @@
       "title": "BeginPushResult",
       "type": "object"
     },
+    "CancelQueuedParams": {
+      "properties": {
+        "client_message_id": {
+          "title": "Client Message Id",
+          "type": "string"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "client_message_id"
+      ],
+      "title": "CancelQueuedParams",
+      "type": "object"
+    },
+    "CancelQueuedResult": {
+      "properties": {
+        "cancelled": {
+          "title": "Cancelled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cancelled"
+      ],
+      "title": "CancelQueuedResult",
+      "type": "object"
+    },
     "ChoicePickerOptionWire": {
       "properties": {
         "is_current": {
@@ -1220,6 +1251,47 @@
       "title": "PairResult",
       "type": "object"
     },
+    "PendingMessageParams": {
+      "properties": {
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/AttachmentWire"
+          },
+          "title": "Attachments",
+          "type": "array"
+        },
+        "client_message_id": {
+          "title": "Client Message Id",
+          "type": "string"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "is_queued": {
+          "title": "Is Queued",
+          "type": "boolean"
+        },
+        "removed": {
+          "title": "Removed",
+          "type": "boolean"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "client_message_id",
+        "text",
+        "is_queued",
+        "removed",
+        "attachments"
+      ],
+      "title": "PendingMessageParams",
+      "type": "object"
+    },
     "PromptChoiceWire": {
       "properties": {
         "label": {
@@ -1701,6 +1773,11 @@
         },
         "deduplicated": {
           "title": "Deduplicated",
+          "type": "boolean"
+        },
+        "pending": {
+          "default": false,
+          "title": "Pending",
           "type": "boolean"
         }
       },
@@ -2199,6 +2276,12 @@
     "begin_push_result": {
       "$ref": "#/$defs/BeginPushResult"
     },
+    "cancel_queued_params": {
+      "$ref": "#/$defs/CancelQueuedParams"
+    },
+    "cancel_queued_result": {
+      "$ref": "#/$defs/CancelQueuedResult"
+    },
     "clear_push_params": {
       "$ref": "#/$defs/ClearPushParams"
     },
@@ -2258,6 +2341,9 @@
     },
     "pair_result": {
       "$ref": "#/$defs/PairResult"
+    },
+    "pending_message_params": {
+      "$ref": "#/$defs/PendingMessageParams"
     },
     "prompt_closed_event_params": {
       "$ref": "#/$defs/PromptClosedEventParams"
@@ -2330,6 +2416,9 @@
     "get_attachment_result",
     "stop_params",
     "stop_result",
+    "cancel_queued_params",
+    "cancel_queued_result",
+    "pending_message_params",
     "sync_params",
     "sync_result",
     "read_inbox_params",

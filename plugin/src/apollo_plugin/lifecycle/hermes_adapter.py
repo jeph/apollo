@@ -23,6 +23,7 @@ DEFAULT_FALLBACK_HERMES_HOME = pathlib.Path.home() / ".hermes"
 HOOK_ON_STREAM_DELTA = "on_stream_delta"
 HOOK_ON_STREAM_END = "on_stream_end"
 HOOK_API_REQUEST_ERROR = "api_request_error"
+HOOK_PRE_API_REQUEST = "pre_api_request"
 HOOK_POST_API_REQUEST = "post_api_request"
 HOOK_ON_INTERIM_MESSAGE = "on_interim_message"
 HOOK_ON_TOOL_START = "on_tool_start"
@@ -74,6 +75,7 @@ class TurnHookCallbacks:
     on_stream_delta: Callable[..., object]
     on_stream_end: Callable[..., object]
     api_request_error: Callable[..., object]
+    pre_api_request: Callable[..., object]
     post_api_request: Callable[..., object]
     on_interim_message: Callable[..., object]
     on_tool_start: Callable[..., object]
@@ -198,6 +200,7 @@ def register_hermes_surfaces(
     ctx.register_hook(HOOK_ON_STREAM_DELTA, surfaces.turn_hooks.on_stream_delta)
     ctx.register_hook(HOOK_ON_STREAM_END, surfaces.turn_hooks.on_stream_end)
     ctx.register_hook(HOOK_API_REQUEST_ERROR, surfaces.turn_hooks.api_request_error)
+    ctx.register_hook(HOOK_PRE_API_REQUEST, surfaces.turn_hooks.pre_api_request)
     ctx.register_hook(HOOK_POST_API_REQUEST, surfaces.turn_hooks.post_api_request)
     ctx.register_hook(HOOK_ON_INTERIM_MESSAGE, surfaces.turn_hooks.on_interim_message)
     ctx.register_hook(HOOK_ON_TOOL_START, surfaces.turn_hooks.on_tool_start)

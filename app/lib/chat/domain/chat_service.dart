@@ -47,6 +47,8 @@ final class ChatService {
   final int _historyPageSize;
   Set<int>? _inboxUpdatesDuringSync;
 
+  final _pendingMessages = <String, Map<String, PendingChatMessage>>{};
+  final _pendingChanges = StreamController<String>.broadcast();
   final Set<String> _activeTurnConversations = <String>{};
   final Set<String> _stoppingConversations = <String>{};
   final Map<String, StreamingDraft> _streamingDrafts =
@@ -145,6 +147,48 @@ final class ChatService {
 
   Stream<List<OutboxMessage>> watchOutbox(String conversationId) =>
       _outbox.watchByConversation(conversationId);
+
+  Stream<String> get pendingChanges => _pendingChanges.stream;
+
+  List<PendingChatMessage> pendingMessages(String conversationId) {
+    final messages = _pendingMessages[conversationId];
+    return messages == null ? const [] : List.unmodifiable(messages.values);
+  }
+
+  Future<List<OutgoingAttachment>> takeQueuedMessage(
+    PendingChatMessage message,
+  ) async {
+    final files = <OutgoingAttachment>[];
+    for (final file in message.attachments) {
+      files.add(
+        OutgoingAttachment(
+          name: file.name,
+          mimeType: file.mimeType,
+          bytes: await downloadAttachment(file),
+        ),
+      );
+    }
+    if (!message.isQueued ||
+        _pendingMessages[message.conversationId]?[message.clientMessageId] !=
+            message ||
+        !await _gatewayClient.cancelQueued(
+          conversationId: message.conversationId,
+          clientMessageId: message.clientMessageId,
+        )) {
+      throw const ChatConversationConflictException(
+        'This message is no longer queued.',
+      );
+    }
+    _removePending(message.conversationId, message.clientMessageId);
+    return files;
+  }
+
+  void _removePending(String conversationId, String clientMessageId) {
+    final messages = _pendingMessages[conversationId];
+    if (messages == null || messages.remove(clientMessageId) == null) return;
+    if (messages.isEmpty) _pendingMessages.remove(conversationId);
+    _pendingChanges.add(conversationId);
+  }
 
   Stream<Set<String>> watchActiveTurnConversations() =>
       _activeTurnsController.stream;
@@ -556,6 +600,7 @@ final class ChatService {
     }
     _disposed = true;
     await disconnect();
+    await _pendingChanges.close();
     await _activeTurnsController.close();
     await _stoppingTurnsController.close();
     await _streamingDraftsController.close();
@@ -668,6 +713,10 @@ final class ChatService {
         inboxCardId: message.inboxCardId,
         attachments: message.attachments,
       );
+      if (receipt.pending) {
+        await _outbox.remove(message.clientMessageId);
+        return _OutboxDispatchOutcome.sent;
+      }
       if (receipt.deduplicated &&
           receipt.attachments.length != message.attachments.length) {
         throw const ChatSendRejectedException(
@@ -1104,6 +1153,11 @@ final class ChatService {
       createdAt: timestamp,
       updatedAt: timestamp,
     );
+    if (inboxCardId == null &&
+        _activeTurnConversations.contains(conversationId)) {
+      await _outbox.enqueue(outboxMessage);
+      return outboxMessage;
+    }
     await _localStore.enqueueLocalMessage(
       outboxMessage: outboxMessage,
       conversationCreatedAt: timestamp,
@@ -1244,10 +1298,26 @@ final class ChatService {
 
   Future<void> _handleGatewayEvent(ChatGatewayEvent event) async {
     switch (event) {
+      case ChatPendingMessageEvent(:final message, :final removed):
+        final conversationId = message.conversationId;
+        final clientId = message.clientMessageId;
+        if (removed) {
+          _removePending(conversationId, clientId);
+          return;
+        }
+        (_pendingMessages[conversationId] ??= {})[clientId] = message;
+        _pendingChanges.add(conversationId);
+        await _outbox.remove(clientId);
       case ChatInboxEvent(:final card):
         _inboxUpdatesDuringSync?.add(card.cardId);
         await _localStore.upsertInboxCards([card]);
       case ChatIncomingMessageEvent(:final message):
+        if (message.clientMessageId case final id?) {
+          _removePending(message.conversationId, id);
+        }
+        for (final id in message.mergedClientMessageIds) {
+          _removePending(message.conversationId, id);
+        }
         final liveSteps = message.role == ChatMessageRole.assistant
             ? _liveActivitySteps[message.conversationId]
             : null;
@@ -1477,6 +1547,8 @@ final class ChatService {
   }
 
   void _clearAllLiveState() {
+    _pendingMessages.keys.forEach(_pendingChanges.add);
+    _pendingMessages.clear();
     if (_activeTurnConversations.isNotEmpty) {
       _activeTurnConversations.clear();
       _emitActiveTurns();
@@ -1819,6 +1891,9 @@ final class ChatService {
   }
 
   void _emitDeletedConversation(String conversationId) {
+    if (_pendingMessages.remove(conversationId) != null) {
+      _pendingChanges.add(conversationId);
+    }
     if (!_deletedConversationsController.isClosed) {
       _deletedConversationsController.add(conversationId);
     }

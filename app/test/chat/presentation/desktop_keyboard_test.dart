@@ -275,7 +275,7 @@ void main() {
     }, variant: _desktop);
 
     testWidgets(
-      'should keep an offline draft and queue it on Enter while working',
+      'should keep an offline draft and send it on Enter while working',
       (tester) async {
         final sent = <String>[];
         await _pumpComposer(
@@ -295,13 +295,13 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pump();
 
-        expect(sent, ['/queue Hold this thought']);
+        expect(sent, ['Hold this thought']);
         expect(tester.widget<TextField>(_input).controller!.text, isEmpty);
       },
       variant: _desktop,
     );
 
-    testWidgets('should steer a multiline draft with the platform shortcut', (
+    testWidgets('should send multiline text only on plain Enter while busy', (
       tester,
     ) async {
       final sent = <String>[];
@@ -319,7 +319,10 @@ void main() {
             : LogicalKeyboardKey.controlLeft,
         LogicalKeyboardKey.enter,
       );
-      expect(sent, ['/steer Use 東京\n']);
+      expect(sent, isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(sent, ['Use 東京\n']);
     }, variant: _desktop);
 
     testWidgets(

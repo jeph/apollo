@@ -8,6 +8,7 @@ const rpcMethodClearPush = 'clear_push';
 const rpcMethodSend = 'send';
 const rpcMethodGetAttachment = 'get_attachment';
 const rpcMethodStop = 'stop';
+const rpcMethodCancelQueued = 'cancel_queued';
 const rpcMethodRespond = 'respond';
 const rpcMethodSync = 'sync';
 const rpcMethodReadInbox = 'read_inbox';
@@ -19,6 +20,7 @@ const rpcMethodCommands = 'commands';
 
 const rpcEventTurn = 'turn';
 const rpcEventMessage = 'message';
+const rpcEventPendingMessage = 'pending_message';
 const rpcEventDelta = 'delta';
 const rpcEventStep = 'step';
 const rpcEventConversation = 'conversation';

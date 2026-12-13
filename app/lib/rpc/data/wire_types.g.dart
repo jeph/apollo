@@ -15,6 +15,8 @@ class ApolloWireSchema {
   final AckResult ackResult;
   final BeginPushParams beginPushParams;
   final BeginPushResult beginPushResult;
+  final CancelQueuedParams cancelQueuedParams;
+  final CancelQueuedResult cancelQueuedResult;
   final ClearPushParams clearPushParams;
   final Map<String, dynamic> clearPushResult;
   final Map<String, dynamic> commandsParams;
@@ -35,6 +37,7 @@ class ApolloWireSchema {
   final MessageEventParams messageEventParams;
   final PairParams pairParams;
   final PairResult pairResult;
+  final PendingMessageParams pendingMessageParams;
   final PromptClosedEventParams promptClosedEventParams;
   final PromptEventParams promptEventParams;
   final ReadInboxParams readInboxParams;
@@ -58,6 +61,8 @@ class ApolloWireSchema {
     required this.ackResult,
     required this.beginPushParams,
     required this.beginPushResult,
+    required this.cancelQueuedParams,
+    required this.cancelQueuedResult,
     required this.clearPushParams,
     required this.clearPushResult,
     required this.commandsParams,
@@ -78,6 +83,7 @@ class ApolloWireSchema {
     required this.messageEventParams,
     required this.pairParams,
     required this.pairResult,
+    required this.pendingMessageParams,
     required this.promptClosedEventParams,
     required this.promptEventParams,
     required this.readInboxParams,
@@ -104,6 +110,12 @@ class ApolloWireSchema {
     ackResult: AckResult.fromJson(json["ack_result"]),
     beginPushParams: BeginPushParams.fromJson(json["begin_push_params"]),
     beginPushResult: BeginPushResult.fromJson(json["begin_push_result"]),
+    cancelQueuedParams: CancelQueuedParams.fromJson(
+      json["cancel_queued_params"],
+    ),
+    cancelQueuedResult: CancelQueuedResult.fromJson(
+      json["cancel_queued_result"],
+    ),
     clearPushParams: ClearPushParams.fromJson(json["clear_push_params"]),
     clearPushResult: Map.from(json["clear_push_result"])
         .map((k, v) => MapEntry<String, dynamic>(k, v)),
@@ -135,6 +147,9 @@ class ApolloWireSchema {
     ),
     pairParams: PairParams.fromJson(json["pair_params"]),
     pairResult: PairResult.fromJson(json["pair_result"]),
+    pendingMessageParams: PendingMessageParams.fromJson(
+      json["pending_message_params"],
+    ),
     promptClosedEventParams: PromptClosedEventParams.fromJson(
       json["prompt_closed_event_params"],
     ),
@@ -162,6 +177,8 @@ class ApolloWireSchema {
     "ack_result": ackResult.toJson(),
     "begin_push_params": beginPushParams.toJson(),
     "begin_push_result": beginPushResult.toJson(),
+    "cancel_queued_params": cancelQueuedParams.toJson(),
+    "cancel_queued_result": cancelQueuedResult.toJson(),
     "clear_push_params": clearPushParams.toJson(),
     "clear_push_result": Map.from(clearPushResult)
         .map((k, v) => MapEntry<String, dynamic>(k, v)),
@@ -185,6 +202,7 @@ class ApolloWireSchema {
     "message_event_params": messageEventParams.toJson(),
     "pair_params": pairParams.toJson(),
     "pair_result": pairResult.toJson(),
+    "pending_message_params": pendingMessageParams.toJson(),
     "prompt_closed_event_params": promptClosedEventParams.toJson(),
     "prompt_event_params": promptEventParams.toJson(),
     "read_inbox_params": readInboxParams.toJson(),
@@ -249,6 +267,38 @@ class BeginPushResult {
       BeginPushResult(authorized: json["authorized"]);
 
   Map<String, dynamic> toJson() => {"authorized": authorized};
+}
+
+class CancelQueuedParams {
+  final String clientMessageId;
+  final String conversationId;
+
+  CancelQueuedParams({
+    required this.clientMessageId,
+    required this.conversationId,
+  });
+
+  factory CancelQueuedParams.fromJson(Map<String, dynamic> json) =>
+      CancelQueuedParams(
+        clientMessageId: json["client_message_id"],
+        conversationId: json["conversation_id"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "client_message_id": clientMessageId,
+    "conversation_id": conversationId,
+  };
+}
+
+class CancelQueuedResult {
+  final bool cancelled;
+
+  CancelQueuedResult({required this.cancelled});
+
+  factory CancelQueuedResult.fromJson(Map<String, dynamic> json) =>
+      CancelQueuedResult(cancelled: json["cancelled"]);
+
+  Map<String, dynamic> toJson() => {"cancelled": cancelled};
 }
 
 class ClearPushParams {
@@ -882,6 +932,45 @@ class PairResult {
     "device_id": deviceId,
     "device_secret": deviceSecret,
     "preview_key": previewKey,
+  };
+}
+
+class PendingMessageParams {
+  final List<AttachmentWire> attachments;
+  final String clientMessageId;
+  final String conversationId;
+  final bool isQueued;
+  final bool removed;
+  final String text;
+
+  PendingMessageParams({
+    required this.attachments,
+    required this.clientMessageId,
+    required this.conversationId,
+    required this.isQueued,
+    required this.removed,
+    required this.text,
+  });
+
+  factory PendingMessageParams.fromJson(Map<String, dynamic> json) =>
+      PendingMessageParams(
+        attachments: List<AttachmentWire>.from(
+          json["attachments"].map((x) => AttachmentWire.fromJson(x)),
+        ),
+        clientMessageId: json["client_message_id"],
+        conversationId: json["conversation_id"],
+        isQueued: json["is_queued"],
+        removed: json["removed"],
+        text: json["text"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "attachments": List<dynamic>.from(attachments.map((x) => x.toJson())),
+    "client_message_id": clientMessageId,
+    "conversation_id": conversationId,
+    "is_queued": isQueued,
+    "removed": removed,
+    "text": text,
   };
 }
 
@@ -1578,12 +1667,14 @@ class SendResult {
   final String clientMessageId;
   final String conversationId;
   final bool deduplicated;
+  final bool? pending;
 
   SendResult({
     this.attachments,
     required this.clientMessageId,
     required this.conversationId,
     required this.deduplicated,
+    this.pending,
   });
 
   factory SendResult.fromJson(Map<String, dynamic> json) => SendResult(
@@ -1595,6 +1686,7 @@ class SendResult {
     clientMessageId: json["client_message_id"],
     conversationId: json["conversation_id"],
     deduplicated: json["deduplicated"],
+    pending: json["pending"],
   );
 
   Map<String, dynamic> toJson() => {
@@ -1604,6 +1696,7 @@ class SendResult {
     "client_message_id": clientMessageId,
     "conversation_id": conversationId,
     "deduplicated": deduplicated,
+    "pending": pending,
   };
 }
 

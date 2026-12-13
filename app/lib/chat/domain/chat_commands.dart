@@ -1,29 +1,6 @@
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
-enum FollowUp {
-  queue,
-  steer;
-
-  String get command => '/$name';
-
-  static FollowUp? fromText(String text) {
-    final input = text.trimLeft();
-    if (!input.startsWith('/')) return null;
-    for (final action in values) {
-      if (input == action.command || input.startsWith('${action.command} ')) {
-        return action;
-      }
-    }
-    return null;
-  }
-
-  String payload(String text) =>
-      text.trimLeft().substring(command.length).trimLeft();
-
-  String apply(String body) => body.isEmpty ? command : '$command $body';
-}
-
 @immutable
 final class SlashCommand {
   new({

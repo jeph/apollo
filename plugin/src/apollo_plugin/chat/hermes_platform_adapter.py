@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.chat import hermes_media
+from apollo_plugin.chat import hermes_busy, hermes_media
 from apollo_plugin.inbox import domain as inbox_domain
 from apollo_plugin.inbox import hermes_adapter as inbox_hermes
 from apollo_plugin.prompts import domain as prompts_domain
@@ -38,14 +38,20 @@ class GatewaySessionController(Protocol):
 
 
 class _AdapterHost(Protocol):
+    gateway_runner: object
+
     def is_ready_for_dispatch(self) -> bool: ...
 
     def has_active_session(self, event: object) -> bool: ...
 
+    def session_key_for_source(self, source: object) -> str: ...
+
     def build_inbound_source(
         self,
-        message: chat_domain.InboundChatMessage,
-    ) -> object: ...
+        conversation_id: str,
+        client_message_id: str,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> hermes_busy.Source: ...
 
     def handle_message(self, event: object) -> Awaitable[object]: ...
 
@@ -126,10 +132,23 @@ class LateBoundTurnDispatcher:
     async def dispatch_message(
         self,
         message: chat_domain.InboundChatMessage,
-    ) -> None:
+    ) -> chat_domain.PendingKind | None:
         if self._target is None:
             raise chat_domain.GatewayUnavailableError
-        await self._target.dispatch_message(message)
+        return await self._target.dispatch_message(message)
+
+    async def cancel_queued(
+        self,
+        conversation_id: str,
+        client_message_id: str,
+        *,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> bool:
+        if self._target is None:
+            raise chat_domain.GatewayUnavailableError
+        return await self._target.cancel_queued(
+            conversation_id, client_message_id, sender=sender
+        )
 
     async def stop_conversation(
         self,
@@ -229,11 +248,13 @@ class _ApolloAdapterCore:
         self,
         host: _AdapterHost,
         message: chat_domain.InboundChatMessage,
-    ) -> None:
+    ) -> chat_domain.PendingKind | None:
         if not host.is_ready_for_dispatch():
             raise chat_domain.GatewayUnavailableError
 
-        source = host.build_inbound_source(message)
+        source = host.build_inbound_source(
+            message.conversation_id, message.client_message_id, message.sender
+        )
         with contextlib.ExitStack() as cleanup:
             media = await hermes_media.inbound(
                 message.attachments, message.text, cleanup
@@ -244,7 +265,7 @@ class _ApolloAdapterCore:
                     if message.text.lstrip().startswith("/")
                     else self._symbols.text_message_type
                 )
-            event = self._symbols.message_event_cls(
+            event: Any = self._symbols.message_event_cls(
                 text=message.text,
                 user_id=message.sender.device_id,
                 user_name=message.sender.device_name,
@@ -258,35 +279,57 @@ class _ApolloAdapterCore:
                 else None,
                 **media,
             )
-            await self._deliver(host, event, message)
-            if message.attachments:
+            pending = await self._deliver(host, event, message)
+            if message.attachments and pending is not chat_domain.PendingKind.STEERING:
                 self._media_cleanup[message.client_message_id] = cleanup.pop_all()
+            return pending
 
     async def _deliver(
-        self, host: _AdapterHost, event: object, message: chat_domain.InboundChatMessage
-    ) -> None:
-        if message.follow_up_text is None or not host.has_active_session(event):
-            await host.handle_message(event)
-            if (
-                message.attachments
-                and getattr(event, "_gateway_accepted", True) is False
-            ):
-                raise chat_domain.GatewayUnavailableError
-            return
+        self,
+        host: _AdapterHost,
+        event: hermes_busy.Event,
+        message: chat_domain.InboundChatMessage,
+    ) -> chat_domain.PendingKind | None:
+        guarded = host.has_active_session(event)
+        if guarded or self._runtime.chat_service.has_active_turn(
+            message.conversation_id
+        ):
+            if message.follow_up_text is not None:
+                return await self._deliver_command(
+                    host, event, message, guarded=guarded
+                )
+            if hermes_busy.is_plain(event):
+                return await hermes_busy.dispatch_plain(
+                    host, event, host.session_key_for_source(event.source)
+                )
+        await host.handle_message(event)
+        if message.attachments and getattr(event, "_gateway_accepted", True) is False:
+            raise chat_domain.GatewayUnavailableError
+        return None
 
-        # Hermes admits a separate event for a busy command. Its acknowledgement
-        # belongs to the command, and its eventual answer to the new turn.
+    async def _deliver_command(
+        self,
+        host: _AdapterHost,
+        event: hermes_busy.Event,
+        message: chat_domain.InboundChatMessage,
+        *,
+        guarded: bool,
+    ) -> chat_domain.PendingKind | None:
         key = (message.conversation_id, message.client_message_id)
         ack = asyncio.Future[str | None]()
         self._follow_ups[key] = ack
         try:
-            await host.handle_message(event)
+            if guarded:
+                await host.handle_message(event)
+            else:
+                await hermes_busy.dispatch(
+                    host, event, host.session_key_for_source(event.source)
+                )
             if getattr(event, "_gateway_accepted", False):
-                return
+                return None
             async with asyncio.timeout(_FOLLOW_UP_ACK_TIMEOUT_SECONDS):
                 reply = await ack
-            if reply is not None and not self._accepted_follow_up(reply):
-                raise chat_domain.InvalidChatParamsError(reply)
+            return self._command_kind(reply) if reply is not None else None
         except TimeoutError as exc:
             raise chat_domain.GatewayUnavailableError from exc
         finally:
@@ -303,18 +346,41 @@ class _ApolloAdapterCore:
         ack.set_result(reply)
         return True
 
-    def _accepted_follow_up(self, reply: str) -> bool:
+    def _command_kind(self, reply: str) -> chat_domain.PendingKind:
         translate = self._symbols.translate
-        if reply.startswith(translate("gateway.queue.queued")):
-            return True
-        if reply in {
+        if reply.startswith(translate("gateway.queue.queued")) or reply in {
             translate("gateway.steer.queued_starting"),
             translate("gateway.steer.queued_no_agent"),
         }:
-            return True
+            return chat_domain.PendingKind.QUEUED
         parts = re.split(r"\{(?:target|preview)\}", translate("gateway.steer.queued"))
         pattern = ".*".join(map(re.escape, parts))
-        return re.fullmatch(pattern, reply, re.DOTALL) is not None
+        if re.fullmatch(pattern, reply, re.DOTALL):
+            return chat_domain.PendingKind.STEERING
+        raise chat_domain.InvalidChatParamsError(reply)
+
+    async def cancel_queued(
+        self,
+        host: _AdapterHost,
+        conversation_id: str,
+        client_message_id: str,
+        *,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> bool:
+        if not host.is_ready_for_dispatch():
+            raise chat_domain.GatewayUnavailableError
+        source = host.build_inbound_source(conversation_id, client_message_id, sender)
+        cancelled = await hermes_busy.cancel_queued(
+            host.gateway_runner, source, host.session_key_for_source(source)
+        )
+        if cancelled:
+            self._release_media(client_message_id)
+        return cancelled
+
+    def _release_media(self, client_message_id: str) -> None:
+        cleanup = self._media_cleanup.pop(client_message_id, None)
+        if cleanup is not None:
+            cleanup.close()
 
     async def stop_conversation(
         self,
@@ -347,13 +413,7 @@ class _ApolloAdapterCore:
         *,
         anchor: str,
     ) -> object:
-        stop_message = chat_domain.InboundChatMessage(
-            conversation_id=conversation_id,
-            client_message_id=anchor,
-            text="/stop",
-            sender=sender,
-        )
-        source = host.build_inbound_source(stop_message)
+        source = host.build_inbound_source(conversation_id, anchor, sender)
         return self._symbols.message_event_cls(
             text="/stop",
             message_type=self._symbols.command_message_type,
@@ -404,7 +464,9 @@ class _ApolloAdapterCore:
                 success=False,
                 error="missing Apollo conversation_id",
             )
-        if self._resolve_follow_up(conversation_id, reply_to, content):
+        if hermes_busy.consume_notice(
+            conversation_id, reply_to, content, metadata
+        ) or self._resolve_follow_up(conversation_id, reply_to, content):
             return self._symbols.send_result_cls(
                 success=True, message_id=f"follow-up-{reply_to}"
             )
@@ -786,9 +848,7 @@ class _ApolloAdapterCore:
         if conversation_id is None:
             return
         if client_message_id is not None:
-            cleanup = self._media_cleanup.pop(client_message_id, None)
-            if cleanup:
-                cleanup.close()
+            self._release_media(client_message_id)
         await self._runtime.chat_service.on_turn_completed(
             conversation_id,
             map_processing_outcome(outcome),
@@ -810,6 +870,7 @@ class _ApolloAdapterMixin:
     _apollo_core: _ApolloAdapterCore
     _running: bool
     _message_handler: object | None
+    _source_session_key: Callable[[object], str]
 
     @property
     def authorization_is_upstream(self) -> bool:
@@ -826,21 +887,26 @@ class _ApolloAdapterMixin:
         session_key = session_key_fn(event)
         return session_key in active_sessions
 
+    def session_key_for_source(self, source: object) -> str:
+        return self._source_session_key(source)
+
     def build_inbound_source(
         self,
-        message: chat_domain.InboundChatMessage,
-    ) -> object:
+        conversation_id: str,
+        client_message_id: str,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> hermes_busy.Source:
         build_source_fn: Any = getattr(self, "build_source", None)
         if not callable(build_source_fn):
             msg = "Hermes BasePlatformAdapter missing build_source"
             raise TypeError(msg)
         return build_source_fn(
-            chat_id=message.conversation_id,
-            chat_name=message.conversation_id,
+            chat_id=conversation_id,
+            chat_name=conversation_id,
             chat_type="dm",
-            user_id=message.sender.device_id,
-            user_name=message.sender.device_name,
-            message_id=message.client_message_id,
+            user_id=sender.device_id,
+            user_name=sender.device_name,
+            message_id=client_message_id,
         )
 
     async def connect(self, *, is_reconnect: bool = False) -> bool:
@@ -861,9 +927,21 @@ class _ApolloAdapterMixin:
     async def dispatch_message(
         self,
         message: chat_domain.InboundChatMessage,
-    ) -> None:
+    ) -> chat_domain.PendingKind | None:
         host: Any = self
-        await self._apollo_core.dispatch_message(host, message)
+        return await self._apollo_core.dispatch_message(host, message)
+
+    async def cancel_queued(
+        self,
+        conversation_id: str,
+        client_message_id: str,
+        *,
+        sender: chat_domain.AuthenticatedSender,
+    ) -> bool:
+        host: Any = self
+        return await self._apollo_core.cancel_queued(
+            host, conversation_id, client_message_id, sender=sender
+        )
 
     async def stop_conversation(
         self,

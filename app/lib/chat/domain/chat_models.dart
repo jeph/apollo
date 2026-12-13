@@ -326,6 +326,23 @@ bool _activityStepsEqual(List<ActivityStep> left, List<ActivityStep> right) {
 }
 
 @immutable
+final class PendingChatMessage {
+  new({
+    required this.conversationId,
+    required this.clientMessageId,
+    required this.text,
+    required this.isQueued,
+    List<ChatAttachment> attachments = const [],
+  }) : attachments = List.unmodifiable(attachments);
+
+  final String conversationId;
+  final String clientMessageId;
+  final String text;
+  final bool isQueued;
+  final List<ChatAttachment> attachments;
+}
+
+@immutable
 final class OutboxMessage {
   new({
     required String clientMessageId,

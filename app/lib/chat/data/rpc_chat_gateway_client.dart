@@ -95,10 +95,22 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         conversationId: receipt.conversationId,
         clientMessageId: receipt.clientMessageId,
         deduplicated: receipt.deduplicated,
+        pending: receipt.pending,
         attachments: receipt.attachments,
       );
     });
   }
+
+  @override
+  Future<bool> cancelQueued({
+    required String conversationId,
+    required String clientMessageId,
+  }) => _runSessionCall(
+    (session) => session.client.cancelQueued(
+      conversationId: conversationId,
+      clientMessageId: clientMessageId,
+    ),
+  );
 
   @override
   Future<Uint8List> downloadAttachment(ChatAttachment attachment) {
@@ -432,6 +444,20 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       ),
       TurnServerEvent() => _mapTurnEvent(event),
       MessageServerEvent() => _mapMessageEvent(event),
+      PendingMessageServerEvent() =>
+        isValidConversationId(event.conversationId) &&
+                isValidClientMessageId(event.clientMessageId)
+            ? ChatPendingMessageEvent(
+                PendingChatMessage(
+                  conversationId: event.conversationId,
+                  clientMessageId: event.clientMessageId,
+                  text: event.text,
+                  isQueued: event.isQueued,
+                  attachments: event.attachments,
+                ),
+                removed: event.removed,
+              )
+            : null,
       DeltaServerEvent() => _mapDeltaEvent(event),
       StepServerEvent() => _mapStepEvent(event),
       ConversationServerEvent() => _mapConversationEvent(event),

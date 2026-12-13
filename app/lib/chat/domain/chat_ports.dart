@@ -152,6 +152,7 @@ final class ChatSendReceipt {
     required String conversationId,
     required String clientMessageId,
     required this.deduplicated,
+    this.pending = false,
     List<ChatAttachment> attachments = const [],
   }) : attachments = List.unmodifiable(attachments),
        conversationId = validateConversationId(conversationId),
@@ -160,6 +161,7 @@ final class ChatSendReceipt {
   final String conversationId;
   final String clientMessageId;
   final bool deduplicated;
+  final bool pending;
   final List<ChatAttachment> attachments;
 
   @override
@@ -169,6 +171,7 @@ final class ChatSendReceipt {
             other.conversationId == conversationId &&
             other.clientMessageId == clientMessageId &&
             other.deduplicated == deduplicated &&
+            other.pending == pending &&
             listsEqual(attachments, other.attachments));
   }
 
@@ -177,6 +180,7 @@ final class ChatSendReceipt {
     conversationId,
     clientMessageId,
     deduplicated,
+    pending,
     Object.hashAll(attachments),
   );
 }
@@ -399,6 +403,14 @@ sealed class ChatGatewayEvent {
   const new({this.eventId});
 
   final String? eventId;
+}
+
+@immutable
+final class ChatPendingMessageEvent extends ChatGatewayEvent {
+  const new(this.message, {this.removed = false});
+
+  final PendingChatMessage message;
+  final bool removed;
 }
 
 @immutable
@@ -672,6 +684,11 @@ abstract interface class ChatGatewayClient {
   Future<void> readInbox({required int throughId});
 
   Future<void> acknowledge({required String eventId});
+
+  Future<bool> cancelQueued({
+    required String conversationId,
+    required String clientMessageId,
+  });
 
   Future<ChatStopReceipt> stopTurn({required String conversationId});
 

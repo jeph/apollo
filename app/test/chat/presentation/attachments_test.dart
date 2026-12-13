@@ -198,7 +198,7 @@ void main() {
       await settleLiveStreams(tester, settleAnimations: false);
     }
 
-    testWidgets('should offer only Queue for an attachment during a response', (
+    testWidgets('should send an attachment without adding a busy command', (
       tester,
     ) async {
       await launch(tester);
@@ -214,12 +214,12 @@ void main() {
         ),
       );
       await settleLiveStreams(tester, settleAnimations: false);
-      expect(find.text('Steer'), findsNothing);
-      await tester.tap(find.text('Queue'));
+      expect(find.byTooltip('Stop response'), findsNothing);
+      await tester.tap(find.byTooltip('Send message'));
       await settleLiveStreams(tester, settleAnimations: false);
 
       final sent = stack.gatewayClient.sentMessages.single;
-      expect(sent.text, '/queue');
+      expect(sent.text, isEmpty);
       expect(sent.attachments, [skill]);
       expect(find.byTooltip('Stop response'), findsOneWidget);
     });
@@ -306,6 +306,45 @@ void main() {
       await tester.tap(find.byTooltip('Save file'));
       await tester.pumpAndSettle();
       expect(files.saved, [photo]);
+    });
+
+    testWidgets('should restore a queued file and caption for resending', (
+      tester,
+    ) async {
+      await launch(tester);
+      stack.controller.openConversation('calendar');
+      await settleLiveStreams(tester);
+      stack.gatewayClient.emitEvent(
+        ChatPendingMessageEvent(
+          PendingChatMessage(
+            conversationId: 'calendar',
+            clientMessageId: 'calendar-file',
+            text: 'Check my calendar',
+            isQueued: true,
+            attachments: [received],
+          ),
+        ),
+      );
+      await settleLiveStreams(tester);
+      await tester.tap(find.byTooltip('Edit queued message'));
+      await settleLiveStreams(tester);
+      expect(stack.gatewayClient.cancelledMessageIds, isEmpty);
+      expect(find.text('Attachment unavailable'), findsOneWidget);
+      stack.gatewayClient.downloads[received.id] = skill.bytes;
+      await tester.tap(find.byTooltip('Edit queued message'));
+      await settleLiveStreams(tester);
+      expect(find.byTooltip('Remove SKILL.md'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'Check my calendar',
+      );
+      await tester.enterText(input, 'Check tomorrow');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester);
+      final sent = stack.gatewayClient.sentMessages.single;
+      expect(sent.text, 'Check tomorrow');
+      expect(sent.attachments, [skill]);
     });
 
     testWidgets('should offer both sources in a mobile sheet', (tester) async {
