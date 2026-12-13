@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -67,6 +68,7 @@ final class ChatService {
     required this._outbox,
     required this._localStore,
     required this._gatewayClient,
+    required this._attachments,
     required this._idGenerator,
     required this._clock,
     required this._sha256,
@@ -82,6 +84,7 @@ final class ChatService {
   final OutboxRepository _outbox;
   final ChatLocalStore _localStore;
   final ChatGatewayClient _gatewayClient;
+  final AttachmentCache _attachments;
   final ChatIdGenerator _idGenerator;
   final ChatClock _clock;
   final Sha256Digest _sha256;
@@ -705,7 +708,7 @@ final class ChatService {
   }
 
   Future<Uint8List> downloadAttachment(ChatAttachment attachment) =>
-      _gatewayClient.downloadAttachment(attachment);
+      _attachments.load(attachment);
 
   Future<OutboxMessage> enqueueNewConversation(
     String rawText, {
@@ -871,7 +874,7 @@ final class ChatService {
     _clearAllFailedTurns();
     _clearAllHistoryStates();
     _setCommands(const []);
-    await _localStore.clearAll();
+    await Future.wait([_attachments.clear(), _localStore.clearAll()]);
   }
 
   Future<void> dispose() async {

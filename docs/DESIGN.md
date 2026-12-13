@@ -643,7 +643,9 @@ Choose **Photos** or **Take photo** to show an image inline in chat. Choose **Fi
 
 On Android and iOS, tap **+** and choose **Take photo** to open the camera. Confirm the photo to add it to the draft. Apollo doesn’t save it to the photo library. You can preview or remove it before tapping **Send**.
 
-A chat message can include photos and files with an optional caption. Hermes can also send files to the conversation. The phone requests a file when the user opens its card. Downloads and uploads share the encrypted chat connection. A message can carry up to 25 attachments totaling 128 MiB. Apollo transfers large attachments in chunks. If the connection drops before a message is sent, the app retries the upload from the beginning.
+A chat message can include photos and files with an optional caption. Hermes can also send files to the conversation. Apollo downloads inline photos as they appear in chat and other files when you open them. Downloads and uploads share the encrypted chat connection. A message can carry up to 25 attachments totaling 128 MiB. Apollo transfers large attachments in chunks. If the connection drops before a message is sent, the app retries the upload from the beginning.
+
+Apollo keeps up to 500 MB of downloaded attachments on this device so you can reopen them offline, even after restarting the app. It removes the least recently used files first. The system can also reclaim this space. Unpairing or switching to a different Hermes mailbox clears the cache. Files you saved separately stay where you saved them.
 
 ## Deferred
 - Push on Android without Google Play services (UnifiedPush).

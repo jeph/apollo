@@ -293,6 +293,40 @@ void main() {
       },
     );
 
+    testWidgets('should reopen a photo and document without Hermes', (
+      tester,
+    ) async {
+      stack.gatewayClient.downloads
+        ..[inline.id] = photo.bytes
+        ..[received.id] = skill.bytes;
+      await launch(tester);
+      await receive(tester, [inline, received]);
+      await waitForPreview(tester);
+      await stack.conversations.updateTitle('calendar', title: 'Calendar');
+      await tester.tap(find.text(skill.name));
+      await tester.pumpAndSettle();
+      expect(find.text(skillText), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('New conversation'));
+      await settleLiveStreams(tester);
+      expect(preview, findsNothing);
+      stack.gatewayClient.downloads.clear();
+      stack.gatewayClient.emitConnectionState(
+        ChatGatewayConnectionState.disconnected,
+      );
+      await settleLiveStreams(tester);
+
+      await tester.tap(find.text('Calendar'));
+      await settleLiveStreams(tester);
+      await waitForPreview(tester);
+      await tester.tap(find.text(skill.name));
+      await tester.pumpAndSettle();
+      expect(find.text(skillText), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await settleLiveStreams(tester);
+    });
+
     testWidgets('should open the inline photo on a desktop click', (
       tester,
     ) async {

@@ -4,6 +4,7 @@ import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
+import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -692,6 +693,7 @@ final class TestChatStack {
 
   factory create({
     DateTime? initialTime,
+    AttachmentStore? attachmentStore,
     ChatConnectivity? connectivity,
     ChatException? sendError,
     ChatException? connectError,
@@ -731,6 +733,10 @@ final class TestChatStack {
       outbox: outbox,
       localStore: localStore,
       gatewayClient: gatewayClient,
+      attachments: AttachmentCache(
+        download: gatewayClient.downloadAttachment,
+        store: attachmentStore,
+      ),
       idGenerator: idGenerator,
       clock: clock,
       sha256: CryptographySha256Digest(),

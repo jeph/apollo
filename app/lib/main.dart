@@ -9,6 +9,7 @@ import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
+import 'package:apollo/chat/data/file_attachment_store.dart';
 import 'package:apollo/chat/data/native_attachment_files.dart';
 import 'package:apollo/chat/data/native_chat_connectivity.dart';
 import 'package:apollo/chat/data/native_voice_playback.dart';
@@ -16,6 +17,7 @@ import 'package:apollo/chat/data/native_voice_recorder.dart';
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/data/system_chat_clock.dart';
+import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
@@ -188,6 +190,13 @@ Future<void> main() async {
       outbox: outboxRepository,
     ),
     gatewayClient: gatewayClient,
+    attachments: AttachmentCache(
+      download: gatewayClient.downloadAttachment,
+      store: FileAttachmentStore(
+        cacheDirectory: getApplicationCacheDirectory,
+        clock: const SystemChatClock(),
+      ),
+    ),
     idGenerator: RandomChatIdGenerator(),
     clock: const SystemChatClock(),
     sha256: sha256,
