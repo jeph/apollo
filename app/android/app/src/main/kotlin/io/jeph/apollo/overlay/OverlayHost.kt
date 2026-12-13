@@ -50,7 +50,7 @@ class OverlayHost(
 
     fun start() {
         if (activity !is BubbleActivity) {
-            preferences.activityVisible = true
+            preferences.updateActivityVisibility(true)
             return
         }
         if (preferences.expanded) return
@@ -101,13 +101,13 @@ class OverlayHost(
             scaleX = 1f
         }
         channel.invokeMethod("visibility", false)
-        preferences.activityVisible = false
+        preferences.updateActivityVisibility(false)
     }
 
     fun stop() {
         if (pickingFile && preferences.expanded) return
         hide()
-        preferences.activityVisible = false
+        preferences.updateActivityVisibility(false)
     }
 
     fun dispose() {
@@ -251,7 +251,6 @@ class OverlayHost(
         row.doOnLayout {
             if (strip !== row || closing) return@doOnLayout
             animate(row, opening = true)
-            preferences.activityVisible = true
         }
         activity.addContentView(row, LayoutParams(
             LayoutParams.MATCH_PARENT,
@@ -314,13 +313,32 @@ class OverlayHost(
             }
         }
         transition = animator
-        animator.start()
+        if (!opening) {
+            animator.start()
+            return
+        }
+        animator.setCurrentFraction(0f)
+        row.afterFrame {
+            if (transition !== animator) return@afterFrame
+            preferences.updateActivityVisibility(true)
+            animator.start()
+        }
     }
 
     private fun finishCollapse(row: BubbleStrip) {
-        // Android replays the task's last frame over the next expansion.
+        val dock = preferences.updateActivityVisibility(false)
+        if (dock == null) {
+            clearStrip(row)
+            return
+        }
+        dock.afterFrame { clearStrip(row) }
+    }
+
+    private fun clearStrip(row: BubbleStrip) {
+        if (strip !== row || !closing) return
+        // Let the transparent frame reach the display before Android snapshots the task.
         row.alpha = 0f
-        row.postOnAnimation {
+        row.afterFrame {
             if (strip === row && closing) background()
         }
     }

@@ -114,12 +114,8 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
 
     var expanded = false
     var activityVisible = false
-        set(value) {
-            if (field == value) return
-            field = value
-            refreshBubble?.invoke()
-        }
-    var refreshBubble: (() -> Unit)? = null
+        private set
+    internal var refreshBubble: (() -> CollapsedBubble?)? = null
     val anchor = PointF()
     var rightEdge = true
     var verticalPosition = 0.47f
@@ -128,6 +124,12 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     internal var dark = false
     internal var scrim = 0
     var onDisabled: (() -> Unit)? = null
+
+    internal fun updateActivityVisibility(visible: Boolean): CollapsedBubble? {
+        if (activityVisible == visible) return null
+        activityVisible = visible
+        return refreshBubble?.invoke()
+    }
 
     fun disable() {
         preferences.edit().clear().apply()
