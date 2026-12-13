@@ -66,15 +66,20 @@ void main() {
     Future<void> event(
       WidgetTester tester,
       String method,
-      Object? value,
-    ) async {
+      Object? value, {
+      bool firstFrameOnly = false,
+    }) async {
       if (method == 'visibility') expanded = value == true;
       await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
         channel.name,
         channel.codec.encodeMethodCall(MethodCall(method, value)),
         null,
       );
-      await settleLiveStreams(tester, settleAnimations: false);
+      if (firstFrameOnly) {
+        await tester.pump();
+      } else {
+        await settleLiveStreams(tester, settleAnimations: false);
+      }
     }
 
     Future<void> launch(WidgetTester tester) async {
@@ -376,9 +381,9 @@ void main() {
       expect(bubbles.expanded, isFalse);
       expect(selected, 'trip');
       expect(find.text('Next stop?'), findsNothing);
-      await event(tester, 'visibility', true);
+      await event(tester, 'visibility', true, firstFrameOnly: true);
       expect(selected, 'trip');
-      expect(find.text('Next stop?'), findsOneWidget);
+      expect(find.text('Next stop?').hitTestable(), findsOneWidget);
       expect(stack.controller.activeConversationId, isNull);
     });
     testWidgets('should remember an explicit return to Conversations', (

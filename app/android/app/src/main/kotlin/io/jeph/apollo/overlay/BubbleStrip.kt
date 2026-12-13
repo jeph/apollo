@@ -25,6 +25,8 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import io.jeph.apollo.R
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -134,6 +136,18 @@ class BubbleStrip(
         this.selected = bubbleAtIndex(index).apply { isSelected = true }
         revealSelection = true
         requestLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (scroll.layoutParams.width == LayoutParams.WRAP_CONTENT) {
+            val types = WindowInsetsCompat.Type.systemBars() or
+                WindowInsetsCompat.Type.displayCutout()
+            val safe = ViewCompat.getRootWindowInsets(this)?.getInsets(types)
+            val left = safe?.left ?: 0
+            val top = (safe?.top ?: 0) + diameter + 2 * gap
+            position(left, top, MeasureSpec.getSize(widthMeasureSpec) - left - (safe?.right ?: 0))
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     fun position(panelLeft: Int, panelTop: Int, panelWidth: Int) {

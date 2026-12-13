@@ -28,7 +28,10 @@ class OverlayHost(
     private val scrim = View(activity).apply { setOnClickListener { dismiss() } }
     private val bounds = Rect()
     private var transition: ValueAnimator? = null
+    private var panelReveal: ValueAnimator? = null
     private var progress = 0f
+    private var expansion = 0f
+    private val clip = Rect()
     private var closing = false
     private var openingSettings = false
     private var pickingFile = false
@@ -58,6 +61,7 @@ class OverlayHost(
         }
         preferences.expanded = true
         channel.invokeMethod("visibility", true)
+        attachStrip()
     }
 
     fun resume() {
@@ -80,7 +84,11 @@ class OverlayHost(
         preferences.expanded = false
         transition?.cancel()
         transition = null
+        panelReveal?.cancel()
+        panelReveal = null
+        bounds.setEmpty()
         progress = 0f
+        expansion = 0f
         closing = false
         strip?.let { (it.parent as? ViewGroup)?.removeView(it) }
         strip = null
@@ -188,24 +196,29 @@ class OverlayHost(
         preferences.threads = threads
         preferences.front = front
         preferences.dark = dark
+        preferences.scrim = requireNotNull(call.argument<Number>("scrim")).toInt()
         if (changed && !preferences.activityVisible && !preferences.expanded) {
             preferences.refreshBubble?.invoke()
         }
         if (!preferences.expanded || closing) return
+        val row = strip ?: return
         val top = call.argument<Int>("panelTop")
-        strip?.visibility = if (top == null) View.INVISIBLE else View.VISIBLE
-        if (top == null) return
-        val row = strip ?: attachStrip()
+        if (top == null) {
+            if (panelReveal != null) row.visibility = View.INVISIBLE
+            return
+        }
+        row.visibility = View.VISIBLE
         row.render(threads, front.id, unread, dark)
         val left = requireNotNull(call.argument<Int>("panelLeft"))
         val width = requireNotNull(call.argument<Int>("panelWidth"))
         val height = requireNotNull(call.argument<Int>("panelHeight"))
         bounds.set(left, top, left + width, top + height)
-        scrim.setBackgroundColor(requireNotNull(call.argument<Number>("scrim")).toInt())
+        scrim.setBackgroundColor(preferences.scrim)
         row.position(left, top, width)
+        if (panelReveal == null) revealPanel()
     }
 
-    private fun attachStrip(): BubbleStrip {
+    private fun attachStrip() {
         val row = BubbleStrip(
             activity,
             rightEdge = preferences.rightEdge,
@@ -225,8 +238,10 @@ class OverlayHost(
                 scrim.alpha = opacity
             },
         )
+        row.render(preferences.threads, preferences.front.id, preferences.count, preferences.dark)
         val panel = surface
         val parent = panel.parent as ViewGroup
+        scrim.setBackgroundColor(preferences.scrim)
         scrim.alpha = 0f
         parent.addView(scrim, parent.indexOfChild(panel), LayoutParams(
             LayoutParams.MATCH_PARENT,
@@ -236,15 +251,12 @@ class OverlayHost(
         row.doOnLayout {
             if (strip !== row || closing) return@doOnLayout
             animate(row, opening = true)
-            row.postOnAnimation {
-                if (strip === row) preferences.activityVisible = true
-            }
+            preferences.activityVisible = true
         }
         activity.addContentView(row, LayoutParams(
             LayoutParams.MATCH_PARENT,
             LayoutParams.MATCH_PARENT,
         ))
-        return row
     }
 
     private fun dismiss() {
@@ -281,31 +293,56 @@ class OverlayHost(
         val dx = anchor.x - location[0] - row.selectedX
         val dy = anchor.y - location[1] - row.selectedY
         panel.pivotX = row.selectedX
-        val reveal = Rect()
-        val to = if (opening) 1f else 0f
+        if (!opening) panelReveal?.cancel()
         val from = progress
-        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        val fromExpansion = expansion
+        val animator = ValueAnimator.ofFloat(from, if (opening) 1f else 0f).apply {
             duration = if (opening) 170L else (140 * progress).toLong()
-            interpolator = PathInterpolator(0.32f, 0f, 0.2f, 1f)
+            interpolator = if (opening) OPENING_CURVE else PathInterpolator(0.32f, 0f, 0.2f, 1f)
             addUpdateListener {
-                progress = from + (to - from) * it.animatedFraction
+                progress = it.animatedValue as Float
                 val remaining = 1f - progress
-                val expansion = ((progress - 0.16f) / 0.84f).coerceIn(0f, 1f)
                 row.translationX = dx * remaining
                 row.translationY = dy * remaining
-                row.spread(expansion)
+                row.spread(progress)
                 scrim.alpha = progress
                 panel.translationX = row.translationX
                 panel.translationY = row.translationY
-                panel.alpha = (expansion * 2f).coerceAtMost(1f)
-                panel.scaleX = 0.86f + 0.14f * expansion
-                reveal.set(bounds)
-                reveal.bottom = bounds.top + (bounds.height() * expansion).toInt()
-                panel.clipBounds = if (progress == 1f) null else reveal
-                if (!opening && it.animatedFraction == 1f) background()
+                if (opening) return@addUpdateListener
+                setExpansion(fromExpansion * (1f - it.animatedFraction))
+                if (it.animatedFraction == 1f) finishCollapse(row)
             }
         }
         transition = animator
         animator.start()
     }
+
+    private fun finishCollapse(row: BubbleStrip) {
+        // Android replays the task's last frame over the next expansion.
+        row.alpha = 0f
+        row.postOnAnimation {
+            if (strip === row && closing) background()
+        }
+    }
+
+    private fun revealPanel() {
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 140L
+            interpolator = OPENING_CURVE
+            addUpdateListener { setExpansion(it.animatedValue as Float) }
+        }
+        panelReveal = animator
+        animator.start()
+    }
+
+    private fun setExpansion(value: Float) {
+        expansion = value
+        surface.alpha = (value * 2f).coerceAtMost(1f)
+        surface.scaleX = 0.86f + 0.14f * value
+        clip.set(bounds)
+        clip.bottom = bounds.top + (bounds.height() * value).toInt()
+        surface.clipBounds = if (value == 1f) null else clip
+    }
 }
+
+private val OPENING_CURVE = PathInterpolator(0.22f, 0.32f, 0.32f, 1f)

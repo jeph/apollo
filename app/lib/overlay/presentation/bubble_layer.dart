@@ -33,6 +33,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
   late final StreamSubscription<void> _syncChanges;
   ChatController? _overlay;
   bool _visible = false;
+  bool _animateSelection = false;
   bool get _switcher => _overlay == null;
   bool _scheduled = false;
   bool _covered = false;
@@ -83,6 +84,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
     final visible = _host.enabled && _host.expanded;
     if (_visible == visible) return;
     _visible = visible;
+    _animateSelection = false;
     if (!visible) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _visible) {
@@ -96,8 +98,10 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
     _overlay = null;
   }
 
-  ChatController _openPanel() =>
-      _overlay ??= widget.primary.createView()..addListener(_changed);
+  ChatController _openPanel() {
+    _animateSelection = true;
+    return _overlay ??= widget.primary.createView()..addListener(_changed);
+  }
 
   void _changed() {
     final id = _overlay?.activeConversationId;
@@ -248,6 +252,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
             panelKey: _panel,
             onLayout: _scheduleRender,
             switcher: _switcher,
+            animateSelection: _animateSelection,
             onSelect: _select,
             onOpenInbox: () => _openPanel().openInbox(),
             onDismiss: () => unawaited(_host.dismiss()),

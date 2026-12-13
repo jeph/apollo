@@ -81,12 +81,12 @@ final class AndroidBubbles implements BubblePlatform {
       ],
       'selected': panel.selected,
       'dark': panel.dark,
+      'scrim': panel.scrim,
       if (panel.bounds case final bounds?) ...{
         'panelLeft': bounds.left,
         'panelTop': bounds.top,
         'panelWidth': bounds.width,
         'panelHeight': bounds.height,
-        'scrim': panel.scrim,
       },
     });
   }
