@@ -39,7 +39,6 @@ final class ChatController extends ChangeNotifier {
     : _connectionSnapshot = _service.connectionSnapshot,
       _activeTurnConversations = _service.activeTurnConversations,
       _stoppingConversations = _service.stoppingConversations,
-      _streamingDrafts = _service.streamingDrafts,
       _liveActivitySteps = _service.liveActivitySteps,
       _activePrompts = _service.activePrompts,
       _respondingPromptIds = _service.respondingPromptIds,
@@ -72,10 +71,10 @@ final class ChatController extends ChangeNotifier {
       _stoppingConversations = stopping;
       notifyListeners();
     });
-    _streamingDraftsSub = _service.watchStreamingDrafts().listen((drafts) {
-      _streamingDrafts = drafts;
-      notifyListeners();
-    });
+    _updateStreamingDrafts(_service.streamingDrafts);
+    _streamingDraftsSub = _service.watchStreamingDrafts().listen(
+      _updateStreamingDrafts,
+    );
     _liveActivityStepsSub = _service.watchLiveActivitySteps().listen((steps) {
       _liveActivitySteps = steps;
       notifyListeners();
@@ -171,7 +170,7 @@ final class ChatController extends ChangeNotifier {
   List<ChatTimelineEntry> _activeTimeline = const [];
   Set<String> _activeTurnConversations;
   Set<String> _stoppingConversations;
-  Map<String, StreamingDraft> _streamingDrafts;
+  final _streamingText = <String, ValueNotifier<String>>{};
   Map<String, List<ActivityStep>> _liveActivitySteps;
   Map<String, ChatActivePrompt> _activePrompts;
   Set<String> _respondingPromptIds;
@@ -263,8 +262,8 @@ final class ChatController extends ChangeNotifier {
   bool isConversationWorking(String conversationId) =>
       _activeTurnConversations.contains(conversationId);
 
-  String? streamingTextFor(String conversationId) =>
-      _streamingDrafts[conversationId]?.text;
+  ValueListenable<String>? streamingTextFor(String conversationId) =>
+      _streamingText[conversationId];
 
   List<ActivityStep> liveActivityStepsFor(String conversationId) =>
       _liveActivitySteps[conversationId] ?? const [];
@@ -293,9 +292,8 @@ final class ChatController extends ChangeNotifier {
       _activeConversationId != null &&
       _stoppingConversations.contains(_activeConversationId);
 
-  String? get activeStreamingText => _activeConversationId == null
-      ? null
-      : _streamingDrafts[_activeConversationId]?.text;
+  ValueListenable<String>? get activeStreamingText =>
+      _streamingText[_activeConversationId];
 
   List<ActivityStep> get activeLiveActivitySteps =>
       _activeConversationId == null
@@ -702,6 +700,29 @@ final class ChatController extends ChangeNotifier {
     );
   }
 
+  void _updateStreamingDrafts(Map<String, StreamingDraft> drafts) {
+    var visibilityChanged = false;
+    _streamingText.removeWhere((id, text) {
+      final draft = drafts[id];
+      if (draft != null && draft.text.trimLeft().isNotEmpty) {
+        text.value = draft.text;
+        return false;
+      }
+      text.dispose();
+      visibilityChanged = true;
+      return true;
+    });
+    for (final draft in drafts.values) {
+      if (_streamingText.containsKey(draft.conversationId) ||
+          draft.text.trimLeft().isEmpty) {
+        continue;
+      }
+      _streamingText[draft.conversationId] = ValueNotifier(draft.text);
+      visibilityChanged = true;
+    }
+    if (visibilityChanged) notifyListeners();
+  }
+
   void _clearActiveConversationState() {
     _composerError = null;
     _promptError = null;
@@ -727,6 +748,9 @@ final class ChatController extends ChangeNotifier {
     unawaited(_activeTurnsSub.cancel());
     unawaited(_stoppingTurnsSub.cancel());
     unawaited(_streamingDraftsSub.cancel());
+    for (final text in _streamingText.values) {
+      text.dispose();
+    }
     unawaited(_liveActivityStepsSub.cancel());
     unawaited(_activePromptsSub.cancel());
     unawaited(_respondingPromptIdsSub.cancel());

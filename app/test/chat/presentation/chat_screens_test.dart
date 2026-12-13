@@ -360,6 +360,55 @@ void main() {
       },
     );
 
+    testWidgets('should replace a live reply after a retry without replaying '
+        'buffered text or rebuilding the composer on each chunk', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildShell(stack: stack));
+      await settleLiveStreams(tester);
+      await tester.enterText(find.byType(TextField), 'Explain this');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester);
+      final now = stack.clock.now();
+      void send(String text, {bool reset = false}) {
+        stack.gatewayClient.emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'conv-1',
+            delta: text,
+            timestamp: now,
+            reset: reset,
+          ),
+        );
+      }
+
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'conv-1',
+          status: ChatTurnStatus.started,
+          timestamp: now,
+        ),
+      );
+      send('First attempt');
+      await settleLiveStreams(tester);
+      expect(find.text('First attempt'), findsOneWidget);
+      final field = tester.widget<TextField>(find.byType(TextField));
+
+      send(' discarded');
+      send('Café', reset: true);
+      send(' 日本語');
+      send(' 👩🏽‍💻');
+      await settleLiveStreams(tester);
+      expect(find.text('Café 日本語 👩🏽‍💻'), findsOneWidget);
+      expect(find.textContaining('First attempt'), findsNothing);
+      expect(tester.widget<TextField>(find.byType(TextField)), same(field));
+
+      send('  ', reset: true);
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Thinking'), findsOneWidget);
+      expect(find.textContaining('Café'), findsNothing);
+    });
+
     testWidgets(
       'should send stop RPC and restore the microphone when the turn stops',
       (tester) async {

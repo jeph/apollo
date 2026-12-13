@@ -732,6 +732,19 @@ void main() {
         expect(find.text('Zone 3 now runs at 6:00 AM.'), findsOneWidget);
         expect(find.text('Lease renewal questions'), findsOneWidget);
         expect(find.text('7:20 PM'), findsOneWidget);
+
+        stack.gatewayClient.emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'conv-today',
+            delta: ' for two',
+            timestamp: now,
+          ),
+        );
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(
+          find.text('Booking a table at Via Tessa for two'),
+          findsOneWidget,
+        );
         expect(find.text('Wed'), findsOneWidget);
         expect(find.text('Mon'), findsOneWidget);
 

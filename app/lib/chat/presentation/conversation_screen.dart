@@ -20,12 +20,9 @@ import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/inbox/presentation/inbox_card_view.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
-
-bool _hasVisibleStreamingText(String? text) {
-  return text != null && text.trimLeft().isNotEmpty;
-}
 
 class ConversationScreen extends StatefulWidget {
   const new({
@@ -104,7 +101,7 @@ class ConversationScreen extends StatefulWidget {
   final DateTime? now;
   final List<ChatTimelineEntry> timeline;
   final ChatConnectionSnapshot connectionSnapshot;
-  final String? streamingText;
+  final ValueListenable<String>? streamingText;
   final List<ActivityStep> liveActivitySteps;
   final List<SlashCommand> slashCommands;
   final ChatActivePrompt? activePrompt;
@@ -147,8 +144,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.timeline.isNotEmpty ||
-        _hasVisibleStreamingText(widget.streamingText)) {
+    widget.streamingText?.addListener(_onStreamingText);
+    if (widget.timeline.isNotEmpty || widget.streamingText != null) {
       _scheduleScrollToBottom();
     } else {
       _didInitialScrollToBottom = true;
@@ -158,6 +155,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   void didUpdateWidget(covariant ConversationScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.streamingText != oldWidget.streamingText) {
+      oldWidget.streamingText?.removeListener(_onStreamingText);
+      widget.streamingText?.addListener(_onStreamingText);
+    }
     final switchedConversation =
         widget.conversation?.id != oldWidget.conversation?.id;
     if (switchedConversation || widget.activePrompt != null) {
@@ -199,10 +200,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       }
       return;
     }
-    if (!_inOverlay && !_isNearBottom()) {
-      final list = _listKey.currentContext?.findRenderObject();
-      if (list is _HistorySliver) list.keepReadingPosition();
-    }
+    _keepReadingPosition();
 
     final grew =
         widget.timeline.length > oldWidget.timeline.length ||
@@ -210,16 +208,32 @@ class _ConversationScreenState extends State<ConversationScreen> {
         widget.activePrompt?.promptId != oldWidget.activePrompt?.promptId ||
         (widget.isWorking && !oldWidget.isWorking) ||
         (widget.failedTurn != null && oldWidget.failedTurn == null);
-    final streamingGrew =
-        widget.streamingText != oldWidget.streamingText &&
-        _hasVisibleStreamingText(widget.streamingText);
-    if ((grew || streamingGrew) && _isNearBottom()) {
+    final started =
+        widget.streamingText != null &&
+        widget.streamingText != oldWidget.streamingText;
+    if ((grew || started) && _isNearBottom()) {
       _scheduleScrollToBottom();
     }
   }
 
+  void _onStreamingText() {
+    if (!_scrollController.hasClients || _scrollController.offset == 0) return;
+    if (_isNearBottom()) {
+      _scheduleScrollToBottom();
+    } else {
+      _keepReadingPosition();
+    }
+  }
+
+  void _keepReadingPosition() {
+    if (_inOverlay || _isNearBottom()) return;
+    final list = _listKey.currentContext?.findRenderObject();
+    if (list is _HistorySliver) list.keepReadingPosition();
+  }
+
   @override
   void dispose() {
+    widget.streamingText?.removeListener(_onStreamingText);
     _scrollController.dispose();
     super.dispose();
   }
@@ -350,11 +364,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
         ),
       _StreamingTailRow(:final streamingText, :final isFirst) => Padding(
         padding: EdgeInsets.only(top: isFirst ? 0 : 12),
-        child: ApolloMarkdownBody(
-          key: const ValueKey<String>('streaming-reply'),
-          data: streamingText,
-          selectable: false,
-          onTapLink: widget.onTapLink,
+        child: ValueListenableBuilder(
+          valueListenable: streamingText,
+          builder: (context, text, _) => ApolloMarkdownBody(
+            key: const ValueKey<String>('streaming-reply'),
+            data: text,
+            selectable: false,
+            streaming: true,
+            onTapLink: widget.onTapLink,
+          ),
         ),
       ),
       _FailedTurnTailRow(
@@ -697,7 +715,7 @@ final class _TimelineEntryRow extends _ConversationListRow {
 final class _StreamingTailRow extends _ConversationListRow {
   const new({required this.streamingText, required this.isFirst});
 
-  final String streamingText;
+  final ValueListenable<String> streamingText;
   final bool isFirst;
 }
 
@@ -772,7 +790,7 @@ final class _ConversationRows {
 _ConversationRows _buildConversationRows({
   required List<ChatTimelineEntry> timeline,
   required InboxCard? seed,
-  required String? streamingText,
+  required ValueListenable<String>? streamingText,
   required List<ActivityStep> liveActivitySteps,
   required ChatActivePrompt? activePrompt,
   required FailedTurnState? failedTurn,
@@ -798,8 +816,7 @@ _ConversationRows _buildConversationRows({
   final turnBoundPrompt = activePrompt != null && activePrompt.kind.isTurnBound
       ? activePrompt
       : null;
-  final hasStreamingText = _hasVisibleStreamingText(streamingText);
-  if (hasStreamingText) {
+  if (streamingText != null) {
     if (liveActivitySteps.isNotEmpty || turnBoundPrompt != null) {
       rows.add(
         _LiveActivityTailRow(
@@ -810,7 +827,7 @@ _ConversationRows _buildConversationRows({
       );
     }
     rows.add(
-      _StreamingTailRow(streamingText: streamingText!, isFirst: rows.isEmpty),
+      _StreamingTailRow(streamingText: streamingText, isFirst: rows.isEmpty),
     );
     return rows;
   }

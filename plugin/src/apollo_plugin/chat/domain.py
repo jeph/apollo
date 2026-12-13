@@ -19,7 +19,7 @@ MAX_IDENTIFIER_LENGTH = 128
 MAX_MESSAGE_TEXT_BYTES = 512 * 1024
 DEFAULT_DEDUP_RETENTION = dt.timedelta(days=7)
 DEFAULT_TRANSCRIPT_LOOKUP_LIMIT = 20
-DEFAULT_DELTA_BATCH_INTERVAL = dt.timedelta(milliseconds=50)
+DEFAULT_DELTA_BATCH_INTERVAL = dt.timedelta(milliseconds=32)
 DEFAULT_DELTA_BATCH_MAX_BYTES = 4096
 MAX_TURN_ERROR_LENGTH = activity.MAX_ERROR_MESSAGE_LENGTH
 DEFAULT_API_ERROR_MESSAGE = "API request failed"
@@ -270,6 +270,7 @@ class _ActiveTurnState:
     emitted_chunks: list[str] = dataclasses.field(default_factory=list)
     pending_chunks: list[str] = dataclasses.field(default_factory=list)
     pending_bytes: int = 0
+    last_flush_at: dt.datetime | None = None
     flush_timer: TimerHandle | None = None
     flush_in_progress: bool = False
     stream_sealed: bool = False
@@ -1013,11 +1014,12 @@ class ChatService:
                 if reset:
                     turn.emitted_chunks.clear()
                 turn.emitted_chunks.append(batch)
+                turn.last_flush_at = self._clock()
                 await self._event_publisher.publish_delta(
                     DeltaEvent(
                         conversation_id=conversation_id,
                         delta=batch,
-                        timestamp_ms=self._now_ms(),
+                        timestamp_ms=datetime_to_epoch_ms(turn.last_flush_at),
                         reset=reset,
                     ),
                 )
@@ -1078,9 +1080,13 @@ class ChatService:
         conversation_id: str,
         turn: _ActiveTurnState,
     ) -> None:
-        delay_seconds = self._delta_batch_config.interval.total_seconds()
+        delay = dt.timedelta()
+        if turn.emitted_chunks and turn.last_flush_at is not None:
+            interval = self._delta_batch_config.interval
+            elapsed = max(dt.timedelta(), self._clock() - turn.last_flush_at)
+            delay = max(dt.timedelta(), interval - elapsed)
         turn.flush_timer = self._flush_scheduler.schedule_later(
-            delay_seconds,
+            delay.total_seconds(),
             lambda: self._drain_pending_deltas(conversation_id, turn),
         )
 

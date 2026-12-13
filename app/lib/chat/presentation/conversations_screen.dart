@@ -16,7 +16,8 @@ import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, defaultTargetPlatform;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -801,7 +802,7 @@ class _ConversationListTile extends StatelessWidget {
   final bool isWorking;
   final bool isUnread;
   final ChatActivePrompt? activePrompt;
-  final String? streamingText;
+  final ValueListenable<String>? streamingText;
   final List<ActivityStep> liveActivitySteps;
   final VoidCallback onTap;
   final VoidCallback onOpenActions;
@@ -818,16 +819,23 @@ class _ConversationListTile extends StatelessWidget {
       );
     }
     if (isWorking) {
-      final live = streamingText?.trim();
       final step = resolveCurrentLiveActivityStep(liveActivitySteps);
-      final text = switch (live) {
-        final value? when value.isNotEmpty => deriveMessagePreview(value),
-        _ when step != null => formatLiveActivityLabel(step),
-        _ => 'Hermes is working...',
-      };
+      final icon = activityStepIconDataFor(step);
+      if (streamingText case final live?) {
+        return ValueListenableBuilder(
+          valueListenable: live,
+          builder: (context, text, _) => _ConversationPreviewLine(
+            text: deriveMessagePreview(text),
+            icon: icon,
+            isWorking: true,
+          ),
+        );
+      }
       return _ConversationPreviewLine(
-        text: text,
-        icon: activityStepIconDataFor(step),
+        text: step == null
+            ? 'Hermes is working...'
+            : formatLiveActivityLabel(step),
+        icon: icon,
         isWorking: true,
       );
     }

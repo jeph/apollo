@@ -16,12 +16,14 @@ class ApolloMarkdownBody extends StatelessWidget {
   const new({
     required this.data,
     this.selectable = true,
+    this.streaming = false,
     this.onTapLink,
     this.highlighter,
     super.key,
   });
 
   final String data;
+  final bool streaming;
   final bool selectable;
   final ApolloMarkdownLinkHandler? onTapLink;
   final ApolloCodeHighlighter? highlighter;
@@ -32,7 +34,6 @@ class ApolloMarkdownBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final brightness = Theme.of(context).brightness;
-    final codeHighlighter = highlighter ?? ApolloCodeHighlighter.shared;
     final selectLocally =
         selectable && SelectionContainer.maybeOf(context) == null;
 
@@ -53,7 +54,8 @@ class ApolloMarkdownBody extends StatelessWidget {
         'pre': _CodeBlockElementBuilder(
           colors: colors,
           brightness: brightness,
-          highlighter: codeHighlighter,
+          highlighter: highlighter,
+          streaming: streaming,
           selectable: selectLocally,
         ),
       },
@@ -138,12 +140,14 @@ final class _CodeBlockElementBuilder extends MarkdownElementBuilder {
     required this.colors,
     required this.brightness,
     required this.highlighter,
+    required this.streaming,
     required this.selectable,
   });
 
   final ApolloColors colors;
   final Brightness brightness;
-  final ApolloCodeHighlighter highlighter;
+  final ApolloCodeHighlighter? highlighter;
+  final bool streaming;
   final bool selectable;
 
   @override
@@ -163,6 +167,7 @@ final class _CodeBlockElementBuilder extends MarkdownElementBuilder {
       colors: colors,
       brightness: brightness,
       highlighter: highlighter,
+      streaming: streaming,
       selectable: selectable,
     );
   }
@@ -208,6 +213,7 @@ class _ApolloCodeBlockCard extends StatefulWidget {
     required this.colors,
     required this.brightness,
     required this.highlighter,
+    required this.streaming,
     required this.selectable,
   });
 
@@ -215,7 +221,8 @@ class _ApolloCodeBlockCard extends StatefulWidget {
   final String? language;
   final ApolloColors colors;
   final Brightness brightness;
-  final ApolloCodeHighlighter highlighter;
+  final ApolloCodeHighlighter? highlighter;
+  final bool streaming;
   final bool selectable;
 
   @override
@@ -228,12 +235,14 @@ class _ApolloCodeBlockCardState extends State<_ApolloCodeBlockCard>
   Widget build(BuildContext context) {
     final colors = widget.colors;
     final codeStyle = ApolloTypography.mono(colors).copyWith(height: 20 / 13);
-    final highlighted = widget.highlighter.highlight(
-      code: widget.code,
-      baseStyle: codeStyle,
-      brightness: widget.brightness,
-      language: widget.language,
-    );
+    final highlighted = widget.streaming
+        ? TextSpan(text: widget.code, style: codeStyle)
+        : (widget.highlighter ?? ApolloCodeHighlighter.shared).highlight(
+            code: widget.code,
+            baseStyle: codeStyle,
+            brightness: widget.brightness,
+            language: widget.language,
+          );
     final label = (widget.language == null || widget.language!.trim().isEmpty)
         ? 'code'
         : widget.language!.trim();

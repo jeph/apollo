@@ -184,6 +184,8 @@ void main() {
         );
         expect(find.text('Thinking'), findsOneWidget);
 
+        final reply = ValueNotifier('Three places have a table…');
+        addTearDown(reply.dispose);
         final liveSteps = [
           ActivityStep(
             stepId: 'tool-search',
@@ -202,7 +204,7 @@ void main() {
               timeline: [userEntry],
               isWorking: true,
               liveActivitySteps: liveSteps,
-              streamingText: 'Three places have a table…',
+              streamingText: reply,
               onOpenMenu: () {},
               onStartNewConversation: () {},
               onSubmitMessage: (_, {required attachments}) async => true,

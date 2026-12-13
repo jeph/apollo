@@ -118,6 +118,7 @@ class _ManualTimerHandle:
 
 class _ManualFlushScheduler:
     def __init__(self) -> None:
+        self.now = _FIXED_TIME
         self.delayed: list[
             tuple[
                 float,
@@ -201,7 +202,7 @@ def _build_service(
             dispatcher=disp,
             event_publisher=pub,
             transcript_reader=reader,
-            clock=lambda: _FIXED_TIME,
+            clock=lambda: flush_scheduler.now,
             flush_scheduler=flush_scheduler,
             create_delta_filter=hermes_media.MediaDeltaFilter,
         ),
@@ -592,6 +593,41 @@ class TestChatServiceStreamingAndStop:
 
         asyncio.run(_scenario())
 
+    def test_should_only_wait_for_the_rest_of_the_batch_interval_between_sends(
+        self,
+    ) -> None:
+        async def _scenario() -> None:
+            scheduler = _ManualFlushScheduler()
+            service, _, _, publisher, _ = _build_service(
+                scheduler=scheduler,
+                delta_batch_config=chat_domain.DeltaBatchConfig(
+                    interval=dt.timedelta(milliseconds=40),
+                ),
+            )
+            await service.on_turn_started("chat")
+            service.on_stream_delta("chat", "First")
+            assert scheduler.delayed[0][0] == 0
+            await scheduler.run_delayed()
+
+            scheduler.now += dt.timedelta(milliseconds=25)
+            service.on_stream_delta("chat", " sec")
+            service.on_stream_delta("chat", "ond")
+            assert scheduler.delayed[0][0] == 0.015
+            scheduler.now += dt.timedelta(milliseconds=15)
+            await scheduler.run_delayed()
+
+            scheduler.now += dt.timedelta(seconds=1)
+            service.on_stream_delta("chat", " third")
+            assert scheduler.delayed[0][0] == 0
+            await scheduler.run_delayed()
+            assert [item.delta for item in publisher.deltas] == [
+                "First",
+                " second",
+                " third",
+            ]
+
+        asyncio.run(_scenario())
+
     def test_should_batch_small_deltas_and_flush_immediately_at_byte_threshold(
         self,
     ) -> None:
@@ -610,7 +646,6 @@ class TestChatServiceStreamingAndStop:
             service.on_stream_delta("conv-1", "lo ", turn_id="turn-1")
             assert publisher.deltas == []
             assert len(scheduler.delayed) == 1
-            assert scheduler.delayed[0][0] == 0.05
 
             await scheduler.run_delayed()
             snapshot = service.snapshot_active_turns()

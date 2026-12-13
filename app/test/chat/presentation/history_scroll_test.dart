@@ -71,21 +71,18 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: ApolloTheme.dark(),
-            home: ValueListenableBuilder(
-              valueListenable: stream,
-              builder: (context, text, _) => ConversationScreen(
-                conversation: Conversation(
-                  id: 'history',
-                  createdAt: time,
-                  updatedAt: time,
-                ),
-                timeline: timeline,
-                streamingText: text,
-                isWorking: true,
-                onOpenMenu: () {},
-                onStartNewConversation: () {},
-                onSubmitMessage: (_, {required attachments}) async => true,
+            home: ConversationScreen(
+              conversation: Conversation(
+                id: 'history',
+                createdAt: time,
+                updatedAt: time,
               ),
+              timeline: timeline,
+              streamingText: stream,
+              isWorking: true,
+              onOpenMenu: () {},
+              onStartNewConversation: () {},
+              onSubmitMessage: (_, {required attachments}) async => true,
             ),
           ),
         );
