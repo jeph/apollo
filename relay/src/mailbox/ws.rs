@@ -42,7 +42,7 @@ use crate::mailbox::domain::PendingSessionFailure;
 use crate::mailbox::domain::PluginControlCommand;
 use crate::mailbox::domain::SessionAttachError;
 use crate::mailbox::domain::SessionId;
-use crate::mailbox::heartbeat::{Heartbeat, Tick};
+use crate::mailbox::heartbeat::{DataHeartbeat, Heartbeat, Incoming, Tick};
 use crate::mailbox::proof;
 use crate::push::PushService;
 use crate::push::authorization::{
@@ -175,6 +175,7 @@ enum DirectionEnd {
     PeerClosed(Option<CloseFrame>),
     UnsupportedTextFrame,
     TransportEnded,
+    DestinationExpired,
 }
 
 #[derive(Default)]
@@ -704,9 +705,11 @@ async fn bridge_binary_sockets(
     let (mut app_tx, mut app_rx) = app_socket.split();
     let (mut plugin_tx, mut plugin_rx) = plugin_socket.split();
 
+    let app = DataHeartbeat::new(config);
+    let plugin = DataHeartbeat::new(config);
     let ended = tokio::select! {
-        end = forward_binary_direction(&mut app_rx, &mut plugin_tx, config) => EndedSide::App(end),
-        end = forward_binary_direction(&mut plugin_rx, &mut app_tx, config) => EndedSide::Plugin(end),
+        end = forward_binary_direction(&mut app_rx, &app, &mut plugin_tx, &plugin) => EndedSide::App(end),
+        end = forward_binary_direction(&mut plugin_rx, &plugin, &mut app_tx, &app) => EndedSide::Plugin(end),
     };
 
     let close = match ended {
@@ -718,32 +721,41 @@ async fn bridge_binary_sockets(
 
 async fn forward_binary_direction(
     source: &mut SplitStream<WebSocket>,
+    source_heartbeat: &DataHeartbeat,
     destination: &mut SplitSink<WebSocket, Message>,
-    config: MailboxConfig,
+    destination_heartbeat: &DataHeartbeat,
 ) -> DirectionEnd {
-    let mut heartbeat = Heartbeat::new(config);
+    let tick = destination_heartbeat.tick();
+    tokio::pin!(tick);
     loop {
-        let frame = tokio::select! {
-            tick = heartbeat.tick() => match tick {
-                Tick::Expired => {
+        let item = tokio::select! {
+            biased;
+            event = &mut tick => {
+                if event == Tick::Expired {
                     tracing::debug!("data heartbeat expired");
+                    return DirectionEnd::DestinationExpired;
+                }
+                if !send_frame(destination, Message::Ping(Bytes::new())).await {
                     return DirectionEnd::TransportEnded;
                 }
-                Tick::Ping => Message::Ping(Bytes::new()),
-            },
-            item = source.next() => {
-                heartbeat.received();
-                match item {
-                    Some(Ok(Message::Binary(payload))) => Message::Binary(payload),
-                    Some(Ok(Message::Text(_))) => return DirectionEnd::UnsupportedTextFrame,
-                    Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
-                    Some(Ok(Message::Close(frame))) => return DirectionEnd::PeerClosed(frame),
-                    Some(Err(_)) | None => return DirectionEnd::TransportEnded,
-                }
+                tick.set(destination_heartbeat.tick());
+                continue;
             }
+            item = source.next() => item,
         };
-        if !send_frame(destination, frame).await {
-            return DirectionEnd::TransportEnded;
+        match item {
+            Some(Ok(frame @ Message::Binary(_))) => {
+                source_heartbeat.received(Incoming::Data).await;
+                if !send_frame(destination, frame).await {
+                    return DirectionEnd::TransportEnded;
+                }
+                destination_heartbeat.sent().await;
+            }
+            Some(Ok(Message::Ping(_))) => source_heartbeat.received(Incoming::Ping).await,
+            Some(Ok(Message::Pong(_))) => source_heartbeat.received(Incoming::Pong).await,
+            Some(Ok(Message::Text(_))) => return DirectionEnd::UnsupportedTextFrame,
+            Some(Ok(Message::Close(frame))) => return DirectionEnd::PeerClosed(frame),
+            Some(Err(_)) | None => return DirectionEnd::TransportEnded,
         }
     }
 }
@@ -766,6 +778,10 @@ async fn finalize_bridge_close(
             let _ = ended_tx.close().await;
             let _ = other_tx.send(Message::Close(None)).await;
             let _ = other_tx.close().await;
+        }
+        DirectionEnd::DestinationExpired => {
+            let _ = ended_tx.send(Message::Close(None)).await;
+            let _ = ended_tx.close().await;
         }
         DirectionEnd::TransportEnded => {
             let _ = other_tx.send(Message::Close(None)).await;
@@ -1150,12 +1166,12 @@ mod mailbox_ws {
     #[tokio::test]
     async fn should_keep_ponging_bridges_and_close_the_surviving_side_when_a_peer_goes_silent()
     -> Result<(), Box<dyn Error>> {
-        let relay = TestRelay::start(MailboxConfig {
-            ping_interval: Duration::from_millis(100),
-            liveness_timeout: Duration::from_millis(500),
-            ..MailboxConfig::default()
-        })
-        .await?;
+        let config = MailboxConfig::default().with_limits(|key| match key {
+            "RELAY_PING_INTERVAL_MS" => Some("100".to_owned()),
+            "RELAY_LIVENESS_TIMEOUT_MS" => Some("500".to_owned()),
+            _ => None,
+        })?;
+        let relay = TestRelay::start(config).await?;
         let mut control = relay.control().await?;
         let mut app = relay.app("").await?;
         let ticket = next_session(&mut control).await?;

@@ -166,6 +166,8 @@ pub(crate) fn positive<T: std::str::FromStr + Default + PartialOrd>(
         .ok_or(ConfigError::InvalidLimit(key))
 }
 
+const PING_INTERVAL_MS: &str = "RELAY_PING_INTERVAL_MS";
+
 impl MailboxConfig {
     pub fn with_limits(
         mut self,
@@ -187,11 +189,13 @@ impl MailboxConfig {
         }
         for (key, field) in [
             ("RELAY_PROOF_TIMEOUT_MS", &mut self.proof_timeout),
-            ("RELAY_PING_INTERVAL_MS", &mut self.ping_interval),
+            (PING_INTERVAL_MS, &mut self.ping_interval),
             ("RELAY_LIVENESS_TIMEOUT_MS", &mut self.liveness_timeout),
         ] {
-            if let Some(raw) = get(key) {
-                *field = Duration::from_millis(u64::from(positive::<u32>(key, &raw)?));
+            let Some(raw) = get(key) else { continue };
+            *field = Duration::from_millis(u64::from(positive::<u32>(key, &raw)?));
+            if key == PING_INTERVAL_MS {
+                self.max_data_ping_interval = *field;
             }
         }
         if self.liveness_timeout <= self.ping_interval {
