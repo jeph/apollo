@@ -339,6 +339,7 @@ def stream_step(i):
                 child: ApolloMarkdownBody(
                   data: partialMarkdown,
                   selectable: false,
+                  streaming: true,
                 ),
               ),
             ),

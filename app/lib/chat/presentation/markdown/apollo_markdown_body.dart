@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
@@ -11,6 +13,8 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
 typedef ApolloMarkdownLinkHandler = void Function(String text, String? href);
+
+final md.ExtensionSet _extensionSet = md.ExtensionSet.gitHubFlavored;
 
 class ApolloMarkdownBody extends StatelessWidget {
   const new({
@@ -28,6 +32,122 @@ class ApolloMarkdownBody extends StatelessWidget {
   final ApolloMarkdownLinkHandler? onTapLink;
   final ApolloCodeHighlighter? highlighter;
 
+  static const _blockSpacing = 10.0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (streaming) return _StreamingMarkdown(body: this);
+    return _section(data);
+  }
+
+  Widget _section(String source) => _MarkdownSection(
+    data: source,
+    selectable: selectable,
+    streaming: streaming,
+    onTapLink: onTapLink,
+    highlighter: highlighter,
+  );
+}
+
+class _StreamingMarkdown extends StatefulWidget {
+  const new({required this.body});
+
+  final ApolloMarkdownBody body;
+
+  @override
+  State<_StreamingMarkdown> createState() => _StreamingMarkdownState();
+}
+
+class _StreamingMarkdownState extends State<_StreamingMarkdown> {
+  static final _boundary = RegExp(r'\n\r?\n(?=\S)');
+  final _stable = <Widget>[];
+  var _start = 0;
+  var _hasDefinitions = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _update(0);
+  }
+
+  @override
+  void didUpdateWidget(_StreamingMarkdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget.body;
+    final body = widget.body;
+    if (body.selectable != old.selectable ||
+        body.onTapLink != old.onTapLink ||
+        body.highlighter != old.highlighter ||
+        !body.data.startsWith(old.data)) {
+      _stable.clear();
+      _start = 0;
+      _hasDefinitions = false;
+      _update(0);
+    } else if (body.data.length != old.data.length) {
+      _update(old.data.length);
+    }
+  }
+
+  void _update(int previousLength) {
+    final data = widget.body.data;
+    if (_hasDefinitions) return;
+    // Link and footnote definitions can change any earlier block.
+    if (data.contains(']:', math.max(0, previousLength - 1))) {
+      _hasDefinitions = true;
+      _stable.clear();
+      _start = 0;
+      return;
+    }
+
+    final from = math.max(_start, previousLength - 3);
+    final boundary = _boundary.allMatches(data, from).lastOrNull;
+    if (boundary == null) return;
+
+    // Lists, open fences and HTML blocks can consume their own blank lines.
+    // Only split if the GFM parser itself ended on a top-level blank line.
+    final lines = LineSplitter.split(data, _start, boundary.end);
+    final parser = md.BlockParser(
+      lines.map(md.Line.new).toList(growable: false),
+      md.Document(extensionSet: _extensionSet, encodeHtml: false),
+    );
+    final blocks = parser.parseLines();
+    if (blocks.isEmpty || parser.currentSyntax is! md.EmptyBlockSyntax) return;
+
+    final end = boundary.start + 1;
+    _stable.add(widget.body._section(data.substring(_start, end)));
+    _start = end;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.body.data;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: ApolloMarkdownBody._blockSpacing,
+      children: [
+        ..._stable,
+        widget.body._section(_start == 0 ? data : data.substring(_start)),
+      ],
+    );
+  }
+}
+
+class _MarkdownSection extends StatelessWidget {
+  const new({
+    required this.data,
+    required this.selectable,
+    required this.streaming,
+    required this.onTapLink,
+    required this.highlighter,
+  });
+
+  final String data;
+  final bool selectable;
+  final bool streaming;
+  final ApolloMarkdownLinkHandler? onTapLink;
+  final ApolloCodeHighlighter? highlighter;
+
   static final _styles = Expando<MarkdownStyleSheet>();
 
   @override
@@ -41,7 +161,7 @@ class ApolloMarkdownBody extends StatelessWidget {
       data: data,
       selectable: selectLocally,
       softLineBreak: true,
-      extensionSet: md.ExtensionSet.gitHubFlavored,
+      extensionSet: _extensionSet,
       styleSheet: _styles[colors] ??= _buildStyleSheet(colors),
       onTapLink: (text, href, _) {
         if (onTapLink case final handler?) {
@@ -114,7 +234,7 @@ class ApolloMarkdownBody extends StatelessWidget {
       ),
       listIndent: 20,
       listBulletPadding: const EdgeInsets.only(right: 6),
-      blockSpacing: 10,
+      blockSpacing: ApolloMarkdownBody._blockSpacing,
       horizontalRuleDecoration: BoxDecoration(
         border: Border(top: BorderSide(color: colors.line)),
       ),

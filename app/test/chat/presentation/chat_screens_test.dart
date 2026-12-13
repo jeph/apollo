@@ -562,7 +562,7 @@ void main() {
           timestamp: now,
         ),
       );
-      send('First attempt');
+      send('First attempt\n\nPartial reply');
       await settleLiveStreams(tester);
       expect(find.text('First attempt'), findsOneWidget);
       final field = tester.widget<TextField>(find.byType(TextField));
@@ -686,7 +686,7 @@ void main() {
         ..emitEvent(
           ChatDeltaEvent(
             conversationId: 'conv-a',
-            delta: 'Streaming inside Thread A',
+            delta: 'Streaming inside Thread A\n\n**Partial** answer',
             timestamp: t0,
           ),
         );
@@ -700,6 +700,7 @@ void main() {
       stack.controller.openConversation('conv-b');
       await settleLiveStreams(tester);
       expect(find.textContaining('Streaming inside Thread A'), findsNothing);
+      expect(find.text('Partial answer'), findsNothing);
       expect(
         find.bySemanticsLabel('Hold to record a voice message'),
         findsOneWidget,
