@@ -92,9 +92,7 @@ class ChatTopBar extends StatelessWidget {
                   transparent: isDesktop,
                   onPressed: onOpenMenu,
                   icon: Icon(
-                    phone
-                        ? Icons.drag_handle_rounded
-                        : Icons.view_sidebar_outlined,
+                    phone ? Icons.menu_rounded : Icons.view_sidebar_outlined,
                   ),
                 ),
               if (heading != null) ...[
