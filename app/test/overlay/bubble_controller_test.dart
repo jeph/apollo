@@ -1,8 +1,8 @@
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
-import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,7 +110,7 @@ void main() {
           home: SettingsScreen(
             appearanceController: appearance,
             gateway: buildTestPairedGateway(),
-            connectionStatus: GatewayConnectionStatus.connected,
+            connection: const ChatConnectionSnapshot.connected(),
             onCheckConnection: () => fail('Unexpected connection check'),
             onPairDifferentGateway: () => fail('Unexpected pairing'),
             onUnpair: () => fail('Unexpected unpair'),

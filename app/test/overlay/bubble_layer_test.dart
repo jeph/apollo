@@ -6,7 +6,6 @@ import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
-import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -66,7 +65,6 @@ void main() {
             appearanceController: appearance,
             chatController: stack.controller,
             gateway: buildTestPairedGateway(),
-            connectionStatus: GatewayConnectionStatus.connected,
             onCheckConnection: () {},
             onPairDifferentGateway: () {},
             onUnpair: () {},

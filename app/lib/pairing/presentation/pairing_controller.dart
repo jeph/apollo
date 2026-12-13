@@ -5,8 +5,6 @@ import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:flutter/foundation.dart';
 
-enum GatewayConnectionStatus { connecting, connected, unreachable }
-
 sealed class PairingFlowState {
   const new();
 }
@@ -42,15 +40,9 @@ final class PairingSuccess extends PairingFlowState {
 }
 
 final class PairingReady extends PairingFlowState {
-  const new({
-    required this.gateway,
-    required this.connectionStatus,
-    this.statusDetail,
-  });
+  const new(this.gateway);
 
   final PairedGateway gateway;
-  final GatewayConnectionStatus connectionStatus;
-  final String? statusDetail;
 }
 
 final class PairingRevoked extends PairingFlowState {
@@ -75,6 +67,7 @@ final class PairingController extends ChangeNotifier {
 
   final PairingService _service;
   PairingFlowState _state;
+  PairingReady? _checking;
   bool _isSubmitting = false;
 
   PairingFlowState get state => _state;
@@ -112,10 +105,7 @@ final class PairingController extends ChangeNotifier {
       return;
     }
 
-    final initialStatus = verifyOnLoad
-        ? GatewayConnectionStatus.connecting
-        : GatewayConnectionStatus.connected;
-    _setState(PairingReady(gateway: stored, connectionStatus: initialStatus));
+    _setState(PairingReady(stored));
     if (verifyOnLoad) {
       unawaited(recheckConnection());
     }
@@ -202,43 +192,31 @@ final class PairingController extends ChangeNotifier {
     if (current is! PairingSuccess) {
       return;
     }
-    _setState(
-      PairingReady(
-        gateway: current.gateway,
-        connectionStatus: GatewayConnectionStatus.connected,
-      ),
-    );
+    _setState(PairingReady(current.gateway));
   }
 
   Future<void> recheckConnection() async {
-    final gateway = switch (_state) {
-      PairingReady(:final gateway) => gateway,
-      PairingVersionMismatchState(:final pairedGateway) => pairedGateway,
-      _ => null,
-    };
-    if (gateway == null) {
-      return;
+    if (_state case PairingVersionMismatchState(
+      pairedGateway: final gateway?,
+    )) {
+      _setState(PairingReady(gateway));
     }
+    final current = _state;
+    if (current is! PairingReady || current == _checking) return;
 
-    _setState(
-      PairingReady(
-        gateway: gateway,
-        connectionStatus: GatewayConnectionStatus.connecting,
-      ),
-    );
-    final check = await _service.verifyConnection(gateway);
-    if (_isDifferentGatewayActive(gateway)) {
-      return;
+    final gateway = current.gateway;
+    _checking = current;
+    final GatewaySessionCheck check;
+    try {
+      check = await _service.verifyConnection(gateway);
+    } finally {
+      if (_checking == current) _checking = null;
     }
+    if (_state != current) return;
 
     switch (check) {
-      case GatewayConnected():
-        _setState(
-          PairingReady(
-            gateway: gateway,
-            connectionStatus: GatewayConnectionStatus.connected,
-          ),
-        );
+      case GatewayConnected() || GatewayUnreachable():
+        return;
       case GatewayRevoked():
         _setState(PairingRevoked(gateway));
       case GatewayVersionMismatch(:final mismatch):
@@ -248,29 +226,12 @@ final class PairingController extends ChangeNotifier {
             pairedGateway: gateway,
           ),
         );
-      case GatewayUnreachable(:final message):
-        _setState(
-          PairingReady(
-            gateway: gateway,
-            connectionStatus: GatewayConnectionStatus.unreachable,
-            statusDetail: message,
-          ),
-        );
     }
   }
 
   Future<void> unpairAndReset() async {
     await _service.unpair();
     _setState(const PairingWelcome());
-  }
-
-  bool _isDifferentGatewayActive(PairedGateway expected) {
-    return switch (_state) {
-      PairingReady(:final gateway) => gateway != expected,
-      PairingVersionMismatchState(:final pairedGateway) =>
-        pairedGateway != expected,
-      _ => true,
-    };
   }
 
   void _setState(PairingFlowState next) {

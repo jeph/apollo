@@ -15,7 +15,6 @@ import 'package:apollo/notifications/presentation/notice_host.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/overlay/presentation/bubble_layer.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
-import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransition;
@@ -25,8 +24,7 @@ import 'package:material_ui/material_ui.dart';
 
 typedef _GatewaySnapshot = ({
   PairedGateway gateway,
-  GatewayConnectionStatus status,
-  String? statusDetail,
+  ChatConnectionSnapshot connection,
 });
 
 class ChatShell extends StatefulWidget {
@@ -34,11 +32,9 @@ class ChatShell extends StatefulWidget {
     required this.appearanceController,
     required this.chatController,
     required this.gateway,
-    required this.connectionStatus,
     required this.onCheckConnection,
     required this.onPairDifferentGateway,
     required this.onUnpair,
-    this.statusDetail,
     this.bubbles,
     super.key,
   });
@@ -46,8 +42,6 @@ class ChatShell extends StatefulWidget {
   final AppearanceController appearanceController;
   final ChatController chatController;
   final PairedGateway gateway;
-  final GatewayConnectionStatus connectionStatus;
-  final String? statusDetail;
   final BubbleController? bubbles;
   final VoidCallback onCheckConnection;
   final VoidCallback onPairDifferentGateway;
@@ -101,7 +95,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _gatewaySnapshot = ValueNotifier<_GatewaySnapshot>(_currentSnapshot());
     widget.bubbles?.addListener(_syncBubbleNavigation);
-    widget.chatController.addListener(_syncHistory);
+    widget.chatController.addListener(_onChatChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncHistory();
     });
@@ -127,8 +121,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       });
     }
     if (oldWidget.chatController != widget.chatController) {
-      oldWidget.chatController.removeListener(_syncHistory);
-      widget.chatController.addListener(_syncHistory);
+      oldWidget.chatController.removeListener(_onChatChanged);
+      widget.chatController.addListener(_onChatChanged);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncHistory();
       });
@@ -151,7 +145,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    widget.chatController.removeListener(_syncHistory);
+    widget.chatController.removeListener(_onChatChanged);
     widget.bubbles?.removeListener(_syncBubbleNavigation);
     _removeBackEntries();
     _gatewaySnapshot.dispose();
@@ -163,9 +157,16 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   _GatewaySnapshot _currentSnapshot() => (
     gateway: widget.gateway,
-    status: widget.connectionStatus,
-    statusDetail: widget.statusDetail,
+    connection: widget.chatController.connectionSnapshot,
   );
+
+  void _onChatChanged() {
+    if (_gatewaySnapshot.value.connection !=
+        widget.chatController.connectionSnapshot) {
+      _gatewaySnapshot.value = _currentSnapshot();
+    }
+    _syncHistory();
+  }
 
   Future<void> _attachGateway(PairedGateway gateway) {
     return widget.chatController.attachGateway(
@@ -391,8 +392,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
             bubbles: widget.bubbles,
             appearanceController: widget.appearanceController,
             gateway: snapshot.gateway,
-            connectionStatus: snapshot.status,
-            statusDetail: snapshot.statusDetail,
+            connection: snapshot.connection,
             onCheckConnection: () {
               widget.onCheckConnection();
               unawaited(widget.chatController.reconnectNow());

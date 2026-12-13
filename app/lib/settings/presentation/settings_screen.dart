@@ -6,9 +6,9 @@ import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/appearance/presentation/appearance_mode_selector.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
-import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
@@ -49,20 +49,18 @@ class SettingsScreen extends StatelessWidget {
   const new({
     required this.appearanceController,
     required this.gateway,
-    required this.connectionStatus,
+    required this.connection,
     required this.onCheckConnection,
     required this.onPairDifferentGateway,
     required this.onUnpair,
-    this.statusDetail,
     this.bubbles,
     super.key,
   });
 
   final AppearanceController appearanceController;
   final PairedGateway gateway;
-  final GatewayConnectionStatus connectionStatus;
+  final ChatConnectionSnapshot connection;
   final BubbleController? bubbles;
-  final String? statusDetail;
   final VoidCallback onCheckConnection;
   final VoidCallback onPairDifferentGateway;
   final VoidCallback onUnpair;
@@ -116,8 +114,7 @@ class SettingsScreen extends StatelessWidget {
       children: [
         _HermesGatewaySection(
           gateway: gateway,
-          connectionStatus: connectionStatus,
-          statusDetail: statusDetail,
+          connection: connection,
           onCheckConnection: onCheckConnection,
         ),
         _AppearanceSection(controller: appearanceController),
@@ -146,13 +143,15 @@ class SettingsScreen extends StatelessWidget {
             if (await confirmUnpair(context) && context.mounted) onUnpair();
           },
         ),
-        if (statusDetail != null &&
-            connectionStatus == GatewayConnectionStatus.unreachable) ...[
+        if (connection case ChatConnectionSnapshot(
+          state: ChatGatewayConnectionState.disconnected,
+          detail: final detail?,
+        )) ...[
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(
-              statusDetail!,
+              detail,
               style: ApolloTypography.caption(colors),
               textAlign: TextAlign.center,
             ),
@@ -324,27 +323,26 @@ class _SettingsTopBar extends StatelessWidget {
 class _HermesGatewaySection extends StatelessWidget {
   const new({
     required this.gateway,
-    required this.connectionStatus,
+    required this.connection,
     required this.onCheckConnection,
-    this.statusDetail,
   });
 
   final PairedGateway gateway;
-  final GatewayConnectionStatus connectionStatus;
-  final String? statusDetail;
+  final ChatConnectionSnapshot connection;
   final VoidCallback onCheckConnection;
-
-  String get _statusLabel => switch (connectionStatus) {
-    GatewayConnectionStatus.connecting => 'Connecting...',
-    GatewayConnectionStatus.connected => 'Online',
-    GatewayConnectionStatus.unreachable => 'Out of reach',
-  };
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final isConnected = connectionStatus == GatewayConnectionStatus.connected;
-    final isConnecting = connectionStatus == GatewayConnectionStatus.connecting;
+    final isConnected = connection.isConnected;
+    final (statusLabel, onCheck) = switch (connection.state) {
+      ChatGatewayConnectionState.connected => ('Online', onCheckConnection),
+      ChatGatewayConnectionState.disconnected when connection.isUnreachable => (
+        'Out of reach',
+        onCheckConnection,
+      ),
+      _ => ('Connecting...', null),
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,9 +355,9 @@ class _HermesGatewaySection extends StatelessWidget {
           DesktopGatewayCard(
             gateway: gateway,
             status: (
-              label: _statusLabel,
+              label: statusLabel,
               connected: isConnected,
-              onCheck: isConnecting ? null : onCheckConnection,
+              onCheck: onCheck,
             ),
           )
         else
@@ -367,10 +365,10 @@ class _HermesGatewaySection extends StatelessWidget {
             rows: [
               ApolloInfoRow(
                 label: 'Status',
-                value: _statusLabel,
+                value: statusLabel,
                 isMono: true,
                 valueLeading: ApolloHermesDot(connected: isConnected),
-                onTap: isConnecting ? null : onCheckConnection,
+                onTap: onCheck,
               ),
               ApolloInfoRow(
                 label: 'Gateway',

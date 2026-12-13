@@ -9,7 +9,6 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
-import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,7 +32,6 @@ Widget _buildShell({
       appearanceController: appearanceController,
       chatController: stack.controller,
       gateway: buildTestPairedGateway(),
-      connectionStatus: GatewayConnectionStatus.connected,
       onCheckConnection: () {},
       onPairDifferentGateway: onPairDifferentGateway ?? () {},
       onUnpair: onUnpair ?? () {},

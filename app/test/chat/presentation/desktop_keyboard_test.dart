@@ -9,7 +9,6 @@ import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
-import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -391,7 +390,6 @@ void main() {
             appearanceController: appearance,
             chatController: stack.controller,
             gateway: buildTestPairedGateway(),
-            connectionStatus: GatewayConnectionStatus.connected,
             onCheckConnection: () {},
             onPairDifferentGateway: () {},
             onUnpair: () {},
