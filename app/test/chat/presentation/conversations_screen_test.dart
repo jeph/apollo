@@ -111,6 +111,94 @@ void main() {
       );
     });
 
+    testWidgets('should slide a reopened chat in and slide it off on Back', (
+      tester,
+    ) async {
+      seedThreads();
+      await launch(tester, const Size(390, 844));
+      await tap(tester, find.text('Dinner plans'));
+      await tap(tester, find.byTooltip('Conversations'));
+      await tap(tester, find.text('Lease renewal'));
+      final menu = find.byTooltip('Conversations');
+      final newChat = find.descendant(
+        of: find.byType(ChatShell),
+        matching: find.byTooltip('New conversation'),
+      );
+      final menuRect = tester.getRect(menu);
+      final newChatRect = tester.getRect(newChat);
+      await tap(tester, menu);
+      await tester.tap(find.text('Dinner plans'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final dinner = find.byKey(const ValueKey<Object?>('Dinner'));
+      final lease = find.byKey(const ValueKey<Object?>('Lease'));
+      expect(tester.getRect(dinner).left, inExclusiveRange(0, 390));
+      expect(tester.getRect(lease).left, inExclusiveRange(-390, 0));
+      expect(tester.getRect(menu), menuRect);
+      expect(tester.getRect(newChat), newChatRect);
+      await settleLiveStreams(tester);
+      expect(tester.getRect(dinner).left, 0);
+      expect(lease, findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.getRect(dinner).left, inExclusiveRange(0, 390));
+      expect(tester.getRect(lease).left, inExclusiveRange(-390, 0));
+      expect(tester.getRect(menu), menuRect);
+      expect(tester.getRect(newChat), newChatRect);
+      await settleLiveStreams(tester);
+      expect(tester.getRect(lease).left, 0);
+      expect(dinner, findsNothing);
+    });
+
+    testWidgets('should reverse an unfinished push when Back is pressed', (
+      tester,
+    ) async {
+      seedThreads();
+      await launch(tester, const Size(390, 844));
+      await tester.enterText(input, 'Draft · 東京');
+      await tester.tap(find.text('Dinner plans'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final dinner = find.byKey(const ValueKey<Object?>('Dinner'));
+      final offset = tester.getRect(dinner).left;
+      expect(offset, inExclusiveRange(0, 390));
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(tester.getRect(dinner).left, closeTo(offset, 1));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.getRect(dinner).left, greaterThan(offset));
+      await settleLiveStreams(tester);
+      expect(dinner, findsNothing);
+      expect(find.text('Draft · 東京'), findsOneWidget);
+    });
+
+    testWidgets('should switch instantly when animations are disabled', (
+      tester,
+    ) async {
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      seedThreads();
+      await launch(tester, const Size(390, 844));
+      await tester.tap(find.text('Dinner plans'));
+      await tester.pump();
+      expect(find.text('Ask Hermes anything'), findsNothing);
+      expect(tester.getCenter(input).dx, inExclusiveRange(0, 390));
+      await settleLiveStreams(tester);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('Ask Hermes anything'), findsOneWidget);
+      expect(input, findsOneWidget);
+      await settleLiveStreams(tester);
+    });
+
     testWidgets('should dismiss the phone menu without changing chats', (
       tester,
     ) async {
@@ -413,6 +501,7 @@ void main() {
       );
       expect(compact.bottom, lessThanOrEqualTo(220));
       expect(compact.height, greaterThan(140));
+      expect(find.byTooltip('New conversation'), findsNothing);
     });
   });
   group('ConversationsScreen', () {

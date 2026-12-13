@@ -102,13 +102,6 @@ final class _WindowsTrack extends _ExclusiveTrack {
   Future<void> seek(Duration position) => player.seek(position);
 
   @override
-  Future<void> setSpeed(double speed) => player.setPlaybackRate(speed);
-
-  @override
-  Future<void> setMuted({required bool muted}) =>
-      player.setVolume(muted ? 0 : 1);
-
-  @override
   Future<void> disposePlayer() => player.dispose();
 }
 
@@ -208,20 +201,6 @@ final class _Track extends _ExclusiveTrack {
   @override
   Future<void> seek(Duration position) =>
       player.seekTo(position.inMilliseconds);
-
-  @override
-  Future<void> setSpeed(double speed) async {
-    if (!await player.setRate(speed)) {
-      throw const FileSystemException('Speed unavailable');
-    }
-  }
-
-  @override
-  Future<void> setMuted({required bool muted}) async {
-    if (!await player.setVolume(muted ? 0 : 1)) {
-      throw const FileSystemException('Volume unavailable');
-    }
-  }
 
   @override
   Future<void> disposePlayer() async {

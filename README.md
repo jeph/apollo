@@ -93,7 +93,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
-      RELAY_TRUSTED_PROXIES: 172.30.90.10
+      RELAY_TRUSTED_PROXIES: caddy
 
   caddy:
     image: caddy:2-alpine
@@ -105,15 +105,6 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    networks:
-      default:
-        ipv4_address: 172.30.90.10
-
-networks:
-  default:
-    ipam:
-      config:
-        - subnet: 172.30.90.0/24
 
 volumes:
   caddy_data:
@@ -142,9 +133,15 @@ relay.example.com {
 }
 ```
 
-This assumes clients connect directly to Caddy. Caddy overwrites `X-Real-IP` with the connecting address, and the relay trusts that header only from Caddy's fixed IP. If the subnet overlaps an existing network, change the subnet and both copies of the IP.
+This assumes clients connect directly to Caddy. Caddy overwrites `X-Real-IP` with the connecting address. The relay accepts exactly one client IP from a trusted proxy. Other connections use the socket address for rate limiting, even if they send that header.
 
-If you already run a reverse proxy, deploy only the relay and connect it to the proxy's network. Keep port 8080 private. Set `RELAY_TRUSTED_PROXIES` to the proxy's fixed IP on that network. The relay accepts individual IP addresses separated by commas and rejects hostnames and CIDR ranges. Forward all paths and WebSocket upgrades without a browser login. Exclude relay URLs from access and error logs because the paths and query strings contain routing identifiers.
+If you already run a reverse proxy, deploy only the relay on the proxy's Docker network. Keep port 8080 private. Set `RELAY_TRUSTED_PROXIES` to the proxy's service name or fixed IP and use the `header_up` line above. Forward all paths and WebSocket upgrades without a browser login. Exclude relay URLs from access and error logs because the paths and query strings contain routing identifiers.
+
+`RELAY_TRUSTED_PROXIES` accepts a comma-separated list of individual IPs and DNS names, such as `caddy,192.0.2.10`. Omit ports, schemes and CIDR ranges. Only use names whose DNS records and network aliases you control. On a shared network, anyone who can claim the proxy name or reuse its address could gain its trust. Use a private network for the proxy and relay if other workloads are untrusted.
+
+The relay looks up names at startup and five seconds after each refresh. It treats names as absolute, so include the full domain for hosts outside Docker. Each name can resolve to one IPv4 and one IPv6 address. A failed, empty or ambiguous lookup removes that name's addresses. Lookups time out after two seconds and retry on the next refresh. Until the name resolves, clients behind that proxy can share a rate limit. Fixed IPs keep working.
+
+Check the relay logs for `trusted proxy addresses updated` after startup. The connection summary counts missing or invalid proxy headers (`rejected_proxy_header`), rate limits (`rejected_rate`) and failed plugin authentication (`rejected_plugin_authentication`) separately.
 
 From the directory with both files, run
 

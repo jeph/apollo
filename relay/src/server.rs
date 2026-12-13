@@ -14,7 +14,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 use tokio::time::{self, Instant, MissedTickBehavior};
 
-use crate::admission::{Admission, Lease, Limits};
+use crate::admission::{Admission, Lease, Limits, proxy_dns};
 use crate::health::domain::HealthReporter;
 use crate::health::http;
 use crate::mailbox::domain::MailboxRegistry;
@@ -33,13 +33,22 @@ pub async fn serve<F>(
     listener: TcpListener,
     router: Router,
     shutdown: F,
-    limits: Limits,
+    mut limits: Limits,
 ) -> io::Result<()>
 where
     F: Future<Output = ()> + Send + 'static,
 {
     let timeout = limits.http_timeout;
+    let names = std::mem::take(&mut limits.proxy_hosts);
+    tracing::info!(
+        enabled = !names.is_empty() || !limits.trusted_proxies.is_empty(),
+        fixed_addresses = limits.trusted_proxies.len(),
+        hostnames = names.len(),
+        "trusted proxy configuration"
+    );
     let admission = Admission::new(limits);
+    let proxy_updates = proxy_dns::monitor(&admission, &names);
+    tokio::pin!(proxy_updates);
     let mut tasks = JoinSet::new();
     let mut http_timeouts = 0;
     let mut http_errors = 0;
@@ -51,6 +60,7 @@ where
         tokio::select! {
             biased;
             () = &mut shutdown => break,
+            () = &mut proxy_updates, if !names.is_empty() => break,
             _ = report.tick() => admission.report(http_timeouts, http_errors),
             Some(result) = tasks.join_next(), if !tasks.is_empty() => match result {
                 Ok(HttpOutcome::Complete) => (),

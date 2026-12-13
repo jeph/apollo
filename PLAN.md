@@ -170,7 +170,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 - [x] **51. `app` — Hold to send voice messages**
   Record in an empty composer, discard short taps and send on release through Hermes voice input. Text and attachments restore the Send action.
 - [x] **52. `app` — Inline voice messages**
-  Play recordings in a compact pill with waveform seeking, duration, speed and mute controls.
+  Play and pause recordings in a compact pill with a seekable waveform and a time display.
 - [x] **53. `app` — 14-point chat text**
   Use 14-point text for regular messages and the composer while preserving bold text and headings.
 

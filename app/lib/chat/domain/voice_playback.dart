@@ -13,7 +13,5 @@ abstract interface class VoiceTrack {
   Future<void> play();
   Future<void> pause();
   Future<void> seek(Duration position);
-  Future<void> setSpeed(double speed);
-  Future<void> setMuted({required bool muted});
   Future<void> close();
 }

@@ -5,6 +5,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
@@ -17,6 +18,7 @@ import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransition;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -410,12 +412,27 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       child: ListenableBuilder(
         listenable: widget.chatController,
         builder: (context, _) {
-          final page = widget.chatController.page;
-          return ChatDraftScope(
-            key: ObjectKey(page),
-            page: page,
+          final controller = widget.chatController;
+          final pane = ChatDraftScope(
+            key: ObjectKey(controller.page),
+            page: controller.page,
             composerFocus: _composerFocus,
             child: _buildPane(context),
+          );
+          if (isDesktop) return pane;
+          return FloatingChatControls(
+            onOpenMenu: () => _openConversations(context),
+            onStartNewConversation: pane.child is NewConversationScreen
+                ? null
+                : controller.startNewConversation,
+            hidden:
+                pane.child is ConversationScreen &&
+                ChatTopBar.compactInput(MediaQuery.of(context)),
+            child: _ChatPageStack(
+              depth: controller.previousPages.length,
+              previous: controller.previousPages.lastOrNull,
+              child: pane,
+            ),
           );
         },
       ),
@@ -467,6 +484,94 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     return ConversationScreen.fromController(
       controller: controller,
       onOpenMenu: () => _openConversations(context),
+    );
+  }
+}
+
+class _ChatPageStack extends StatefulWidget {
+  const new({required this.depth, required this.previous, required this.child});
+
+  final int depth;
+  final ChatPage? previous;
+  final ChatDraftScope child;
+
+  @override
+  State<_ChatPageStack> createState() => _ChatPageStackState();
+}
+
+class _ChatPageStackState extends State<_ChatPageStack>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: ChatWorkspace.sidebarDuration,
+  );
+  late final Animation<double> _progress = _controller.drive(
+    CurveTween(curve: Curves.easeInOutCubic),
+  );
+  ChatDraftScope? _outgoing;
+  bool _popping = false;
+
+  @override
+  void didUpdateWidget(_ChatPageStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.child.page == oldWidget.child.page) return;
+    final pop = widget.depth < oldWidget.depth;
+    final push = widget.previous == oldWidget.child.page;
+    if ((!push && !pop) || MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _outgoing = null;
+      return;
+    }
+    final reversing = _outgoing?.page == widget.child.page && pop != _popping;
+    _outgoing = oldWidget.child;
+    _popping = pop;
+    final transition = pop
+        ? _controller.reverse(from: reversing ? null : 1)
+        : _controller.forward(from: reversing ? null : 0);
+    unawaited(
+      transition.then((_) {
+        if (mounted) setState(() => _outgoing = null);
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _layer(ChatDraftScope pane, {required bool front}) {
+    final leaving = pane == _outgoing;
+    return CupertinoPageTransition(
+      key: pane.key,
+      primaryRouteAnimation: front && _outgoing != null
+          ? _progress
+          : kAlwaysCompleteAnimation,
+      secondaryRouteAnimation: front ? kAlwaysDismissedAnimation : _progress,
+      linearTransition: true,
+      child: ExcludeSemantics(
+        excluding: leaving,
+        child: ExcludeFocus(excluding: leaving, child: pane),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final outgoing = _outgoing;
+    return ClipRect(
+      child: IgnorePointer(
+        ignoring: outgoing != null,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (outgoing != null && !_popping) _layer(outgoing, front: false),
+            _layer(widget.child, front: outgoing == null || !_popping),
+            if (outgoing != null && _popping) _layer(outgoing, front: true),
+          ],
+        ),
+      ),
     );
   }
 }

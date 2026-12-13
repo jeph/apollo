@@ -24,8 +24,6 @@ import '../../support/pairing_fakes.dart';
 final class _Playback implements VoicePlayback, VoiceTrack {
   final _positions = StreamController<Duration>.broadcast();
   final _playing = StreamController<bool>.broadcast();
-  double speed = 1;
-  bool muted = false;
 
   @override
   Duration get duration => const Duration(seconds: 12);
@@ -43,10 +41,6 @@ final class _Playback implements VoicePlayback, VoiceTrack {
   Future<void> pause() async => _playing.add(false);
   @override
   Future<void> seek(Duration position) async => _positions.add(position);
-  @override
-  Future<void> setSpeed(double speed) async => this.speed = speed;
-  @override
-  Future<void> setMuted({required bool muted}) async => this.muted = muted;
   @override
   Future<void> close() async {
     await _playing.close();
@@ -104,7 +98,6 @@ void main() {
   group('Chat attachments', () {
     late TestChatStack stack;
     late _Files files;
-    late _Playback playback;
     final microphone = _Microphone();
     const skillText = '---\nname: calendar\n---\n# Find free time';
     final skill = OutgoingAttachment(
@@ -131,7 +124,6 @@ void main() {
     setUp(() async {
       stack = await TestChatStack.open();
       files = _Files();
-      playback = _Playback();
     });
     tearDown(() => stack.dispose());
 
@@ -144,7 +136,7 @@ void main() {
         AttachmentScope(
           files: files,
           recorder: microphone,
-          playback: playback,
+          playback: _Playback(),
           download: stack.controller.downloadAttachment,
           child: MaterialApp(
             theme: ApolloTheme.dark(),
@@ -221,10 +213,8 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Voice message position'));
       await tester.pumpAndSettle();
       expect(find.text('0:06'), findsOneWidget);
-      await tester.tap(find.text('1X'));
-      await tester.tap(find.byTooltip('Mute'));
-      await tester.pumpAndSettle();
-      expect((playback.speed, playback.muted), (1.5, true));
+      expect(find.bySemanticsLabel(RegExp('Playback speed')), findsNothing);
+      expect(find.byTooltip('Mute'), findsNothing);
       await tester.tap(find.byTooltip('Pause voice message'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Play voice message'), findsOneWidget);

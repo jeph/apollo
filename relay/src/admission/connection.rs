@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex, Weak};
 
@@ -23,8 +24,20 @@ impl Admission {
         Self(Arc::new(Mutex::new(Pool::new(limits))))
     }
 
+    pub(crate) fn replace_proxies(&self, addresses: HashSet<IpAddr>, expires: Instant) {
+        let count = addresses.len();
+        if let Ok(mut pool) = self.0.lock()
+            && pool.replace_proxies(addresses, expires.into_std())
+        {
+            tracing::info!(
+                resolved_addresses = count,
+                "trusted proxy addresses updated"
+            );
+        }
+    }
+
     pub(crate) fn accept(&self, ip: IpAddr) -> Option<Arc<Lease>> {
-        let peer = self.0.lock().ok()?.accept(ip)?;
+        let peer = self.0.lock().ok()?.accept(ip, Instant::now().into_std())?;
         Some(Arc::new(Lease {
             pool: Arc::clone(&self.0),
             peer,
@@ -52,6 +65,7 @@ impl Admission {
             http_errors,
             upgrades = totals.upgraded,
             rejected_proxy_header = totals.invalid_address,
+            rejected_plugin_authentication = totals.authentication,
             rejected_capacity = totals.capacity,
             rejected_per_ip = totals.address_limit,
             rejected_preauth = totals.preauth_limit,
@@ -93,7 +107,7 @@ impl Connection {
         }
         let address = match lease.peer {
             Peer::Direct(ip) => Some(ip),
-            Peer::Proxy => real_ip(headers),
+            Peer::Proxy(_) => real_ip(headers),
         };
         let mut pool = lease
             .pool
@@ -113,6 +127,14 @@ impl Connection {
         let network = socket.ip;
         *slot = Some(socket);
         Ok(network)
+    }
+
+    pub(crate) fn authentication_failed(&self) {
+        if let Some(lease) = self.0.upgrade()
+            && let Ok(mut pool) = lease.pool.lock()
+        {
+            pool.authentication_failed();
+        }
     }
 
     pub(crate) fn established(&self) {
