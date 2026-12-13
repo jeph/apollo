@@ -368,6 +368,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       _StreamingTailRow(:final streamingText, :final isFirst) => Padding(
         padding: EdgeInsets.only(top: isFirst ? 0 : 12),
         child: ValueListenableBuilder(
+          key: ValueKey((widget.conversation?.id, streamingText)),
           valueListenable: streamingText,
           builder: (context, text, _) => ApolloMarkdownBody(
             key: const ValueKey<String>('streaming-reply'),
