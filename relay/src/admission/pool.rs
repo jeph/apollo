@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv6Addr};
 use std::time::{Duration, Instant};
 
@@ -16,7 +16,7 @@ pub(crate) enum Role {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Peer {
     Direct(IpAddr),
-    Proxy,
+    Proxy(IpAddr),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,6 +101,7 @@ pub(super) struct Activity {
     pub http_rejected: u64,
     pub upgraded: u64,
     pub invalid_address: u64,
+    pub authentication: u64,
     pub capacity: u64,
     pub address_limit: u64,
     pub preauth_limit: u64,
@@ -119,6 +120,7 @@ pub(super) struct Snapshot {
 
 pub(super) struct Pool {
     limits: Limits,
+    resolved: Option<(HashSet<IpAddr>, Instant)>,
     http: u32,
     http_by_ip: HashMap<IpAddr, u32>,
     active: Counts,
@@ -138,6 +140,7 @@ impl Pool {
     pub(super) fn new(limits: Limits) -> Self {
         Self {
             limits,
+            resolved: None,
             http: 0,
             http_by_ip: HashMap::new(),
             active: Counts::default(),
@@ -147,13 +150,31 @@ impl Pool {
         }
     }
 
-    pub(super) fn accept(&mut self, peer: IpAddr) -> Option<Peer> {
+    pub(super) fn replace_proxies(&mut self, addresses: HashSet<IpAddr>, expires: Instant) -> bool {
+        let changed = self
+            .resolved
+            .as_ref()
+            .is_none_or(|(old, _)| *old != addresses);
+        self.resolved = Some((addresses, expires));
+        changed
+    }
+
+    fn trusts(&self, ip: IpAddr, now: Instant) -> bool {
+        self.limits.trusted_proxies.contains(&ip)
+            || self
+                .resolved
+                .as_ref()
+                .is_some_and(|(addresses, expires)| now < *expires && addresses.contains(&ip))
+    }
+
+    pub(super) fn accept(&mut self, peer: IpAddr, now: Instant) -> Option<Peer> {
         if self.http >= self.limits.http {
             self.activity.http_rejected += 1;
             return None;
         }
-        let peer = if self.limits.trusted_proxies.contains(&peer.to_canonical()) {
-            Peer::Proxy
+        let peer = peer.to_canonical();
+        let peer = if self.trusts(peer, now) {
+            Peer::Proxy(peer)
         } else {
             let ip = network(peer);
             let count = self.http_by_ip.entry(ip).or_default();
@@ -188,7 +209,10 @@ impl Pool {
         role: Role,
         now: Instant,
     ) -> Result<Socket, Rejection> {
-        let result = self.admit(address, role, now);
+        let result = match peer {
+            Peer::Proxy(ip) if !self.trusts(ip, now) => Err(Rejection::InvalidAddress),
+            _ => self.admit(address, role, now),
+        };
         match result {
             Ok(_) => {
                 self.release_http(peer);
@@ -236,6 +260,10 @@ impl Pool {
             role,
             preauth: true,
         })
+    }
+
+    pub(super) fn authentication_failed(&mut self) {
+        self.activity.authentication += 1;
     }
 
     pub(super) fn establish(&mut self, socket: &mut Socket) {

@@ -362,10 +362,12 @@ async fn upgrade_plugin_control(
     let max_bytes = config.max_control_message_bytes;
 
     bounded_socket(ws, max_bytes).on_upgrade(move |mut socket| async move {
-        if let Some(mailbox) = proof::control(&mut socket, config.proof_timeout).await {
-            connection.established();
-            handle_plugin_control(socket, mailbox, source, control).await;
-        }
+        let Some(mailbox) = proof::control(&mut socket, config.proof_timeout).await else {
+            connection.authentication_failed();
+            return;
+        };
+        connection.established();
+        handle_plugin_control(socket, mailbox, source, control).await;
     })
 }
 
@@ -382,10 +384,12 @@ async fn upgrade_plugin_data(
     let max_bytes = config.max_data_message_bytes;
 
     bounded_socket(ws, max_bytes).on_upgrade(move |mut socket| async move {
-        if let Some((mailbox, session)) = proof::data(&mut socket, config.proof_timeout).await {
-            connection.established();
-            handle_plugin_data(socket, mailbox, session, registry).await;
-        }
+        let Some((mailbox, session)) = proof::data(&mut socket, config.proof_timeout).await else {
+            connection.authentication_failed();
+            return;
+        };
+        connection.established();
+        handle_plugin_data(socket, mailbox, session, registry).await;
     })
 }
 
