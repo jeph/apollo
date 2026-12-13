@@ -197,6 +197,7 @@ class ConversationSummary:
     latest_message_id: int | None
     created_at_ms: int
     updated_at_ms: int
+    latest_message_preview: str | None = dataclasses.field(repr=False)
 
 
 @dataclasses.dataclass(frozen=True)

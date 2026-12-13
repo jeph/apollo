@@ -84,6 +84,36 @@ void main() {
       ];
     }
 
+    testWidgets('should show synced previews before opening either chat', (
+      tester,
+    ) async {
+      final now = stack.clock.now();
+      stack.gatewayClient.syncedConversations = [
+        ChatConversationSummary(
+          conversationId: 'dinner',
+          title: 'Dinner plans',
+          latestMessageId: 5,
+          latestMessagePreview: 'Table for two at seven.',
+          createdAt: now,
+          updatedAt: now,
+        ),
+        ChatConversationSummary(
+          conversationId: 'trains',
+          title: 'Tokyo trip',
+          latestMessageId: 9,
+          latestMessagePreview: 'Meet at 新宿駅.',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ];
+
+      await launch(tester, const Size(1200, 800));
+
+      expect(find.text('Table for two at seven.'), findsOneWidget);
+      expect(find.text('Meet at 新宿駅.'), findsOneWidget);
+      expect(stack.gatewayClient.historyRequests, isEmpty);
+    });
+
     testWidgets('should unwind Settings and a sliding phone menu before chat', (
       tester,
     ) async {

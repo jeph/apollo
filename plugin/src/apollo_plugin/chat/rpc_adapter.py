@@ -131,6 +131,7 @@ class ConversationRpcAdapter:
                         else None
                     ),
                     latest_message_id=item.latest_message_id,
+                    latest_message_preview=item.latest_message_preview,
                     created_at_ms=item.created_at_ms,
                     updated_at_ms=item.updated_at_ms,
                 )

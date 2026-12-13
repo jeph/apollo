@@ -154,12 +154,14 @@ final class RpcConversationSummary {
     this.title,
     this.titleSource,
     this.latestMessageId,
+    this.latestMessagePreview,
   });
 
   final String conversationId;
   final String? title;
   final RpcConversationTitleSource? titleSource;
   final int? latestMessageId;
+  final String? latestMessagePreview;
   final int createdAtMs;
   final int updatedAtMs;
 
@@ -171,6 +173,7 @@ final class RpcConversationSummary {
             other.title == title &&
             other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
+            other.latestMessagePreview == latestMessagePreview &&
             other.createdAtMs == createdAtMs &&
             other.updatedAtMs == updatedAtMs);
   }
@@ -181,6 +184,7 @@ final class RpcConversationSummary {
     title,
     titleSource,
     latestMessageId,
+    latestMessagePreview,
     createdAtMs,
     updatedAtMs,
   );

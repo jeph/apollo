@@ -179,6 +179,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
             title: item.title,
             titleSource: _mapTitleSource(item.titleSource),
             latestMessageId: item.latestMessageId,
+            latestMessagePreview: item.latestMessagePreview,
             createdAt: DateTime.fromMillisecondsSinceEpoch(
               item.createdAtMs,
               isUtc: true,

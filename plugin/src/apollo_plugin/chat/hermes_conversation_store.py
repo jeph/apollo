@@ -32,18 +32,19 @@ _CONFLICT_ERROR_NAMES = frozenset(
 class HermesConversationStore:
     def __init__(
         self,
-        hermes_home: pathlib.Path,
+        history_store: hermes_history_store.HermesHistoryStore,
         *,
         reader_opener: hermes_persistence.PersistenceOpener | None = None,
         writer_opener: hermes_persistence.PersistenceOpener | None = None,
         route_cleaner: Callable[[Sequence[str]], None] | None = None,
         media_root_resolver: Callable[[], pathlib.Path] | None = None,
     ) -> None:
-        self._hermes_home = hermes_home
+        self._hermes_home = history_store.hermes_home
         self._reader_opener = reader_opener
         self._writer_opener = writer_opener
         self._route_cleaner = route_cleaner
         self._media_root_resolver = media_root_resolver
+        self._history = history_store
 
     async def list_conversations(self) -> tuple[conversations.ConversationSummary, ...]:
         return await asyncio.to_thread(self._list_conversations_sync)
@@ -82,7 +83,7 @@ class HermesConversationStore:
             return ()
         try:
             with opener(self._hermes_home) as store:
-                return _read_conversation_summaries(store)
+                return _read_conversation_summaries(store, self._history)
         except FileNotFoundError:
             return ()
         except OSError as exc:
@@ -256,6 +257,7 @@ def _delete_in_store(
 
 def _read_conversation_summaries(
     store: hermes_persistence.PersistenceHandle,
+    history_store: hermes_history_store.HermesHistoryStore,
 ) -> tuple[conversations.ConversationSummary, ...]:
     entries = store.sessions.list_gateway_sessions(
         platform=plugin_config.PLUGIN_NAME,
@@ -264,7 +266,9 @@ def _read_conversation_summaries(
     summaries: list[conversations.ConversationSummary] = []
     seen_ids: set[str] = set()
     for entry in entries:
-        summary = _map_entry_to_summary(store, entry, gateway_entries=entries)
+        summary = _map_entry_to_summary(
+            store, entry, gateway_entries=entries, history_store=history_store
+        )
         if summary is None or summary.conversation_id in seen_ids:
             continue
         seen_ids.add(summary.conversation_id)
@@ -314,6 +318,7 @@ def _map_entry_to_summary(
     entry: object,
     *,
     gateway_entries: Sequence[object] | None = None,
+    history_store: hermes_history_store.HermesHistoryStore | None = None,
 ) -> conversations.ConversationSummary | None:
     session = getattr(entry, "session", entry)
     if hermes_persistence.is_excluded_session(session):
@@ -343,18 +348,24 @@ def _map_entry_to_summary(
     title = raw_title if isinstance(raw_title, str) and raw_title else None
     title_source = _map_title_source(getattr(session, "title_source", None))
     session_id = getattr(session, "session_id", None)
-    latest_message_id = _resolve_latest_message_id(
-        store,
-        conversation_id=conversation_id,
-        session_id=session_id if isinstance(session_id, str) and session_id else None,
-        gateway_entries=gateway_entries,
+    has_rows, messages = hermes_history_store.read_visible_history_in_store(
+        store, conversation_id, gateway_entries=gateway_entries
     )
+    latest_message_id = None
+    preview = None
+    if messages is not None and messages:
+        latest_message_id = messages[-1].message_id
+        if history_store is not None:
+            preview = history_store.latest_preview(conversation_id, messages)
+    elif not has_rows and isinstance(session_id, str) and session_id:
+        latest_message_id = _read_latest_message_id(store, session_id)
 
     return conversations.ConversationSummary(
         conversation_id=conversation_id,
         title=title,
         title_source=title_source,
         latest_message_id=latest_message_id,
+        latest_message_preview=preview,
         created_at_ms=created_at_ms,
         updated_at_ms=updated_at_ms,
     )
@@ -371,27 +382,6 @@ def _map_title_source(raw: object) -> conversations.TitleSource | None:
         if candidate.value == normalized:
             return candidate
     return None
-
-
-def _resolve_latest_message_id(
-    store: hermes_persistence.PersistenceHandle,
-    *,
-    conversation_id: str,
-    session_id: str | None,
-    gateway_entries: Sequence[object] | None = None,
-) -> int | None:
-    has_transcript_rows, visible_latest = (
-        hermes_history_store.read_latest_visible_message_id_in_store(
-            store,
-            conversation_id,
-            gateway_entries=gateway_entries,
-        )
-    )
-    if has_transcript_rows:
-        return visible_latest
-    if session_id is None:
-        return None
-    return _read_latest_message_id(store, session_id)
 
 
 def _read_latest_message_id(

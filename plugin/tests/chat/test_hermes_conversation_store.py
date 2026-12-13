@@ -7,7 +7,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from apollo_plugin.chat import conversations, hermes_conversation_store
+from apollo_plugin.chat import (
+    conversations,
+    hermes_conversation_store,
+    hermes_history_store,
+)
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
@@ -252,7 +256,7 @@ class TestHermesConversationStore:
             watermarks={"sess-new": 27},
         )
         adapter = hermes_conversation_store.HermesConversationStore(
-            tmp_path,
+            hermes_history_store.HermesHistoryStore(tmp_path),
             reader_opener=_make_opener(_FakePersistenceStore(sessions, messages)),
         )
 
@@ -298,7 +302,7 @@ class TestHermesConversationStore:
         messages = _FakeMessageRepo(revisions={"sess-1": 9})
         opener = _make_opener(_FakePersistenceStore(sessions, messages))
         adapter = hermes_conversation_store.HermesConversationStore(
-            tmp_path,
+            hermes_history_store.HermesHistoryStore(tmp_path),
             reader_opener=opener,
             writer_opener=opener,
         )
@@ -346,7 +350,7 @@ class TestHermesConversationStore:
         cleaned_routes: list[tuple[str, ...]] = []
         opener = _make_opener(_FakePersistenceStore(sessions, messages))
         adapter = hermes_conversation_store.HermesConversationStore(
-            tmp_path,
+            hermes_history_store.HermesHistoryStore(tmp_path),
             reader_opener=opener,
             writer_opener=opener,
             route_cleaner=lambda ids: cleaned_routes.append(tuple(ids)),

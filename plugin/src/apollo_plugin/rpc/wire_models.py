@@ -213,6 +213,7 @@ class ConversationSummaryWire(ApolloWireModel):
     title: str | None = None
     title_source: WireTitleSource | None = None
     latest_message_id: int | None = None
+    latest_message_preview: str | None = None
     created_at_ms: int
     updated_at_ms: int
 
@@ -700,6 +701,7 @@ def _conversation_summary_from_domain(
             else None
         ),
         latest_message_id=summary.latest_message_id,
+        latest_message_preview=summary.latest_message_preview,
         created_at_ms=summary.created_at_ms,
         updated_at_ms=summary.updated_at_ms,
     )

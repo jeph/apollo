@@ -687,7 +687,7 @@ class TestHermesHistoryStore:
             messages_repo,
         )
         conv_store = hermes_conversation_store.HermesConversationStore(
-            tmp_path,
+            hermes_history_store.HermesHistoryStore(tmp_path),
             reader_opener=_make_opener(handle),
         )
 
@@ -695,6 +695,84 @@ class TestHermesHistoryStore:
 
         assert len(summaries) == 1
         assert summaries[0].latest_message_id == 2
+        assert summaries[0].latest_message_preview == "reply 1"
+
+    @pytest.mark.parametrize(
+        ("name", "mime_type", "expected"),
+        [
+            ("notes.txt", "text/plain", "notes.txt"),
+            ("voice-123.m4a", "audio/mp4", "Voice message"),
+        ],
+    )
+    def test_should_preview_an_upload_without_exposing_its_local_path(
+        self, tmp_path: pathlib.Path, name: str, mime_type: str, expected: str
+    ) -> None:
+        handle = _FakePersistenceHandle(
+            _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="thread"))]),
+            _FakeMessageRepo(
+                {
+                    "id": [
+                        _FakeRow(
+                            1,
+                            "user",
+                            "[File saved at /private/upload]",
+                            platform_message_id="client",
+                        ),
+                    ]
+                }
+            ),
+        )
+        engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "attachments.db")
+        try:
+            sqlalchemy_db.initialize_schema(engine)
+            media = attachment_store.SqlAlchemyAttachmentStore(
+                engine, id_factory=lambda: "a" * 32
+            )
+            asyncio.run(
+                media.append(
+                    "thread",
+                    attachments.user_key("client"),
+                    "",
+                    (attachments.Upload(name, mime_type, b"input"),),
+                )
+            )
+            store = hermes_conversation_store.HermesConversationStore(
+                hermes_history_store.HermesHistoryStore(
+                    tmp_path, attachment_store=media
+                ),
+                reader_opener=_make_opener(handle),
+            )
+
+            (summary,) = asyncio.run(store.list_conversations())
+
+            assert summary.latest_message_preview == expected
+        finally:
+            engine.dispose()
+
+    def test_should_preview_only_visible_text_within_the_character_limit(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        handle = _FakePersistenceHandle(
+            _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="thread"))]),
+            _FakeMessageRepo(
+                {
+                    "id": [
+                        _FakeRow(1, "user", "First message"),
+                        _FakeRow(2, "assistant", "  Tokyo\n\t" + "東" * 160),
+                        _FakeRow(3, "tool", "Internal result"),
+                    ]
+                }
+            ),
+        )
+        store = hermes_conversation_store.HermesConversationStore(
+            hermes_history_store.HermesHistoryStore(tmp_path),
+            reader_opener=_make_opener(handle),
+        )
+
+        (summary,) = asyncio.run(store.list_conversations())
+
+        assert summary.latest_message_id == 2
+        assert summary.latest_message_preview == "Tokyo " + "東" * 153 + "…"
 
     def test_should_map_reasoning_variants_tool_calls_and_tool_results_from_hermes_rows(
         self,

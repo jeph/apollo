@@ -1702,6 +1702,7 @@ class ConversationSummaryWire {
   final String conversationId;
   final int createdAtMs;
   final int? latestMessageId;
+  final String? latestMessagePreview;
   final String? title;
   final WireTitleSource? titleSource;
   final int updatedAtMs;
@@ -1710,6 +1711,7 @@ class ConversationSummaryWire {
     required this.conversationId,
     required this.createdAtMs,
     required this.latestMessageId,
+    required this.latestMessagePreview,
     required this.title,
     required this.titleSource,
     required this.updatedAtMs,
@@ -1720,6 +1722,7 @@ class ConversationSummaryWire {
         conversationId: json["conversation_id"],
         createdAtMs: json["created_at_ms"],
         latestMessageId: json["latest_message_id"],
+        latestMessagePreview: json["latest_message_preview"],
         title: json["title"],
         titleSource: wireTitleSourceValues.map[json["title_source"]],
         updatedAtMs: json["updated_at_ms"],
@@ -1729,6 +1732,7 @@ class ConversationSummaryWire {
     "conversation_id": conversationId,
     "created_at_ms": createdAtMs,
     "latest_message_id": latestMessageId,
+    "latest_message_preview": latestMessagePreview,
     "title": title,
     "title_source": wireTitleSourceValues.reverse[titleSource],
     "updated_at_ms": updatedAtMs,

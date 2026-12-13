@@ -739,6 +739,60 @@ void main() {
       expect(await outbox.findByClientMessageId('out-local-only'), isNotNull);
     });
 
+    test(
+      'should refresh and clear previews without marking messages read',
+      () async {
+        ChatConversationSummary summary(int? id, String? preview) =>
+            ChatConversationSummary(
+              conversationId: 'dinner',
+              latestMessageId: id,
+              latestMessagePreview: preview,
+              createdAt: _utc(100),
+              updatedAt: _utc(150),
+            );
+
+        await localStore.reconcileSyncedConversations([summary(1, 'Six?')]);
+        await conversations.markRead('dinner', lastReadMessageId: 1);
+        await localStore.reconcileSyncedConversations([summary(2, 'Seven?')]);
+
+        final updated = await conversations.findById('dinner');
+        expect(updated!.latestMessagePreview, 'Seven?');
+        expect(updated.lastReadMessageId, 1);
+
+        await localStore.reconcileSyncedConversations([summary(null, null)]);
+        expect(
+          (await conversations.findById('dinner'))!.latestMessagePreview,
+          isNull,
+        );
+      },
+    );
+
+    test('should keep an offline reply in the preview during sync', () async {
+      await localStore.enqueueLocalMessage(
+        outboxMessage: OutboxMessage(
+          clientMessageId: 'reply',
+          conversationId: 'dinner',
+          text: 'Seven works for me.',
+          createdAt: _utc(150),
+          updatedAt: _utc(150),
+        ),
+        conversationCreatedAt: _utc(100),
+      );
+
+      await localStore.reconcileSyncedConversations([
+        ChatConversationSummary(
+          conversationId: 'dinner',
+          latestMessageId: 4,
+          latestMessagePreview: 'Does seven work?',
+          createdAt: _utc(100),
+          updatedAt: _utc(120),
+        ),
+      ]);
+
+      final dinner = await conversations.findById('dinner');
+      expect(dinner!.latestMessagePreview, 'Seven works for me.');
+    });
+
     test('should apply live conversation events and cascade delete messages '
         'and outbox entries', () async {
       await localStore.applyConversationEvent(

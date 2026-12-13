@@ -7,7 +7,13 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
-from apollo_plugin.chat import activity, hermes_media, hermes_persistence, history
+from apollo_plugin.chat import (
+    activity,
+    conversations,
+    hermes_media,
+    hermes_persistence,
+    history,
+)
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 
@@ -31,7 +37,7 @@ class HermesHistoryStore:
         lookup_card: Callable[[str], inbox_domain.InboxCard | None] | None = None,
         transcript_types: tuple[Callable[..., object], object] | None = None,
     ) -> None:
-        self._hermes_home = hermes_home
+        self.hermes_home = hermes_home
         self._reader_opener = reader_opener
         self._attachments = attachment_store
         self._lookup_card = lookup_card
@@ -60,13 +66,13 @@ class HermesHistoryStore:
             msg = "Hermes persistence store is unavailable"
             raise chat_domain.GatewayUnavailableError(msg)
         if self._reader_opener is None and not hermes_persistence.state_db_exists(
-            self._hermes_home,
+            self.hermes_home,
         ):
             return None
 
         try:
-            with opener(self._hermes_home) as store:
-                messages = read_conversation_history_in_store(
+            with opener(self.hermes_home) as store:
+                _, messages = read_visible_history_in_store(
                     store,
                     conversation_id,
                     transcript_read_factory=self._transcript_read_factory,
@@ -80,7 +86,7 @@ class HermesHistoryStore:
             if not self._attachments:
                 return visible
             saved = self._attachments.list_messages(conversation_id)
-            return tuple(_with_attachments(message, saved) for message in visible)
+            return tuple(_with_attachments(message, saved.get) for message in visible)
         except FileNotFoundError:
             return None
         except OSError as exc:
@@ -92,16 +98,35 @@ class HermesHistoryStore:
             msg = f"failed to read history for conversation {conversation_id!r}: {exc}"
             raise chat_domain.GatewayUnavailableError(msg) from exc
 
+    def latest_preview(
+        self, conversation_id: str, messages: tuple[history.HistoryMessage, ...]
+    ) -> str:
+        message = messages[-1]
+        if len(messages) == 1:
+            message = hermes_persistence.without_inbox_quote(
+                conversation_id, messages, self._lookup_card
+            )[0]
+        if self._attachments is not None:
+            lookup = self._attachments.lookup
+            message = _with_attachments(
+                message, lambda key: lookup(conversation_id, key)
+            )
+        if hermes_media.is_voice_message(message.attachments, message.content):
+            return "Voice message"
+        if message.attachments and not message.content.strip():
+            return conversations.message_preview(message.attachments[0].name)
+        return conversations.message_preview(message.content)
+
 
 def _with_attachments(
-    message: history.HistoryMessage, saved: Mapping[str, media.Message]
+    message: history.HistoryMessage, lookup: Callable[[str], media.Message | None]
 ) -> history.HistoryMessage:
     key = (
         media.assistant_key(message.message_id)
         if message.role is chat_domain.MessageRole.ASSISTANT
         else media.user_key(message.client_message_id or "")
     )
-    original = saved.get(key)
+    original = lookup(key)
     if not original:
         return message
     return dataclasses.replace(
@@ -109,35 +134,14 @@ def _with_attachments(
     )
 
 
-def read_conversation_history_in_store(
-    store: hermes_persistence.PersistenceHandle,
-    conversation_id: str,
-    *,
-    transcript_read_factory: Callable[..., object] | None = None,
-    transcript_view_all: object = None,
-) -> tuple[history.HistoryMessage, ...] | None:
-    with hermes_persistence.enter_read_snapshot(store):
-        sessions = hermes_persistence.collect_conversation_sessions(
-            store,
-            conversation_id,
-        )
-        if not sessions:
-            return None
-        _, stored_rows = _collect_stored_rows(
-            store,
-            sessions,
-            transcript_read_factory=transcript_read_factory,
-            transcript_view_all=transcript_view_all,
-        )
-    return history.project_visible_history(stored_rows)
-
-
-def read_latest_visible_message_id_in_store(
+def read_visible_history_in_store(
     store: hermes_persistence.PersistenceHandle,
     conversation_id: str,
     *,
     gateway_entries: Sequence[object] | None = None,
-) -> tuple[bool, int | None]:
+    transcript_read_factory: Callable[..., object] | None = None,
+    transcript_view_all: object = None,
+) -> tuple[bool, tuple[history.HistoryMessage, ...] | None]:
     with hermes_persistence.enter_read_snapshot(store):
         sessions = hermes_persistence.collect_conversation_sessions(
             store,
@@ -146,13 +150,13 @@ def read_latest_visible_message_id_in_store(
         )
         if not sessions:
             return False, None
-        saw_any_raw_row, stored_rows = _collect_stored_rows(store, sessions)
-    if not saw_any_raw_row:
-        return False, None
-    projected = history.project_visible_history(stored_rows)
-    if not projected:
-        return True, None
-    return True, projected[-1].message_id
+        saw_any_raw_row, stored_rows = _collect_stored_rows(
+            store,
+            sessions,
+            transcript_read_factory=transcript_read_factory,
+            transcript_view_all=transcript_view_all,
+        )
+    return saw_any_raw_row, history.project_visible_history(stored_rows)
 
 
 def _collect_stored_rows(

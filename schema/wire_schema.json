@@ -528,6 +528,18 @@
           "default": null,
           "title": "Latest Message Id"
         },
+        "latest_message_preview": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latest Message Preview"
+        },
         "title": {
           "anyOf": [
             {
@@ -561,6 +573,7 @@
         "title",
         "title_source",
         "latest_message_id",
+        "latest_message_preview",
         "created_at_ms",
         "updated_at_ms"
       ],

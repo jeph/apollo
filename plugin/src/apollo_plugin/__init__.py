@@ -109,7 +109,7 @@ class _ChatPromptReplyPublisher:
 
 
 def _build_inbox(
-    engine: sqlalchemy.Engine,
+    store: inbox_domain.InboxStore,
     event_hub: event_broadcaster.SessionEventHub,
     conversation_store: conversations.ConversationStore,
 ) -> inbox_domain.InboxService:
@@ -117,7 +117,7 @@ def _build_inbox(
         return await conversation_store.get_conversation(conversation_id) is not None
 
     return inbox_domain.InboxService(
-        store=inbox_storage.SqlAlchemyInboxStore(engine),
+        store=store,
         publish=inbox_rpc.InboxEventPublisher(event_hub).publish,
         conversation_exists=_conversation_exists,
         now_ms=_now_ms,
@@ -177,6 +177,25 @@ def _build_session(
     )
 
 
+def _build_history_stores(
+    ctx: _CompositionContext, engine: sqlalchemy.Engine
+) -> tuple[
+    hermes_history_store.HermesHistoryStore,
+    inbox_storage.SqlAlchemyInboxStore,
+    attachment_store.SqlAlchemyAttachmentStore,
+]:
+    attachments = attachment_store.SqlAlchemyAttachmentStore(
+        engine, id_factory=lambda: uuid.uuid4().hex
+    )
+    inbox_store = inbox_storage.SqlAlchemyInboxStore(engine)
+    history_store = hermes_history_store.HermesHistoryStore(
+        ctx.hermes_home,
+        lookup_card=inbox_store.get_by_conversation,
+        attachment_store=attachments,
+    )
+    return history_store, inbox_store, attachments
+
+
 def _build_platform_runtime(
     ctx: _CompositionContext,
     dispatcher: chat_domain.ChatTurnDispatcher,
@@ -184,11 +203,9 @@ def _build_platform_runtime(
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     engine = sqlalchemy_db.create_sqlite_engine(ctx.runtime_config.database_path)
     dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
-    attachments = attachment_store.SqlAlchemyAttachmentStore(
-        engine, id_factory=lambda: uuid.uuid4().hex
-    )
+    history_store, inbox_store, attachments = _build_history_stores(ctx, engine)
     conversation_store = hermes_conversation_store.HermesConversationStore(
-        ctx.hermes_home,
+        history_store,
         route_cleaner=dispatcher.remove_session_routes
         if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
         else None,
@@ -225,7 +242,7 @@ def _build_platform_runtime(
             catalog=commands_hermes.HermesCommandRegistryAdapter(),
         ),
     )
-    inbox = _build_inbox(engine, event_hub, conversation_store)
+    inbox = _build_inbox(inbox_store, event_hub, conversation_store)
     read_inbox = inbox_rpc.InboxRpcAdapter(inbox)
     bridge = inbox_bridge.InboxBridge(inbox)
 
@@ -273,13 +290,7 @@ def _build_platform_runtime(
         inbox=inbox,
     )
     history_rpc_adapter = rpc_adapter.HistoryRpcAdapter(
-        history_service=history.HistoryService(
-            store=hermes_history_store.HermesHistoryStore(
-                ctx.hermes_home,
-                lookup_card=inbox.for_conversation,
-                attachment_store=attachments,
-            ),
-        ),
+        history_service=history.HistoryService(store=history_store),
     )
     event_hub.set_catchup_events_factory(
         lambda: event_publisher.build_catchup_events(

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 MAX_TITLE_LENGTH = 100
+MAX_PREVIEW_LENGTH = 160
 DEFAULT_TITLE_POLL_INTERVAL = dt.timedelta(seconds=1)
 DEFAULT_TITLE_POST_TURN_WINDOW = dt.timedelta(seconds=10)
 
@@ -67,6 +68,14 @@ class ConversationSummary:
     latest_message_id: int | None
     created_at_ms: int
     updated_at_ms: int
+    latest_message_preview: str | None = dataclasses.field(default=None, repr=False)
+
+
+def message_preview(content: str) -> str:
+    text = _WHITESPACE_RUN_PATTERN.sub(" ", content).strip()
+    if len(text) <= MAX_PREVIEW_LENGTH:
+        return text
+    return f"{text[: MAX_PREVIEW_LENGTH - 1].rstrip()}…"
 
 
 @dataclasses.dataclass(frozen=True)

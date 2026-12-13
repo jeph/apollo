@@ -18,7 +18,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-def is_voice_message(uploads: tuple[attachments.Upload, ...], text: str) -> bool:
+def is_voice_message(
+    uploads: tuple[attachments.Upload | attachments.Attachment, ...], text: str
+) -> bool:
     return (
         not text.strip()
         and len(uploads) == 1

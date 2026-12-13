@@ -210,6 +210,7 @@ final class ChatConversationSummary {
     this.title,
     this.titleSource,
     this.latestMessageId,
+    this.latestMessagePreview,
   }) : conversationId = validateConversationId(conversationId),
        createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc();
@@ -218,6 +219,7 @@ final class ChatConversationSummary {
   final String? title;
   final ChatConversationTitleSource? titleSource;
   final int? latestMessageId;
+  final String? latestMessagePreview;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -229,6 +231,7 @@ final class ChatConversationSummary {
             other.title == title &&
             other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
+            other.latestMessagePreview == latestMessagePreview &&
             other.createdAt == createdAt &&
             other.updatedAt == updatedAt);
   }
@@ -239,6 +242,7 @@ final class ChatConversationSummary {
     title,
     titleSource,
     latestMessageId,
+    latestMessagePreview,
     createdAt,
     updatedAt,
   );

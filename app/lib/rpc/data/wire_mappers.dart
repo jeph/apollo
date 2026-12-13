@@ -104,6 +104,7 @@ RpcConversationSummary conversationSummaryFromWire(
         ? null
         : _titleSourceFromWire(wire.titleSource!),
     latestMessageId: wire.latestMessageId,
+    latestMessagePreview: wire.latestMessagePreview,
     createdAtMs: wire.createdAtMs,
     updatedAtMs: wire.updatedAtMs,
   );

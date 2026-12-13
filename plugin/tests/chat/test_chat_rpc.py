@@ -1253,6 +1253,7 @@ class TestChatRpcOverNoise:
                     title="Other Chat",
                     title_source=conversations.TitleSource.LLM,
                     latest_message_id=20,
+                    latest_message_preview="Ready for pickup",
                     created_at_ms=1_700_000_001_000,
                     updated_at_ms=1_700_000_010_000,
                 )
@@ -1293,6 +1294,7 @@ class TestChatRpcOverNoise:
                             "title": "Other Chat",
                             "title_source": "llm",
                             "latest_message_id": 20,
+                            "latest_message_preview": "Ready for pickup",
                             "created_at_ms": 1_700_000_001_000,
                             "updated_at_ms": 1_700_000_010_000,
                         },
@@ -1301,6 +1303,7 @@ class TestChatRpcOverNoise:
                             "title": "Initial Title",
                             "title_source": "derived",
                             "latest_message_id": 10,
+                            "latest_message_preview": None,
                             "created_at_ms": 1_700_000_000_000,
                             "updated_at_ms": 1_700_000_005_000,
                         },

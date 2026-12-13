@@ -232,12 +232,17 @@ final class DriftChatLocalStore implements ChatLocalStore {
     final effectiveUpdatedAtMs = existing != null && hasPendingOutbox
         ? math.max(existing.updatedAtMs, summaryUpdatedAtMs)
         : summaryUpdatedAtMs;
+    final preview = switch (summary.latestMessageId) {
+      _ when hasPendingOutbox => existing?.latestMessagePreview,
+      null => null,
+      _ => summary.latestMessagePreview ?? existing?.latestMessagePreview,
+    };
     return ConversationsTableCompanion.insert(
       id: summary.conversationId,
       title: Value(summary.title),
       latestMessageId: Value(summary.latestMessageId),
       lastReadMessageId: Value(existing?.lastReadMessageId),
-      latestMessagePreview: Value(existing?.latestMessagePreview),
+      latestMessagePreview: Value(preview),
       createdAtMs: toUtcEpochMs(summary.createdAt),
       updatedAtMs: effectiveUpdatedAtMs,
     );
