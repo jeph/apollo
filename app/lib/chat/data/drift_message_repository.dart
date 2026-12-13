@@ -25,22 +25,13 @@ final class DriftMessageRepository implements MessageRepository {
     );
     return Stream.multi((sink) {
       var snapshot = const _Timeline();
-      final changes = Stream<Set<TableUpdate>>.multi((events) {
-        events.add(const {});
-        final sub = updates.listen(
-          events.add,
-          onError: events.addError,
-          onDone: events.close,
-        );
-        events.onCancel = sub.cancel;
-      });
-      final subscription = changes
-          .asyncMap((changes) async {
+      final subscription = _seededUpdates(updates)
+          .asyncMap((batch) async {
             final append =
-                changes.contains(
+                batch.contains(
                   TableUpdate.onTable(messages, kind: UpdateKind.insert),
                 ) &&
-                changes.every((update) => update.kind == UpdateKind.insert);
+                batch.every((update) => update.kind == UpdateKind.insert);
             snapshot = await _readTimeline(
               validatedId,
               append ? snapshot : const _Timeline(),
@@ -53,6 +44,18 @@ final class DriftMessageRepository implements MessageRepository {
         ..onPause = subscription.pause
         ..onResume = subscription.resume
         ..onCancel = subscription.cancel;
+    });
+  }
+
+  Stream<Set<TableUpdate>> _seededUpdates(Stream<Set<TableUpdate>> updates) {
+    return Stream.multi((events) {
+      events.add(const {});
+      final sub = updates.listen(
+        events.add,
+        onError: events.addError,
+        onDone: events.close,
+      );
+      events.onCancel = sub.cancel;
     });
   }
 
@@ -267,21 +270,12 @@ final class DriftMessageRepository implements MessageRepository {
     final loaded = await _loadStepsForMessageIds([existing.localId]);
     final previous = loaded[existing.localId] ?? const <ActivityStep>[];
     final incomingSteps = incoming.steps;
-    if (incomingSteps != null && !listsEqual(previous, incomingSteps)) {
-      await (_db.delete(
-        _db.activityStepsTable,
-      )..where((table) => table.messageLocalId.equals(existing.localId))).go();
-      if (incomingSteps.isNotEmpty) {
-        await _insertMessageSteps(existing.localId, incomingSteps);
-        if (previous.isEmpty) {
-          _db.notifyUpdates({
-            TableUpdate.onTable(
-              _db.activityStepsTable,
-              kind: UpdateKind.update,
-            ),
-          });
-        }
-      }
+    if (incomingSteps != null) {
+      await _replaceMessageSteps(
+        existing.localId,
+        previous: previous,
+        next: incomingSteps,
+      );
     }
     return ChatMessage(
       localId: existing.localId,
@@ -295,6 +289,23 @@ final class DriftMessageRepository implements MessageRepository {
       steps: incomingSteps ?? previous,
       attachments: incoming.attachments,
     );
+  }
+
+  Future<void> _replaceMessageSteps(
+    int messageLocalId, {
+    required List<ActivityStep> previous,
+    required List<ActivityStep> next,
+  }) async {
+    if (listsEqual(previous, next)) return;
+    await (_db.delete(
+      _db.activityStepsTable,
+    )..where((table) => table.messageLocalId.equals(messageLocalId))).go();
+    if (next.isEmpty) return;
+    await _insertMessageSteps(messageLocalId, next);
+    if (previous.isNotEmpty) return;
+    _db.notifyUpdates({
+      TableUpdate.onTable(_db.activityStepsTable, kind: UpdateKind.update),
+    });
   }
 
   Future<void> recalculateConversationSummary(String conversationId) async {
