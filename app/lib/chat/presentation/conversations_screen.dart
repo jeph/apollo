@@ -808,9 +808,8 @@ class _ConversationListTile extends StatelessWidget {
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
-  Widget? _buildPreview() {
-    final prompt = activePrompt;
-    if (prompt != null && prompt.kind.isTurnBound) {
+  Widget? _buildPreview(ChatActivePrompt? prompt) {
+    if (prompt != null) {
       return _ConversationPreviewLine(
         text: formatActivePromptLiveLabel(prompt),
         isWorking: isDesktop,
@@ -846,6 +845,9 @@ class _ConversationListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = resolveConversationDisplayTitle(conversation);
+    final prompt = (activePrompt?.kind.isTurnBound ?? false)
+        ? activePrompt
+        : null;
     final timestamp = formatConversationListTimestamp(
       conversation.updatedAt,
       now: now,
@@ -887,8 +889,9 @@ class _ConversationListTile extends StatelessWidget {
             ),
             child: _ConversationTileContent(
               title: title,
-              preview: _buildPreview(),
+              preview: _buildPreview(prompt),
               timestamp: timestamp,
+              isWorking: isWorking && prompt == null,
               isUnread: isUnread,
             ),
           ),
@@ -903,12 +906,14 @@ class _ConversationTileContent extends StatelessWidget {
     required this.title,
     required this.preview,
     required this.timestamp,
+    required this.isWorking,
     required this.isUnread,
   });
 
   final String title;
   final Widget? preview;
   final String timestamp;
+  final bool isWorking;
   final bool isUnread;
 
   @override
@@ -953,18 +958,53 @@ class _ConversationTileContent extends StatelessWidget {
                   color: isDesktop ? colors.ink2 : null,
                 ),
               ),
-              if (isUnread) ...[
-                const SizedBox(height: 9),
-                Icon(
-                  Icons.circle,
-                  size: 8,
-                  color: colors.accent,
-                  semanticLabel: 'Unread',
+              if (isWorking || isUnread) ...[
+                SizedBox(height: isWorking ? 7 : 9),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (isWorking) const _WorkingIndicator(),
+                    if (isWorking && isUnread) const SizedBox(width: 6),
+                    if (isUnread)
+                      Icon(
+                        Icons.circle,
+                        size: 8,
+                        color: colors.accent,
+                        semanticLabel: 'Unread',
+                      ),
+                  ],
                 ),
               ],
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WorkingIndicator extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.apolloColors.accent;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return Icon(
+        Icons.hourglass_top_rounded,
+        size: 14,
+        color: color,
+        semanticLabel: 'Working',
+      );
+    }
+    return SizedBox.square(
+      dimension: 14,
+      child: CircularProgressIndicator(
+        color: color,
+        backgroundColor: color.withValues(alpha: 0.25),
+        strokeWidth: 2,
+        strokeCap: StrokeCap.round,
+        semanticsLabel: 'Working',
       ),
     );
   }

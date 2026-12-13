@@ -114,6 +114,43 @@ void main() {
       expect(stack.gatewayClient.historyRequests, isEmpty);
     });
 
+    testWidgets('should mark only the working chat until its turn ends', (
+      tester,
+    ) async {
+      seedThreads();
+      await launch(tester, const Size(1200, 800));
+      final working = find.bySemanticsLabel(RegExp('Working'));
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'Lease',
+          status: ChatTurnStatus.started,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      expect(working, findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('conversation-row-Lease')),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'Lease',
+          status: ChatTurnStatus.finished,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await settleLiveStreams(tester);
+
+      expect(working, findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
     testWidgets('should unwind Settings and a sliding phone menu before chat', (
       tester,
     ) async {
@@ -613,6 +650,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Looking for tables'), findsNothing);
+        expect(find.bySemanticsLabel(RegExp('Working')), findsNothing);
       },
     );
 
@@ -680,9 +718,10 @@ void main() {
         await settleLiveStreams(tester);
 
         await tester.tap(find.byTooltip('Conversations'));
-        await settleLiveStreams(tester);
+        await settleLiveStreams(tester, settleAnimations: false);
 
         expect(find.byType(ConversationsScreen), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('Working')), findsOneWidget);
         expect(find.text('Conversations'), findsOneWidget);
         expect(find.text('Today'), findsOneWidget);
         expect(find.text('Yesterday'), findsOneWidget);

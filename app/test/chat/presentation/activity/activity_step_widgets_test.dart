@@ -512,6 +512,8 @@ void main() {
           find.text('Searching the web for pasta near home'),
           findsOneWidget,
         );
+        expect(find.byIcon(Icons.hourglass_top_rounded), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('Working')), findsOneWidget);
       },
     );
   });
