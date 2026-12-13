@@ -227,6 +227,8 @@ class TestControlMessageParser:
             {"device_id": None},
             {"device_id": "  "},
             {"challenge_id": 7},
+            {"device_id": "dev-1", "challenge_id": None},
+            {"device_id": None, "challenge_id": "challenge"},
             {"device_id": "dev-1", "challenge_id": "AAECAwQFBgcICQoLDA0ODw"},
         ],
     )
@@ -243,6 +245,24 @@ class TestControlMessageParser:
 
         with pytest.raises(control_rpc.ControlProtocolError):
             control_rpc.parse_control_message(raw)
+
+    def test_should_accept_app_connect_extensions_without_changing_ids(self) -> None:
+        raw = json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "method": "app_connect",
+                "params": {
+                    "session_id": " sess ",
+                    "mailbox_id": "mb",
+                    "device_id": "device",
+                    "extension": True,
+                },
+            }
+        )
+
+        assert control_rpc.parse_control_message(raw) == domain.AppConnectSignal(
+            session_id=" sess ", mailbox_id="mb", device_id="device"
+        )
 
     @pytest.mark.parametrize(
         ("rejection", "reason"),
@@ -293,6 +313,7 @@ class TestControlMessageParser:
             {"result": {"grant": "g\n"}},
             {"result": {"grant": "clé"}},
             {"result": {"grant": "new", "status": "dead_token"}},
+            {"result": {"status": "dead_token", "extra": None}},
             {"error": {"code": -32003}, "result": {"grant": "new"}},
             {"error": {"code": -32001, "message": "push disabled"}},
             {"error": {"code": -32002, "message": "busy"}},

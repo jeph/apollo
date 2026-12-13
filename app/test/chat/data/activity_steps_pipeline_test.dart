@@ -6,7 +6,6 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
-import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/native.dart';
@@ -33,7 +32,7 @@ void main() {
     test(
       'should parse step server notifications for thought and tool kinds',
       () {
-        final parsed = tryParseServerEvent(
+        final parsed = parseServerEvents(
           method: rpcEventStep,
           rawParams: {
             'conversation_id': 'conv-1',
@@ -51,7 +50,7 @@ void main() {
         );
 
         expect(
-          parsed,
+          parsed.single,
           equals(
             const StepServerEvent(
               conversationId: 'conv-1',
@@ -69,7 +68,7 @@ void main() {
           ),
         );
 
-        final parsedThought = tryParseServerEvent(
+        final parsedThought = parseServerEvents(
           method: rpcEventStep,
           rawParams: {
             'conversation_id': 'conv-1',
@@ -87,7 +86,7 @@ void main() {
         );
 
         expect(
-          parsedThought,
+          parsedThought.single,
           equals(
             const StepServerEvent(
               conversationId: 'conv-1',

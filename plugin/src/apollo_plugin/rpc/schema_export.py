@@ -6,7 +6,10 @@ import pathlib
 import sys
 from typing import TYPE_CHECKING, Any
 
-from apollo_plugin.rpc import wire_models
+import pydantic
+
+from apollo_plugin.relay import schema_export as relay_schema
+from apollo_plugin.rpc import contract, jsonrpc_adapter, wire_models
 from apollo_plugin.shared import atomic_file
 
 if TYPE_CHECKING:
@@ -16,67 +19,81 @@ DEFAULT_SCHEMA_RELATIVE_PATH = pathlib.Path("schema") / "wire_schema.json"
 
 
 def build_wire_schema() -> dict[str, Any]:
-    return wire_models.ApolloWireSchema.model_json_schema(mode="serialization")
+    fields: dict[str, Any] = {"rpc_error_data": wire_models.RpcErrorData}
+    for method in (*contract.METHODS, *contract.NOTIFICATIONS):
+        fields[f"{method.name}_params"] = method.params
+        fields[f"{method.name}_result"] = method.result
+    for name, model in contract.EVENTS.items():
+        fields[f"{name}_event_params"] = model
+    root = pydantic.create_model("ApolloWireSchema", **fields)
+    schema = root.model_json_schema(mode="serialization")
+    schema["x-rpc"] = {
+        "methods": {
+            method.name: {
+                "params": method.params.__name__,
+                "result": method.result.__name__,
+            }
+            for method in contract.METHODS
+        },
+        "notifications": {
+            method.name: method.params.__name__ for method in contract.NOTIFICATIONS
+        },
+        "events": {name: model.__name__ for name, model in contract.EVENTS.items()},
+        "errors": jsonrpc_adapter.error_codes(),
+        "legacy_reasons": ["pairing_expired"],
+        "standard_errors": {
+            "parse_error": jsonrpc_adapter.JSONRPC_PARSE_ERROR_CODE,
+            "method_not_found": jsonrpc_adapter.JSONRPC_METHOD_NOT_FOUND_CODE,
+        },
+    }
+    return schema
 
 
 def render_wire_schema() -> str:
     return json.dumps(build_wire_schema(), indent=2, sort_keys=True) + "\n"
 
 
-def write_wire_schema(output_path: pathlib.Path) -> None:
-    atomic_file.write_text_atomic(output_path, render_wire_schema())
-
-
-def check_wire_schema(output_path: pathlib.Path) -> bool:
-    if not output_path.is_file():
-        return False
-    return output_path.read_text(encoding="utf-8") == render_wire_schema()
-
-
-def _default_output_path() -> pathlib.Path:
-    repo_root = pathlib.Path(__file__).resolve().parents[4]
-    return repo_root / DEFAULT_SCHEMA_RELATIVE_PATH
+def _artifacts(output: pathlib.Path | None) -> dict[pathlib.Path, str]:
+    if output is not None:
+        return {output: render_wire_schema()}
+    root = pathlib.Path(__file__).resolve().parents[4]
+    return {
+        root / DEFAULT_SCHEMA_RELATIVE_PATH: render_wire_schema(),
+        **{root / path: text for path, text in relay_schema.artifacts().items()},
+    }
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="apollo-export-schema",
-        description="Export or verify the Apollo JSON Schema wire contract.",
+        description="Export or verify both Apollo schemas and the Rust relay types.",
     )
     parser.add_argument(
         "--output",
         type=pathlib.Path,
         default=None,
-        help="Path to write or verify the exported JSON Schema file.",
+        help="Only write or verify the app RPC schema at this path.",
     )
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Exit non-zero if the target schema file is missing or out of date.",
+        help="Exit non-zero if any generated file is missing or out of date.",
     )
     return parser
 
 
-def _run_check(output_path: pathlib.Path) -> int:
-    if check_wire_schema(output_path):
-        return 0
-    sys.stderr.write(
-        f"Wire schema at {output_path} is missing or out of date. "
-        "Run `apollo-export-schema` to regenerate it.\n",
-    )
-    return 1
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    output_path = (
-        args.output if isinstance(args.output, pathlib.Path) else _default_output_path()
-    )
-    if args.check:
-        return _run_check(output_path)
-
-    write_wire_schema(output_path)
-    return 0
+    stale = False
+    for path, content in _artifacts(args.output).items():
+        if not args.check:
+            atomic_file.write_text_atomic(path, content)
+        elif not path.is_file() or path.read_text(encoding="utf-8") != content:
+            sys.stderr.write(f"Missing or stale generated file: {path}\n")
+            stale = True
+    if stale:
+        sys.stderr.write("Run `apollo-export-schema` to regenerate.\n")
+    return int(stale)
 
 
 if __name__ == "__main__":

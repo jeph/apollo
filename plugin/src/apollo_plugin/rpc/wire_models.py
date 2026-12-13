@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import enum
-from typing import Annotated, TypeAlias
+from typing import Annotated, TypeAlias, TypeVar
 
 import pydantic
 
@@ -153,7 +153,7 @@ class ConfirmPushParams(BeginPushParams):
 
 
 class ConfirmPushResult(ApolloWireModel):
-    pass
+    model_config = pydantic.ConfigDict(extra="forbid")
 
 
 class ClearPushParams(_PushParams):
@@ -161,7 +161,7 @@ class ClearPushParams(_PushParams):
 
 
 class ClearPushResult(ApolloWireModel):
-    pass
+    model_config = pydantic.ConfigDict(extra="forbid")
 
 
 class AckParams(_PushParams):
@@ -231,17 +231,26 @@ class GetAttachmentResult(ApolloWireModel):
     data_base64: str = pydantic.Field(max_length=_MAX_BASE64_LENGTH, repr=False)
 
 
+_Item = TypeVar("_Item")
+_OmitEmptyList: TypeAlias = Annotated[
+    list[_Item],
+    pydantic.Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        json_schema_extra={"minItems": 1},
+    ),
+]
+
+
 class SendParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(hide_input_in_errors=True)
     conversation_id: str
     client_message_id: str
     text: str
-    inbox_card_id: _InboxCardId | None = None
-    attachments: list[UploadWire] = pydantic.Field(
-        default_factory=list,
-        max_length=media.MAX_COUNT,
-        exclude_if=lambda value: not value,
+    inbox_card_id: _InboxCardId | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
     )
+    attachments: _OmitEmptyList[UploadWire] = pydantic.Field(max_length=media.MAX_COUNT)
 
 
 class SendResult(ApolloWireModel):
@@ -249,10 +258,7 @@ class SendResult(ApolloWireModel):
     client_message_id: str
     deduplicated: bool
     pending: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
-    attachments: list[AttachmentWire] = pydantic.Field(
-        default_factory=list,
-        exclude_if=lambda value: not value,
-    )
+    attachments: _OmitEmptyList[AttachmentWire]
 
 
 class CancelQueuedParams(ApolloWireModel):
@@ -511,16 +517,6 @@ class ActivityStepWire(ApolloWireModel):
     error: str | None = None
 
 
-_MergedClientIds: TypeAlias = Annotated[
-    list[str], pydantic.Field(default_factory=list, exclude_if=lambda value: not value)
-]
-
-
-_SteeringLines: TypeAlias = Annotated[
-    list[int], pydantic.Field(default_factory=list, exclude_if=lambda value: not value)
-]
-
-
 class HistoryMessageWire(ApolloWireModel):
     message_id: int
     role: WireMessageRole
@@ -528,12 +524,9 @@ class HistoryMessageWire(ApolloWireModel):
     timestamp_ms: int
     client_message_id: str | None = None
     steps: list[ActivityStepWire] = pydantic.Field(default_factory=list)
-    merged_client_message_ids: _MergedClientIds
-    steering_lines: _SteeringLines
-    attachments: list[AttachmentWire] = pydantic.Field(
-        default_factory=list,
-        exclude_if=lambda value: not value,
-    )
+    merged_client_message_ids: _OmitEmptyList[str]
+    steering_lines: _OmitEmptyList[int]
+    attachments: _OmitEmptyList[AttachmentWire]
 
 
 class HistoryParams(ApolloWireModel):
@@ -574,12 +567,9 @@ class MessageEventParams(_AcknowledgableEvent):
     timestamp_ms: int
     message_id: int | None = None
     client_message_id: str | None = None
-    merged_client_message_ids: _MergedClientIds
-    steering_lines: _SteeringLines
-    attachments: list[AttachmentWire] = pydantic.Field(
-        default_factory=list,
-        exclude_if=lambda value: not value,
-    )
+    merged_client_message_ids: _OmitEmptyList[str]
+    steering_lines: _OmitEmptyList[int]
+    attachments: _OmitEmptyList[AttachmentWire]
 
 
 class DeltaEventParams(ApolloWireModel):
@@ -623,61 +613,6 @@ class RpcErrorData(ApolloWireModel):
     details: str
     min_protocol_version: int | None = None
     max_protocol_version: int | None = None
-
-
-class ApolloWireSchema(ApolloWireModel):
-    hello_params: HelloParams
-    visibility_params: VisibilityParams
-    visibility_result: VisibilityResult
-    activity_event_params: ActivityEventParams
-    hello_result: HelloResult
-    pair_params: PairParams
-    pair_result: PairResult
-    begin_push_params: BeginPushParams
-    begin_push_result: BeginPushResult
-    confirm_push_params: ConfirmPushParams
-    confirm_push_result: ConfirmPushResult
-    clear_push_params: ClearPushParams
-    clear_push_result: ClearPushResult
-    ack_params: AckParams
-    ack_result: AckResult
-    send_params: SendParams
-    send_result: SendResult
-    upload_chunk_params: UploadChunkParams
-    upload_chunk_result: UploadChunkResult
-    get_attachment_params: GetAttachmentParams
-    get_attachment_result: GetAttachmentResult
-    stop_params: StopParams
-    stop_result: StopResult
-    cancel_queued_params: CancelQueuedParams
-    cancel_queued_result: CancelQueuedResult
-    pending_message_params: PendingMessageParams
-    sync_params: SyncParams
-    sync_result: SyncResult
-    read_inbox_params: ReadInboxParams
-    read_inbox_result: ReadInboxResult
-    read_conversation_params: ReadConversationParams
-    read_conversation_result: ReadConversationResult
-    rename_params: RenameParams
-    rename_result: RenameResult
-    delete_params: DeleteParams
-    delete_result: DeleteResult
-    history_params: HistoryParams
-    history_result: HistoryResult
-    respond_params: RespondParams
-    respond_result: RespondResult
-    commands_params: CommandsParams
-    commands_result: CommandsResult
-    turn_event_params: TurnEventParams
-    message_event_params: MessageEventParams
-    delta_event_params: DeltaEventParams
-    step_event_params: StepEventParams
-    conversation_event_params: ConversationEventParams
-    conversation_read_event_params: ConversationReadEventParams
-    inbox_event_params: InboxCardWire
-    prompt_event_params: PromptEventParams
-    prompt_closed_event_params: PromptClosedEventParams
-    rpc_error_data: RpcErrorData
 
 
 def hello_params_to_domain(params: HelloParams) -> rpc_domain.HelloRequest:

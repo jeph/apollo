@@ -11,8 +11,8 @@ import pydantic
 
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.relay import domain as relay_domain
+from apollo_plugin.rpc import contract, upload_buffer, wire_models
 from apollo_plugin.rpc import domain as rpc_domain
-from apollo_plugin.rpc import upload_buffer, wire_models
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
@@ -98,6 +98,16 @@ _SIMPLE_ERROR_SPECS: tuple[
 )
 
 
+def error_codes() -> dict[str, int]:
+    return {
+        wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION: (
+            ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION
+        ),
+        wire_models.REASON_INVALID_PARAMS: JSONRPC_INVALID_PARAMS_CODE,
+        **{reason: code for _, code, _, reason in _SIMPLE_ERROR_SPECS},
+    }
+
+
 def _domain_error_result(
     error: rpc_domain.RpcDomainError,
     *,
@@ -133,9 +143,10 @@ def _domain_error_result(
 
 
 def _make_typed_method(
-    params_cls: type[_ParamsT],
+    method: contract.Method[_ParamsT, _ResultT],
     handler: Callable[[_ParamsT], Awaitable[_ResultT]],
-) -> JsonRpcMethod:
+) -> tuple[str, JsonRpcMethod]:
+    params_cls = method.params
     sensitive = params_cls.model_config.get("hide_input_in_errors", False)
 
     async def _method(**kwargs: object) -> object:
@@ -155,20 +166,20 @@ def _make_typed_method(
             raise RuntimeError(message) from None
         return _success_result(result_model.model_dump(mode="json"))
 
-    return _method
+    return method.name, _method
 
 
 def _bind_async_method(
-    params_cls: type[_ParamsT],
+    method: contract.Method[_ParamsT, _ResultT],
     to_domain: Callable[[_ParamsT], _DomainReqT],
     handler: Callable[[_DomainReqT], Awaitable[_DomainRespT]],
     from_domain: Callable[[_DomainRespT], _ResultT],
-) -> JsonRpcMethod:
+) -> tuple[str, JsonRpcMethod]:
     async def _invoke(params: _ParamsT) -> _ResultT:
         response = await handler(to_domain(params))
         return from_domain(response)
 
-    return _make_typed_method(params_cls, _invoke)
+    return _make_typed_method(method, _invoke)
 
 
 def build_rpc_methods(
@@ -207,109 +218,109 @@ def build_rpc_methods(
         request = wire_models.send_params_to_domain(params, staged)
         return wire_models.send_result_from_domain(await handler.handle_send(request))
 
-    return {
-        rpc_domain.METHOD_HELLO: _make_typed_method(wire_models.HelloParams, _hello),
-        rpc_domain.METHOD_PAIR: _bind_async_method(
-            wire_models.PairParams,
-            wire_models.pair_params_to_domain,
-            service.handle_pair,
-            wire_models.pair_result_from_domain,
-        ),
-        rpc_domain.METHOD_BEGIN_PUSH: _bind_async_method(
-            wire_models.BeginPushParams,
-            wire_models.begin_push_params_to_domain,
-            service.handle_begin_push,
-            wire_models.begin_push_result_from_domain,
-        ),
-        rpc_domain.METHOD_CONFIRM_PUSH: _bind_async_method(
-            wire_models.ConfirmPushParams,
-            wire_models.confirm_push_params_to_domain,
-            service.handle_confirm_push,
-            wire_models.confirm_push_result_from_domain,
-        ),
-        rpc_domain.METHOD_CLEAR_PUSH: _bind_async_method(
-            wire_models.ClearPushParams,
-            wire_models.clear_push_params_to_domain,
-            service.handle_clear_push,
-            wire_models.clear_push_result_from_domain,
-        ),
-        rpc_domain.METHOD_ACK: _bind_async_method(
-            wire_models.AckParams,
-            wire_models.ack_params_to_domain,
-            service.handle_ack,
-            wire_models.ack_result_from_domain,
-        ),
-        rpc_domain.METHOD_UPLOAD_CHUNK: _make_typed_method(
-            wire_models.UploadChunkParams, _upload_chunk
-        ),
-        rpc_domain.METHOD_SEND: _make_typed_method(wire_models.SendParams, _send),
-        rpc_domain.METHOD_GET_ATTACHMENT: _bind_async_method(
-            wire_models.GetAttachmentParams,
-            wire_models.get_attachment_params_to_domain,
-            service.handle_get_attachment,
-            wire_models.get_attachment_result_from_domain,
-        ),
-        rpc_domain.METHOD_CANCEL_QUEUED: _bind_async_method(
-            wire_models.CancelQueuedParams,
-            wire_models.cancel_queued_params_to_domain,
-            service.handle_cancel_queued,
-            wire_models.cancel_queued_result_from_domain,
-        ),
-        rpc_domain.METHOD_STOP: _bind_async_method(
-            wire_models.StopParams,
-            wire_models.stop_params_to_domain,
-            service.handle_stop,
-            wire_models.stop_result_from_domain,
-        ),
-        rpc_domain.METHOD_SYNC: _bind_async_method(
-            wire_models.SyncParams,
-            wire_models.sync_params_to_domain,
-            service.handle_sync,
-            wire_models.sync_result_from_domain,
-        ),
-        rpc_domain.METHOD_READ_INBOX: _bind_async_method(
-            wire_models.ReadInboxParams,
-            wire_models.read_inbox_params_to_domain,
-            service.handle_read_inbox,
-            wire_models.read_inbox_result_from_domain,
-        ),
-        rpc_domain.METHOD_READ_CONVERSATION: _bind_async_method(
-            wire_models.ReadConversationParams,
-            wire_models.read_conversation_params_to_domain,
-            service.handle_read_conversation,
-            wire_models.read_conversation_result_from_domain,
-        ),
-        rpc_domain.METHOD_RENAME: _bind_async_method(
-            wire_models.RenameParams,
-            wire_models.rename_params_to_domain,
-            service.handle_rename,
-            wire_models.rename_result_from_domain,
-        ),
-        rpc_domain.METHOD_DELETE: _bind_async_method(
-            wire_models.DeleteParams,
-            wire_models.delete_params_to_domain,
-            service.handle_delete,
-            wire_models.delete_result_from_domain,
-        ),
-        rpc_domain.METHOD_HISTORY: _bind_async_method(
-            wire_models.HistoryParams,
-            wire_models.history_params_to_domain,
-            service.handle_history,
-            wire_models.history_result_from_domain,
-        ),
-        rpc_domain.METHOD_RESPOND: _bind_async_method(
-            wire_models.RespondParams,
-            wire_models.respond_params_to_domain,
-            service.handle_respond,
-            wire_models.respond_result_from_domain,
-        ),
-        rpc_domain.METHOD_COMMANDS: _bind_async_method(
-            wire_models.CommandsParams,
-            wire_models.commands_params_to_domain,
-            service.handle_commands,
-            wire_models.commands_result_from_domain,
-        ),
-    }
+    return dict(
+        (
+            _make_typed_method(contract.HELLO, _hello),
+            _bind_async_method(
+                contract.PAIR,
+                wire_models.pair_params_to_domain,
+                service.handle_pair,
+                wire_models.pair_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.BEGIN_PUSH,
+                wire_models.begin_push_params_to_domain,
+                service.handle_begin_push,
+                wire_models.begin_push_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.CONFIRM_PUSH,
+                wire_models.confirm_push_params_to_domain,
+                service.handle_confirm_push,
+                wire_models.confirm_push_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.CLEAR_PUSH,
+                wire_models.clear_push_params_to_domain,
+                service.handle_clear_push,
+                wire_models.clear_push_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.ACK,
+                wire_models.ack_params_to_domain,
+                service.handle_ack,
+                wire_models.ack_result_from_domain,
+            ),
+            _make_typed_method(contract.UPLOAD_CHUNK, _upload_chunk),
+            _make_typed_method(contract.SEND, _send),
+            _bind_async_method(
+                contract.GET_ATTACHMENT,
+                wire_models.get_attachment_params_to_domain,
+                service.handle_get_attachment,
+                wire_models.get_attachment_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.CANCEL_QUEUED,
+                wire_models.cancel_queued_params_to_domain,
+                service.handle_cancel_queued,
+                wire_models.cancel_queued_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.STOP,
+                wire_models.stop_params_to_domain,
+                service.handle_stop,
+                wire_models.stop_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.SYNC,
+                wire_models.sync_params_to_domain,
+                service.handle_sync,
+                wire_models.sync_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.READ_INBOX,
+                wire_models.read_inbox_params_to_domain,
+                service.handle_read_inbox,
+                wire_models.read_inbox_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.READ_CONVERSATION,
+                wire_models.read_conversation_params_to_domain,
+                service.handle_read_conversation,
+                wire_models.read_conversation_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.RENAME,
+                wire_models.rename_params_to_domain,
+                service.handle_rename,
+                wire_models.rename_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.DELETE,
+                wire_models.delete_params_to_domain,
+                service.handle_delete,
+                wire_models.delete_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.HISTORY,
+                wire_models.history_params_to_domain,
+                service.handle_history,
+                wire_models.history_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.RESPOND,
+                wire_models.respond_params_to_domain,
+                service.handle_respond,
+                wire_models.respond_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.COMMANDS,
+                wire_models.commands_params_to_domain,
+                service.handle_commands,
+                wire_models.commands_result_from_domain,
+            ),
+        )
+    )
 
 
 class JsonRpcNoiseSession:
@@ -336,9 +347,8 @@ class JsonRpcNoiseSession:
         self._pending_registration = False
         self._registered = False
         if event_observer is not None:
-            self._methods[rpc_domain.METHOD_VISIBILITY] = _make_typed_method(
-                wire_models.VisibilityParams, self._visibility
-            )
+            name, handler = _make_typed_method(contract.VISIBILITY, self._visibility)
+            self._methods[name] = handler
 
     def _on_hello(self, params: wire_models.HelloParams) -> None:
         if not self._registered:

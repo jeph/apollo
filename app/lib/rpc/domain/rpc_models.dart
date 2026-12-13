@@ -1039,8 +1039,6 @@ sealed class RpcServerEvent {
   const new({this.eventId});
 
   final String? eventId;
-
-  String get method;
 }
 
 @immutable
@@ -1060,9 +1058,6 @@ final class PendingMessageServerEvent extends RpcServerEvent {
   final bool isQueued;
   final bool removed;
   final List<ChatAttachment> attachments;
-
-  @override
-  String get method => rpcEventPendingMessage;
 }
 
 @immutable
@@ -1070,9 +1065,6 @@ final class InboxServerEvent extends RpcServerEvent {
   const new({required this.card, super.eventId});
 
   final InboxCard card;
-
-  @override
-  String get method => rpcEventInbox;
 
   @override
   bool operator ==(Object other) =>
@@ -1101,9 +1093,6 @@ final class TurnServerEvent extends RpcServerEvent {
   final int timestampMs;
   final String? clientMessageId;
   final String? error;
-
-  @override
-  String get method => rpcEventTurn;
 
   @override
   bool operator ==(Object other) {
@@ -1163,9 +1152,6 @@ final class MessageServerEvent extends RpcServerEvent {
   final List<RpcActivityStep>? steps;
 
   @override
-  String get method => rpcEventMessage;
-
-  @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is MessageServerEvent &&
@@ -1221,9 +1207,6 @@ final class DeltaServerEvent extends RpcServerEvent {
   final bool reset;
 
   @override
-  String get method => rpcEventDelta;
-
-  @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is DeltaServerEvent &&
@@ -1250,9 +1233,6 @@ final class StepServerEvent extends RpcServerEvent {
   final RpcActivityStep step;
 
   @override
-  String get method => rpcEventStep;
-
-  @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is StepServerEvent &&
@@ -1274,9 +1254,6 @@ final class ConversationReadServerEvent extends RpcServerEvent {
 
   final String conversationId;
   final int throughId;
-
-  @override
-  String get method => rpcEventConversationRead;
 
   @override
   bool operator ==(Object other) =>
@@ -1317,9 +1294,6 @@ final class ConversationServerEvent extends RpcServerEvent {
   final int? updatedAtMs;
 
   @override
-  String get method => rpcEventConversation;
-
-  @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is ConversationServerEvent &&
@@ -1358,9 +1332,6 @@ final class PromptServerEvent extends RpcServerEvent {
   final RpcActivePrompt prompt;
 
   @override
-  String get method => rpcEventPrompt;
-
-  @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is PromptServerEvent &&
@@ -1392,9 +1363,6 @@ final class PromptClosedServerEvent extends RpcServerEvent {
   final int timestampMs;
 
   @override
-  String get method => rpcEventPromptClosed;
-
-  @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is PromptClosedServerEvent &&
@@ -1421,7 +1389,6 @@ final class UnknownServerEvent extends RpcServerEvent {
   new({required this.method, required Map<String, Object?> params})
     : params = Map<String, Object?>.unmodifiable(params);
 
-  @override
   final String method;
   final Map<String, Object?> params;
 }

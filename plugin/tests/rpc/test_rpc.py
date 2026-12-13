@@ -4,10 +4,10 @@ import asyncio
 import base64
 import datetime as dt
 import json
-import pathlib
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    import pathlib
     from collections.abc import Callable
 
 import jsonrpcclient
@@ -28,8 +28,6 @@ from apollo_plugin.rpc import (
     wire_models,
 )
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
-_COMMITTED_SCHEMA_PATH = _REPO_ROOT / schema_export.DEFAULT_SCHEMA_RELATIVE_PATH
 _PUSH_FID = "c1234567890123456789-_"
 _PUSH_REQUEST = "r" * 42 + "A"
 _CHALLENGE = "x" * 42 + "8"
@@ -490,8 +488,8 @@ class TestWireSchemaExport:
     def test_should_render_identical_schema_across_repeated_exports(self) -> None:
         assert schema_export.render_wire_schema() == schema_export.render_wire_schema()
 
-    def test_should_match_committed_wire_schema_file(self) -> None:
-        assert schema_export.check_wire_schema(_COMMITTED_SCHEMA_PATH) is True
+    def test_should_match_committed_schemas_and_relay_types(self) -> None:
+        assert schema_export.main(["--check"]) == 0
 
     def test_should_fail_check_cli_when_schema_file_is_missing(
         self,

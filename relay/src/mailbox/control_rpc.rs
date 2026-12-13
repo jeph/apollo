@@ -1,28 +1,12 @@
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::mailbox::domain::{
     AppIdentity, DeviceId, PluginControlCommand, SessionId, SessionRejection,
 };
+use crate::mailbox::wire;
 use crate::push::authorization::{Enrollment, PushError, Request, Response};
 use crate::push::domain::{self, Delivery, Kind};
-
-pub const JSONRPC_VERSION: &str = "2.0";
-pub const METHOD_APP_CONNECT: &str = "app_connect";
-const METHOD_APP_REJECT: &str = "app_reject";
-pub const METHOD_PING: &str = "ping";
-const METHOD_PUSH: &str = "push";
-const METHOD_BEGIN_PUSH: &str = "begin_push";
-const METHOD_CONFIRM_PUSH: &str = "confirm_push";
-
-pub const ERROR_CODE_PARSE_ERROR: i64 = -32700;
-pub const ERROR_CODE_INVALID_REQUEST: i64 = -32600;
-pub const ERROR_CODE_METHOD_NOT_FOUND: i64 = -32601;
-const ERROR_CODE_INVALID_PARAMS: i64 = -32602;
-const ERROR_CODE_PUSH_DISABLED: i64 = -32001;
-const ERROR_CODE_PUSH_BUSY: i64 = -32002;
-const ERROR_CODE_INVALID_PROOF: i64 = -32003;
-const ERROR_CODE_CHALLENGE_UNAVAILABLE: i64 = -32004;
 
 pub(super) enum ControlAction {
     Reply(String),
@@ -34,63 +18,6 @@ pub(super) enum ControlAction {
         session_id: SessionId,
         rejection: SessionRejection,
     },
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RejectParams {
-    session_id: String,
-    reason: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BeginParams {
-    device_id: String,
-    fid: String,
-    request_id: String,
-    grant: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ConfirmParams {
-    device_id: String,
-    fid: String,
-    request_id: String,
-    challenge: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PushParams {
-    device_id: String,
-    grant: String,
-    conversation_id: String,
-    kind: String,
-    preview: Option<String>,
-}
-
-#[derive(Serialize)]
-struct PushResult {
-    status: &'static str,
-}
-
-#[derive(Debug, Serialize)]
-struct AppConnectParams<'a> {
-    #[serde(rename = "session_id")]
-    session: &'a str,
-    #[serde(rename = "mailbox_id")]
-    mailbox: &'a str,
-    #[serde(flatten)]
-    identity: IdentityParam<'a>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum IdentityParam<'a> {
-    DeviceId(&'a str),
-    ChallengeId(&'a str),
 }
 
 #[derive(Debug, Serialize)]
@@ -105,11 +32,6 @@ struct JsonRpcSuccessResponse<R> {
     jsonrpc: &'static str,
     id: Value,
     result: R,
-}
-
-#[derive(Debug, Serialize)]
-struct PingResult {
-    ok: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -132,19 +54,26 @@ pub fn encode_control_command(command: &PluginControlCommand) -> Result<String, 
             mailbox_id,
             identity,
         } => {
-            let notification = JsonRpcNotification {
-                jsonrpc: JSONRPC_VERSION,
-                method: METHOD_APP_CONNECT,
-                params: AppConnectParams {
-                    session: session_id.as_str(),
-                    mailbox: mailbox_id.as_str(),
-                    identity: match identity {
-                        AppIdentity::Device(device) => IdentityParam::DeviceId(device.as_str()),
-                        AppIdentity::PairingChallenge(challenge) => {
-                            IdentityParam::ChallengeId(challenge.as_str())
-                        }
-                    },
+            let session_id = session_id.as_str();
+            let mailbox_id = mailbox_id.as_str();
+            let params = match identity {
+                AppIdentity::Device(device) => wire::AppConnectParams::DeviceConnect {
+                    session_id,
+                    mailbox_id,
+                    device_id: device.as_str(),
                 },
+                AppIdentity::PairingChallenge(challenge) => {
+                    wire::AppConnectParams::ChallengeConnect {
+                        session_id,
+                        mailbox_id,
+                        challenge_id: challenge.as_str(),
+                    }
+                }
+            };
+            let notification = JsonRpcNotification {
+                jsonrpc: wire::JSONRPC_VERSION,
+                method: wire::METHOD_APP_CONNECT,
+                params,
             };
             serde_json::to_string(&notification)
         }
@@ -154,7 +83,7 @@ pub fn encode_control_command(command: &PluginControlCommand) -> Result<String, 
 #[must_use]
 pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
     let Ok(mut value) = serde_json::from_str::<Value>(raw) else {
-        return encode_error(Value::Null, ERROR_CODE_PARSE_ERROR, "parse error")
+        return encode_error(Value::Null, wire::ERROR_CODE_PARSE_ERROR, "parse error")
             .map(ControlAction::Reply);
     };
     let Some(object) = value.as_object_mut() else {
@@ -164,7 +93,9 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
     let Some(Value::String(method)) = object.remove("method") else {
         return invalid_request();
     };
-    if object.get("jsonrpc").and_then(Value::as_str) != Some(JSONRPC_VERSION) || method.is_empty() {
+    if object.get("jsonrpc").and_then(Value::as_str) != Some(wire::JSONRPC_VERSION)
+        || method.is_empty()
+    {
         return invalid_request();
     }
     let Some(id) = id else {
@@ -175,33 +106,36 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
     }
 
     let reply = match method.as_str() {
-        METHOD_PING => encode_success(id, PingResult { ok: true }),
-        METHOD_PUSH | METHOD_BEGIN_PUSH | METHOD_CONFIRM_PUSH => {
+        wire::METHOD_PING => encode_success(id, wire::PingResult { ok: true }),
+        wire::METHOD_PUSH | wire::METHOD_BEGIN_PUSH | wire::METHOD_CONFIRM_PUSH => {
             if let Some(request) = decode_push(&method, object.remove("params")) {
                 return Some(ControlAction::Push { id, request });
             }
-            encode_error(id, ERROR_CODE_INVALID_PARAMS, "invalid params")
+            encode_error(id, wire::ERROR_CODE_INVALID_PARAMS, "invalid params")
         }
-        _ => encode_error(id, ERROR_CODE_METHOD_NOT_FOUND, "method not found"),
+        _ => encode_error(id, wire::ERROR_CODE_METHOD_NOT_FOUND, "method not found"),
     };
     reply.map(ControlAction::Reply)
 }
 
 fn invalid_request() -> Option<ControlAction> {
-    encode_error(Value::Null, ERROR_CODE_INVALID_REQUEST, "invalid request")
-        .map(ControlAction::Reply)
+    encode_error(
+        Value::Null,
+        wire::ERROR_CODE_INVALID_REQUEST,
+        "invalid request",
+    )
+    .map(ControlAction::Reply)
 }
 
 fn decode_notification(method: &str, params: Option<Value>) -> Option<ControlAction> {
-    if method != METHOD_APP_REJECT {
+    if method != wire::METHOD_APP_REJECT {
         return None;
     }
     let params = params.filter(Value::is_object)?;
-    let params: RejectParams = serde_json::from_value(params).ok()?;
-    let rejection = match params.reason.as_str() {
-        "unauthorized" => SessionRejection::Unauthorized,
-        "busy" => SessionRejection::Busy,
-        _ => return None,
+    let params: wire::AppRejectParams = serde_json::from_value(params).ok()?;
+    let rejection = match params.reason {
+        wire::SessionRejection::Unauthorized => SessionRejection::Unauthorized,
+        wire::SessionRejection::Busy => SessionRejection::Busy,
     };
     Some(ControlAction::Reject {
         session_id: SessionId::new(params.session_id).ok()?,
@@ -212,25 +146,32 @@ fn decode_notification(method: &str, params: Option<Value>) -> Option<ControlAct
 fn decode_push(method: &str, value: Option<Value>) -> Option<Request> {
     let value = value.filter(Value::is_object)?;
     match method {
-        METHOD_BEGIN_PUSH => {
-            let p: BeginParams = serde_json::from_value(value).ok()?;
+        wire::METHOD_BEGIN_PUSH => {
+            let p: wire::BeginPushParams = serde_json::from_value(value).ok()?;
             let enrollment = Enrollment::new(p.device_id, p.fid, p.request_id)?;
             Some(Request::Begin {
                 enrollment,
                 grant: p.grant,
             })
         }
-        METHOD_CONFIRM_PUSH => {
-            let p: ConfirmParams = serde_json::from_value(value).ok()?;
+        wire::METHOD_CONFIRM_PUSH => {
+            let p: wire::ConfirmPushParams = serde_json::from_value(value).ok()?;
             let enrollment = Enrollment::new(p.device_id, p.fid, p.request_id)?;
             Some(Request::Confirm {
                 enrollment,
                 challenge: p.challenge,
             })
         }
-        METHOD_PUSH => {
-            let p: PushParams = serde_json::from_value(value).ok()?;
-            let kind = Kind::parse(&p.kind)?;
+        wire::METHOD_PUSH => {
+            let p: wire::PushParams = serde_json::from_value(value).ok()?;
+            let kind = match p.kind {
+                wire::Kind::Reply => Kind::Reply,
+                wire::Kind::Waiting => Kind::Waiting,
+                wire::Kind::Inbox => Kind::Inbox,
+                wire::Kind::Failure => Kind::Failure,
+                wire::Kind::QuestionTimeout => Kind::QuestionTimeout,
+                wire::Kind::ApprovalTimeout => Kind::ApprovalTimeout,
+            };
             if !domain::valid_content(&p.conversation_id, kind, p.preview.as_deref()) {
                 return None;
             }
@@ -253,24 +194,28 @@ pub(super) fn encode_push_response(
     match outcome {
         Ok(Response::Delivery(delivery)) => {
             let status = match delivery {
-                Delivery::Sent => "sent",
-                Delivery::DeadToken => "dead_token",
-                Delivery::Failed => "failed",
+                Delivery::Sent => wire::Delivery::Sent,
+                Delivery::DeadToken => wire::Delivery::DeadToken,
+                Delivery::Failed => wire::Delivery::Failed,
             };
-            encode_success(id, PushResult { status })
+            encode_success(id, wire::PushResult { status })
         }
         Ok(Response::Authorized(authorized)) => {
-            encode_success(id, serde_json::json!({"authorized":authorized}))
+            encode_success(id, wire::BeginPushResult { authorized })
         }
-        Ok(Response::Issued(grant)) => encode_success(id, serde_json::json!({"grant":grant})),
-        Err(PushError::Disabled) => encode_error(id, ERROR_CODE_PUSH_DISABLED, "push disabled"),
-        Err(PushError::Busy) => encode_error(id, ERROR_CODE_PUSH_BUSY, "push busy"),
+        Ok(Response::Issued(grant)) => {
+            encode_success(id, wire::ConfirmPushResult { grant: &grant })
+        }
+        Err(PushError::Disabled) => {
+            encode_error(id, wire::ERROR_CODE_PUSH_DISABLED, "push disabled")
+        }
+        Err(PushError::Busy) => encode_error(id, wire::ERROR_CODE_PUSH_BUSY, "push busy"),
         Err(PushError::InvalidProof) => {
-            encode_error(id, ERROR_CODE_INVALID_PROOF, "invalid push proof")
+            encode_error(id, wire::ERROR_CODE_INVALID_PROOF, "invalid push proof")
         }
         Err(PushError::Unavailable) => encode_error(
             id,
-            ERROR_CODE_CHALLENGE_UNAVAILABLE,
+            wire::ERROR_CODE_CHALLENGE_UNAVAILABLE,
             "challenge unavailable",
         ),
     }
@@ -282,7 +227,7 @@ fn is_valid_jsonrpc_id(value: &Value) -> bool {
 
 fn encode_success<R: Serialize>(id: Value, result: R) -> Option<String> {
     let response = JsonRpcSuccessResponse {
-        jsonrpc: JSONRPC_VERSION,
+        jsonrpc: wire::JSONRPC_VERSION,
         id,
         result,
     };
@@ -291,7 +236,7 @@ fn encode_success<R: Serialize>(id: Value, result: R) -> Option<String> {
 
 fn encode_error(id: Value, code: i64, message: &str) -> Option<String> {
     let response = JsonRpcErrorResponse {
-        jsonrpc: JSONRPC_VERSION,
+        jsonrpc: wire::JSONRPC_VERSION,
         id,
         error: JsonRpcErrorBody { code, message },
     };
@@ -306,9 +251,6 @@ mod control_rpc_codec {
     use serde_json::json;
 
     use super::ControlAction;
-    use super::ERROR_CODE_INVALID_REQUEST;
-    use super::ERROR_CODE_METHOD_NOT_FOUND;
-    use super::ERROR_CODE_PARSE_ERROR;
     use super::encode_control_command;
     use super::handle_incoming_message;
     use crate::mailbox::domain::AppIdentity;
@@ -318,6 +260,9 @@ mod control_rpc_codec {
     use crate::mailbox::domain::PluginControlCommand;
     use crate::mailbox::domain::SessionId;
     use crate::mailbox::domain::SessionRejection;
+    use crate::mailbox::wire::{
+        ERROR_CODE_INVALID_REQUEST, ERROR_CODE_METHOD_NOT_FOUND, ERROR_CODE_PARSE_ERROR,
+    };
 
     fn read_reply(raw: &str) -> Result<Value, Box<dyn Error>> {
         let Some(ControlAction::Reply(reply)) = handle_incoming_message(raw) else {
@@ -441,6 +386,7 @@ mod control_rpc_codec {
     fn should_ignore_malformed_app_reject_notifications() {
         for params in [
             json!({ "session_id": "sess-123", "reason": "bored" }),
+            json!({ "session_id": "sess-123", "reason": {"busy": null} }),
             json!({ "session_id": "bad id", "reason": "busy" }),
             json!({ "session_id": "sess-123" }),
             json!({ "session_id": "sess-123", "reason": "busy", "extra": true }),
@@ -453,6 +399,25 @@ mod control_rpc_codec {
                 handle_incoming_message(&raw).is_none(),
                 "expected '{raw}' to be ignored"
             );
+        }
+    }
+
+    #[test]
+    fn should_treat_missing_and_null_grants_as_new_enrollments() {
+        let fid = "c1234567890123456789-_";
+        let nonce = "A".repeat(43);
+        for params in [
+            json!({"device_id":"dev-1", "fid":fid, "request_id":nonce}),
+            json!({"device_id":"dev-1", "fid":fid, "request_id":nonce, "grant":null}),
+        ] {
+            let raw = json!({"jsonrpc":"2.0", "id":1, "method":"begin_push", "params":params});
+            assert!(matches!(
+                handle_incoming_message(&raw.to_string()),
+                Some(ControlAction::Push {
+                    request: super::Request::Begin { grant: None, .. },
+                    ..
+                })
+            ));
         }
     }
 

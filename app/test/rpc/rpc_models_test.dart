@@ -204,7 +204,7 @@ void main() {
 
     test('should parse turn, message, and delta server notifications into '
         'typed domain events', () {
-      final turnEvent = tryParseServerEvent(
+      final turnEvent = parseServerEvents(
         method: 'turn',
         rawParams: {
           'conversation_id': 'conv-1',
@@ -215,7 +215,7 @@ void main() {
         },
       );
       expect(
-        turnEvent,
+        turnEvent.single,
         equals(
           const TurnServerEvent(
             conversationId: 'conv-1',
@@ -226,7 +226,7 @@ void main() {
         ),
       );
 
-      final messageEvent = tryParseServerEvent(
+      final messageEvent = parseServerEvents(
         method: 'message',
         rawParams: {
           'conversation_id': 'conv-1',
@@ -238,7 +238,7 @@ void main() {
         },
       );
       expect(
-        messageEvent,
+        messageEvent.single,
         equals(
           const MessageServerEvent(
             conversationId: 'conv-1',
@@ -250,7 +250,7 @@ void main() {
         ),
       );
 
-      final deltaEvent = tryParseServerEvent(
+      final deltaEvent = parseServerEvents(
         method: 'delta',
         rawParams: {
           'conversation_id': 'conv-1',
@@ -260,7 +260,7 @@ void main() {
         },
       );
       expect(
-        deltaEvent,
+        deltaEvent.single,
         equals(
           const DeltaServerEvent(
             conversationId: 'conv-1',
@@ -275,7 +275,7 @@ void main() {
     test('should drop turn, message, or delta events with unknown enum values '
         'or malformed payloads instead of throwing', () {
       expect(
-        tryParseServerEvent(
+        parseServerEvents(
           method: 'turn',
           rawParams: {
             'conversation_id': 'conv-1',
@@ -285,10 +285,10 @@ void main() {
             'error': null,
           },
         ),
-        isNull,
+        isEmpty,
       );
       expect(
-        tryParseServerEvent(
+        parseServerEvents(
           method: 'message',
           rawParams: {
             'conversation_id': 'conv-1',
@@ -299,10 +299,10 @@ void main() {
             'client_message_id': null,
           },
         ),
-        isNull,
+        isEmpty,
       );
       expect(
-        tryParseServerEvent(
+        parseServerEvents(
           method: 'delta',
           rawParams: {
             'conversation_id': 'conv-1',
@@ -311,12 +311,47 @@ void main() {
             'reset': false,
           },
         ),
-        isNull,
+        isEmpty,
       );
       expect(
-        tryParseServerEvent(method: 'turn', rawParams: 'not-a-map'),
-        isNull,
+        parseServerEvents(method: 'turn', rawParams: 'not-a-map'),
+        isEmpty,
       );
+    });
+
+    test(
+      'should drop the whole activity batch if a later step is malformed',
+      () {
+        final events = parseServerEvents(
+          method: 'activity',
+          rawParams: {
+            'steps': [
+              {
+                'conversation_id': 'conv-1',
+                'step_id': 's1',
+                'kind': 'thought',
+                'status': 'running',
+                'timestamp_ms': 1700000000000,
+              },
+              {'step_id': 's2'},
+            ],
+          },
+        );
+
+        expect(events, isEmpty);
+      },
+    );
+
+    test('should retain an unknown event even without object params', () {
+      final event =
+          parseServerEvents(
+                method: 'future_event',
+                rawParams: ['unexpected'],
+              ).single
+              as UnknownServerEvent;
+
+      expect(event.method, 'future_event');
+      expect(event.params, isEmpty);
     });
 
     test('should map unauthorized and gateway_unavailable error reasons', () {

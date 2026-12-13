@@ -415,6 +415,7 @@
       "type": "object"
     },
     "ClearPushResult": {
+      "additionalProperties": false,
       "properties": {},
       "title": "ClearPushResult",
       "type": "object"
@@ -484,6 +485,7 @@
       "type": "object"
     },
     "ConfirmPushResult": {
+      "additionalProperties": false,
       "properties": {},
       "title": "ConfirmPushResult",
       "type": "object"
@@ -844,6 +846,7 @@
           "items": {
             "$ref": "#/$defs/AttachmentWire"
           },
+          "minItems": 1,
           "title": "Attachments",
           "type": "array"
         },
@@ -867,6 +870,7 @@
           "items": {
             "type": "string"
           },
+          "minItems": 1,
           "title": "Merged Client Message Ids",
           "type": "array"
         },
@@ -881,6 +885,7 @@
           "items": {
             "type": "integer"
           },
+          "minItems": 1,
           "title": "Steering Lines",
           "type": "array"
         },
@@ -1095,6 +1100,7 @@
           "items": {
             "$ref": "#/$defs/AttachmentWire"
           },
+          "minItems": 1,
           "title": "Attachments",
           "type": "array"
         },
@@ -1136,6 +1142,7 @@
           "items": {
             "type": "string"
           },
+          "minItems": 1,
           "title": "Merged Client Message Ids",
           "type": "array"
         },
@@ -1158,6 +1165,7 @@
           "items": {
             "type": "integer"
           },
+          "minItems": 1,
           "title": "Steering Lines",
           "type": "array"
         },
@@ -1873,6 +1881,7 @@
             "$ref": "#/$defs/UploadWire"
           },
           "maxItems": 25,
+          "minItems": 1,
           "title": "Attachments",
           "type": "array"
         },
@@ -1906,8 +1915,7 @@
       "required": [
         "conversation_id",
         "client_message_id",
-        "text",
-        "inbox_card_id"
+        "text"
       ],
       "title": "SendParams",
       "type": "object"
@@ -1918,6 +1926,7 @@
           "items": {
             "$ref": "#/$defs/AttachmentWire"
           },
+          "minItems": 1,
           "title": "Attachments",
           "type": "array"
         },
@@ -2610,7 +2619,7 @@
     "pair_result": {
       "$ref": "#/$defs/PairResult"
     },
-    "pending_message_params": {
+    "pending_message_event_params": {
       "$ref": "#/$defs/PendingMessageParams"
     },
     "prompt_closed_event_params": {
@@ -2684,10 +2693,8 @@
     }
   },
   "required": [
+    "rpc_error_data",
     "hello_params",
-    "visibility_params",
-    "visibility_result",
-    "activity_event_params",
     "hello_result",
     "pair_params",
     "pair_result",
@@ -2699,17 +2706,16 @@
     "clear_push_result",
     "ack_params",
     "ack_result",
-    "send_params",
-    "send_result",
     "upload_chunk_params",
     "upload_chunk_result",
+    "send_params",
+    "send_result",
     "get_attachment_params",
     "get_attachment_result",
-    "stop_params",
-    "stop_result",
     "cancel_queued_params",
     "cancel_queued_result",
-    "pending_message_params",
+    "stop_params",
+    "stop_result",
     "sync_params",
     "sync_result",
     "read_inbox_params",
@@ -2726,17 +2732,132 @@
     "respond_result",
     "commands_params",
     "commands_result",
+    "visibility_params",
+    "visibility_result",
     "turn_event_params",
     "message_event_params",
+    "pending_message_event_params",
     "delta_event_params",
     "step_event_params",
+    "activity_event_params",
     "conversation_event_params",
     "conversation_read_event_params",
     "inbox_event_params",
     "prompt_event_params",
-    "prompt_closed_event_params",
-    "rpc_error_data"
+    "prompt_closed_event_params"
   ],
   "title": "ApolloWireSchema",
-  "type": "object"
+  "type": "object",
+  "x-rpc": {
+    "errors": {
+      "conflict": -32006,
+      "gateway_unavailable": -32004,
+      "invalid_params": -32602,
+      "not_found": -32005,
+      "pairing_unavailable": -32002,
+      "unauthorized": -32003,
+      "unsupported_protocol_version": -32001
+    },
+    "events": {
+      "activity": "ActivityEventParams",
+      "conversation": "ConversationEventParams",
+      "conversation_read": "ConversationReadEventParams",
+      "delta": "DeltaEventParams",
+      "inbox": "InboxCardWire",
+      "message": "MessageEventParams",
+      "pending_message": "PendingMessageParams",
+      "prompt": "PromptEventParams",
+      "prompt_closed": "PromptClosedEventParams",
+      "step": "StepEventParams",
+      "turn": "TurnEventParams"
+    },
+    "legacy_reasons": [
+      "pairing_expired"
+    ],
+    "methods": {
+      "ack": {
+        "params": "AckParams",
+        "result": "AckResult"
+      },
+      "begin_push": {
+        "params": "BeginPushParams",
+        "result": "BeginPushResult"
+      },
+      "cancel_queued": {
+        "params": "CancelQueuedParams",
+        "result": "CancelQueuedResult"
+      },
+      "clear_push": {
+        "params": "ClearPushParams",
+        "result": "ClearPushResult"
+      },
+      "commands": {
+        "params": "CommandsParams",
+        "result": "CommandsResult"
+      },
+      "confirm_push": {
+        "params": "ConfirmPushParams",
+        "result": "ConfirmPushResult"
+      },
+      "delete": {
+        "params": "DeleteParams",
+        "result": "DeleteResult"
+      },
+      "get_attachment": {
+        "params": "GetAttachmentParams",
+        "result": "GetAttachmentResult"
+      },
+      "hello": {
+        "params": "HelloParams",
+        "result": "HelloResult"
+      },
+      "history": {
+        "params": "HistoryParams",
+        "result": "HistoryResult"
+      },
+      "pair": {
+        "params": "PairParams",
+        "result": "PairResult"
+      },
+      "read_conversation": {
+        "params": "ReadConversationParams",
+        "result": "ReadConversationResult"
+      },
+      "read_inbox": {
+        "params": "ReadInboxParams",
+        "result": "ReadInboxResult"
+      },
+      "rename": {
+        "params": "RenameParams",
+        "result": "RenameResult"
+      },
+      "respond": {
+        "params": "RespondParams",
+        "result": "RespondResult"
+      },
+      "send": {
+        "params": "SendParams",
+        "result": "SendResult"
+      },
+      "stop": {
+        "params": "StopParams",
+        "result": "StopResult"
+      },
+      "sync": {
+        "params": "SyncParams",
+        "result": "SyncResult"
+      },
+      "upload_chunk": {
+        "params": "UploadChunkParams",
+        "result": "UploadChunkResult"
+      }
+    },
+    "notifications": {
+      "visibility": "VisibilityParams"
+    },
+    "standard_errors": {
+      "method_not_found": -32601,
+      "parse_error": -32700
+    }
+  }
 }

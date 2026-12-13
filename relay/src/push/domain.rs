@@ -27,20 +27,6 @@ impl Kind {
             Self::ApprovalTimeout => "approval_timeout",
         }
     }
-
-    #[must_use]
-    pub fn parse(value: &str) -> Option<Self> {
-        [
-            Self::Reply,
-            Self::Waiting,
-            Self::Inbox,
-            Self::Failure,
-            Self::QuestionTimeout,
-            Self::ApprovalTimeout,
-        ]
-        .into_iter()
-        .find(|kind| kind.as_str() == value)
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

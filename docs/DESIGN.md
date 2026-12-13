@@ -429,34 +429,15 @@ Rules:
 Message definitions:
 
 - **One definition, in the plugin.** Every call, reply and event is a Pydantic class in the plugin. Those classes are the source of truth for the protocol. Hermes already ships Pydantic.
-- **JSON Schema in between.** Pydantic exports the classes as a JSON Schema file, which is kept in the repository.
-- **The Dart classes are generated** from that file with `quicktype`. Nobody edits them by hand.
-- **A change starts in the plugin:** change the Pydantic class, export the schema, regenerate the Dart. If either side still uses the old shape, its type checker fails.
+- **JSON Schema in between.** The plugin exports the Pydantic classes to `schema/wire_schema.json`. Its `x-rpc` section associates methods with parameter and result types, distinguishes notifications and events, and lists error codes and reasons.
+- **The Dart classes are generated** from the schema definitions. The Dart generator reads `x-rpc` to produce typed calls, event dispatch and constants. The adapters map these types to the app's domain.
+- **A change starts in the plugin.** Update the Python definitions and [regenerate the protocol files](../README.md#protocol-generation).
 - The plugin checks what it receives against the same classes.
 - These are wire types. Each side maps them to its own domain types at the edge, as `AGENTS.md` requires.
-- The relay cannot read the messages it forwards, so it needs none of this. Its own few messages with the plugin belong to the relay's interface.
-- Proposed: a check that fails when the schema file or the Dart classes are out of date with the Pydantic classes. Generating twice gave identical files, so the check can be a plain comparison.
-- `quicktype` is a Node tool, so generating the Dart needs Node on the developer's machine. It is not part of the app.
-- Not chosen: a JSON Schema file written by hand, with code generated for both sides. Neither side would own the protocol, but it is a third thing to maintain.
-- `quicktype` has about 14,000 stars on GitHub and its latest release is v26.0.0, from July 2026 (read 2026-12-11).
-
-Tried on 2026-12-11, as a throwaway outside the repository. Ten sample messages were written as Pydantic classes (2.14.4), exported, and turned into Dart by `quicktype` 26.0.0 (Dart 3.14.3):
-
-- The generated Dart is null-safe: 445 lines for the ten messages.
-- Fifteen sample messages went from Python to Dart and back and came out equal, including text with emoji, quotes and line breaks. A field the app does not know is ignored.
-- A Dart client and a Python server exchanged three calls and four events over a WebSocket, typed at both ends, using `json_rpc_2` 4.1.0 with `jsonrpcserver` 5.2.0 and `jsonrpcclient` 4.2.1. A call with wrong fields was refused with the standard "invalid params" error, and an unknown call with "method not found".
-- App code using the generated classes passed `dart analyze --fatal-infos` under the app's lint rules.
-
-What the test showed must be done:
-
-- **The generated file is kept out of analysis.** On its own it fails the app's lint rules: 279 findings, 53 of them strict-cast errors. `quicktype`'s `json_serializable` and `freezed` modes fail too. It is named `*.g.dart`, which the app's analysis settings already exclude as generated code. It still has to be run through `dart format` after generating.
-- **Export for sending, with defaults required.** The schema is exported in Pydantic's serialization mode with `json_schema_serialization_defaults_required` set. Without it, a field with a default becomes optional in Dart, the app sends `null` for it, and Pydantic refuses the message.
-- **The plugin sends every field,** including ones at their default. A message with one left out could not be read by the app.
-- **No "one of several shapes" in a message.** `quicktype` merges the shapes into a single class with every field optional. So a question, an approval and a menu each need their own event name or their own slot, not one field that can hold any of them.
-- **A fixed set of values cannot grow quietly.** A value the app does not know, such as a new turn state, makes that whole message unreadable to it. Proposed: the app drops a message it cannot read instead of failing, and a field expected to gain values is a plain string.
-- Fixed values come out in capitals in Dart, such as `TurnState.FINISHED`.
-
-Not tried: inside the Flutter app, through Noise and the relay, and `jsonrpcserver` 6.0.
+- The relay cannot read encrypted app messages. Python defines its separate control protocol with the plugin and generates `schema/relay_schema.json` and the Rust wire types. The relay handles authorization and delivery in Rust.
+- Both generators support `--check`. Tests compare the committed files with fresh output to detect stale schemas or bindings.
+- **Omission and null have different meanings.** The generator reads Pydantic's serialization schema. A required nullable field keeps its `null` value. For example, `respond.choices` is `null` for a single choice and an array for a multi-select answer. Optional fields such as `send.inbox_card_id` are omitted when absent. An empty inbox is sent as `inbox: []` on every sync.
+- **Supported shapes.** The app protocol uses objects, string enums, strings, integers, booleans, lists and nullable fields. Separate fields distinguish the different prompt types. Extend the generator when adding a new shape.
 
 Considered and not chosen:
 

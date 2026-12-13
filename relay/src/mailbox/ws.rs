@@ -2084,6 +2084,7 @@ mod mailbox_ws {
             json!({"conversation_id":"thread", "kind":"reply"}),
             json!({"token":"private", "conversation_id":"thread", "kind":"reply"}),
             json!({"grant":"private","device_id":DEVICE,"token":"private", "conversation_id":"thread", "kind":"reply"}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":{"reply":null}}),
             json!({"token":"private", "conversation_id":"thread", "kind":"Reply"}),
             json!({"token":"private", "conversation_id":"thread", "kind":"inbox"}),
             json!({"token":"private", "conversation_id":"thread", "kind":"reply", "extra":"hidden"}),

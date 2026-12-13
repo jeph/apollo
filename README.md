@@ -187,6 +187,19 @@ Back up the grant key and keep it across restarts. When rotating it, put the new
 
 Run the commands below from the repository root. The local stack needs Docker Compose v2 and [uv](https://docs.astral.sh/uv/). Install Rust for relay work and Flutter for app work.
 
+### Protocol generation
+
+Python owns both protocols. For encrypted app RPC, edit the Pydantic models in `plugin/src/apollo_plugin/rpc/wire_models.py` and the method and event bindings in `rpc/contract.py`. For plugin ↔ relay control messages, edit the Python definitions under `plugin/src/apollo_plugin/relay/`.
+
+Regenerate the two JSON schemas and the Rust relay types, then regenerate the Dart models and bindings. Commit the generated files with the Python changes.
+
+```bash
+uv run --project plugin apollo-export-schema
+(cd app && dart run tool/generate_wire_types.dart)
+```
+
+Both commands accept `--check` to report stale files without rewriting them. The Dart generator uses the Dart SDK supplied by Flutter.
+
 ### Local Docker stack
 
 Pick a unique task ID in place of `my-task`. Each `apollo-<task-id>` Compose project gets its own network, Hermes volume and loopback ports. You can run several stacks at once.

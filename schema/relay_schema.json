@@ -1,0 +1,678 @@
+{
+  "$defs": {
+    "AppConnect": {
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0",
+          "default": "2.0",
+          "title": "Jsonrpc",
+          "type": "string"
+        },
+        "method": {
+          "const": "app_connect",
+          "default": "app_connect",
+          "title": "Method",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AppConnectParams"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "title": "AppConnect",
+      "type": "object"
+    },
+    "AppConnectParams": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DeviceConnect"
+        },
+        {
+          "$ref": "#/$defs/ChallengeConnect"
+        }
+      ],
+      "not": {
+        "required": [
+          "device_id",
+          "challenge_id"
+        ]
+      },
+      "title": "AppConnectParams"
+    },
+    "AppReject": {
+      "not": {
+        "required": [
+          "id"
+        ]
+      },
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0",
+          "default": "2.0",
+          "title": "Jsonrpc",
+          "type": "string"
+        },
+        "method": {
+          "const": "app_reject",
+          "default": "app_reject",
+          "title": "Method",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AppRejectParams"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "title": "AppReject",
+      "type": "object"
+    },
+    "AppRejectParams": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/SessionRejection"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "reason"
+      ],
+      "title": "AppRejectParams",
+      "type": "object"
+    },
+    "BeginPush": {
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Id"
+        },
+        "jsonrpc": {
+          "const": "2.0",
+          "default": "2.0",
+          "title": "Jsonrpc",
+          "type": "string"
+        },
+        "method": {
+          "const": "begin_push",
+          "default": "begin_push",
+          "title": "Method",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/BeginPushParams"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method",
+        "params"
+      ],
+      "title": "BeginPush",
+      "type": "object"
+    },
+    "BeginPushParams": {
+      "additionalProperties": false,
+      "properties": {
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "fid": {
+          "title": "Fid",
+          "type": "string"
+        },
+        "grant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_id",
+        "fid",
+        "request_id"
+      ],
+      "title": "BeginPushParams",
+      "type": "object"
+    },
+    "BeginPushResult": {
+      "additionalProperties": false,
+      "properties": {
+        "authorized": {
+          "title": "Authorized",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "authorized"
+      ],
+      "title": "BeginPushResult",
+      "type": "object"
+    },
+    "ChallengeConnect": {
+      "properties": {
+        "challenge_id": {
+          "pattern": "\\S",
+          "title": "Challenge Id",
+          "type": "string"
+        },
+        "mailbox_id": {
+          "pattern": "\\S",
+          "title": "Mailbox Id",
+          "type": "string"
+        },
+        "session_id": {
+          "pattern": "\\S",
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "mailbox_id",
+        "challenge_id"
+      ],
+      "title": "ChallengeConnect",
+      "type": "object"
+    },
+    "ConfirmPush": {
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Id"
+        },
+        "jsonrpc": {
+          "const": "2.0",
+          "default": "2.0",
+          "title": "Jsonrpc",
+          "type": "string"
+        },
+        "method": {
+          "const": "confirm_push",
+          "default": "confirm_push",
+          "title": "Method",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ConfirmPushParams"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method",
+        "params"
+      ],
+      "title": "ConfirmPush",
+      "type": "object"
+    },
+    "ConfirmPushParams": {
+      "additionalProperties": false,
+      "properties": {
+        "challenge": {
+          "title": "Challenge",
+          "type": "string"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "fid": {
+          "title": "Fid",
+          "type": "string"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_id",
+        "fid",
+        "request_id",
+        "challenge"
+      ],
+      "title": "ConfirmPushParams",
+      "type": "object"
+    },
+    "ConfirmPushResult": {
+      "additionalProperties": false,
+      "properties": {
+        "grant": {
+          "maxLength": 256,
+          "pattern": "^[!-~]+$",
+          "title": "Grant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "grant"
+      ],
+      "title": "ConfirmPushResult",
+      "type": "object"
+    },
+    "Delivery": {
+      "enum": [
+        "sent",
+        "dead_token",
+        "failed"
+      ],
+      "title": "Delivery",
+      "type": "string"
+    },
+    "DeviceConnect": {
+      "properties": {
+        "device_id": {
+          "pattern": "\\S",
+          "title": "Device Id",
+          "type": "string"
+        },
+        "mailbox_id": {
+          "pattern": "\\S",
+          "title": "Mailbox Id",
+          "type": "string"
+        },
+        "session_id": {
+          "pattern": "\\S",
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "mailbox_id",
+        "device_id"
+      ],
+      "title": "DeviceConnect",
+      "type": "object"
+    },
+    "Error": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "Error",
+      "type": "object"
+    },
+    "ErrorCode": {
+      "enum": [
+        -32700,
+        -32600,
+        -32601,
+        -32602,
+        -32001,
+        -32002,
+        -32003,
+        -32004
+      ],
+      "title": "ErrorCode",
+      "type": "integer",
+      "x-names": [
+        "PARSE_ERROR",
+        "INVALID_REQUEST",
+        "METHOD_NOT_FOUND",
+        "INVALID_PARAMS",
+        "PUSH_DISABLED",
+        "PUSH_BUSY",
+        "INVALID_PROOF",
+        "CHALLENGE_UNAVAILABLE"
+      ]
+    },
+    "Failure": {
+      "not": {
+        "required": [
+          "result"
+        ]
+      },
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/Error"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Id"
+        },
+        "jsonrpc": {
+          "const": "2.0",
+          "default": "2.0",
+          "title": "Jsonrpc",
+          "type": "string"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "error"
+      ],
+      "title": "Failure",
+      "type": "object"
+    },
+    "Kind": {
+      "enum": [
+        "reply",
+        "waiting",
+        "inbox",
+        "failure",
+        "question_timeout",
+        "approval_timeout"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "Ping": {
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Id"
+        },
+        "jsonrpc": {
+          "const": "2.0",
+          "default": "2.0",
+          "title": "Jsonrpc",
+          "type": "string"
+        },
+        "method": {
+          "const": "ping",
+          "default": "ping",
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "title": "Ping",
+      "type": "object"
+    },
+    "PingResult": {
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "title": "PingResult",
+      "type": "object"
+    },
+    "Push": {
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Id"
+        },
+        "jsonrpc": {
+          "const": "2.0",
+          "default": "2.0",
+          "title": "Jsonrpc",
+          "type": "string"
+        },
+        "method": {
+          "const": "push",
+          "default": "push",
+          "title": "Method",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/PushParams"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method",
+        "params"
+      ],
+      "title": "Push",
+      "type": "object"
+    },
+    "PushParams": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "grant": {
+          "title": "Grant",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "preview": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preview"
+        }
+      },
+      "required": [
+        "device_id",
+        "grant",
+        "conversation_id",
+        "kind"
+      ],
+      "title": "PushParams",
+      "type": "object"
+    },
+    "PushResult": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/Delivery"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "PushResult",
+      "type": "object"
+    },
+    "SessionRejection": {
+      "enum": [
+        "unauthorized",
+        "busy"
+      ],
+      "title": "SessionRejection",
+      "type": "string"
+    },
+    "Success": {
+      "not": {
+        "required": [
+          "error"
+        ]
+      },
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Id"
+        },
+        "jsonrpc": {
+          "const": "2.0",
+          "default": "2.0",
+          "title": "Jsonrpc",
+          "type": "string"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PingResult"
+            },
+            {
+              "$ref": "#/$defs/BeginPushResult"
+            },
+            {
+              "$ref": "#/$defs/ConfirmPushResult"
+            },
+            {
+              "$ref": "#/$defs/PushResult"
+            }
+          ],
+          "title": "Result"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "title": "Success",
+      "type": "object"
+    }
+  },
+  "anyOf": [
+    {
+      "$ref": "#/$defs/AppConnect"
+    },
+    {
+      "$ref": "#/$defs/AppReject"
+    },
+    {
+      "$ref": "#/$defs/Ping"
+    },
+    {
+      "$ref": "#/$defs/BeginPush"
+    },
+    {
+      "$ref": "#/$defs/ConfirmPush"
+    },
+    {
+      "$ref": "#/$defs/Push"
+    },
+    {
+      "$ref": "#/$defs/Success"
+    },
+    {
+      "$ref": "#/$defs/Failure"
+    }
+  ],
+  "title": "RelaySchema"
+}

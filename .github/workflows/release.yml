@@ -139,11 +139,8 @@ jobs:
       - *setup-uv
       - name: Prepare the Python peer for the handshake tests
         run: uv sync --locked --project plugin
-      - name: Install pnpm for the wire schema check
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 12.26.0
-          cache: false
+      - name: Check the app and relay contracts
+        run: uv run --locked --project plugin apollo-export-schema --check
       - &flutter
         name: Install verified Flutter SDK
         run: bash .github/release/flutter.sh

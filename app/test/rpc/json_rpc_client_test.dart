@@ -17,6 +17,7 @@ import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/noise_stream_channel.dart';
+import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
@@ -775,6 +776,29 @@ void main() {
       );
     });
 
+    test('should reject nonempty push acknowledgements', () async {
+      final gateway = await _connectChat((peer) {
+        peer
+          ..registerMethod(
+            'confirm_push',
+            (json_rpc_2.Parameters _) => {'ok': true},
+          )
+          ..registerMethod(
+            'clear_push',
+            (json_rpc_2.Parameters _) => {'ok': true},
+          );
+      });
+      final push = channel(gateway.client);
+      await expectLater(
+        push.confirmPush(fid: fid, requestId: requestId, challenge: challenge),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+      await expectLater(
+        push.clearPush(),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+    });
+
     test('should keep a rejected challenge out of error details', () async {
       final gateway = await _connectChat((peer) {
         peer.registerMethod('confirm_push', (json_rpc_2.Parameters _) {
@@ -1005,6 +1029,7 @@ void main() {
               },
             ],
             'prompts': <Object>[],
+            'inbox': <Object>[],
           },
         );
       });
@@ -1597,6 +1622,7 @@ void main() {
                   },
                 ],
                 'prompts': <Object>[],
+                'inbox': <Object>[],
               };
             })
             ..registerMethod(rpcMethodRename, (json_rpc_2.Parameters params) {
@@ -1951,6 +1977,7 @@ void main() {
             ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
               return {
                 'conversations': const <Object?>[],
+                'inbox': const <Object?>[],
                 'prompts': [
                   {
                     'prompt_id': 'clarify:q-sync',

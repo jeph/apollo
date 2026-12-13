@@ -45,8 +45,56 @@ void main() {
           'plugin_version': '0.1.0-🚀\n"quoted"',
           'min_protocol_version': 1,
           'max_protocol_version': 2,
-          'session_visibility': null,
         }),
+      );
+    });
+
+    test('should distinguish null from an empty multi-select answer', () {
+      const single = {
+        'prompt_id': 'prompt-1',
+        'conversation_id': 'thread-1',
+        'choice': 'Café',
+        'choices': null,
+        'provider': null,
+        'text': null,
+        'skip': false,
+        'cancel': false,
+      };
+      final empty = {...single, 'choice': null, 'choices': <String>[]};
+      expect(RespondParams.fromJson(single).toJson(), single);
+      expect(RespondParams.fromJson(empty).toJson(), empty);
+    });
+
+    test('should omit empty uploads and unused upload fields', () {
+      const base = {
+        'conversation_id': 'thread',
+        'client_message_id': 'post',
+        'text': 'Résumé',
+      };
+      final empty = SendParams.fromJson({...base, 'attachments': <Object?>[]});
+      expect(empty.toJson(), base);
+
+      const staged = {
+        ...base,
+        'attachments': [
+          {
+            'name': 'résumé.txt',
+            'mime_type': 'text/plain',
+            'size_bytes': 12,
+            'inline_image': false,
+          },
+        ],
+      };
+      expect(SendParams.fromJson(staged).toJson(), staged);
+    });
+
+    test('should reject a sync snapshot with a missing inbox', () {
+      expect(
+        () => SyncResult.fromJson({
+          'conversations': <Object?>[],
+          'prompts': <Object?>[],
+        }),
+        throwsA(isA<TypeError>()),
       );
     });
 
@@ -64,8 +112,6 @@ void main() {
           'conversation_id': 'conv-alpha',
           'client_message_id': 'msg-1',
           'text': 'Hello 🚀\n```dart\nprint("café");\n```',
-          'inbox_card_id': null,
-          'attachments': <Object?>[],
         }),
       );
 

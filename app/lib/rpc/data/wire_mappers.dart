@@ -1,21 +1,11 @@
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
-import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
-import 'package:json_rpc_2/error_code.dart' as json_rpc_error_code;
-
-const _reasonUnsupportedProtocolVersion = 'unsupported_protocol_version';
-const _reasonPairingUnavailable = 'pairing_unavailable';
-const _reasonPairingExpired = 'pairing_expired';
-const _reasonUnauthorized = 'unauthorized';
-const _reasonGatewayUnavailable = 'gateway_unavailable';
-const _reasonNotFound = 'not_found';
-const _reasonConflict = 'conflict';
-const _reasonInvalidParams = 'invalid_params';
 
 Map<String, dynamic>? tryAsStringKeyedMap(Object? value) {
+  if (value is Map<String, dynamic>) return value;
   if (value is! Map) {
     return null;
   }
@@ -299,32 +289,6 @@ PromptClosedServerEvent promptClosedServerEventFromWire(
   );
 }
 
-Map<String, dynamic> respondParamsToWireJson({
-  required String promptId,
-  required String conversationId,
-  String? choice,
-  List<String>? choices,
-  String? provider,
-  String? text,
-  bool skip = false,
-  bool cancel = false,
-}) {
-  final wire = RespondParams(
-    promptId: promptId,
-    conversationId: conversationId,
-    choice: choice,
-    choices: choices,
-    provider: provider,
-    text: text,
-    skip: skip,
-    cancel: cancel,
-  ).toJson();
-  if (choices == null) {
-    wire['choices'] = null;
-  }
-  return wire;
-}
-
 RespondReceipt respondReceiptFromWire(RespondResult wire) {
   return RespondReceipt(
     promptId: wire.promptId,
@@ -493,14 +457,6 @@ DeltaServerEvent deltaServerEventFromWire(DeltaEventParams wire) {
   );
 }
 
-Iterable<StepServerEvent> activityEventsFromWire(Object? params) {
-  final batch = _tryParseJson(
-    tryAsStringKeyedMap(params),
-    ActivityEventParams.fromJson,
-  );
-  return batch?.steps.map(stepServerEventFromWire) ?? const [];
-}
-
 StepServerEvent stepServerEventFromWire(StepEventParams wire) {
   return StepServerEvent(
     conversationId: wire.conversationId,
@@ -519,76 +475,52 @@ StepServerEvent stepServerEventFromWire(StepEventParams wire) {
   );
 }
 
-RpcServerEvent? tryParseServerEvent({
+Iterable<RpcServerEvent> parseServerEvents({
   required String method,
   required Object? rawParams,
 }) {
-  final parsed = tryAsStringKeyedMap(rawParams);
-  return switch (method) {
-    rpcEventInbox => _tryParseJson(parsed, (json) {
-      final wire = InboxCardWire.fromJson(json);
-      return InboxServerEvent(
-        card: _inboxCardFromWire(wire),
-        eventId: wire.eventId,
-      );
-    }),
-    rpcEventTurn => _tryParseJson(
-      parsed,
-      (json) => turnServerEventFromWire(TurnEventParams.fromJson(json)),
-    ),
-    rpcEventPendingMessage => _tryParseJson(parsed, (json) {
-      final wire = PendingMessageParams.fromJson(json);
-      return PendingMessageServerEvent(
-        conversationId: wire.conversationId,
-        clientMessageId: wire.clientMessageId,
-        text: wire.text,
-        isQueued: wire.isQueued,
-        removed: wire.removed,
-        attachments: _attachmentsFromWire(wire.attachments),
-      );
-    }),
-    rpcEventMessage => _tryParseJson(
-      parsed,
-      (json) => messageServerEventFromWire(MessageEventParams.fromJson(json)),
-    ),
-    rpcEventDelta => _tryParseJson(
-      parsed,
-      (json) => deltaServerEventFromWire(DeltaEventParams.fromJson(json)),
-    ),
-    rpcEventStep => _tryParseJson(
-      parsed,
-      (json) => stepServerEventFromWire(StepEventParams.fromJson(json)),
-    ),
-    rpcEventConversationRead => _tryParseJson(parsed, (json) {
-      final wire = ConversationReadEventParams.fromJson(json);
-      return ConversationReadServerEvent(
-        conversationId: wire.conversationId,
-        throughId: wire.throughId,
-      );
-    }),
-    rpcEventConversation => _tryParseJson(
-      parsed,
-      (json) => conversationServerEventFromWire(
-        ConversationEventParams.fromJson(json),
-      ),
-    ),
-    rpcEventPrompt => _tryParseJson(
-      parsed,
-      (json) => promptServerEventFromWire(PromptEventParams.fromJson(json)),
-    ),
-    rpcEventPromptClosed => _tryParseJson(
-      parsed,
-      (json) => promptClosedServerEventFromWire(
-        PromptClosedEventParams.fromJson(json),
-      ),
-    ),
-    _ => UnknownServerEvent(
-      method: method,
-      params: parsed == null
-          ? const <String, Object?>{}
-          : Map<String, Object?>.from(parsed),
-    ),
-  };
+  try {
+    return dispatchWireEvent<Iterable<RpcServerEvent>>(
+          method,
+          tryAsStringKeyedMap(rawParams),
+          activity: (wire) => wire.steps.map(stepServerEventFromWire),
+          conversation: (wire) => [conversationServerEventFromWire(wire)],
+          conversationRead: (wire) => [
+            ConversationReadServerEvent(
+              conversationId: wire.conversationId,
+              throughId: wire.throughId,
+            ),
+          ],
+          delta: (wire) => [deltaServerEventFromWire(wire)],
+          inbox: (wire) => [
+            InboxServerEvent(
+              card: _inboxCardFromWire(wire),
+              eventId: wire.eventId,
+            ),
+          ],
+          message: (wire) => [messageServerEventFromWire(wire)],
+          pendingMessage: (wire) => [
+            PendingMessageServerEvent(
+              conversationId: wire.conversationId,
+              clientMessageId: wire.clientMessageId,
+              text: wire.text,
+              isQueued: wire.isQueued,
+              removed: wire.removed,
+              attachments: _attachmentsFromWire(wire.attachments),
+            ),
+          ],
+          prompt: (wire) => [promptServerEventFromWire(wire)],
+          promptClosed: (wire) => [promptClosedServerEventFromWire(wire)],
+          step: (wire) => [stepServerEventFromWire(wire)],
+          turn: (wire) => [turnServerEventFromWire(wire)],
+          unknown: (method, params) => [
+            UnknownServerEvent(method: method, params: params),
+          ],
+        ) ??
+        const [];
+  } on Object {
+    return const [];
+  }
 }
 
 ApolloRpcException mapRpcErrorToDomain({
@@ -603,25 +535,25 @@ ApolloRpcException mapRpcErrorToDomain({
   );
   final details = failureMessage ?? errorData?.details ?? message;
   if (errorData == null) {
-    if (code == json_rpc_error_code.INVALID_PARAMS) {
+    if (code == rpcErrorInvalidParams) {
       return InvalidRpcParamsException(details);
     }
     return RpcTransportException(details, errorCode: code);
   }
 
   return switch (errorData.reason) {
-    _reasonUnsupportedProtocolVersion => UnsupportedProtocolVersionException(
+    rpcReasonUnsupportedProtocolVersion => UnsupportedProtocolVersionException(
       details,
       minProtocolVersion: errorData.minProtocolVersion,
       maxProtocolVersion: errorData.maxProtocolVersion,
     ),
-    _reasonPairingUnavailable => PairingUnavailableException(details),
-    _reasonPairingExpired => PairingExpiredException(details),
-    _reasonUnauthorized => UnauthorizedRpcException(details),
-    _reasonGatewayUnavailable => GatewayUnavailableRpcException(details),
-    _reasonNotFound => NotFoundRpcException(details),
-    _reasonConflict => ConflictRpcException(details),
-    _reasonInvalidParams => InvalidRpcParamsException(details),
+    rpcReasonPairingUnavailable => PairingUnavailableException(details),
+    rpcReasonPairingExpired => PairingExpiredException(details),
+    rpcReasonUnauthorized => UnauthorizedRpcException(details),
+    rpcReasonGatewayUnavailable => GatewayUnavailableRpcException(details),
+    rpcReasonNotFound => NotFoundRpcException(details),
+    rpcReasonConflict => ConflictRpcException(details),
+    rpcReasonInvalidParams => InvalidRpcParamsException(details),
     _ => RpcTransportException(details, errorCode: code),
   };
 }

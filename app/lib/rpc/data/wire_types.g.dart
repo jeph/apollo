@@ -1,919 +1,50 @@
-// To parse this JSON data, do
-//
-//     final apolloWireSchema = apolloWireSchemaFromJson(jsonString);
-
-import 'dart:convert';
-
-ApolloWireSchema apolloWireSchemaFromJson(String str) =>
-    ApolloWireSchema.fromJson(json.decode(str));
-
-String apolloWireSchemaToJson(ApolloWireSchema data) =>
-    json.encode(data.toJson());
-
-class ApolloWireSchema {
-  final AckParams ackParams;
-  final AckResult ackResult;
-  final ActivityEventParams activityEventParams;
-  final BeginPushParams beginPushParams;
-  final BeginPushResult beginPushResult;
-  final CancelQueuedParams cancelQueuedParams;
-  final CancelQueuedResult cancelQueuedResult;
-  final ClearPushParams clearPushParams;
-  final Map<String, dynamic> clearPushResult;
-  final Map<String, dynamic> commandsParams;
-  final CommandsResult commandsResult;
-  final ConfirmPushParams confirmPushParams;
-  final Map<String, dynamic> confirmPushResult;
-  final ConversationEventParams conversationEventParams;
-  final ConversationReadEventParams conversationReadEventParams;
-  final DeleteParams deleteParams;
-  final DeleteResult deleteResult;
-  final DeltaEventParams deltaEventParams;
-  final GetAttachmentParams getAttachmentParams;
-  final GetAttachmentResult getAttachmentResult;
-  final HelloParams helloParams;
-  final HelloResult helloResult;
-  final HistoryParams historyParams;
-  final HistoryResult historyResult;
-  final InboxCardWire inboxEventParams;
-  final MessageEventParams messageEventParams;
-  final PairParams pairParams;
-  final PairResult pairResult;
-  final PendingMessageParams pendingMessageParams;
-  final PromptClosedEventParams promptClosedEventParams;
-  final PromptEventParams promptEventParams;
-  final ReadConversationParams readConversationParams;
-  final ReadConversationResult readConversationResult;
-  final ReadInboxParams readInboxParams;
-  final ReadInboxResult readInboxResult;
-  final RenameParams renameParams;
-  final RenameResult renameResult;
-  final RespondParams respondParams;
-  final RespondResult respondResult;
-  final RpcErrorData rpcErrorData;
-  final SendParams sendParams;
-  final SendResult sendResult;
-  final StepEventParams stepEventParams;
-  final StopParams stopParams;
-  final StopResult stopResult;
-  final Map<String, dynamic> syncParams;
-  final SyncResult syncResult;
-  final TurnEventParams turnEventParams;
-  final UploadChunkParams uploadChunkParams;
-  final UploadChunkResult uploadChunkResult;
-  final VisibilityParams visibilityParams;
-  final Map<String, dynamic> visibilityResult;
-
-  ApolloWireSchema({
-    required this.ackParams,
-    required this.ackResult,
-    required this.activityEventParams,
-    required this.beginPushParams,
-    required this.beginPushResult,
-    required this.cancelQueuedParams,
-    required this.cancelQueuedResult,
-    required this.clearPushParams,
-    required this.clearPushResult,
-    required this.commandsParams,
-    required this.commandsResult,
-    required this.confirmPushParams,
-    required this.confirmPushResult,
-    required this.conversationEventParams,
-    required this.conversationReadEventParams,
-    required this.deleteParams,
-    required this.deleteResult,
-    required this.deltaEventParams,
-    required this.getAttachmentParams,
-    required this.getAttachmentResult,
-    required this.helloParams,
-    required this.helloResult,
-    required this.historyParams,
-    required this.historyResult,
-    required this.inboxEventParams,
-    required this.messageEventParams,
-    required this.pairParams,
-    required this.pairResult,
-    required this.pendingMessageParams,
-    required this.promptClosedEventParams,
-    required this.promptEventParams,
-    required this.readConversationParams,
-    required this.readConversationResult,
-    required this.readInboxParams,
-    required this.readInboxResult,
-    required this.renameParams,
-    required this.renameResult,
-    required this.respondParams,
-    required this.respondResult,
-    required this.rpcErrorData,
-    required this.sendParams,
-    required this.sendResult,
-    required this.stepEventParams,
-    required this.stopParams,
-    required this.stopResult,
-    required this.syncParams,
-    required this.syncResult,
-    required this.turnEventParams,
-    required this.uploadChunkParams,
-    required this.uploadChunkResult,
-    required this.visibilityParams,
-    required this.visibilityResult,
-  });
-
-  factory ApolloWireSchema.fromJson(
-    Map<String, dynamic> json,
-  ) => ApolloWireSchema(
-    ackParams: AckParams.fromJson(json["ack_params"]),
-    ackResult: AckResult.fromJson(json["ack_result"]),
-    activityEventParams: ActivityEventParams.fromJson(
-      json["activity_event_params"],
-    ),
-    beginPushParams: BeginPushParams.fromJson(json["begin_push_params"]),
-    beginPushResult: BeginPushResult.fromJson(json["begin_push_result"]),
-    cancelQueuedParams: CancelQueuedParams.fromJson(
-      json["cancel_queued_params"],
-    ),
-    cancelQueuedResult: CancelQueuedResult.fromJson(
-      json["cancel_queued_result"],
-    ),
-    clearPushParams: ClearPushParams.fromJson(json["clear_push_params"]),
-    clearPushResult: Map.from(json["clear_push_result"])
-        .map((k, v) => MapEntry<String, dynamic>(k, v)),
-    commandsParams: Map.from(json["commands_params"])
-        .map((k, v) => MapEntry<String, dynamic>(k, v)),
-    commandsResult: CommandsResult.fromJson(json["commands_result"]),
-    confirmPushParams: ConfirmPushParams.fromJson(json["confirm_push_params"]),
-    confirmPushResult: Map.from(json["confirm_push_result"])
-        .map((k, v) => MapEntry<String, dynamic>(k, v)),
-    conversationEventParams: ConversationEventParams.fromJson(
-      json["conversation_event_params"],
-    ),
-    conversationReadEventParams: ConversationReadEventParams.fromJson(
-      json["conversation_read_event_params"],
-    ),
-    deleteParams: DeleteParams.fromJson(json["delete_params"]),
-    deleteResult: DeleteResult.fromJson(json["delete_result"]),
-    deltaEventParams: DeltaEventParams.fromJson(json["delta_event_params"]),
-    getAttachmentParams: GetAttachmentParams.fromJson(
-      json["get_attachment_params"],
-    ),
-    getAttachmentResult: GetAttachmentResult.fromJson(
-      json["get_attachment_result"],
-    ),
-    helloParams: HelloParams.fromJson(json["hello_params"]),
-    helloResult: HelloResult.fromJson(json["hello_result"]),
-    historyParams: HistoryParams.fromJson(json["history_params"]),
-    historyResult: HistoryResult.fromJson(json["history_result"]),
-    inboxEventParams: InboxCardWire.fromJson(json["inbox_event_params"]),
-    messageEventParams: MessageEventParams.fromJson(
-      json["message_event_params"],
-    ),
-    pairParams: PairParams.fromJson(json["pair_params"]),
-    pairResult: PairResult.fromJson(json["pair_result"]),
-    pendingMessageParams: PendingMessageParams.fromJson(
-      json["pending_message_params"],
-    ),
-    promptClosedEventParams: PromptClosedEventParams.fromJson(
-      json["prompt_closed_event_params"],
-    ),
-    promptEventParams: PromptEventParams.fromJson(json["prompt_event_params"]),
-    readConversationParams: ReadConversationParams.fromJson(
-      json["read_conversation_params"],
-    ),
-    readConversationResult: ReadConversationResult.fromJson(
-      json["read_conversation_result"],
-    ),
-    readInboxParams: ReadInboxParams.fromJson(json["read_inbox_params"]),
-    readInboxResult: ReadInboxResult.fromJson(json["read_inbox_result"]),
-    renameParams: RenameParams.fromJson(json["rename_params"]),
-    renameResult: RenameResult.fromJson(json["rename_result"]),
-    respondParams: RespondParams.fromJson(json["respond_params"]),
-    respondResult: RespondResult.fromJson(json["respond_result"]),
-    rpcErrorData: RpcErrorData.fromJson(json["rpc_error_data"]),
-    sendParams: SendParams.fromJson(json["send_params"]),
-    sendResult: SendResult.fromJson(json["send_result"]),
-    stepEventParams: StepEventParams.fromJson(json["step_event_params"]),
-    stopParams: StopParams.fromJson(json["stop_params"]),
-    stopResult: StopResult.fromJson(json["stop_result"]),
-    syncParams: Map.from(json["sync_params"])
-        .map((k, v) => MapEntry<String, dynamic>(k, v)),
-    syncResult: SyncResult.fromJson(json["sync_result"]),
-    turnEventParams: TurnEventParams.fromJson(json["turn_event_params"]),
-    uploadChunkParams: UploadChunkParams.fromJson(json["upload_chunk_params"]),
-    uploadChunkResult: UploadChunkResult.fromJson(json["upload_chunk_result"]),
-    visibilityParams: VisibilityParams.fromJson(json["visibility_params"]),
-    visibilityResult: Map.from(json["visibility_result"])
-        .map((k, v) => MapEntry<String, dynamic>(k, v)),
-  );
-
-  Map<String, dynamic> toJson() => {
-    "ack_params": ackParams.toJson(),
-    "ack_result": ackResult.toJson(),
-    "activity_event_params": activityEventParams.toJson(),
-    "begin_push_params": beginPushParams.toJson(),
-    "begin_push_result": beginPushResult.toJson(),
-    "cancel_queued_params": cancelQueuedParams.toJson(),
-    "cancel_queued_result": cancelQueuedResult.toJson(),
-    "clear_push_params": clearPushParams.toJson(),
-    "clear_push_result": Map.from(clearPushResult)
-        .map((k, v) => MapEntry<String, dynamic>(k, v)),
-    "commands_params": Map.from(commandsParams)
-        .map((k, v) => MapEntry<String, dynamic>(k, v)),
-    "commands_result": commandsResult.toJson(),
-    "confirm_push_params": confirmPushParams.toJson(),
-    "confirm_push_result": Map.from(confirmPushResult)
-        .map((k, v) => MapEntry<String, dynamic>(k, v)),
-    "conversation_event_params": conversationEventParams.toJson(),
-    "conversation_read_event_params": conversationReadEventParams.toJson(),
-    "delete_params": deleteParams.toJson(),
-    "delete_result": deleteResult.toJson(),
-    "delta_event_params": deltaEventParams.toJson(),
-    "get_attachment_params": getAttachmentParams.toJson(),
-    "get_attachment_result": getAttachmentResult.toJson(),
-    "hello_params": helloParams.toJson(),
-    "hello_result": helloResult.toJson(),
-    "history_params": historyParams.toJson(),
-    "history_result": historyResult.toJson(),
-    "inbox_event_params": inboxEventParams.toJson(),
-    "message_event_params": messageEventParams.toJson(),
-    "pair_params": pairParams.toJson(),
-    "pair_result": pairResult.toJson(),
-    "pending_message_params": pendingMessageParams.toJson(),
-    "prompt_closed_event_params": promptClosedEventParams.toJson(),
-    "prompt_event_params": promptEventParams.toJson(),
-    "read_conversation_params": readConversationParams.toJson(),
-    "read_conversation_result": readConversationResult.toJson(),
-    "read_inbox_params": readInboxParams.toJson(),
-    "read_inbox_result": readInboxResult.toJson(),
-    "rename_params": renameParams.toJson(),
-    "rename_result": renameResult.toJson(),
-    "respond_params": respondParams.toJson(),
-    "respond_result": respondResult.toJson(),
-    "rpc_error_data": rpcErrorData.toJson(),
-    "send_params": sendParams.toJson(),
-    "send_result": sendResult.toJson(),
-    "step_event_params": stepEventParams.toJson(),
-    "stop_params": stopParams.toJson(),
-    "stop_result": stopResult.toJson(),
-    "sync_params": Map.from(syncParams)
-        .map((k, v) => MapEntry<String, dynamic>(k, v)),
-    "sync_result": syncResult.toJson(),
-    "turn_event_params": turnEventParams.toJson(),
-    "upload_chunk_params": uploadChunkParams.toJson(),
-    "upload_chunk_result": uploadChunkResult.toJson(),
-    "visibility_params": visibilityParams.toJson(),
-    "visibility_result": Map.from(visibilityResult)
-        .map((k, v) => MapEntry<String, dynamic>(k, v)),
-  };
-}
-
-class AckParams {
-  final String eventId;
-
+// Generated by tool/generate_wire_types.dart. Do not edit.
+final class AckParams {
   AckParams({required this.eventId});
 
-  factory AckParams.fromJson(Map<String, dynamic> json) =>
-      AckParams(eventId: json["event_id"]);
+  final String eventId;
 
-  Map<String, dynamic> toJson() => {"event_id": eventId};
+  factory AckParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any((key) => !const {'event_id'}.contains(key)))
+      throw const FormatException('Unexpected field in AckParams');
+    return AckParams(eventId: json['event_id'] as String);
+  }
+
+  Map<String, dynamic> toJson() => {'event_id': eventId};
 }
 
-class AckResult {
-  final bool ok;
-
+final class AckResult {
   AckResult({required this.ok});
 
-  factory AckResult.fromJson(Map<String, dynamic> json) =>
-      AckResult(ok: json["ok"]);
+  final bool ok;
 
-  Map<String, dynamic> toJson() => {"ok": ok};
+  factory AckResult.fromJson(Map<String, dynamic> json) {
+    return AckResult(ok: json['ok'] as bool);
+  }
+
+  Map<String, dynamic> toJson() => {'ok': ok};
 }
 
-class ActivityEventParams {
-  final List<StepEventParams> steps;
-
+final class ActivityEventParams {
   ActivityEventParams({required this.steps});
 
-  factory ActivityEventParams.fromJson(Map<String, dynamic> json) =>
-      ActivityEventParams(
-        steps: List<StepEventParams>.from(
-          json["steps"].map((x) => StepEventParams.fromJson(x)),
-        ),
-      );
+  final List<StepEventParams> steps;
+
+  factory ActivityEventParams.fromJson(Map<String, dynamic> json) {
+    return ActivityEventParams(
+      steps: [
+        for (final item in json['steps'] as List<dynamic>)
+          StepEventParams.fromJson(item),
+      ],
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "steps": List<dynamic>.from(steps.map((x) => x.toJson())),
+    'steps': steps.map((item) => item.toJson()).toList(growable: false),
   };
 }
 
-class StepEventParams {
-  final String? arguments;
-  final String conversationId;
-  final int? durationMs;
-  final String? error;
-  final WireStepKind kind;
-  final String? result;
-  final WireStepStatus status;
-  final String stepId;
-  final String? text;
-  final int timestampMs;
-  final String? toolName;
-
-  StepEventParams({
-    required this.arguments,
-    required this.conversationId,
-    required this.durationMs,
-    required this.error,
-    required this.kind,
-    required this.result,
-    required this.status,
-    required this.stepId,
-    required this.text,
-    required this.timestampMs,
-    required this.toolName,
-  });
-
-  factory StepEventParams.fromJson(Map<String, dynamic> json) =>
-      StepEventParams(
-        arguments: json["arguments"],
-        conversationId: json["conversation_id"],
-        durationMs: json["duration_ms"],
-        error: json["error"],
-        kind: wireStepKindValues.map[json["kind"]]!,
-        result: json["result"],
-        status: wireStepStatusValues.map[json["status"]]!,
-        stepId: json["step_id"],
-        text: json["text"],
-        timestampMs: json["timestamp_ms"],
-        toolName: json["tool_name"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "arguments": arguments,
-    "conversation_id": conversationId,
-    "duration_ms": durationMs,
-    "error": error,
-    "kind": wireStepKindValues.reverse[kind],
-    "result": result,
-    "status": wireStepStatusValues.reverse[status],
-    "step_id": stepId,
-    "text": text,
-    "timestamp_ms": timestampMs,
-    "tool_name": toolName,
-  };
-}
-
-enum WireStepKind { THOUGHT, TOOL }
-
-final wireStepKindValues = EnumValues({
-  "thought": WireStepKind.THOUGHT,
-  "tool": WireStepKind.TOOL,
-});
-
-enum WireStepStatus { COMPLETED, FAILED, RUNNING }
-
-final wireStepStatusValues = EnumValues({
-  "completed": WireStepStatus.COMPLETED,
-  "failed": WireStepStatus.FAILED,
-  "running": WireStepStatus.RUNNING,
-});
-
-class BeginPushParams {
-  final String fid;
-  final String requestId;
-
-  BeginPushParams({required this.fid, required this.requestId});
-
-  factory BeginPushParams.fromJson(Map<String, dynamic> json) =>
-      BeginPushParams(fid: json["fid"], requestId: json["request_id"]);
-
-  Map<String, dynamic> toJson() => {"fid": fid, "request_id": requestId};
-}
-
-class BeginPushResult {
-  final bool authorized;
-
-  BeginPushResult({required this.authorized});
-
-  factory BeginPushResult.fromJson(Map<String, dynamic> json) =>
-      BeginPushResult(authorized: json["authorized"]);
-
-  Map<String, dynamic> toJson() => {"authorized": authorized};
-}
-
-class CancelQueuedParams {
-  final String clientMessageId;
-  final String conversationId;
-
-  CancelQueuedParams({
-    required this.clientMessageId,
-    required this.conversationId,
-  });
-
-  factory CancelQueuedParams.fromJson(Map<String, dynamic> json) =>
-      CancelQueuedParams(
-        clientMessageId: json["client_message_id"],
-        conversationId: json["conversation_id"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "client_message_id": clientMessageId,
-    "conversation_id": conversationId,
-  };
-}
-
-class CancelQueuedResult {
-  final bool cancelled;
-
-  CancelQueuedResult({required this.cancelled});
-
-  factory CancelQueuedResult.fromJson(Map<String, dynamic> json) =>
-      CancelQueuedResult(cancelled: json["cancelled"]);
-
-  Map<String, dynamic> toJson() => {"cancelled": cancelled};
-}
-
-class ClearPushParams {
-  ClearPushParams();
-
-  factory ClearPushParams.fromJson(Map<String, dynamic> json) =>
-      ClearPushParams();
-
-  Map<String, dynamic> toJson() => {};
-}
-
-class CommandsResult {
-  final List<SlashCommandWire> commands;
-
-  CommandsResult({required this.commands});
-
-  factory CommandsResult.fromJson(Map<String, dynamic> json) => CommandsResult(
-    commands: List<SlashCommandWire>.from(
-      json["commands"].map((x) => SlashCommandWire.fromJson(x)),
-    ),
-  );
-
-  Map<String, dynamic> toJson() => {
-    "commands": List<dynamic>.from(commands.map((x) => x.toJson())),
-  };
-}
-
-class SlashCommandWire {
-  final List<String> aliases;
-  final String? argsHint;
-  final String? category;
-  final String description;
-  final String name;
-  final List<String> subcommands;
-
-  SlashCommandWire({
-    required this.aliases,
-    required this.argsHint,
-    required this.category,
-    required this.description,
-    required this.name,
-    required this.subcommands,
-  });
-
-  factory SlashCommandWire.fromJson(Map<String, dynamic> json) =>
-      SlashCommandWire(
-        aliases: List<String>.from(json["aliases"].map((x) => x)),
-        argsHint: json["args_hint"],
-        category: json["category"],
-        description: json["description"],
-        name: json["name"],
-        subcommands: List<String>.from(json["subcommands"].map((x) => x)),
-      );
-
-  Map<String, dynamic> toJson() => {
-    "aliases": List<dynamic>.from(aliases.map((x) => x)),
-    "args_hint": argsHint,
-    "category": category,
-    "description": description,
-    "name": name,
-    "subcommands": List<dynamic>.from(subcommands.map((x) => x)),
-  };
-}
-
-class ConfirmPushParams {
-  final String challenge;
-  final String fid;
-  final String requestId;
-
-  ConfirmPushParams({
-    required this.challenge,
-    required this.fid,
-    required this.requestId,
-  });
-
-  factory ConfirmPushParams.fromJson(Map<String, dynamic> json) =>
-      ConfirmPushParams(
-        challenge: json["challenge"],
-        fid: json["fid"],
-        requestId: json["request_id"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "challenge": challenge,
-    "fid": fid,
-    "request_id": requestId,
-  };
-}
-
-class ConversationEventParams {
-  final WireConversationAction action;
-  final String conversationId;
-  final int? createdAtMs;
-  final int? latestMessageId;
-  final int timestampMs;
-  final String? title;
-  final WireTitleSource? titleSource;
-  final int? updatedAtMs;
-
-  ConversationEventParams({
-    required this.action,
-    required this.conversationId,
-    required this.createdAtMs,
-    required this.latestMessageId,
-    required this.timestampMs,
-    required this.title,
-    required this.titleSource,
-    required this.updatedAtMs,
-  });
-
-  factory ConversationEventParams.fromJson(Map<String, dynamic> json) =>
-      ConversationEventParams(
-        action: wireConversationActionValues.map[json["action"]]!,
-        conversationId: json["conversation_id"],
-        createdAtMs: json["created_at_ms"],
-        latestMessageId: json["latest_message_id"],
-        timestampMs: json["timestamp_ms"],
-        title: json["title"],
-        titleSource: wireTitleSourceValues.map[json["title_source"]],
-        updatedAtMs: json["updated_at_ms"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "action": wireConversationActionValues.reverse[action],
-    "conversation_id": conversationId,
-    "created_at_ms": createdAtMs,
-    "latest_message_id": latestMessageId,
-    "timestamp_ms": timestampMs,
-    "title": title,
-    "title_source": wireTitleSourceValues.reverse[titleSource],
-    "updated_at_ms": updatedAtMs,
-  };
-}
-
-enum WireConversationAction { CREATED, DELETED, UPDATED }
-
-final wireConversationActionValues = EnumValues({
-  "created": WireConversationAction.CREATED,
-  "deleted": WireConversationAction.DELETED,
-  "updated": WireConversationAction.UPDATED,
-});
-
-enum WireTitleSource { DERIVED, LLM, USER }
-
-final wireTitleSourceValues = EnumValues({
-  "derived": WireTitleSource.DERIVED,
-  "llm": WireTitleSource.LLM,
-  "user": WireTitleSource.USER,
-});
-
-class ConversationReadEventParams {
-  final String conversationId;
-  final int throughId;
-
-  ConversationReadEventParams({
-    required this.conversationId,
-    required this.throughId,
-  });
-
-  factory ConversationReadEventParams.fromJson(Map<String, dynamic> json) =>
-      ConversationReadEventParams(
-        conversationId: json["conversation_id"],
-        throughId: json["through_id"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "through_id": throughId,
-  };
-}
-
-class DeleteParams {
-  final String conversationId;
-
-  DeleteParams({required this.conversationId});
-
-  factory DeleteParams.fromJson(Map<String, dynamic> json) =>
-      DeleteParams(conversationId: json["conversation_id"]);
-
-  Map<String, dynamic> toJson() => {"conversation_id": conversationId};
-}
-
-class DeleteResult {
-  final String conversationId;
-  final bool deleted;
-
-  DeleteResult({required this.conversationId, required this.deleted});
-
-  factory DeleteResult.fromJson(Map<String, dynamic> json) => DeleteResult(
-    conversationId: json["conversation_id"],
-    deleted: json["deleted"],
-  );
-
-  Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "deleted": deleted,
-  };
-}
-
-class DeltaEventParams {
-  final String conversationId;
-  final String delta;
-  final bool reset;
-  final int timestampMs;
-
-  DeltaEventParams({
-    required this.conversationId,
-    required this.delta,
-    required this.reset,
-    required this.timestampMs,
-  });
-
-  factory DeltaEventParams.fromJson(Map<String, dynamic> json) =>
-      DeltaEventParams(
-        conversationId: json["conversation_id"],
-        delta: json["delta"],
-        reset: json["reset"],
-        timestampMs: json["timestamp_ms"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "delta": delta,
-    "reset": reset,
-    "timestamp_ms": timestampMs,
-  };
-}
-
-class GetAttachmentParams {
-  final String id;
-  final int offset;
-
-  GetAttachmentParams({required this.id, required this.offset});
-
-  factory GetAttachmentParams.fromJson(Map<String, dynamic> json) =>
-      GetAttachmentParams(id: json["id"], offset: json["offset"]);
-
-  Map<String, dynamic> toJson() => {"id": id, "offset": offset};
-}
-
-class GetAttachmentResult {
-  final String dataBase64;
-
-  GetAttachmentResult({required this.dataBase64});
-
-  factory GetAttachmentResult.fromJson(Map<String, dynamic> json) =>
-      GetAttachmentResult(dataBase64: json["data_base64"]);
-
-  Map<String, dynamic> toJson() => {"data_base64": dataBase64};
-}
-
-class HelloParams {
-  final int protocolVersion;
-  final bool sessionVisibility;
-
-  HelloParams({required this.protocolVersion, required this.sessionVisibility});
-
-  factory HelloParams.fromJson(Map<String, dynamic> json) => HelloParams(
-    protocolVersion: json["protocol_version"],
-    sessionVisibility: json["session_visibility"],
-  );
-
-  Map<String, dynamic> toJson() => {
-    "protocol_version": protocolVersion,
-    "session_visibility": sessionVisibility,
-  };
-}
-
-class HelloResult {
-  final int maxProtocolVersion;
-  final int minProtocolVersion;
-  final String pluginVersion;
-  final int protocolVersion;
-  final bool? sessionVisibility;
-
-  HelloResult({
-    required this.maxProtocolVersion,
-    required this.minProtocolVersion,
-    required this.pluginVersion,
-    required this.protocolVersion,
-    this.sessionVisibility,
-  });
-
-  factory HelloResult.fromJson(Map<String, dynamic> json) => HelloResult(
-    maxProtocolVersion: json["max_protocol_version"],
-    minProtocolVersion: json["min_protocol_version"],
-    pluginVersion: json["plugin_version"],
-    protocolVersion: json["protocol_version"],
-    sessionVisibility: json["session_visibility"],
-  );
-
-  Map<String, dynamic> toJson() => {
-    "max_protocol_version": maxProtocolVersion,
-    "min_protocol_version": minProtocolVersion,
-    "plugin_version": pluginVersion,
-    "protocol_version": protocolVersion,
-    "session_visibility": sessionVisibility,
-  };
-}
-
-class HistoryParams {
-  final int? afterId;
-  final int? beforeId;
-  final String conversationId;
-  final String? fingerprint;
-  final int? limit;
-
-  HistoryParams({
-    required this.afterId,
-    required this.beforeId,
-    required this.conversationId,
-    required this.fingerprint,
-    required this.limit,
-  });
-
-  factory HistoryParams.fromJson(Map<String, dynamic> json) => HistoryParams(
-    afterId: json["after_id"],
-    beforeId: json["before_id"],
-    conversationId: json["conversation_id"],
-    fingerprint: json["fingerprint"],
-    limit: json["limit"],
-  );
-
-  Map<String, dynamic> toJson() => {
-    "after_id": afterId,
-    "before_id": beforeId,
-    "conversation_id": conversationId,
-    "fingerprint": fingerprint,
-    "limit": limit,
-  };
-}
-
-class HistoryResult {
-  final String conversationId;
-  final String fingerprint;
-  final bool hasMore;
-  final List<HistoryMessageWire> messages;
-  final bool unchanged;
-
-  HistoryResult({
-    required this.conversationId,
-    required this.fingerprint,
-    required this.hasMore,
-    required this.messages,
-    required this.unchanged,
-  });
-
-  factory HistoryResult.fromJson(Map<String, dynamic> json) => HistoryResult(
-    conversationId: json["conversation_id"],
-    fingerprint: json["fingerprint"],
-    hasMore: json["has_more"],
-    messages: List<HistoryMessageWire>.from(
-      json["messages"].map((x) => HistoryMessageWire.fromJson(x)),
-    ),
-    unchanged: json["unchanged"],
-  );
-
-  Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "fingerprint": fingerprint,
-    "has_more": hasMore,
-    "messages": List<dynamic>.from(messages.map((x) => x.toJson())),
-    "unchanged": unchanged,
-  };
-}
-
-class HistoryMessageWire {
-  final List<AttachmentWire>? attachments;
-  final String? clientMessageId;
-  final String content;
-  final List<String>? mergedClientMessageIds;
-  final int messageId;
-  final WireMessageRole role;
-  final List<int>? steeringLines;
-  final List<ActivityStepWire> steps;
-  final int timestampMs;
-
-  HistoryMessageWire({
-    this.attachments,
-    required this.clientMessageId,
-    required this.content,
-    this.mergedClientMessageIds,
-    required this.messageId,
-    required this.role,
-    this.steeringLines,
-    required this.steps,
-    required this.timestampMs,
-  });
-
-  factory HistoryMessageWire.fromJson(Map<String, dynamic> json) =>
-      HistoryMessageWire(
-        attachments: json["attachments"] == null
-            ? []
-            : List<AttachmentWire>.from(
-                json["attachments"]!.map((x) => AttachmentWire.fromJson(x)),
-              ),
-        clientMessageId: json["client_message_id"],
-        content: json["content"],
-        mergedClientMessageIds: json["merged_client_message_ids"] == null
-            ? []
-            : List<String>.from(
-                json["merged_client_message_ids"]!.map((x) => x),
-              ),
-        messageId: json["message_id"],
-        role: wireMessageRoleValues.map[json["role"]]!,
-        steeringLines: json["steering_lines"] == null
-            ? []
-            : List<int>.from(json["steering_lines"]!.map((x) => x)),
-        steps: List<ActivityStepWire>.from(
-          json["steps"].map((x) => ActivityStepWire.fromJson(x)),
-        ),
-        timestampMs: json["timestamp_ms"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "attachments": attachments == null
-        ? []
-        : List<dynamic>.from(attachments!.map((x) => x.toJson())),
-    "client_message_id": clientMessageId,
-    "content": content,
-    "merged_client_message_ids": mergedClientMessageIds == null
-        ? []
-        : List<dynamic>.from(mergedClientMessageIds!.map((x) => x)),
-    "message_id": messageId,
-    "role": wireMessageRoleValues.reverse[role],
-    "steering_lines": steeringLines == null
-        ? []
-        : List<dynamic>.from(steeringLines!.map((x) => x)),
-    "steps": List<dynamic>.from(steps.map((x) => x.toJson())),
-    "timestamp_ms": timestampMs,
-  };
-}
-
-class AttachmentWire {
-  final String id;
-  final bool? inlineImage;
-  final String mimeType;
-  final String name;
-  final int sizeBytes;
-
-  AttachmentWire({
-    required this.id,
-    this.inlineImage,
-    required this.mimeType,
-    required this.name,
-    required this.sizeBytes,
-  });
-
-  factory AttachmentWire.fromJson(Map<String, dynamic> json) => AttachmentWire(
-    id: json["id"],
-    inlineImage: json["inline_image"],
-    mimeType: json["mime_type"],
-    name: json["name"],
-    sizeBytes: json["size_bytes"],
-  );
-
-  Map<String, dynamic> toJson() => {
-    "id": id,
-    "inline_image": inlineImage,
-    "mime_type": mimeType,
-    "name": name,
-    "size_bytes": sizeBytes,
-  };
-}
-
-enum WireMessageRole { ASSISTANT, USER }
-
-final wireMessageRoleValues = EnumValues({
-  "assistant": WireMessageRole.ASSISTANT,
-  "user": WireMessageRole.USER,
-});
-
-class ActivityStepWire {
-  final String? arguments;
-  final int? durationMs;
-  final String? error;
-  final WireStepKind kind;
-  final String? result;
-  final WireStepStatus status;
-  final String stepId;
-  final String? text;
-  final int timestampMs;
-  final String? toolName;
-
+final class ActivityStepWire {
   ActivityStepWire({
     required this.arguments,
     required this.durationMs,
@@ -927,43 +58,821 @@ class ActivityStepWire {
     required this.toolName,
   });
 
-  factory ActivityStepWire.fromJson(Map<String, dynamic> json) =>
-      ActivityStepWire(
-        arguments: json["arguments"],
-        durationMs: json["duration_ms"],
-        error: json["error"],
-        kind: wireStepKindValues.map[json["kind"]]!,
-        result: json["result"],
-        status: wireStepStatusValues.map[json["status"]]!,
-        stepId: json["step_id"],
-        text: json["text"],
-        timestampMs: json["timestamp_ms"],
-        toolName: json["tool_name"],
-      );
+  final String? arguments;
+  final int? durationMs;
+  final String? error;
+  final WireStepKind kind;
+  final String? result;
+  final WireStepStatus status;
+  final String stepId;
+  final String? text;
+  final int timestampMs;
+  final String? toolName;
+
+  factory ActivityStepWire.fromJson(Map<String, dynamic> json) {
+    return ActivityStepWire(
+      arguments: json['arguments'] == null ? null : json['arguments'] as String,
+      durationMs: json['duration_ms'] == null
+          ? null
+          : json['duration_ms'] as int,
+      error: json['error'] == null ? null : json['error'] as String,
+      kind: WireStepKind.fromJson(json['kind']),
+      result: json['result'] == null ? null : json['result'] as String,
+      status: WireStepStatus.fromJson(json['status']),
+      stepId: json['step_id'] as String,
+      text: json['text'] == null ? null : json['text'] as String,
+      timestampMs: json['timestamp_ms'] as int,
+      toolName: json['tool_name'] == null ? null : json['tool_name'] as String,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "arguments": arguments,
-    "duration_ms": durationMs,
-    "error": error,
-    "kind": wireStepKindValues.reverse[kind],
-    "result": result,
-    "status": wireStepStatusValues.reverse[status],
-    "step_id": stepId,
-    "text": text,
-    "timestamp_ms": timestampMs,
-    "tool_name": toolName,
+    'arguments': arguments,
+    'duration_ms': durationMs,
+    'error': error,
+    'kind': kind.toJson(),
+    'result': result,
+    'status': status.toJson(),
+    'step_id': stepId,
+    'text': text,
+    'timestamp_ms': timestampMs,
+    'tool_name': toolName,
   };
 }
 
-class InboxCardWire {
-  final int cardId;
-  final String content;
-  final String? conversationId;
-  final int createdAtMs;
-  final String? eventId;
-  final bool isRead;
-  final String? title;
+final class ApprovalActionWire {
+  ApprovalActionWire({
+    required this.choice,
+    required this.label,
+    required this.style,
+  });
 
+  final String choice;
+  final String label;
+  final WirePromptActionStyle style;
+
+  factory ApprovalActionWire.fromJson(Map<String, dynamic> json) {
+    return ApprovalActionWire(
+      choice: json['choice'] as String,
+      label: json['label'] as String,
+      style: WirePromptActionStyle.fromJson(json['style']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'choice': choice,
+    'label': label,
+    'style': style.toJson(),
+  };
+}
+
+final class ApprovalPromptWire {
+  ApprovalPromptWire({
+    required this.actions,
+    required this.command,
+    required this.reason,
+    required this.smartDenied,
+    required this.timeoutSeconds,
+  });
+
+  final List<ApprovalActionWire> actions;
+  final String command;
+  final String? reason;
+  final bool smartDenied;
+  final int? timeoutSeconds;
+
+  factory ApprovalPromptWire.fromJson(Map<String, dynamic> json) {
+    return ApprovalPromptWire(
+      actions: [
+        for (final item in json['actions'] as List<dynamic>)
+          ApprovalActionWire.fromJson(item),
+      ],
+      command: json['command'] as String,
+      reason: json['reason'] == null ? null : json['reason'] as String,
+      smartDenied: json['smart_denied'] as bool,
+      timeoutSeconds: json['timeout_seconds'] == null
+          ? null
+          : json['timeout_seconds'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'actions': actions.map((item) => item.toJson()).toList(growable: false),
+    'command': command,
+    'reason': reason,
+    'smart_denied': smartDenied,
+    'timeout_seconds': timeoutSeconds,
+  };
+}
+
+final class AttachmentWire {
+  AttachmentWire({
+    required this.id,
+    this.inlineImage,
+    required this.mimeType,
+    required this.name,
+    required this.sizeBytes,
+  });
+
+  final String id;
+  final bool? inlineImage;
+  final String mimeType;
+  final String name;
+  final int sizeBytes;
+
+  factory AttachmentWire.fromJson(Map<String, dynamic> json) {
+    return AttachmentWire(
+      id: json['id'] as String,
+      inlineImage: json['inline_image'] == null
+          ? null
+          : json['inline_image'] as bool,
+      mimeType: json['mime_type'] as String,
+      name: json['name'] as String,
+      sizeBytes: json['size_bytes'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    if (inlineImage == true) 'inline_image': inlineImage,
+    'mime_type': mimeType,
+    'name': name,
+    'size_bytes': sizeBytes,
+  };
+}
+
+final class BeginPushParams {
+  BeginPushParams({required this.fid, required this.requestId});
+
+  final String fid;
+  final String requestId;
+
+  factory BeginPushParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any((key) => !const {'fid', 'request_id'}.contains(key)))
+      throw const FormatException('Unexpected field in BeginPushParams');
+    return BeginPushParams(
+      fid: json['fid'] as String,
+      requestId: json['request_id'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'fid': fid, 'request_id': requestId};
+}
+
+final class BeginPushResult {
+  BeginPushResult({required this.authorized});
+
+  final bool authorized;
+
+  factory BeginPushResult.fromJson(Map<String, dynamic> json) {
+    return BeginPushResult(authorized: json['authorized'] as bool);
+  }
+
+  Map<String, dynamic> toJson() => {'authorized': authorized};
+}
+
+final class CancelQueuedParams {
+  CancelQueuedParams({
+    required this.clientMessageId,
+    required this.conversationId,
+  });
+
+  final String clientMessageId;
+  final String conversationId;
+
+  factory CancelQueuedParams.fromJson(Map<String, dynamic> json) {
+    return CancelQueuedParams(
+      clientMessageId: json['client_message_id'] as String,
+      conversationId: json['conversation_id'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'client_message_id': clientMessageId,
+    'conversation_id': conversationId,
+  };
+}
+
+final class CancelQueuedResult {
+  CancelQueuedResult({required this.cancelled});
+
+  final bool cancelled;
+
+  factory CancelQueuedResult.fromJson(Map<String, dynamic> json) {
+    return CancelQueuedResult(cancelled: json['cancelled'] as bool);
+  }
+
+  Map<String, dynamic> toJson() => {'cancelled': cancelled};
+}
+
+final class ChoicePickerOptionWire {
+  ChoicePickerOptionWire({
+    required this.isCurrent,
+    required this.label,
+    required this.value,
+  });
+
+  final bool isCurrent;
+  final String label;
+  final String value;
+
+  factory ChoicePickerOptionWire.fromJson(Map<String, dynamic> json) {
+    return ChoicePickerOptionWire(
+      isCurrent: json['is_current'] as bool,
+      label: json['label'] as String,
+      value: json['value'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'is_current': isCurrent,
+    'label': label,
+    'value': value,
+  };
+}
+
+final class ChoicePickerPromptWire {
+  ChoicePickerPromptWire({
+    required this.allowCancel,
+    required this.choices,
+    required this.isOffer,
+    required this.subtitle,
+    required this.timeoutSeconds,
+    required this.title,
+  });
+
+  final bool allowCancel;
+  final List<ChoicePickerOptionWire> choices;
+  final bool isOffer;
+  final String? subtitle;
+  final int? timeoutSeconds;
+  final String title;
+
+  factory ChoicePickerPromptWire.fromJson(Map<String, dynamic> json) {
+    return ChoicePickerPromptWire(
+      allowCancel: json['allow_cancel'] as bool,
+      choices: [
+        for (final item in json['choices'] as List<dynamic>)
+          ChoicePickerOptionWire.fromJson(item),
+      ],
+      isOffer: json['is_offer'] as bool,
+      subtitle: json['subtitle'] == null ? null : json['subtitle'] as String,
+      timeoutSeconds: json['timeout_seconds'] == null
+          ? null
+          : json['timeout_seconds'] as int,
+      title: json['title'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'allow_cancel': allowCancel,
+    'choices': choices.map((item) => item.toJson()).toList(growable: false),
+    'is_offer': isOffer,
+    'subtitle': subtitle,
+    'timeout_seconds': timeoutSeconds,
+    'title': title,
+  };
+}
+
+final class ClearPushParams {
+  ClearPushParams();
+
+  factory ClearPushParams.fromJson(Map<String, dynamic> json) {
+    if (json.isNotEmpty)
+      throw const FormatException('Unexpected field in ClearPushParams');
+    return ClearPushParams();
+  }
+
+  Map<String, dynamic> toJson() => {};
+}
+
+final class ClearPushResult {
+  ClearPushResult();
+
+  factory ClearPushResult.fromJson(Map<String, dynamic> json) {
+    if (json.isNotEmpty)
+      throw const FormatException('Unexpected field in ClearPushResult');
+    return ClearPushResult();
+  }
+
+  Map<String, dynamic> toJson() => {};
+}
+
+final class CommandsParams {
+  CommandsParams();
+
+  factory CommandsParams.fromJson(Map<String, dynamic> json) {
+    return CommandsParams();
+  }
+
+  Map<String, dynamic> toJson() => {};
+}
+
+final class CommandsResult {
+  CommandsResult({required this.commands});
+
+  final List<SlashCommandWire> commands;
+
+  factory CommandsResult.fromJson(Map<String, dynamic> json) {
+    return CommandsResult(
+      commands: [
+        for (final item in json['commands'] as List<dynamic>)
+          SlashCommandWire.fromJson(item),
+      ],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'commands': commands.map((item) => item.toJson()).toList(growable: false),
+  };
+}
+
+final class CompletedActivityWire {
+  CompletedActivityWire({required this.steps});
+
+  final List<ActivityStepWire> steps;
+
+  factory CompletedActivityWire.fromJson(Map<String, dynamic> json) {
+    return CompletedActivityWire(
+      steps: [
+        for (final item in json['steps'] as List<dynamic>)
+          ActivityStepWire.fromJson(item),
+      ],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'steps': steps.map((item) => item.toJson()).toList(growable: false),
+  };
+}
+
+final class ConfirmPushParams {
+  ConfirmPushParams({
+    required this.challenge,
+    required this.fid,
+    required this.requestId,
+  });
+
+  final String challenge;
+  final String fid;
+  final String requestId;
+
+  factory ConfirmPushParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any(
+      (key) => !const {'challenge', 'fid', 'request_id'}.contains(key),
+    ))
+      throw const FormatException('Unexpected field in ConfirmPushParams');
+    return ConfirmPushParams(
+      challenge: json['challenge'] as String,
+      fid: json['fid'] as String,
+      requestId: json['request_id'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'challenge': challenge,
+    'fid': fid,
+    'request_id': requestId,
+  };
+}
+
+final class ConfirmPushResult {
+  ConfirmPushResult();
+
+  factory ConfirmPushResult.fromJson(Map<String, dynamic> json) {
+    if (json.isNotEmpty)
+      throw const FormatException('Unexpected field in ConfirmPushResult');
+    return ConfirmPushResult();
+  }
+
+  Map<String, dynamic> toJson() => {};
+}
+
+final class ConversationEventParams {
+  ConversationEventParams({
+    required this.action,
+    required this.conversationId,
+    required this.createdAtMs,
+    required this.latestMessageId,
+    required this.timestampMs,
+    required this.title,
+    required this.titleSource,
+    required this.updatedAtMs,
+  });
+
+  final WireConversationAction action;
+  final String conversationId;
+  final int? createdAtMs;
+  final int? latestMessageId;
+  final int timestampMs;
+  final String? title;
+  final WireTitleSource? titleSource;
+  final int? updatedAtMs;
+
+  factory ConversationEventParams.fromJson(Map<String, dynamic> json) {
+    return ConversationEventParams(
+      action: WireConversationAction.fromJson(json['action']),
+      conversationId: json['conversation_id'] as String,
+      createdAtMs: json['created_at_ms'] == null
+          ? null
+          : json['created_at_ms'] as int,
+      latestMessageId: json['latest_message_id'] == null
+          ? null
+          : json['latest_message_id'] as int,
+      timestampMs: json['timestamp_ms'] as int,
+      title: json['title'] == null ? null : json['title'] as String,
+      titleSource: json['title_source'] == null
+          ? null
+          : WireTitleSource.fromJson(json['title_source']),
+      updatedAtMs: json['updated_at_ms'] == null
+          ? null
+          : json['updated_at_ms'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'action': action.toJson(),
+    'conversation_id': conversationId,
+    'created_at_ms': createdAtMs,
+    'latest_message_id': latestMessageId,
+    'timestamp_ms': timestampMs,
+    'title': title,
+    'title_source': titleSource?.toJson(),
+    'updated_at_ms': updatedAtMs,
+  };
+}
+
+final class ConversationReadEventParams {
+  ConversationReadEventParams({
+    required this.conversationId,
+    required this.throughId,
+  });
+
+  final String conversationId;
+  final int throughId;
+
+  factory ConversationReadEventParams.fromJson(Map<String, dynamic> json) {
+    return ConversationReadEventParams(
+      conversationId: json['conversation_id'] as String,
+      throughId: json['through_id'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'through_id': throughId,
+  };
+}
+
+final class ConversationSummaryWire {
+  ConversationSummaryWire({
+    required this.conversationId,
+    required this.createdAtMs,
+    this.lastReadMessageId,
+    required this.latestMessageId,
+    required this.latestMessagePreview,
+    required this.title,
+    required this.titleSource,
+    required this.updatedAtMs,
+  });
+
+  final String conversationId;
+  final int createdAtMs;
+  final int? lastReadMessageId;
+  final int? latestMessageId;
+  final String? latestMessagePreview;
+  final String? title;
+  final WireTitleSource? titleSource;
+  final int updatedAtMs;
+
+  factory ConversationSummaryWire.fromJson(Map<String, dynamic> json) {
+    return ConversationSummaryWire(
+      conversationId: json['conversation_id'] as String,
+      createdAtMs: json['created_at_ms'] as int,
+      lastReadMessageId: json['last_read_message_id'] == null
+          ? null
+          : json['last_read_message_id'] as int,
+      latestMessageId: json['latest_message_id'] == null
+          ? null
+          : json['latest_message_id'] as int,
+      latestMessagePreview: json['latest_message_preview'] == null
+          ? null
+          : json['latest_message_preview'] as String,
+      title: json['title'] == null ? null : json['title'] as String,
+      titleSource: json['title_source'] == null
+          ? null
+          : WireTitleSource.fromJson(json['title_source']),
+      updatedAtMs: json['updated_at_ms'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'created_at_ms': createdAtMs,
+    if (lastReadMessageId != null) 'last_read_message_id': lastReadMessageId,
+    'latest_message_id': latestMessageId,
+    'latest_message_preview': latestMessagePreview,
+    'title': title,
+    'title_source': titleSource?.toJson(),
+    'updated_at_ms': updatedAtMs,
+  };
+}
+
+final class DeleteParams {
+  DeleteParams({required this.conversationId});
+
+  final String conversationId;
+
+  factory DeleteParams.fromJson(Map<String, dynamic> json) {
+    return DeleteParams(conversationId: json['conversation_id'] as String);
+  }
+
+  Map<String, dynamic> toJson() => {'conversation_id': conversationId};
+}
+
+final class DeleteResult {
+  DeleteResult({required this.conversationId, required this.deleted});
+
+  final String conversationId;
+  final bool deleted;
+
+  factory DeleteResult.fromJson(Map<String, dynamic> json) {
+    return DeleteResult(
+      conversationId: json['conversation_id'] as String,
+      deleted: json['deleted'] as bool,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'deleted': deleted,
+  };
+}
+
+final class DeltaEventParams {
+  DeltaEventParams({
+    required this.conversationId,
+    required this.delta,
+    required this.reset,
+    required this.timestampMs,
+  });
+
+  final String conversationId;
+  final String delta;
+  final bool reset;
+  final int timestampMs;
+
+  factory DeltaEventParams.fromJson(Map<String, dynamic> json) {
+    return DeltaEventParams(
+      conversationId: json['conversation_id'] as String,
+      delta: json['delta'] as String,
+      reset: json['reset'] as bool,
+      timestampMs: json['timestamp_ms'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'delta': delta,
+    'reset': reset,
+    'timestamp_ms': timestampMs,
+  };
+}
+
+final class GetAttachmentParams {
+  GetAttachmentParams({required this.id, required this.offset});
+
+  final String id;
+  final int offset;
+
+  factory GetAttachmentParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any((key) => !const {'id', 'offset'}.contains(key)))
+      throw const FormatException('Unexpected field in GetAttachmentParams');
+    return GetAttachmentParams(
+      id: json['id'] as String,
+      offset: json['offset'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'id': id, 'offset': offset};
+}
+
+final class GetAttachmentResult {
+  GetAttachmentResult({required this.dataBase64});
+
+  final String dataBase64;
+
+  factory GetAttachmentResult.fromJson(Map<String, dynamic> json) {
+    return GetAttachmentResult(dataBase64: json['data_base64'] as String);
+  }
+
+  Map<String, dynamic> toJson() => {'data_base64': dataBase64};
+}
+
+final class HelloParams {
+  HelloParams({required this.protocolVersion, required this.sessionVisibility});
+
+  final int protocolVersion;
+  final bool sessionVisibility;
+
+  factory HelloParams.fromJson(Map<String, dynamic> json) {
+    return HelloParams(
+      protocolVersion: json['protocol_version'] as int,
+      sessionVisibility: json['session_visibility'] as bool,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'protocol_version': protocolVersion,
+    'session_visibility': sessionVisibility,
+  };
+}
+
+final class HelloResult {
+  HelloResult({
+    required this.maxProtocolVersion,
+    required this.minProtocolVersion,
+    required this.pluginVersion,
+    required this.protocolVersion,
+    this.sessionVisibility,
+  });
+
+  final int maxProtocolVersion;
+  final int minProtocolVersion;
+  final String pluginVersion;
+  final int protocolVersion;
+  final bool? sessionVisibility;
+
+  factory HelloResult.fromJson(Map<String, dynamic> json) {
+    return HelloResult(
+      maxProtocolVersion: json['max_protocol_version'] as int,
+      minProtocolVersion: json['min_protocol_version'] as int,
+      pluginVersion: json['plugin_version'] as String,
+      protocolVersion: json['protocol_version'] as int,
+      sessionVisibility: json['session_visibility'] == null
+          ? null
+          : json['session_visibility'] as bool,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'max_protocol_version': maxProtocolVersion,
+    'min_protocol_version': minProtocolVersion,
+    'plugin_version': pluginVersion,
+    'protocol_version': protocolVersion,
+    if (sessionVisibility != null) 'session_visibility': sessionVisibility,
+  };
+}
+
+final class HistoryMessageWire {
+  HistoryMessageWire({
+    this.attachments,
+    required this.clientMessageId,
+    required this.content,
+    this.mergedClientMessageIds,
+    required this.messageId,
+    required this.role,
+    this.steeringLines,
+    required this.steps,
+    required this.timestampMs,
+  });
+
+  final List<AttachmentWire>? attachments;
+  final String? clientMessageId;
+  final String content;
+  final List<String>? mergedClientMessageIds;
+  final int messageId;
+  final WireMessageRole role;
+  final List<int>? steeringLines;
+  final List<ActivityStepWire> steps;
+  final int timestampMs;
+
+  factory HistoryMessageWire.fromJson(Map<String, dynamic> json) {
+    return HistoryMessageWire(
+      attachments: json['attachments'] == null
+          ? null
+          : [
+              for (final item in json['attachments'] as List<dynamic>)
+                AttachmentWire.fromJson(item),
+            ],
+      clientMessageId: json['client_message_id'] == null
+          ? null
+          : json['client_message_id'] as String,
+      content: json['content'] as String,
+      mergedClientMessageIds: json['merged_client_message_ids'] == null
+          ? null
+          : [
+              for (final item
+                  in json['merged_client_message_ids'] as List<dynamic>)
+                item as String,
+            ],
+      messageId: json['message_id'] as int,
+      role: WireMessageRole.fromJson(json['role']),
+      steeringLines: json['steering_lines'] == null
+          ? null
+          : [
+              for (final item in json['steering_lines'] as List<dynamic>)
+                item as int,
+            ],
+      steps: [
+        for (final item in json['steps'] as List<dynamic>)
+          ActivityStepWire.fromJson(item),
+      ],
+      timestampMs: json['timestamp_ms'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (attachments?.isNotEmpty ?? false)
+      'attachments': attachments
+          ?.map((item) => item.toJson())
+          .toList(growable: false),
+    'client_message_id': clientMessageId,
+    'content': content,
+    if (mergedClientMessageIds?.isNotEmpty ?? false)
+      'merged_client_message_ids': mergedClientMessageIds,
+    'message_id': messageId,
+    'role': role.toJson(),
+    if (steeringLines?.isNotEmpty ?? false) 'steering_lines': steeringLines,
+    'steps': steps.map((item) => item.toJson()).toList(growable: false),
+    'timestamp_ms': timestampMs,
+  };
+}
+
+final class HistoryParams {
+  HistoryParams({
+    required this.afterId,
+    required this.beforeId,
+    required this.conversationId,
+    required this.fingerprint,
+    required this.limit,
+  });
+
+  final int? afterId;
+  final int? beforeId;
+  final String conversationId;
+  final String? fingerprint;
+  final int? limit;
+
+  factory HistoryParams.fromJson(Map<String, dynamic> json) {
+    return HistoryParams(
+      afterId: json['after_id'] == null ? null : json['after_id'] as int,
+      beforeId: json['before_id'] == null ? null : json['before_id'] as int,
+      conversationId: json['conversation_id'] as String,
+      fingerprint: json['fingerprint'] == null
+          ? null
+          : json['fingerprint'] as String,
+      limit: json['limit'] == null ? null : json['limit'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'after_id': afterId,
+    'before_id': beforeId,
+    'conversation_id': conversationId,
+    'fingerprint': fingerprint,
+    'limit': limit,
+  };
+}
+
+final class HistoryResult {
+  HistoryResult({
+    required this.conversationId,
+    required this.fingerprint,
+    required this.hasMore,
+    required this.messages,
+    required this.unchanged,
+  });
+
+  final String conversationId;
+  final String fingerprint;
+  final bool hasMore;
+  final List<HistoryMessageWire> messages;
+  final bool unchanged;
+
+  factory HistoryResult.fromJson(Map<String, dynamic> json) {
+    return HistoryResult(
+      conversationId: json['conversation_id'] as String,
+      fingerprint: json['fingerprint'] as String,
+      hasMore: json['has_more'] as bool,
+      messages: [
+        for (final item in json['messages'] as List<dynamic>)
+          HistoryMessageWire.fromJson(item),
+      ],
+      unchanged: json['unchanged'] as bool,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'fingerprint': fingerprint,
+    'has_more': hasMore,
+    'messages': messages.map((item) => item.toJson()).toList(growable: false),
+    'unchanged': unchanged,
+  };
+}
+
+final class InboxCardWire {
   InboxCardWire({
     required this.cardId,
     required this.content,
@@ -974,40 +883,40 @@ class InboxCardWire {
     required this.title,
   });
 
-  factory InboxCardWire.fromJson(Map<String, dynamic> json) => InboxCardWire(
-    cardId: json["card_id"],
-    content: json["content"],
-    conversationId: json["conversation_id"],
-    createdAtMs: json["created_at_ms"],
-    eventId: json["event_id"],
-    isRead: json["is_read"],
-    title: json["title"],
-  );
+  final int cardId;
+  final String content;
+  final String? conversationId;
+  final int createdAtMs;
+  final String? eventId;
+  final bool isRead;
+  final String? title;
+
+  factory InboxCardWire.fromJson(Map<String, dynamic> json) {
+    return InboxCardWire(
+      cardId: json['card_id'] as int,
+      content: json['content'] as String,
+      conversationId: json['conversation_id'] == null
+          ? null
+          : json['conversation_id'] as String,
+      createdAtMs: json['created_at_ms'] as int,
+      eventId: json['event_id'] == null ? null : json['event_id'] as String,
+      isRead: json['is_read'] as bool,
+      title: json['title'] == null ? null : json['title'] as String,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "card_id": cardId,
-    "content": content,
-    "conversation_id": conversationId,
-    "created_at_ms": createdAtMs,
-    "event_id": eventId,
-    "is_read": isRead,
-    "title": title,
+    'card_id': cardId,
+    'content': content,
+    'conversation_id': conversationId,
+    'created_at_ms': createdAtMs,
+    if (eventId != null) 'event_id': eventId,
+    'is_read': isRead,
+    'title': title,
   };
 }
 
-class MessageEventParams {
-  final CompletedActivityWire? activity;
-  final List<AttachmentWire>? attachments;
-  final String? clientMessageId;
-  final String content;
-  final String conversationId;
-  final String? eventId;
-  final List<String>? mergedClientMessageIds;
-  final int? messageId;
-  final WireMessageRole role;
-  final List<int>? steeringLines;
-  final int timestampMs;
-
+final class MessageEventParams {
   MessageEventParams({
     this.activity,
     this.attachments,
@@ -1022,114 +931,230 @@ class MessageEventParams {
     required this.timestampMs,
   });
 
-  factory MessageEventParams.fromJson(Map<String, dynamic> json) =>
-      MessageEventParams(
-        activity: json["activity"] == null
-            ? null
-            : CompletedActivityWire.fromJson(json["activity"]),
-        attachments: json["attachments"] == null
-            ? []
-            : List<AttachmentWire>.from(
-                json["attachments"]!.map((x) => AttachmentWire.fromJson(x)),
-              ),
-        clientMessageId: json["client_message_id"],
-        content: json["content"],
-        conversationId: json["conversation_id"],
-        eventId: json["event_id"],
-        mergedClientMessageIds: json["merged_client_message_ids"] == null
-            ? []
-            : List<String>.from(
-                json["merged_client_message_ids"]!.map((x) => x),
-              ),
-        messageId: json["message_id"],
-        role: wireMessageRoleValues.map[json["role"]]!,
-        steeringLines: json["steering_lines"] == null
-            ? []
-            : List<int>.from(json["steering_lines"]!.map((x) => x)),
-        timestampMs: json["timestamp_ms"],
-      );
+  final CompletedActivityWire? activity;
+  final List<AttachmentWire>? attachments;
+  final String? clientMessageId;
+  final String content;
+  final String conversationId;
+  final String? eventId;
+  final List<String>? mergedClientMessageIds;
+  final int? messageId;
+  final WireMessageRole role;
+  final List<int>? steeringLines;
+  final int timestampMs;
+
+  factory MessageEventParams.fromJson(Map<String, dynamic> json) {
+    return MessageEventParams(
+      activity: json['activity'] == null
+          ? null
+          : CompletedActivityWire.fromJson(json['activity']),
+      attachments: json['attachments'] == null
+          ? null
+          : [
+              for (final item in json['attachments'] as List<dynamic>)
+                AttachmentWire.fromJson(item),
+            ],
+      clientMessageId: json['client_message_id'] == null
+          ? null
+          : json['client_message_id'] as String,
+      content: json['content'] as String,
+      conversationId: json['conversation_id'] as String,
+      eventId: json['event_id'] == null ? null : json['event_id'] as String,
+      mergedClientMessageIds: json['merged_client_message_ids'] == null
+          ? null
+          : [
+              for (final item
+                  in json['merged_client_message_ids'] as List<dynamic>)
+                item as String,
+            ],
+      messageId: json['message_id'] == null ? null : json['message_id'] as int,
+      role: WireMessageRole.fromJson(json['role']),
+      steeringLines: json['steering_lines'] == null
+          ? null
+          : [
+              for (final item in json['steering_lines'] as List<dynamic>)
+                item as int,
+            ],
+      timestampMs: json['timestamp_ms'] as int,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "activity": activity?.toJson(),
-    "attachments": attachments == null
-        ? []
-        : List<dynamic>.from(attachments!.map((x) => x.toJson())),
-    "client_message_id": clientMessageId,
-    "content": content,
-    "conversation_id": conversationId,
-    "event_id": eventId,
-    "merged_client_message_ids": mergedClientMessageIds == null
-        ? []
-        : List<dynamic>.from(mergedClientMessageIds!.map((x) => x)),
-    "message_id": messageId,
-    "role": wireMessageRoleValues.reverse[role],
-    "steering_lines": steeringLines == null
-        ? []
-        : List<dynamic>.from(steeringLines!.map((x) => x)),
-    "timestamp_ms": timestampMs,
+    if (activity != null) 'activity': activity?.toJson(),
+    if (attachments?.isNotEmpty ?? false)
+      'attachments': attachments
+          ?.map((item) => item.toJson())
+          .toList(growable: false),
+    'client_message_id': clientMessageId,
+    'content': content,
+    'conversation_id': conversationId,
+    if (eventId != null) 'event_id': eventId,
+    if (mergedClientMessageIds?.isNotEmpty ?? false)
+      'merged_client_message_ids': mergedClientMessageIds,
+    'message_id': messageId,
+    'role': role.toJson(),
+    if (steeringLines?.isNotEmpty ?? false) 'steering_lines': steeringLines,
+    'timestamp_ms': timestampMs,
   };
 }
 
-class CompletedActivityWire {
-  final List<ActivityStepWire> steps;
+final class ModelPickerModelWire {
+  ModelPickerModelWire({
+    required this.isCurrent,
+    required this.label,
+    required this.modelId,
+    required this.usageBadge,
+  });
 
-  CompletedActivityWire({required this.steps});
+  final bool isCurrent;
+  final String label;
+  final String modelId;
+  final String? usageBadge;
 
-  factory CompletedActivityWire.fromJson(Map<String, dynamic> json) =>
-      CompletedActivityWire(
-        steps: List<ActivityStepWire>.from(
-          json["steps"].map((x) => ActivityStepWire.fromJson(x)),
-        ),
-      );
+  factory ModelPickerModelWire.fromJson(Map<String, dynamic> json) {
+    return ModelPickerModelWire(
+      isCurrent: json['is_current'] as bool,
+      label: json['label'] as String,
+      modelId: json['model_id'] as String,
+      usageBadge: json['usage_badge'] == null
+          ? null
+          : json['usage_badge'] as String,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "steps": List<dynamic>.from(steps.map((x) => x.toJson())),
+    'is_current': isCurrent,
+    'label': label,
+    'model_id': modelId,
+    'usage_badge': usageBadge,
   };
 }
 
-class PairParams {
-  final String deviceName;
+final class ModelPickerPromptWire {
+  ModelPickerPromptWire({
+    required this.currentModel,
+    required this.currentProvider,
+    required this.currentProviderName,
+    required this.providers,
+    required this.timeoutSeconds,
+  });
 
+  final String? currentModel;
+  final String? currentProvider;
+  final String? currentProviderName;
+  final List<ModelPickerProviderWire> providers;
+  final int? timeoutSeconds;
+
+  factory ModelPickerPromptWire.fromJson(Map<String, dynamic> json) {
+    return ModelPickerPromptWire(
+      currentModel: json['current_model'] == null
+          ? null
+          : json['current_model'] as String,
+      currentProvider: json['current_provider'] == null
+          ? null
+          : json['current_provider'] as String,
+      currentProviderName: json['current_provider_name'] == null
+          ? null
+          : json['current_provider_name'] as String,
+      providers: [
+        for (final item in json['providers'] as List<dynamic>)
+          ModelPickerProviderWire.fromJson(item),
+      ],
+      timeoutSeconds: json['timeout_seconds'] == null
+          ? null
+          : json['timeout_seconds'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'current_model': currentModel,
+    'current_provider': currentProvider,
+    'current_provider_name': currentProviderName,
+    'providers': providers.map((item) => item.toJson()).toList(growable: false),
+    'timeout_seconds': timeoutSeconds,
+  };
+}
+
+final class ModelPickerProviderWire {
+  ModelPickerProviderWire({
+    required this.isCurrent,
+    required this.models,
+    required this.name,
+    required this.planLine,
+    required this.slug,
+    required this.totalModels,
+  });
+
+  final bool isCurrent;
+  final List<ModelPickerModelWire> models;
+  final String name;
+  final String? planLine;
+  final String slug;
+  final int totalModels;
+
+  factory ModelPickerProviderWire.fromJson(Map<String, dynamic> json) {
+    return ModelPickerProviderWire(
+      isCurrent: json['is_current'] as bool,
+      models: [
+        for (final item in json['models'] as List<dynamic>)
+          ModelPickerModelWire.fromJson(item),
+      ],
+      name: json['name'] as String,
+      planLine: json['plan_line'] == null ? null : json['plan_line'] as String,
+      slug: json['slug'] as String,
+      totalModels: json['total_models'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'is_current': isCurrent,
+    'models': models.map((item) => item.toJson()).toList(growable: false),
+    'name': name,
+    'plan_line': planLine,
+    'slug': slug,
+    'total_models': totalModels,
+  };
+}
+
+final class PairParams {
   PairParams({required this.deviceName});
 
-  factory PairParams.fromJson(Map<String, dynamic> json) =>
-      PairParams(deviceName: json["device_name"]);
+  final String deviceName;
 
-  Map<String, dynamic> toJson() => {"device_name": deviceName};
+  factory PairParams.fromJson(Map<String, dynamic> json) {
+    return PairParams(deviceName: json['device_name'] as String);
+  }
+
+  Map<String, dynamic> toJson() => {'device_name': deviceName};
 }
 
-class PairResult {
-  final String deviceId;
-  final String deviceSecret;
-  final String previewKey;
-
+final class PairResult {
   PairResult({
     required this.deviceId,
     required this.deviceSecret,
     required this.previewKey,
   });
 
-  factory PairResult.fromJson(Map<String, dynamic> json) => PairResult(
-    deviceId: json["device_id"],
-    deviceSecret: json["device_secret"],
-    previewKey: json["preview_key"],
-  );
+  final String deviceId;
+  final String deviceSecret;
+  final String previewKey;
+
+  factory PairResult.fromJson(Map<String, dynamic> json) {
+    return PairResult(
+      deviceId: json['device_id'] as String,
+      deviceSecret: json['device_secret'] as String,
+      previewKey: json['preview_key'] as String,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "device_id": deviceId,
-    "device_secret": deviceSecret,
-    "preview_key": previewKey,
+    'device_id': deviceId,
+    'device_secret': deviceSecret,
+    'preview_key': previewKey,
   };
 }
 
-class PendingMessageParams {
-  final List<AttachmentWire> attachments;
-  final String clientMessageId;
-  final String conversationId;
-  final bool isQueued;
-  final bool removed;
-  final String text;
-
+final class PendingMessageParams {
   PendingMessageParams({
     required this.attachments,
     required this.clientMessageId,
@@ -1139,35 +1164,56 @@ class PendingMessageParams {
     required this.text,
   });
 
-  factory PendingMessageParams.fromJson(Map<String, dynamic> json) =>
-      PendingMessageParams(
-        attachments: List<AttachmentWire>.from(
-          json["attachments"].map((x) => AttachmentWire.fromJson(x)),
-        ),
-        clientMessageId: json["client_message_id"],
-        conversationId: json["conversation_id"],
-        isQueued: json["is_queued"],
-        removed: json["removed"],
-        text: json["text"],
-      );
+  final List<AttachmentWire> attachments;
+  final String clientMessageId;
+  final String conversationId;
+  final bool isQueued;
+  final bool removed;
+  final String text;
+
+  factory PendingMessageParams.fromJson(Map<String, dynamic> json) {
+    return PendingMessageParams(
+      attachments: [
+        for (final item in json['attachments'] as List<dynamic>)
+          AttachmentWire.fromJson(item),
+      ],
+      clientMessageId: json['client_message_id'] as String,
+      conversationId: json['conversation_id'] as String,
+      isQueued: json['is_queued'] as bool,
+      removed: json['removed'] as bool,
+      text: json['text'] as String,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "attachments": List<dynamic>.from(attachments.map((x) => x.toJson())),
-    "client_message_id": clientMessageId,
-    "conversation_id": conversationId,
-    "is_queued": isQueued,
-    "removed": removed,
-    "text": text,
+    'attachments': attachments
+        .map((item) => item.toJson())
+        .toList(growable: false),
+    'client_message_id': clientMessageId,
+    'conversation_id': conversationId,
+    'is_queued': isQueued,
+    'removed': removed,
+    'text': text,
   };
 }
 
-class PromptClosedEventParams {
-  final String conversationId;
-  final WirePromptKind kind;
-  final String promptId;
-  final WirePromptCloseReason reason;
-  final int timestampMs;
+final class PromptChoiceWire {
+  PromptChoiceWire({required this.label, required this.recommended});
 
+  final String label;
+  final bool recommended;
+
+  factory PromptChoiceWire.fromJson(Map<String, dynamic> json) {
+    return PromptChoiceWire(
+      label: json['label'] as String,
+      recommended: json['recommended'] as bool,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'label': label, 'recommended': recommended};
+}
+
+final class PromptClosedEventParams {
   PromptClosedEventParams({
     required this.conversationId,
     required this.kind,
@@ -1176,61 +1222,32 @@ class PromptClosedEventParams {
     required this.timestampMs,
   });
 
-  factory PromptClosedEventParams.fromJson(Map<String, dynamic> json) =>
-      PromptClosedEventParams(
-        conversationId: json["conversation_id"],
-        kind: wirePromptKindValues.map[json["kind"]]!,
-        promptId: json["prompt_id"],
-        reason: wirePromptCloseReasonValues.map[json["reason"]]!,
-        timestampMs: json["timestamp_ms"],
-      );
+  final String conversationId;
+  final WirePromptKind kind;
+  final String promptId;
+  final WirePromptCloseReason reason;
+  final int timestampMs;
+
+  factory PromptClosedEventParams.fromJson(Map<String, dynamic> json) {
+    return PromptClosedEventParams(
+      conversationId: json['conversation_id'] as String,
+      kind: WirePromptKind.fromJson(json['kind']),
+      promptId: json['prompt_id'] as String,
+      reason: WirePromptCloseReason.fromJson(json['reason']),
+      timestampMs: json['timestamp_ms'] as int,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "kind": wirePromptKindValues.reverse[kind],
-    "prompt_id": promptId,
-    "reason": wirePromptCloseReasonValues.reverse[reason],
-    "timestamp_ms": timestampMs,
+    'conversation_id': conversationId,
+    'kind': kind.toJson(),
+    'prompt_id': promptId,
+    'reason': reason.toJson(),
+    'timestamp_ms': timestampMs,
   };
 }
 
-enum WirePromptKind {
-  APPROVAL,
-  CHOICE_PICKER,
-  MODEL_PICKER,
-  QUESTION,
-  SLASH_CONFIRM,
-}
-
-final wirePromptKindValues = EnumValues({
-  "approval": WirePromptKind.APPROVAL,
-  "choice_picker": WirePromptKind.CHOICE_PICKER,
-  "model_picker": WirePromptKind.MODEL_PICKER,
-  "question": WirePromptKind.QUESTION,
-  "slash_confirm": WirePromptKind.SLASH_CONFIRM,
-});
-
-enum WirePromptCloseReason { ANSWERED, CANCELLED, SKIPPED, TIMED_OUT }
-
-final wirePromptCloseReasonValues = EnumValues({
-  "answered": WirePromptCloseReason.ANSWERED,
-  "cancelled": WirePromptCloseReason.CANCELLED,
-  "skipped": WirePromptCloseReason.SKIPPED,
-  "timed_out": WirePromptCloseReason.TIMED_OUT,
-});
-
-class PromptEventParams {
-  final ApprovalPromptWire? approval;
-  final ChoicePickerPromptWire? choicePicker;
-  final String conversationId;
-  final String? eventId;
-  final WirePromptKind kind;
-  final ModelPickerPromptWire? modelPicker;
-  final String promptId;
-  final QuestionPromptWire? question;
-  final SlashConfirmPromptWire? slashConfirm;
-  final int timestampMs;
-
+final class PromptEventParams {
   PromptEventParams({
     required this.approval,
     required this.choicePicker,
@@ -1244,286 +1261,57 @@ class PromptEventParams {
     required this.timestampMs,
   });
 
-  factory PromptEventParams.fromJson(Map<String, dynamic> json) =>
-      PromptEventParams(
-        approval: json["approval"] == null
-            ? null
-            : ApprovalPromptWire.fromJson(json["approval"]),
-        choicePicker: json["choice_picker"] == null
-            ? null
-            : ChoicePickerPromptWire.fromJson(json["choice_picker"]),
-        conversationId: json["conversation_id"],
-        eventId: json["event_id"],
-        kind: wirePromptKindValues.map[json["kind"]]!,
-        modelPicker: json["model_picker"] == null
-            ? null
-            : ModelPickerPromptWire.fromJson(json["model_picker"]),
-        promptId: json["prompt_id"],
-        question: json["question"] == null
-            ? null
-            : QuestionPromptWire.fromJson(json["question"]),
-        slashConfirm: json["slash_confirm"] == null
-            ? null
-            : SlashConfirmPromptWire.fromJson(json["slash_confirm"]),
-        timestampMs: json["timestamp_ms"],
-      );
+  final ApprovalPromptWire? approval;
+  final ChoicePickerPromptWire? choicePicker;
+  final String conversationId;
+  final String? eventId;
+  final WirePromptKind kind;
+  final ModelPickerPromptWire? modelPicker;
+  final String promptId;
+  final QuestionPromptWire? question;
+  final SlashConfirmPromptWire? slashConfirm;
+  final int timestampMs;
+
+  factory PromptEventParams.fromJson(Map<String, dynamic> json) {
+    return PromptEventParams(
+      approval: json['approval'] == null
+          ? null
+          : ApprovalPromptWire.fromJson(json['approval']),
+      choicePicker: json['choice_picker'] == null
+          ? null
+          : ChoicePickerPromptWire.fromJson(json['choice_picker']),
+      conversationId: json['conversation_id'] as String,
+      eventId: json['event_id'] == null ? null : json['event_id'] as String,
+      kind: WirePromptKind.fromJson(json['kind']),
+      modelPicker: json['model_picker'] == null
+          ? null
+          : ModelPickerPromptWire.fromJson(json['model_picker']),
+      promptId: json['prompt_id'] as String,
+      question: json['question'] == null
+          ? null
+          : QuestionPromptWire.fromJson(json['question']),
+      slashConfirm: json['slash_confirm'] == null
+          ? null
+          : SlashConfirmPromptWire.fromJson(json['slash_confirm']),
+      timestampMs: json['timestamp_ms'] as int,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "approval": approval?.toJson(),
-    "choice_picker": choicePicker?.toJson(),
-    "conversation_id": conversationId,
-    "event_id": eventId,
-    "kind": wirePromptKindValues.reverse[kind],
-    "model_picker": modelPicker?.toJson(),
-    "prompt_id": promptId,
-    "question": question?.toJson(),
-    "slash_confirm": slashConfirm?.toJson(),
-    "timestamp_ms": timestampMs,
+    'approval': approval?.toJson(),
+    'choice_picker': choicePicker?.toJson(),
+    'conversation_id': conversationId,
+    if (eventId != null) 'event_id': eventId,
+    'kind': kind.toJson(),
+    'model_picker': modelPicker?.toJson(),
+    'prompt_id': promptId,
+    'question': question?.toJson(),
+    'slash_confirm': slashConfirm?.toJson(),
+    'timestamp_ms': timestampMs,
   };
 }
 
-class ApprovalPromptWire {
-  final List<ApprovalActionWire> actions;
-  final String command;
-  final String? reason;
-  final bool smartDenied;
-  final int? timeoutSeconds;
-
-  ApprovalPromptWire({
-    required this.actions,
-    required this.command,
-    required this.reason,
-    required this.smartDenied,
-    required this.timeoutSeconds,
-  });
-
-  factory ApprovalPromptWire.fromJson(Map<String, dynamic> json) =>
-      ApprovalPromptWire(
-        actions: List<ApprovalActionWire>.from(
-          json["actions"].map((x) => ApprovalActionWire.fromJson(x)),
-        ),
-        command: json["command"],
-        reason: json["reason"],
-        smartDenied: json["smart_denied"],
-        timeoutSeconds: json["timeout_seconds"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "actions": List<dynamic>.from(actions.map((x) => x.toJson())),
-    "command": command,
-    "reason": reason,
-    "smart_denied": smartDenied,
-    "timeout_seconds": timeoutSeconds,
-  };
-}
-
-class ApprovalActionWire {
-  final String choice;
-  final String label;
-  final WirePromptActionStyle style;
-
-  ApprovalActionWire({
-    required this.choice,
-    required this.label,
-    required this.style,
-  });
-
-  factory ApprovalActionWire.fromJson(Map<String, dynamic> json) =>
-      ApprovalActionWire(
-        choice: json["choice"],
-        label: json["label"],
-        style: wirePromptActionStyleValues.map[json["style"]]!,
-      );
-
-  Map<String, dynamic> toJson() => {
-    "choice": choice,
-    "label": label,
-    "style": wirePromptActionStyleValues.reverse[style],
-  };
-}
-
-enum WirePromptActionStyle { DANGER, PRIMARY, SECONDARY }
-
-final wirePromptActionStyleValues = EnumValues({
-  "danger": WirePromptActionStyle.DANGER,
-  "primary": WirePromptActionStyle.PRIMARY,
-  "secondary": WirePromptActionStyle.SECONDARY,
-});
-
-class ChoicePickerPromptWire {
-  final bool allowCancel;
-  final List<ChoicePickerOptionWire> choices;
-  final bool isOffer;
-  final String? subtitle;
-  final int? timeoutSeconds;
-  final String title;
-
-  ChoicePickerPromptWire({
-    required this.allowCancel,
-    required this.choices,
-    required this.isOffer,
-    required this.subtitle,
-    required this.timeoutSeconds,
-    required this.title,
-  });
-
-  factory ChoicePickerPromptWire.fromJson(Map<String, dynamic> json) =>
-      ChoicePickerPromptWire(
-        allowCancel: json["allow_cancel"],
-        choices: List<ChoicePickerOptionWire>.from(
-          json["choices"].map((x) => ChoicePickerOptionWire.fromJson(x)),
-        ),
-        isOffer: json["is_offer"],
-        subtitle: json["subtitle"],
-        timeoutSeconds: json["timeout_seconds"],
-        title: json["title"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "allow_cancel": allowCancel,
-    "choices": List<dynamic>.from(choices.map((x) => x.toJson())),
-    "is_offer": isOffer,
-    "subtitle": subtitle,
-    "timeout_seconds": timeoutSeconds,
-    "title": title,
-  };
-}
-
-class ChoicePickerOptionWire {
-  final bool isCurrent;
-  final String label;
-  final String value;
-
-  ChoicePickerOptionWire({
-    required this.isCurrent,
-    required this.label,
-    required this.value,
-  });
-
-  factory ChoicePickerOptionWire.fromJson(Map<String, dynamic> json) =>
-      ChoicePickerOptionWire(
-        isCurrent: json["is_current"],
-        label: json["label"],
-        value: json["value"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "is_current": isCurrent,
-    "label": label,
-    "value": value,
-  };
-}
-
-class ModelPickerPromptWire {
-  final String? currentModel;
-  final String? currentProvider;
-  final String? currentProviderName;
-  final List<ModelPickerProviderWire> providers;
-  final int? timeoutSeconds;
-
-  ModelPickerPromptWire({
-    required this.currentModel,
-    required this.currentProvider,
-    required this.currentProviderName,
-    required this.providers,
-    required this.timeoutSeconds,
-  });
-
-  factory ModelPickerPromptWire.fromJson(Map<String, dynamic> json) =>
-      ModelPickerPromptWire(
-        currentModel: json["current_model"],
-        currentProvider: json["current_provider"],
-        currentProviderName: json["current_provider_name"],
-        providers: List<ModelPickerProviderWire>.from(
-          json["providers"].map((x) => ModelPickerProviderWire.fromJson(x)),
-        ),
-        timeoutSeconds: json["timeout_seconds"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "current_model": currentModel,
-    "current_provider": currentProvider,
-    "current_provider_name": currentProviderName,
-    "providers": List<dynamic>.from(providers.map((x) => x.toJson())),
-    "timeout_seconds": timeoutSeconds,
-  };
-}
-
-class ModelPickerProviderWire {
-  final bool isCurrent;
-  final List<ModelPickerModelWire> models;
-  final String name;
-  final String? planLine;
-  final String slug;
-  final int totalModels;
-
-  ModelPickerProviderWire({
-    required this.isCurrent,
-    required this.models,
-    required this.name,
-    required this.planLine,
-    required this.slug,
-    required this.totalModels,
-  });
-
-  factory ModelPickerProviderWire.fromJson(Map<String, dynamic> json) =>
-      ModelPickerProviderWire(
-        isCurrent: json["is_current"],
-        models: List<ModelPickerModelWire>.from(
-          json["models"].map((x) => ModelPickerModelWire.fromJson(x)),
-        ),
-        name: json["name"],
-        planLine: json["plan_line"],
-        slug: json["slug"],
-        totalModels: json["total_models"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "is_current": isCurrent,
-    "models": List<dynamic>.from(models.map((x) => x.toJson())),
-    "name": name,
-    "plan_line": planLine,
-    "slug": slug,
-    "total_models": totalModels,
-  };
-}
-
-class ModelPickerModelWire {
-  final bool isCurrent;
-  final String label;
-  final String modelId;
-  final String? usageBadge;
-
-  ModelPickerModelWire({
-    required this.isCurrent,
-    required this.label,
-    required this.modelId,
-    required this.usageBadge,
-  });
-
-  factory ModelPickerModelWire.fromJson(Map<String, dynamic> json) =>
-      ModelPickerModelWire(
-        isCurrent: json["is_current"],
-        label: json["label"],
-        modelId: json["model_id"],
-        usageBadge: json["usage_badge"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "is_current": isCurrent,
-    "label": label,
-    "model_id": modelId,
-    "usage_badge": usageBadge,
-  };
-}
-
-class QuestionPromptWire {
-  final bool allowFreeText;
-  final bool allowSkip;
-  final List<PromptChoiceWire> choices;
-  final bool multiSelect;
-  final String question;
-
+final class QuestionPromptWire {
   QuestionPromptWire({
     required this.allowFreeText,
     required this.allowSkip,
@@ -1532,209 +1320,148 @@ class QuestionPromptWire {
     required this.question,
   });
 
-  factory QuestionPromptWire.fromJson(Map<String, dynamic> json) =>
-      QuestionPromptWire(
-        allowFreeText: json["allow_free_text"],
-        allowSkip: json["allow_skip"],
-        choices: List<PromptChoiceWire>.from(
-          json["choices"].map((x) => PromptChoiceWire.fromJson(x)),
-        ),
-        multiSelect: json["multi_select"],
-        question: json["question"],
-      );
+  final bool allowFreeText;
+  final bool allowSkip;
+  final List<PromptChoiceWire> choices;
+  final bool multiSelect;
+  final String question;
+
+  factory QuestionPromptWire.fromJson(Map<String, dynamic> json) {
+    return QuestionPromptWire(
+      allowFreeText: json['allow_free_text'] as bool,
+      allowSkip: json['allow_skip'] as bool,
+      choices: [
+        for (final item in json['choices'] as List<dynamic>)
+          PromptChoiceWire.fromJson(item),
+      ],
+      multiSelect: json['multi_select'] as bool,
+      question: json['question'] as String,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "allow_free_text": allowFreeText,
-    "allow_skip": allowSkip,
-    "choices": List<dynamic>.from(choices.map((x) => x.toJson())),
-    "multi_select": multiSelect,
-    "question": question,
+    'allow_free_text': allowFreeText,
+    'allow_skip': allowSkip,
+    'choices': choices.map((item) => item.toJson()).toList(growable: false),
+    'multi_select': multiSelect,
+    'question': question,
   };
 }
 
-class PromptChoiceWire {
-  final String label;
-  final bool recommended;
-
-  PromptChoiceWire({required this.label, required this.recommended});
-
-  factory PromptChoiceWire.fromJson(Map<String, dynamic> json) =>
-      PromptChoiceWire(label: json["label"], recommended: json["recommended"]);
-
-  Map<String, dynamic> toJson() => {"label": label, "recommended": recommended};
-}
-
-class SlashConfirmPromptWire {
-  final List<SlashConfirmActionWire> actions;
-  final String message;
-  final int? timeoutSeconds;
-  final String title;
-
-  SlashConfirmPromptWire({
-    required this.actions,
-    required this.message,
-    required this.timeoutSeconds,
-    required this.title,
-  });
-
-  factory SlashConfirmPromptWire.fromJson(Map<String, dynamic> json) =>
-      SlashConfirmPromptWire(
-        actions: List<SlashConfirmActionWire>.from(
-          json["actions"].map((x) => SlashConfirmActionWire.fromJson(x)),
-        ),
-        message: json["message"],
-        timeoutSeconds: json["timeout_seconds"],
-        title: json["title"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "actions": List<dynamic>.from(actions.map((x) => x.toJson())),
-    "message": message,
-    "timeout_seconds": timeoutSeconds,
-    "title": title,
-  };
-}
-
-class SlashConfirmActionWire {
-  final String choice;
-  final String label;
-  final WirePromptActionStyle style;
-
-  SlashConfirmActionWire({
-    required this.choice,
-    required this.label,
-    required this.style,
-  });
-
-  factory SlashConfirmActionWire.fromJson(Map<String, dynamic> json) =>
-      SlashConfirmActionWire(
-        choice: json["choice"],
-        label: json["label"],
-        style: wirePromptActionStyleValues.map[json["style"]]!,
-      );
-
-  Map<String, dynamic> toJson() => {
-    "choice": choice,
-    "label": label,
-    "style": wirePromptActionStyleValues.reverse[style],
-  };
-}
-
-class ReadConversationParams {
-  final String conversationId;
-  final int throughId;
-
+final class ReadConversationParams {
   ReadConversationParams({
     required this.conversationId,
     required this.throughId,
   });
 
-  factory ReadConversationParams.fromJson(Map<String, dynamic> json) =>
-      ReadConversationParams(
-        conversationId: json["conversation_id"],
-        throughId: json["through_id"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "through_id": throughId,
-  };
-}
-
-class ReadConversationResult {
   final String conversationId;
   final int throughId;
 
+  factory ReadConversationParams.fromJson(Map<String, dynamic> json) {
+    return ReadConversationParams(
+      conversationId: json['conversation_id'] as String,
+      throughId: json['through_id'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'through_id': throughId,
+  };
+}
+
+final class ReadConversationResult {
   ReadConversationResult({
     required this.conversationId,
     required this.throughId,
   });
 
-  factory ReadConversationResult.fromJson(Map<String, dynamic> json) =>
-      ReadConversationResult(
-        conversationId: json["conversation_id"],
-        throughId: json["through_id"],
-      );
+  final String conversationId;
+  final int throughId;
+
+  factory ReadConversationResult.fromJson(Map<String, dynamic> json) {
+    return ReadConversationResult(
+      conversationId: json['conversation_id'] as String,
+      throughId: json['through_id'] as int,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "through_id": throughId,
+    'conversation_id': conversationId,
+    'through_id': throughId,
   };
 }
 
-class ReadInboxParams {
-  final int throughId;
-
+final class ReadInboxParams {
   ReadInboxParams({required this.throughId});
 
-  factory ReadInboxParams.fromJson(Map<String, dynamic> json) =>
-      ReadInboxParams(throughId: json["through_id"]);
-
-  Map<String, dynamic> toJson() => {"through_id": throughId};
-}
-
-class ReadInboxResult {
   final int throughId;
 
-  ReadInboxResult({required this.throughId});
+  factory ReadInboxParams.fromJson(Map<String, dynamic> json) {
+    return ReadInboxParams(throughId: json['through_id'] as int);
+  }
 
-  factory ReadInboxResult.fromJson(Map<String, dynamic> json) =>
-      ReadInboxResult(throughId: json["through_id"]);
-
-  Map<String, dynamic> toJson() => {"through_id": throughId};
+  Map<String, dynamic> toJson() => {'through_id': throughId};
 }
 
-class RenameParams {
+final class ReadInboxResult {
+  ReadInboxResult({required this.throughId});
+
+  final int throughId;
+
+  factory ReadInboxResult.fromJson(Map<String, dynamic> json) {
+    return ReadInboxResult(throughId: json['through_id'] as int);
+  }
+
+  Map<String, dynamic> toJson() => {'through_id': throughId};
+}
+
+final class RenameParams {
+  RenameParams({required this.conversationId, required this.title});
+
   final String conversationId;
   final String title;
 
-  RenameParams({required this.conversationId, required this.title});
-
-  factory RenameParams.fromJson(Map<String, dynamic> json) => RenameParams(
-    conversationId: json["conversation_id"],
-    title: json["title"],
-  );
+  factory RenameParams.fromJson(Map<String, dynamic> json) {
+    return RenameParams(
+      conversationId: json['conversation_id'] as String,
+      title: json['title'] as String,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "title": title,
+    'conversation_id': conversationId,
+    'title': title,
   };
 }
 
-class RenameResult {
-  final String conversationId;
-  final String title;
-  final WireTitleSource titleSource;
-
+final class RenameResult {
   RenameResult({
     required this.conversationId,
     required this.title,
     required this.titleSource,
   });
 
-  factory RenameResult.fromJson(Map<String, dynamic> json) => RenameResult(
-    conversationId: json["conversation_id"],
-    title: json["title"],
-    titleSource: wireTitleSourceValues.map[json["title_source"]]!,
-  );
+  final String conversationId;
+  final String title;
+  final WireTitleSource titleSource;
+
+  factory RenameResult.fromJson(Map<String, dynamic> json) {
+    return RenameResult(
+      conversationId: json['conversation_id'] as String,
+      title: json['title'] as String,
+      titleSource: WireTitleSource.fromJson(json['title_source']),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "title": title,
-    "title_source": wireTitleSourceValues.reverse[titleSource],
+    'conversation_id': conversationId,
+    'title': title,
+    'title_source': titleSource.toJson(),
   };
 }
 
-class RespondParams {
-  final bool cancel;
-  final String? choice;
-  final List<String>? choices;
-  final String conversationId;
-  final String promptId;
-  final String? provider;
-  final bool skip;
-  final String? text;
-
+final class RespondParams {
   RespondParams({
     required this.cancel,
     required this.choice,
@@ -1746,39 +1473,46 @@ class RespondParams {
     required this.text,
   });
 
-  factory RespondParams.fromJson(Map<String, dynamic> json) => RespondParams(
-    cancel: json["cancel"],
-    choice: json["choice"],
-    choices: json["choices"] == null
-        ? []
-        : List<String>.from(json["choices"]!.map((x) => x)),
-    conversationId: json["conversation_id"],
-    promptId: json["prompt_id"],
-    provider: json["provider"],
-    skip: json["skip"],
-    text: json["text"],
-  );
+  final bool cancel;
+  final String? choice;
+  final List<String>? choices;
+  final String conversationId;
+  final String promptId;
+  final String? provider;
+  final bool skip;
+  final String? text;
+
+  factory RespondParams.fromJson(Map<String, dynamic> json) {
+    return RespondParams(
+      cancel: json['cancel'] as bool,
+      choice: json['choice'] == null ? null : json['choice'] as String,
+      choices: json['choices'] == null
+          ? null
+          : [
+              for (final item in json['choices'] as List<dynamic>)
+                item as String,
+            ],
+      conversationId: json['conversation_id'] as String,
+      promptId: json['prompt_id'] as String,
+      provider: json['provider'] == null ? null : json['provider'] as String,
+      skip: json['skip'] as bool,
+      text: json['text'] == null ? null : json['text'] as String,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "cancel": cancel,
-    "choice": choice,
-    "choices": choices == null
-        ? []
-        : List<dynamic>.from(choices!.map((x) => x)),
-    "conversation_id": conversationId,
-    "prompt_id": promptId,
-    "provider": provider,
-    "skip": skip,
-    "text": text,
+    'cancel': cancel,
+    'choice': choice,
+    'choices': choices,
+    'conversation_id': conversationId,
+    'prompt_id': promptId,
+    'provider': provider,
+    'skip': skip,
+    'text': text,
   };
 }
 
-class RespondResult {
-  final bool accepted;
-  final String conversationId;
-  final String promptId;
-  final WirePromptCloseReason reason;
-
+final class RespondResult {
   RespondResult({
     required this.accepted,
     required this.conversationId,
@@ -1786,27 +1520,29 @@ class RespondResult {
     required this.reason,
   });
 
-  factory RespondResult.fromJson(Map<String, dynamic> json) => RespondResult(
-    accepted: json["accepted"],
-    conversationId: json["conversation_id"],
-    promptId: json["prompt_id"],
-    reason: wirePromptCloseReasonValues.map[json["reason"]]!,
-  );
+  final bool accepted;
+  final String conversationId;
+  final String promptId;
+  final WirePromptCloseReason reason;
+
+  factory RespondResult.fromJson(Map<String, dynamic> json) {
+    return RespondResult(
+      accepted: json['accepted'] as bool,
+      conversationId: json['conversation_id'] as String,
+      promptId: json['prompt_id'] as String,
+      reason: WirePromptCloseReason.fromJson(json['reason']),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "accepted": accepted,
-    "conversation_id": conversationId,
-    "prompt_id": promptId,
-    "reason": wirePromptCloseReasonValues.reverse[reason],
+    'accepted': accepted,
+    'conversation_id': conversationId,
+    'prompt_id': promptId,
+    'reason': reason.toJson(),
   };
 }
 
-class RpcErrorData {
-  final String details;
-  final int? maxProtocolVersion;
-  final int? minProtocolVersion;
-  final String reason;
-
+final class RpcErrorData {
   RpcErrorData({
     required this.details,
     required this.maxProtocolVersion,
@@ -1814,98 +1550,77 @@ class RpcErrorData {
     required this.reason,
   });
 
-  factory RpcErrorData.fromJson(Map<String, dynamic> json) => RpcErrorData(
-    details: json["details"],
-    maxProtocolVersion: json["max_protocol_version"],
-    minProtocolVersion: json["min_protocol_version"],
-    reason: json["reason"],
-  );
+  final String details;
+  final int? maxProtocolVersion;
+  final int? minProtocolVersion;
+  final String reason;
+
+  factory RpcErrorData.fromJson(Map<String, dynamic> json) {
+    return RpcErrorData(
+      details: json['details'] as String,
+      maxProtocolVersion: json['max_protocol_version'] == null
+          ? null
+          : json['max_protocol_version'] as int,
+      minProtocolVersion: json['min_protocol_version'] == null
+          ? null
+          : json['min_protocol_version'] as int,
+      reason: json['reason'] as String,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "details": details,
-    "max_protocol_version": maxProtocolVersion,
-    "min_protocol_version": minProtocolVersion,
-    "reason": reason,
+    'details': details,
+    'max_protocol_version': maxProtocolVersion,
+    'min_protocol_version': minProtocolVersion,
+    'reason': reason,
   };
 }
 
-class SendParams {
+final class SendParams {
+  SendParams({
+    this.attachments,
+    required this.clientMessageId,
+    required this.conversationId,
+    this.inboxCardId,
+    required this.text,
+  });
+
   final List<UploadWire>? attachments;
   final String clientMessageId;
   final String conversationId;
   final int? inboxCardId;
   final String text;
 
-  SendParams({
-    this.attachments,
-    required this.clientMessageId,
-    required this.conversationId,
-    required this.inboxCardId,
-    required this.text,
-  });
-
-  factory SendParams.fromJson(Map<String, dynamic> json) => SendParams(
-    attachments: json["attachments"] == null
-        ? []
-        : List<UploadWire>.from(
-            json["attachments"]!.map((x) => UploadWire.fromJson(x)),
-          ),
-    clientMessageId: json["client_message_id"],
-    conversationId: json["conversation_id"],
-    inboxCardId: json["inbox_card_id"],
-    text: json["text"],
-  );
+  factory SendParams.fromJson(Map<String, dynamic> json) {
+    return SendParams(
+      attachments: json['attachments'] == null
+          ? null
+          : [
+              for (final item in json['attachments'] as List<dynamic>)
+                UploadWire.fromJson(item),
+            ],
+      clientMessageId: json['client_message_id'] as String,
+      conversationId: json['conversation_id'] as String,
+      inboxCardId: json['inbox_card_id'] == null
+          ? null
+          : json['inbox_card_id'] as int,
+      text: json['text'] as String,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "attachments": attachments == null
-        ? []
-        : List<dynamic>.from(attachments!.map((x) => x.toJson())),
-    "client_message_id": clientMessageId,
-    "conversation_id": conversationId,
-    "inbox_card_id": inboxCardId,
-    "text": text,
+    if (attachments?.isNotEmpty ?? false)
+      'attachments': attachments
+          ?.map((item) => item.toJson())
+          .toList(growable: false),
+    'client_message_id': clientMessageId,
+    'conversation_id': conversationId,
+    if (inboxCardId != null) 'inbox_card_id': inboxCardId,
+    'text': text,
   };
 }
 
-class UploadWire {
-  final String? dataBase64;
-  final bool inlineImage;
-  final String mimeType;
-  final String name;
-  final int? sizeBytes;
-
-  UploadWire({
-    this.dataBase64,
-    required this.inlineImage,
-    required this.mimeType,
-    required this.name,
-    this.sizeBytes,
-  });
-
-  factory UploadWire.fromJson(Map<String, dynamic> json) => UploadWire(
-    dataBase64: json["data_base64"],
-    inlineImage: json["inline_image"],
-    mimeType: json["mime_type"],
-    name: json["name"],
-    sizeBytes: json["size_bytes"],
-  );
-
-  Map<String, dynamic> toJson() => {
-    "data_base64": dataBase64,
-    "inline_image": inlineImage,
-    "mime_type": mimeType,
-    "name": name,
-    "size_bytes": sizeBytes,
-  };
-}
-
-class SendResult {
-  final List<AttachmentWire>? attachments;
-  final String clientMessageId;
-  final String conversationId;
-  final bool deduplicated;
-  final bool? pending;
-
+final class SendResult {
   SendResult({
     this.attachments,
     required this.clientMessageId,
@@ -1914,140 +1629,281 @@ class SendResult {
     this.pending,
   });
 
-  factory SendResult.fromJson(Map<String, dynamic> json) => SendResult(
-    attachments: json["attachments"] == null
-        ? []
-        : List<AttachmentWire>.from(
-            json["attachments"]!.map((x) => AttachmentWire.fromJson(x)),
-          ),
-    clientMessageId: json["client_message_id"],
-    conversationId: json["conversation_id"],
-    deduplicated: json["deduplicated"],
-    pending: json["pending"],
-  );
+  final List<AttachmentWire>? attachments;
+  final String clientMessageId;
+  final String conversationId;
+  final bool deduplicated;
+  final bool? pending;
+
+  factory SendResult.fromJson(Map<String, dynamic> json) {
+    return SendResult(
+      attachments: json['attachments'] == null
+          ? null
+          : [
+              for (final item in json['attachments'] as List<dynamic>)
+                AttachmentWire.fromJson(item),
+            ],
+      clientMessageId: json['client_message_id'] as String,
+      conversationId: json['conversation_id'] as String,
+      deduplicated: json['deduplicated'] as bool,
+      pending: json['pending'] == null ? null : json['pending'] as bool,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "attachments": attachments == null
-        ? []
-        : List<dynamic>.from(attachments!.map((x) => x.toJson())),
-    "client_message_id": clientMessageId,
-    "conversation_id": conversationId,
-    "deduplicated": deduplicated,
-    "pending": pending,
+    if (attachments?.isNotEmpty ?? false)
+      'attachments': attachments
+          ?.map((item) => item.toJson())
+          .toList(growable: false),
+    'client_message_id': clientMessageId,
+    'conversation_id': conversationId,
+    'deduplicated': deduplicated,
+    if (pending == true) 'pending': pending,
   };
 }
 
-class StopParams {
-  final String conversationId;
+final class SlashCommandWire {
+  SlashCommandWire({
+    required this.aliases,
+    required this.argsHint,
+    required this.category,
+    required this.description,
+    required this.name,
+    required this.subcommands,
+  });
 
-  StopParams({required this.conversationId});
+  final List<String> aliases;
+  final String? argsHint;
+  final String? category;
+  final String description;
+  final String name;
+  final List<String> subcommands;
 
-  factory StopParams.fromJson(Map<String, dynamic> json) =>
-      StopParams(conversationId: json["conversation_id"]);
+  factory SlashCommandWire.fromJson(Map<String, dynamic> json) {
+    return SlashCommandWire(
+      aliases: [
+        for (final item in json['aliases'] as List<dynamic>) item as String,
+      ],
+      argsHint: json['args_hint'] == null ? null : json['args_hint'] as String,
+      category: json['category'] == null ? null : json['category'] as String,
+      description: json['description'] as String,
+      name: json['name'] as String,
+      subcommands: [
+        for (final item in json['subcommands'] as List<dynamic>) item as String,
+      ],
+    );
+  }
 
-  Map<String, dynamic> toJson() => {"conversation_id": conversationId};
+  Map<String, dynamic> toJson() => {
+    'aliases': aliases,
+    'args_hint': argsHint,
+    'category': category,
+    'description': description,
+    'name': name,
+    'subcommands': subcommands,
+  };
 }
 
-class StopResult {
+final class SlashConfirmActionWire {
+  SlashConfirmActionWire({
+    required this.choice,
+    required this.label,
+    required this.style,
+  });
+
+  final String choice;
+  final String label;
+  final WirePromptActionStyle style;
+
+  factory SlashConfirmActionWire.fromJson(Map<String, dynamic> json) {
+    return SlashConfirmActionWire(
+      choice: json['choice'] as String,
+      label: json['label'] as String,
+      style: WirePromptActionStyle.fromJson(json['style']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'choice': choice,
+    'label': label,
+    'style': style.toJson(),
+  };
+}
+
+final class SlashConfirmPromptWire {
+  SlashConfirmPromptWire({
+    required this.actions,
+    required this.message,
+    required this.timeoutSeconds,
+    required this.title,
+  });
+
+  final List<SlashConfirmActionWire> actions;
+  final String message;
+  final int? timeoutSeconds;
+  final String title;
+
+  factory SlashConfirmPromptWire.fromJson(Map<String, dynamic> json) {
+    return SlashConfirmPromptWire(
+      actions: [
+        for (final item in json['actions'] as List<dynamic>)
+          SlashConfirmActionWire.fromJson(item),
+      ],
+      message: json['message'] as String,
+      timeoutSeconds: json['timeout_seconds'] == null
+          ? null
+          : json['timeout_seconds'] as int,
+      title: json['title'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'actions': actions.map((item) => item.toJson()).toList(growable: false),
+    'message': message,
+    'timeout_seconds': timeoutSeconds,
+    'title': title,
+  };
+}
+
+final class StepEventParams {
+  StepEventParams({
+    required this.arguments,
+    required this.conversationId,
+    required this.durationMs,
+    required this.error,
+    required this.kind,
+    required this.result,
+    required this.status,
+    required this.stepId,
+    required this.text,
+    required this.timestampMs,
+    required this.toolName,
+  });
+
+  final String? arguments;
+  final String conversationId;
+  final int? durationMs;
+  final String? error;
+  final WireStepKind kind;
+  final String? result;
+  final WireStepStatus status;
+  final String stepId;
+  final String? text;
+  final int timestampMs;
+  final String? toolName;
+
+  factory StepEventParams.fromJson(Map<String, dynamic> json) {
+    return StepEventParams(
+      arguments: json['arguments'] == null ? null : json['arguments'] as String,
+      conversationId: json['conversation_id'] as String,
+      durationMs: json['duration_ms'] == null
+          ? null
+          : json['duration_ms'] as int,
+      error: json['error'] == null ? null : json['error'] as String,
+      kind: WireStepKind.fromJson(json['kind']),
+      result: json['result'] == null ? null : json['result'] as String,
+      status: WireStepStatus.fromJson(json['status']),
+      stepId: json['step_id'] as String,
+      text: json['text'] == null ? null : json['text'] as String,
+      timestampMs: json['timestamp_ms'] as int,
+      toolName: json['tool_name'] == null ? null : json['tool_name'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'arguments': arguments,
+    'conversation_id': conversationId,
+    'duration_ms': durationMs,
+    'error': error,
+    'kind': kind.toJson(),
+    'result': result,
+    'status': status.toJson(),
+    'step_id': stepId,
+    'text': text,
+    'timestamp_ms': timestampMs,
+    'tool_name': toolName,
+  };
+}
+
+final class StopParams {
+  StopParams({required this.conversationId});
+
+  final String conversationId;
+
+  factory StopParams.fromJson(Map<String, dynamic> json) {
+    return StopParams(conversationId: json['conversation_id'] as String);
+  }
+
+  Map<String, dynamic> toJson() => {'conversation_id': conversationId};
+}
+
+final class StopResult {
+  StopResult({required this.conversationId, required this.stopped});
+
   final String conversationId;
   final bool stopped;
 
-  StopResult({required this.conversationId, required this.stopped});
-
-  factory StopResult.fromJson(Map<String, dynamic> json) => StopResult(
-    conversationId: json["conversation_id"],
-    stopped: json["stopped"],
-  );
+  factory StopResult.fromJson(Map<String, dynamic> json) {
+    return StopResult(
+      conversationId: json['conversation_id'] as String,
+      stopped: json['stopped'] as bool,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "stopped": stopped,
+    'conversation_id': conversationId,
+    'stopped': stopped,
   };
 }
 
-class SyncResult {
-  final List<ConversationSummaryWire> conversations;
-  final List<InboxCardWire> inbox;
-  final List<PromptEventParams> prompts;
+final class SyncParams {
+  SyncParams();
 
+  factory SyncParams.fromJson(Map<String, dynamic> json) {
+    return SyncParams();
+  }
+
+  Map<String, dynamic> toJson() => {};
+}
+
+final class SyncResult {
   SyncResult({
     required this.conversations,
     required this.inbox,
     required this.prompts,
   });
 
-  factory SyncResult.fromJson(Map<String, dynamic> json) => SyncResult(
-    conversations: List<ConversationSummaryWire>.from(
-      json["conversations"].map((x) => ConversationSummaryWire.fromJson(x)),
-    ),
-    inbox: List<InboxCardWire>.from(
-      json["inbox"].map((x) => InboxCardWire.fromJson(x)),
-    ),
-    prompts: List<PromptEventParams>.from(
-      json["prompts"].map((x) => PromptEventParams.fromJson(x)),
-    ),
-  );
+  final List<ConversationSummaryWire> conversations;
+  final List<InboxCardWire> inbox;
+  final List<PromptEventParams> prompts;
+
+  factory SyncResult.fromJson(Map<String, dynamic> json) {
+    return SyncResult(
+      conversations: [
+        for (final item in json['conversations'] as List<dynamic>)
+          ConversationSummaryWire.fromJson(item),
+      ],
+      inbox: [
+        for (final item in json['inbox'] as List<dynamic>)
+          InboxCardWire.fromJson(item),
+      ],
+      prompts: [
+        for (final item in json['prompts'] as List<dynamic>)
+          PromptEventParams.fromJson(item),
+      ],
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "conversations": List<dynamic>.from(conversations.map((x) => x.toJson())),
-    "inbox": List<dynamic>.from(inbox.map((x) => x.toJson())),
-    "prompts": List<dynamic>.from(prompts.map((x) => x.toJson())),
+    'conversations': conversations
+        .map((item) => item.toJson())
+        .toList(growable: false),
+    'inbox': inbox.map((item) => item.toJson()).toList(growable: false),
+    'prompts': prompts.map((item) => item.toJson()).toList(growable: false),
   };
 }
 
-class ConversationSummaryWire {
-  final String conversationId;
-  final int createdAtMs;
-  final int? lastReadMessageId;
-  final int? latestMessageId;
-  final String? latestMessagePreview;
-  final String? title;
-  final WireTitleSource? titleSource;
-  final int updatedAtMs;
-
-  ConversationSummaryWire({
-    required this.conversationId,
-    required this.createdAtMs,
-    this.lastReadMessageId,
-    required this.latestMessageId,
-    required this.latestMessagePreview,
-    required this.title,
-    required this.titleSource,
-    required this.updatedAtMs,
-  });
-
-  factory ConversationSummaryWire.fromJson(Map<String, dynamic> json) =>
-      ConversationSummaryWire(
-        conversationId: json["conversation_id"],
-        createdAtMs: json["created_at_ms"],
-        lastReadMessageId: json["last_read_message_id"],
-        latestMessageId: json["latest_message_id"],
-        latestMessagePreview: json["latest_message_preview"],
-        title: json["title"],
-        titleSource: wireTitleSourceValues.map[json["title_source"]],
-        updatedAtMs: json["updated_at_ms"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "created_at_ms": createdAtMs,
-    "last_read_message_id": lastReadMessageId,
-    "latest_message_id": latestMessageId,
-    "latest_message_preview": latestMessagePreview,
-    "title": title,
-    "title_source": wireTitleSourceValues.reverse[titleSource],
-    "updated_at_ms": updatedAtMs,
-  };
-}
-
-class TurnEventParams {
-  final String? clientMessageId;
-  final String conversationId;
-  final String? error;
-  final String? eventId;
-  final WireTurnStatus status;
-  final int timestampMs;
-
+final class TurnEventParams {
   TurnEventParams({
     required this.clientMessageId,
     required this.conversationId,
@@ -2057,97 +1913,511 @@ class TurnEventParams {
     required this.timestampMs,
   });
 
-  factory TurnEventParams.fromJson(Map<String, dynamic> json) =>
-      TurnEventParams(
-        clientMessageId: json["client_message_id"],
-        conversationId: json["conversation_id"],
-        error: json["error"],
-        eventId: json["event_id"],
-        status: wireTurnStatusValues.map[json["status"]]!,
-        timestampMs: json["timestamp_ms"],
-      );
+  final String? clientMessageId;
+  final String conversationId;
+  final String? error;
+  final String? eventId;
+  final WireTurnStatus status;
+  final int timestampMs;
+
+  factory TurnEventParams.fromJson(Map<String, dynamic> json) {
+    return TurnEventParams(
+      clientMessageId: json['client_message_id'] == null
+          ? null
+          : json['client_message_id'] as String,
+      conversationId: json['conversation_id'] as String,
+      error: json['error'] == null ? null : json['error'] as String,
+      eventId: json['event_id'] == null ? null : json['event_id'] as String,
+      status: WireTurnStatus.fromJson(json['status']),
+      timestampMs: json['timestamp_ms'] as int,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "client_message_id": clientMessageId,
-    "conversation_id": conversationId,
-    "error": error,
-    "event_id": eventId,
-    "status": wireTurnStatusValues.reverse[status],
-    "timestamp_ms": timestampMs,
+    'client_message_id': clientMessageId,
+    'conversation_id': conversationId,
+    'error': error,
+    if (eventId != null) 'event_id': eventId,
+    'status': status.toJson(),
+    'timestamp_ms': timestampMs,
   };
 }
 
-enum WireTurnStatus { FAILED, FINISHED, STARTED, STOPPED }
-
-final wireTurnStatusValues = EnumValues({
-  "failed": WireTurnStatus.FAILED,
-  "finished": WireTurnStatus.FINISHED,
-  "started": WireTurnStatus.STARTED,
-  "stopped": WireTurnStatus.STOPPED,
-});
-
-class UploadChunkParams {
-  final String clientMessageId;
-  final String dataBase64;
-  final int offset;
-
+final class UploadChunkParams {
   UploadChunkParams({
     required this.clientMessageId,
     required this.dataBase64,
     required this.offset,
   });
 
-  factory UploadChunkParams.fromJson(Map<String, dynamic> json) =>
-      UploadChunkParams(
-        clientMessageId: json["client_message_id"],
-        dataBase64: json["data_base64"],
-        offset: json["offset"],
-      );
+  final String clientMessageId;
+  final String dataBase64;
+  final int offset;
+
+  factory UploadChunkParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any(
+      (key) =>
+          !const {'client_message_id', 'data_base64', 'offset'}.contains(key),
+    ))
+      throw const FormatException('Unexpected field in UploadChunkParams');
+    return UploadChunkParams(
+      clientMessageId: json['client_message_id'] as String,
+      dataBase64: json['data_base64'] as String,
+      offset: json['offset'] as int,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "client_message_id": clientMessageId,
-    "data_base64": dataBase64,
-    "offset": offset,
+    'client_message_id': clientMessageId,
+    'data_base64': dataBase64,
+    'offset': offset,
   };
 }
 
-class UploadChunkResult {
-  final int nextOffset;
-
+final class UploadChunkResult {
   UploadChunkResult({required this.nextOffset});
 
-  factory UploadChunkResult.fromJson(Map<String, dynamic> json) =>
-      UploadChunkResult(nextOffset: json["next_offset"]);
+  final int nextOffset;
 
-  Map<String, dynamic> toJson() => {"next_offset": nextOffset};
+  factory UploadChunkResult.fromJson(Map<String, dynamic> json) {
+    return UploadChunkResult(nextOffset: json['next_offset'] as int);
+  }
+
+  Map<String, dynamic> toJson() => {'next_offset': nextOffset};
 }
 
-class VisibilityParams {
+final class UploadWire {
+  UploadWire({
+    this.dataBase64,
+    required this.inlineImage,
+    required this.mimeType,
+    required this.name,
+    this.sizeBytes,
+  });
+
+  final String? dataBase64;
+  final bool inlineImage;
+  final String mimeType;
+  final String name;
+  final int? sizeBytes;
+
+  factory UploadWire.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any(
+      (key) => !const {
+        'data_base64',
+        'inline_image',
+        'mime_type',
+        'name',
+        'size_bytes',
+      }.contains(key),
+    ))
+      throw const FormatException('Unexpected field in UploadWire');
+    return UploadWire(
+      dataBase64: json['data_base64'] == null
+          ? null
+          : json['data_base64'] as String,
+      inlineImage: json['inline_image'] as bool,
+      mimeType: json['mime_type'] as String,
+      name: json['name'] as String,
+      sizeBytes: json['size_bytes'] == null ? null : json['size_bytes'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (dataBase64 != null) 'data_base64': dataBase64,
+    'inline_image': inlineImage,
+    'mime_type': mimeType,
+    'name': name,
+    if (sizeBytes != null) 'size_bytes': sizeBytes,
+  };
+}
+
+final class VisibilityParams {
+  VisibilityParams({required this.conversationId, required this.previews});
+
   final String? conversationId;
   final List<String> previews;
 
-  VisibilityParams({required this.conversationId, required this.previews});
-
-  factory VisibilityParams.fromJson(Map<String, dynamic> json) =>
-      VisibilityParams(
-        conversationId: json["conversation_id"],
-        previews: List<String>.from(json["previews"].map((x) => x)),
-      );
+  factory VisibilityParams.fromJson(Map<String, dynamic> json) {
+    return VisibilityParams(
+      conversationId: json['conversation_id'] == null
+          ? null
+          : json['conversation_id'] as String,
+      previews: [
+        for (final item in json['previews'] as List<dynamic>) item as String,
+      ],
+    );
+  }
 
   Map<String, dynamic> toJson() => {
-    "conversation_id": conversationId,
-    "previews": List<dynamic>.from(previews.map((x) => x)),
+    'conversation_id': conversationId,
+    'previews': previews,
   };
 }
 
-class EnumValues<T> {
-  Map<String, T> map;
-  late Map<T, String> reverseMap;
+final class VisibilityResult {
+  VisibilityResult();
 
-  EnumValues(this.map);
-
-  Map<T, String> get reverse {
-    reverseMap = map.map((k, v) => MapEntry(v, k));
-    return reverseMap;
+  factory VisibilityResult.fromJson(Map<String, dynamic> json) {
+    return VisibilityResult();
   }
+
+  Map<String, dynamic> toJson() => {};
 }
+
+enum WireConversationAction {
+  CREATED('created'),
+  UPDATED('updated'),
+  DELETED('deleted');
+
+  const WireConversationAction(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireConversationAction.fromJson(Object? json) => switch (json) {
+    'created' => WireConversationAction.CREATED,
+    'updated' => WireConversationAction.UPDATED,
+    'deleted' => WireConversationAction.DELETED,
+    _ => throw const FormatException('Invalid WireConversationAction'),
+  };
+}
+
+enum WireMessageRole {
+  USER('user'),
+  ASSISTANT('assistant');
+
+  const WireMessageRole(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireMessageRole.fromJson(Object? json) => switch (json) {
+    'user' => WireMessageRole.USER,
+    'assistant' => WireMessageRole.ASSISTANT,
+    _ => throw const FormatException('Invalid WireMessageRole'),
+  };
+}
+
+enum WirePromptActionStyle {
+  PRIMARY('primary'),
+  SECONDARY('secondary'),
+  DANGER('danger');
+
+  const WirePromptActionStyle(this.value);
+  final String value;
+  String toJson() => value;
+  factory WirePromptActionStyle.fromJson(Object? json) => switch (json) {
+    'primary' => WirePromptActionStyle.PRIMARY,
+    'secondary' => WirePromptActionStyle.SECONDARY,
+    'danger' => WirePromptActionStyle.DANGER,
+    _ => throw const FormatException('Invalid WirePromptActionStyle'),
+  };
+}
+
+enum WirePromptCloseReason {
+  ANSWERED('answered'),
+  SKIPPED('skipped'),
+  TIMED_OUT('timed_out'),
+  CANCELLED('cancelled');
+
+  const WirePromptCloseReason(this.value);
+  final String value;
+  String toJson() => value;
+  factory WirePromptCloseReason.fromJson(Object? json) => switch (json) {
+    'answered' => WirePromptCloseReason.ANSWERED,
+    'skipped' => WirePromptCloseReason.SKIPPED,
+    'timed_out' => WirePromptCloseReason.TIMED_OUT,
+    'cancelled' => WirePromptCloseReason.CANCELLED,
+    _ => throw const FormatException('Invalid WirePromptCloseReason'),
+  };
+}
+
+enum WirePromptKind {
+  QUESTION('question'),
+  APPROVAL('approval'),
+  MODEL_PICKER('model_picker'),
+  CHOICE_PICKER('choice_picker'),
+  SLASH_CONFIRM('slash_confirm');
+
+  const WirePromptKind(this.value);
+  final String value;
+  String toJson() => value;
+  factory WirePromptKind.fromJson(Object? json) => switch (json) {
+    'question' => WirePromptKind.QUESTION,
+    'approval' => WirePromptKind.APPROVAL,
+    'model_picker' => WirePromptKind.MODEL_PICKER,
+    'choice_picker' => WirePromptKind.CHOICE_PICKER,
+    'slash_confirm' => WirePromptKind.SLASH_CONFIRM,
+    _ => throw const FormatException('Invalid WirePromptKind'),
+  };
+}
+
+enum WireStepKind {
+  THOUGHT('thought'),
+  TOOL('tool');
+
+  const WireStepKind(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireStepKind.fromJson(Object? json) => switch (json) {
+    'thought' => WireStepKind.THOUGHT,
+    'tool' => WireStepKind.TOOL,
+    _ => throw const FormatException('Invalid WireStepKind'),
+  };
+}
+
+enum WireStepStatus {
+  RUNNING('running'),
+  COMPLETED('completed'),
+  FAILED('failed');
+
+  const WireStepStatus(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireStepStatus.fromJson(Object? json) => switch (json) {
+    'running' => WireStepStatus.RUNNING,
+    'completed' => WireStepStatus.COMPLETED,
+    'failed' => WireStepStatus.FAILED,
+    _ => throw const FormatException('Invalid WireStepStatus'),
+  };
+}
+
+enum WireTitleSource {
+  DERIVED('derived'),
+  LLM('llm'),
+  USER('user');
+
+  const WireTitleSource(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireTitleSource.fromJson(Object? json) => switch (json) {
+    'derived' => WireTitleSource.DERIVED,
+    'llm' => WireTitleSource.LLM,
+    'user' => WireTitleSource.USER,
+    _ => throw const FormatException('Invalid WireTitleSource'),
+  };
+}
+
+enum WireTurnStatus {
+  STARTED('started'),
+  FINISHED('finished'),
+  STOPPED('stopped'),
+  FAILED('failed');
+
+  const WireTurnStatus(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireTurnStatus.fromJson(Object? json) => switch (json) {
+    'started' => WireTurnStatus.STARTED,
+    'finished' => WireTurnStatus.FINISHED,
+    'stopped' => WireTurnStatus.STOPPED,
+    'failed' => WireTurnStatus.FAILED,
+    _ => throw const FormatException('Invalid WireTurnStatus'),
+  };
+}
+
+const rpcMethodAck = 'ack';
+const rpcMethodBeginPush = 'begin_push';
+const rpcMethodCancelQueued = 'cancel_queued';
+const rpcMethodClearPush = 'clear_push';
+const rpcMethodCommands = 'commands';
+const rpcMethodConfirmPush = 'confirm_push';
+const rpcMethodDelete = 'delete';
+const rpcMethodGetAttachment = 'get_attachment';
+const rpcMethodHello = 'hello';
+const rpcMethodHistory = 'history';
+const rpcMethodPair = 'pair';
+const rpcMethodReadConversation = 'read_conversation';
+const rpcMethodReadInbox = 'read_inbox';
+const rpcMethodRename = 'rename';
+const rpcMethodRespond = 'respond';
+const rpcMethodSend = 'send';
+const rpcMethodStop = 'stop';
+const rpcMethodSync = 'sync';
+const rpcMethodUploadChunk = 'upload_chunk';
+const rpcMethodVisibility = 'visibility';
+
+const rpcEventActivity = 'activity';
+const rpcEventConversation = 'conversation';
+const rpcEventConversationRead = 'conversation_read';
+const rpcEventDelta = 'delta';
+const rpcEventInbox = 'inbox';
+const rpcEventMessage = 'message';
+const rpcEventPendingMessage = 'pending_message';
+const rpcEventPrompt = 'prompt';
+const rpcEventPromptClosed = 'prompt_closed';
+const rpcEventStep = 'step';
+const rpcEventTurn = 'turn';
+
+const rpcReasonConflict = 'conflict';
+const rpcReasonGatewayUnavailable = 'gateway_unavailable';
+const rpcReasonInvalidParams = 'invalid_params';
+const rpcReasonNotFound = 'not_found';
+const rpcReasonPairingUnavailable = 'pairing_unavailable';
+const rpcReasonUnauthorized = 'unauthorized';
+const rpcReasonUnsupportedProtocolVersion = 'unsupported_protocol_version';
+const rpcReasonPairingExpired = 'pairing_expired';
+
+const rpcErrorConflict = -32006;
+const rpcErrorGatewayUnavailable = -32004;
+const rpcErrorInvalidParams = -32602;
+const rpcErrorNotFound = -32005;
+const rpcErrorPairingUnavailable = -32002;
+const rpcErrorUnauthorized = -32003;
+const rpcErrorUnsupportedProtocolVersion = -32001;
+const rpcErrorMethodNotFound = -32601;
+const rpcErrorParseError = -32700;
+
+final class WireRequest<T> {
+  const new _(this.method, this.params, this.decode);
+
+  final String method;
+  final Map<String, dynamic> params;
+  final T Function(Map<String, dynamic>) decode;
+
+  WireRequest<R> map<R>(R Function(T) convert) =>
+      WireRequest._(method, params, (json) => convert(decode(json)));
+
+  static WireRequest<AckResult> ack(AckParams params) =>
+      WireRequest._(rpcMethodAck, params.toJson(), AckResult.fromJson);
+
+  static WireRequest<BeginPushResult> beginPush(BeginPushParams params) =>
+      WireRequest._(
+        rpcMethodBeginPush,
+        params.toJson(),
+        BeginPushResult.fromJson,
+      );
+
+  static WireRequest<CancelQueuedResult> cancelQueued(
+    CancelQueuedParams params,
+  ) => WireRequest._(
+    rpcMethodCancelQueued,
+    params.toJson(),
+    CancelQueuedResult.fromJson,
+  );
+
+  static WireRequest<ClearPushResult> clearPush(ClearPushParams params) =>
+      WireRequest._(
+        rpcMethodClearPush,
+        params.toJson(),
+        ClearPushResult.fromJson,
+      );
+
+  static WireRequest<CommandsResult> commands(CommandsParams params) =>
+      WireRequest._(
+        rpcMethodCommands,
+        params.toJson(),
+        CommandsResult.fromJson,
+      );
+
+  static WireRequest<ConfirmPushResult> confirmPush(ConfirmPushParams params) =>
+      WireRequest._(
+        rpcMethodConfirmPush,
+        params.toJson(),
+        ConfirmPushResult.fromJson,
+      );
+
+  static WireRequest<DeleteResult> delete(DeleteParams params) =>
+      WireRequest._(rpcMethodDelete, params.toJson(), DeleteResult.fromJson);
+
+  static WireRequest<GetAttachmentResult> getAttachment(
+    GetAttachmentParams params,
+  ) => WireRequest._(
+    rpcMethodGetAttachment,
+    params.toJson(),
+    GetAttachmentResult.fromJson,
+  );
+
+  static WireRequest<HelloResult> hello(HelloParams params) =>
+      WireRequest._(rpcMethodHello, params.toJson(), HelloResult.fromJson);
+
+  static WireRequest<HistoryResult> history(HistoryParams params) =>
+      WireRequest._(rpcMethodHistory, params.toJson(), HistoryResult.fromJson);
+
+  static WireRequest<PairResult> pair(PairParams params) =>
+      WireRequest._(rpcMethodPair, params.toJson(), PairResult.fromJson);
+
+  static WireRequest<ReadConversationResult> readConversation(
+    ReadConversationParams params,
+  ) => WireRequest._(
+    rpcMethodReadConversation,
+    params.toJson(),
+    ReadConversationResult.fromJson,
+  );
+
+  static WireRequest<ReadInboxResult> readInbox(ReadInboxParams params) =>
+      WireRequest._(
+        rpcMethodReadInbox,
+        params.toJson(),
+        ReadInboxResult.fromJson,
+      );
+
+  static WireRequest<RenameResult> rename(RenameParams params) =>
+      WireRequest._(rpcMethodRename, params.toJson(), RenameResult.fromJson);
+
+  static WireRequest<RespondResult> respond(RespondParams params) =>
+      WireRequest._(rpcMethodRespond, params.toJson(), RespondResult.fromJson);
+
+  static WireRequest<SendResult> send(SendParams params) =>
+      WireRequest._(rpcMethodSend, params.toJson(), SendResult.fromJson);
+
+  static WireRequest<StopResult> stop(StopParams params) =>
+      WireRequest._(rpcMethodStop, params.toJson(), StopResult.fromJson);
+
+  static WireRequest<SyncResult> sync(SyncParams params) =>
+      WireRequest._(rpcMethodSync, params.toJson(), SyncResult.fromJson);
+
+  static WireRequest<UploadChunkResult> uploadChunk(UploadChunkParams params) =>
+      WireRequest._(
+        rpcMethodUploadChunk,
+        params.toJson(),
+        UploadChunkResult.fromJson,
+      );
+}
+
+final class WireNotification {
+  const new _(this.method, this.params);
+
+  final String method;
+  final Map<String, dynamic> params;
+
+  factory visibility(VisibilityParams params) =>
+      WireNotification._(rpcMethodVisibility, params.toJson());
+}
+
+T? dispatchWireEvent<T>(
+  String method,
+  Map<String, dynamic>? json, {
+
+  required T Function(ActivityEventParams) activity,
+  required T Function(ConversationEventParams) conversation,
+  required T Function(ConversationReadEventParams) conversationRead,
+  required T Function(DeltaEventParams) delta,
+  required T Function(InboxCardWire) inbox,
+  required T Function(MessageEventParams) message,
+  required T Function(PendingMessageParams) pendingMessage,
+  required T Function(PromptEventParams) prompt,
+  required T Function(PromptClosedEventParams) promptClosed,
+  required T Function(StepEventParams) step,
+  required T Function(TurnEventParams) turn,
+  required T Function(String, Map<String, dynamic>) unknown,
+}) => switch (method) {
+  rpcEventActivity =>
+    json == null ? null : activity(ActivityEventParams.fromJson(json)),
+  rpcEventConversation =>
+    json == null ? null : conversation(ConversationEventParams.fromJson(json)),
+  rpcEventConversationRead =>
+    json == null
+        ? null
+        : conversationRead(ConversationReadEventParams.fromJson(json)),
+  rpcEventDelta => json == null ? null : delta(DeltaEventParams.fromJson(json)),
+  rpcEventInbox => json == null ? null : inbox(InboxCardWire.fromJson(json)),
+  rpcEventMessage =>
+    json == null ? null : message(MessageEventParams.fromJson(json)),
+  rpcEventPendingMessage =>
+    json == null ? null : pendingMessage(PendingMessageParams.fromJson(json)),
+  rpcEventPrompt =>
+    json == null ? null : prompt(PromptEventParams.fromJson(json)),
+  rpcEventPromptClosed =>
+    json == null ? null : promptClosed(PromptClosedEventParams.fromJson(json)),
+  rpcEventStep => json == null ? null : step(StepEventParams.fromJson(json)),
+  rpcEventTurn => json == null ? null : turn(TurnEventParams.fromJson(json)),
+  _ => unknown(method, json ?? const {}),
+};

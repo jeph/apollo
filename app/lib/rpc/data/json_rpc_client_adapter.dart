@@ -12,7 +12,6 @@ import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
-import 'package:json_rpc_2/error_code.dart' as json_rpc_error_code;
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 import 'package:stream_channel/stream_channel.dart';
 
@@ -45,19 +44,14 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   Stream<RpcServerEvent> get events => _eventsController.stream;
 
   @override
-  Future<HelloInfo> hello({int protocolVersion = apolloProtocolVersion}) {
-    return _callTyped(
-      method: rpcMethodHello,
-      params: HelloParams(
-        protocolVersion: protocolVersion,
-        sessionVisibility: true,
-      ).toJson(),
-      parse: (json) {
-        final result = HelloResult.fromJson(json);
-        _supportsVisibility = result.sessionVisibility ?? false;
-        return helloInfoFromWire(result);
-      },
+  Future<HelloInfo> hello({int protocolVersion = apolloProtocolVersion}) async {
+    final result = await _callTyped(
+      WireRequest.hello(
+        HelloParams(protocolVersion: protocolVersion, sessionVisibility: true),
+      ),
     );
+    _supportsVisibility = result.sessionVisibility ?? false;
+    return helloInfoFromWire(result);
   }
 
   @override
@@ -66,30 +60,28 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required Set<String> previews,
   }) {
     if (!_supportsVisibility || _peer.isClosed) return;
-    _peer.sendNotification(
-      rpcMethodVisibility,
+    final notification = WireNotification.visibility(
       VisibilityParams(
         conversationId: conversationId,
         previews: previews.toList(growable: false),
-      ).toJson(),
+      ),
     );
+    _peer.sendNotification(notification.method, notification.params);
   }
 
   @override
   Future<PairCredentials> pair({required String deviceName}) {
     return _callTyped(
-      method: rpcMethodPair,
-      params: PairParams(deviceName: deviceName).toJson(),
-      parse: (json) => pairCredentialsFromWire(PairResult.fromJson(json)),
+      WireRequest.pair(PairParams(deviceName: deviceName))
+          .map(pairCredentialsFromWire),
     );
   }
 
   @override
   Future<bool> beginPush({required String fid, required String requestId}) =>
       _callTyped(
-        method: rpcMethodBeginPush,
-        params: BeginPushParams(fid: fid, requestId: requestId).toJson(),
-        parse: (json) => BeginPushResult.fromJson(json).authorized,
+        WireRequest.beginPush(BeginPushParams(fid: fid, requestId: requestId))
+            .map((result) => result.authorized),
         failureMessage: 'Could not begin push authorization',
       );
 
@@ -99,31 +91,20 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String requestId,
     required String challenge,
   }) => _acknowledgePush(
-    rpcMethodConfirmPush,
-    ConfirmPushParams(
-      fid: fid,
-      requestId: requestId,
-      challenge: challenge,
-    ).toJson(),
+    WireRequest.confirmPush(
+      ConfirmPushParams(fid: fid, requestId: requestId, challenge: challenge),
+    ),
   );
 
   @override
   Future<void> clearPush() =>
-      _acknowledgePush(rpcMethodClearPush, ClearPushParams().toJson());
+      _acknowledgePush(WireRequest.clearPush(ClearPushParams()));
 
-  Future<void> _acknowledgePush(
-    String method,
-    Map<String, dynamic> params,
-  ) async {
-    final result = await _sendMapRequest(
-      method,
-      params,
-      'Could not update push authorization',
-    );
-    if (result.isNotEmpty) {
-      throw const RpcTransportException('Invalid push acknowledgement');
-    }
-  }
+  Future<void> _acknowledgePush(WireRequest<void> request) => _callTyped(
+    request,
+    failureMessage: 'Could not update push authorization',
+    invalidResponseMessage: 'Invalid push acknowledgement',
+  );
 
   @override
   Future<SendReceipt> send({
@@ -143,23 +124,10 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         clientMessageId: clientMessageId,
         text: text,
         inboxCardId: inboxCardId,
-      ).toJson();
-      if (inboxCardId == null) params.remove('inbox_card_id');
-      if (uploads == null) {
-        params.remove('attachments');
-      } else {
-        final files = params['attachments'] as List<Object?>;
-        for (final file in files) {
-          (file! as Map<String, Object?>).removeWhere(
-            (_, value) => value == null,
-          );
-        }
-      }
+      );
       return _callTyped(
-        method: rpcMethodSend,
+        WireRequest.send(params).map(sendReceiptFromWire),
         failureMessage: uploads == null ? null : _sendAttachmentsFailure,
-        params: params,
-        parse: (json) => sendReceiptFromWire(SendResult.fromJson(json)),
       );
     }
 
@@ -201,13 +169,13 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         final end = (start + rpcAttachmentChunkBytes).clamp(0, bytes.length);
         final chunk = Uint8List.sublistView(bytes, start, end);
         final result = await _callTyped(
-          method: rpcMethodUploadChunk,
-          params: UploadChunkParams(
-            clientMessageId: clientMessageId,
-            offset: offset,
-            dataBase64: await _encodeChunk(chunk),
-          ).toJson(),
-          parse: UploadChunkResult.fromJson,
+          WireRequest.uploadChunk(
+            UploadChunkParams(
+              clientMessageId: clientMessageId,
+              offset: offset,
+              dataBase64: await _encodeChunk(chunk),
+            ),
+          ),
           failureMessage: _sendAttachmentsFailure,
         );
         offset += chunk.length;
@@ -251,9 +219,9 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     int offset,
   ) async {
     final result = await _callTyped(
-      method: rpcMethodGetAttachment,
-      params: GetAttachmentParams(id: attachment.id, offset: offset).toJson(),
-      parse: GetAttachmentResult.fromJson,
+      WireRequest.getAttachment(
+        GetAttachmentParams(id: attachment.id, offset: offset),
+      ),
       failureMessage: 'Could not retrieve the attachment.',
     );
     final size = (attachment.sizeBytes - offset).clamp(
@@ -271,15 +239,15 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     if (!_supportsReadSync) return;
     try {
       await _callTyped(
-        method: rpcMethodReadConversation,
-        params: ReadConversationParams(
-          conversationId: conversationId,
-          throughId: throughId,
-        ).toJson(),
-        parse: ReadConversationResult.fromJson,
+        WireRequest.readConversation(
+          ReadConversationParams(
+            conversationId: conversationId,
+            throughId: throughId,
+          ),
+        ),
       );
     } on RpcTransportException catch (error) {
-      if (error.errorCode != json_rpc_error_code.METHOD_NOT_FOUND) rethrow;
+      if (error.errorCode != rpcErrorMethodNotFound) rethrow;
       _supportsReadSync = false;
     }
   }
@@ -287,18 +255,14 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   @override
   Future<void> readInbox({required int throughId}) async {
     await _callTyped(
-      method: rpcMethodReadInbox,
-      params: ReadInboxParams(throughId: throughId).toJson(),
-      parse: ReadInboxResult.fromJson,
+      WireRequest.readInbox(ReadInboxParams(throughId: throughId)),
     );
   }
 
   @override
   Future<void> ack({required String eventId}) async {
     final result = await _callTyped(
-      method: rpcMethodAck,
-      params: AckParams(eventId: eventId).toJson(),
-      parse: AckResult.fromJson,
+      WireRequest.ack(AckParams(eventId: eventId)),
     );
     if (!result.ok) {
       throw const GatewayUnavailableRpcException(
@@ -313,21 +277,20 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String clientMessageId,
   }) {
     return _callTyped(
-      method: rpcMethodCancelQueued,
-      params: CancelQueuedParams(
-        conversationId: conversationId,
-        clientMessageId: clientMessageId,
-      ).toJson(),
-      parse: (json) => CancelQueuedResult.fromJson(json).cancelled,
+      WireRequest.cancelQueued(
+        CancelQueuedParams(
+          conversationId: conversationId,
+          clientMessageId: clientMessageId,
+        ),
+      ).map((result) => result.cancelled),
     );
   }
 
   @override
   Future<StopReceipt> stop({required String conversationId}) {
     return _callTyped(
-      method: rpcMethodStop,
-      params: StopParams(conversationId: conversationId).toJson(),
-      parse: (json) => stopReceiptFromWire(StopResult.fromJson(json)),
+      WireRequest.stop(StopParams(conversationId: conversationId))
+          .map(stopReceiptFromWire),
     );
   }
 
@@ -343,39 +306,30 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     bool cancel = false,
   }) {
     return _callTyped(
-      method: rpcMethodRespond,
-      params: respondParamsToWireJson(
-        promptId: promptId,
-        conversationId: conversationId,
-        choice: choice,
-        choices: choices,
-        provider: provider,
-        text: text,
-        skip: skip,
-        cancel: cancel,
-      ),
-      parse: (json) => respondReceiptFromWire(RespondResult.fromJson(json)),
+      WireRequest.respond(
+        RespondParams(
+          promptId: promptId,
+          conversationId: conversationId,
+          choice: choice,
+          choices: choices,
+          provider: provider,
+          text: text,
+          skip: skip,
+          cancel: cancel,
+        ),
+      ).map(respondReceiptFromWire),
     );
   }
 
   @override
   Future<SyncSnapshot> sync() {
-    return _callTyped(
-      method: rpcMethodSync,
-      params: const <String, dynamic>{},
-      parse: (json) {
-        json.putIfAbsent('inbox', () => const <Object?>[]);
-        return syncSnapshotFromWire(SyncResult.fromJson(json));
-      },
-    );
+    return _callTyped(WireRequest.sync(SyncParams()).map(syncSnapshotFromWire));
   }
 
   @override
   Future<List<RpcSlashCommand>> commands() {
     return _callTyped(
-      method: rpcMethodCommands,
-      params: const <String, dynamic>{},
-      parse: (json) => commandsFromWire(CommandsResult.fromJson(json)),
+      WireRequest.commands(CommandsParams()).map(commandsFromWire),
     );
   }
 
@@ -385,21 +339,17 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String title,
   }) {
     return _callTyped(
-      method: rpcMethodRename,
-      params: RenameParams(
-        conversationId: conversationId,
-        title: title,
-      ).toJson(),
-      parse: (json) => renameReceiptFromWire(RenameResult.fromJson(json)),
+      WireRequest.rename(
+        RenameParams(conversationId: conversationId, title: title),
+      ).map(renameReceiptFromWire),
     );
   }
 
   @override
   Future<DeleteReceipt> delete({required String conversationId}) {
     return _callTyped(
-      method: rpcMethodDelete,
-      params: DeleteParams(conversationId: conversationId).toJson(),
-      parse: (json) => deleteReceiptFromWire(DeleteResult.fromJson(json)),
+      WireRequest.delete(DeleteParams(conversationId: conversationId))
+          .map(deleteReceiptFromWire),
     );
   }
 
@@ -412,15 +362,15 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     String? fingerprint,
   }) {
     return _callTyped(
-      method: rpcMethodHistory,
-      params: HistoryParams(
-        conversationId: conversationId,
-        afterId: afterId,
-        beforeId: beforeId,
-        limit: limit,
-        fingerprint: fingerprint,
-      ).toJson(),
-      parse: (json) => historyPageFromWire(HistoryResult.fromJson(json)),
+      WireRequest.history(
+        HistoryParams(
+          conversationId: conversationId,
+          afterId: afterId,
+          beforeId: beforeId,
+          limit: limit,
+          fingerprint: fingerprint,
+        ),
+      ).map(historyPageFromWire),
     );
   }
 
@@ -431,33 +381,18 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     await _closeEvents();
   }
 
-  Future<T> _callTyped<T>({
-    required String method,
-    required Map<String, dynamic> params,
-    required T Function(Map<String, dynamic> json) parse,
+  Future<T> _callTyped<T>(
+    WireRequest<T> request, {
     String? failureMessage,
+    String? invalidResponseMessage,
   }) async {
-    final result = await _sendMapRequest(method, params, failureMessage);
-    try {
-      return parse(result);
-    } on Object catch (error) {
-      throw RpcTransportException(
-        failureMessage ?? 'invalid $method response payload: $error',
-      );
-    }
-  }
-
-  Future<Map<String, dynamic>> _sendMapRequest(
-    String method,
-    Map<String, dynamic> params,
-    String? failureMessage,
-  ) async {
+    final method = request.method;
     if (_peer.isClosed) {
       throw const RpcTransportException('RPC connection is closed');
     }
     final Object? rawResult;
     try {
-      rawResult = await _peer.sendRequest(method, params);
+      rawResult = await _peer.sendRequest(method, request.params);
     } on json_rpc_2.RpcException catch (error) {
       throw mapRpcErrorToDomain(
         code: error.code,
@@ -475,25 +410,25 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     if (normalized == null) {
       throw RpcTransportException('expected JSON object result for $method');
     }
-    return normalized;
+    try {
+      return request.decode(normalized);
+    } on Object catch (error) {
+      throw RpcTransportException(
+        invalidResponseMessage ??
+            failureMessage ??
+            'invalid $method response payload: $error',
+      );
+    }
   }
 
   void _handleServerNotification(json_rpc_2.Parameters parameters) {
     if (_eventsController.isClosed) {
       return;
     }
-    if (parameters.method == rpcEventActivity) {
-      activityEventsFromWire(parameters.value).forEach(_emitEvent);
-      return;
-    }
-    final event = tryParseServerEvent(
+    parseServerEvents(
       method: parameters.method,
       rawParams: parameters.value,
-    );
-    if (event == null) {
-      return;
-    }
-    _emitEvent(event);
+    ).forEach(_emitEvent);
   }
 
   void _emitEvent(RpcServerEvent event) {
