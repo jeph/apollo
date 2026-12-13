@@ -14,12 +14,20 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
 import 'package:apollo/chat/presentation/voice_button.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
+import 'package:apollo/shared/desktop.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ChatDraftScope extends InheritedWidget {
-  const new({required this.page, required super.child, super.key});
+  const new({
+    required this.page,
+    required super.child,
+    this.composerFocus,
+    super.key,
+  });
 
   final ChatPage page;
+  final FocusNode? composerFocus;
 
   @override
   bool updateShouldNotify(ChatDraftScope oldWidget) => page != oldWidget.page;
@@ -61,7 +69,8 @@ class ChatComposer extends StatefulWidget {
 class _ChatComposerState extends State<ChatComposer> {
   late final ChatPage? _page;
   late final TextEditingController _textController;
-  final FocusNode _focusNode = FocusNode();
+  late final FocusNode _focusNode;
+  FocusNode? _localFocus;
   String _previousText = '';
   bool _hasNonBlankText = false;
   bool _isSubmitting = false;
@@ -79,7 +88,9 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void initState() {
     super.initState();
-    _page = context.getInheritedWidgetOfExactType<ChatDraftScope>()?.page;
+    final scope = context.getInheritedWidgetOfExactType<ChatDraftScope>();
+    _page = scope?.page;
+    _focusNode = scope?.composerFocus ?? (_localFocus = FocusNode());
     _attachments = _page?.draftAttachments ?? const [];
     _textController = TextEditingController(text: _page?.draft);
     _textController.addListener(_handleTextChanged);
@@ -100,7 +111,7 @@ class _ChatComposerState extends State<ChatComposer> {
     _textController
       ..removeListener(_handleTextChanged)
       ..dispose();
-    _focusNode.dispose();
+    _localFocus?.dispose();
     super.dispose();
   }
 
@@ -179,6 +190,47 @@ class _ChatComposerState extends State<ChatComposer> {
       _page?.draftAttachments = _attachments;
     });
     unawaited(_submit());
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (!_focusNode.hasPrimaryFocus ||
+        !_focusNode.canRequestFocus ||
+        event is KeyUpEvent) {
+      return KeyEventResult.ignored;
+    }
+    final value = _textController.value;
+    if (value.isComposingRangeValid && !value.composing.isCollapsed) {
+      return KeyEventResult.skipRemainingHandlers;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape &&
+        _attachments.isEmpty &&
+        _slashSuggestions.isNotEmpty) {
+      setState(() => _slashSuggestions = const []);
+      return KeyEventResult.handled;
+    }
+    if (key != LogicalKeyboardKey.enter &&
+        key != LogicalKeyboardKey.numpadEnter) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isMetaPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyRepeatEvent) return KeyEventResult.handled;
+    if (keyboard.isShiftPressed) {
+      final selection = value.selection;
+      if (!selection.isValid) return KeyEventResult.ignored;
+      _textController.value = TextEditingValue(
+        text: value.text.replaceRange(selection.start, selection.end, '\n'),
+        selection: TextSelection.collapsed(offset: selection.start + 1),
+      );
+    } else if (!widget.isWorking) {
+      unawaited(_submit());
+    }
+    return KeyEventResult.handled;
   }
 
   Future<void> _submit() async {
@@ -267,6 +319,16 @@ class _ChatComposerState extends State<ChatComposer> {
                     ),
                   ),
                 RepaintBoundary(child: _buildInput(context, inputHeight)),
+                if (isDesktop && height >= 160)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 9),
+                    child: Text(
+                      'Enter to send  ·  Shift + Enter for a new line',
+                      textAlign: TextAlign.center,
+                      style: ApolloTypography.caption(colors)
+                          .copyWith(fontSize: 12, color: colors.ink2),
+                    ),
+                  ),
               ],
             );
           },
@@ -285,83 +347,98 @@ class _ChatComposerState extends State<ChatComposer> {
               .copyWith(fontSize: 15, height: 22 / 15, color: colors.ink)
         : ApolloTypography.message(colors);
 
-    return Container(
+    final input = Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        SizedBox.square(
+          dimension: 40,
+          child: _picking
+              ? const Padding(
+                  padding: EdgeInsets.all(10),
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : IconButton(
+                  tooltip: 'Attach photos or files',
+                  onPressed: _busy ? null : _pick,
+                  icon: Icon(Icons.add_rounded, color: colors.ink2),
+                ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: TextField(
+              key: const ValueKey<String>('chat-composer-input'),
+              controller: _textController,
+              focusNode: _focusNode,
+              autofocus: isDesktop || widget.autofocus,
+              selectAllOnFocus: isDesktop ? false : null,
+              textAlignVertical: TextAlignVertical.center,
+              minLines: 1,
+              maxLines: 5,
+              keyboardType: TextInputType.multiline,
+              textCapitalization: TextCapitalization.sentences,
+              style: inputStyle,
+              cursorColor: colors.accent,
+              decoration: InputDecoration(
+                isDense: true,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.only(top: 5, bottom: 7),
+                hintText: _attachments.isEmpty
+                    ? widget.placeholder
+                    : 'Add a caption',
+                hintStyle: ApolloTypography.message(colors)
+                    .copyWith(color: colors.ink3),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        if (widget.isWorking && widget.onStop != null)
+          _StopButton(
+            enabled: canStop,
+            onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
+          )
+        else if (!_hasNonBlankText && _attachments.isEmpty)
+          VoiceButton(
+            enabled: !_busy && !widget.connectionSnapshot.isRelayUnreachable,
+            recorder: () => AttachmentScope.of(context).recorder,
+            onRecorded: _sendRecording,
+            onError: (message) => setState(() => _localError = message),
+          )
+        else
+          _SendButton(
+            enabled: _canSend,
+            onPressed: _canSend ? () => unawaited(_submit()) : null,
+          ),
+      ],
+    );
+
+    Widget box(Widget child, {bool focused = false}) => Container(
       constraints: BoxConstraints(maxHeight: maxHeight),
       decoration: BoxDecoration(
         color: colors.sunk,
         borderRadius: BorderRadius.circular(28),
+        border: focused ? Border.all(color: colors.accent) : null,
       ),
-      padding: const EdgeInsets.all(6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          SizedBox.square(
-            dimension: 40,
-            child: _picking
-                ? const Padding(
-                    padding: EdgeInsets.all(10),
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : IconButton(
-                    tooltip: 'Attach photos or files',
-                    onPressed: _busy ? null : _pick,
-                    icon: Icon(Icons.add_rounded, color: colors.ink2),
-                  ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: TextField(
-                key: const ValueKey<String>('chat-composer-input'),
-                controller: _textController,
-                focusNode: _focusNode,
-                autofocus: widget.autofocus,
-                textAlignVertical: TextAlignVertical.center,
-                minLines: 1,
-                maxLines: 5,
-                keyboardType: TextInputType.multiline,
-                textCapitalization: TextCapitalization.sentences,
-                style: inputStyle,
-                cursorColor: colors.accent,
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  focusedErrorBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.only(top: 5, bottom: 7),
-                  hintText: _attachments.isEmpty
-                      ? widget.placeholder
-                      : 'Add a caption',
-                  hintStyle: ApolloTypography.message(colors)
-                      .copyWith(color: colors.ink3),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          if (widget.isWorking && widget.onStop != null)
-            _StopButton(
-              enabled: canStop,
-              onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
-            )
-          else if (!_hasNonBlankText && _attachments.isEmpty)
-            VoiceButton(
-              enabled: !_busy && !widget.connectionSnapshot.isRelayUnreachable,
-              recorder: () => AttachmentScope.of(context).recorder,
-              onRecorded: _sendRecording,
-              onError: (message) => setState(() => _localError = message),
-            )
-          else
-            _SendButton(
-              enabled: _canSend,
-              onPressed: _canSend ? () => unawaited(_submit()) : null,
-            ),
-        ],
+      padding: EdgeInsets.all(focused ? 5 : 6),
+      child: child,
+    );
+
+    if (!isDesktop) return box(input);
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: _handleKey,
+      child: ListenableBuilder(
+        listenable: _focusNode,
+        builder: (context, child) => box(child!, focused: _focusNode.hasFocus),
+        child: input,
       ),
     );
   }

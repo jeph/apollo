@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
@@ -10,8 +8,10 @@ import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,6 +58,118 @@ void main() {
     tearDown(() async {
       await chatStack.dispose();
     });
+
+    Future<void> openDesktopSettings(
+      WidgetTester tester,
+      PairingController controller,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(1200, 780);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ApolloApp(
+          config: AppConfig.forEnvironment(
+            AppEnvironment.prod,
+            isReleaseMode: true,
+          ),
+          appInfoRepository: const FakeAppInfoRepository(
+            AppInfo(title: 'Apollo', message: 'Ready'),
+          ),
+          appearanceController: AppearanceController(
+            repository: MemoryAppearanceRepository(),
+          ),
+          pairingController: controller,
+          chatController: chatStack.controller,
+          scannerViewBuilder: (_, _) =>
+              fail('Desktop must never open a camera'),
+        ),
+      );
+      await _openSettingsFromNewConversation(tester);
+    }
+
+    testWidgets(
+      'should preserve the previous desktop pairing and conversations when '
+      'a different Hermes is incompatible',
+      (tester) async {
+        final gateway = buildTestPairedGateway();
+        final credentials = MemoryGatewayCredentialRepository(gateway);
+        final pairing = _readyPairingController(
+          credentials: credentials,
+          connector: StubPairingGatewayConnector(
+            onPair: (_, _) => throw const UnsupportedProtocolVersionException(
+              'upgrade required',
+              minProtocolVersion: 4,
+              maxProtocolVersion: 4,
+            ),
+          ),
+        );
+        await pairing.load(verifyOnLoad: false);
+        chatStack.gatewayClient.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'old',
+            title: 'Original gateway',
+            titleSource: ChatConversationTitleSource.user,
+            latestMessageId: 1,
+            createdAt: DateTime.utc(2026, 12, 10, 12),
+            updatedAt: DateTime.utc(2026, 12, 10, 12),
+          ),
+        ];
+        await openDesktopSettings(tester, pairing);
+        await tester.tap(find.text('Pair a different Hermes'));
+        await tester.pumpAndSettle();
+        final code = await buildValidPairingCodeUri(
+          relayUrl: 'wss://other.example.com',
+        );
+        await tester.enterText(find.byType(EditableText), code);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Update Apollo'), findsOneWidget);
+        expect(find.text('Pair this computer'), findsOneWidget);
+        expect(credentials.stored, same(gateway));
+        final conversations = await tester.runAsync(
+          chatStack.conversations.listAll,
+        );
+        expect(conversations?.single.id, 'old');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settleLiveStreams(tester);
+        expect(find.text('Pair this computer'), findsNothing);
+        expect(pairing.currentGateway, same(gateway));
+        expect(find.text('Original gateway'), findsWidgets);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'should confirm unpairing the computer and reopen code entry after '
+      'a desktop resize',
+      (tester) async {
+        final credentials = MemoryGatewayCredentialRepository(
+          buildTestPairedGateway(),
+        );
+        final pairing = _readyPairingController(credentials: credentials);
+        await openDesktopSettings(tester, pairing);
+        expect(find.text('This computer'), findsOneWidget);
+        expect(find.textContaining('phone'), findsNothing);
+        tester.view.physicalSize = const Size(560, 480);
+        await tester.pumpAndSettle();
+        final unpair = find.text('Unpair this computer');
+        await tester.ensureVisible(unpair);
+        await tester.tap(unpair);
+        await tester.pumpAndSettle();
+        expect(find.text('Unpair this computer?'), findsOneWidget);
+        expect(find.textContaining('phone'), findsNothing);
+        expect(credentials.stored, isNotNull);
+        await tester.tap(find.text('Unpair'));
+        await settleLiveStreams(tester);
+
+        expect(credentials.stored, isNull);
+        expect(find.text('Pair this computer'), findsOneWidget);
+        expect(find.text('Pair a different Hermes'), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
 
     testWidgets('should save appearance before pairing on a small screen', (
       tester,

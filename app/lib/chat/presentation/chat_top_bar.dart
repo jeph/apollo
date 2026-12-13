@@ -2,6 +2,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ChatTopBar extends StatelessWidget {
@@ -15,10 +16,17 @@ class ChatTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final navigation = ChatNavigation.of(context);
     final phone = navigation == ChatNavigation.phone;
+    final heading = title ?? (isDesktop ? 'New conversation' : null);
+    final colors = context.apolloColors;
     return SafeArea(
       bottom: false,
-      child: ConstrainedBox(
+      child: Container(
         constraints: const BoxConstraints(minHeight: 56),
+        decoration: isDesktop
+            ? BoxDecoration(
+                border: Border(bottom: BorderSide(color: colors.line)),
+              )
+            : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           child: Row(
@@ -28,6 +36,7 @@ class ChatTopBar extends StatelessWidget {
               else
                 ApolloRoundIconButton(
                   tooltip: phone ? 'Conversations' : 'Expand sidebar',
+                  transparent: isDesktop,
                   onPressed: onOpenMenu,
                   icon: Icon(
                     phone
@@ -35,13 +44,14 @@ class ChatTopBar extends StatelessWidget {
                         : Icons.view_sidebar_outlined,
                   ),
                 ),
-              if (title case final title?) ...[
+              if (heading != null) ...[
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    title,
+                    heading,
                     textAlign: TextAlign.center,
-                    style: ApolloTypography.barTitle(context.apolloColors),
+                    style: ApolloTypography.barTitle(colors)
+                        .copyWith(fontSize: isDesktop ? 15 : null),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -50,7 +60,7 @@ class ChatTopBar extends StatelessWidget {
               if (trailing != null) ...[
                 const SizedBox(width: 8),
                 trailing!,
-              ] else if (title != null)
+              ] else if (heading != null)
                 const SizedBox(width: 48),
             ],
           ),

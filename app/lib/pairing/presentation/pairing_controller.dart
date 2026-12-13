@@ -15,11 +15,17 @@ final class PairingWelcome extends PairingFlowState {
   const new();
 }
 
-final class PairingScanner extends PairingFlowState {
-  const new({this.inlineError, this.isPairing = false, this.returnState});
+final class PairingEntry extends PairingFlowState {
+  const new({
+    this.inlineError,
+    this.isPairing = false,
+    this.canRetry = false,
+    this.returnState,
+  });
 
   final String? inlineError;
   final bool isPairing;
+  final bool canRetry;
   final PairingFlowState? returnState;
 }
 
@@ -54,10 +60,11 @@ final class PairingRevoked extends PairingFlowState {
 }
 
 final class PairingVersionMismatchState extends PairingFlowState {
-  const new({required this.mismatch, this.pairedGateway});
+  const new({required this.mismatch, this.pairedGateway, this.returnState});
 
   final ProtocolMismatch mismatch;
   final PairedGateway? pairedGateway;
+  final PairingFlowState? returnState;
 }
 
 final class PairingController extends ChangeNotifier {
@@ -72,17 +79,20 @@ final class PairingController extends ChangeNotifier {
 
   PairingFlowState get state => _state;
 
-  PairingFlowState? get _returnState => switch (_state) {
+  PairingFlowState? get returnState => switch (_state) {
     PairingReady() => _state,
     PairingRevoked() => _state,
-    PairingScanner(:final returnState) => returnState,
+    PairingEntry(:final returnState) => returnState,
     PairingExpired(:final returnState) => returnState,
+    PairingVersionMismatchState(:final returnState, :final pairedGateway) =>
+      returnState ?? (pairedGateway == null ? null : _state),
     _ => null,
   };
 
-  PairedGateway? get _returnGateway => switch (_returnState) {
+  PairedGateway? get _returnGateway => switch (returnState) {
     PairingReady(:final gateway) => gateway,
     PairingRevoked(:final gateway) => gateway,
+    PairingVersionMismatchState(:final pairedGateway) => pairedGateway,
     _ => null,
   };
 
@@ -91,7 +101,7 @@ final class PairingController extends ChangeNotifier {
     PairingSuccess(:final gateway) => gateway,
     PairingRevoked(:final gateway) => gateway,
     PairingVersionMismatchState(:final pairedGateway) => pairedGateway,
-    PairingScanner() || PairingExpired() => _returnGateway,
+    PairingEntry() || PairingExpired() => _returnGateway,
     PairingWelcome() => null,
   };
 
@@ -111,12 +121,12 @@ final class PairingController extends ChangeNotifier {
     }
   }
 
-  void openScanner() {
-    _setState(PairingScanner(returnState: _returnState));
+  void startPairing() {
+    _setState(PairingEntry(returnState: returnState));
   }
 
-  void cancelScanner() {
-    final previous = _returnState;
+  void cancelPairing() {
+    final previous = returnState;
     if (previous != null) {
       _setState(previous);
       return;
@@ -131,11 +141,11 @@ final class PairingController extends ChangeNotifier {
     if (_isSubmitting) {
       return null;
     }
-    final previousState = _returnState;
+    final previousState = returnState;
     final previousGateway = _returnGateway;
 
     _isSubmitting = true;
-    _setState(PairingScanner(isPairing: true, returnState: previousState));
+    _setState(PairingEntry(isPairing: true, returnState: previousState));
     try {
       final result = await _service.pairWithCode(
         rawCode,
@@ -147,7 +157,7 @@ final class PairingController extends ChangeNotifier {
           return gateway;
         case PairingCodeInvalid(:final message):
           _setState(
-            PairingScanner(inlineError: message, returnState: previousState),
+            PairingEntry(inlineError: message, returnState: previousState),
           );
           return null;
         case PairingCodeExpired():
@@ -158,15 +168,30 @@ final class PairingController extends ChangeNotifier {
             PairingVersionMismatchState(
               mismatch: mismatch,
               pairedGateway: previousGateway,
+              returnState: previousState,
             ),
           );
           return null;
         case PairingConnectionFailed(:final message):
           _setState(
-            PairingScanner(inlineError: message, returnState: previousState),
+            PairingEntry(
+              inlineError: message,
+              canRetry: true,
+              returnState: previousState,
+            ),
           );
           return null;
       }
+    } on CredentialStorageException {
+      _setState(
+        PairingEntry(
+          inlineError:
+              'Could not save credentials. Check access to secure '
+              'storage and get a new pairing code.',
+          returnState: previousState,
+        ),
+      );
+      return null;
     } finally {
       _isSubmitting = false;
     }

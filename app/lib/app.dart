@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/config/domain/app_config.dart';
@@ -11,11 +12,13 @@ import 'package:apollo/notifications/domain/push_service.dart';
 import 'package:apollo/notifications/presentation/notification_permission_screen.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
+import 'package:apollo/pairing/presentation/desktop_pairing_screen.dart';
 import 'package:apollo/pairing/presentation/paired_screen.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/pairing/presentation/pairing_error_screens.dart';
 import 'package:apollo/pairing/presentation/pairing_scan_screen.dart';
 import 'package:apollo/pairing/presentation/welcome_screen.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:apollo/updates/presentation/update_scope.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
@@ -53,6 +56,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   bool _askingPermission = false;
   Future<List<void>>? _replacement;
   bool _erasing = false;
+  bool _checkedDisconnection = false;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
@@ -64,6 +68,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     );
     widget.pairingController.addListener(_handlePairingStateChanged);
+    if (isDesktop) widget.chatController.addListener(_checkDesktopPairing);
     widget.bubbles?.addListener(_onBubbleVisibility);
     _handlePairingStateChanged();
   }
@@ -74,6 +79,11 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     if (oldWidget.pairingController != widget.pairingController) {
       oldWidget.pairingController.removeListener(_handlePairingStateChanged);
       widget.pairingController.addListener(_handlePairingStateChanged);
+    }
+    if (isDesktop && oldWidget.chatController != widget.chatController) {
+      oldWidget.chatController.removeListener(_checkDesktopPairing);
+      widget.chatController.addListener(_checkDesktopPairing);
+      _checkedDisconnection = false;
     }
     if (widget.bubbles != oldWidget.bubbles) {
       oldWidget.bubbles?.removeListener(_onBubbleVisibility);
@@ -97,7 +107,29 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     widget.bubbles?.removeListener(_onBubbleVisibility);
     widget.push?.dispose();
     widget.pairingController.removeListener(_handlePairingStateChanged);
+    if (isDesktop) widget.chatController.removeListener(_checkDesktopPairing);
     super.dispose();
+  }
+
+  void _checkDesktopPairing() {
+    final connection = widget.chatController.connectionSnapshot;
+    if (connection.isConnected) {
+      _checkedDisconnection = false;
+      return;
+    }
+    if (_checkedDisconnection ||
+        _erasing ||
+        connection.detail == null ||
+        connection.unreachableReason != ChatUnreachableReason.hermes) {
+      return;
+    }
+    final state = widget.pairingController.state;
+    if (state is! PairingReady ||
+        state.connectionStatus != GatewayConnectionStatus.connected) {
+      return;
+    }
+    _checkedDisconnection = true;
+    unawaited(widget.pairingController.recheckConnection());
   }
 
   void _onBubbleVisibility() {
@@ -123,6 +155,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
       unawaited(widget.bubbles?.disable());
     }
     _askingPermission = false;
+    _checkedDisconnection = false;
     widget.push?.detach();
     if (state is PairingRevoked) unawaited(widget.push?.forget(state.gateway));
     _navigatorKey.currentState?.popUntil((route) => route.isFirst);
@@ -255,20 +288,29 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
 
   Widget _buildCurrentScreen() {
     return switch (widget.pairingController.state) {
+      PairingWelcome() ||
+      PairingEntry() ||
+      PairingExpired() ||
+      PairingRevoked() ||
+      PairingVersionMismatchState() when isDesktop => DesktopPairingScreen(
+        controller: widget.pairingController,
+        onSubmitCode: _submitPairingCode,
+        onErase: _unpairAndErase,
+      ),
       PairingWelcome() => WelcomeScreen(
         appearanceController: widget.appearanceController,
-        onStartPairing: widget.pairingController.openScanner,
+        onStartPairing: widget.pairingController.startPairing,
       ),
-      PairingScanner(:final inlineError, :final isPairing) => PairingScanScreen(
-        onClose: widget.pairingController.cancelScanner,
+      PairingEntry(:final inlineError, :final isPairing) => PairingScanScreen(
+        onClose: widget.pairingController.cancelPairing,
         onSubmitCode: (code) => unawaited(_submitPairingCode(code)),
         inlineError: inlineError,
         isPairing: isPairing,
         scannerViewBuilder: widget.scannerViewBuilder,
       ),
       PairingExpired() => PairingExpiredScreen(
-        onScanNewCode: widget.pairingController.openScanner,
-        onClose: widget.pairingController.cancelScanner,
+        onScanNewCode: widget.pairingController.startPairing,
+        onClose: widget.pairingController.cancelPairing,
       ),
       PairingSuccess(:final gateway) when _askingPermission =>
         NotificationPermissionScreen(
@@ -280,7 +322,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
         onContinue: _continue,
       ),
       PairingRevoked() => PairingRevokedScreen(
-        onPairAgain: widget.pairingController.openScanner,
+        onPairAgain: widget.pairingController.startPairing,
         onEraseConversations: () => unawaited(_unpairAndErase()),
       ),
       PairingVersionMismatchState(:final mismatch, :final pairedGateway) =>
@@ -288,10 +330,10 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
           mismatch: mismatch,
           onRetry: pairedGateway != null
               ? () => unawaited(widget.pairingController.recheckConnection())
-              : widget.pairingController.openScanner,
+              : widget.pairingController.startPairing,
           onBack: pairedGateway != null
               ? () => unawaited(_unpairAndErase())
-              : widget.pairingController.cancelScanner,
+              : widget.pairingController.cancelPairing,
         ),
 
       PairingReady(
@@ -308,7 +350,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
           statusDetail: statusDetail,
           onCheckConnection: () =>
               unawaited(widget.pairingController.recheckConnection()),
-          onPairDifferentGateway: widget.pairingController.openScanner,
+          onPairDifferentGateway: widget.pairingController.startPairing,
           onUnpair: () => unawaited(_unpairAndErase()),
         ),
     };

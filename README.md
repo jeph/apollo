@@ -1,6 +1,6 @@
 # Apollo
 
-Apollo is a simple mobile chat app for people who use [Hermes](https://github.com/NousResearch/hermes-agent) as a personal assistant.
+Apollo is a chat app for people who use [Hermes](https://github.com/NousResearch/hermes-agent) as a personal assistant.
 
 ## Install the Hermes plugin
 
@@ -42,6 +42,10 @@ open ios/Runner.xcworkspace
 In Xcode, select the `Runner` project. Under **Signing & Capabilities**, choose the same team for `Runner` and `NotificationService`. Set `APP_BUNDLE_IDENTIFIER` in `ios/Flutter/Prod.xcconfig` to an ID registered to your team. The extension uses that ID with `.previews` appended. Enable Push Notifications for the app and allow both targets to use the extension's shared Keychain group.
 
 Connect your iPhone, select the `prod` scheme and your phone in Xcode, then choose **Product → Run**.
+
+### Desktop
+
+[Build Apollo from source](docs/DESKTOP.md) on macOS. Run `hermes apollo pair` on the Hermes machine, then type or paste the full `apollo://pair` link in the desktop app and press Enter. Each computer needs its own one-time code.
 
 ### Pair your phone
 

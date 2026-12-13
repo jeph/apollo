@@ -44,6 +44,7 @@ import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:apollo/updates/data/android_updates.dart';
 import 'package:audio_waveforms/audio_waveforms.dart' show PlayerController;
@@ -101,8 +102,12 @@ Future<void> main() async {
       : null;
   final pairingService = PairingService(
     credentialRepository: SecureStorageCredentialRepository(
-      storage: const FlutterSecureStorage(
-        iOptions: IOSOptions(
+      storage: FlutterSecureStorage(
+        mOptions: MacOsOptions(
+          accountName: config.appId,
+          usesDataProtectionKeychain: false,
+        ),
+        iOptions: const IOSOptions(
           accessibility: KeychainAccessibility.unlocked_this_device,
         ),
       ),
@@ -118,18 +123,22 @@ Future<void> main() async {
   final pairingController = PairingController(service: pairingService);
   await pairingController.load();
 
-  final database = ApolloDatabase.open();
+  final database = ApolloDatabase.open(
+    databaseDirectory: isDesktop ? getApplicationSupportDirectory : null,
+  );
   final messageRepository = DriftMessageRepository(database);
   final outboxRepository = DriftOutboxRepository(database);
   final gatewayClient = RpcChatGatewayClient(
     connectionService: gatewayConnectionService,
   );
   final android = defaultTargetPlatform == TargetPlatform.android;
-  final messaging = await FirebasePushMessaging.initialize(
-    notifications: android
-        ? AndroidNotifications(FlutterLocalNotificationsPlugin())
-        : null,
-  );
+  final messaging = isDesktop
+      ? null
+      : await FirebasePushMessaging.initialize(
+          notifications: android
+              ? AndroidNotifications(FlutterLocalNotificationsPlugin())
+              : null,
+        );
   if (android && messaging != null) {
     FirebaseMessaging.onBackgroundMessage(receiveBackgroundPush);
   }
@@ -179,13 +188,17 @@ Future<void> main() async {
   final bubbles = android
       ? BubbleController(const AndroidBubbles(bubbleChannel))
       : null;
+  final voiceDirectory = isDesktop
+      ? getApplicationCacheDirectory
+      : getTemporaryDirectory;
   final playback = NativeVoicePlayback(
-    temporaryDirectory: await getTemporaryDirectory(),
+    temporaryDirectory: await voiceDirectory(),
     createPlayer: PlayerController.new,
   );
   await playback.clearInterruptedPlayback();
   final files = NativeAttachmentFiles(
     FilePickerPlatform.instance,
+    clearTemporaryFiles: !isDesktop,
     onPickerVisibility: android
         ? (visible) => bubbleChannel.invokeMethod<void>('filePicker', visible)
         : null,
@@ -203,7 +216,7 @@ Future<void> main() async {
       recorder: NativeVoiceRecorder(
         pausePlayback: playback.pause,
         clock: const SystemChatClock(),
-        temporaryDirectory: getTemporaryDirectory,
+        temporaryDirectory: voiceDirectory,
         createRecorder: AudioRecorder.new,
       ),
       child: ApolloApp(

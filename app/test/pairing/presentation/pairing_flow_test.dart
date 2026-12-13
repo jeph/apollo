@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/home/domain/app_info.dart';
@@ -7,6 +10,7 @@ import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -59,6 +63,250 @@ void main() {
 
     tearDown(() async {
       await chatStack.dispose();
+    });
+
+    group('Desktop pairing', () {
+      testWidgets(
+        'should keep one masked code focused across the split and pair '
+        'on Enter without opening the camera',
+        (tester) async {
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = const Size(1240, 790);
+          addTearDown(tester.view.reset);
+          final repo = MemoryGatewayCredentialRepository();
+          final controller = PairingController(
+            service: buildTestPairingService(repository: repo),
+          );
+          final code = await buildValidPairingCodeUri();
+          await tester.pumpWidget(
+            _buildApp(
+              pairingController: controller,
+              chatStack: chatStack,
+              onScannerMount: (_) => fail('Desktop must never open a camera'),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Pair with Hermes'), findsOneWidget);
+          expect(find.text('hermes apollo pair'), findsOneWidget);
+          expect(find.text('A direct line to your Hermes.'), findsOneWidget);
+          final field = find.byType(EditableText);
+          final editor = tester.widget<EditableText>(field);
+          expect(editor.focusNode.hasFocus, isTrue);
+          expect(editor.obscureText, isTrue);
+          tester.testTextInput.enterText('  $code  ');
+          await tester.pump();
+          tester.view.physicalSize = const Size(599, 440);
+          await tester.pumpAndSettle();
+          expect(find.text('A direct line to your Hermes.'), findsNothing);
+          expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+
+          expect(find.text('Paired with Hermes'), findsOneWidget);
+          expect(find.textContaining('phone'), findsNothing);
+          expect(repo.stored?.relayHostLabel, 'relay.example.com');
+          expect(editor.controller.text, isEmpty);
+        },
+        variant: const TargetPlatformVariant({
+          TargetPlatform.macOS,
+          TargetPlatform.windows,
+        }),
+      );
+
+      testWidgets(
+        'should replace an invalid code inline in a short window at 2× scale',
+        (tester) async {
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = const Size(480, 360);
+          addTearDown(tester.view.reset);
+          tester.platformDispatcher.textScaleFactorTestValue = 2;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          final controller = PairingController(
+            service: buildTestPairingService(),
+          );
+          await tester.pumpWidget(
+            _buildApp(pairingController: controller, chatStack: chatStack),
+          );
+          final field = find.byType(TextField);
+          await tester.enterText(field, 'bad code');
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+
+          final error = find.text(
+            'That does not look like an Apollo pairing code.',
+          );
+          expect(error, findsOneWidget);
+          expect(find.textContaining('scan'), findsNothing);
+          await tester.enterText(field, await buildValidPairingCodeUri());
+          await tester.pumpAndSettle();
+          expect(error, findsNothing);
+          final submit = find.text('Pair this computer');
+          await tester.ensureVisible(submit);
+          await tester.tap(submit);
+          await tester.pumpAndSettle();
+
+          expect(find.text('Paired with Hermes'), findsOneWidget);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      );
+
+      testWidgets(
+        'should prevent duplicate handshakes and retry a connection failure '
+        'without showing transport details',
+        (tester) async {
+          final pending = Completer<PairHandshakeResult>();
+          final connector = StubPairingGatewayConnector();
+          var attempts = 0;
+          final service = buildTestPairingService(
+            connector: StubPairingGatewayConnector(
+              onPair: (code, device) {
+                attempts++;
+                if (attempts == 1) return pending.future;
+                return connector.pair(code: code, deviceName: device);
+              },
+            ),
+          );
+          await tester.pumpWidget(
+            _buildApp(
+              pairingController: PairingController(service: service),
+              chatStack: chatStack,
+            ),
+          );
+          await tester.enterText(
+            find.byType(TextField),
+            await buildValidPairingCodeUri(),
+          );
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          pending.completeError(
+            const RpcTransportException('private endpoint'),
+          );
+          await tester.pumpAndSettle();
+
+          expect(attempts, 1);
+          expect(find.textContaining('private endpoint'), findsNothing);
+          expect(find.textContaining('try again'), findsOneWidget);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(find.text('Paired with Hermes'), findsOneWidget);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'should discard spent codes and accept a new one in the same field',
+        (tester) async {
+          final connector = StubPairingGatewayConnector();
+          final service = buildTestPairingService(
+            connector: StubPairingGatewayConnector(
+              onPair: (code, device) {
+                if (code.relayUri.host == 'expired.example.com') {
+                  throw const PairingUnavailableException('spent');
+                }
+                return connector.pair(code: code, deviceName: device);
+              },
+            ),
+          );
+          await tester.pumpWidget(
+            _buildApp(
+              pairingController: PairingController(service: service),
+              chatStack: chatStack,
+            ),
+          );
+          final spent = await buildValidPairingCodeUri(
+            relayUrl: 'wss://expired.example.com',
+          );
+          await tester.enterText(find.byType(TextField), spent);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(
+            find.textContaining('Run hermes apollo pair again'),
+            findsOneWidget,
+          );
+          final field = tester.widget<EditableText>(find.byType(EditableText));
+          expect(field.controller.text, isEmpty);
+          expect(field.focusNode.hasFocus, isTrue);
+
+          tester.testTextInput.enterText(await buildValidPairingCodeUri());
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(find.text('Paired with Hermes'), findsOneWidget);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      );
+
+      testWidgets(
+        'should return to code entry when chat authentication fails and '
+        'Hermes confirms revocation',
+        (tester) async {
+          chatStack.gatewayClient.connectError =
+              const ChatUnauthorizedException('revoked');
+          final gateway = buildTestPairedGateway();
+          final controller = PairingController(
+            initialState: PairingReady(
+              gateway: gateway,
+              connectionStatus: GatewayConnectionStatus.connected,
+            ),
+            service: buildTestPairingService(
+              connector: StubPairingGatewayConnector(
+                onVerify: (_) async => const GatewayRevoked(),
+              ),
+            ),
+          );
+          await tester.pumpWidget(
+            _buildApp(pairingController: controller, chatStack: chatStack),
+          );
+          await settleLiveStreams(tester);
+
+          expect(find.textContaining('no longer paired'), findsOneWidget);
+          expect(find.text('Pair this computer'), findsOneWidget);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      );
+
+      testWidgets(
+        'should offer code entry after revocation and clear it when erasing',
+        (tester) async {
+          final repo = MemoryGatewayCredentialRepository(
+            buildTestPairedGateway(),
+          );
+          final controller = PairingController(
+            service: buildTestPairingService(
+              repository: repo,
+              connector: StubPairingGatewayConnector(
+                onVerify: (_) async => const GatewayRevoked(),
+              ),
+            ),
+          );
+          await controller.load();
+          await tester.pumpWidget(
+            _buildApp(pairingController: controller, chatStack: chatStack),
+          );
+          await tester.pumpAndSettle();
+          expect(find.textContaining('no longer paired'), findsOneWidget);
+          expect(find.textContaining('phone'), findsNothing);
+          await tester.enterText(find.byType(TextField), 'private');
+          final erase = find.text('Erase conversations on this computer');
+          await tester.ensureVisible(erase);
+          await tester.tap(erase);
+          await tester.pumpAndSettle();
+          expect(repo.stored, isNotNull);
+          await tester.tap(find.text('Unpair'));
+          await settleLiveStreams(tester);
+
+          expect(repo.stored, isNull);
+          expect(erase, findsNothing);
+          expect(find.text('Pair this computer'), findsOneWidget);
+          final field = tester.widget<EditableText>(find.byType(EditableText));
+          expect(field.controller.text, isEmpty);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
     });
 
     testWidgets(
@@ -182,7 +430,7 @@ void main() {
         await tester.pumpWidget(
           _buildApp(pairingController: controller, chatStack: chatStack),
         );
-        controller.openScanner();
+        controller.startPairing();
         await tester.pumpAndSettle();
 
         await controller.submitPairingCode(validCode);
@@ -286,7 +534,7 @@ void main() {
         await tester.pumpWidget(
           _buildApp(pairingController: controller, chatStack: chatStack),
         );
-        controller.openScanner();
+        controller.startPairing();
         await controller.submitPairingCode(validCode);
         await tester.pumpAndSettle();
 

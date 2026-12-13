@@ -1,0 +1,3 @@
+PRODUCT_NAME = Apollo
+PRODUCT_BUNDLE_IDENTIFIER = io.jeph.apollo
+PRODUCT_COPYRIGHT = Copyright © 2026 Jeph. All rights reserved.

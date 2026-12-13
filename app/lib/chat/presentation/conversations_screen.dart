@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
@@ -13,7 +14,10 @@ import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart'
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/shared/desktop.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef RenameConversationCallback = Future<String?> Function(
@@ -31,6 +35,7 @@ class ConversationsScreen extends StatefulWidget {
     required this.onStartNewConversation,
     this.onOpenSettings,
     this.onOpenInbox,
+    this.searchFocus,
     this.onCloseMenu,
     this.onCollapseSidebar,
     super.key,
@@ -39,6 +44,7 @@ class ConversationsScreen extends StatefulWidget {
   final ChatController chatController;
   final ValueChanged<String> onSelectConversation;
   final VoidCallback? onOpenInbox;
+  final FocusNode? searchFocus;
   final VoidCallback? onCloseMenu;
   final VoidCallback? onCollapseSidebar;
   final VoidCallback onStartNewConversation;
@@ -167,6 +173,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: isDesktop ? context.desktopRailColor : null,
       body: SafeArea(
         bottom: false,
         child: ListenableBuilder(
@@ -188,9 +195,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   onCloseMenu: widget.onCloseMenu,
                   onCollapseSidebar: widget.onCollapseSidebar,
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: isDesktop ? 16 : 6),
                 _ConversationsSearchBar(
                   controller: _searchController,
+                  focusNode: widget.searchFocus,
                   hasQuery: _searchQuery.isNotEmpty,
                   onClear: _clearSearch,
                 ),
@@ -240,6 +248,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ),
               ),
             ),
+            if (widget.onOpenSettings case final open? when isDesktop)
+              _DesktopFooter(
+                connection: widget.chatController.connectionSnapshot.state,
+                onOpenSettings: open,
+              ),
           ],
         );
       },
@@ -268,7 +281,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
     final colors = context.apolloColors;
     final sidebar = widget.onCollapseSidebar != null;
-    final inset = sidebar ? 10.0 : 24.0;
+    final inset = isDesktop
+        ? 12.0
+        : sidebar
+        ? 10.0
+        : 24.0;
     final activeId = widget.chatController.activeConversationId;
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(
@@ -281,10 +298,15 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         children: [
           for (final section in sections) ...[
             Padding(
-              padding: EdgeInsets.fromLTRB(sidebar ? 12 : 0, 22, 0, 6),
+              padding: isDesktop
+                  ? const EdgeInsets.fromLTRB(16, 14, 0, 6)
+                  : EdgeInsets.fromLTRB(sidebar ? 12 : 0, 22, 0, 6),
               child: Text(
                 section.label,
-                style: ApolloTypography.sectionLabel(colors),
+                style: isDesktop
+                    ? ApolloTypography.sectionLabel(colors)
+                          .copyWith(fontSize: 12, color: colors.ink2)
+                    : ApolloTypography.sectionLabel(colors),
               ),
             ),
             for (final conversation in section.conversations)
@@ -339,6 +361,46 @@ class _ConversationsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    if (isDesktop) {
+      return Container(
+        height: 56,
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colors.line)),
+        ),
+        padding: const EdgeInsets.only(left: 20, right: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 23,
+              height: 23,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.accent,
+                border: Border.all(color: colors.wash, width: 4),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Apollo',
+                style: ApolloTypography.barTitle(colors).copyWith(
+                  fontSize: 17,
+                  letterSpacing: -0.6,
+                  fontWeight: FontWeight.w700,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Collapse sidebar',
+              onPressed: onCollapseSidebar,
+              icon: const Icon(Icons.view_sidebar_outlined, size: 20),
+            ),
+          ],
+        ),
+      );
+    }
     final sidebar = onCollapseSidebar != null;
     final heading = ApolloTypography.heading(colors);
     return SizedBox(
@@ -407,20 +469,139 @@ class _ConversationsHeader extends StatelessWidget {
   }
 }
 
+class _DesktopFooter extends StatelessWidget {
+  const new({required this.connection, required this.onOpenSettings});
+
+  final ChatGatewayConnectionState connection;
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final status = switch (connection) {
+      ChatGatewayConnectionState.connected => 'Online',
+      ChatGatewayConnectionState.connecting => 'Connecting',
+      ChatGatewayConnectionState.disconnected => 'Offline',
+    };
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.line)),
+      ),
+      padding: const EdgeInsets.fromLTRB(28, 8, 14, 8),
+      child: Row(
+        children: [
+          ApolloHermesDot(
+            connected: connection == ChatGatewayConnectionState.connected,
+          ),
+          const SizedBox(width: 9),
+          Text(
+            'Hermes',
+            style: ApolloTypography.barTitle(colors).copyWith(fontSize: 13),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              status,
+              style: ApolloTypography.caption(colors)
+                  .copyWith(color: colors.ink2, fontSize: 12),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: onOpenSettings,
+            icon: const Icon(Icons.tune_rounded, size: 20),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ConversationsSearchBar extends StatelessWidget {
   const new({
     required this.controller,
     required this.hasQuery,
+    required this.focusNode,
     required this.onClear,
   });
 
   final TextEditingController controller;
   final bool hasQuery;
+  final FocusNode? focusNode;
   final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    if (isDesktop) {
+      final style = ApolloTypography.body(colors).copyWith(fontSize: 13);
+      final outline = OutlineInputBorder(
+        borderRadius: BorderRadius.circular(13),
+        borderSide: BorderSide(color: colors.line2),
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Focus(
+          canRequestFocus: false,
+          onKeyEvent: (_, event) {
+            final value = controller.value;
+            if (value.isComposingRangeValid && !value.composing.isCollapsed) {
+              return KeyEventResult.skipRemainingHandlers;
+            }
+            if (event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.escape &&
+                hasQuery) {
+              onClear();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: TextField(
+            controller: controller,
+            focusNode: focusNode,
+            textInputAction: TextInputAction.search,
+            style: style,
+            cursorColor: colors.accent,
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: colors.bg,
+              hintText: 'Search conversations',
+              hintStyle: style.copyWith(color: colors.ink2),
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: colors.ink2,
+              ),
+              prefixIconConstraints: const BoxConstraints(minWidth: 38),
+              suffixIconConstraints: const BoxConstraints(maxHeight: 36),
+              suffixIcon: hasQuery
+                  ? IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: onClear,
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Text(
+                        defaultTargetPlatform == TargetPlatform.macOS
+                            ? '⌘K'
+                            : 'Ctrl K',
+                        style: ApolloTypography.mono(colors)
+                            .copyWith(fontSize: 12),
+                      ),
+                    ),
+              enabledBorder: outline,
+              focusedBorder: outline.copyWith(
+                borderSide: BorderSide(color: colors.accent, width: 2),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Container(
@@ -475,6 +656,39 @@ class _ConversationsSearchBar extends StatelessWidget {
   }
 }
 
+class _InboxAvatar extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    if (isDesktop) {
+      return Icon(
+        Icons.inbox_outlined,
+        size: 20,
+        color: context.apolloColors.accent,
+      );
+    }
+    return Container(
+      width: 44,
+      height: 44,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: ApolloColors.mocha.bg,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: ApolloColors.mocha.line),
+      ),
+      child: Container(
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          color: ApolloColors.mocha.accent,
+          shape: BoxShape.circle,
+        ),
+      ),
+    );
+  }
+}
+
 class _InboxTile extends StatelessWidget {
   const new({required this.cards, required this.selected, required this.onTap});
 
@@ -487,40 +701,32 @@ class _InboxTile extends StatelessWidget {
     final colors = context.apolloColors;
     final latest = cards.lastOrNull;
     final unread = cards.where((card) => !card.isRead).length;
+    final radius = isDesktop
+        ? BorderRadius.circular(13)
+        : ApolloRadii.cardBorder;
+    final selectedColor = isDesktop ? colors.wash : colors.sunk;
+    final baseColor = isDesktop ? colors.bg : colors.wash;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+      padding: isDesktop
+          ? const EdgeInsets.fromLTRB(16, 12, 16, 0)
+          : const EdgeInsets.fromLTRB(14, 12, 14, 0),
       child: Material(
-        color: (selected ?? false) ? colors.sunk : colors.wash,
-        borderRadius: ApolloRadii.cardBorder,
+        color: (selected ?? false) ? selectedColor : baseColor,
+        borderRadius: radius,
         child: Semantics(
           button: true,
           selected: selected,
           child: InkWell(
             key: const ValueKey<String>('inbox-row'),
-            borderRadius: ApolloRadii.cardBorder,
+            borderRadius: radius,
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: isDesktop
+                  ? const EdgeInsets.symmetric(horizontal: 13, vertical: 10)
+                  : const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: ApolloColors.mocha.bg,
-                      borderRadius: BorderRadius.circular(13),
-                      border: Border.all(color: ApolloColors.mocha.line),
-                    ),
-                    child: Container(
-                      width: 20,
-                      height: 20,
-                      decoration: BoxDecoration(
-                        color: ApolloColors.mocha.accent,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
+                  const _InboxAvatar(),
                   const SizedBox(width: 13),
                   Expanded(
                     child: Column(
@@ -528,11 +734,12 @@ class _InboxTile extends StatelessWidget {
                       children: [
                         Text(
                           'Inbox',
-                          style: ApolloTypography.barTitle(colors),
+                          style: ApolloTypography.barTitle(colors)
+                              .copyWith(fontSize: isDesktop ? 14 : null),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        if (latest != null)
+                        if (!isDesktop && latest != null)
                           _ConversationPreviewLine(
                             text:
                                 '${latest.displayTitle} · '
@@ -610,6 +817,7 @@ class _ConversationListTile extends StatelessWidget {
     if (prompt != null && prompt.kind.isTurnBound) {
       return _ConversationPreviewLine(
         text: formatActivePromptLiveLabel(prompt),
+        isWorking: isDesktop,
         isUnread: isUnread,
         icon: activityStepIconDataForKind(resolveActivePromptIconKind(prompt)),
       );
@@ -647,7 +855,13 @@ class _ConversationListTile extends StatelessWidget {
       now: now,
     );
 
-    final radius = BorderRadius.circular(selected == null ? 14 : 18);
+    final radius = BorderRadius.circular(
+      isDesktop
+          ? 13
+          : selected == null
+          ? 14
+          : 18,
+    );
     return Semantics(
       button: true,
       selected: selected,
@@ -657,7 +871,9 @@ class _ConversationListTile extends StatelessWidget {
       },
       child: Material(
         color: (selected ?? false)
-            ? context.apolloColors.sunk
+            ? isDesktop
+                  ? context.apolloColors.wash
+                  : context.apolloColors.sunk
             : Colors.transparent,
         borderRadius: radius,
         child: InkWell(
@@ -667,7 +883,11 @@ class _ConversationListTile extends StatelessWidget {
           borderRadius: radius,
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: selected == null ? 0 : 12,
+              horizontal: isDesktop
+                  ? 16
+                  : selected == null
+                  ? 0
+                  : 12,
             ),
             child: _ConversationTileContent(
               title: title,
@@ -710,8 +930,11 @@ class _ConversationTileContent extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: ApolloTypography.body(colors)
-                      .copyWith(fontWeight: FontWeight.w600, height: 22 / 16),
+                  style: ApolloTypography.body(colors).copyWith(
+                    fontSize: isDesktop ? 14 : null,
+                    fontWeight: FontWeight.w600,
+                    height: isDesktop ? 1.5 : 22 / 16,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -728,8 +951,11 @@ class _ConversationTileContent extends StatelessWidget {
             children: [
               Text(
                 timestamp,
-                style: ApolloTypography.caption(colors)
-                    .copyWith(fontWeight: FontWeight.w400),
+                style: ApolloTypography.caption(colors).copyWith(
+                  fontWeight: FontWeight.w400,
+                  fontSize: isDesktop ? 12 : null,
+                  color: isDesktop ? colors.ink2 : null,
+                ),
               ),
               if (isUnread) ...[
                 const SizedBox(height: 9),
@@ -771,8 +997,11 @@ class _ConversationPreviewLine extends StatelessWidget {
         : colors.ink2;
     final label = Text(
       text,
-      style: ApolloTypography.rowValue(colors)
-          .copyWith(fontSize: 14.5, height: 20 / 14.5, color: color),
+      style: ApolloTypography.rowValue(colors).copyWith(
+        fontSize: isDesktop ? 12.5 : 14.5,
+        height: 20 / (isDesktop ? 12.5 : 14.5),
+        color: color,
+      ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );

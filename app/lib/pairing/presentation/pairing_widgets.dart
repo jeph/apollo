@@ -1,5 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:material_ui/material_ui.dart';
 
 final Color pairingCameraBackground = ApolloColors.mocha.accentInk;
@@ -192,6 +194,76 @@ class ApolloStatusDisc extends StatelessWidget {
         boxShadow: [BoxShadow(color: style.halo, spreadRadius: 26)],
       ),
       child: Center(child: Icon(icon, size: 56, color: style.foreground)),
+    );
+  }
+}
+
+class DesktopGatewayCard extends StatelessWidget {
+  const new({required this.gateway, this.status, super.key});
+
+  final PairedGateway gateway;
+  final ({String label, bool connected, VoidCallback? onCheck})? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final label = ApolloTypography.message(colors);
+    final value = label.copyWith(color: colors.ink2);
+    Widget row(String name, Widget content) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          Text(name, style: label),
+          content,
+        ],
+      ),
+    );
+
+    return Material(
+      color: status == null ? colors.sunk : colors.bg,
+      borderRadius: const BorderRadius.all(Radius.circular(14)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (status case final status?) ...[
+            InkWell(
+              onTap: status.onCheck,
+              child: row(
+                'Status',
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ApolloHermesDot(connected: status.connected),
+                    const SizedBox(width: 7),
+                    Flexible(child: Text(status.label, style: value)),
+                  ],
+                ),
+              ),
+            ),
+            const Divider(),
+          ],
+          row(
+            'Gateway',
+            SelectionArea(
+              child: Text(
+                gateway.formattedFingerprint,
+                style: ApolloTypography.mono(colors),
+              ),
+            ),
+          ),
+          const Divider(),
+          row(
+            'Relay',
+            SelectionArea(child: Text(gateway.relayHostLabel, style: value)),
+          ),
+          const Divider(),
+          row('Encryption', Text('End to end', style: value)),
+        ],
+      ),
     );
   }
 }

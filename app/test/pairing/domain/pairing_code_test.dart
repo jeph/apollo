@@ -10,6 +10,17 @@ void main() {
   group('PairingCode', () {
     final sha256 = CryptographySha256Digest();
 
+    test('should reject invalid UTF-8 in a pasted code', () async {
+      await expectLater(
+        PairingCode.parse(
+          'apollo://pair?v=%FF',
+          allowCleartextRelay: false,
+          sha256: sha256,
+        ),
+        throwsA(isA<InvalidPairingCodeException>()),
+      );
+    });
+
     test(
       'should parse valid apollo://pair URI with wss relay and derive keys',
       () async {

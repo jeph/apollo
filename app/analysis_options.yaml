@@ -6,6 +6,7 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    - macos/**
   errors:
     avoid_dynamic_calls: error
     cancel_subscriptions: error

@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum ChatNavigation {
@@ -25,18 +26,23 @@ class ChatWorkspace extends StatelessWidget {
   const new({
     required this.sidebar,
     required this.showSidebar,
+    required this.onDismissSidebar,
     required this.child,
     super.key,
   });
 
   final Widget sidebar;
   final bool showSidebar;
+  final VoidCallback onDismissSidebar;
   final Widget child;
 
   static const sidebarDuration = Duration(milliseconds: 240);
   static const sidebarBreakpoint = 600.0;
   static const splitBreakpoint = 800.0;
   static const _columnWidth = 720.0;
+
+  static bool usesPhoneMenu(MediaQueryData media) =>
+      !isDesktop && media.size.width < sidebarBreakpoint;
 
   static Rect? fold(MediaQueryData media) {
     for (final feature in media.displayFeatures) {
@@ -58,7 +64,7 @@ class ChatWorkspace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final phone = media.size.width < sidebarBreakpoint;
+    final phone = usesPhoneMenu(media);
     return TweenAnimationBuilder<double>(
       tween: Tween(end: showSidebar ? 1 : 0),
       duration: sidebarDuration,
@@ -88,8 +94,13 @@ class ChatWorkspace extends StatelessWidget {
   ) {
     final size = media.size;
     final hinge = size.width < sidebarBreakpoint ? null : fold(media);
-    final width = hinge?.left ?? (size.width * 0.34).clamp(288.0, 360.0);
-    final left = hinge?.right ?? (width + 1) * value;
+    final overlay = isDesktop && size.width < splitBreakpoint;
+    final width =
+        hinge?.left ??
+        (size.width * 0.34)
+            .clamp(288.0, isDesktop ? 328.0 : 360.0)
+            .clamp(0.0, size.width);
+    final left = overlay ? 0.0 : hinge?.right ?? (width + 1) * value;
     final contentWidth = (size.width - left).clamp(0.0, _columnWidth);
     final start = left + (size.width - left - contentWidth) / 2;
     final content = Rect.fromLTRB(
@@ -101,48 +112,52 @@ class ChatWorkspace extends StatelessWidget {
     final colors = context.apolloColors;
     return ColoredBox(
       color: colors.bg,
-      child: Row(
-        textDirection: TextDirection.ltr,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
         children: [
+          Positioned.fromRect(
+            rect: content,
+            child: ExcludeFocus(
+              excluding: overlay && showSidebar,
+              child: MediaQuery(
+                data: media
+                    .removeDisplayFeatures(content)
+                    .copyWith(size: content.size),
+                child: pane,
+              ),
+            ),
+          ),
+          if (overlay && showSidebar)
+            Positioned.fill(
+              child: ModalBarrier(
+                color: colors.scrim.withValues(alpha: colors.scrim.a * value),
+                onDismiss: onDismissSidebar,
+                semanticsLabel: 'Close conversations',
+              ),
+            ),
           if (value > 0)
-            ClipRect(
-              child: Align(
-                alignment: Alignment.centerRight,
-                widthFactor: value,
-                child: SizedBox(
-                  width: width,
-                  child: MediaQuery(
-                    data: media
-                        .removeDisplayFeatures(
-                          Rect.fromLTWH(0, 0, width, size.height),
-                        )
-                        .copyWith(size: Size(width, size.height)),
-                    child: sidebar,
-                  ),
-                ),
+            Positioned(
+              key: const ValueKey('conversations-pane'),
+              left: width * (value - 1),
+              top: 0,
+              bottom: 0,
+              width: width,
+              child: MediaQuery(
+                data: media
+                    .removeDisplayFeatures(
+                      Rect.fromLTWH(0, 0, width, size.height),
+                    )
+                    .copyWith(size: Size(width, size.height)),
+                child: sidebar,
               ),
             ),
-          if (hinge != null) SizedBox(width: width * (1 - value)),
-          ColoredBox(
-            color: colors.line,
-            child: SizedBox(width: hinge?.width ?? value),
-          ),
-          Expanded(
-            key: const ValueKey('chat-pane'),
-            child: Center(
-              child: SizedBox(
-                width: contentWidth,
-                height: size.height,
-                child: MediaQuery(
-                  data: media
-                      .removeDisplayFeatures(content)
-                      .copyWith(size: content.size),
-                  child: pane,
-                ),
-              ),
+          if (!overlay)
+            Positioned(
+              left: hinge?.left ?? width * value,
+              top: 0,
+              bottom: 0,
+              width: hinge?.width ?? value,
+              child: ColoredBox(color: colors.line),
             ),
-          ),
         ],
       ),
     );

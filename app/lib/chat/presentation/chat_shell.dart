@@ -16,6 +16,9 @@ import 'package:apollo/overlay/presentation/bubble_layer.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
+import 'package:apollo/shared/desktop.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef _GatewaySnapshot = ({
@@ -54,6 +57,8 @@ class ChatShell extends StatefulWidget {
 
 class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   late final ValueNotifier<_GatewaySnapshot> _gatewaySnapshot;
+  final FocusNode? _searchFocus = isDesktop ? FocusNode() : null;
+  final FocusNode? _composerFocus = isDesktop ? FocusNode() : null;
   bool _phone = true;
   bool _sidebar = false;
   bool _defaultSplit = false;
@@ -66,7 +71,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final media = MediaQuery.of(context);
-    final phone = media.size.width < ChatWorkspace.sidebarBreakpoint;
+    final phone = ChatWorkspace.usesPhoneMenu(media);
     final split =
         !phone &&
         (media.size.width >= ChatWorkspace.splitBreakpoint ||
@@ -148,6 +153,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     widget.bubbles?.removeListener(_syncBubbleNavigation);
     _removeBackEntries();
     _gatewaySnapshot.dispose();
+    _searchFocus?.dispose();
+    _composerFocus?.dispose();
     unawaited(widget.chatController.detachGateway());
     super.dispose();
   }
@@ -195,6 +202,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final previous = controller.previousPages;
     if (_currentPage == controller.page && previous.length == _entries.length) {
       return;
+    }
+    if (_currentPage != controller.page && isDesktop) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusComposer());
     }
     _currentPage = controller.page;
     final pages = previous.toSet();
@@ -249,10 +259,63 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     _notifyBackAvailability();
   }
 
+  void _focusComposer() {
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+    final focus = _composerFocus;
+    if (focus != null && focus.parent != null && focus.canRequestFocus) {
+      focus.requestFocus();
+    } else {
+      _searchFocus?.unfocus();
+    }
+  }
+
   void _setSidebar({required bool open}) {
-    FocusManager.instance.primaryFocus?.unfocus();
+    if (!isDesktop) FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _sidebar = open);
-    _syncSidebarEntry(open);
+    _syncSidebarEntry(open && (!isDesktop || !_defaultSplit));
+    if (!isDesktop) return;
+    if (open) {
+      _searchFocus?.requestFocus();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusComposer());
+    }
+  }
+
+  void _dismissSidebar() => _setSidebar(open: false);
+
+  void _selectPage(VoidCallback open) {
+    final previous = widget.chatController.page;
+    open();
+    if (!_defaultSplit && _sidebar) {
+      _dismissSidebar();
+    } else if (widget.chatController.page == previous) {
+      _focusComposer();
+    }
+  }
+
+  Widget _desktopShortcuts(Widget child) {
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    SingleActivator shortcut(LogicalKeyboardKey key) =>
+        SingleActivator(key, meta: mac, control: !mac, includeRepeats: false);
+    return CallbackShortcuts(
+      bindings: {
+        shortcut(LogicalKeyboardKey.keyK): () => _setSidebar(open: true),
+        shortcut(LogicalKeyboardKey.keyN): () =>
+            _selectPage(widget.chatController.startNewConversation),
+        shortcut(LogicalKeyboardKey.comma): () => _openSettings(context),
+        const SingleActivator(
+          LogicalKeyboardKey.escape,
+          includeRepeats: false,
+        ): () {
+          if (_sidebar && !_defaultSplit) {
+            _dismissSidebar();
+          } else if (_searchFocus!.hasFocus) {
+            _focusComposer();
+          }
+        },
+      },
+      child: FocusScope(autofocus: true, child: child),
+    );
   }
 
   void _openConversations(BuildContext context) {
@@ -287,6 +350,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   Widget _conversations(BuildContext context, {required bool sidebar}) {
     void select(VoidCallback open) {
+      if (isDesktop) return _selectPage(open);
       FocusScope.of(context).unfocus();
       open();
       if (!sidebar) Navigator.of(context).pop();
@@ -295,13 +359,14 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final controller = widget.chatController;
     return ConversationsScreen(
       chatController: controller,
+      searchFocus: _searchFocus,
       onOpenInbox: () => select(controller.openInbox),
       onSelectConversation: (id) =>
           select(() => controller.openConversation(id)),
       onStartNewConversation: () => select(controller.startNewConversation),
       onOpenSettings: () => _openSettings(context),
       onCloseMenu: sidebar ? null : () => Navigator.of(context).pop(),
-      onCollapseSidebar: sidebar ? () => _setSidebar(open: false) : null,
+      onCollapseSidebar: sidebar ? _dismissSidebar : null,
     );
   }
 
@@ -311,9 +376,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   }
 
   void _openSettings(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (routeContext) => ValueListenableBuilder<_GatewaySnapshot>(
+    Widget settings(BuildContext routeContext) =>
+        ValueListenableBuilder<_GatewaySnapshot>(
           valueListenable: _gatewaySnapshot,
           builder: (context, snapshot, _) => SettingsScreen(
             bubbles: widget.bubbles,
@@ -329,9 +393,12 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
                 _popToRootThen(routeContext, widget.onPairDifferentGateway),
             onUnpair: () => _popToRootThen(routeContext, widget.onUnpair),
           ),
-        ),
-      ),
-    );
+        );
+    if (isDesktop) {
+      showDialog<void>(context: context, builder: settings);
+    } else {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: settings));
+    }
   }
 
   @override
@@ -339,6 +406,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final workspace = ChatWorkspace(
       sidebar: _conversations(context, sidebar: true),
       showSidebar: _sidebar,
+      onDismissSidebar: _dismissSidebar,
       child: ListenableBuilder(
         listenable: widget.chatController,
         builder: (context, _) {
@@ -346,6 +414,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           return ChatDraftScope(
             key: ObjectKey(page),
             page: page,
+            composerFocus: _composerFocus,
             child: _buildPane(context),
           );
         },
@@ -360,11 +429,12 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         child: workspace,
       );
     }
-    return NoticeHost(
+    final notices = NoticeHost(
       key: ObjectKey(widget.chatController),
       controller: widget.chatController,
       child: workspace,
     );
+    return isDesktop ? _desktopShortcuts(notices) : notices;
   }
 
   Widget _buildPane(BuildContext context) {

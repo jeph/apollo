@@ -90,7 +90,14 @@ final class PairingCode {
       );
     }
 
-    final params = uri.queryParametersAll;
+    final Map<String, List<String>> params;
+    try {
+      params = uri.queryParametersAll;
+    } on FormatException {
+      throw const InvalidPairingCodeException(
+        'Pairing code contains invalid text.',
+      );
+    }
     final rawVersion = _requireSingleParam(params, pairingParamVersion);
     final rawRelay = _requireSingleParam(params, pairingParamRelay);
     final mailboxId = _requireSingleParam(params, pairingParamMailbox);

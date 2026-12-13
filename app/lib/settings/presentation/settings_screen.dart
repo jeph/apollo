@@ -9,6 +9,8 @@ import 'package:apollo/appearance/presentation/appearance_mode_selector.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/pairing/presentation/pairing_widgets.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,22 +50,24 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback onPairDifferentGateway;
   final VoidCallback onUnpair;
 
-  Future<void> _confirmUnpair(BuildContext context) async {
+  static Future<bool> confirmUnpair(BuildContext context) async {
+    final device = isDesktop ? 'computer' : 'phone';
     final colors = context.apolloColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: isDesktop,
         backgroundColor: colors.raise,
         shape: const RoundedRectangleBorder(
           borderRadius: ApolloRadii.dialogBorder,
         ),
         title: Text(
-          'Unpair this phone?',
+          'Unpair this $device?',
           style: ApolloTypography.title(colors),
         ),
         content: Text(
           'Local conversation history and gateway credentials will be erased '
-          'from this phone.',
+          'from this $device.',
           style: ApolloTypography.rowValue(colors),
         ),
         actions: [
@@ -85,9 +89,7 @@ class SettingsScreen extends StatelessWidget {
         ],
       ),
     );
-    if (confirmed == true) {
-      onUnpair();
-    }
+    return confirmed ?? false;
   }
 
   @override
@@ -106,6 +108,14 @@ class SettingsScreen extends StatelessWidget {
           _BubbleSection(controller: controller),
         const UpdatesEntry(),
         const SizedBox(height: 22),
+        if (isDesktop)
+          Padding(
+            padding: const EdgeInsets.only(left: 12, bottom: 8),
+            child: Text(
+              'This computer',
+              style: ApolloTypography.sectionLabel(colors),
+            ),
+          ),
         ApolloButton(
           label: 'Pair a different Hermes',
           variant: ApolloButtonVariant.soft,
@@ -113,9 +123,11 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         ApolloButton(
-          label: 'Unpair this phone',
+          label: isDesktop ? 'Unpair this computer' : 'Unpair this phone',
           variant: ApolloButtonVariant.danger,
-          onPressed: () => unawaited(_confirmUnpair(context)),
+          onPressed: () async {
+            if (await confirmUnpair(context) && context.mounted) onUnpair();
+          },
         ),
         if (statusDetail != null &&
             connectionStatus == GatewayConnectionStatus.unreachable) ...[
@@ -141,6 +153,38 @@ class _SettingsScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktop) {
+      final colors = context.apolloColors;
+      return Dialog(
+        insetPadding: const EdgeInsets.all(22),
+        constraints: const BoxConstraints(maxWidth: 430),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Settings',
+                      style: ApolloTypography.title(colors),
+                    ),
+                  ),
+                  ApolloRoundIconButton(
+                    tooltip: 'Close',
+                    transparent: true,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              ...children,
+            ],
+          ),
+        ),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -290,32 +334,42 @@ class _HermesGatewaySection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 22, 12, 8),
           child: Text('Hermes', style: ApolloTypography.sectionLabel(colors)),
         ),
-        ApolloGroupedCard(
-          rows: [
-            ApolloInfoRow(
-              label: 'Status',
-              value: _statusLabel,
-              isMono: true,
-              valueLeading: ApolloHermesDot(connected: isConnected),
-              onTap: isConnecting ? null : onCheckConnection,
+        if (isDesktop)
+          DesktopGatewayCard(
+            gateway: gateway,
+            status: (
+              label: _statusLabel,
+              connected: isConnected,
+              onCheck: isConnecting ? null : onCheckConnection,
             ),
-            ApolloInfoRow(
-              label: 'Gateway',
-              value: gateway.formattedFingerprint,
-              isMono: true,
-            ),
-            ApolloInfoRow(
-              label: 'Relay',
-              value: gateway.relayHostLabel,
-              isMono: true,
-            ),
-            const ApolloInfoRow(
-              label: 'Encryption',
-              value: 'End to end · post-quantum',
-              isMono: true,
-            ),
-          ],
-        ),
+          )
+        else
+          ApolloGroupedCard(
+            rows: [
+              ApolloInfoRow(
+                label: 'Status',
+                value: _statusLabel,
+                isMono: true,
+                valueLeading: ApolloHermesDot(connected: isConnected),
+                onTap: isConnecting ? null : onCheckConnection,
+              ),
+              ApolloInfoRow(
+                label: 'Gateway',
+                value: gateway.formattedFingerprint,
+                isMono: true,
+              ),
+              ApolloInfoRow(
+                label: 'Relay',
+                value: gateway.relayHostLabel,
+                isMono: true,
+              ),
+              const ApolloInfoRow(
+                label: 'Encryption',
+                value: 'End to end · post-quantum',
+                isMono: true,
+              ),
+            ],
+          ),
       ],
     );
   }

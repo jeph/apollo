@@ -6,7 +6,13 @@ import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
 
 final class NativeAttachmentFiles implements AttachmentFiles {
-  const new(this._picker, {this.onPickerVisibility});
+  const new(
+    this._picker, {
+    required this.clearTemporaryFiles,
+    this.onPickerVisibility,
+  });
+
+  final bool clearTemporaryFiles;
 
   final FilePickerPlatform _picker;
   final Future<void> Function(bool)? onPickerVisibility;
@@ -64,7 +70,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
       if (error != null) throw AttachmentSelectionException(error);
       return result;
     } finally {
-      await _picker.clearTemporaryFiles();
+      if (clearTemporaryFiles) await _picker.clearTemporaryFiles();
     }
   }
 

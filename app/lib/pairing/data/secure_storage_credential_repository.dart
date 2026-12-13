@@ -2,6 +2,7 @@ import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_constants.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/shared/base64url.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 const String secureStorageKeyRelayUrl = 'apollo.v1.relay_url';
@@ -132,6 +133,14 @@ final class SecureStorageCredentialRepository
 
   @override
   Future<void> save(PairedGateway gateway) async {
+    try {
+      await _writeCredentials(gateway);
+    } on PlatformException {
+      throw const CredentialStorageException();
+    }
+  }
+
+  Future<void> _writeCredentials(PairedGateway gateway) async {
     await Future.wait([
       _storage.write(
         key: secureStorageKeyRelayUrl,

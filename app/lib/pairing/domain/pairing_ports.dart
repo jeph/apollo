@@ -64,6 +64,10 @@ final class GatewayUnreachable extends GatewaySessionCheck {
   final String message;
 }
 
+final class CredentialStorageException implements Exception {
+  const new();
+}
+
 abstract interface class GatewayCredentialRepository {
   Future<PairedGateway?> load();
 
