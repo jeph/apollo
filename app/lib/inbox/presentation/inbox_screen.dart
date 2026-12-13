@@ -4,6 +4,7 @@ import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/inbox/presentation/inbox_card_view.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -193,7 +194,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
         reverse: true,
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+            padding: EdgeInsets.fromLTRB(20, 10, 20, isDesktop ? 32 : 16),
             sliver: SliverList.builder(
               key: _listKey,
               itemCount: widget.cards.length * 2,
