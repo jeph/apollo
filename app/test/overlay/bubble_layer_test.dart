@@ -184,13 +184,7 @@ void main() {
       await event(tester, 'select', 'trip');
       await tester.enterText(input, 'Follow up');
       await tester.pump();
-      await tester.drag(
-        find.bySemanticsLabel('Expand thread'),
-        const Offset(0, -130),
-      );
-      await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Collapse thread'), findsOneWidget);
-      expect(find.text('Follow up'), findsOneWidget);
+      expect(find.bySemanticsLabel('Expand thread'), findsNothing);
       await event(tester, 'close', 'other');
       expect(find.text('Follow up'), findsOneWidget);
       await event(tester, 'close', 'trip');

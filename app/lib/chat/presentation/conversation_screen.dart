@@ -52,19 +52,16 @@ class ConversationScreen extends StatefulWidget {
     this.onRetryFailedTurn,
     this.composerError,
     this.onTapLink,
-    this.compact = false,
     super.key,
   });
 
   factory fromController({
     required ChatController controller,
     required VoidCallback? onOpenMenu,
-    bool compact = false,
   }) {
     final card = controller.activeInboxCard;
     return ConversationScreen(
       key: ValueKey<Object?>(controller.activeConversationId ?? card?.cardId),
-      compact: compact,
       inboxCard: card,
       now: controller.now(),
       conversation: controller.activeConversation,
@@ -95,7 +92,6 @@ class ConversationScreen extends StatefulWidget {
     );
   }
 
-  final bool compact;
   final Conversation? conversation;
   final InboxCard? inboxCard;
   final DateTime? now;
@@ -395,11 +391,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final name = widget.conversation?.title?.trim() ?? '';
-    final card = widget.inboxCard;
-    final title = card != null && name.isEmpty
-        ? card.displayTitle
-        : resolveConversationDisplayTitle(widget.conversation);
     final rows = _buildConversationRows(
       timeline: widget.timeline,
       seed: widget.canLoadOlderHistory || widget.isLoadingOlderHistory
@@ -414,28 +405,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
 
     final onOpenMenu = widget.onOpenMenu;
-    if (onOpenMenu == null) {
-      return Column(
-        mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
-        children: [
-          if (!widget.compact)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-              child: Text(
-                title,
-                style: ApolloTypography.barTitle(context.apolloColors),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          Flexible(
-            fit: widget.compact ? FlexFit.loose : FlexFit.tight,
-            child: _buildThread(rows),
-          ),
-        ],
-      );
-    }
+    if (onOpenMenu == null) return _buildThread(rows);
 
+    final name = widget.conversation?.title?.trim() ?? '';
+    final card = widget.inboxCard;
+    final title = card != null && name.isEmpty
+        ? card.displayTitle
+        : resolveConversationDisplayTitle(widget.conversation);
     final media = MediaQuery.of(context);
     final compactInput = ChatTopBar.compactInput(media);
     return Scaffold(
@@ -466,10 +442,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 math.max<double>(availableHeight * 0.72, 380),
               );
         return Column(
-          mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
+          mainAxisSize: _inOverlay ? MainAxisSize.min : MainAxisSize.max,
           children: [
             Flexible(
-              fit: widget.compact ? FlexFit.loose : FlexFit.tight,
+              fit: _inOverlay ? FlexFit.loose : FlexFit.tight,
               child: _buildTimeline(rows),
             ),
             _buildBottomPanel(maxPanelHeight),

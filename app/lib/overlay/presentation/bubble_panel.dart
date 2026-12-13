@@ -4,13 +4,13 @@ import 'dart:math' as math;
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/inbox/presentation/inbox_screen.dart';
 import 'package:apollo/overlay/domain/bubble_platform.dart' show BubbleAnchor;
-import 'package:apollo/overlay/presentation/bubble_thread.dart';
 import 'package:material_ui/material_ui.dart';
 
-class BubblePanel extends StatefulWidget {
+class BubblePanel extends StatelessWidget {
   const new({
     required this.controller,
     required this.panelKey,
@@ -32,36 +32,6 @@ class BubblePanel extends StatefulWidget {
   final VoidCallback onLayout;
 
   @override
-  State<BubblePanel> createState() => _BubblePanelState();
-}
-
-class _BubblePanelState extends State<BubblePanel> {
-  bool _full = false;
-  double _drag = 0;
-  ChatController get _chat => widget.controller;
-  bool get _thread =>
-      !widget.switcher &&
-      (_chat.activeConversationId != null || _chat.activeInboxCard != null);
-  bool get _new => !_thread && !_chat.showingInbox && !widget.switcher;
-
-  void _endDrag(DragEndDetails details) {
-    final velocity = details.primaryVelocity ?? 0;
-    if (_drag < -24 || velocity < -320) {
-      setState(() => _full = true);
-      return;
-    }
-    if (_drag > 24 || velocity > 320) _back();
-  }
-
-  void _back() {
-    if (_full) {
-      setState(() => _full = false);
-      return;
-    }
-    widget.onDismiss();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final safe = media.viewPadding;
@@ -71,36 +41,34 @@ class _BubblePanelState extends State<BubblePanel> {
     final strip = space < 180 ? 0.0 : 80.0;
     final available = math.max<double>(0, space - strip);
     final center =
-        safe.top + (media.size.height - safe.vertical) * widget.anchor.fraction;
+        safe.top + (media.size.height - safe.vertical) * anchor.fraction;
     final minTop = safe.top + strip;
     final minHeight = math.min<double>(available, 340);
-    final top = _full
-        ? minTop
-        : (center + strip / 2)
-              .clamp(minTop, math.max(minTop, bottom - minHeight))
-              .toDouble();
+    final top = (center + strip / 2)
+        .clamp(minTop, math.max(minTop, bottom - minHeight))
+        .toDouble();
     final width = math.min<double>(
       720,
       media.size.width - safe.horizontal - 16,
     );
     final limit = math.max<double>(0, bottom - top);
-    widget.onLayout();
+    onLayout();
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) _back();
+        if (!popped) onDismiss();
       },
       child: Stack(
         children: [
           Positioned.fill(
             child: GestureDetector(
-              onTap: widget.onDismiss,
+              onTap: onDismiss,
               behavior: HitTestBehavior.opaque,
             ),
           ),
           Positioned(
-            left: widget.anchor.right ? null : safe.left + 8,
-            right: widget.anchor.right ? safe.right + 8 : null,
+            left: anchor.right ? null : safe.left + 8,
+            right: anchor.right ? safe.right + 8 : null,
             top: top,
             width: width,
             child: ConstrainedBox(
@@ -117,6 +85,7 @@ class _BubblePanelState extends State<BubblePanel> {
                   borderRadius: BorderRadius.circular(32),
                   clipBehavior: Clip.antiAlias,
                   child: _reveal(
+                    context,
                     AnimatedSize(
                       duration: MediaQuery.disableAnimationsOf(context)
                           ? Duration.zero
@@ -124,8 +93,8 @@ class _BubblePanelState extends State<BubblePanel> {
                       alignment: Alignment.topCenter,
                       curve: Curves.easeOutCubic,
                       child: SizeChangedLayoutNotifier(
-                        key: widget.panelKey,
-                        child: _content(limit),
+                        key: panelKey,
+                        child: _content(),
                       ),
                     ),
                   ),
@@ -138,8 +107,8 @@ class _BubblePanelState extends State<BubblePanel> {
     );
   }
 
-  Widget _reveal(Widget child) {
-    if (widget.switcher || MediaQuery.disableAnimationsOf(context)) {
+  Widget _reveal(BuildContext context, Widget child) {
+    if (switcher || MediaQuery.disableAnimationsOf(context)) {
       return child;
     }
     return TweenAnimationBuilder<double>(
@@ -155,70 +124,40 @@ class _BubblePanelState extends State<BubblePanel> {
     );
   }
 
-  Widget _content(double limit) {
-    if (widget.switcher) {
+  Widget _content() {
+    if (switcher) {
       return ConversationsScreen(
-        chatController: _chat,
-        onSelectConversation: widget.onSelect,
-        onOpenInbox: widget.onOpenInbox,
-        onStartNewConversation: () => widget.onSelect(null),
+        chatController: controller,
+        onSelectConversation: onSelect,
+        onOpenInbox: onOpenInbox,
+        onStartNewConversation: () => onSelect(null),
       );
     }
-    if (_chat.showingInbox) {
+    if (controller.showingInbox) {
       return InboxScreen(
-        cards: _chat.inboxCards,
-        now: _chat.now(),
-        onOpenMenu: () => widget.onSelect(''),
-        onStartNewConversation: () => widget.onSelect(null),
-        onOpenCard: _chat.openInboxCard,
-        onRead: (id) => unawaited(_chat.markInboxRead(id)),
+        cards: controller.inboxCards,
+        now: controller.now(),
+        onOpenMenu: () => onSelect(''),
+        onStartNewConversation: () => onSelect(null),
+        onOpenCard: controller.openInboxCard,
+        onRead: (id) => unawaited(controller.markInboxRead(id)),
       );
     }
-    if (_new) {
+    if (controller.activeConversationId == null &&
+        controller.activeInboxCard == null) {
       return ChatComposer(
-        connectionSnapshot: _chat.connectionSnapshot,
-        onSubmit: _chat.submitMessage,
-        slashCommands: _chat.slashCommands,
-        errorText: _chat.composerError,
+        connectionSnapshot: controller.connectionSnapshot,
+        onSubmit: controller.submitMessage,
+        slashCommands: controller.slashCommands,
+        errorText: controller.composerError,
       );
     }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (limit > 155)
-          Semantics(
-            button: true,
-            label: _full ? 'Collapse thread' : 'Expand thread',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragStart: (_) => _drag = 0,
-              onVerticalDragUpdate: (details) => _drag += details.delta.dy,
-              onVerticalDragEnd: _endDrag,
-              onTap: () => setState(() => _full = !_full),
-              child: SizedBox(
-                width: double.infinity,
-                height: 32,
-                child: Center(
-                  child: Container(
-                    width: 40,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: context.apolloColors.line2,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        Flexible(
-          child: BubbleThread(
-            key: ObjectKey(_chat.page),
-            controller: _chat,
-            expanded: _full && limit > 200,
-          ),
-        ),
-      ],
+    return KeyedSubtree(
+      key: ObjectKey(controller.page),
+      child: ConversationScreen.fromController(
+        controller: controller,
+        onOpenMenu: null,
+      ),
     );
   }
 }
