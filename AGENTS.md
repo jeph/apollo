@@ -93,6 +93,15 @@
 - **Isolate verification environments per task:** assume other agents are running concurrently on the same machine. Give every ephemeral resource spun up for verification — `apollo-dev stack` instances, Android emulators, iOS simulators, and local servers — a task-specific name/instance (`<task-id>`) and non-conflicting ports; never reuse or interfere with resources belonging to other tasks.
 - **Clean up after verification:** once verification finishes, stop and remove every container, network, volume, image, emulator/simulator, and background process created for the task (including `uv run --project dev apollo-dev stack down <task-id>`) — scoped strictly to this task's resources so concurrent agents are unaffected.
 
+## Desktop testing
+
+- **Windows from macOS.** Skip native Windows builds and runtime tests for now. Flutter on macOS cannot build the Windows runner. Run the relevant Dart checks and shared widget tests locally and say when the Windows binary was unverified.
+- **macOS.** Use the Tart CLI for native Mac testing. As a general rule, test macOS-only features in a fresh Tart VM. Shared cross-platform changes do not require a Mac VM on every run.
+- Build the `.app` on the host. Check `tart list` first. If two macOS VMs are already running, wait for a slot. Leave other tasks’ VMs and the base image alone.
+- Set `vm` to a unique task name, `products` to the build output directory and `app` to the bundle name. Clone with `tart clone ghcr.io/cirruslabs/macos-golden-gate-base:latest "$vm"`. Start `tart run --no-graphics --no-clipboard "$vm"` in the background. Wait for `tart exec "$vm" pgrep -x Finder` to succeed before interacting with the desktop.
+- Copy the bundle with `COPYFILE_DISABLE=1 tar -C "$products" -cf - "$app" | tart exec -i "$vm" tar -C /Applications -xf -`. Launch it with `tart exec "$vm" open "/Applications/$app"`. Exercise the changed flow in the guest, capture screenshots there with `screencapture -x`, and collect relevant logs on failure. Keep pairing codes and credentials out of artifacts.
+- Always stop and delete the task's clone with `tart stop "$vm"` and `tart delete "$vm"`, including after failures.
+
 # Review Workflow
 
 - Once per user request, after finishing the changes and before yielding or committing, spawn a read-only subagent to check that the changes comply with `AGENTS.md` (not `docs/DESIGN.md`).
