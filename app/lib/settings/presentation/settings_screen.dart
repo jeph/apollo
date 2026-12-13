@@ -334,14 +334,18 @@ class _HermesGatewaySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final isConnected = connection.isConnected;
-    final (statusLabel, onCheck) = switch (connection.state) {
-      ChatGatewayConnectionState.connected => ('Online', onCheckConnection),
-      ChatGatewayConnectionState.disconnected when connection.isUnreachable => (
-        'Out of reach',
+    final (statusLabel, dotStyle, onCheck) = switch (connection.state) {
+      ChatGatewayConnectionState.connected => (
+        'Online',
+        ApolloHermesDotStyle.accent,
         onCheckConnection,
       ),
-      _ => ('Connecting...', null),
+      ChatGatewayConnectionState.disconnected when connection.isUnreachable => (
+        'Out of reach',
+        ApolloHermesDotStyle.outline,
+        onCheckConnection,
+      ),
+      _ => ('Connecting...', ApolloHermesDotStyle.muted, null),
     };
 
     return Column(
@@ -354,11 +358,7 @@ class _HermesGatewaySection extends StatelessWidget {
         if (isDesktop)
           DesktopGatewayCard(
             gateway: gateway,
-            status: (
-              label: statusLabel,
-              connected: isConnected,
-              onCheck: onCheck,
-            ),
+            status: (label: statusLabel, dotStyle: dotStyle, onCheck: onCheck),
           )
         else
           ApolloGroupedCard(
@@ -367,7 +367,7 @@ class _HermesGatewaySection extends StatelessWidget {
                 label: 'Status',
                 value: statusLabel,
                 isMono: true,
-                valueLeading: ApolloHermesDot(connected: isConnected),
+                valueLeading: ApolloHermesDot(style: dotStyle),
                 onTap: onCheck,
               ),
               ApolloInfoRow(

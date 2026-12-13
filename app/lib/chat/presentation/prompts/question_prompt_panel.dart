@@ -237,7 +237,7 @@ class _QuestionHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
         children: [
-          const ApolloHermesDot(connected: true),
+          const ApolloHermesDot(),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

@@ -458,7 +458,7 @@ class _ModelPickerHeader extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const ApolloHermesDot(connected: true),
+                const ApolloHermesDot(),
                 const SizedBox(width: 8),
                 Text(
                   'Model',

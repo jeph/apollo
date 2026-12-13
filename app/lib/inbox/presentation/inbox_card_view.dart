@@ -29,7 +29,7 @@ class InboxCardView extends StatelessWidget {
           children: [
             Row(
               children: [
-                const ApolloHermesDot(connected: true),
+                const ApolloHermesDot(),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Semantics(

@@ -376,27 +376,29 @@ class ApolloInfoRow extends StatelessWidget {
   }
 }
 
-class ApolloHermesDot extends StatelessWidget {
-  const new({required this.connected, super.key});
+enum ApolloHermesDotStyle { accent, muted, outline }
 
-  final bool connected;
+class ApolloHermesDot extends StatelessWidget {
+  const new({this.style = ApolloHermesDotStyle.accent, super.key});
+
+  final ApolloHermesDotStyle style;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    if (connected) {
-      return Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: colors.accent, shape: BoxShape.circle),
-      );
-    }
+    final fill = switch (style) {
+      ApolloHermesDotStyle.accent => colors.accent,
+      ApolloHermesDotStyle.muted => colors.ink3,
+      ApolloHermesDotStyle.outline => null,
+    };
+    final size = fill == null ? 10.0 : 8.0;
     return Container(
-      width: 10,
-      height: 10,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: colors.ink3, width: 2),
+        color: fill,
+        border: fill == null ? Border.all(color: colors.ink3, width: 2) : null,
       ),
     );
   }

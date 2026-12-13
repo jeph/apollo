@@ -202,7 +202,8 @@ class DesktopGatewayCard extends StatelessWidget {
   const new({required this.gateway, this.status, super.key});
 
   final PairedGateway gateway;
-  final ({String label, bool connected, VoidCallback? onCheck})? status;
+  final ({String label, ApolloHermesDotStyle dotStyle, VoidCallback? onCheck})?
+  status;
 
   @override
   Widget build(BuildContext context) {
@@ -237,7 +238,7 @@ class DesktopGatewayCard extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    ApolloHermesDot(connected: status.connected),
+                    ApolloHermesDot(style: status.dotStyle),
                     const SizedBox(width: 7),
                     Flexible(child: Text(status.label, style: value)),
                   ],

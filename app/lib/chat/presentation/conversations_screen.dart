@@ -483,10 +483,19 @@ class _DesktopFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final status = switch (connection) {
-      ChatGatewayConnectionState.connected => 'Online',
-      ChatGatewayConnectionState.connecting => 'Connecting',
-      ChatGatewayConnectionState.disconnected => 'Offline',
+    final (status, dotStyle) = switch (connection) {
+      ChatGatewayConnectionState.connected => (
+        'Online',
+        ApolloHermesDotStyle.accent,
+      ),
+      ChatGatewayConnectionState.connecting => (
+        'Connecting',
+        ApolloHermesDotStyle.muted,
+      ),
+      ChatGatewayConnectionState.disconnected => (
+        'Offline',
+        ApolloHermesDotStyle.outline,
+      ),
     };
     return Container(
       decoration: BoxDecoration(
@@ -495,9 +504,7 @@ class _DesktopFooter extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(28, 8, 14, 8),
       child: Row(
         children: [
-          ApolloHermesDot(
-            connected: connection == ChatGatewayConnectionState.connected,
-          ),
+          ApolloHermesDot(style: dotStyle),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
