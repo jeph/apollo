@@ -9,6 +9,9 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.chat import hermes_persistence
+
+_HERMES_AGENT_TRACKING_INTERVAL = 0.05
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -53,7 +56,7 @@ async def dispatch(adapter: object, event: Event, session_key: str) -> None:
 
 async def dispatch_plain(
     adapter: object, event: Event, session_key: str
-) -> chat_domain.PendingKind:
+) -> chat_domain.PendingKind | None:
     busy = _BusyInput(event)
     token = _BUSY_INPUT.set(busy)
     try:
@@ -64,7 +67,99 @@ async def dispatch_plain(
         raise chat_domain.InvalidChatParamsError(busy.refusal)
     if getattr(event, "_gateway_accepted", False):
         return chat_domain.PendingKind.QUEUED
-    return chat_domain.PendingKind.STEERING
+    return None
+
+
+@dataclasses.dataclass
+class BufferedSteer:
+    agent: object
+    lock: Any
+    part: object
+    event: Any
+    session_key: str
+    text: str
+
+    def withdraw(self) -> bool:
+        control = importlib.import_module("agent.interrupt_control")
+        read_parts = getattr(control, "_steer_parts", None)
+        set_parts = getattr(control, "_set_steer_parts", None)
+        if not callable(read_parts) or not callable(set_parts):
+            return False
+        with self.lock:
+            parts: Any = read_parts(self.agent)
+            for index, part in enumerate(parts):
+                if part is self.part:
+                    del parts[index]
+                    set_parts(self.agent, parts)
+                    return True
+        return False
+
+    async def enqueue(self, adapter: object) -> None:
+        runner = getattr(adapter, "gateway_runner", None)
+        as_fifo_turn = getattr(runner, "_as_fifo_turn", None)
+        stop_epoch = getattr(runner, "_route_stop_epoch", None)
+        if not callable(as_fifo_turn) or not callable(stop_epoch):
+            raise chat_domain.GatewayUnavailableError
+        follow_up = dataclasses.replace(
+            self.event,
+            text=self.text,
+            message_type=importlib.import_module(
+                "gateway.platforms.event"
+            ).MessageType.TEXT,
+            allow_gateway_control=False,
+        )
+        as_fifo_turn(follow_up, stop_epoch(self.session_key))
+        if await dispatch_plain(adapter, follow_up, self.session_key) is None:
+            raise chat_domain.GatewayUnavailableError
+
+
+def running_agent(adapter: object, session_key: str) -> object | None:
+    runner = getattr(adapter, "gateway_runner", None)
+    peek = getattr(runner, "_peek_session_state", None)
+    if not callable(peek):
+        return None
+    state: Any = peek(session_key)
+    return state.turn.agent if state is not None else None
+
+
+async def agent_for_input(
+    adapter: object, session_key: str, event: Event
+) -> object | None:
+    agent = running_agent(adapter, session_key)
+    if agent is None or event.get_command() == "queue":
+        return agent
+    gateway = importlib.import_module("gateway.run")
+    if agent is getattr(gateway, "_AGENT_PENDING_SENTINEL", None):
+        await asyncio.sleep(_HERMES_AGENT_TRACKING_INTERVAL)
+        return running_agent(adapter, session_key)
+    return agent
+
+
+def buffered_steer(
+    agent: object, event: Event, session_key: str
+) -> BufferedSteer | None:
+    lock = getattr(agent, "_pending_steer_lock", None)
+    if lock is None:
+        return None
+    control = importlib.import_module("agent.interrupt_control")
+    read_parts = getattr(control, "_steer_parts", None)
+    if not callable(read_parts):
+        return None
+    with lock:
+        parts: Any = read_parts(agent)
+    for part in reversed(parts):
+        if part[0] is not None:
+            continue
+        steer = hermes_persistence.steering_from_content(
+            part[1], event.source.chat_id, marked=False
+        )
+        if (
+            steer
+            and steer.client_ids
+            and steer.client_ids[0] == event.source.message_id
+        ):
+            return BufferedSteer(agent, lock, part, event, session_key, steer.text)
+    return None
 
 
 def consume_notice(

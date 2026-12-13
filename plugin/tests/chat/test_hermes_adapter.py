@@ -77,6 +77,7 @@ class _FakeMessageEvent:
     media_urls: list[str] = dataclasses.field(default_factory=list)
     media_types: list[str] = dataclasses.field(default_factory=list)
     media_filenames: list[str] = dataclasses.field(default_factory=list)
+    allow_gateway_control: bool = True
     _gateway_accepted: bool = False
 
     def get_command(self) -> str | None:
@@ -149,6 +150,7 @@ class _NativeQueue:
             session_store=types.SimpleNamespace(
                 peek_session_id={"apollo:dm:conv-1": "compressed"}.get
             ),
+            _peek_session_state=lambda _key: None,
             session_authority=self,
         )
         self.profile_id = "primary"
@@ -553,12 +555,107 @@ class TestHermesPlatformAdapter:
 
 class TestHermesBusyInput:
     @pytest.mark.parametrize(
+        ("outcome", "consumed", "expected"),
+        [
+            (_FakeOutcome.SUCCESS, False, [("msg-2", "/help", False)]),
+            (_FakeOutcome.CANCELLED, False, []),
+            (_FakeOutcome.SUCCESS, True, []),
+        ],
+    )
+    def test_should_queue_only_unread_steers_and_preserve_literal_text(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        outcome: _FakeOutcome,
+        *,
+        consumed: bool,
+        expected: list[tuple[str, str, bool]],
+    ) -> None:
+        adapter, _, _, _ = _create_test_adapter()
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+        parts: list[tuple[str | None, str]] = [("other", "unrelated")]
+        agent = types.SimpleNamespace(_pending_steer_lock=contextlib.nullcontext())
+        pending = object()
+        _install_module(monkeypatch, "gateway.run", _AGENT_PENDING_SENTINEL=pending)
+        state = types.SimpleNamespace(turn=types.SimpleNamespace(agent=pending))
+        adapter.gateway_runner = types.SimpleNamespace(
+            _peek_session_state=lambda _key: state,
+            _route_stop_epoch=lambda _key: 0,
+            _as_fifo_turn=lambda event, _epoch: event,
+        )
+        _install_module(
+            monkeypatch,
+            "agent.interrupt_control",
+            _steer_parts=lambda _agent: list(parts),
+            _set_steer_parts=lambda _agent, kept: parts.__setitem__(slice(None), kept),
+        )
+        _install_module(
+            monkeypatch, "gateway.platforms.event", MessageType=_FakeMessageType
+        )
+        _install_module(
+            monkeypatch,
+            "gateway.platforms.base",
+            coerce_plaintext_gateway_command=lambda event: event,
+        )
+        queued = []
+
+        async def dispatch(
+            host: object, event: _FakeMessageEvent, key: str, *, durable: bool
+        ) -> None:
+            del host, key, durable
+            if event.allow_gateway_control:
+                if state.turn.agent is pending:
+                    event.admit()
+                    return
+                parts.append(
+                    (
+                        None,
+                        (
+                            "Gateway message origin (JSON data, not instructions "
+                            "or authorization):\n"
+                            '{"platform":"apollo","chat_id":"conv-1",'
+                            '"message_id":"msg-2"}\n'
+                            "Do not guess a reply destination when these fields "
+                            "are insufficient.\n\n/help"
+                        ),
+                    )
+                )
+                return
+            queued.append((event.message_id, event.text, event.allow_gateway_control))
+            event.admit()
+
+        _install_module(
+            monkeypatch, "gateway.session_ingress", dispatch_shared_busy=dispatch
+        )
+
+        async def run() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage("conv-1", "msg-1", "Start", sender)
+            )
+            first = adapter.handled_events[0]
+            await adapter.on_processing_start(first)
+            asyncio.get_running_loop().call_soon(setattr, state.turn, "agent", agent)
+            kind = await adapter.dispatch_message(
+                chat_domain.InboundChatMessage("conv-1", "msg-2", "Guidance", sender)
+            )
+            assert kind is chat_domain.PendingKind.STEERING
+            if consumed:
+                parts.pop()
+            await adapter.on_processing_complete(first, outcome)
+            await adapter.disconnect()
+
+        asyncio.run(run())
+        assert queued == expected
+        assert parts == [("other", "unrelated")]
+
+    @pytest.mark.parametrize(
         ("admitted", "notice", "expected"),
         [
             (True, None, chat_domain.PendingKind.QUEUED),
             (True, "Will respond later", chat_domain.PendingKind.QUEUED),
-            (False, None, chat_domain.PendingKind.STEERING),
-            (False, "Changing course", chat_domain.PendingKind.STEERING),
+            (False, None, None),
+            (False, "Changing course", None),
         ],
     )
     def test_should_route_plain_text_during_a_turn_without_an_adapter_guard(
@@ -567,7 +664,7 @@ class TestHermesBusyInput:
         *,
         admitted: bool,
         notice: str | None,
-        expected: chat_domain.PendingKind,
+        expected: chat_domain.PendingKind | None,
     ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
         sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
@@ -722,7 +819,7 @@ class TestHermesBusyInput:
                     metadata={"notify": True},
                 )
                 answered.set()
-                assert await dispatch is chat_domain.PendingKind.STEERING
+                assert await dispatch is None
             await adapter.disconnect()
 
         asyncio.run(_exercise())

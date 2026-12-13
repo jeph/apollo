@@ -292,7 +292,9 @@ class _ActiveTurnState:
     conversation_id: str
     started_timestamp_ms: int
     client_message_id: str | None
+    processing_client_id: str | None
     hermes_turn_id: str | None = None
+    inline_client_ids: set[str] = dataclasses.field(default_factory=set)
     reply: PersistedMessage | None = None
     filter_delta: Callable[[str], str] | None = None
     emitted_chunks: list[str] = dataclasses.field(default_factory=list)
@@ -442,7 +444,9 @@ class ChatService:
         )
         saved, kind = await self._dispatch_once(inbound, key, request.inbox_card_id)
         files = saved.attachments if saved else ()
-        payload = inbound.follow_up_text if kind is not None else None
+        payload = inbound.follow_up_text
+        if payload == "" and kind is None:
+            payload = text
         event = ChatMessageEvent(
             conversation_id=conversation_id,
             role=MessageRole.USER,
@@ -471,9 +475,12 @@ class ChatService:
         saved: media.Message | None = None
         try:
             saved = await self._save_uploads(inbound, key)
+            turn = self._active_turns.get(inbound.conversation_id)
             kind = await self._dispatch(inbound, card_id)
             if client_id in self._injected_during_dispatch:
                 kind = None
+            elif turn is not None and kind is None:
+                turn.inline_client_ids.add(client_id)
         except BaseException:
             self._dedup_store.delete(client_id)
             if saved and self._attachments:
@@ -570,14 +577,55 @@ class ChatService:
         )
 
     def on_guidance_injected(
-        self, conversation_id: str, client_ids: tuple[str, ...]
+        self,
+        conversation_id: str,
+        client_ids: tuple[str, ...],
+        *,
+        turn_id: str | None = None,
     ) -> None:
+        turn = self._active_turns.get(conversation_id)
+        if turn is None or turn.stop_requested or turn_id in self._completed_turn_ids:
+            return
         for client_id in client_ids:
+            pending = self._pending_messages.get(client_id)
+            if pending is not None and pending.pending_kind is not PendingKind.STEERING:
+                continue
             event = self._take_pending(conversation_id, client_id)
+            if (
+                event is None
+                and client_id not in self._injected_during_dispatch
+                and client_id not in turn.inline_client_ids
+            ):
+                continue
+            turn.inline_client_ids.discard(client_id)
+            if turn.stream_sealed:
+                turn = self._start_guidance_turn(turn, client_id, turn_id)
             if event is not None:
                 self._flush_scheduler.schedule_soon(
                     lambda event=event: self._event_publisher.publish_message(event)
                 )
+
+    def _start_guidance_turn(
+        self, previous: _ActiveTurnState, client_id: str, turn_id: str | None
+    ) -> _ActiveTurnState:
+        turn = _ActiveTurnState(
+            conversation_id=previous.conversation_id,
+            started_timestamp_ms=self._now_ms(),
+            client_message_id=client_id,
+            processing_client_id=previous.processing_client_id,
+            hermes_turn_id=turn_id,
+        )
+        self._active_turns[turn.conversation_id] = turn
+        self._flush_scheduler.schedule_soon(lambda: self._publish_start(turn))
+        return turn
+
+    async def on_guidance_queued(self, conversation_id: str, client_id: str) -> None:
+        pending = self._pending_messages.get(client_id)
+        if pending is None or pending.conversation_id != conversation_id:
+            return
+        queued = dataclasses.replace(pending, pending_kind=PendingKind.QUEUED)
+        self._pending_messages[client_id] = queued
+        await self._event_publisher.publish_message(queued)
 
     async def stop_turn(
         self,
@@ -669,26 +717,32 @@ class ChatService:
         if previous is not None:
             self._seal_turn_stream(previous)
 
-        now_ms = self._now_ms()
-        self._active_turns[conversation_id] = _ActiveTurnState(
+        turn = _ActiveTurnState(
             conversation_id=conversation_id,
-            started_timestamp_ms=now_ms,
+            started_timestamp_ms=self._now_ms(),
             client_message_id=client_message_id,
+            processing_client_id=client_message_id,
         )
+        self._active_turns[conversation_id] = turn
         if client_message_id is not None:
             pending = self._take_pending(conversation_id, client_message_id)
             if pending is not None:
                 await self._event_publisher.publish_message(pending)
-        await self._event_publisher.publish_turn(
-            TurnEvent(
-                conversation_id=conversation_id,
-                status=TurnStatus.STARTED,
-                timestamp_ms=now_ms,
-                client_message_id=client_message_id,
-            ),
-        )
+        await self._publish_start(turn)
         if self._turn_lifecycle_listener is not None:
             self._turn_lifecycle_listener.on_turn_started(conversation_id)
+
+    async def _publish_start(self, turn: _ActiveTurnState) -> None:
+        if self._active_turns.get(turn.conversation_id) is not turn:
+            return
+        await self._event_publisher.publish_turn(
+            TurnEvent(
+                conversation_id=turn.conversation_id,
+                status=TurnStatus.STARTED,
+                timestamp_ms=turn.started_timestamp_ms,
+                client_message_id=turn.client_message_id,
+            ),
+        )
 
     def on_stream_delta(
         self,
@@ -1101,8 +1155,8 @@ class ChatService:
         if turn is not None:
             if (
                 client_message_id is not None
-                and turn.client_message_id is not None
-                and turn.client_message_id != client_message_id
+                and turn.processing_client_id is not None
+                and turn.processing_client_id != client_message_id
             ):
                 return
             del self._active_turns[conversation_id]
@@ -1115,12 +1169,15 @@ class ChatService:
             error=error,
         )
 
-        for client_id, event in tuple(self._pending_messages.items()):
-            if event.conversation_id == conversation_id and (
-                effective_status is TurnStatus.STOPPED
-                or event.pending_kind is PendingKind.STEERING
-            ):
-                await self._discard_pending(client_id)
+        if turn is not None:
+            client_message_id = turn.client_message_id
+        unconfirmed = await self._settle_pending(conversation_id, effective_status)
+        if unconfirmed is not None:
+            effective_status = TurnStatus.FAILED
+            effective_error = (
+                effective_error or "Hermes could not confirm delivery of your guidance."
+            )
+            client_message_id = unconfirmed
         await self._event_publisher.publish_turn(
             TurnEvent(
                 conversation_id=conversation_id,
@@ -1132,6 +1189,23 @@ class ChatService:
         )
         if self._turn_lifecycle_listener is not None:
             self._turn_lifecycle_listener.on_turn_completed(conversation_id)
+
+    async def _settle_pending(
+        self, conversation_id: str, status: TurnStatus
+    ) -> str | None:
+        unconfirmed = None
+        for client_id, event in tuple(self._pending_messages.items()):
+            if event.conversation_id != conversation_id:
+                continue
+            if status is TurnStatus.STOPPED:
+                await self._discard_pending(client_id)
+            elif event.pending_kind is PendingKind.STEERING:
+                unconfirmed = client_id
+                self._pending_messages.pop(client_id, None)
+                await self._event_publisher.publish_message(
+                    dataclasses.replace(event, pending_kind=None)
+                )
+        return unconfirmed
 
     def _has_drainable_deltas(
         self,

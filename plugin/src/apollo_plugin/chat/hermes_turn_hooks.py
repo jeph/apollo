@@ -22,7 +22,7 @@ _HERMES_TOOL_STATUS_ERROR = "error"
 
 class TurnHookSink(Protocol):
     def on_guidance_injected(
-        self, conversation_id: str, client_ids: tuple[str, ...]
+        self, conversation_id: str, client_ids: tuple[str, ...], *, turn_id: str | None
     ) -> None: ...
 
     def on_stream_delta(
@@ -223,7 +223,12 @@ class HermesTurnHookBridge:
                 marked=row.get("display_kind") == history.STEER_DISPLAY_KIND,
             )
             if steer and steer.client_ids:
-                self._dispatch(_dispatch_guidance, conversation_id, steer.client_ids)
+                self._dispatch(
+                    _dispatch_guidance,
+                    conversation_id,
+                    steer.client_ids,
+                    _extract_non_empty_str(payload.get("turn_id")),
+                )
             return
 
     def handle_post_api_request(self, **payload: object) -> None:
@@ -482,9 +487,12 @@ def _format_api_error_message(
 
 
 def _dispatch_guidance(
-    sink: TurnHookSink, conversation_id: str, client_ids: tuple[str, ...]
+    sink: TurnHookSink,
+    conversation_id: str,
+    client_ids: tuple[str, ...],
+    turn_id: str | None,
 ) -> None:
-    sink.on_guidance_injected(conversation_id, client_ids)
+    sink.on_guidance_injected(conversation_id, client_ids, turn_id=turn_id)
 
 
 def _dispatch_delta(

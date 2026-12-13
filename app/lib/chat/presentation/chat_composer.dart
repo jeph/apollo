@@ -55,11 +55,14 @@ class ChatComposer extends StatefulWidget {
     this.isStopping = false,
     this.onStop,
     this.pendingMessages = const [],
+    this.steeringLabel = defaultSteeringLabel,
     this.onTakeQueuedMessage,
     this.errorText,
     this.autofocus = false,
     super.key,
   });
+
+  static const defaultSteeringLabel = 'Steer pending';
 
   final String placeholder;
   final SubmitChatMessage onSubmit;
@@ -69,6 +72,7 @@ class ChatComposer extends StatefulWidget {
   final bool isStopping;
   final Future<void> Function()? onStop;
   final List<PendingChatMessage> pendingMessages;
+  final String steeringLabel;
   final TakeQueuedMessage? onTakeQueuedMessage;
   final String? errorText;
   final bool autofocus;
@@ -381,6 +385,7 @@ class _ChatComposerState extends State<ChatComposer> {
                   Flexible(
                     child: _PendingMessages(
                       messages: widget.pendingMessages,
+                      steeringLabel: widget.steeringLabel,
                       editingId: _editingId,
                       onEdit: _canEdit ? _editQueued : null,
                     ),
@@ -512,11 +517,13 @@ class _ChatComposerState extends State<ChatComposer> {
 class _PendingMessages extends StatelessWidget {
   const new({
     required this.messages,
+    required this.steeringLabel,
     required this.editingId,
     required this.onEdit,
   });
 
   final List<PendingChatMessage> messages;
+  final String steeringLabel;
   final String? editingId;
   final Future<void> Function(PendingChatMessage)? onEdit;
 
@@ -575,11 +582,15 @@ class _PendingMessages extends StatelessWidget {
                     size: 16,
                     color: tint,
                   ),
-                  Text(
-                    message.isQueued ? 'Queued' : 'Steering',
-                    maxLines: 1,
-                    style: ApolloTypography.sectionLabel(colors)
-                        .copyWith(color: tint),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 144),
+                    child: Text(
+                      message.isQueued ? 'Queued' : steeringLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ApolloTypography.sectionLabel(colors)
+                          .copyWith(color: tint),
+                    ),
                   ),
                   if (message.attachments.isNotEmpty)
                     Icon(

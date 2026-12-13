@@ -285,6 +285,116 @@ class TestChatValidation:
 
 
 class TestChatService:
+    def test_should_recognize_an_inline_steer_drained_before_dispatch_returns(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+
+        async def run() -> None:
+            await service.on_turn_started("trip", client_message_id="first")
+            await service.send_message(
+                chat_domain.SendMessageRequest("trip", "inline", "Direct only"),
+                sender=_DEFAULT_SENDER,
+            )
+            await service.on_assistant_reply(
+                "trip", "First", reply_to_client_message_id="first"
+            )
+            service.on_guidance_injected("trip", ("stale",), turn_id="old")
+            service.on_guidance_injected("trip", ("inline",), turn_id="new")
+            await scheduler.run_immediate()
+            service.on_stream_delta("trip", "Second", turn_id="new")
+            await scheduler.run_delayed()
+
+        asyncio.run(run())
+        assert [event.client_message_id for event in publisher.turns] == [
+            "first",
+            "inline",
+        ]
+        assert [event.content for event in publisher.messages] == [
+            "Direct only",
+            "First",
+        ]
+        assert [event.delta for event in publisher.deltas] == ["Second"]
+
+    def test_should_stream_a_merged_follow_up_until_the_original_processing_hook_closes(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, dispatcher, publisher, _ = _build_service(scheduler=scheduler)
+        dispatcher.pending_kind = chat_domain.PendingKind.STEERING
+
+        async def run() -> None:
+            await service.on_turn_started("trip", client_message_id="first")
+            service.on_stream_delta("trip", "First", turn_id="original")
+            await scheduler.run_delayed()
+            await service.send_message(
+                chat_domain.SendMessageRequest("trip", "a", "/steer Direct only"),
+                sender=_DEFAULT_SENDER,
+            )
+            await service.send_message(
+                chat_domain.SendMessageRequest("trip", "b", "After noon"),
+                sender=_DEFAULT_SENDER,
+            )
+            await service.on_assistant_reply(
+                "trip", "First", reply_to_client_message_id="first"
+            )
+            service.on_guidance_injected("trip", ("a", "b"), turn_id="next")
+            service.on_stream_delta("trip", "late", turn_id="original")
+            service.on_tool_start(
+                "trip",
+                activity.ToolStartInput(
+                    tool_name="search", tool_call_id="lookup", turn_id="next"
+                ),
+            )
+            await scheduler.run_immediate()
+            service.on_stream_delta("trip", "Second", turn_id="next")
+            await scheduler.run_delayed()
+            service.on_guidance_injected("trip", ("a", "b"), turn_id="next")
+            await scheduler.run_immediate()
+            (snapshot,) = service.snapshot_active_turns()
+            assert snapshot.client_message_id == "a"
+            assert snapshot.accumulated_text == "Second"
+            assert [step.tool_name for step in snapshot.steps] == ["search"]
+            await service.on_turn_completed(
+                "trip", chat_domain.TurnStatus.FINISHED, client_message_id="first"
+            )
+
+        asyncio.run(run())
+        assert [event.delta for event in publisher.deltas] == ["First", "Second"]
+        assert [
+            event.content for event in publisher.messages if event.pending_kind is None
+        ] == ["First", "Direct only", "After noon"]
+        assert [
+            (event.status, event.client_message_id) for event in publisher.turns
+        ] == [
+            (chat_domain.TurnStatus.STARTED, "first"),
+            (chat_domain.TurnStatus.STARTED, "a"),
+            (chat_domain.TurnStatus.FINISHED, "a"),
+        ]
+        assert not service.has_active_turn("trip")
+
+    def test_should_report_unconfirmed_guidance_without_resending_it(self) -> None:
+        service, _, dispatcher, publisher, _ = _build_service()
+        dispatcher.pending_kind = chat_domain.PendingKind.STEERING
+
+        async def run() -> None:
+            await service.on_turn_started("trip", client_message_id="first")
+            await service.send_message(
+                chat_domain.SendMessageRequest("trip", "a", "Direct only"),
+                sender=_DEFAULT_SENDER,
+            )
+            await service.on_turn_completed(
+                "trip", chat_domain.TurnStatus.FINISHED, client_message_id="first"
+            )
+
+        asyncio.run(run())
+        assert publisher.turns[-1].status is chat_domain.TurnStatus.FAILED
+        assert publisher.turns[-1].client_message_id == "a"
+        assert publisher.messages[-1].content == "Direct only"
+        assert publisher.messages[-1].pending_kind is None
+        assert len(dispatcher.dispatched) == 1
+
     def test_should_publish_steering_only_once_when_injected_even_after_a_retry(
         self,
     ) -> None:

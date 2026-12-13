@@ -556,6 +556,23 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
+  String get _steeringLabel {
+    if (widget.pendingMessages.isEmpty) {
+      return ChatComposer.defaultSteeringLabel;
+    }
+    if (widget.liveActivitySteps.any(
+      (step) => step.status == ActivityStepStatus.running,
+    )) {
+      return 'Waiting for tools';
+    }
+    if (widget.timeline.lastOrNull case PersistedMessageEntry(
+      message: ChatMessage(role: ChatMessageRole.assistant),
+    )) {
+      return 'Following up';
+    }
+    return ChatComposer.defaultSteeringLabel;
+  }
+
   Widget _buildComposer(double maxHeight) {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -571,6 +588,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         onStop: widget.onStopTurn,
         errorText: widget.composerError,
         pendingMessages: widget.pendingMessages,
+        steeringLabel: _steeringLabel,
         onTakeQueuedMessage: widget.onTakeQueuedMessage,
       ),
     );

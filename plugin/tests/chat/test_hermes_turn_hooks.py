@@ -10,7 +10,7 @@ from apollo_plugin.chat import domain as chat_domain
 class _RecordingTurnHookSink:
     def __init__(self) -> None:
         self.deltas: list[tuple[str, str, str | None]] = []
-        self.injected: list[tuple[str, tuple[str, ...]]] = []
+        self.injected: list[tuple[str, tuple[str, ...], str | None]] = []
         self.stream_ends: list[
             tuple[str, bool, str | None, str | None, int | None]
         ] = []
@@ -21,9 +21,9 @@ class _RecordingTurnHookSink:
         self.tool_finishes: list[tuple[str, activity.ToolFinishInput]] = []
 
     def on_guidance_injected(
-        self, conversation_id: str, client_ids: tuple[str, ...]
+        self, conversation_id: str, client_ids: tuple[str, ...], *, turn_id: str | None
     ) -> None:
-        self.injected.append((conversation_id, client_ids))
+        self.injected.append((conversation_id, client_ids, turn_id))
 
     def on_stream_delta(
         self,
@@ -101,7 +101,7 @@ class TestHermesTurnHookBridge:
     def test_should_identify_merged_guidance_in_the_current_apollo_request(
         self,
     ) -> None:
-        async def run() -> list[tuple[str, tuple[str, ...]]]:
+        async def run() -> list[tuple[str, tuple[str, ...], str | None]]:
             sink = _RecordingTurnHookSink()
             bridge = hermes_turn_hooks.HermesTurnHookBridge(
                 session_resolver=_CountingResolver({"session": "trip"}),
@@ -126,12 +126,15 @@ class TestHermesTurnHookBridge:
                 platform="cli", session_id="session", conversation_history=rows
             )
             bridge.handle_pre_api_request(
-                platform="apollo", session_id="session", conversation_history=rows
+                platform="apollo",
+                session_id="session",
+                conversation_history=rows,
+                turn_id="next",
             )
             await asyncio.sleep(0)
             return sink.injected
 
-        assert asyncio.run(run()) == [("trip", ("a", "b"))]
+        assert asyncio.run(run()) == [("trip", ("a", "b"), "next")]
 
     def test_should_ignore_non_apollo_surfaces_reasoning_deltas_and_empty_text(
         self,

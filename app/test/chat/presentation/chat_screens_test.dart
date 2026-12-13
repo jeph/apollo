@@ -312,6 +312,52 @@ void main() {
       );
     }
 
+    testWidgets('should distinguish waiting for tools from following up', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildShell(stack: stack));
+      await settleLiveStreams(tester);
+      stack.controller.openConversation('travel');
+      final now = stack.clock.now();
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'travel',
+            status: ChatTurnStatus.started,
+            timestamp: now,
+          ),
+        )
+        ..emitEvent(
+          ChatStepEvent(
+            conversationId: 'travel',
+            step: ActivityStep(
+              stepId: 'route',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.running,
+              timestamp: now,
+              toolName: 'search',
+            ),
+          ),
+        );
+      pending('filter', 'Direct only', queued: false);
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Waiting for tools'), findsOneWidget);
+      stack.gatewayClient.emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'travel',
+            role: ChatMessageRole.assistant,
+            content: 'Two routes',
+            createdAt: now,
+            serverMessageId: 1,
+          ),
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Following up'), findsOneWidget);
+      expect(find.text('Direct only'), findsOneWidget);
+    });
+
     testWidgets(
       'should bound pending previews and restore the entire queued draft',
       (tester) async {
@@ -324,7 +370,7 @@ void main() {
         pending('filter', 'Direct only', queued: false);
         await settleLiveStreams(tester);
         expect(find.text('Queued'), findsOneWidget);
-        expect(find.text('Steering'), findsOneWidget);
+        expect(find.text('Steer pending'), findsOneWidget);
         expect(find.text('Direct only'), findsOneWidget);
         final preview = find.textContaining('Check 東京');
         final line = tester.widget<Text>(preview).data!;
@@ -340,7 +386,7 @@ void main() {
         await settleLiveStreams(tester);
         expect(stack.gatewayClient.cancelledMessageIds, ['trains']);
         expect(find.text('Queued'), findsNothing);
-        expect(find.text('Steering'), findsOneWidget);
+        expect(find.text('Steer pending'), findsOneWidget);
         final field = tester.widget<TextField>(input);
         expect(field.controller!.text, text);
         expect(field.focusNode!.hasFocus, isTrue);

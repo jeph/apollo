@@ -204,6 +204,13 @@ def _load_hermes_symbols(
     )
 
 
+@dataclasses.dataclass
+class _ProcessingTurn:
+    client_id: str | None
+    steers: list[hermes_busy.BufferedSteer] = dataclasses.field(default_factory=list)
+    stopped: bool = False
+
+
 class _ApolloAdapterCore:
     def __init__(
         self,
@@ -221,6 +228,7 @@ class _ApolloAdapterCore:
         self._background_tasks: set[asyncio.Task[object]] = set()
         self._media_cleanup: dict[str, contextlib.ExitStack] = {}
         self._follow_ups: dict[tuple[str, str], asyncio.Future[str | None]] = {}
+        self._processing: dict[str, _ProcessingTurn] = {}
 
     async def connect(self) -> bool:
         connected = await self._runtime.session.connect(self._relay_url_override)
@@ -236,6 +244,7 @@ class _ApolloAdapterCore:
             for cleanup in self._media_cleanup.values():
                 cleanup.close()
             self._media_cleanup.clear()
+            self._processing.clear()
             if self._runtime.on_disconnected is not None:
                 self._runtime.on_disconnected()
             if self._runtime.prompt_service is not None:
@@ -291,20 +300,47 @@ class _ApolloAdapterCore:
         message: chat_domain.InboundChatMessage,
     ) -> chat_domain.PendingKind | None:
         guarded = host.has_active_session(event)
-        if guarded or self._runtime.chat_service.has_active_turn(
+        busy = guarded or self._runtime.chat_service.has_active_turn(
             message.conversation_id
-        ):
-            if message.follow_up_text is not None:
-                return await self._deliver_command(
-                    host, event, message, guarded=guarded
-                )
-            if hermes_busy.is_plain(event):
-                return await hermes_busy.dispatch_plain(
-                    host, event, host.session_key_for_source(event.source)
-                )
+        )
+        if busy and (message.follow_up_text is not None or hermes_busy.is_plain(event)):
+            return await self._deliver_busy(host, event, message, guarded=guarded)
         await host.handle_message(event)
         if message.attachments and getattr(event, "_gateway_accepted", True) is False:
             raise chat_domain.GatewayUnavailableError
+        return None
+
+    async def _deliver_busy(
+        self,
+        host: _AdapterHost,
+        event: hermes_busy.Event,
+        message: chat_domain.InboundChatMessage,
+        *,
+        guarded: bool,
+    ) -> chat_domain.PendingKind | None:
+        key = host.session_key_for_source(event.source)
+        turn = self._processing.get(message.conversation_id)
+        agent = await hermes_busy.agent_for_input(host, key, event)
+        if message.follow_up_text is not None:
+            result = await self._deliver_command(host, event, message, guarded=guarded)
+        else:
+            result = await hermes_busy.dispatch_plain(host, event, key)
+        if result is chat_domain.PendingKind.QUEUED:
+            return result
+        steer = hermes_busy.buffered_steer(agent, event, key)
+        if steer is None:
+            latest = hermes_busy.running_agent(host, key)
+            if latest is not agent:
+                steer = hermes_busy.buffered_steer(latest, event, key)
+        if steer is None:
+            return result
+        current = self._processing.get(message.conversation_id)
+        if current is not None and (turn is None or current is turn):
+            current.steers.append(steer)
+            return chat_domain.PendingKind.STEERING
+        if steer.withdraw() and not (turn and turn.stopped):
+            await steer.enqueue(host)
+            return chat_domain.PendingKind.QUEUED
         return None
 
     async def _deliver_command(
@@ -434,6 +470,7 @@ class _ApolloAdapterCore:
         if conversation_id is None:
             return
         self._resolve_follow_up(conversation_id, client_message_id, None)
+        self._processing[conversation_id] = _ProcessingTurn(client_message_id)
         if self._runtime.prompt_service is not None:
             await self._runtime.prompt_service.on_conversation_turn_started(
                 conversation_id,
@@ -838,6 +875,7 @@ class _ApolloAdapterCore:
 
     async def on_processing_complete(
         self,
+        host: _AdapterHost,
         event: object,
         outcome: object,
     ) -> None:
@@ -849,9 +887,18 @@ class _ApolloAdapterCore:
             return
         if client_message_id is not None:
             self._release_media(client_message_id)
+        status = map_processing_outcome(outcome)
+        turn = self._processing.get(conversation_id)
+        if turn is not None and turn.client_id == client_message_id:
+            del self._processing[conversation_id]
+            turn.stopped = (
+                status is chat_domain.TurnStatus.STOPPED
+                or self._runtime.chat_service.is_stop_requested(conversation_id)
+            )
+            await self._recover_steers(host, turn)
         await self._runtime.chat_service.on_turn_completed(
             conversation_id,
-            map_processing_outcome(outcome),
+            status,
             client_message_id=client_message_id,
         )
         if (
@@ -860,6 +907,20 @@ class _ApolloAdapterCore:
         ):
             await self._runtime.prompt_service.on_conversation_turn_completed(
                 conversation_id,
+            )
+
+    async def _recover_steers(self, host: _AdapterHost, turn: _ProcessingTurn) -> None:
+        for steer in turn.steers:
+            if not steer.withdraw() or turn.stopped:
+                continue
+            try:
+                await steer.enqueue(host)
+            except Exception:
+                _LOGGER.exception("Hermes could not queue a late steering message")
+                continue
+            source = steer.event.source
+            await self._runtime.chat_service.on_guidance_queued(
+                source.chat_id, source.message_id
             )
 
 
@@ -1116,7 +1177,8 @@ class _ApolloAdapterMixin:
         event: object,
         outcome: object,
     ) -> None:
-        await self._apollo_core.on_processing_complete(event, outcome)
+        host: Any = self
+        await self._apollo_core.on_processing_complete(host, event, outcome)
 
     def remove_session_routes(self, session_ids: Sequence[str]) -> None:
         runner = getattr(self, "gateway_runner", None)
