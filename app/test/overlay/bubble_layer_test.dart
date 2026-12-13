@@ -2,6 +2,7 @@ import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
@@ -23,13 +24,22 @@ void main() {
     late TestChatStack stack;
     late BubbleController bubbles;
     var expanded = false;
+    String? selected;
+    var unread = <Object?>[];
     setUp(usePhoneSize);
     setUp(() async {
       expanded = false;
+      selected = null;
+      unread = [];
       stack = await TestChatStack.open();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
             if (call.method == 'dismiss') expanded = false;
+            if (call.method == 'render') {
+              final frame = call.arguments as Map<Object?, Object?>;
+              selected = frame['selected'] as String?;
+              unread = frame['unreadChats']! as List<Object?>;
+            }
             return {'enabled': true, 'expanded': expanded};
           });
       bubbles = BubbleController(const AndroidBubbles(channel));
@@ -82,7 +92,7 @@ void main() {
         await launch(tester);
         await event(tester, 'visibility', true);
         final panel = tester.getRect(find.byType(ConversationsScreen));
-        expect(panel, const Rect.fromLTRB(0, 80, 1000, 800));
+        expect(panel, const Rect.fromLTRB(0, 88, 1000, 800));
         await event(tester, 'select', 'trip');
         expect(tester.getRect(find.byType(ConversationScreen)), panel);
         final history = find.descendant(
@@ -104,10 +114,10 @@ void main() {
         await event(tester, 'select', 'trip');
         final panel = find.byType(ConversationScreen);
         final original = tester.getRect(panel);
-        expect(original, const Rect.fromLTRB(0, 80, 390, 844));
+        expect(original, const Rect.fromLTRB(0, 88, 390, 844));
         tester.view.viewInsets = const FakeViewPadding(bottom: 320);
         await tester.pumpAndSettle();
-        expect(tester.getRect(panel), const Rect.fromLTRB(0, 80, 390, 524));
+        expect(tester.getRect(panel), const Rect.fromLTRB(0, 88, 390, 524));
         expect(tester.getBottomLeft(input).dy, lessThan(524));
         tester.view.resetViewInsets();
         await tester.pumpAndSettle();
@@ -195,7 +205,26 @@ void main() {
       expect(find.text('Conversations'), findsOneWidget);
       expect(input, findsNothing);
     });
-    testWidgets('should always reopen Conversations even with a chat open', (
+    testWidgets('should front and reopen the last chat with its draft', (
+      tester,
+    ) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      await event(tester, 'select', 'trip');
+      await event(tester, 'select', 'other');
+      await event(tester, 'select', 'trip');
+      await tester.enterText(input, 'Next stop?');
+      await tester.pump();
+      await event(tester, 'select', 'trip');
+      expect(bubbles.expanded, isFalse);
+      expect(selected, 'trip');
+      expect(find.text('Next stop?'), findsNothing);
+      await event(tester, 'visibility', true);
+      expect(selected, 'trip');
+      expect(find.text('Next stop?'), findsOneWidget);
+      expect(stack.controller.activeConversationId, isNull);
+    });
+    testWidgets('should remember an explicit return to Conversations', (
       tester,
     ) async {
       await launch(tester);
@@ -203,23 +232,60 @@ void main() {
       await event(tester, 'select', 'trip');
       await event(tester, 'select', '');
       expect(find.text('Conversations'), findsOneWidget);
-      await event(tester, 'select', 'trip');
-      expect(input, findsOneWidget);
-      await event(tester, 'visibility', false);
+      await event(tester, 'select', '');
+      expect(bubbles.expanded, isFalse);
+      expect(selected, '');
       await event(tester, 'visibility', true);
       expect(find.text('Conversations'), findsOneWidget);
-      expect(input, findsNothing);
-      expect(stack.gatewayClient.sentMessages, isEmpty);
+    });
+    testWidgets('should forget a chat removed while collapsed', (tester) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      await event(tester, 'select', 'trip');
+      await event(tester, 'visibility', false);
+      await event(tester, 'close', 'trip');
+      expect(selected, '');
+      await event(tester, 'visibility', true);
+      expect(find.text('Conversations'), findsOneWidget);
+    });
+    testWidgets('should update a paused bubble before the next frame', (
+      tester,
+    ) async {
+      await launch(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      stack.gatewayClient.emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'trip',
+            serverMessageId: 7,
+            role: ChatMessageRole.assistant,
+            content: 'Arrived',
+            createdAt: stack.clock.now(),
+          ),
+          eventId: 'reply-7',
+        ),
+      );
+      await tester.idle();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.idle();
+      expect(unread, ['trip']);
+      expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
     });
     testWidgets('should open the shared Inbox through the switcher', (
       tester,
     ) async {
       await launch(tester);
       await event(tester, 'visibility', true);
-      await event(tester, 'select', '');
       await tester.tap(find.byKey(const ValueKey('inbox-row')));
       await settleLiveStreams(tester);
       expect(find.text('No messages from Hermes yet'), findsOneWidget);
+      await event(tester, 'select', '');
+      expect(find.text('Conversations'), findsOneWidget);
       await event(tester, 'select', null);
       expect(input, findsOneWidget);
     });

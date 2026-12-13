@@ -1,6 +1,22 @@
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/overlay/domain/bubble_platform.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_android/shared_preferences_android.dart';
+
+Future<void> recordBubbleNotification(String id) async {
+  final preferences = SharedPreferencesAsync(
+    options: const SharedPreferencesAsyncAndroidOptions(
+      backend: SharedPreferencesAndroidBackendLibrary.SharedPreferences,
+      originalSharedPreferencesOptions: AndroidSharedPreferencesStoreOptions(
+        fileName: 'apollo.bubbles',
+      ),
+    ),
+  );
+  if (await preferences.getBool('enabled') == true) {
+    await preferences.setBool('reply.$id', true);
+  }
+}
 
 final class AndroidBubbles implements BubblePlatform {
   const new(this._channel);
@@ -45,23 +61,30 @@ final class AndroidBubbles implements BubblePlatform {
 
   @override
   Future<BubbleState> render({
-    required int unread,
-    required Map<String, String> threads,
-    required BubblePanel? panel,
+    required BubbleUnread unread,
+    required Map<String, BubbleThread> threads,
+    required BubblePanel panel,
   }) {
     return _invoke('render', {
-      'unread': unread,
+      'inboxUnread': unread.inbox,
+      'unreadChats': unread.chats,
+      if (unread.reading != null) 'reading': unread.reading,
       'threads': [
         for (final entry in threads.entries)
-          {'id': entry.key, 'title': entry.value},
+          {
+            'id': entry.key,
+            'title': entry.value.title,
+            if (entry.value.status != BubbleStatus.idle)
+              'status': entry.value.status.name,
+          },
       ],
-      if (panel != null) ...{
-        'selected': panel.selected,
-        'dark': panel.dark,
-        'panelLeft': panel.bounds.left,
-        'panelTop': panel.bounds.top,
-        'panelWidth': panel.bounds.width,
-        'panelHeight': panel.bounds.height,
+      'selected': panel.selected,
+      'dark': panel.dark,
+      if (panel.bounds case final bounds?) ...{
+        'panelLeft': bounds.left,
+        'panelTop': bounds.top,
+        'panelWidth': bounds.width,
+        'panelHeight': bounds.height,
         'scrim': panel.scrim,
       },
     });

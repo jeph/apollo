@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
@@ -34,7 +35,7 @@ class BubblePanel extends StatelessWidget {
     final safe = media.viewPadding;
     final bottom =
         media.size.height - math.max(media.viewInsets.bottom, safe.bottom);
-    final top = safe.top + 80;
+    final top = safe.top + 88;
     final height = math.max<double>(0, bottom - top);
     final width = media.size.width - safe.horizontal;
     onLayout();
@@ -68,7 +69,14 @@ class BubblePanel extends StatelessWidget {
                 color: context.apolloColors.bg,
                 borderRadius: const BorderRadius.all(Radius.circular(32)),
                 clipBehavior: Clip.antiAlias,
-                child: _reveal(context, _content()),
+                child: _reveal(
+                  context,
+                  ChatDraftScope(
+                    key: ObjectKey(controller.page),
+                    page: controller.page,
+                    child: _content(),
+                  ),
+                ),
               ),
             ),
           ),
@@ -131,12 +139,9 @@ class BubblePanel extends StatelessWidget {
         composerError: controller.composerError,
       );
     }
-    return KeyedSubtree(
-      key: ObjectKey(controller.page),
-      child: ConversationScreen.fromController(
-        controller: controller,
-        onOpenMenu: null,
-      ),
+    return ConversationScreen.fromController(
+      controller: controller,
+      onOpenMenu: null,
     );
   }
 }

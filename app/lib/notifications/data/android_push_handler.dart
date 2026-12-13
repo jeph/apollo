@@ -5,6 +5,7 @@ import 'package:apollo/notifications/data/push_preview_decoder.dart';
 import 'package:apollo/notifications/domain/push_binding.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/system_notice.dart';
+import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
 import 'package:apollo/pairing/domain/pairing_constants.dart';
 import 'package:apollo/shared/base64url.dart';
@@ -28,7 +29,13 @@ Future<void> receiveBackgroundPush(RemoteMessage message) async {
     binding: binding,
     enabledPairing: () async => (await consent.load()).enabledPairing,
     read: (key) => storage.read(key: key),
-    post: notifications.show,
+    post: (notice, pairing) async {
+      await notifications.show(notice, pairing);
+      if (message.data['kind'] == 'reply' ||
+          message.data['kind'] == 'failure') {
+        await recordBubbleNotification(notice.destination);
+      }
+    },
   );
   try {
     await notifications.initialize();

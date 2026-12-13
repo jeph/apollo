@@ -7,8 +7,14 @@ import 'package:apollo/notifications/presentation/in_app_banner.dart';
 import 'package:material_ui/material_ui.dart';
 
 class NoticeHost extends StatefulWidget {
-  const new({required this.controller, required this.child, super.key});
+  const new({
+    required this.controller,
+    required this.child,
+    this.showingChat = true,
+    super.key,
+  });
 
+  final bool showingChat;
   final ChatController controller;
   final Widget child;
 
@@ -59,6 +65,7 @@ class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
   }
 
   bool _visible(Notice notice) =>
+      widget.showingChat &&
       _current &&
       (notice.kind == NoticeKind.inbox
           ? _controller.showingInbox
@@ -70,7 +77,9 @@ class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
       if (!mounted || !_foreground) return;
-      if (_current) _controller.markVisibleConversationRead();
+      if (_current && widget.showingChat) {
+        _controller.markVisibleConversationRead();
+      }
       final notice = _notice;
       if (notice == null) return;
       if (_visible(notice)) {

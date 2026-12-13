@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/overlay/domain/bubble_platform.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 final class BubbleController extends ChangeNotifier
@@ -12,7 +13,8 @@ final class BubbleController extends ChangeNotifier
   final _closures = StreamController<String>.broadcast();
   BubbleState _state = (enabled: false, expanded: false);
   BubbleFailure? _failure;
-  ({int unread, Map<String, String> threads, BubblePanel? panel})? _lastRender;
+  ({BubbleUnread unread, Map<String, BubbleThread> threads, BubblePanel panel})?
+  _lastRender;
 
   bool get enabled => _state.enabled;
   bool get expanded => _state.expanded;
@@ -47,19 +49,29 @@ final class BubbleController extends ChangeNotifier
   Future<void> dismiss() => _sync(_platform.dismiss());
 
   Future<void> render({
-    required Map<String, String> threads,
+    required Map<String, BubbleThread> threads,
     required String? selected,
-    required int unread,
+    required BubbleUnread unread,
     required bool dark,
     required int scrim,
     required PanelBounds? bounds,
   }) async {
     if (!enabled) return;
-    BubblePanel? panel;
-    if (expanded && bounds != null) {
-      panel = (selected: selected, dark: dark, scrim: scrim, bounds: bounds);
-    }
-    final frame = (unread: unread, panel: panel, threads: _snapshot(threads));
+    final panel = (
+      selected: selected,
+      dark: dark,
+      scrim: scrim,
+      bounds: expanded ? bounds : null,
+    );
+    final previous = _lastRender?.unread.chats;
+    final chats = listEquals(previous, unread.chats)
+        ? previous!
+        : List<String>.unmodifiable(unread.chats);
+    final frame = (
+      unread: (inbox: unread.inbox, chats: chats, reading: unread.reading),
+      panel: panel,
+      threads: _snapshot(threads),
+    );
     if (_lastRender == frame) return;
     _lastRender = frame;
     await _sync(
@@ -67,7 +79,7 @@ final class BubbleController extends ChangeNotifier
     );
   }
 
-  Map<String, String> _snapshot(Map<String, String> threads) {
+  Map<String, BubbleThread> _snapshot(Map<String, BubbleThread> threads) {
     final previous = _lastRender?.threads;
     if (previous == null || previous.length != threads.length) {
       return Map.of(threads);

@@ -1,8 +1,11 @@
 package io.jeph.apollo.overlay
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -11,6 +14,7 @@ import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.PathShape
+import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -32,7 +36,7 @@ class BubbleStrip(
     private val onClose: (String) -> Unit,
     private val onDrag: (Boolean) -> Unit,
 ) : FrameLayout(context) {
-    private val diameter = dp(56)
+    private val diameter = dp(BUBBLE_DIAMETER)
     private val gap = dp(12)
     private val edge = dp(16)
     private val pointerWidth = dp(24)
@@ -72,7 +76,7 @@ class BubbleStrip(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private var returning = false
-    private var threads = emptyList<BubbleThread>()
+    private var threads = emptyList<BubbleFace>()
     private var dark = false
     private var unread = -1
     private var selected: View? = null
@@ -89,22 +93,27 @@ class BubbleStrip(
         addView(trail, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
     }
 
-    fun render(threads: List<BubbleThread>, selected: String?, unread: Int, dark: Boolean) {
-        val rebuild = row.childCount == 0 || this.dark != dark || this.threads != threads
+    internal fun render(threads: List<BubbleFace>, selected: String?, unread: Int, dark: Boolean) {
+        val rebuild = row.childCount == 0 || this.dark != dark ||
+            this.threads.size != threads.size || threads.indices.any {
+                this.threads[it].id != threads[it].id
+            }
         if (rebuild) {
             if (!returning) endDrag()
             this.dark = dark
-            this.threads = threads
             row.removeAllViews()
-            addBubble("", "Apollo", "")
-            for (thread in threads) {
-                addBubble(thread.id, thread.title, thread.glyph)
-            }
-            addBubble(null, "New conversation", "+")
+            addBubble(BubbleFace.LAUNCHER)
+            for (thread in threads) addBubble(thread)
+            addBubble(BubbleFace.NEW_CHAT)
             pointer.background.setTint(panelColor)
-            badge.background = rounded(accent, dp(12))
-            badge.setTextColor(if (dark) 0xff11111b.toInt() else Color.WHITE)
+            badge.background = rounded(badgeFill(dark), dp(12))
+            badge.setTextColor(badgeInk(dark))
+        } else {
+            threads.forEachIndexed { index, thread ->
+                if (thread != this.threads[index]) bubbleAtIndex(index + 1).bind(thread)
+            }
         }
+        this.threads = threads
         if (rebuild || this.unread != unread) {
             this.unread = unread
             badge.visibility = if (trail.visibility != VISIBLE && unread > 0) VISIBLE else GONE
@@ -153,45 +162,49 @@ class BubbleStrip(
         alignIndicators()
     }
 
-    private fun bubbleAtIndex(index: Int): View =
-        row.getChildAt(if (rightEdge) row.childCount - 1 - index else index)
+    private fun bubbleAtIndex(index: Int): BubbleButton =
+        row.getChildAt(if (rightEdge) row.childCount - 1 - index else index) as BubbleButton
 
     private val launcher get() = bubbleAtIndex(0)
-    val launcherX get() = bubbleCenterX(launcher)
-    val launcherY get() = scroll.y + diameter / 2f
+    val selectedX get() = bubbleCenterX(requireNotNull(selected))
+    val selectedY get() = scroll.y + diameter / 2f
 
     fun spread(progress: Float) {
-        val home = launcher
-        for (index in 1 until row.childCount) {
-            val face = bubbleAtIndex(index)
-            face.translationX = (home.left - face.left) * (1f - progress)
-            face.alpha = progress
+        val front = selected ?: return
+        for (index in 0 until row.childCount) {
+            val face = row.getChildAt(index)
+            val behind = face !== front
+            face.translationX = (front.left - face.left) * (1f - progress)
+            face.translationZ = if (behind) 0f else 1f - progress
+            face.alpha = if (behind) progress else 1f
         }
-        pointer.alpha = progress
+        alignIndicators(progress)
     }
 
-    private fun alignIndicators() {
+    private fun alignIndicators(progress: Float = 1f) {
         val active = selected ?: return
         val start = scroll.left + row.left - scroll.scrollX
         val center = start + active.left + diameter / 2f
         val margin = edge + diameter / 2f
         pointer.x = center - pointerWidth / 2f
-        pointer.alpha = if (center in (scroll.left + margin)..(scroll.right - margin)) 1f else 0f
-        badge.x = (start + launcher.right + dp(4) - badge.width).toFloat()
-        badge.alpha = if (badge.x >= scroll.left && badge.x + badge.width <= scroll.right) 1f else 0f
+        pointer.alpha = if (center in (scroll.left + margin)..(scroll.right - margin)) {
+            progress
+        } else {
+            0f
+        }
+        badge.x = start + launcher.x + if (rightEdge) -dp(4) else diameter + dp(4) - badge.width
+        badge.alpha = if (badge.x < scroll.left || badge.x + badge.width > scroll.right) {
+            0f
+        } else if (active === launcher) {
+            1f
+        } else {
+            progress
+        }
     }
 
-    private fun addBubble(id: String?, description: String, glyph: String) {
-        val fill = when (id) {
-            "" -> context.getColor(R.color.launcher_background)
-            null -> if (dark) 0xff2b2c3f.toInt() else 0xffdce0e8.toInt()
-            else -> if (dark) 0xff45475a.toInt() else 0xff4c4f69.toInt()
-        }
-        val ink = if (id == null) {
-            if (dark) 0xffa6adc8.toInt() else 0xff6c6f85.toInt()
-        } else {
-            if (dark) 0xffcdd6f4.toInt() else 0xffeff1f5.toInt()
-        }
+    private fun addBubble(model: BubbleFace) {
+        val id = model.id
+        val fill = model.fill(dark, context.getColor(R.color.launcher_background))
         val rim = if (dark) 0x2ecdd6f4 else 0x2e4c4f69
         val disc = circle(fill, rim, dp(1))
         val face = if (id == "") {
@@ -200,15 +213,14 @@ class BubbleStrip(
         } else {
             disc
         }
-        val bubble = Button(context, null, 0).apply {
+        val bubble = BubbleButton(context, dark, rightEdge).apply {
             tag = id
-            text = glyph
-            contentDescription = description
+            bind(model)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, if (id == null) 30f else 21f)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, model.textSize)
             if (id != null) setTypeface(null, Typeface.BOLD)
-            setTextColor(ink)
+            setTextColor(model.ink(dark))
             background = RippleDrawable(ColorStateList.valueOf(rim), face, null)
             elevation = dp(6).toFloat()
             isFocusable = true
@@ -292,11 +304,10 @@ class BubbleStrip(
         val location = IntArray(2)
         getLocationOnScreen(location)
         val bottom = minOf(height, visible.bottom - location[1])
-        val stack = bubble.tag == ""
-        if (stack) {
-            trail.faces(null, threads, unread)
+        if (bubble === launcher) {
+            trail.faces(BubbleFace.LAUNCHER, dark, threads, unread)
         } else {
-            trail.faces((bubble as Button).text.toString(), emptyList(), 0)
+            trail.faces(threads.first { it.id == bubble.tag }, dark)
         }
         val x = bubbleCenterX(bubble)
         trail.place(x, scroll.y + diameter / 2f, x > width / 2)
@@ -326,7 +337,6 @@ class BubbleStrip(
     }
 
     private val panelColor get() = if (dark) 0xff1e1e2e.toInt() else 0xffeff1f5.toInt()
-    private val accent get() = if (dark) 0xffcba6f7.toInt() else 0xff8839ef.toInt()
 
     private fun label(size: Float) = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
@@ -349,3 +359,62 @@ class BubbleStrip(
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 }
+
+private class BubbleButton(
+    context: Context,
+    dark: Boolean,
+    private val rightEdge: Boolean,
+) : Button(context, null, 0) {
+    private val density = resources.displayMetrics.density
+    private val indicator = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (dark) badgeFill(true) else 0xffd7bcff.toInt()
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 3f * density
+    }
+    private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (dark) 0xff1e1e2e.toInt() else 0xff4c4f69.toInt()
+    }
+    private var status = BubbleStatus.IDLE
+
+    fun bind(face: BubbleFace) {
+        text = face.glyph
+        status = face.status
+        contentDescription = when (status) {
+            BubbleStatus.IDLE -> face.title
+            BubbleStatus.WORKING -> "${face.title}, working"
+            BubbleStatus.UNREAD -> "${face.title}, unread"
+        }
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        when (status) {
+            BubbleStatus.IDLE -> return
+            BubbleStatus.WORKING -> {
+                val inset = 3f * density
+                val angle = (drawingTime % 1200L) * 0.3f
+                indicator.style = Paint.Style.STROKE
+                canvas.drawArc(
+                    inset, inset, width - inset, height - inset, angle, 110f, false, indicator,
+                )
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                    ValueAnimator.areAnimatorsEnabled()
+                ) {
+                    postInvalidateOnAnimation()
+                }
+            }
+            BubbleStatus.UNREAD -> {
+                val inset = 9f * density
+                val x = if (rightEdge) inset else width - inset
+                indicator.style = Paint.Style.FILL
+                canvas.drawCircle(x, inset, 8f * density, border)
+                canvas.drawCircle(x, inset, 6f * density, indicator)
+            }
+        }
+    }
+}
+
+internal fun badgeFill(dark: Boolean) = if (dark) 0xffcba6f7.toInt() else 0xff8839ef.toInt()
+
+internal fun badgeInk(dark: Boolean) = if (dark) 0xff11111b.toInt() else Color.WHITE

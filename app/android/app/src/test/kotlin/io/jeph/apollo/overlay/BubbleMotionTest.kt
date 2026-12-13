@@ -6,6 +6,22 @@ import org.junit.Test
 
 class BubbleMotionTest {
     @Test
+    fun shouldClipTheFrontAndStackTowardTheRightEdge() {
+        val center = dockX(1080, 3f, true)
+        assertTrue(center + BUBBLE_RADIUS * 3f > 1080)
+        assertTrue(stackOffset(0, true) > 0f)
+        assertTrue(stackOffset(1, true) > stackOffset(0, true))
+    }
+
+    @Test
+    fun shouldClipTheFrontAndStackTowardTheLeftEdge() {
+        val center = dockX(1080, 3f, false)
+        assertTrue(center - BUBBLE_RADIUS * 3f < 0)
+        assertTrue(stackOffset(0, false) < 0f)
+        assertTrue(stackOffset(1, false) < stackOffset(0, false))
+    }
+
+    @Test
     fun shouldCrossAWideDisplayWithAShortLeftFlick() {
         assertFalse(dockOnRight(794f, 900f, -68f, -830f, 150f))
     }

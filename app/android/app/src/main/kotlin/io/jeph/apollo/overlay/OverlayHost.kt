@@ -50,10 +50,7 @@ class OverlayHost(
             hide()
             return
         }
-        if (preferences.expanded) {
-            channel.invokeMethod("select", "")
-            return
-        }
+        if (preferences.expanded) return
         surface.alpha = 0f
         preferences.expanded = true
         channel.invokeMethod("visibility", true)
@@ -159,16 +156,37 @@ class OverlayHost(
 
     private fun render(call: MethodCall) {
         if (!preferences.enabled) return
-        val unread = call.argument<Int>("unread") ?: 0
+        val previousCount = preferences.count
+        preferences.updateUnread(
+            call.argument<List<String>>("unreadChats").orEmpty().toSet(),
+            call.argument<Int>("inboxUnread") ?: 0,
+            call.argument("reading"),
+        )
+        val unread = preferences.count
         val threads = call.argument<List<Map<String, String>>>("threads").orEmpty().map {
             val title = it.getValue("title").trim().ifEmpty { "Conversation" }
-            BubbleThread(it.getValue("id"), title)
+            val id = it.getValue("id")
+            val status = when {
+                preferences.pendingReply(id) -> BubbleStatus.UNREAD
+                it["status"] == "working" -> BubbleStatus.WORKING
+                it["status"] == "unread" -> BubbleStatus.UNREAD
+                else -> BubbleStatus.IDLE
+            }
+            BubbleFace(id, title, status)
         }
-        val changed = preferences.threads != threads
-        if (changed) preferences.threads = threads
-        val countChanged = unread != preferences.count
-        if (countChanged) preferences.count = unread
-        if ((countChanged || changed) && !preferences.activityVisible && !preferences.expanded) {
+        val selected = call.argument<String>("selected")
+        val front = when (selected) {
+            null -> BubbleFace.NEW_CHAT
+            "" -> BubbleFace.LAUNCHER
+            else -> threads.firstOrNull { it.id == selected } ?: BubbleFace.LAUNCHER
+        }
+        val dark = call.argument<Boolean>("dark") == true
+        val changed = preferences.threads != threads || preferences.front != front ||
+            preferences.dark != dark || previousCount != unread
+        preferences.threads = threads
+        preferences.front = front
+        preferences.dark = dark
+        if (changed && !preferences.activityVisible && !preferences.expanded) {
             preferences.refreshBubble?.invoke()
         }
         if (!preferences.expanded || closing) return
@@ -176,7 +194,7 @@ class OverlayHost(
         strip?.visibility = if (top == null) View.INVISIBLE else View.VISIBLE
         if (top == null) return
         val row = strip ?: attachStrip()
-        row.render(threads, call.argument("selected"), unread, call.argument<Boolean>("dark") == true)
+        row.render(threads, front.id, unread, dark)
         val left = requireNotNull(call.argument<Int>("panelLeft"))
         val width = requireNotNull(call.argument<Int>("panelWidth"))
         val height = requireNotNull(call.argument<Int>("panelHeight"))
@@ -260,11 +278,11 @@ class OverlayHost(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val types = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
         val safe = row.rootWindowInsets.getInsetsIgnoringVisibility(types)
-        val inset = DOCK_INSET * row.resources.displayMetrics.density
+        val density = row.resources.displayMetrics.density
         val width = row.width - safe.left - safe.right
         val height = row.height - safe.top - safe.bottom
-        val x = safe.left + dockX(width, inset, preferences.rightEdge)
-        val y = safe.top + dockY(height, inset, preferences.verticalPosition)
+        val x = safe.left + dockX(width, density, preferences.rightEdge)
+        val y = safe.top + dockY(height, DOCK_INSET * density, preferences.verticalPosition)
         preferences.anchor.set(location[0] + x, location[1] + y)
     }
 
@@ -275,9 +293,9 @@ class OverlayHost(
         (panel.parent as View).getLocationOnScreen(location)
         if (!opening) updateDock(row, location)
         val anchor = preferences.anchor
-        val dx = anchor.x - location[0] - row.launcherX
-        val dy = anchor.y - location[1] - row.launcherY
-        panel.pivotX = row.launcherX
+        val dx = anchor.x - location[0] - row.selectedX
+        val dy = anchor.y - location[1] - row.selectedY
+        panel.pivotX = row.selectedX
         val reveal = Rect()
         val to = if (opening) 1f else 0f
         val from = progress

@@ -24,11 +24,12 @@ internal open class BubbleTrail(context: Context) : View(context) {
     protected val density get() = resources.displayMetrics.density
     private val launcherFill = context.getColor(R.color.launcher_background)
     private val logo = requireNotNull(context.getDrawable(R.drawable.ic_launcher_foreground)).apply {
-        setBounds(-28, -28, 28, 28)
+        setBounds(-BUBBLE_RADIUS, -BUBBLE_RADIUS, BUBBLE_RADIUS, BUBBLE_RADIUS)
     }
+    private val radius = BUBBLE_RADIUS.toFloat()
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = RadialGradient(
-            0f, 2f, 36f,
+            0f, 2f, radius + 8f,
             intArrayOf(0x48000000, 0x40000000, Color.TRANSPARENT),
             floatArrayOf(0f, 0.7f, 1f),
             Shader.TileMode.CLAMP,
@@ -48,7 +49,9 @@ internal open class BubbleTrail(context: Context) : View(context) {
     protected lateinit var velocity: VelocityTracker
         private set
     private var followers = emptyList<Follower>()
-    private var leader: String? = null
+    private var leader = BubbleFace.LAUNCHER
+    private var dark = false
+    private var wholeStack = false
     private var badge = ""
     private var centerX = 0f
     private var centerY = 0f
@@ -56,7 +59,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
     private var targetY = 0f
     private var hit = false
     private var dragging = false
-    private var direction = -1f
+    private var onRight = true
     private var lastFrame = 0L
     private var size = 1f
     private var gather = 0f
@@ -66,9 +69,20 @@ internal open class BubbleTrail(context: Context) : View(context) {
 
     private var dim = 0f
 
-    fun faces(glyph: String?, threads: List<BubbleThread>, unread: Int) {
-        leader = glyph
-        followers = List(minOf(threads.size, 2)) { Follower(threads[it].glyph) }
+    fun faces(
+        front: BubbleFace,
+        dark: Boolean,
+        threads: List<BubbleFace>? = null,
+        unread: Int = 0,
+    ) {
+        leader = front
+        this.dark = dark
+        wholeStack = threads != null
+        followers = threads.orEmpty().asSequence()
+            .filter { it.id != front.id }
+            .take(2)
+            .map(::Follower)
+            .toList()
         badge = when {
             unread <= 0 -> ""
             unread > 99 -> "99+"
@@ -78,14 +92,14 @@ internal open class BubbleTrail(context: Context) : View(context) {
     }
 
     fun place(x: Float, y: Float, right: Boolean) {
-        direction = if (right) -1f else 1f
+        onRight = right
         centerX = x / density
         centerY = y / density
         followers.forEachIndexed { i, face -> face.reset(centerX + offset(i), centerY) }
         invalidate()
     }
 
-    private fun offset(index: Int) = direction * (index + 1) * 7f
+    private fun offset(index: Int) = stackOffset(index, onRight)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -114,7 +128,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         dragging = true
         targetX = width / (2 * density)
         targetY = bottom / density - 100f
-        hint = if (leader == null) {
+        hint = if (wholeStack) {
             "Drop here or flick down to remove all bubbles"
         } else {
             "Drop here or flick down to remove bubble"
@@ -149,7 +163,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         val fromY = centerY
         val toX = if (remove) targetX else x / density
         val toY = if (remove) targetY else y / density
-        direction = if (right) -1f else 1f
+        onRight = right
         dragging = false
         val dx = toX - fromX
         val dy = toY - fromY
@@ -218,38 +232,43 @@ internal open class BubbleTrail(context: Context) : View(context) {
             }
             val x = face.x + gather * (centerX + offset(i) - face.x)
             val y = face.y + gather * (centerY - face.y)
-            drawFace(canvas, x, y, face.glyph, size * if (i == 0) 0.94f else 0.88f)
+            drawFace(canvas, x, y, face.model)
         }
-        drawFace(canvas, centerX, centerY, leader, size)
+        drawFace(canvas, centerX, centerY, leader)
         if (moving && dragging) postInvalidateOnAnimation()
     }
 
-    private fun drawFace(canvas: Canvas, x: Float, y: Float, glyph: String?, scale: Float) {
+    private fun drawFace(canvas: Canvas, x: Float, y: Float, face: BubbleFace) {
         canvas.save()
         canvas.translate(x, y)
-        canvas.scale(scale, scale)
-        canvas.drawCircle(0f, 2f, 36f, shadow)
-        disc.color = if (glyph == null) launcherFill else 0xff45475a.toInt()
-        canvas.drawCircle(0f, 0f, 28f, disc)
-        canvas.drawCircle(0f, 0f, 28f, rim)
-        if (glyph == null) {
+        canvas.scale(size, size)
+        canvas.drawCircle(0f, 2f, radius + 8f, shadow)
+        disc.color = face.fill(dark, launcherFill)
+        canvas.drawCircle(0f, 0f, radius, disc)
+        canvas.drawCircle(0f, 0f, radius, rim)
+        if (face == BubbleFace.LAUNCHER) {
             logo.draw(canvas)
-            if (badge.isNotEmpty()) drawBadge(canvas)
         } else {
-            text.color = 0xffcdd6f4.toInt()
-            text.textSize = 21f
-            canvas.drawText(glyph, 0f, -(text.ascent() + text.descent()) / 2, text)
+            text.color = face.ink(dark)
+            text.typeface = if (face.id == null) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
+            text.textSize = face.textSize
+            canvas.drawText(face.glyph, 0f, -(text.ascent() + text.descent()) / 2, text)
         }
+        if (face === leader && badge.isNotEmpty()) drawBadge(canvas)
         canvas.restore()
     }
 
     private fun drawBadge(canvas: Canvas) {
-        fill.color = 0xffcba6f7.toInt()
-        text.color = 0xff11111b.toInt()
+        fill.color = badgeFill(dark)
+        text.color = badgeInk(dark)
+        text.typeface = Typeface.DEFAULT_BOLD
         text.textSize = 12.5f
         val width = maxOf(24f, text.measureText(badge) + 14f)
-        canvas.drawRoundRect(32f - width, -32f, 32f, -8f, 12f, 12f, fill)
-        canvas.drawText(badge, 32f - width / 2, -20f - (text.ascent() + text.descent()) / 2, text)
+        val top = -radius - 4f
+        val left = if (onRight) top else -top - width
+        canvas.drawRoundRect(left, top, left + width, top + 24f, 12f, 12f, fill)
+        val baseline = top + 12f - (text.ascent() + text.descent()) / 2
+        canvas.drawText(badge, left + width / 2, baseline, text)
     }
 
     private fun drawTarget(canvas: Canvas) {
@@ -278,7 +297,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
     }
 }
 
-private class Follower(val glyph: String) {
+private class Follower(val model: BubbleFace) {
     var x = 0f
     var y = 0f
     private var vx = 0f

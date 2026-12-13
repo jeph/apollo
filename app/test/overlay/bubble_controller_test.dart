@@ -2,6 +2,7 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
+import 'package:apollo/overlay/domain/bubble_platform.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:flutter/services.dart';
@@ -174,9 +175,9 @@ void main() {
         await controller.initialize();
         await controller.enable();
         Future<void> badge(int unread, String title) => controller.render(
-          threads: {'chat-7': title},
+          threads: {'chat-7': (title: title, status: BubbleStatus.idle)},
           selected: 'chat-7',
-          unread: unread,
+          unread: (inbox: unread, chats: const [], reading: null),
           dark: true,
           scrim: 0x6B4C4F69,
           bounds: null,
@@ -191,19 +192,28 @@ void main() {
         expect(controller.enabled, isFalse);
         expect(renders, [
           {
-            'unread': 2,
+            'inboxUnread': 2,
+            'unreadChats': <String>[],
+            'selected': 'chat-7',
+            'dark': true,
             'threads': [
               {'id': 'chat-7', 'title': 'Plan'},
             ],
           },
           {
-            'unread': 2,
+            'inboxUnread': 2,
+            'unreadChats': <String>[],
+            'selected': 'chat-7',
+            'dark': true,
             'threads': [
               {'id': 'chat-7', 'title': 'Revised plan'},
             ],
           },
           {
-            'unread': 0,
+            'inboxUnread': 0,
+            'unreadChats': <String>[],
+            'selected': 'chat-7',
+            'dark': true,
             'threads': [
               {'id': 'chat-7', 'title': 'Revised plan'},
             ],
@@ -215,11 +225,14 @@ void main() {
     test('should preserve thread order when reusing a map', () async {
       permitted = enabled = expanded = true;
       await controller.initialize();
-      final threads = {'first': 'One', 'second': 'Two'};
+      final threads = {
+        'first': (title: 'One', status: BubbleStatus.idle),
+        'second': (title: 'Two', status: BubbleStatus.idle),
+      };
       Future<void> render() => controller.render(
         threads: threads,
         selected: '',
-        unread: 0,
+        unread: (inbox: 0, chats: const [], reading: null),
         dark: false,
         scrim: 0x6B4C4F69,
         bounds: (left: 16, top: 640, width: 1440, height: 900),
@@ -228,7 +241,7 @@ void main() {
       await render();
       threads
         ..remove('first')
-        ..['first'] = 'One';
+        ..['first'] = (title: 'One', status: BubbleStatus.idle);
       await render();
 
       expect(renders.last['threads'], [
@@ -237,13 +250,50 @@ void main() {
       ]);
     });
 
+    test(
+      'should move a dot between chats even if the total stays the same',
+      () async {
+        permitted = enabled = expanded = true;
+        await controller.initialize();
+        Future<void> show(BubbleStatus one, BubbleStatus two) =>
+            controller.render(
+              threads: {
+                'a': (title: 'Train', status: one),
+                'b': (title: 'Cycle', status: two),
+              },
+              selected: '',
+              unread: (inbox: 1, chats: const [], reading: null),
+              dark: true,
+              scrim: 0xA811111B,
+              bounds: (left: 0, top: 88, width: 400, height: 720),
+            );
+
+        await show(BubbleStatus.working, BubbleStatus.unread);
+        await show(BubbleStatus.unread, BubbleStatus.idle);
+
+        expect(renders.map((frame) => frame['threads']), [
+          [
+            {'id': 'a', 'title': 'Train', 'status': 'working'},
+            {'id': 'b', 'title': 'Cycle', 'status': 'unread'},
+          ],
+          [
+            {'id': 'a', 'title': 'Train', 'status': 'unread'},
+            {'id': 'b', 'title': 'Cycle'},
+          ],
+        ]);
+      },
+    );
+
     test('should redraw an unchanged strip after dismissal', () async {
       permitted = enabled = expanded = true;
       await controller.initialize();
       Future<void> render() => controller.render(
-        threads: {'chat-7': 'Zürich', 'chat-2': '東京'},
+        threads: {
+          'chat-7': (title: 'Zürich', status: BubbleStatus.idle),
+          'chat-2': (title: '東京', status: BubbleStatus.idle),
+        },
         selected: 'chat-2',
-        unread: 3,
+        unread: (inbox: 2, chats: const ['chat-7'], reading: 'chat-2'),
         dark: true,
         scrim: 0xA811111B,
         bounds: (left: 24, top: 1054, width: 1032, height: 840),
@@ -254,7 +304,9 @@ void main() {
           {'id': 'chat-2', 'title': '東京'},
         ],
         'selected': 'chat-2',
-        'unread': 3,
+        'inboxUnread': 2,
+        'unreadChats': ['chat-7'],
+        'reading': 'chat-2',
         'dark': true,
         'panelLeft': 24,
         'panelTop': 1054,

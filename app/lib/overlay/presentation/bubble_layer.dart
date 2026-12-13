@@ -4,6 +4,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
+import 'package:apollo/overlay/domain/bubble_platform.dart' show BubbleStatus;
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/overlay/presentation/bubble_panel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,7 +24,7 @@ class BubbleLayer extends StatefulWidget {
   State<BubbleLayer> createState() => _BubbleLayerState();
 }
 
-class _BubbleLayerState extends State<BubbleLayer> {
+class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
   final _threads = <String>{};
   final GlobalKey<State<StatefulWidget>> _panel = GlobalKey();
   late final StreamSubscription<String?> _selections;
@@ -35,13 +36,19 @@ class _BubbleLayerState extends State<BubbleLayer> {
   bool _scheduled = false;
   bool _covered = false;
   BubbleController get _host => widget.controller;
-  ChatController get _chat => _overlay ?? widget.primary;
+  ChatController get _chat =>
+      _visible ? _overlay ?? widget.primary : widget.primary;
+  String? get _selected => switch (_overlay) {
+    null || ChatController(showingInbox: true) => '',
+    ChatController(:final activeConversationId) => activeConversationId,
+  };
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _host.addListener(_visibilityChanged);
-    _selections = _host.selections.listen(_select);
+    _selections = _host.selections.listen(_tapBubble);
     _closures = _host.closures.listen(_close);
     _deletions = widget.primary.deletedConversations.listen(_close);
     widget.primary.addListener(_scheduleRender);
@@ -50,6 +57,7 @@ class _BubbleLayerState extends State<BubbleLayer> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _host.removeListener(_visibilityChanged);
     widget.primary.removeListener(_scheduleRender);
     unawaited(_selections.cancel());
@@ -62,14 +70,14 @@ class _BubbleLayerState extends State<BubbleLayer> {
   void _visibilityChanged() => setState(_syncVisibility);
 
   void _syncVisibility() {
-    if (!_host.enabled) _threads.clear();
+    if (!_host.enabled) {
+      _threads.clear();
+      _showConversations();
+    }
     final visible = _host.enabled && _host.expanded;
     if (_visible == visible) return;
     _visible = visible;
-    if (!visible) {
-      _showConversations();
-      return;
-    }
+    if (!visible) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _visible) {
         Navigator.of(context).popUntil((route) => route.isFirst);
@@ -86,10 +94,18 @@ class _BubbleLayerState extends State<BubbleLayer> {
       _overlay ??= widget.primary.createView()..addListener(_changed);
 
   void _changed() {
+    final id = _overlay?.activeConversationId;
+    if (id != null && _threads.add(id)) _scheduleRender();
+    if (_visible) setState(() {});
+  }
+
+  void _tapBubble(String? id) {
     if (!_visible) return;
-    final id = _chat.activeConversationId;
-    if (id != null) _threads.add(id);
-    setState(() {});
+    if (id == '' ? _switcher : id != null && id == _selected) {
+      unawaited(_host.dismiss());
+      return;
+    }
+    _select(id);
   }
 
   void _select(String? id) {
@@ -110,30 +126,58 @@ class _BubbleLayerState extends State<BubbleLayer> {
 
   void _close(String id) {
     if (!_threads.remove(id)) return;
-    if (_visible && !_switcher && _chat.activeConversationId == id) {
-      _select('');
+    if (_overlay?.activeConversationId == id) {
+      if (_visible) FocusManager.instance.primaryFocus?.unfocus();
+      setState(_showConversations);
     }
+    _scheduleRender();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!WidgetsBinding.instance.framesEnabled) _scheduled = false;
     _scheduleRender();
   }
 
   void _scheduleRender() {
     if (!_host.enabled || _scheduled) return;
     _scheduled = true;
+    if (!_visible || !WidgetsBinding.instance.framesEnabled) {
+      scheduleMicrotask(_render);
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _render());
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  BubbleStatus _status(String id) {
+    if (_chat.isConversationWorking(id) && _chat.activePromptFor(id) == null) {
+      return BubbleStatus.working;
+    }
+    return _chat.isConversationUnread(id)
+        ? BubbleStatus.unread
+        : BubbleStatus.idle;
   }
 
   void _render() {
     _scheduled = false;
     if (!mounted || !_host.enabled) return;
-    final box = _panel.currentContext?.findRenderObject() as RenderBox?;
-    final origin = _covered ? null : box?.localToGlobal(Offset.zero);
+    final foreground =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    final box = _visible && !_covered && foreground
+        ? _panel.currentContext?.findRenderObject() as RenderBox?
+        : null;
+    final origin = box?.localToGlobal(Offset.zero);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final unread =
-        _chat.inboxCards.where((c) => !c.isRead).length +
-        _chat.conversations
-            .where((c) => _chat.isConversationUnread(c.id))
-            .length;
+    final reading = foreground && !_covered && (!_visible || !_switcher);
+    final unread = (
+      inbox: _chat.inboxCards.where((c) => !c.isRead).length,
+      chats: [
+        for (final c in _chat.conversations)
+          if (_chat.isConversationUnread(c.id)) c.id,
+      ],
+      reading: reading ? _chat.activeConversationId : null,
+    );
     final titles = {
       for (final c in _chat.conversations)
         if (_threads.contains(c.id)) c.id: resolveConversationDisplayTitle(c),
@@ -142,11 +186,12 @@ class _BubbleLayerState extends State<BubbleLayer> {
       _host.render(
         threads: {
           for (final id in _threads)
-            id: titles[id] ?? resolveConversationDisplayTitle(null),
+            id: (
+              title: titles[id] ?? resolveConversationDisplayTitle(null),
+              status: _status(id),
+            ),
         },
-        selected: _switcher || _chat.showingInbox
-            ? ''
-            : _chat.activeConversationId,
+        selected: _selected,
         unread: unread,
         dark: Theme.of(context).brightness == Brightness.dark,
         scrim: context.apolloColors.scrim.toARGB32(),
@@ -174,8 +219,9 @@ class _BubbleLayerState extends State<BubbleLayer> {
           child: ExcludeFocus(excluding: _visible, child: widget.child),
         ),
         NoticeHost(
-          key: ObjectKey(_chat),
+          key: ValueKey((_chat, _visible)),
           controller: _chat,
+          showingChat: !_visible || !_switcher,
           child: const SizedBox.shrink(),
         ),
         if (_visible)

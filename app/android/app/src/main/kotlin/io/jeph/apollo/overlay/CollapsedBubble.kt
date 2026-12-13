@@ -42,7 +42,7 @@ internal class CollapsedBubble(
     private var tracking = false
     private var dragging = false
     private val inset get() = DOCK_INSET * density
-    private val dockX get() = dockX(screenWidth, inset, rightEdge)
+    private val dockX get() = dockX(screenWidth, density, rightEdge)
     private val dockY get() = dockY(screenHeight, inset, verticalPosition)
 
     init {
@@ -51,13 +51,11 @@ internal class CollapsedBubble(
 
     fun show() {
         val unread = preferences.count
-        contentDescription = if (unread > 0) {
-            "Open Apollo conversations, $unread unread"
-        } else {
-            "Open Apollo conversations"
-        }
+        val front = preferences.front
+        val action = "Open ${front.title}"
+        contentDescription = if (unread > 0) "$action, $unread unread" else action
         if (dragging) return
-        faces(null, preferences.threads, unread)
+        faces(front, preferences.dark, preferences.threads, unread)
         reposition()
         if (parent == null) windows.addView(this, window)
     }
@@ -91,7 +89,7 @@ internal class CollapsedBubble(
             screenWidth = metrics.widthPixels
             screenHeight = metrics.heightPixels
         }
-        window.width = ((if (preferences.threads.isEmpty()) 76 else 88) * density).roundToInt()
+        window.width = (BUBBLE_DIAMETER * density).roundToInt()
         window.height = (inset * 2).roundToInt()
         window.x = if (rightEdge) screenWidth - window.width else 0
         window.y = (dockY - inset).roundToInt()
@@ -164,7 +162,7 @@ internal class CollapsedBubble(
         right: Boolean = rightEdge,
         position: Float = verticalPosition,
     ) {
-        val x = dockX(screenWidth, inset, right)
+        val x = dockX(screenWidth, density, right)
         val y = dockY(screenHeight, inset, position)
         finish(event, x, y, right) { remove ->
             dragging = false

@@ -3,6 +3,7 @@ package io.jeph.apollo.overlay
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.PointF
 import android.icu.text.BreakIterator
 import io.jeph.apollo.MainActivity
@@ -13,16 +14,57 @@ class ApolloApplication : Application() {
     val overlayPreferences by lazy { OverlayPreferences(this) }
 }
 
-data class BubbleThread(val id: String, val title: String) {
+internal enum class BubbleStatus { IDLE, WORKING, UNREAD }
+
+internal data class BubbleFace(
+    val id: String?,
+    val title: String,
+    val status: BubbleStatus = BubbleStatus.IDLE,
+) {
     val glyph by lazy {
-        val characters = BreakIterator.getCharacterInstance()
-        characters.setText(title)
-        title.substring(0, characters.next()).uppercase()
+        when (id) {
+            "" -> ""
+            null -> "+"
+            else -> {
+                val characters = BreakIterator.getCharacterInstance()
+                characters.setText(title)
+                title.substring(0, characters.next()).uppercase()
+            }
+        }
+    }
+
+    val textSize get() = if (id == null) 34f else 24f
+
+    fun fill(dark: Boolean, launcher: Int) = when (id) {
+        "" -> launcher
+        null -> if (dark) 0xff2b2c3f.toInt() else 0xffdce0e8.toInt()
+        else -> if (dark) 0xff45475a.toInt() else 0xff4c4f69.toInt()
+    }
+
+    fun ink(dark: Boolean) = if (id == null) {
+        if (dark) 0xffa6adc8.toInt() else 0xff6c6f85.toInt()
+    } else {
+        if (dark) 0xffcdd6f4.toInt() else 0xffeff1f5.toInt()
+    }
+
+    companion object {
+        val LAUNCHER = BubbleFace("", "Apollo conversations")
+        val NEW_CHAT = BubbleFace(null, "New conversation")
     }
 }
 
-class OverlayPreferences(context: Context) {
+private const val REPLY_PREFIX = "reply."
+
+class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenceChangeListener {
     private val preferences = context.getSharedPreferences("apollo.bubbles", Context.MODE_PRIVATE)
+    private val pending = preferences.all.keys.filter { it.startsWith(REPLY_PREFIX) }
+        .mapTo(mutableSetOf()) { it.removePrefix(REPLY_PREFIX) }
+    private var unread = preferences.getStringSet("chats", emptySet()).orEmpty()
+    private var inbox = preferences.getInt("inbox", 0)
+
+    init {
+        preferences.registerOnSharedPreferenceChangeListener(this)
+    }
 
     var enabled: Boolean
         get() = preferences.getBoolean("enabled", false)
@@ -30,11 +72,34 @@ class OverlayPreferences(context: Context) {
             preferences.edit().putBoolean("enabled", value).apply()
         }
 
-    var count: Int
-        get() = preferences.getInt("unread", 0)
-        set(value) {
-            preferences.edit().putInt("unread", value).apply()
+    val count get() = inbox + unread.size + pending.count { it !in unread }
+
+    override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
+        if (key == null || !key.startsWith(REPLY_PREFIX) || !prefs.contains(key)) return
+        val id = key.removePrefix(REPLY_PREFIX)
+        if (!enabled || id in unread) {
+            prefs.edit().remove(key).apply()
+            return
         }
+        if (pending.add(id)) refreshBubble?.invoke()
+    }
+
+    internal fun pendingReply(id: String) = id in pending
+
+    internal fun updateUnread(chats: Set<String>, inboxCount: Int, reading: String?) {
+        if (unread == chats && inbox == inboxCount && pending.isEmpty()) return
+        val edit = preferences.edit()
+        if (unread != chats) edit.putStringSet("chats", chats)
+        if (inbox != inboxCount) edit.putInt("inbox", inboxCount)
+        unread = chats
+        inbox = inboxCount
+        pending.removeAll { id ->
+            val acknowledged = id == reading || id in chats
+            if (acknowledged) edit.remove(REPLY_PREFIX + id)
+            acknowledged
+        }
+        edit.apply()
+    }
 
     var expanded = false
     var activityVisible = false
@@ -47,13 +112,18 @@ class OverlayPreferences(context: Context) {
     val anchor = PointF()
     var rightEdge = true
     var verticalPosition = 0.47f
-    var threads = emptyList<BubbleThread>()
+    internal var threads = emptyList<BubbleFace>()
+    internal var front = BubbleFace.LAUNCHER
+    internal var dark = false
     var onDisabled: (() -> Unit)? = null
 
     fun disable() {
-        enabled = false
-        count = 0
+        preferences.edit().clear().apply()
+        pending.clear()
+        unread = emptySet()
+        inbox = 0
         threads = emptyList()
+        front = BubbleFace.LAUNCHER
         onDisabled?.invoke()
     }
 }
