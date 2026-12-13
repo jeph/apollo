@@ -342,6 +342,10 @@ final class ChatController extends ChangeNotifier {
     return _service.disconnect();
   }
 
+  void setForeground({required bool active}) {
+    _service.setForeground(active: active);
+  }
+
   Future<void> reconnectNow() {
     return _service.reconnectNow();
   }
@@ -559,7 +563,7 @@ final class ChatController extends ChangeNotifier {
       return false;
     }
     if (!_isDisposed) {
-      unawaited(_service.flushOutbox());
+      unawaited(_service.flushOutbox(userInitiated: true));
     }
     return true;
   }

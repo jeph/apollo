@@ -19,6 +19,8 @@ import 'package:apollo/shared/crypto/sha256_digest.dart';
 
 enum _OutboxDispatchOutcome { sent, rejected, unavailable }
 
+enum _ConnectTrigger { attach, replace, immediate, automatic }
+
 final class ChatService {
   new({
     required this._conversations,
@@ -30,6 +32,7 @@ final class ChatService {
     required this._clock,
     required this._sha256,
     required this._delayScheduler,
+    this._connectivity,
     this._reconnectPolicy = const ChatReconnectPolicy.standard(),
     int historyPageSize = defaultMessagePageSize,
   }) : _historyPageSize = _validateHistoryPageSize(historyPageSize);
@@ -43,6 +46,7 @@ final class ChatService {
   final ChatClock _clock;
   final Sha256Digest _sha256;
   final ChatDelayScheduler _delayScheduler;
+  final ChatConnectivity? _connectivity;
   final ChatReconnectPolicy _reconnectPolicy;
   final int _historyPageSize;
   Set<int>? _inboxUpdatesDuringSync;
@@ -102,7 +106,13 @@ final class ChatService {
       const ChatConnectionSnapshot.initial();
   ChatTimerHandle? _reconnectTimer;
   int _reconnectAttempt = 0;
-  bool _connectInFlight = false;
+  Future<void>? _connectTask;
+  StreamSubscription<ChatNetwork>? _networkSubscription;
+  ChatNetwork _network = ChatNetwork.unknown;
+  int _networkRevision = 0;
+  bool _networkChangedDuringConnect = false;
+  bool _foreground = true;
+  bool _authenticationFailed = false;
   Future<void>? _pendingEventQueue;
   Future<void>? _backgroundSyncFuture;
   Future<void>? _outboxFlushFuture;
@@ -289,25 +299,89 @@ final class ChatService {
   }
 
   Future<void> connect(ChatGatewayTarget target) async {
+    if (_disposed) return;
+    final replacing = _activeTarget != null;
     _activeTarget = target;
     _cancelReconnectTimer();
     _reconnectAttempt = 0;
-    await _outbox.resetInFlightToPending(updatedAt: _clock.now());
+    _authenticationFailed = false;
+    final previous = _connectTask;
+    if (previous != null) await previous;
+    if (_isTargetStale(target)) return;
     _ensureEventsSubscribed();
-    await _attemptConnect(target);
+    _networkSubscription ??= _connectivity?.changes.listen(
+      _networkChanged,
+      onError: (Object _) => _networkChanged(ChatNetwork.unknown),
+      onDone: () => _networkChanged(ChatNetwork.unknown),
+    );
+    await _attemptConnect(
+      target,
+      replacing ? _ConnectTrigger.replace : _ConnectTrigger.attach,
+    );
+  }
+
+  void setForeground({required bool active}) {
+    if (_foreground == active) return;
+    _foreground = active;
+    if (!active) return;
+    final target = _activeTarget;
+    if (target == null) return;
+    if (_sessionReady) {
+      unawaited(_refreshNetwork(target));
+    } else {
+      unawaited(reconnectNow());
+    }
   }
 
   Future<void> reconnectNow() async {
     final target = _activeTarget;
-    if (_disposed ||
-        target == null ||
-        _connectInFlight ||
-        _isGatewayConnected) {
+    if (target == null ||
+        _authenticationFailed ||
+        _sessionReady ||
+        _connectTask != null) {
       return;
     }
     _cancelReconnectTimer();
     _reconnectAttempt = 0;
-    await _attemptConnect(target);
+    await _attemptConnect(target, _ConnectTrigger.immediate);
+  }
+
+  Future<void> _refreshNetwork(ChatGatewayTarget target) async {
+    final connectivity = _connectivity;
+    if (connectivity == null) return;
+    final revision = ++_networkRevision;
+    final network = await connectivity.check();
+    if (_isTargetStale(target) || revision != _networkRevision) return;
+    _networkChanged(network);
+  }
+
+  void _networkChanged(ChatNetwork network) {
+    _networkRevision++;
+    final previous = _network;
+    _network = network;
+    final target = _activeTarget;
+    if (target == null ||
+        previous == network ||
+        _authenticationFailed ||
+        _sessionReady) {
+      return;
+    }
+    if (network == ChatNetwork.unknown && previous != ChatNetwork.offline) {
+      return;
+    }
+    if (_connectTask != null) {
+      _networkChangedDuringConnect = true;
+      return;
+    }
+    _scheduleRecovery(target, networkChanged: true);
+  }
+
+  void _pauseOffline() {
+    _cancelReconnectTimer();
+    _markUnreachable(
+      reason: ChatUnreachableReason.relay,
+      detail: 'No network connection',
+    );
   }
 
   Future<void> syncConversations() async {
@@ -410,6 +484,9 @@ final class ChatService {
     _cancelReconnectTimer();
     _reconnectAttempt = 0;
     _invalidateHistoryOperations();
+    await _networkSubscription?.cancel();
+    _networkSubscription = null;
+    _network = ChatNetwork.unknown;
     await _eventsSubscription?.cancel();
     _eventsSubscription = null;
     await _connectionSubscription?.cancel();
@@ -464,11 +541,12 @@ final class ChatService {
     await _dispatchSingleOutboxMessage(message);
   }
 
-  Future<void> flushOutbox() {
+  Future<void> flushOutbox({bool userInitiated = false}) {
     if (_disposed) {
       return Future<void>.value();
     }
     if (!_isGatewayConnected) {
+      if (userInitiated) return reconnectNow();
       _scheduleReconnectIfNeeded();
       return Future<void>.value();
     }
@@ -508,7 +586,7 @@ final class ChatService {
       conversationId: validatedId,
       text: retryTurnCommandText,
     );
-    unawaited(flushOutbox());
+    unawaited(flushOutbox(userInitiated: true));
     return queued;
   }
 
@@ -622,11 +700,38 @@ final class ChatService {
   bool _isTargetStale(ChatGatewayTarget target) =>
       _disposed || !identical(_activeTarget, target);
 
-  Future<void> _attemptConnect(ChatGatewayTarget target) async {
-    if (_isTargetStale(target) || _connectInFlight) {
+  bool get _sessionReady =>
+      _isGatewayConnected && _connectionSnapshot.isConnected;
+
+  Future<void> _attemptConnect(
+    ChatGatewayTarget target,
+    _ConnectTrigger trigger,
+  ) {
+    return _connectTask ??= _runConnect(target, trigger).whenComplete(() {
+      _connectTask = null;
+      if (_isTargetStale(target) || _authenticationFailed || _sessionReady) {
+        return;
+      }
+      _scheduleRecovery(target, networkChanged: _networkChangedDuringConnect);
+    });
+  }
+
+  Future<void> _runConnect(
+    ChatGatewayTarget target,
+    _ConnectTrigger trigger,
+  ) async {
+    if (trigger == _ConnectTrigger.replace) await _gatewayClient.disconnect();
+    if (trigger == _ConnectTrigger.attach ||
+        trigger == _ConnectTrigger.replace) {
+      await _outbox.resetInFlightToPending(updatedAt: _clock.now());
+    }
+    if (trigger != _ConnectTrigger.automatic) await _refreshNetwork(target);
+    if (_isTargetStale(target) ||
+        _network == ChatNetwork.offline ||
+        _sessionReady) {
       return;
     }
-    _connectInFlight = true;
+    _networkChangedDuringConnect = false;
     _setConnectionSnapshot(
       ChatConnectionSnapshot(
         state: ChatGatewayConnectionState.connecting,
@@ -640,14 +745,15 @@ final class ChatService {
       if (_isTargetStale(target)) {
         return;
       }
-      _reconnectAttempt = 0;
       _cancelReconnectTimer();
       _setConnectionSnapshot(const ChatConnectionSnapshot.connected());
       await _outbox.resetInFlightToPending(updatedAt: _clock.now());
+      if (_isTargetStale(target) || !_isGatewayConnected) return;
       await syncConversations();
       if (_isTargetStale(target) || !_isGatewayConnected) {
         return;
       }
+      _reconnectAttempt = 0;
       unawaited(refreshCommands());
       await flushOutbox();
     } on ChatGatewayUnavailableException catch (error) {
@@ -655,11 +761,10 @@ final class ChatService {
         return;
       }
       _markUnreachable(reason: error.reason, detail: error.message);
-      _scheduleBackoffReconnect(target);
     } on ChatUnauthorizedException catch (error) {
-      if (_isTargetStale(target)) {
-        return;
-      }
+      if (_isTargetStale(target)) return;
+      _authenticationFailed = true;
+      _cancelReconnectTimer();
       _markUnreachable(
         reason: ChatUnreachableReason.hermes,
         detail: error.message,
@@ -672,9 +777,6 @@ final class ChatService {
         reason: ChatUnreachableReason.hermes,
         detail: error.message,
       );
-      _scheduleBackoffReconnect(target);
-    } finally {
-      _connectInFlight = false;
     }
   }
 
@@ -755,7 +857,9 @@ final class ChatService {
         message.clientMessageId,
         updatedAt: _clock.now(),
       );
-      if (!_connectInFlight && _activeTarget != null && !_isGatewayConnected) {
+      if (_connectTask == null &&
+          _activeTarget != null &&
+          !_isGatewayConnected) {
         _markUnreachable(reason: error.reason, detail: error.message);
         _scheduleReconnectIfNeeded();
       }
@@ -1180,9 +1284,8 @@ final class ChatService {
 
   void _handleConnectionStateChanged(ChatGatewayConnectionState state) {
     if (state == ChatGatewayConnectionState.connected) {
-      if (_connectInFlight) {
-        return;
-      }
+      if (_connectTask != null) return;
+      _authenticationFailed = false;
       _reconnectAttempt = 0;
       _cancelReconnectTimer();
       _setConnectionSnapshot(const ChatConnectionSnapshot.connected());
@@ -1196,11 +1299,8 @@ final class ChatService {
     _invalidateHistoryOperations();
     _clearAllLiveState();
     _clearAllHistoryStates();
-    if (_disposed || _connectInFlight) {
-      return;
-    }
     final target = _activeTarget;
-    if (target == null || !wasConnected) {
+    if (target == null || !wasConnected || _authenticationFailed) {
       return;
     }
     unawaited(_outbox.resetInFlightToPending(updatedAt: _clock.now()));
@@ -1209,6 +1309,11 @@ final class ChatService {
           _connectionSnapshot.unreachableReason ?? ChatUnreachableReason.hermes,
       detail: _connectionSnapshot.detail,
     );
+    if (_connectTask != null) return;
+    if (_network == ChatNetwork.offline) {
+      _pauseOffline();
+      return;
+    }
     _scheduleReconnect(target, delay: Duration.zero);
   }
 
@@ -1236,21 +1341,30 @@ final class ChatService {
 
   void _scheduleReconnectIfNeeded() {
     final target = _activeTarget;
-    if (_disposed ||
-        target == null ||
-        _connectInFlight ||
+    if (target == null ||
+        _authenticationFailed ||
+        _connectTask != null ||
         _reconnectTimer != null) {
       return;
     }
-    _scheduleBackoffReconnect(target);
+    _scheduleRecovery(target);
   }
 
-  void _scheduleBackoffReconnect(ChatGatewayTarget target) {
-    _reconnectAttempt += 1;
-    _scheduleReconnect(
-      target,
-      delay: _reconnectPolicy.delayForAttempt(_reconnectAttempt),
-    );
+  void _scheduleRecovery(
+    ChatGatewayTarget target, {
+    bool networkChanged = false,
+  }) {
+    if (_network == ChatNetwork.offline) {
+      _pauseOffline();
+      return;
+    }
+    final delay = networkChanged
+        ? networkChangeDelay
+        : _reconnectPolicy.delayForAttempt(
+            ++_reconnectAttempt,
+            foreground: _foreground,
+          );
+    _scheduleReconnect(target, delay: delay);
   }
 
   void _scheduleReconnect(ChatGatewayTarget target, {required Duration delay}) {
@@ -1258,13 +1372,14 @@ final class ChatService {
       return;
     }
     _cancelReconnectTimer();
-    _reconnectTimer = _delayScheduler.schedule(delay, () {
+    late final ChatTimerHandle timer;
+    timer = _delayScheduler.schedule(delay, () {
+      if (!identical(timer, _reconnectTimer)) return;
       _reconnectTimer = null;
-      if (_isTargetStale(target)) {
-        return;
-      }
-      unawaited(_attemptConnect(target));
+      if (_isTargetStale(target) || _authenticationFailed) return;
+      unawaited(_attemptConnect(target, _ConnectTrigger.automatic));
     });
+    _reconnectTimer = timer;
   }
 
   void _cancelReconnectTimer() {

@@ -99,15 +99,23 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncHistory();
     });
+    _updateForeground();
     unawaited(_attachGateway(widget.gateway));
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        !widget.chatController.connectionSnapshot.isConnected) {
-      unawaited(widget.chatController.reconnectNow());
-    }
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _updateForeground();
+
+  void _updateForeground() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    widget.chatController.setForeground(
+      active:
+          _bubbleOpen ||
+          state == null ||
+          state == AppLifecycleState.resumed ||
+          (isDesktop && state == AppLifecycleState.inactive),
+    );
   }
 
   @override
@@ -126,6 +134,10 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncHistory();
       });
+    }
+    if (oldWidget.bubbles != widget.bubbles ||
+        oldWidget.chatController != widget.chatController) {
+      _updateForeground();
     }
     final next = _currentSnapshot();
     if (next != _gatewaySnapshot.value) {
@@ -191,6 +203,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   }
 
   void _syncBubbleNavigation() {
+    _updateForeground();
     if (_bubbleOpen) {
       _removeBackEntries();
       return;
