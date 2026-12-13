@@ -49,6 +49,10 @@ import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:apollo/updates/data/android_updates.dart';
+import 'package:apollo/updates/data/github_desktop_releases.dart';
+import 'package:apollo/updates/data/shared_preferences_update_store.dart';
+import 'package:apollo/updates/domain/desktop_updates.dart';
+import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:audio_waveforms/audio_waveforms.dart' show PlayerController;
 import 'package:audioplayers/audioplayers.dart' show AudioPlayer;
 import 'package:file_picker/file_picker.dart';
@@ -58,6 +62,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -215,6 +220,30 @@ Future<void> main() async {
   );
   await bubbles?.initialize();
 
+  const window = MethodChannel('apollo/window');
+  Future<bool> launch(Uri uri) =>
+      launchUrl(uri, mode: LaunchMode.externalApplication);
+  UpdatePlatform? updates;
+  if (config.isProd && android) {
+    updates = const AndroidUpdates(MethodChannel('apollo/updates'));
+  } else if (config.isProd && isDesktop) {
+    final releases = GitHubDesktopReleases(
+      package: defaultTargetPlatform == TargetPlatform.macOS
+          ? DesktopPackage.macOS
+          : DesktopPackage.windows,
+      createClient: http.Client.new,
+      cacheDirectory: getApplicationCacheDirectory,
+      launch: launch,
+    );
+    updates = DesktopUpdates(
+      installedVersion: () => window.invokeMethod<String>('appVersion'),
+      store: SharedPreferencesUpdateStore(preferences),
+      latestRelease: releases.latest,
+      packages: releases,
+      now: DateTime.now,
+    );
+  }
+
   final repository = StaticAppInfoRepository(
     appInfo: AppInfo(title: config.appName, message: 'Hello, Apollo!'),
   );
@@ -230,21 +259,17 @@ Future<void> main() async {
         createRecorder: AudioRecorder.new,
       ),
       child: ExternalLinks(
-        launch: (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+        launch: launch,
         child: ApolloApp(
           config: config,
           appInfoRepository: repository,
           appearanceController: appearanceController,
-          windowBuilder: isDesktop
-              ? desktopTitleBar(const MethodChannel('apollo/window'))
-              : null,
+          windowBuilder: isDesktop ? desktopTitleBar(window) : null,
           pairingController: pairingController,
           chatController: chatController,
           push: push,
           bubbles: bubbles,
-          updates: android && config.isProd
-              ? const AndroidUpdates(MethodChannel('apollo/updates'))
-              : null,
+          updates: updates,
         ),
       ),
     ),

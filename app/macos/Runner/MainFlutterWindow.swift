@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import Foundation
 import IOKit.hidsystem
 
 class MainFlutterWindow: NSWindow {
@@ -34,6 +35,10 @@ class MainFlutterWindow: NSWindow {
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "appVersion" {
+        result(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        return
+      }
       guard call.method == "setTitleBar" else {
         result(FlutterMethodNotImplemented)
         return

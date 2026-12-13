@@ -4,13 +4,23 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:apollo/updates/presentation/update_scope.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
-Future<void> openUpdates(NavigatorState navigator) => navigator.push<void>(
-  MaterialPageRoute<void>(builder: (_) => const _UpdateScreen()),
-);
+Future<void> openUpdates(NavigatorState navigator) {
+  if (isDesktop) {
+    return showDialog<void>(
+      context: navigator.context,
+      builder: (_) => const _UpdateScreen(),
+    );
+  }
+  return navigator.push<void>(
+    MaterialPageRoute<void>(builder: (_) => const _UpdateScreen()),
+  );
+}
 
 String _summary(UpdateView view) {
   final status = view.status;
@@ -37,15 +47,22 @@ class UpdateSettingsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final available = UpdateScope.maybeOf(context)?.status?.version != null;
+    final tooltip = available ? 'Settings, update available' : 'Settings';
     return Badge(
       isLabelVisible: available,
       backgroundColor: context.apolloColors.accent,
       smallSize: _updateDotSize,
-      child: ApolloRoundIconButton(
-        tooltip: available ? 'Settings, update available' : 'Settings',
-        onPressed: onPressed,
-        icon: const Icon(Icons.tune_rounded),
-      ),
+      child: isDesktop
+          ? IconButton(
+              tooltip: tooltip,
+              onPressed: onPressed,
+              icon: const Icon(Icons.tune_rounded, size: 20),
+            )
+          : ApolloRoundIconButton(
+              tooltip: tooltip,
+              onPressed: onPressed,
+              icon: const Icon(Icons.tune_rounded),
+            ),
     );
   }
 }
@@ -99,6 +116,13 @@ class _UpdateScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final view = UpdateScope.maybeOf(context)!;
     final colors = context.apolloColors;
+    if (isDesktop) {
+      return Dialog(
+        insetPadding: const EdgeInsets.all(22),
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: _content(context, view, colors),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Updates'),
@@ -111,59 +135,79 @@ class _UpdateScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 22, 14, 24),
-          children: [
-            if (view.status case final status?) ...[
-              ApolloGroupedCard(
-                rows: [
-                  ApolloInfoRow(
-                    label: 'Installed',
-                    value: status.installed,
-                    isMono: true,
-                  ),
-                  ApolloInfoRow(
-                    label: 'Last checked',
-                    value: _checked(context, status.checked),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              _Release(view: view, status: status),
-              const SizedBox(height: 22),
-              _Preferences(view: view, status: status),
-              if (status.notes case final notes? when notes.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 22, 12, 8),
-                  child: Text(
-                    'Release notes',
-                    style: ApolloTypography.sectionLabel(colors),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: SelectableText(
-                    notes,
-                    style: ApolloTypography.message(colors),
-                  ),
-                ),
-              ],
-            ] else if (view.error case final error?) ...[
-              Text(
-                error,
-                style: ApolloTypography.body(colors)
-                    .copyWith(color: colors.alert),
-              ),
-              const SizedBox(height: 14),
-              ApolloButton(label: 'Retry', onPressed: view.refresh),
-            ] else
-              const Center(child: CircularProgressIndicator()),
-          ],
-        ),
-      ),
+      body: SafeArea(child: _content(context, view, colors)),
     );
   }
+
+  Widget _content(BuildContext context, UpdateView view, ApolloColors colors) =>
+      ListView(
+        shrinkWrap: isDesktop,
+        padding: isDesktop
+            ? const EdgeInsets.all(24)
+            : const EdgeInsets.fromLTRB(14, 22, 14, 24),
+        children: [
+          if (isDesktop) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Updates', style: ApolloTypography.title(colors)),
+                ),
+                ApolloRoundIconButton(
+                  tooltip: 'Close',
+                  transparent: true,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (view.status case final status?) ...[
+            ApolloGroupedCard(
+              rows: [
+                ApolloInfoRow(
+                  label: 'Installed',
+                  value: status.installed,
+                  isMono: true,
+                ),
+                ApolloInfoRow(
+                  label: 'Last checked',
+                  value: _checked(context, status.checked),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            _Release(view: view, status: status),
+            const SizedBox(height: 22),
+            _Preferences(view: view, status: status),
+            if (status.notes case final notes? when notes.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 22, 12, 8),
+                child: Text(
+                  'Release notes',
+                  style: ApolloTypography.sectionLabel(colors),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: SelectableText(
+                  notes,
+                  style: ApolloTypography.message(colors),
+                ),
+              ),
+            ],
+          ] else if (view.error case final error?) ...[
+            Text(
+              error,
+              style: ApolloTypography.body(colors)
+                  .copyWith(color: colors.alert),
+            ),
+            const SizedBox(height: 14),
+            ApolloButton(label: 'Retry', onPressed: view.refresh),
+          ] else
+            const Center(child: CircularProgressIndicator()),
+        ],
+      );
 
   String _checked(BuildContext context, DateTime? checked) {
     if (checked == null) return 'Never';
@@ -185,6 +229,7 @@ class _Release extends StatelessWidget {
     final ready = status.phase == UpdatePhase.ready;
     final idle = status.phase == UpdatePhase.idle;
     final permission = ready && !status.allowed;
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
     final size = status.size;
     final sizeLabel = size == null
         ? ''
@@ -203,6 +248,20 @@ class _Release extends StatelessWidget {
                   'Apollo $version$sizeLabel',
                   style: ApolloTypography.rowValue(colors),
                 ),
+              if (isDesktop && status.version != null) ...[
+                const SizedBox(height: 8),
+                SelectableText(
+                  mac
+                      ? 'Open the disk image, quit Apollo, then drag '
+                            'Apollo to Applications to replace it.\n'
+                            'For Homebrew installs, run\n'
+                            'brew upgrade --cask jeph/tap/apollo'
+                      : 'Open the ZIP, quit Apollo, then extract the entire '
+                            'Apollo folder to a new location and run '
+                            'apollo.exe. The Windows build is unsigned.',
+                  style: ApolloTypography.rowValue(colors),
+                ),
+              ],
               if (permission) ...[
                 const SizedBox(height: 8),
                 Text(
@@ -229,10 +288,16 @@ class _Release extends StatelessWidget {
           const SizedBox(height: 14),
           if (permission)
             _button('Open settings', UpdateAction.permission)
+          else if (ready && isDesktop)
+            _button('Open ZIP', UpdateAction.install)
           else if (ready)
             _button('Install', UpdateAction.install)
           else if (status.version != null)
-            _button('Update now', UpdateAction.download),
+            _button(switch (defaultTargetPlatform) {
+              TargetPlatform.macOS => 'Download DMG in browser',
+              TargetPlatform.windows => 'Download update',
+              _ => 'Update now',
+            }, UpdateAction.download),
           _CheckButton(view: view, status: status),
         ],
       ],
@@ -357,9 +422,9 @@ class _Preferences extends StatelessWidget {
                 downloads: status.downloads,
               ),
             ),
-            if (status.checks)
+            if (status.checks && defaultTargetPlatform != TargetPlatform.macOS)
               toggle(
-                'Auto-download on Wi-Fi',
+                isDesktop ? 'Download automatically' : 'Auto-download on Wi-Fi',
                 value: status.downloads,
                 onTap: () => view.preferences(
                   checks: status.checks,
