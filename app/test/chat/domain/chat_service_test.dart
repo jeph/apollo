@@ -9,6 +9,7 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1105,6 +1106,146 @@ void main() {
 
         await stack.service.disconnect();
         expect(stack.service.historyStates, isEmpty);
+      },
+    );
+
+    test(
+      'should retain live messages and deletions across a stale sync snapshot',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        final time = stack.clock.now();
+        final removed = ChatConversationSummary(
+          conversationId: 'removed',
+          createdAt: time,
+          updatedAt: time,
+        );
+        stack.gatewayClient.syncedConversations = [removed];
+        await stack.service.connect(_buildTarget());
+        final pending = stack.gatewayClient.pendingSync =
+            Completer<ChatSyncSnapshot>();
+        final syncing = stack.service.syncConversations();
+        final arrived = stack.service.watchRecordedMessages().first;
+        stack.gatewayClient
+          ..emitEvent(
+            ChatConversationEvent(
+              conversationId: 'removed',
+              action: ChatConversationAction.deleted,
+              timestamp: time,
+            ),
+          )
+          ..emitEvent(
+            ChatIncomingMessageEvent(
+              IncomingChatMessage(
+                conversationId: 'new',
+                serverMessageId: 4,
+                content: 'Live reply',
+                role: ChatMessageRole.assistant,
+                createdAt: time,
+              ),
+            ),
+          );
+        final live = await arrived;
+        pending.complete(ChatSyncSnapshot(conversations: [removed]));
+        await syncing;
+        expect(await stack.conversations.findById('removed'), isNull);
+        expect(await stack.messages.listByConversation('new'), [live]);
+      },
+    );
+
+    test(
+      'should fill history gaps without overwriting concurrent live entries',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        final time = stack.clock.now();
+        IncomingChatMessage reply(int id, String text) => IncomingChatMessage(
+          conversationId: 'thread',
+          serverMessageId: id,
+          content: text,
+          role: ChatMessageRole.assistant,
+          createdAt: time,
+        );
+        await stack.service.connect(_buildTarget());
+        final started = Completer<void>();
+        final pending = Completer<ChatHistoryPage>();
+        stack.gatewayClient.onFetchHistory = (_) {
+          started.complete();
+          return pending.future;
+        };
+        final opening = stack.service.reconcileConversationOnOpen('thread');
+        await started.future;
+        final arrived = stack.service.watchRecordedMessages().firstWhere(
+          (m) => m.serverMessageId == 3,
+        );
+        stack.gatewayClient
+          ..emitEvent(ChatIncomingMessageEvent(reply(2, 'Live edit')))
+          ..emitEvent(ChatIncomingMessageEvent(reply(3, 'New reply')));
+        await arrived;
+        pending.complete(
+          ChatHistoryPage(
+            conversationId: 'thread',
+            unchanged: false,
+            hasMore: false,
+            fingerprint: 'v2:older',
+            messages: [reply(1, 'Older'), reply(2, 'Stale')],
+          ),
+        );
+        await opening;
+        final stored = await stack.messages.listByConversation('thread');
+        expect(stored.map((m) => m.content), [
+          'Older',
+          'Live edit',
+          'New reply',
+        ]);
+      },
+    );
+
+    test(
+      'should discard a pending delta when the next sync deletes its thread',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        final time = stack.clock.now();
+        IncomingChatMessage reply(int id) => IncomingChatMessage(
+          conversationId: 'thread',
+          serverMessageId: id,
+          role: ChatMessageRole.assistant,
+          content: 'Reply $id',
+          createdAt: time,
+        );
+        await stack.messages.upsert(reply(1));
+        final started = Completer<void>();
+        final pending = Completer<ChatHistoryPage>();
+        stack.gatewayClient
+          ..syncedConversations = [
+            ChatConversationSummary(
+              conversationId: 'thread',
+              latestMessageId: 2,
+              createdAt: time,
+              updatedAt: time,
+            ),
+          ]
+          ..onFetchHistory = (_) {
+            started.complete();
+            return pending.future;
+          };
+        await stack.service.connect(_buildTarget());
+        await started.future;
+        stack.gatewayClient.syncedConversations = [];
+        await stack.service.syncConversations();
+        pending.complete(
+          ChatHistoryPage(
+            conversationId: 'thread',
+            unchanged: false,
+            hasMore: false,
+            fingerprint: 'v2:deleted',
+            messages: [reply(2)],
+          ),
+        );
+        await stack.service.waitForBackgroundSync();
+        expect(await stack.conversations.findById('thread'), isNull);
+        expect(await stack.messages.listByConversation('thread'), isEmpty);
       },
     );
 

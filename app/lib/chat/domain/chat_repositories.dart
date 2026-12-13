@@ -41,8 +41,6 @@ abstract interface class MessageRepository {
     int limit = defaultMessagePageSize,
   });
 
-  Future<int?> findLatestServerMessageId(String conversationId);
-
   Future<ChatMessage> upsert(IncomingChatMessage message);
 
   Future<void> upsertAll(List<IncomingChatMessage> messages);
@@ -94,6 +92,13 @@ abstract interface class OutboxRepository {
   Future<void> deleteByConversation(String conversationId);
 }
 
+typedef HistorySync = ({String conversationId, int cachedId, int? serverId});
+
+typedef ConversationSyncResult = ({
+  Set<String> deletedIds,
+  List<HistorySync> history,
+});
+
 abstract interface class ChatLocalStore {
   Stream<List<InboxCard>> watchInbox();
 
@@ -114,6 +119,7 @@ abstract interface class ChatLocalStore {
     required int? beforeServerMessageId,
     required List<IncomingChatMessage> messages,
     required bool hasMore,
+    Set<int> liveServerIds = const {},
   });
 
   Future<void> enqueueLocalMessage({
@@ -121,9 +127,10 @@ abstract interface class ChatLocalStore {
     required DateTime conversationCreatedAt,
   });
 
-  Future<Set<String>> reconcileSyncedConversations(
-    List<ChatConversationSummary> summaries,
-  );
+  Future<ConversationSyncResult> reconcileSyncedConversations(
+    List<ChatConversationSummary> summaries, {
+    Set<String> updatedDuringSync = const {},
+  });
 
   Future<void> applyConversationEvent(ChatConversationEvent event);
 

@@ -6,6 +6,7 @@ import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
@@ -17,16 +18,51 @@ final class DriftMessageRepository implements MessageRepository {
   @override
   Stream<List<ChatMessage>> watchByConversation(String conversationId) {
     final validatedId = validateConversationId(conversationId);
-    return _selectOrderedMessagesWithSteps(validatedId)
-        .watch()
-        .map(_assembleJoinedMessages);
+    final messages = _db.messagesTable;
+    final steps = _db.activityStepsTable;
+    final updates = _db.tableUpdates(
+      TableUpdateQuery.onAllTables([messages, steps]),
+    );
+    return Stream.multi((sink) {
+      var snapshot = const _Timeline();
+      final changes = Stream<Set<TableUpdate>>.multi((events) {
+        events.add(const {});
+        final sub = updates.listen(
+          events.add,
+          onError: events.addError,
+          onDone: events.close,
+        );
+        events.onCancel = sub.cancel;
+      });
+      final subscription = changes
+          .asyncMap((changes) async {
+            final append =
+                changes.contains(
+                  TableUpdate.onTable(messages, kind: UpdateKind.insert),
+                ) &&
+                changes.every((update) => update.kind == UpdateKind.insert);
+            snapshot = await _readTimeline(
+              validatedId,
+              append ? snapshot : const _Timeline(),
+            );
+            return snapshot.messages;
+          })
+          .distinct(listsEqual)
+          .listen(sink.add, onError: sink.addError, onDone: sink.close);
+      sink
+        ..onPause = subscription.pause
+        ..onResume = subscription.resume
+        ..onCancel = subscription.cancel;
+    });
   }
 
   @override
   Future<List<ChatMessage>> listByConversation(String conversationId) async {
-    final validatedId = validateConversationId(conversationId);
-    final rows = await _selectOrderedMessagesWithSteps(validatedId).get();
-    return _assembleJoinedMessages(rows);
+    final snapshot = await _readTimeline(
+      validateConversationId(conversationId),
+      const _Timeline(),
+    );
+    return snapshot.messages;
   }
 
   @override
@@ -52,34 +88,10 @@ final class DriftMessageRepository implements MessageRepository {
       })
       ..orderBy([(table) => OrderingTerm.desc(table.serverMessageId)])
       ..limit(limit);
-    final descendingRows = await query.get();
-    final orderedRows = descendingRows.reversed.toList(growable: false);
-    final stepsByMessageId = await _loadStepsForMessageIds(
-      orderedRows.map((row) => row.localId).toList(growable: false),
-    );
-    return orderedRows
-        .map(
-          (row) => chatMessageFromRow(
-            row,
-            steps: stepsByMessageId[row.localId] ?? const [],
-          ),
-        )
-        .toList(growable: false);
-  }
-
-  @override
-  Future<int?> findLatestServerMessageId(String conversationId) async {
-    final validatedId = validateConversationId(conversationId);
-    final query = _db.select(_db.messagesTable)
-      ..where(
-        (table) =>
-            table.conversationId.equals(validatedId) &
-            table.serverMessageId.isNotNull(),
-      )
-      ..orderBy([(table) => OrderingTerm.desc(table.serverMessageId)])
-      ..limit(1);
-    final latestRow = await query.getSingleOrNull();
-    return latestRow?.serverMessageId;
+    return await _db.transaction(() async {
+      final descendingRows = await query.get();
+      return await _withSteps(descendingRows.reversed);
+    });
   }
 
   @override
@@ -214,7 +226,9 @@ final class DriftMessageRepository implements MessageRepository {
           ),
         );
     final initialSteps = message.steps ?? const <ActivityStep>[];
-    await _replaceMessageSteps(insertedLocalId, initialSteps);
+    if (initialSteps.isNotEmpty) {
+      await _insertMessageSteps(insertedLocalId, initialSteps);
+    }
     return ChatMessage(
       localId: insertedLocalId,
       conversationId: message.conversationId,
@@ -234,27 +248,37 @@ final class DriftMessageRepository implements MessageRepository {
     required int? serverMessageId,
     required String? clientMessageId,
   }) async {
-    await (_db.update(
-      _db.messagesTable,
-    )..where((table) => table.localId.equals(existing.localId))).write(
-      MessagesTableCompanion(
-        conversationId: Value(incoming.conversationId),
-        serverMessageId: Value(serverMessageId),
-        clientMessageId: Value(clientMessageId),
-        role: Value(chatMessageRoleToStorage(incoming.role)),
-        content: Value(incoming.content),
-        attachmentsJson: Value(encodeMessageAttachments(incoming.attachments)),
-        createdAtMs: Value(toUtcEpochMs(incoming.createdAt)),
-      ),
+    final next = MessageRow(
+      localId: existing.localId,
+      conversationId: incoming.conversationId,
+      serverMessageId: serverMessageId,
+      clientMessageId: clientMessageId,
+      role: chatMessageRoleToStorage(incoming.role),
+      content: incoming.content,
+      attachmentsJson: encodeMessageAttachments(incoming.attachments),
+      createdAtMs: toUtcEpochMs(incoming.createdAt),
     );
-    final List<ActivityStep> resolvedSteps;
+    if (next != existing) {
+      await _db.update(_db.messagesTable).replace(next);
+    }
+    final loaded = await _loadStepsForMessageIds([existing.localId]);
+    final previous = loaded[existing.localId] ?? const <ActivityStep>[];
     final incomingSteps = incoming.steps;
-    if (incomingSteps != null) {
-      await _replaceMessageSteps(existing.localId, incomingSteps);
-      resolvedSteps = incomingSteps;
-    } else {
-      final loaded = await _loadStepsForMessageIds([existing.localId]);
-      resolvedSteps = loaded[existing.localId] ?? const [];
+    if (incomingSteps != null && !listsEqual(previous, incomingSteps)) {
+      await (_db.delete(
+        _db.activityStepsTable,
+      )..where((table) => table.messageLocalId.equals(existing.localId))).go();
+      if (incomingSteps.isNotEmpty) {
+        await _insertMessageSteps(existing.localId, incomingSteps);
+        if (previous.isEmpty) {
+          _db.notifyUpdates({
+            TableUpdate.onTable(
+              _db.activityStepsTable,
+              kind: UpdateKind.update,
+            ),
+          });
+        }
+      }
     }
     return ChatMessage(
       localId: existing.localId,
@@ -264,7 +288,7 @@ final class DriftMessageRepository implements MessageRepository {
       role: incoming.role,
       content: incoming.content,
       createdAt: incoming.createdAt,
-      steps: resolvedSteps,
+      steps: incomingSteps ?? previous,
       attachments: incoming.attachments,
     );
   }
@@ -305,13 +329,19 @@ final class DriftMessageRepository implements MessageRepository {
       latestMessageId: newLatestId,
     );
 
+    final preview = _preview(latestAny);
+    if (conversation.latestMessageId == newLatestId &&
+        conversation.lastReadMessageId == clampedReadId &&
+        conversation.latestMessagePreview == preview) {
+      return;
+    }
     await (_db.update(
       _db.conversationsTable,
     )..where((table) => table.id.equals(conversationId))).write(
       ConversationsTableCompanion(
         latestMessageId: Value(newLatestId),
         lastReadMessageId: Value(clampedReadId),
-        latestMessagePreview: Value(_preview(latestAny)),
+        latestMessagePreview: Value(preview),
       ),
     );
   }
@@ -353,72 +383,51 @@ final class DriftMessageRepository implements MessageRepository {
     )..where((table) => table.localId.equals(localId))).go();
   }
 
-  JoinedSelectStatement<HasResultSet, dynamic> _selectOrderedMessagesWithSteps(
-    String conversationId,
-  ) {
-    final messages = _db.messagesTable;
-    final steps = _db.activityStepsTable;
-    return _db.select(messages).join([
-        leftOuterJoin(steps, steps.messageLocalId.equalsExp(messages.localId)),
-      ])
-      ..where(messages.conversationId.equals(conversationId))
-      ..orderBy([
-        OrderingTerm.asc(messages.serverMessageId),
-        OrderingTerm.asc(messages.createdAtMs),
-        OrderingTerm.asc(messages.localId),
-        OrderingTerm.asc(steps.stepOrder),
-      ]);
-  }
-
-  List<ChatMessage> _assembleJoinedMessages(List<TypedResult> rows) {
-    final messagesById = <int, MessageRow>{};
-    final stepsById = <int, List<ActivityStep>>{};
-    for (final row in rows) {
-      final messageRow = row.readTable(_db.messagesTable);
-      messagesById.putIfAbsent(messageRow.localId, () => messageRow);
-      final stepRow = row.readTableOrNull(_db.activityStepsTable);
-      if (stepRow != null) {
-        stepsById
-            .putIfAbsent(messageRow.localId, () => <ActivityStep>[])
-            .add(activityStepFromRow(stepRow));
+  Future<_Timeline> _readTimeline(String id, _Timeline previous) {
+    return _db.transaction(() async {
+      final messages = _db.messagesTable;
+      final maxId = messages.localId.max();
+      final newest = await (_db.selectOnly(
+        messages,
+      )..addColumns([maxId])).map((row) => row.read(maxId) ?? 0).getSingle();
+      if (newest == previous.lastLocalId) return previous;
+      final List<MessageRow> rows;
+      if (previous.lastLocalId == 0) {
+        rows =
+            await (_db.select(messages)
+                  ..where((row) => row.conversationId.equals(id))
+                  ..orderBy([
+                    (row) => OrderingTerm.asc(row.serverMessageId),
+                    (row) => OrderingTerm.asc(row.createdAtMs),
+                    (row) => OrderingTerm.asc(row.localId),
+                  ]))
+                .get();
+      } else {
+        // Seek by the autoincrement primary key. The conversation index would
+        // scan the entire thread to filter on its trailing local_id column.
+        rows = await _db
+            .customSelect(
+              'SELECT * FROM messages NOT INDEXED '
+              'WHERE local_id > ? AND conversation_id = ? '
+              'ORDER BY server_message_id, created_at_ms, local_id',
+              variables: [Variable(previous.lastLocalId), Variable(id)],
+            )
+            .map((row) => messages.map(row.data))
+            .get();
       }
-    }
-    final ordered = messagesById.values;
-    final timeline = ordered.isNotEmpty && ordered.first.serverMessageId == null
-        ? _mergeTimelineRows(ordered)
-        : ordered;
-    return timeline
-        .map(
-          (row) => chatMessageFromRow(
-            row,
-            steps: stepsById[row.localId] ?? const [],
-          ),
-        )
-        .toList(growable: false);
+      if (rows.isEmpty) return _Timeline(previous.messages, newest);
+      return previous.add(await _withSteps(rows), newest);
+    });
   }
 
-  Iterable<MessageRow> _mergeTimelineRows(Iterable<MessageRow> rows) sync* {
-    // SQLite sorts null IDs first. Interleave those live messages by time
-    // without reordering Hermes history when its clock moves backwards.
-    bool isLiveOnly(MessageRow row) => row.serverMessageId == null;
-    final live = rows.takeWhile(isLiveOnly).iterator;
-    var hasLive = live.moveNext();
-    for (final stored in rows.skipWhile(isLiveOnly)) {
-      while (hasLive && _precedes(live.current, stored)) {
-        yield live.current;
-        hasLive = live.moveNext();
-      }
-      yield stored;
-    }
-    while (hasLive) {
-      yield live.current;
-      hasLive = live.moveNext();
-    }
+  Future<List<ChatMessage>> _withSteps(Iterable<MessageRow> rows) async {
+    final localIds = rows.map((row) => row.localId).toList(growable: false);
+    final steps = await _loadStepsForMessageIds(localIds);
+    return [
+      for (final row in rows)
+        chatMessageFromRow(row, steps: steps[row.localId] ?? const []),
+    ];
   }
-
-  bool _precedes(MessageRow left, MessageRow right) =>
-      left.createdAtMs < right.createdAtMs ||
-      (left.createdAtMs == right.createdAtMs && left.localId < right.localId);
 
   Future<Map<int, List<ActivityStep>>> _loadStepsForMessageIds(
     List<int> localIds,
@@ -426,33 +435,32 @@ final class DriftMessageRepository implements MessageRepository {
     if (localIds.isEmpty) {
       return const {};
     }
-    final stepRows =
-        await (_db.select(_db.activityStepsTable)
-              ..where((table) => table.messageLocalId.isIn(localIds))
-              ..orderBy([
-                (table) => OrderingTerm.asc(table.messageLocalId),
-                (table) => OrderingTerm.asc(table.stepOrder),
-              ]))
-            .get();
     final grouped = <int, List<ActivityStep>>{};
-    for (final row in stepRows) {
-      grouped
-          .putIfAbsent(row.messageLocalId, () => <ActivityStep>[])
-          .add(activityStepFromRow(row));
+    for (
+      var offset = 0;
+      offset < localIds.length;
+      offset += maxMessagePageSize
+    ) {
+      final ids = localIds.skip(offset).take(maxMessagePageSize);
+      final stepRows =
+          await (_db.select(_db.activityStepsTable)
+                ..where((table) => table.messageLocalId.isIn(ids))
+                ..orderBy([
+                  (table) => OrderingTerm.asc(table.messageLocalId),
+                  (table) => OrderingTerm.asc(table.stepOrder),
+                ]))
+              .get();
+      for (final row in stepRows) {
+        (grouped[row.messageLocalId] ??= []).add(activityStepFromRow(row));
+      }
     }
     return grouped;
   }
 
-  Future<void> _replaceMessageSteps(
+  Future<void> _insertMessageSteps(
     int messageLocalId,
     List<ActivityStep> steps,
   ) async {
-    await (_db.delete(
-      _db.activityStepsTable,
-    )..where((table) => table.messageLocalId.equals(messageLocalId))).go();
-    if (steps.isEmpty) {
-      return;
-    }
     await _db.batch((batch) {
       batch.insertAll(_db.activityStepsTable, [
         for (var index = 0; index < steps.length; index++)
@@ -463,6 +471,64 @@ final class DriftMessageRepository implements MessageRepository {
           ),
       ], mode: InsertMode.insertOrReplace);
     });
+  }
+}
+
+final class _Timeline {
+  const new([this.messages = const [], this.lastLocalId = 0]);
+
+  final List<ChatMessage> messages;
+  final int lastLocalId;
+
+  _Timeline add(List<ChatMessage> incoming, int latest) {
+    final firstId = incoming.first.serverMessageId;
+    if (firstId != null && messages.isEmpty) return _Timeline(incoming, latest);
+    final lastId = messages.lastOrNull?.serverMessageId;
+    if (firstId != null &&
+        lastId != null &&
+        firstId > lastId &&
+        !messages.any(_live)) {
+      return _Timeline([...messages, ...incoming], latest);
+    }
+
+    final live = _merge(messages.where(_live), incoming.where(_live), _byTime);
+    final stored = _merge(
+      messages.where(_stored),
+      incoming.where(_stored),
+      (a, b) => a.serverMessageId!.compareTo(b.serverMessageId!),
+    );
+    return _Timeline(
+      _merge(live, stored, _byTime).toList(growable: false),
+      latest,
+    );
+  }
+
+  static bool _live(ChatMessage message) => message.serverMessageId == null;
+  static bool _stored(ChatMessage message) => message.serverMessageId != null;
+
+  static Iterable<ChatMessage> _merge(
+    Iterable<ChatMessage> left,
+    Iterable<ChatMessage> right,
+    Comparator<ChatMessage> compare,
+  ) sync* {
+    final cursor = left.iterator;
+    var hasLeft = cursor.moveNext();
+    for (final message in right) {
+      while (hasLeft && compare(cursor.current, message) < 0) {
+        yield cursor.current;
+        hasLeft = cursor.moveNext();
+      }
+      yield message;
+    }
+    while (hasLeft) {
+      yield cursor.current;
+      hasLeft = cursor.moveNext();
+    }
+  }
+
+  static int _byTime(ChatMessage a, ChatMessage b) {
+    final order = a.createdAt.compareTo(b.createdAt);
+    return order == 0 ? a.localId.compareTo(b.localId) : order;
   }
 }
 
