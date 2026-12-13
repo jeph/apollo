@@ -57,6 +57,10 @@ bool FlutterWindow::OnCreate() {
                                    &flutter::StandardMethodCodec::GetInstance());
   channel.SetMethodCallHandler([window = GetHandle()](const auto& call,
                                                      auto result) {
+    if (call.method_name() == "appVersion") {
+      result->Success(flutter::EncodableValue(FLUTTER_VERSION));
+      return;
+    }
     if (call.method_name() != "setTitleBar") {
       result->NotImplemented();
       return;

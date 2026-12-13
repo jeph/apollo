@@ -504,11 +504,7 @@ class _DesktopFooter extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          IconButton(
-            tooltip: 'Settings',
-            onPressed: onOpenSettings,
-            icon: const Icon(Icons.tune_rounded, size: 20),
-          ),
+          UpdateSettingsButton(onPressed: onOpenSettings),
         ],
       ),
     );

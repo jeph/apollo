@@ -8,6 +8,7 @@ import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -377,6 +378,7 @@ class _DesktopPairingScreenState extends State<DesktopPairingScreen> {
                 ),
               ],
             ),
+            const UpdatesEntry(),
           ],
         ),
       ),
