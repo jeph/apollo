@@ -1,5 +1,4 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
@@ -138,11 +137,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
           ChatTopBar(
             title: 'Inbox',
             onOpenMenu: widget.onOpenMenu,
-            trailing: ApolloRoundIconButton(
-              tooltip: 'New conversation',
-              onPressed: widget.onStartNewConversation,
-              icon: const Icon(Icons.add_comment_outlined),
-            ),
+            onStartNewConversation: widget.onStartNewConversation,
           ),
           Expanded(
             child: SafeArea(

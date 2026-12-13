@@ -5,6 +5,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
@@ -419,10 +420,19 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
             child: _buildPane(context),
           );
           if (isDesktop) return pane;
-          return _ChatPageStack(
-            depth: controller.previousPages.length,
-            previous: controller.previousPages.lastOrNull,
-            child: pane,
+          return FloatingChatControls(
+            onOpenMenu: () => _openConversations(context),
+            onStartNewConversation: pane.child is NewConversationScreen
+                ? null
+                : controller.startNewConversation,
+            hidden:
+                pane.child is ConversationScreen &&
+                ChatTopBar.compactInput(MediaQuery.of(context)),
+            child: _ChatPageStack(
+              depth: controller.previousPages.length,
+              previous: controller.previousPages.lastOrNull,
+              child: pane,
+            ),
           );
         },
       ),

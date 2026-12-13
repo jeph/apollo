@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
@@ -416,9 +415,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
 
     final media = MediaQuery.of(context);
-    final compactInput =
-        media.viewInsets.bottom > 0 &&
-        media.size.height - media.viewInsets.bottom < 360;
+    final compactInput = ChatTopBar.compactInput(media);
     return Scaffold(
       body: Column(
         children: [
@@ -428,11 +425,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ChatTopBar(
               onOpenMenu: onOpenMenu,
               title: title,
-              trailing: ApolloRoundIconButton(
-                tooltip: 'New conversation',
-                onPressed: widget.onStartNewConversation,
-                icon: const Icon(Icons.add_comment_outlined),
-              ),
+              onStartNewConversation: widget.onStartNewConversation,
             ),
           Expanded(child: _buildThread(rows, compactInput: compactInput)),
         ],

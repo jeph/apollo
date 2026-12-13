@@ -119,7 +119,14 @@ void main() {
       await tap(tester, find.text('Dinner plans'));
       await tap(tester, find.byTooltip('Conversations'));
       await tap(tester, find.text('Lease renewal'));
-      await tap(tester, find.byTooltip('Conversations'));
+      final menu = find.byTooltip('Conversations');
+      final newChat = find.descendant(
+        of: find.byType(ChatShell),
+        matching: find.byTooltip('New conversation'),
+      );
+      final menuRect = tester.getRect(menu);
+      final newChatRect = tester.getRect(newChat);
+      await tap(tester, menu);
       await tester.tap(find.text('Dinner plans'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -128,6 +135,8 @@ void main() {
       final lease = find.byKey(const ValueKey<Object?>('Lease'));
       expect(tester.getRect(dinner).left, inExclusiveRange(0, 390));
       expect(tester.getRect(lease).left, inExclusiveRange(-390, 0));
+      expect(tester.getRect(menu), menuRect);
+      expect(tester.getRect(newChat), newChatRect);
       await settleLiveStreams(tester);
       expect(tester.getRect(dinner).left, 0);
       expect(lease, findsNothing);
@@ -137,6 +146,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.getRect(dinner).left, inExclusiveRange(0, 390));
       expect(tester.getRect(lease).left, inExclusiveRange(-390, 0));
+      expect(tester.getRect(menu), menuRect);
+      expect(tester.getRect(newChat), newChatRect);
       await settleLiveStreams(tester);
       expect(tester.getRect(lease).left, 0);
       expect(dinner, findsNothing);
@@ -490,6 +501,7 @@ void main() {
       );
       expect(compact.bottom, lessThanOrEqualTo(220));
       expect(compact.height, greaterThan(140));
+      expect(find.byTooltip('New conversation'), findsNothing);
     });
   });
   group('ConversationsScreen', () {
