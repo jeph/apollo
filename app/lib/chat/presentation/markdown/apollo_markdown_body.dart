@@ -31,10 +31,12 @@ class ApolloMarkdownBody extends StatelessWidget {
     final colors = context.apolloColors;
     final brightness = Theme.of(context).brightness;
     final codeHighlighter = highlighter ?? ApolloCodeHighlighter.shared;
+    final selectLocally =
+        selectable && SelectionContainer.maybeOf(context) == null;
 
     return MarkdownBody(
       data: data,
-      selectable: selectable,
+      selectable: selectLocally,
       softLineBreak: true,
       extensionSet: md.ExtensionSet.gitHubFlavored,
       styleSheet: _styles[colors] ??= _buildStyleSheet(colors),
@@ -44,7 +46,7 @@ class ApolloMarkdownBody extends StatelessWidget {
           colors: colors,
           brightness: brightness,
           highlighter: codeHighlighter,
-          selectable: selectable,
+          selectable: selectLocally,
         ),
       },
     );
@@ -240,11 +242,13 @@ class _ApolloCodeBlockCardState extends State<_ApolloCodeBlockCard>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          _CodeBlockHeader(
-            label: label,
-            copied: isCopied,
-            colors: colors,
-            onCopy: () => unawaited(copyTextWithFeedback(widget.code)),
+          SelectionContainer.disabled(
+            child: _CodeBlockHeader(
+              label: label,
+              copied: isCopied,
+              colors: colors,
+              onCopy: () => unawaited(copyTextWithFeedback(widget.code)),
+            ),
           ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

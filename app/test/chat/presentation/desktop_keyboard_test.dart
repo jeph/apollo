@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -67,6 +69,119 @@ Future<void> _pumpComposer(
 }
 
 void main() {
+  group('Transcript selection', () {
+    String? copied;
+
+    Future<void> showTranscript(
+      WidgetTester tester,
+      List<String> replies,
+    ) async {
+      copied = null;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            final args = call.arguments as Map<Object?, Object?>;
+            copied = args['text'] as String?;
+          }
+          return null;
+        },
+      );
+      final time = DateTime(2026, 12, 12);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ApolloTheme.dark(),
+          home: ConversationScreen(
+            conversation: null,
+            timeline: [
+              PersistedMessageEntry(
+                ChatMessage(
+                  localId: 1,
+                  conversationId: 'selection',
+                  role: ChatMessageRole.user,
+                  content: 'Show me',
+                  createdAt: time,
+                ),
+              ),
+              for (final (index, reply) in replies.indexed)
+                PersistedMessageEntry(
+                  ChatMessage(
+                    localId: index + 2,
+                    conversationId: 'selection',
+                    role: ChatMessageRole.assistant,
+                    content: reply,
+                    createdAt: time,
+                  ),
+                ),
+            ],
+            isWorking: false,
+            onOpenMenu: () {},
+            onStartNewConversation: () {},
+            onSubmitMessage: (_, {required attachments}) async => true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> dragAndCopy(WidgetTester tester, Offset end) async {
+      final start =
+          tester.getTopLeft(find.text('Show me')) + const Offset(1, 8);
+      final mouse = await tester.startGesture(
+        start,
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveTo(start + const Offset(0, 12));
+      await tester.pump();
+      await mouse.moveTo(end);
+      await tester.pumpAndSettle();
+      await mouse.up();
+      await tester.pumpAndSettle();
+      await _chord(
+        tester,
+        Theme.of(tester.element(_input)).platform == TargetPlatform.macOS
+            ? LogicalKeyboardKey.metaLeft
+            : LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.keyC,
+      );
+    }
+
+    testWidgets(
+      'should copy one drag across messages, paragraphs and code in order',
+      (tester) async {
+        await showTranscript(tester, [
+          'First **step**\n\nSecond step\n\n```dart\nprint(42);\n```\n\nDone',
+        ]);
+        final end =
+            tester.getBottomRight(find.text('Done')) - const Offset(1, 8);
+
+        await dragAndCopy(tester, end);
+
+        expect(copied, 'Show me\nFirst step\nSecond step\nprint(42);\nDone');
+      },
+      variant: _desktop,
+    );
+
+    testWidgets(
+      'should keep the start of a selection when dragging past the viewport',
+      (tester) async {
+        final replies = List.generate(40, (index) => 'Step ${index + 1}');
+        await showTranscript(tester, replies);
+        final history = find.byType(CustomScrollView);
+        await tester.drag(history, const Offset(0, 2600));
+        await tester.pumpAndSettle();
+
+        await dragAndCopy(
+          tester,
+          tester.getRect(history).bottomCenter + const Offset(0, 40),
+        );
+
+        expect(copied?.trimRight(), ['Show me', ...replies].join('\n'));
+      },
+      variant: _desktop,
+    );
+  });
+
   group('Desktop composer', () {
     testWidgets('should center the hint and a single line with the controls', (
       tester,

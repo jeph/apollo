@@ -19,6 +19,7 @@ import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/inbox/presentation/inbox_card_view.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -343,7 +344,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
       _LiveActivityTailRow(:final steps, :final activePrompt, :final isFirst) =>
         Padding(
           padding: EdgeInsets.only(top: isFirst ? 0 : 12),
-          child: LiveActivityLine(steps: steps, activePrompt: activePrompt),
+          child: SelectionContainer.disabled(
+            child: LiveActivityLine(steps: steps, activePrompt: activePrompt),
+          ),
         ),
       _StreamingTailRow(:final streamingText, :final isFirst) => Padding(
         padding: EdgeInsets.only(top: isFirst ? 0 : 12),
@@ -465,26 +468,32 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   Widget _buildTimeline(_ConversationRows rows) {
-    final list = NotificationListener<ScrollNotification>(
-      onNotification: _handleScrollNotification,
-      child: CustomScrollView(
-        controller: _scrollController,
-        reverse: true,
-        shrinkWrap: true,
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-            sliver: _HistoryList(
-              key: _listKey,
-              delegate: SliverChildBuilderDelegate(
-                (context, index) => _buildRow(rows[rows.length - 1 - index]),
-                childCount: rows.length,
-                findChildIndexCallback: rows.findIndex,
-              ),
+    final history = CustomScrollView(
+      controller: _scrollController,
+      reverse: true,
+      shrinkWrap: true,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+          sliver: _HistoryList(
+            key: _listKey,
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final row = _buildRow(rows[rows.length - 1 - index]);
+                return isDesktop
+                    ? _SelectableRow(key: row.key, child: row)
+                    : row;
+              },
+              childCount: rows.length,
+              findChildIndexCallback: rows.findIndex,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+    final list = NotificationListener<ScrollNotification>(
+      onNotification: _handleScrollNotification,
+      child: isDesktop ? SelectionArea(child: history) : history,
     );
     return _inOverlay
         ? list
@@ -536,6 +545,76 @@ class _ConversationScreenState extends State<ConversationScreen> {
         errorText: widget.composerError,
       ),
     );
+  }
+}
+
+class _SelectableRow extends StatefulWidget {
+  const new({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<_SelectableRow> createState() => _SelectableRowState();
+}
+
+class _SelectableRowState extends State<_SelectableRow> {
+  final _selection = _MessageSelection();
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SelectionContainer(delegate: _selection, child: widget.child);
+}
+
+class _MessageSelection extends StaticSelectionContainerDelegate {
+  bool _startPastMessage = false;
+  bool _endPastMessage = false;
+
+  @override
+  SelectionResult dispatchSelectionEvent(SelectionEvent event) {
+    if (event is SelectionEdgeUpdateEvent) {
+      final bottom = MatrixUtils.transformPoint(
+        getTransformTo(null),
+        containerSize.bottomLeft(Offset.zero),
+      );
+      final below = event.globalPosition.dy > bottom.dy;
+      if (event.type == SelectionEventType.startEdgeUpdate) {
+        _startPastMessage = below;
+      } else {
+        _endPastMessage = below;
+      }
+    } else {
+      _startPastMessage = false;
+      _endPastMessage = event is SelectAllSelectionEvent;
+    }
+    return super.dispatchSelectionEvent(event);
+  }
+
+  @override
+  SelectedContent? getSelectedContent() {
+    final text = StringBuffer();
+    Rect? previous;
+    for (final block in selectables) {
+      final part = block.getSelectedContent()?.plainText;
+      if (part == null || part.isEmpty) continue;
+      final bounds = MatrixUtils.transformRect(
+        getTransformFrom(block),
+        block.boundingBoxes.first,
+      );
+      if (previous != null) {
+        text.write(bounds.top >= previous.bottom ? '\n' : ' ');
+      }
+      text.write(part);
+      previous = bounds;
+    }
+    if (text.isEmpty) return null;
+    if (_startPastMessage || _endPastMessage) text.writeln();
+    return SelectedContent(plainText: text.toString());
   }
 }
 
@@ -841,10 +920,12 @@ class _TimelineItemState extends State<_TimelineItem> {
           if (widget.showDaySeparator)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
-              child: Text(
-                formatLongCalendarDate(widget.entry.createdAt.toLocal()),
-                textAlign: TextAlign.center,
-                style: ApolloTypography.caption(context.apolloColors),
+              child: SelectionContainer.disabled(
+                child: Text(
+                  formatLongCalendarDate(widget.entry.createdAt.toLocal()),
+                  textAlign: TextAlign.center,
+                  style: ApolloTypography.caption(context.apolloColors),
+                ),
               ),
             ),
           _content!,
@@ -934,17 +1015,17 @@ class _UserMessageBubble extends StatelessWidget {
               .copyWith(fontSize: 14.5, height: 22 / 14.5, color: textColor)
         : ApolloTypography.message(colors).copyWith(color: textColor);
 
+    final message = SelectionContainer.maybeOf(context) != null
+        ? Text(text, style: textStyle)
+        : SelectableText(text, style: textStyle);
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
       child: attachments.isEmpty
-          ? SelectableText(text, style: textStyle)
+          ? message
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 8,
-              children: [
-                ...attachments,
-                if (text.isNotEmpty) SelectableText(text, style: textStyle),
-              ],
+              children: [...attachments, if (text.isNotEmpty) message],
             ),
     );
 
@@ -981,7 +1062,9 @@ class _UserMessageBubble extends StatelessWidget {
         ),
         if (outboxStatus != null) ...[
           const SizedBox(height: 7),
-          _OutboxStatusMeta(status: outboxStatus!, onRetry: onRetry),
+          SelectionContainer.disabled(
+            child: _OutboxStatusMeta(status: outboxStatus!, onRetry: onRetry),
+          ),
         ],
       ],
     );
@@ -1156,9 +1239,11 @@ class _AssistantMessageBlock extends StatelessWidget {
       spacing: 12,
       children: [
         if (message.steps.isNotEmpty)
-          CompletedActivityFold(
-            key: ValueKey<String>('activity-fold-${message.localId}'),
-            steps: message.steps,
+          SelectionContainer.disabled(
+            child: CompletedActivityFold(
+              key: ValueKey<String>('activity-fold-${message.localId}'),
+              steps: message.steps,
+            ),
           ),
         if (message.content.isNotEmpty)
           ApolloMarkdownBody(data: message.content, onTapLink: onTapLink),
