@@ -11,6 +11,7 @@ import pydantic
 from apollo_plugin.relay import schema_export as relay_schema
 from apollo_plugin.rpc import contract, jsonrpc_adapter, wire_models
 from apollo_plugin.shared import atomic_file
+from apollo_plugin.shared import schema as json_schema
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -26,7 +27,7 @@ def build_wire_schema() -> dict[str, Any]:
     for name, model in contract.EVENTS.items():
         fields[f"{name}_event_params"] = model
     root = pydantic.create_model("ApolloWireSchema", **fields)
-    schema = root.model_json_schema(mode="serialization")
+    schema = json_schema.serialization_schema(root)
     schema["x-rpc"] = {
         "methods": {
             method.name: {
