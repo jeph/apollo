@@ -382,18 +382,6 @@ class _ChatComposerState extends State<ChatComposer> {
                     ),
                   ),
                 RepaintBoundary(child: _buildInput(context, inputHeight)),
-                if (isDesktop && height >= 160)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 9),
-                    child: Text(
-                      'Enter to send  ·  Shift + Enter for a new line',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: ApolloTypography.caption(colors)
-                          .copyWith(fontSize: 12, color: colors.ink2),
-                    ),
-                  ),
               ],
             );
           },
