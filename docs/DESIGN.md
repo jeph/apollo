@@ -6,7 +6,7 @@ A personal chat app for a self-hosted Hermes agent. This file records the decisi
 
 1. A ChatGPT-like chat interface for talking to Hermes.
 2. Works through a relay: no Tailscale, no port forwarding, no tunnel to set up.
-3. iOS and Android.
+3. iOS and Android. See the [macOS and Windows proposal](DESKTOP.md) for desktop mockups and an implementation path. Desktop pairing uses a typed or pasted code only.
 4. Not an agentic harness. A plain assistant app: ask questions, get answers.
 5. A gateway, not a remote control: Hermes can message the user unprompted (cron output, reminders, `hermes send`). The model is Hermes's Discord gateway with a nicer interface: where a behaviour is undecided, Apollo does what Discord does.
 6. As simple as possible.

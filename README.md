@@ -4,6 +4,8 @@ Apollo is a personal mobile chat app for a self-hosted [Hermes Agent](https://gi
 
 > Early development (pre-launch). See [docs/DESIGN.md](docs/DESIGN.md) for architecture and design decisions, and [docs/mockups/](docs/mockups/) for UI mockups.
 
+[Desktop proposal for macOS and Windows](docs/DESKTOP.md) · [Interactive mockups](docs/mockups/desktop.html) (open locally in a browser)
+
 ## What it does
 
 - **Plain assistant chat on iOS and Android:** A focused chat UI for talking to your Hermes agent — not an agentic IDE or remote control. Thinking and tool calls appear as a single collapsed activity line that expands on demand.

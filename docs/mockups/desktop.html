@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apollo · Desktop mockups</title>
+  <link rel="stylesheet" href="mockups.css">
+  <link rel="stylesheet" href="desktop.css">
+  <script defer src="desktop.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="panel" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+    <symbol id="edit" viewBox="0 0 24 24"><path d="M12 5H6q-3 0-3 3v10q0 3 3 3h10q3 0 3-3v-6M17 4a2.3 2.3 0 0 1 3.3 3.3l-8.4 8.4-4 .7.8-4z"/></symbol>
+    <symbol id="find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="tray" viewBox="0 0 24 24"><path d="M2 13l4-8h12l4 8v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 13h6l2 3h4l2-3h6"/></symbol>
+    <symbol id="tune" viewBox="0 0 24 24"><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/><path d="M3 7h9m6 0h3M3 17h3m6 0h9"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+    <symbol id="reply" viewBox="0 0 24 24"><path d="m9 5-6 6 6 6m-6-6h11q7 0 7 8"/></symbol>
+    <symbol id="ask" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.3Q12 12 12 14m0 3v.1"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
+    <symbol id="offline" viewBox="0 0 24 24"><path d="m3 3 18 18M8 8q-3 0-3 4a3.5 3.5 0 0 0 1 7h10M11 5a6 6 0 0 1 8 6q5 2 2 6"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M4 14v6h6m4 0h6v-6"/></symbol>
+  </svg>
+  <nav aria-label="Mockup controls">
+    <strong>Apollo <span>Desktop mockups</span></strong>
+    <div class="options">
+      <div class="switches" role="group" aria-label="Platform"><button data-os="mac">macOS</button><button data-os="win">Windows</button></div>
+      <select id="scene" aria-label="Scene">
+        <option value="lisbon">Conversation</option><option value="inbox">Inbox</option><option value="dinner">Question</option><option value="backup">Approval</option><option value="new">New conversation</option><option value="offline">Offline</option><option value="settings">Settings</option><option value="pair">Pairing</option>
+      </select>
+      <select id="mode" aria-label="Appearance"><option value="dark">Dark</option><option value="light">Light</option></select>
+      <select id="size" aria-label="Window size"><option value="full">Full width</option><option value="compact">Compact</option></select>
+    </div>
+  </nav>
+  <main class="screen" id="desktop" data-os="mac" data-theme="dark">
+    <header class="caption">
+      <div class="leading">
+        <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+        <strong class="brand"><i class="sunmark"></i>Apollo</strong>
+        <button class="glyph" id="sidebar" aria-label="Toggle conversations" title="Toggle conversations"><svg class="ic"><use href="#panel"/></svg></button>
+      </div>
+      <div class="heading">
+        <h1></h1>
+        <button class="glyph" data-page="new" aria-label="New conversation"><svg class="ic"><use href="#edit"/></svg></button>
+        <div class="win-buttons" aria-hidden="true"><i></i><i></i><svg class="ic"><use href="#close"/></svg></div>
+      </div>
+    </header>
+    <div class="workspace">
+      <aside>
+        <label class="lookup"><svg class="ic"><use href="#find"/></svg><input type="search" aria-label="Search conversations" placeholder="Search conversations"><kbd></kbd></label>
+        <button class="mail" data-page="inbox"><svg class="ic"><use href="#tray"/></svg>Inbox<span>2</span></button>
+        <div class="history">
+          <section>
+            <h2>Today</h2>
+            <button data-page="lisbon"><time>7:26 PM</time><b>Lisbon in March</b><small>Go with a 9 × 4 inch print.</small></button>
+            <button data-page="dinner"><time>6:18 PM</time><b>Dinner on Saturday</b><small class="live"><svg class="ic"><use href="#ask"/></svg>Waiting for your answer</small></button>
+            <button data-page="backup"><time>3:04 PM</time><b>Backup check</b><small class="live"><svg class="ic"><use href="#terminal"/></svg>Waiting for your OK</small></button>
+          </section>
+          <section>
+            <h2>Yesterday</h2>
+            <button data-page="running"><time>Wed</time><b>Running plan for spring</b><small>Week 3 adds a long run on Sunday.</small></button>
+            <button data-page="gift"><time>Wed</time><b>Gift ideas for Mom</b><small>The ceramic set ships in time.</small></button>
+          </section>
+          <section>
+            <h2>Earlier</h2>
+            <button data-page="lease"><time>Mon</time><b>Lease renewal questions</b><small>The notice period is 60 days.</small></button>
+            <button data-page="garden"><time>Sun</time><b>Sprinkler schedule</b><small>Zone 3 now runs at 6 AM.</small></button>
+          </section>
+          <p id="empty" hidden>No conversations found</p>
+        </div>
+        <footer><i class="dot"></i><b>Hermes</b><span id="status">Online</span><button class="glyph" data-page="settings" aria-label="Settings" title="Settings"><svg class="ic"><use href="#tune"/></svg></button></footer>
+      </aside>
+      <div class="pane">
+        <div class="scrollpane"><div class="stream"></div></div>
+        <div class="dock">
+          <div class="outage"><svg class="ic"><use href="#offline"/></svg><div><b>Can’t reach the relay</b><p>Sending is paused until Apollo reconnects.</p></div></div>
+          <div class="entry"><svg class="ic"><use href="#plus"/></svg><span></span><i><svg class="ic"><use href="#send"/></svg></i></div>
+          <div class="keyhint">Enter to send <span>·</span> Shift + Enter for a new line</div>
+        </div>
+      </div>
+      <section class="pairing">
+        <div class="welcome"><div class="disc"></div><h2>Apollo</h2><p>A direct line to your Hermes.</p></div>
+        <div class="pair-form">
+          <h2>Pair with Hermes</h2>
+          <p>Run this command on the computer where Hermes lives.</p>
+          <div class="command"><svg class="ic"><use href="#terminal"/></svg><code>hermes apollo pair</code></div>
+          <p>Enter the full one-time code from the terminal, starting with <code>apollo://pair</code>. Keep it private.</p>
+          <div class="code-entry">Type or paste pairing code <kbd></kbd></div>
+          <div class="pill primary">Pair this computer</div>
+          <small><svg class="ic"><use href="#lock"/></svg>End-to-end encrypted</small>
+        </div>
+      </section>
+    </div>
+    <div class="modal" hidden>
+      <section role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1">
+        <header><h2 id="dialog-title"></h2><button class="glyph" aria-label="Close"><svg class="ic"><use href="#close"/></svg></button></header>
+        <div class="contents"></div>
+      </section>
+    </div>
+  </main>
+  <p class="guide">Explore the sidebar, activity and image preview. Messages, pairing codes and approvals are illustrations only.</p>
+
+  <template id="lisbon">
+    <p class="mine">Make a vintage postcard for our Lisbon trip. Yellow tram, the river at sunset, and “Lisboa” across the sky.</p>
+    <div class="answer">
+      <details><summary><svg class="ic"><use href="#check"/></svg>Done · 3 steps<svg class="ic"><use href="#down"/></svg></summary>
+        <ol><li>Read your trip notes<time>0.4s</time></li><li>Generated an image<time>8.2s</time></li><li>Saved the postcard<time>0.3s</time></li></ol>
+      </details>
+      <p>Here’s tram 28 coming up the hill, with the Tagus just behind it.</p>
+      <button class="postcard" aria-label="Open postcard preview"><img src="lisboa.svg" alt="Vintage Lisboa postcard with a yellow tram and the bridge over the Tagus"><svg class="ic"><use href="#expand"/></svg></button>
+    </div>
+    <p class="mine">What size should I print it?</p>
+    <p>Go with a <b>9 × 4 inch print.</b> That keeps the full panorama, including the lettering on the left and the tram on the right.</p>
+  </template>
+  <template id="inbox">
+    <article><header><i class="dot"></i>Lease reminder<time>5:45 PM</time></header>Call the landlord about the lease renewal before six.<button data-page="lease">Continued in Lease renewal questions →</button></article>
+    <article><header><i class="dot"></i>Backup check<time>3:00 PM</time></header>The backup drive didn’t answer. I couldn’t check last night’s archive.<button data-page="backup">Continued in Backup check →</button></article>
+    <article><header>Hermes<time>11:40 AM</time></header>Your Muji order was left at the front door.<button data-page="order"><svg class="ic"><use href="#reply"/></svg>Reply</button></article>
+    <article><header>Morning digest<time>8:00 AM</time></header><ul><li>Dentist at 2:30. Leave by 2:05.</li><li>Your Muji order arrives before noon.</li><li>Rain after six. Take an umbrella.</li></ul><button data-page="digest"><svg class="ic"><use href="#reply"/></svg>Reply</button></article>
+  </template>
+  <template id="dinner">
+    <p class="mine">Find a table for four this Saturday. Good pasta, walking distance from home.</p>
+    <div class="answer"><p>Three places have room for four. I’d go with <b>Via Tessa</b>. It’s the shortest walk and the back room is quiet.</p>
+      <ol class="places"><li><b>Via Tessa</b><span>8 min walk · Back room</span></li><li><b>Osteria Lume</b><span>12 min walk · Counter seats</span></li><li><b>Pasta Fiore</b><span>15 min walk · Patio</span></li></ol>
+    </div>
+    <p class="mine">Let’s do Via Tessa.</p>
+    <div class="prompt"><header><i class="dot"></i>Hermes asks<span>Skip</span></header><h2>Which time should I book?</h2><div class="choices"><span class="pill">7:15 PM</span><span class="pill primary">7:30 PM</span><span class="pill">7:45 PM</span></div><div class="entry">Or type your own answer<i><svg class="ic"><use href="#send"/></svg></i></div></div>
+  </template>
+  <template id="backup">
+    <article><header><i class="dot"></i>Backup check<time>3:00 PM</time></header>The backup drive didn’t answer. I couldn’t check last night’s archive.</article>
+    <p class="mine">It’s back online. Can you check the archive now?</p>
+    <p>The drive is mounted again. I need permission to read the backup directory.</p>
+    <div class="prompt"><header><svg class="ic"><use href="#terminal"/></svg>Terminal<span>Waiting for your OK</span></header><h2>Run this command?</h2><code class="command">sudo ls -lh /volume1/backups/</code><p><b>Why it was flagged</b> · Elevated privileges</p><p>It won’t run unless you answer within 5 minutes.</p>
+      <div class="choices"><span class="pill deny">Deny</span><span class="pill">Allow Session</span><span class="pill primary">Allow Once</span></div>
+    </div>
+  </template>
+  <template id="new">
+    <div class="greeting"><div class="disc"></div><p>Thursday 10 December</p><h2>Good evening</h2></div>
+    <div class="recents"><h2>Recent conversations</h2><button data-page="lisbon">Lisbon in March</button><button data-page="dinner">Dinner on Saturday</button><button data-page="backup">Backup check</button></div>
+  </template>
+  <template id="settings">
+    <h3>Hermes</h3>
+    <dl><div><dt>Status</dt><dd><i class="dot"></i>Online</dd></div><div><dt>Gateway</dt><dd class="mono">3F9A C21B 77E0 4D18</dd></div><div><dt>Relay</dt><dd>relay.example.com</dd></div><div><dt>Encryption</dt><dd>End to end</dd></div></dl>
+    <h3>Appearance</h3><div class="switches"><button data-mode="light">Light</button><button data-mode="dark">Dark</button></div>
+    <h3>This computer</h3><button class="pill" data-page="pair">Pair a different Hermes</button><div class="deny">Unpair this computer</div>
+  </template>
+</body>
+</html>
