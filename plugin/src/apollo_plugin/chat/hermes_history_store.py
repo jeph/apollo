@@ -153,6 +153,7 @@ def read_visible_history_in_store(
         saw_any_raw_row, stored_rows = _collect_stored_rows(
             store,
             sessions,
+            conversation_id=conversation_id,
             transcript_read_factory=transcript_read_factory,
             transcript_view_all=transcript_view_all,
         )
@@ -163,6 +164,7 @@ def _collect_stored_rows(
     store: hermes_persistence.PersistenceHandle,
     sessions: Sequence[object],
     *,
+    conversation_id: str,
     transcript_read_factory: Callable[..., object] | None = None,
     transcript_view_all: object = None,
 ) -> tuple[bool, list[history.StoredTranscriptRow]]:
@@ -183,7 +185,13 @@ def _collect_stored_rows(
         stored_rows.extend(
             mapped
             for raw_row in raw_rows
-            if (mapped := map_raw_transcript_row(raw_row, session_index=session_index))
+            if (
+                mapped := map_raw_transcript_row(
+                    raw_row,
+                    session_index=session_index,
+                    conversation_id=conversation_id,
+                )
+            )
             is not None
         )
     return saw_any_raw_row, stored_rows
@@ -193,6 +201,7 @@ def map_raw_transcript_row(
     row: object,
     *,
     session_index: int,
+    conversation_id: str,
 ) -> history.StoredTranscriptRow | None:
     raw_id = getattr(row, "id", None)
     if not isinstance(raw_id, int) or isinstance(raw_id, bool) or raw_id <= 0:
@@ -227,6 +236,11 @@ def map_raw_transcript_row(
         else (False, None)
     )
     content = _extract_row_content(raw_role, raw_content)
+    steer = hermes_persistence.read_steering_message(row, content, conversation_id)
+    if steer:
+        content = steer.text
+        if steer.client_ids:
+            platform_message_id = steer.client_ids[0]
     if raw_role == chat_domain.MessageRole.ASSISTANT:
         content = hermes_media.without_media_directives(content)
 
@@ -241,6 +255,7 @@ def map_raw_transcript_row(
         platform_message_id=platform_message_id,
         compressed_summary=bool(getattr(row, "compressed_summary", False)),
         display_kind=display_kind,
+        merged_client_message_ids=steer.client_ids[1:] if steer else (),
         model_only=model_only,
         has_tool_calls=has_tool_calls,
         reasoning=_extract_reasoning_text(row),

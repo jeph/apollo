@@ -253,6 +253,57 @@ void main() {
     );
 
     testWidgets(
+      'should queue and steer while keeping the live reply and Stop available',
+      (tester) async {
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester);
+        stack.controller.openConversation('travel');
+        stack.gatewayClient
+          ..emitEvent(
+            ChatTurnEvent(
+              conversationId: 'travel',
+              status: ChatTurnStatus.started,
+              timestamp: stack.clock.now(),
+            ),
+          )
+          ..emitEvent(
+            ChatDeltaEvent(
+              conversationId: 'travel',
+              delta: 'Checking trains',
+              timestamp: stack.clock.now(),
+            ),
+          );
+        await settleLiveStreams(tester);
+        final field = find.byType(TextField);
+        await tester.enterText(field, 'Also check buses');
+        await tester.pump();
+        await tester.tap(find.text('Queue'));
+        await settleLiveStreams(tester);
+        expect(find.text('Queued'), findsOneWidget);
+        expect(find.text('Also check buses'), findsOneWidget);
+        await tester.enterText(field, '/steer Direct only');
+        await tester.pump();
+        await tester.tap(find.text('Steer'));
+        await settleLiveStreams(tester);
+
+        expect(
+          stack.gatewayClient.sentMessages.map(
+            (m) => (m.conversationId, m.text),
+          ),
+          [
+            ('travel', '/queue Also check buses'),
+            ('travel', '/steer Direct only'),
+          ],
+        );
+        expect(find.text('Direct only'), findsOneWidget);
+        expect(find.text('Checking trains'), findsOneWidget);
+        expect(find.byTooltip('Stop response'), findsOneWidget);
+        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        expect(find.text('Queue'), findsNothing);
+      },
+    );
+
+    testWidgets(
       'should render streaming Markdown deltas incrementally, reconcile '
       'cleanly on final message, and show Stop while Hermes works',
       (tester) async {

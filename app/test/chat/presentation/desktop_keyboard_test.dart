@@ -274,26 +274,52 @@ void main() {
       expect(tester.widget<TextField>(_input).controller!.text, isEmpty);
     }, variant: _desktop);
 
-    testWidgets('should hold the draft while offline or awaiting a response', (
+    testWidgets(
+      'should keep an offline draft and queue it on Enter while working',
+      (tester) async {
+        final sent = <String>[];
+        await _pumpComposer(
+          tester,
+          sent,
+          connection: ChatConnectionSnapshot(
+            state: ChatGatewayConnectionState.connecting,
+            unreachableReason: ChatUnreachableReason.relay,
+          ),
+        );
+        await tester.enterText(_input, 'Hold this thought');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        expect(sent, isEmpty);
+        expect(find.text('Hold this thought'), findsOneWidget);
+
+        await _pumpComposer(tester, sent, working: true);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+
+        expect(sent, ['/queue Hold this thought']);
+        expect(tester.widget<TextField>(_input).controller!.text, isEmpty);
+      },
+      variant: _desktop,
+    );
+
+    testWidgets('should steer a multiline draft with the platform shortcut', (
       tester,
     ) async {
       final sent = <String>[];
-      await _pumpComposer(
-        tester,
-        sent,
-        connection: ChatConnectionSnapshot(
-          state: ChatGatewayConnectionState.connecting,
-          unreachableReason: ChatUnreachableReason.relay,
-        ),
-      );
-      await tester.enterText(_input, 'Hold this thought');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await _pumpComposer(tester, sent, working: true);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pump();
-
-      expect(sent, isEmpty);
-      expect(find.text('Hold this thought'), findsOneWidget);
+      await tester.enterText(_input, 'Use 東京');
+      await _chord(
+        tester,
+        LogicalKeyboardKey.shiftLeft,
+        LogicalKeyboardKey.enter,
+      );
+      await _chord(
+        tester,
+        Theme.of(tester.element(_input)).platform == TargetPlatform.macOS
+            ? LogicalKeyboardKey.metaLeft
+            : LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.enter,
+      );
+      expect(sent, ['/steer Use 東京\n']);
     }, variant: _desktop);
 
     testWidgets(

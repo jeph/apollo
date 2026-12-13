@@ -356,6 +356,7 @@ async def _build_menu_harness() -> tuple[
             message_event_cls=types.SimpleNamespace,
             text_message_type="text",
             command_message_type="command",
+            translate=str,
         ),
     )
     return adapter, prompt_service, prompt_rpc_adapter, sender, scheduler

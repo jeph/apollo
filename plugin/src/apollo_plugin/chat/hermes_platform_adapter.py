@@ -6,6 +6,7 @@ import contextlib
 import dataclasses
 import importlib
 import logging
+import re
 from typing import TYPE_CHECKING, Any, Protocol
 
 from apollo_plugin import config as plugin_config
@@ -25,6 +26,7 @@ _LOGGER = logging.getLogger(__name__)
 APOLLO_MAX_MESSAGE_LENGTH = chat_domain.MAX_MESSAGE_TEXT_BYTES
 _INTERNAL_STOP_ANCHOR_PREFIX = "__apollo_stop__"
 _INTERNAL_STOP_ANCHOR_HISTORY_SIZE = 64
+_FOLLOW_UP_ACK_TIMEOUT_SECONDS = 10
 _APPROVAL_ACTION_TUPLE_LEN = 2
 _APPROVAL_ACTION_WITH_STYLE_LEN = 3
 
@@ -111,6 +113,7 @@ class HermesPlatformSymbols:
     message_event_cls: Callable[..., object]
     text_message_type: object
     command_message_type: object
+    translate: Callable[[str], str]
 
 
 class LateBoundTurnDispatcher:
@@ -178,6 +181,7 @@ def _load_hermes_symbols(
         message_event_cls=event_mod.MessageEvent,
         text_message_type=event_mod.MessageType.TEXT,
         command_message_type=event_mod.MessageType.COMMAND,
+        translate=importlib.import_module("agent.i18n").t,
     )
 
 
@@ -197,6 +201,7 @@ class _ApolloAdapterCore:
         )
         self._background_tasks: set[asyncio.Task[object]] = set()
         self._media_cleanup: dict[str, contextlib.ExitStack] = {}
+        self._follow_ups: dict[tuple[str, str], asyncio.Future[str | None]] = {}
 
     async def connect(self) -> bool:
         connected = await self._runtime.session.connect(self._relay_url_override)
@@ -253,12 +258,63 @@ class _ApolloAdapterCore:
                 else None,
                 **media,
             )
+            await self._deliver(host, event, message)
+            if message.attachments:
+                self._media_cleanup[message.client_message_id] = cleanup.pop_all()
+
+    async def _deliver(
+        self, host: _AdapterHost, event: object, message: chat_domain.InboundChatMessage
+    ) -> None:
+        if message.follow_up_text is None or not host.has_active_session(event):
             await host.handle_message(event)
-            if not message.attachments:
-                return
-            if getattr(event, "_gateway_accepted", True) is False:
+            if (
+                message.attachments
+                and getattr(event, "_gateway_accepted", True) is False
+            ):
                 raise chat_domain.GatewayUnavailableError
-            self._media_cleanup[message.client_message_id] = cleanup.pop_all()
+            return
+
+        # Hermes admits a separate event for a busy command. Its acknowledgement
+        # belongs to the command, and its eventual answer to the new turn.
+        key = (message.conversation_id, message.client_message_id)
+        ack = asyncio.Future[str | None]()
+        self._follow_ups[key] = ack
+        try:
+            await host.handle_message(event)
+            if getattr(event, "_gateway_accepted", False):
+                return
+            async with asyncio.timeout(_FOLLOW_UP_ACK_TIMEOUT_SECONDS):
+                reply = await ack
+            if reply is not None and not self._accepted_follow_up(reply):
+                raise chat_domain.InvalidChatParamsError(reply)
+        except TimeoutError as exc:
+            raise chat_domain.GatewayUnavailableError from exc
+        finally:
+            self._follow_ups.pop(key, None)
+
+    def _resolve_follow_up(
+        self, conversation_id: str, client_id: str | None, reply: str | None
+    ) -> bool:
+        if client_id is None:
+            return False
+        ack = self._follow_ups.pop((conversation_id, client_id), None)
+        if ack is None or ack.done():
+            return False
+        ack.set_result(reply)
+        return True
+
+    def _accepted_follow_up(self, reply: str) -> bool:
+        translate = self._symbols.translate
+        if reply.startswith(translate("gateway.queue.queued")):
+            return True
+        if reply in {
+            translate("gateway.steer.queued_starting"),
+            translate("gateway.steer.queued_no_agent"),
+        }:
+            return True
+        parts = re.split(r"\{(?:target|preview)\}", translate("gateway.steer.queued"))
+        pattern = ".*".join(map(re.escape, parts))
+        return re.fullmatch(pattern, reply, re.DOTALL) is not None
 
     async def stop_conversation(
         self,
@@ -317,6 +373,7 @@ class _ApolloAdapterCore:
         conversation_id = _extract_conversation_id(event)
         if conversation_id is None:
             return
+        self._resolve_follow_up(conversation_id, client_message_id, None)
         if self._runtime.prompt_service is not None:
             await self._runtime.prompt_service.on_conversation_turn_started(
                 conversation_id,
@@ -346,6 +403,10 @@ class _ApolloAdapterCore:
             return self._symbols.send_result_cls(
                 success=False,
                 error="missing Apollo conversation_id",
+            )
+        if self._resolve_follow_up(conversation_id, reply_to, content):
+            return self._symbols.send_result_cls(
+                success=True, message_id=f"follow-up-{reply_to}"
             )
         is_interim = (
             bool(metadata.get("_interim_send")) if metadata is not None else False
@@ -725,7 +786,10 @@ class _ApolloAdapterCore:
             map_processing_outcome(outcome),
             client_message_id=client_message_id,
         )
-        if self._runtime.prompt_service is not None:
+        if (
+            self._runtime.prompt_service is not None
+            and not self._runtime.chat_service.has_active_turn(conversation_id)
+        ):
             await self._runtime.prompt_service.on_conversation_turn_completed(
                 conversation_id,
             )

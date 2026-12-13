@@ -509,6 +509,27 @@ class TestChatService:
 
 
 class TestChatServiceStreamingAndStop:
+    def test_should_keep_streaming_when_the_previous_turn_finishes_late(self) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+
+        async def _scenario() -> None:
+            await service.on_turn_started("chat", client_message_id="first")
+            await service.on_turn_started("chat", client_message_id="queued")
+            await service.on_turn_completed(
+                "chat", chat_domain.TurnStatus.FINISHED, client_message_id="first"
+            )
+            service.on_stream_delta("chat", "Second answer")
+            await scheduler.run_delayed()
+
+        asyncio.run(_scenario())
+        assert publisher.turns[-1].status is chat_domain.TurnStatus.STARTED
+        assert service.snapshot_active_turns() == (
+            chat_domain.ActiveTurnSnapshot(
+                "chat", _FIXED_TIME_MS, "queued", "Second answer"
+            ),
+        )
+
     def test_should_deliver_multiple_files_on_the_same_persisted_assistant_reply(
         self, tmp_path: pathlib.Path
     ) -> None:

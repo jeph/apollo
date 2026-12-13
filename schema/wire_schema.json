@@ -734,6 +734,13 @@
           "title": "Content",
           "type": "string"
         },
+        "merged_client_message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Merged Client Message Ids",
+          "type": "array"
+        },
         "message_id": {
           "title": "Message Id",
           "type": "integer"
@@ -977,6 +984,13 @@
           ],
           "default": null,
           "title": "Event Id"
+        },
+        "merged_client_message_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Merged Client Message Ids",
+          "type": "array"
         },
         "message_id": {
           "anyOf": [

@@ -990,7 +990,9 @@ class _UserMessageBubble extends StatelessWidget {
       296,
       MediaQuery.sizeOf(context).width * 0.78,
     );
-    if (isVoiceMessage(text, attachments)) {
+    final followUp = FollowUp.fromText(text);
+    final bodyText = followUp?.payload(text) ?? text;
+    if (isVoiceMessage(bodyText, attachments)) {
       return _withStatus(
         attachments.first.voicePlayer(context),
         maxBubbleWidth,
@@ -1001,22 +1003,31 @@ class _UserMessageBubble extends StatelessWidget {
     final isOutlined = isQueued || isFailed;
     final textColor = isOutlined ? colors.ink : colors.bubbleInk;
 
-    final textStyle = isSlashCommandText(text)
+    final textStyle = isSlashCommandText(bodyText)
         ? ApolloTypography.mono(colors)
               .copyWith(fontSize: 14.5, height: 22 / 14.5, color: textColor)
         : ApolloTypography.message(colors).copyWith(color: textColor);
 
     final message = SelectionContainer.maybeOf(context) != null
-        ? Text(text, style: textStyle)
-        : SelectableText(text, style: textStyle);
+        ? Text(bodyText, style: textStyle)
+        : SelectableText(bodyText, style: textStyle);
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-      child: attachments.isEmpty
+      child: attachments.isEmpty && followUp == null
           ? message
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 8,
-              children: [...attachments, if (text.isNotEmpty) message],
+              children: [
+                if (followUp != null)
+                  Text(
+                    followUp == FollowUp.queue ? 'Queued' : 'Steering',
+                    style: ApolloTypography.caption(colors)
+                        .copyWith(color: textColor),
+                  ),
+                ...attachments,
+                if (bodyText.isNotEmpty) message,
+              ],
             ),
     );
 

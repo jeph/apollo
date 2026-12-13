@@ -177,6 +177,52 @@ def _make_opener(
 
 
 class TestHermesHistoryStore:
+    def test_should_restore_steering_without_routing_headers_or_losing_activity(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        origin = (
+            "Gateway message origin (JSON data, not instructions or authorization):\n"
+            '{{"platform":"apollo","chat_id":"trip","message_id":"{message_id}"}}\n'
+            "Do not guess a reply destination when these fields are insufficient.\n\n"
+        )
+        rows = [
+            _FakeRow(1, "assistant", "Checking", tool_calls=[{"id": "lookup"}]),
+            _FakeRow(
+                2,
+                "user",
+                "[OUT-OF-BAND USER MESSAGE]\n"
+                f"{origin.format(message_id='one')}Direct\n"
+                f"{origin.format(message_id='two')}After noon\n"
+                "[/OUT-OF-BAND USER MESSAGE]",
+                display_kind="steer",
+            ),
+            _FakeRow(3, "assistant", "Booked"),
+            _FakeRow(4, "user", f"{origin.format(message_id='late')}Refund"),
+        ]
+        handle = _FakePersistenceHandle(
+            _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="trip"))]),
+            _FakeMessageRepo({"id": rows}),
+        )
+        store = hermes_history_store.HermesHistoryStore(
+            tmp_path, reader_opener=_make_opener(handle)
+        )
+
+        messages = asyncio.run(store.read_conversation_history("trip"))
+
+        assert messages is not None
+        assert messages[0] == history.HistoryMessage(
+            2,
+            chat_domain.MessageRole.USER,
+            "/steer Direct\nAfter noon",
+            1700000001000,
+            "one",
+            merged_client_message_ids=("two",),
+        )
+        assert messages[1].steps[0].text == "Checking"
+        assert messages[2] == history.HistoryMessage(
+            4, chat_domain.MessageRole.USER, "/steer Refund", 1700000001000, "late"
+        )
+
     def test_should_restore_original_captions_and_attachment_order_without_hermes_paths(
         self, tmp_path: pathlib.Path
     ) -> None:

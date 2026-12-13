@@ -19,6 +19,7 @@ MAX_HISTORY_PAGE_SIZE = 200
 MAX_FINGERPRINT_LENGTH = 128
 FINGERPRINT_VERSION = "v2"
 
+STEER_DISPLAY_KIND = "steer"
 _HIDDEN_DISPLAY_KIND = "hidden"
 _TOOL_ROLE = "tool"
 
@@ -41,6 +42,7 @@ class StoredTranscriptRow:
     platform_message_id: str | None = None
     compressed_summary: bool = False
     display_kind: str | None = None
+    merged_client_message_ids: tuple[str, ...] = ()
     model_only: bool = False
     has_tool_calls: bool = False
     reasoning: str | None = None
@@ -61,6 +63,7 @@ class HistoryMessage:
     client_message_id: str | None = None
     steps: tuple[activity.ActivityStep, ...] = ()
     attachments: tuple[media.Attachment, ...] = ()
+    merged_client_message_ids: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -163,6 +166,8 @@ class _LogicalTranscriptRow:
     content: str
     timestamp_ms: int
     client_message_id: str | None
+    merged_client_message_ids: tuple[str, ...]
+    is_steering: bool
     has_tool_calls: bool
     reasoning: str | None
     tool_calls: tuple[activity.ToolCallRecord, ...]
@@ -328,7 +333,8 @@ def project_visible_history(
             continue
 
         if chat_role is chat_domain.MessageRole.USER:
-            accumulator.clear()
+            if not row.is_steering:
+                accumulator.clear()
             projected.append(
                 HistoryMessage(
                     message_id=row.message_id,
@@ -336,6 +342,7 @@ def project_visible_history(
                     content=row.content,
                     timestamp_ms=row.timestamp_ms,
                     client_message_id=row.client_message_id,
+                    merged_client_message_ids=row.merged_client_message_ids,
                 ),
             )
             continue
@@ -453,6 +460,8 @@ def _merge_logical_row(
         content=latest_row.content,
         timestamp_ms=timestamp_ms,
         client_message_id=client_message_id,
+        merged_client_message_ids=latest_row.merged_client_message_ids,
+        is_steering=latest_row.display_kind == STEER_DISPLAY_KIND,
         has_tool_calls=has_tool_calls,
         reasoning=reasoning,
         tool_calls=tool_calls,

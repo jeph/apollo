@@ -412,6 +412,41 @@ void main() {
 
   group('DriftChatLocalStore', () {
     test(
+      'should reconcile multiple steering messages folded into one turn',
+      () async {
+        IncomingChatMessage steer(String id, String text) =>
+            IncomingChatMessage(
+              conversationId: 'trip',
+              clientMessageId: id,
+              role: ChatMessageRole.user,
+              content: '/steer $text',
+              createdAt: _utc(1),
+            );
+        await localStore.recordServerMessage(steer('one', 'Direct'));
+        await localStore.recordServerMessage(steer('two', 'Noon'));
+        await localStore.recordServerMessage(steer('later', 'Window seat'));
+
+        await localStore.recordHistoryBatch([
+          IncomingChatMessage(
+            conversationId: 'trip',
+            serverMessageId: 4,
+            clientMessageId: 'one',
+            mergedClientMessageIds: const ['two'],
+            role: ChatMessageRole.user,
+            content: '/steer Direct\nNoon',
+            createdAt: _utc(1),
+          ),
+        ]);
+
+        final rows = await messages.listByConversation('trip');
+        expect(rows.map((m) => (m.serverMessageId, m.content)), [
+          (4, '/steer Direct\nNoon'),
+          (null, '/steer Window seat'),
+        ]);
+      },
+    );
+
+    test(
       'should atomically enqueue local message, reconcile incoming server '
       'message by clearing outbox, and preserve outbox on clearCache',
       () async {

@@ -422,6 +422,7 @@ class HistoryMessage:
     client_message_id: str | None = None
     steps: tuple[ActivityStep, ...] = ()
     attachments: tuple[media.Attachment, ...] = ()
+    merged_client_message_ids: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)

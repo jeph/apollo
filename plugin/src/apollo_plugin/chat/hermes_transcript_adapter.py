@@ -89,7 +89,7 @@ class HermesTranscriptReader:
         messages = tuple(
             mapped
             for row in raw_rows
-            if (mapped := _map_transcript_row(row)) is not None
+            if (mapped := _map_transcript_row(row, conversation_id)) is not None
         )
         return hermes_persistence.without_inbox_quote(
             conversation_id, messages, self._lookup_card
@@ -206,7 +206,9 @@ def _resolve_session_conversation_id(
     return None
 
 
-def _map_transcript_row(row: object) -> chat_domain.PersistedMessage | None:
+def _map_transcript_row(
+    row: object, conversation_id: str
+) -> chat_domain.PersistedMessage | None:
     raw_role = getattr(row, "role", None)
     if raw_role == chat_domain.MessageRole.USER.value:
         role = chat_domain.MessageRole.USER
@@ -226,10 +228,16 @@ def _map_transcript_row(row: object) -> chat_domain.PersistedMessage | None:
         else 0
     )
     platform_message_id = getattr(row, "platform_message_id", None)
+    content = hermes_persistence.extract_text_content(getattr(row, "content", None))
+    steer = hermes_persistence.read_steering_message(row, content, conversation_id)
+    if steer and steer.client_ids:
+        platform_message_id = steer.client_ids[0]
     return chat_domain.PersistedMessage(
         message_id=int(raw_id),
         role=role,
-        content=hermes_persistence.extract_text_content(getattr(row, "content", None)),
+        content=steer.text if steer else content,
+        merged_client_message_ids=steer.client_ids[1:] if steer else (),
+        is_steering=steer is not None,
         timestamp_ms=timestamp_ms,
         platform_message_id=(
             str(platform_message_id) if platform_message_id is not None else None

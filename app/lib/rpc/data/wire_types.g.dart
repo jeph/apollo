@@ -587,6 +587,7 @@ class HistoryMessageWire {
   final List<AttachmentWire>? attachments;
   final String? clientMessageId;
   final String content;
+  final List<String>? mergedClientMessageIds;
   final int messageId;
   final WireMessageRole role;
   final List<ActivityStepWire> steps;
@@ -596,6 +597,7 @@ class HistoryMessageWire {
     this.attachments,
     required this.clientMessageId,
     required this.content,
+    this.mergedClientMessageIds,
     required this.messageId,
     required this.role,
     required this.steps,
@@ -611,6 +613,11 @@ class HistoryMessageWire {
               ),
         clientMessageId: json["client_message_id"],
         content: json["content"],
+        mergedClientMessageIds: json["merged_client_message_ids"] == null
+            ? []
+            : List<String>.from(
+                json["merged_client_message_ids"]!.map((x) => x),
+              ),
         messageId: json["message_id"],
         role: wireMessageRoleValues.map[json["role"]]!,
         steps: List<ActivityStepWire>.from(
@@ -625,6 +632,9 @@ class HistoryMessageWire {
         : List<dynamic>.from(attachments!.map((x) => x.toJson())),
     "client_message_id": clientMessageId,
     "content": content,
+    "merged_client_message_ids": mergedClientMessageIds == null
+        ? []
+        : List<dynamic>.from(mergedClientMessageIds!.map((x) => x)),
     "message_id": messageId,
     "role": wireMessageRoleValues.reverse[role],
     "steps": List<dynamic>.from(steps.map((x) => x.toJson())),
@@ -781,6 +791,7 @@ class MessageEventParams {
   final String content;
   final String conversationId;
   final String? eventId;
+  final List<String>? mergedClientMessageIds;
   final int? messageId;
   final WireMessageRole role;
   final int timestampMs;
@@ -791,6 +802,7 @@ class MessageEventParams {
     required this.content,
     required this.conversationId,
     this.eventId,
+    this.mergedClientMessageIds,
     required this.messageId,
     required this.role,
     required this.timestampMs,
@@ -807,6 +819,11 @@ class MessageEventParams {
         content: json["content"],
         conversationId: json["conversation_id"],
         eventId: json["event_id"],
+        mergedClientMessageIds: json["merged_client_message_ids"] == null
+            ? []
+            : List<String>.from(
+                json["merged_client_message_ids"]!.map((x) => x),
+              ),
         messageId: json["message_id"],
         role: wireMessageRoleValues.map[json["role"]]!,
         timestampMs: json["timestamp_ms"],
@@ -820,6 +837,9 @@ class MessageEventParams {
     "content": content,
     "conversation_id": conversationId,
     "event_id": eventId,
+    "merged_client_message_ids": mergedClientMessageIds == null
+        ? []
+        : List<dynamic>.from(mergedClientMessageIds!.map((x) => x)),
     "message_id": messageId,
     "role": wireMessageRoleValues.reverse[role],
     "timestamp_ms": timestampMs,

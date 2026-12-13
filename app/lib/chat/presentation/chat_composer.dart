@@ -81,10 +81,12 @@ class _ChatComposerState extends State<ChatComposer> {
   List<OutgoingAttachment> _attachments = const [];
 
   bool get _busy => _isSubmitting || _picking;
+  bool get _hasDraft => _hasNonBlankText || _attachments.isNotEmpty;
   bool get _canSend =>
       !_busy &&
+      !widget.isStopping &&
       !widget.connectionSnapshot.isRelayUnreachable &&
-      (_hasNonBlankText || _attachments.isNotEmpty);
+      _hasDraft;
   List<SlashCommandSuggestion> _slashSuggestions = const [];
 
   @override
@@ -221,9 +223,9 @@ class _ChatComposerState extends State<ChatComposer> {
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
-    if (keyboard.isMetaPressed ||
-        keyboard.isControlPressed ||
-        keyboard.isAltPressed) {
+    final shortcut = keyboard.isMetaPressed || keyboard.isControlPressed;
+    if (keyboard.isAltPressed ||
+        (shortcut && (!widget.isWorking || keyboard.isShiftPressed))) {
       return KeyEventResult.ignored;
     }
     if (event is KeyRepeatEvent) return KeyEventResult.handled;
@@ -234,21 +236,39 @@ class _ChatComposerState extends State<ChatComposer> {
         text: value.text.replaceRange(selection.start, selection.end, '\n'),
         selection: TextSelection.collapsed(offset: selection.start + 1),
       );
-    } else if (!widget.isWorking) {
+    } else if (shortcut) {
+      if (_attachments.isEmpty) unawaited(_submit(action: FollowUp.steer));
+    } else {
       unawaited(_submit());
     }
     return KeyEventResult.handled;
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({FollowUp? action}) async {
     if (!_canSend) return;
     final text = _textController.text;
+    var outgoing = text;
+    if (widget.isWorking) {
+      final typed = FollowUp.fromText(text);
+      final body = typed?.payload(text) ?? text;
+      if (_attachments.isEmpty && body.trim().isEmpty) {
+        setState(() => _localError = 'Add a message after the command.');
+        return;
+      }
+      final followUp = _attachments.isEmpty
+          ? action ?? typed ?? FollowUp.queue
+          : FollowUp.queue;
+      outgoing = followUp.apply(body);
+    }
     setState(() {
       _isSubmitting = true;
       _localError = null;
     });
     try {
-      final accepted = await widget.onSubmit(text, attachments: _attachments);
+      final accepted = await widget.onSubmit(
+        outgoing,
+        attachments: _attachments,
+      );
       if (!accepted) return;
       if (_page?.draft == text) _page?.draft = '';
       _page?.draftAttachments = const [];
@@ -325,12 +345,29 @@ class _ChatComposerState extends State<ChatComposer> {
                       onRemove: _remove,
                     ),
                   ),
+                if (widget.isWorking && _hasDraft)
+                  Flexible(
+                    child: SingleChildScrollView(
+                      primary: false,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        children: [
+                          if (_attachments.isEmpty)
+                            _followUpButton(context, FollowUp.steer),
+                          _followUpButton(context, FollowUp.queue),
+                        ],
+                      ),
+                    ),
+                  ),
                 RepaintBoundary(child: _buildInput(context, inputHeight)),
                 if (isDesktop && height >= 160)
                   Padding(
                     padding: const EdgeInsets.only(top: 9),
                     child: Text(
-                      'Enter to send  ·  Shift + Enter for a new line',
+                      widget.isWorking
+                          ? 'Enter to queue  ·  Shift + Enter for a new line'
+                          : 'Enter to send  ·  Shift + Enter for a new line',
                       textAlign: TextAlign.center,
                       style: ApolloTypography.caption(colors)
                           .copyWith(fontSize: 12, color: colors.ink2),
@@ -340,6 +377,32 @@ class _ChatComposerState extends State<ChatComposer> {
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _followUpButton(BuildContext context, FollowUp action) {
+    final colors = context.apolloColors;
+    final queue = action == FollowUp.queue;
+    final shortcut = Theme.of(context).platform == TargetPlatform.macOS
+        ? '⌘ + Enter'
+        : 'Ctrl + Enter';
+    return Tooltip(
+      message: queue
+          ? 'Send after this response'
+          : 'Guide this response${isDesktop ? ' ($shortcut)' : ''}',
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          backgroundColor: queue ? colors.accent : colors.wash,
+          foregroundColor: queue ? colors.accentInk : colors.accent,
+          textStyle: ApolloTypography.sectionLabel(colors),
+        ),
+        onPressed: _canSend ? () => unawaited(_submit(action: action)) : null,
+        icon: Icon(
+          queue ? Icons.playlist_add_rounded : Icons.alt_route_rounded,
+          size: 18,
+        ),
+        label: Text(queue ? 'Queue' : 'Steer'),
       ),
     );
   }

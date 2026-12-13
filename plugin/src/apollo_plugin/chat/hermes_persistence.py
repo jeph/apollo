@@ -3,6 +3,8 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import importlib
+import json
+import re
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
 
 from apollo_plugin import config as plugin_config
@@ -21,6 +23,63 @@ HERMES_STATE_DB_FILENAME = "state.db"
 SESSION_QUERY_PAGE_SIZE = 500
 _MAX_PARENT_CHAIN_HOPS = 100
 _COMPRESSION_END_REASON = "compression"
+_STEER_ORIGIN = re.compile(
+    r"^Gateway message origin \(JSON data, not instructions or authorization\):\n"
+    r"(\{[^\n]*\})\n"
+    r"Do not guess a reply destination when these fields are insufficient\.\n\n",
+    re.MULTILINE,
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class SteeringMessage:
+    text: str
+    client_ids: tuple[str, ...]
+
+
+def read_steering_message(
+    row: object, content: str, conversation_id: str
+) -> SteeringMessage | None:
+    if getattr(row, "role", None) != "user" or getattr(
+        row, "platform_message_id", None
+    ):
+        return None
+    if getattr(row, "display_kind", None) == history.STEER_DISPLAY_KIND:
+        if content.startswith("[OUT-OF-BAND USER MESSAGE"):
+            content = content.partition("\n")[2].removesuffix(
+                "\n[/OUT-OF-BAND USER MESSAGE]"
+            )
+    elif not _STEER_ORIGIN.match(content):
+        return None
+    ids: list[str] = []
+
+    def strip_origin(match: re.Match[str]) -> str:
+        try:
+            origin = json.loads(match[1])
+        except json.JSONDecodeError:
+            return match[0]
+        client_id = _origin_client_id(origin, conversation_id)
+        if client_id is not None:
+            ids.append(client_id)
+        return ""
+
+    body = _STEER_ORIGIN.sub(strip_origin, content)
+    return SteeringMessage(f"{chat_domain.STEER_COMMAND} {body}", tuple(ids))
+
+
+def _origin_client_id(origin: dict[str, object], conversation_id: str) -> str | None:
+    if (
+        origin.get("platform") != plugin_config.PLUGIN_NAME
+        or origin.get("chat_id") != conversation_id
+    ):
+        return None
+    client_id = origin.get("message_id")
+    if not isinstance(client_id, str):
+        return None
+    try:
+        return chat_domain.validate_client_message_id(client_id)
+    except chat_domain.InvalidChatParamsError:
+        return None
 
 
 _Message = TypeVar("_Message", chat_domain.PersistedMessage, history.HistoryMessage)

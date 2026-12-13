@@ -317,6 +317,7 @@ class _Harness:
                 message_event_cls=types.SimpleNamespace,
                 text_message_type=_FakeMessageType.TEXT,
                 command_message_type=_FakeMessageType.COMMAND,
+                translate=str,
             ),
         )
         self.chat_service: chat_domain.ChatService = chat_service_holder[0]

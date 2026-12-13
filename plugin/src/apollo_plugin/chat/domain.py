@@ -25,6 +25,8 @@ MAX_TURN_ERROR_LENGTH = activity.MAX_ERROR_MESSAGE_LENGTH
 DEFAULT_API_ERROR_MESSAGE = "API request failed"
 DEFAULT_STREAM_ERROR_MESSAGE = "Response stream interrupted"
 _COMPLETED_TURN_ID_HISTORY_SIZE = 128
+STEER_COMMAND = "/steer"
+_FOLLOW_UP_PREFIX = re.compile(rf"^\s*(?:/queue|{STEER_COMMAND})(?:\s+|$)")
 
 _IDENTIFIER_PATTERN = re.compile(
     rf"^[A-Za-z0-9][A-Za-z0-9._-]{{0,{MAX_IDENTIFIER_LENGTH - 1}}}$",
@@ -120,6 +122,11 @@ class InboundChatMessage:
     reply_to: inbox_domain.InboxCard | None = None
     attachments: tuple[media.Upload, ...] = ()
 
+    @property
+    def follow_up_text(self) -> str | None:
+        match = _FOLLOW_UP_PREFIX.match(self.text)
+        return self.text[match.end() :] if match else None
+
 
 @dataclasses.dataclass(frozen=True)
 class TurnEvent:
@@ -141,6 +148,7 @@ class ChatMessageEvent:
     is_failure: bool = False
     attachments: tuple[media.Attachment, ...] = ()
     is_update: bool = False
+    merged_client_message_ids: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -167,6 +175,8 @@ class PersistedMessage:
     content: str
     timestamp_ms: int
     platform_message_id: str | None = None
+    is_steering: bool = False
+    merged_client_message_ids: tuple[str, ...] = ()
 
 
 class ClientMessageDedupStore(Protocol):
@@ -452,8 +462,12 @@ class ChatService:
             return None
         if self._attachments is None:
             raise GatewayUnavailableError
+        caption = inbound.follow_up_text
         return await self._attachments.append(
-            inbound.conversation_id, key, inbound.text, inbound.attachments
+            inbound.conversation_id,
+            key,
+            inbound.text if caption is None else caption,
+            inbound.attachments,
         )
 
     async def download_attachment(self, attachment_id: str) -> bytes | None:
@@ -814,12 +828,17 @@ class ChatService:
             self._seal_turn_stream(active_turn)
             await self._drain_pending_step_events(active_turn)
 
-        if user_row is not None:
-            await self._publish_persisted_user_row(
-                conversation_id,
-                user_row,
-                reply_to_client_message_id=reply_to_client_message_id,
-            )
+        for row in new_rows:
+            if row is user_row or (
+                row.is_steering
+                and assistant_row is not None
+                and row.message_id < assistant_row.message_id
+            ):
+                await self._publish_persisted_user_row(
+                    conversation_id,
+                    row,
+                    reply_to_client_message_id=reply_to_client_message_id,
+                )
 
         if active_turn and assistant_row:
             active_turn.reply = dataclasses.replace(assistant_row, content=content)
@@ -838,7 +857,9 @@ class ChatService:
         *,
         reply_to_client_message_id: str | None,
     ) -> None:
-        client_id = user_row.platform_message_id or reply_to_client_message_id
+        client_id = user_row.platform_message_id
+        if not user_row.is_steering and client_id is None:
+            client_id = reply_to_client_message_id
         original = (
             self._attachments.lookup(conversation_id, media.user_key(client_id))
             if self._attachments and client_id is not None
@@ -853,6 +874,7 @@ class ChatService:
                 timestamp_ms=user_row.timestamp_ms,
                 message_id=user_row.message_id,
                 client_message_id=client_id,
+                merged_client_message_ids=user_row.merged_client_message_ids,
             ),
         )
         self._advance_watermark(conversation_id, user_row.message_id)
@@ -959,8 +981,15 @@ class ChatService:
         client_message_id: str | None = None,
         error: str | None = None,
     ) -> None:
-        turn = self._active_turns.pop(conversation_id, None)
+        turn = self._active_turns.get(conversation_id)
         if turn is not None:
+            if (
+                client_message_id is not None
+                and turn.client_message_id is not None
+                and turn.client_message_id != client_message_id
+            ):
+                return
+            del self._active_turns[conversation_id]
             self._seal_turn_stream(turn)
             if not turn.stop_requested:
                 await self._drain_pending_step_events(turn)

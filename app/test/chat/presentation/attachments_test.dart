@@ -194,6 +194,32 @@ void main() {
       await settleLiveStreams(tester);
     }
 
+    testWidgets('should offer only Queue for an attachment during a response', (
+      tester,
+    ) async {
+      await launch(tester);
+      stack.controller.openConversation('calendar');
+      await settleLiveStreams(tester);
+      files.documents.add(skill);
+      await pick(tester, 'Files');
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'calendar',
+          status: ChatTurnStatus.started,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Steer'), findsNothing);
+      await tester.tap(find.text('Queue'));
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      final sent = stack.gatewayClient.sentMessages.single;
+      expect(sent.text, '/queue');
+      expect(sent.attachments, [skill]);
+      expect(find.byTooltip('Stop response'), findsOneWidget);
+    });
+
     testWidgets('should offer both sources in a mobile sheet', (tester) async {
       await launch(tester);
       await tester.tap(attach);

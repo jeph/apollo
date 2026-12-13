@@ -85,6 +85,10 @@ On Android, [Google ML Kit](https://developers.google.com/ml-kit/terms) reads th
 
 Run `hermes apollo devices` to see paired phones. To disconnect one, run `hermes apollo revoke <device-id>`. This leaves the chat history on that phone.
 
+### Follow up while Hermes is working
+
+Start typing in the same chat to see **Queue** and **Steer**. **Queue** sends each follow-up as a separate turn in the order you added it. You can include attachments. **Steer** gives Hermes text guidance after the next tool call without stopping its work. If the run ends first, Hermes can use the guidance in a follow-up turn.
+
 ## Set up the relay
 
 This example runs the relay and Caddy on one Linux server with Docker Compose v2. Point a DNS record for `relay.example.com` at the server and allow inbound TCP connections on ports 80 and 443. Replace `relay.example.com` with your hostname throughout.

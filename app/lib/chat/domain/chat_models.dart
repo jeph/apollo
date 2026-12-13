@@ -236,6 +236,7 @@ final class IncomingChatMessage {
     required DateTime createdAt,
     this.serverMessageId,
     String? clientMessageId,
+    List<String> mergedClientMessageIds = const [],
     List<ActivityStep>? steps,
     List<ChatAttachment> attachments = const [],
   }) : attachments = List.unmodifiable(attachments),
@@ -244,6 +245,7 @@ final class IncomingChatMessage {
            ? null
            : validateClientMessageId(clientMessageId),
        createdAt = createdAt.toUtc(),
+       mergedClientMessageIds = List.unmodifiable(mergedClientMessageIds),
        steps = steps == null ? null : List<ActivityStep>.unmodifiable(steps);
 
   final String conversationId;
@@ -254,6 +256,7 @@ final class IncomingChatMessage {
   final DateTime createdAt;
   final List<ChatAttachment> attachments;
   final List<ActivityStep>? steps;
+  final List<String> mergedClientMessageIds;
 
   IncomingChatMessage withSteps(List<ActivityStep>? nextSteps) {
     return IncomingChatMessage(
@@ -264,6 +267,7 @@ final class IncomingChatMessage {
       content: content,
       createdAt: createdAt,
       steps: nextSteps,
+      mergedClientMessageIds: mergedClientMessageIds,
       attachments: attachments,
     );
   }
@@ -274,6 +278,7 @@ final class IncomingChatMessage {
       return true;
     }
     return other is IncomingChatMessage &&
+        listsEqual(mergedClientMessageIds, other.mergedClientMessageIds) &&
         other.conversationId == conversationId &&
         other.serverMessageId == serverMessageId &&
         other.clientMessageId == clientMessageId &&
@@ -294,6 +299,7 @@ final class IncomingChatMessage {
     createdAt,
     Object.hashAll(attachments),
     steps == null ? null : Object.hashAll(steps!),
+    Object.hashAll(mergedClientMessageIds),
   );
 }
 

@@ -85,6 +85,9 @@ class _FakeBasePlatformAdapter:
     def _event_session_key(self, event: _FakeMessageEvent) -> str:
         return f"apollo:dm:{event.source.chat_id}"
 
+    def start_session(self, event: _FakeMessageEvent) -> None:
+        self._active_sessions[self._event_session_key(event)] = asyncio.Event()
+
     def set_message_handler(self, handler: object) -> None:
         self._message_handler = handler
 
@@ -224,6 +227,12 @@ def _create_test_adapter(
         message_event_cls=_FakeMessageEvent,
         text_message_type=_FakeMessageType.TEXT,
         command_message_type=_FakeMessageType.COMMAND,
+        translate={
+            "gateway.queue.queued": "Queued.",
+            "gateway.steer.queued_starting": "Starting.",
+            "gateway.steer.queued_no_agent": "Next turn.",
+            "gateway.steer.queued": "Steering {target} with {preview}",
+        }.__getitem__,
     )
     extra = {"relay_url": relay_url} if relay_url is not None else {}
     adapter: Any = hermes_platform_adapter.create_apollo_platform_adapter(
@@ -309,6 +318,83 @@ class TestHermesPlatformAdapter:
             chat_domain.TurnStatus.STOPPED,
         ]
         assert [msg.content for msg in publisher.messages] == ["Help reply"]
+
+    @pytest.mark.parametrize(
+        ("command", "reply"),
+        [("/queue", "Queued. (2 queued)"), ("/steer", "Steering run with guidance")],
+    )
+    def test_should_keep_follow_up_receipts_out_of_the_running_reply(
+        self, command: str, reply: str
+    ) -> None:
+        adapter, _, publisher, _ = _create_test_adapter()
+
+        async def _exercise() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage("conv-1", "msg-1", "Start", sender)
+            )
+            first = adapter.handled_events[0]
+            await adapter.on_processing_start(first)
+            adapter.start_session(first)
+            follow_up = asyncio.create_task(
+                adapter.dispatch_message(
+                    chat_domain.InboundChatMessage(
+                        "conv-1", "msg-2", f"{command} guidance", sender
+                    )
+                )
+            )
+            await asyncio.sleep(0)
+            await adapter.send("conv-1", reply, reply_to="msg-2")
+            await follow_up
+            await adapter.send("conv-1", "First answer", reply_to="msg-1")
+            await adapter.on_processing_complete(first, _FakeOutcome.SUCCESS)
+            second = adapter.handled_events[1]
+            await adapter.on_processing_start(second)
+            await adapter.send("conv-1", "Next answer", reply_to="msg-2")
+            await adapter.on_processing_complete(second, _FakeOutcome.SUCCESS)
+            await adapter.disconnect()
+
+        asyncio.run(_exercise())
+        assert [msg.content for msg in publisher.messages] == [
+            "First answer",
+            "Next answer",
+        ]
+
+    def test_should_surface_a_refused_follow_up_without_ending_the_turn(self) -> None:
+        adapter, _, publisher, _ = _create_test_adapter()
+
+        async def _exercise() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage("conv-1", "msg-1", "Start", sender)
+            )
+            first = adapter.handled_events[0]
+            adapter.start_session(first)
+            await adapter.on_processing_start(first)
+            follow_up = asyncio.create_task(
+                adapter.dispatch_message(
+                    chat_domain.InboundChatMessage(
+                        "conv-1", "msg-2", "/steer guidance", sender
+                    )
+                )
+            )
+            await asyncio.sleep(0)
+            await adapter.send("conv-1", "Command denied", reply_to="msg-2")
+            with pytest.raises(
+                chat_domain.InvalidChatParamsError, match="Command denied"
+            ):
+                await follow_up
+            await adapter.disconnect()
+
+        asyncio.run(_exercise())
+        assert publisher.messages == []
+        assert [turn.status for turn in publisher.turns] == [
+            chat_domain.TurnStatus.STARTED
+        ]
 
     def test_should_dispatch_internal_stop_when_active_and_suppress_ephemeral_reply(
         self,
