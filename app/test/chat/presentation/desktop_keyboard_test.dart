@@ -67,6 +67,25 @@ Future<void> _pumpComposer(
 }
 
 void main() {
+  group('Desktop composer', () {
+    testWidgets('should center the hint and a single line with the controls', (
+      tester,
+    ) async {
+      await _pumpComposer(tester, []);
+      final center = tester.getCenter(find.byIcon(Icons.add_rounded)).dy;
+      expect(tester.getCenter(find.text('Ask Hermes')).dy, closeTo(center, 1));
+
+      await tester.enterText(_input, 'What changed?');
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getCenter(find.byType(EditableText)).dy,
+        closeTo(center, 1),
+      );
+      expect(tester.getCenter(find.byTooltip('Send message')).dy, center);
+    }, variant: _desktop);
+  });
+
   group('Composer keyboard', () {
     testWidgets(
       'should replace the selection with a line break and send once',

@@ -367,34 +367,38 @@ class _ChatComposerState extends State<ChatComposer> {
         Expanded(
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
-            child: TextField(
-              key: const ValueKey<String>('chat-composer-input'),
-              controller: _textController,
-              focusNode: _focusNode,
-              autofocus: isDesktop || widget.autofocus,
-              selectAllOnFocus: isDesktop ? false : null,
-              textAlignVertical: TextAlignVertical.center,
-              minLines: 1,
-              maxLines: 5,
-              keyboardType: TextInputType.multiline,
-              textCapitalization: TextCapitalization.sentences,
-              style: inputStyle,
-              cursorColor: colors.accent,
-              decoration: InputDecoration(
-                isDense: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                disabledBorder: InputBorder.none,
-                errorBorder: InputBorder.none,
-                focusedErrorBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.only(top: 5, bottom: 7),
-                hintText: _attachments.isEmpty
-                    ? widget.placeholder
-                    : 'Add a caption',
-                hintStyle: ApolloTypography.message(colors)
-                    .copyWith(color: colors.ink3),
+            child: Center(
+              heightFactor: 1,
+              child: TextField(
+                key: const ValueKey<String>('chat-composer-input'),
+                controller: _textController,
+                focusNode: _focusNode,
+                autofocus: isDesktop || widget.autofocus,
+                selectAllOnFocus: isDesktop ? false : null,
+                textAlignVertical: TextAlignVertical.center,
+                minLines: 1,
+                maxLines: 5,
+                keyboardType: TextInputType.multiline,
+                textCapitalization: TextCapitalization.sentences,
+                style: inputStyle,
+                cursorColor: colors.accent,
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  visualDensity: VisualDensity.standard,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                  hintText: _attachments.isEmpty
+                      ? widget.placeholder
+                      : 'Add a caption',
+                  hintStyle: ApolloTypography.message(colors)
+                      .copyWith(color: colors.ink3),
+                ),
               ),
             ),
           ),
