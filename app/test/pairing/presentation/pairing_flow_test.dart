@@ -325,10 +325,7 @@ void main() {
               const ChatUnauthorizedException('revoked');
           final gateway = buildTestPairedGateway();
           final controller = PairingController(
-            initialState: PairingReady(
-              gateway: gateway,
-              connectionStatus: GatewayConnectionStatus.connected,
-            ),
+            initialState: PairingReady(gateway),
             service: buildTestPairingService(
               connector: StubPairingGatewayConnector(
                 onVerify: (_) async => const GatewayRevoked(),
@@ -562,6 +559,8 @@ void main() {
       'should stay paired in chat shell and report Out of reach in settings '
       'when relay is unreachable',
       (tester) async {
+        chatStack.gatewayClient.connectError =
+            const ChatGatewayUnavailableException('Hermes gateway is offline');
         final repo = MemoryGatewayCredentialRepository(
           buildTestPairedGateway(),
         );

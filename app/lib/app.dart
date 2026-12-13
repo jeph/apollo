@@ -126,11 +126,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
         connection.unreachableReason != ChatUnreachableReason.hermes) {
       return;
     }
-    final state = widget.pairingController.state;
-    if (state is! PairingReady ||
-        state.connectionStatus != GatewayConnectionStatus.connected) {
-      return;
-    }
+    if (widget.pairingController.state is! PairingReady) return;
     _checkedDisconnection = true;
     unawaited(widget.pairingController.recheckConnection());
   }
@@ -348,23 +344,16 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
               : widget.pairingController.cancelPairing,
         ),
 
-      PairingReady(
-        :final gateway,
-        :final connectionStatus,
-        :final statusDetail,
-      ) =>
-        ChatShell(
-          bubbles: widget.bubbles,
-          appearanceController: widget.appearanceController,
-          chatController: widget.chatController,
-          gateway: gateway,
-          connectionStatus: connectionStatus,
-          statusDetail: statusDetail,
-          onCheckConnection: () =>
-              unawaited(widget.pairingController.recheckConnection()),
-          onPairDifferentGateway: widget.pairingController.startPairing,
-          onUnpair: () => unawaited(_unpairAndErase()),
-        ),
+      PairingReady(:final gateway) => ChatShell(
+        bubbles: widget.bubbles,
+        appearanceController: widget.appearanceController,
+        chatController: widget.chatController,
+        gateway: gateway,
+        onCheckConnection: () =>
+            unawaited(widget.pairingController.recheckConnection()),
+        onPairDifferentGateway: widget.pairingController.startPairing,
+        onUnpair: () => unawaited(_unpairAndErase()),
+      ),
     };
   }
 }

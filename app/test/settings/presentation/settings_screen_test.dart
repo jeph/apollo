@@ -2,6 +2,7 @@ import 'package:apollo/app.dart';
 import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
@@ -9,7 +10,6 @@ import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
-import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/services.dart';
@@ -22,8 +22,6 @@ import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
 
 PairingController _readyPairingController({
-  GatewayConnectionStatus status = GatewayConnectionStatus.connected,
-  String? statusDetail,
   MemoryGatewayCredentialRepository? credentials,
   PairingGatewayConnector? connector,
 }) {
@@ -33,12 +31,7 @@ PairingController _readyPairingController({
       repository: credentials ?? MemoryGatewayCredentialRepository(gateway),
       connector: connector,
     ),
-
-    initialState: PairingReady(
-      gateway: gateway,
-      connectionStatus: status,
-      statusDetail: statusDetail,
-    ),
+    initialState: PairingReady(gateway),
   );
 }
 
@@ -408,22 +401,51 @@ void main() {
     );
 
     testWidgets(
-      'should update Settings status live when rechecking connection',
+      'should clear a 4404 in open desktop Settings when chat reconnects '
+      'even if the pairing check failed',
       (tester) async {
-        final pairingController = _readyPairingController(
-          status: GatewayConnectionStatus.unreachable,
-          statusDetail: 'Hermes gateway is offline',
+        const offline =
+            'Hermes gateway is currently unavailable (close code 4404)';
+        final pairing = _readyPairingController(
           connector: StubPairingGatewayConnector(
-            onVerify: (_) async => const GatewayConnected(
-              HelloInfo(
-                protocolVersion: 1,
-                pluginVersion: '0.1.0',
-                minProtocolVersion: 1,
-                maxProtocolVersion: 1,
-              ),
-            ),
+            onVerify: (_) async => const GatewayUnreachable(offline),
           ),
         );
+        await openDesktopSettings(tester, pairing);
+        final online = find.descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.text('Online'),
+        );
+        expect(online, findsOneWidget);
+
+        chatStack.gatewayClient
+          ..connectError = const ChatGatewayUnavailableException(offline)
+          ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+        await settleLiveStreams(tester);
+        expect(chatStack.delayScheduler.fireNext(), isTrue);
+        await settleLiveStreams(tester);
+        expect(online, findsNothing);
+        expect(find.text('Out of reach'), findsOneWidget);
+        expect(find.text(offline), findsOneWidget);
+
+        chatStack.gatewayClient.connectError = null;
+        expect(chatStack.delayScheduler.fireNext(), isTrue);
+        await settleLiveStreams(tester);
+        expect(online, findsOneWidget);
+        expect(find.text(offline), findsNothing);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+      }),
+    );
+
+    testWidgets(
+      'should update Settings status live when rechecking connection',
+      (tester) async {
+        chatStack.gatewayClient.connectError =
+            const ChatGatewayUnavailableException('Hermes gateway is offline');
+        final pairingController = _readyPairingController();
         final config = AppConfig.forEnvironment(
           AppEnvironment.dev,
           isReleaseMode: false,
@@ -448,8 +470,9 @@ void main() {
         expect(find.text('Out of reach'), findsOneWidget);
         expect(find.text('Hermes gateway is offline'), findsOneWidget);
 
+        chatStack.gatewayClient.connectError = null;
         await tester.tap(find.text('Out of reach'));
-        await tester.pumpAndSettle();
+        await settleLiveStreams(tester);
 
         expect(find.text('Online'), findsOneWidget);
         expect(find.text('Hermes gateway is offline'), findsNothing);

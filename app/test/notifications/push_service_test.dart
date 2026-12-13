@@ -215,12 +215,7 @@ void main() {
       await push.restore(paired ? gateway : null);
       final pairing = PairingController(
         service: buildTestPairingService(),
-        initialState: paired
-            ? PairingReady(
-                gateway: gateway,
-                connectionStatus: GatewayConnectionStatus.connected,
-              )
-            : PairingSuccess(gateway),
+        initialState: paired ? PairingReady(gateway) : PairingSuccess(gateway),
       );
       final appearance = AppearanceController(
         repository: MemoryAppearanceRepository(),

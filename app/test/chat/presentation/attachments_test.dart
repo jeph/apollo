@@ -11,7 +11,6 @@ import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
-import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -151,7 +150,6 @@ void main() {
               appearanceController: appearance,
               chatController: stack.controller,
               gateway: buildTestPairedGateway(),
-              connectionStatus: GatewayConnectionStatus.connected,
               onCheckConnection: () {},
               onPairDifferentGateway: () {},
               onUnpair: () {},
