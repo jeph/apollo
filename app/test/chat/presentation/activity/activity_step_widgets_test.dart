@@ -311,7 +311,7 @@ void main() {
 
     testWidgets(
       'should collapse persisted steps to Done summary, expand timeline, and '
-      'open tool and thought detail sheets with copy and raw toggle',
+      'copy formatted tool and thought details',
       (tester) async {
         final t0 = DateTime.utc(2026, 12, 10, 19, 26);
         final opened = <Uri>[];
@@ -409,22 +409,14 @@ void main() {
         await tester.tap(find.text('Osteria Lume'));
         expect(opened, [Uri.parse('https://osterialume.example/book')]);
 
-        await tester.tap(
-          find.byKey(const ValueKey<String>('step-detail-raw-toggle')),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey<String>('step-detail-raw-body')),
-          findsOneWidget,
-        );
-        expect(find.text('Raw output'), findsNWidgets(2));
-
-        await tester.tap(
-          find.byKey(const ValueKey<String>('step-detail-copy')),
-        );
+        expect(find.text('Raw output'), findsNothing);
+        await tester.tap(find.text('Copy'));
         await tester.pump();
         expect(find.text('Copied'), findsOneWidget);
-        expect(lastClipboardText, contains('"total":8'));
+        expect(
+          lastClipboardText,
+          contains('Osteria Lume (osterialume.example)'),
+        );
 
         await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
@@ -448,14 +440,8 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(
-          find.byKey(const ValueKey<String>('step-detail-raw-toggle')),
-          findsNothing,
-        );
 
-        await tester.tap(
-          find.byKey(const ValueKey<String>('step-detail-copy')),
-        );
+        await tester.tap(find.text('Copy'));
         await tester.pump();
         expect(lastClipboardText, contains('They want a table for four'));
 

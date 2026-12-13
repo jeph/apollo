@@ -443,12 +443,9 @@ String formatPrettyJsonOrRaw(String raw) {
   }
 }
 
-String buildStepCopyPayload(ActivityStep step, {required bool raw}) {
+String buildStepCopyPayload(ActivityStep step) {
   if (step.kind == ActivityStepKind.thought) {
     return step.text?.trim() ?? '';
-  }
-  if (raw) {
-    return _buildRawCopyPayload(step);
   }
 
   final lines = <String>[formatCompletedStepTitle(step)];
@@ -648,21 +645,6 @@ ActivityStepResultItem? _parseResultItem(Object? element) {
     subtitle: subtitle == null ? null : _extractHost(subtitle) ?? subtitle,
     destination: destination,
   );
-}
-
-String _buildRawCopyPayload(ActivityStep step) {
-  final parts = <(String label, String value)>[
-    if (hasNonEmptyText(step.arguments)) ('Arguments', step.arguments!.trim()),
-    if (hasNonEmptyText(step.error)) ('Error', step.error!.trim()),
-    if (hasNonEmptyText(step.result)) ('Result', step.result!.trim()),
-  ];
-  if (parts.isEmpty) {
-    return '';
-  }
-  if (parts.length == 1) {
-    return parts.first.$2;
-  }
-  return [for (final (label, value) in parts) '$label:\n$value'].join('\n\n');
 }
 
 String _formatResultForCopy(String rawResult) {

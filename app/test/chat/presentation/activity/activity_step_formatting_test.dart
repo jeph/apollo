@@ -251,17 +251,15 @@ void main() {
           ]),
         );
 
-        final copyFormatted = buildStepCopyPayload(search, raw: false);
-        expect(copyFormatted, contains('Searched the web'));
-        expect(copyFormatted, contains('pasta restaurant table for four'));
-        expect(copyFormatted, contains('Osteria Lume (osterialume.example)'));
-
-        final copyRaw = buildStepCopyPayload(search, raw: true);
         expect(
-          copyRaw,
-          contains('{"query":"pasta restaurant table for four"}'),
+          buildStepCopyPayload(search),
+          'Searched the web\nweb_search · 1.8s\n\n'
+          'Query:\npasta restaurant table for four\n\n'
+          'Result (8):\n'
+          '- Osteria Lume (osterialume.example)\n'
+          '- Via Tessa (viatessa.example)\n'
+          '- Pasta Fiore (pastafiore.example)',
         );
-        expect(copyRaw, contains('"total":8'));
       },
     );
 

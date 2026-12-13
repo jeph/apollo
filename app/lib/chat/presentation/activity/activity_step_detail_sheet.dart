@@ -61,18 +61,6 @@ class ActivityStepDetailSheet extends StatefulWidget {
 
 class _ActivityStepDetailSheetState extends State<ActivityStepDetailSheet>
     with ClipboardCopyFeedbackMixin {
-  bool _showRawOutput = false;
-
-  Future<void> _copyPayload() {
-    return copyTextWithFeedback(
-      buildStepCopyPayload(widget.step, raw: _showRawOutput),
-    );
-  }
-
-  void _toggleRawOutput() {
-    setState(() => _showRawOutput = !_showRawOutput);
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -80,15 +68,7 @@ class _ActivityStepDetailSheetState extends State<ActivityStepDetailSheet>
     final bottomInset = mediaQuery.padding.bottom;
     final maxHeight = mediaQuery.size.height * 0.72;
     final step = widget.step;
-    final hasRawToggle =
-        step.kind == ActivityStepKind.tool &&
-        (hasNonEmptyText(step.result) ||
-            hasNonEmptyText(step.arguments) ||
-            hasNonEmptyText(step.error));
-    final hasCopyableContent = buildStepCopyPayload(
-      step,
-      raw: _showRawOutput,
-    ).isNotEmpty;
+    final copyPayload = buildStepCopyPayload(step);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(12, 12, 12, bottomInset + 16),
@@ -116,37 +96,20 @@ class _ActivityStepDetailSheetState extends State<ActivityStepDetailSheet>
                   child: SingleChildScrollView(
                     child: step.kind == ActivityStepKind.thought
                         ? _ThoughtDetailBody(step: step)
-                        : _ToolDetailBody(
-                            step: step,
-                            showRawOutput: _showRawOutput,
-                          ),
+                        : _ToolDetailBody(step: step),
                   ),
                 ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    if (hasCopyableContent)
-                      _PopupActionChip(
-                        key: const ValueKey<String>('step-detail-copy'),
-                        icon: isCopied
-                            ? Icons.check_rounded
-                            : Icons.copy_rounded,
-                        label: isCopied ? 'Copied' : 'Copy',
-                        active: isCopied,
-                        onPressed: () => unawaited(_copyPayload()),
-                      ),
-                    if (hasCopyableContent && hasRawToggle)
-                      const SizedBox(width: 8),
-                    if (hasRawToggle)
-                      _PopupActionChip(
-                        key: const ValueKey<String>('step-detail-raw-toggle'),
-                        icon: Icons.code_rounded,
-                        label: 'Raw output',
-                        active: _showRawOutput,
-                        onPressed: _toggleRawOutput,
-                      ),
-                  ],
-                ),
+                if (copyPayload.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _CopyChip(
+                      copied: isCopied,
+                      onPressed: () =>
+                          unawaited(copyTextWithFeedback(copyPayload)),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -257,18 +220,13 @@ class _ThoughtDetailBody extends StatelessWidget {
 }
 
 class _ToolDetailBody extends StatelessWidget {
-  const new({required this.step, required this.showRawOutput});
+  const new({required this.step});
 
   final ActivityStep step;
-  final bool showRawOutput;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    if (showRawOutput) {
-      return _RawToolBody(step: step);
-    }
-
     final inputSection = extractStepInputSection(step);
     final approvalReason = extractStepApprovalReason(step);
     final promptOutcome = extractStepPromptOutcomeSection(step);
@@ -331,44 +289,6 @@ class _ToolDetailBody extends StatelessWidget {
             const SizedBox(height: 7),
             _PopupCodeBox(text: formatPrettyJsonOrRaw(step.result!)),
           ],
-        ],
-      ],
-    );
-  }
-}
-
-class _RawToolBody extends StatelessWidget {
-  const new({required this.step});
-
-  final ActivityStep step;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    final hasArgs = hasNonEmptyText(step.arguments);
-    final hasError = hasNonEmptyText(step.error);
-    final hasResult = hasNonEmptyText(step.result);
-
-    return Column(
-      key: const ValueKey<String>('step-detail-raw-body'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (hasArgs) ...[
-          const _SectionHeading(label: 'Raw input'),
-          const SizedBox(height: 7),
-          _PopupCodeBox(text: step.arguments!),
-        ],
-        if (hasError) ...[
-          if (hasArgs) const SizedBox(height: 16),
-          _SectionHeading(label: 'Raw error', color: colors.alert),
-          const SizedBox(height: 7),
-          _PopupCodeBox(text: step.error!, textColor: colors.alert),
-        ],
-        if (hasResult) ...[
-          if (hasArgs || hasError) const SizedBox(height: 16),
-          const _SectionHeading(label: 'Raw output'),
-          const SizedBox(height: 7),
-          _PopupCodeBox(text: step.result!),
         ],
       ],
     );
@@ -495,26 +415,20 @@ class _ResultRow extends StatelessWidget {
   }
 }
 
-class _PopupActionChip extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.active = false,
-    super.key,
-  });
+class _CopyChip extends StatelessWidget {
+  const new({required this.copied, required this.onPressed});
 
-  final IconData icon;
-  final String label;
+  final bool copied;
   final VoidCallback onPressed;
-  final bool active;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final foreground = active ? colors.accent : colors.ink;
+    final foreground = copied ? colors.accent : colors.ink;
+    final icon = copied ? Icons.check_rounded : Icons.copy_rounded;
+    final label = copied ? 'Copied' : 'Copy';
     return Material(
-      color: active ? colors.wash : colors.popSunk,
+      color: copied ? colors.wash : colors.popSunk,
       borderRadius: BorderRadius.circular(20),
       child: ApolloInkWell(
         borderRadius: BorderRadius.circular(20),
