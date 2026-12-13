@@ -13,11 +13,13 @@ hermes plugins install jeph/apollo#plugin
 ```
 
 1. When Hermes asks for `APOLLO_RELAY_URL`, enter the relay's WebSocket address, such as `wss://relay.example.com`. Leave out credentials, query strings and fragments.
-2. Approve the Python dependencies and enable `apollo`. If you skipped activation, run `hermes plugins enable apollo`.
+2. Answer `y` to enable `apollo`, then `y` to let Hermes prepare its Python dependencies. If you skipped activation, run `hermes plugins enable apollo`.
 3. Run `hermes gateway restart` if the gateway runs as a service. To run it in the foreground, use `hermes gateway run` and leave that terminal open.
 4. Run `hermes apollo status`. Look for `Connection: connected`.
 
-Hermes skips the prompt if `APOLLO_RELAY_URL` is already set. To change it, edit the profile's `.env` file and restart the gateway.
+Hermes skips the URL prompt if `APOLLO_RELAY_URL` is already set. To change it, edit the profile's `.env` file and restart the gateway.
+
+For a non-interactive install, set `APOLLO_RELAY_URL` in the profile's `.env` file first. If you trust the plugin and approve its dependencies, add `--enable --yes-deps` to the install command. Check `hermes plugins install --help` for support in your version of Hermes.
 
 To install a specific version, use the `hermes plugins install` command in that [release's notes](https://github.com/jeph/apollo/releases). Use the app and relay from the same release.
 
@@ -140,7 +142,9 @@ relay.example.com {
 }
 ```
 
-This assumes clients connect directly to Caddy. Caddy overwrites `X-Real-IP` with the connecting address, and the relay trusts that header only from Caddy's fixed IP. If the subnet overlaps an existing network, change the subnet and both copies of the IP. Keep request URLs out of logs because they contain routing identifiers.
+This assumes clients connect directly to Caddy. Caddy overwrites `X-Real-IP` with the connecting address, and the relay trusts that header only from Caddy's fixed IP. If the subnet overlaps an existing network, change the subnet and both copies of the IP.
+
+If you already run a reverse proxy, deploy only the relay and connect it to the proxy's network. Keep port 8080 private. Set `RELAY_TRUSTED_PROXIES` to the proxy's fixed IP on that network. The relay accepts individual IP addresses separated by commas and rejects hostnames and CIDR ranges. Forward all paths and WebSocket upgrades without a browser login. Exclude relay URLs from access and error logs because the paths and query strings contain routing identifiers.
 
 From the directory with both files, run
 
@@ -150,7 +154,7 @@ docker compose up -d
 docker compose ps
 ```
 
-Once Caddy has a certificate, open `https://relay.example.com/health`. The response should include `"status":"ok"`. Use `wss://relay.example.com` for `APOLLO_RELAY_URL` in the [plugin setup](#install-the-hermes-plugin).
+Once Caddy has a certificate, open `https://relay.example.com/health`. The response should include `"status":"ok"`. Use `wss://relay.example.com` for `APOLLO_RELAY_URL` in the [plugin setup](#install-the-hermes-plugin). The health check tests HTTP. Confirm that `hermes apollo status` shows `Connection: connected` to verify the WebSocket connection.
 
 To pin the relay, replace `ghcr.io/jeph/apollo-relay:latest` with the full image name and digest from the release notes. To update, run `docker compose pull` and `docker compose up -d` after changing the pin. Keep the `caddy_data` volume so Caddy can reuse its certificates.
 
