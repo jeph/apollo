@@ -11,6 +11,7 @@ import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,8 +62,9 @@ void main() {
 
     Future<void> openDesktopSettings(
       WidgetTester tester,
-      PairingController controller,
-    ) async {
+      PairingController controller, {
+      TransitionBuilder? windowBuilder,
+    }) async {
       tester.view
         ..devicePixelRatio = 1
         ..physicalSize = const Size(1200, 780);
@@ -81,12 +83,62 @@ void main() {
           ),
           pairingController: controller,
           chatController: chatStack.controller,
+          windowBuilder: windowBuilder,
           scannerViewBuilder: (_, _) =>
               fail('Desktop must never open a camera'),
         ),
       );
       await _openSettingsFromNewConversation(tester);
     }
+
+    testWidgets(
+      'should keep the desktop title bar in sync when switching between '
+      'system and explicit appearance',
+      (tester) async {
+        const channel = MethodChannel('apollo/window');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        Object? titleBar;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          titleBar = call.arguments;
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        final light = {
+          'background': ApolloColors.latte.bg.toARGB32(),
+          'foreground': ApolloColors.latte.ink.toARGB32(),
+          'dark': false,
+        };
+        final dark = {
+          'background': ApolloColors.mocha.bg.toARGB32(),
+          'foreground': ApolloColors.mocha.ink.toARGB32(),
+          'dark': true,
+        };
+
+        await openDesktopSettings(
+          tester,
+          _readyPairingController(),
+          windowBuilder: desktopTitleBar(channel),
+        );
+        expect(titleBar, light);
+
+        tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+        await tester.pumpAndSettle();
+        expect(titleBar, dark);
+
+        await tester.tap(find.text('Light'));
+        await tester.pumpAndSettle();
+        expect(titleBar, light);
+
+        await tester.tap(find.text('Auto'));
+        await tester.pumpAndSettle();
+        expect(titleBar, dark);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+      }),
+    );
 
     testWidgets(
       'should preserve the previous desktop pairing and conversations when '

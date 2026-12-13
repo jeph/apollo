@@ -1,8 +1,35 @@
 #include "flutter_window.h"
 
+#include <dwmapi.h>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+COLORREF ToColorRef(const flutter::EncodableValue& color) {
+  const auto argb = color.LongValue();
+  return RGB(argb >> 16, argb >> 8, argb);
+}
+
+void SetTitleBar(HWND window, const flutter::EncodableMap& style) {
+  const BOOL dark = std::get<bool>(style.at(flutter::EncodableValue("dark")));
+  const COLORREF background =
+      ToColorRef(style.at(flutter::EncodableValue("background")));
+  const COLORREF foreground =
+      ToColorRef(style.at(flutter::EncodableValue("foreground")));
+  DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark,
+                        sizeof(dark));
+  DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &background,
+                        sizeof(background));
+  DwmSetWindowAttribute(window, DWMWA_TEXT_COLOR, &foreground,
+                        sizeof(foreground));
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +52,18 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  flutter::MethodChannel<> channel(flutter_controller_->engine()->messenger(),
+                                   "apollo/window",
+                                   &flutter::StandardMethodCodec::GetInstance());
+  channel.SetMethodCallHandler([window = GetHandle()](const auto& call,
+                                                     auto result) {
+    if (call.method_name() != "setTitleBar") {
+      result->NotImplemented();
+      return;
+    }
+    SetTitleBar(window, std::get<flutter::EncodableMap>(*call.arguments()));
+    result->Success();
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {

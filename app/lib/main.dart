@@ -231,6 +231,9 @@ Future<void> main() async {
         config: config,
         appInfoRepository: repository,
         appearanceController: appearanceController,
+        windowBuilder: isDesktop
+            ? desktopTitleBar(const MethodChannel('apollo/window'))
+            : null,
         pairingController: pairingController,
         chatController: chatController,
         push: push,
