@@ -567,7 +567,10 @@ class _PendingMessages extends StatelessWidget {
           final tint = message.isQueued ? colors.ink2 : colors.accent;
           final edit = onEdit;
           return Padding(
-            padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
+            padding: EdgeInsetsDirectional.only(
+              start: 14,
+              end: message.isQueued ? 0 : 14,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 46),
               child: Row(
@@ -580,14 +583,11 @@ class _PendingMessages extends StatelessWidget {
                     size: 16,
                     color: tint,
                   ),
-                  Flexible(
-                    child: Text(
-                      message.isQueued ? 'Queued' : 'Steering',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ApolloTypography.sectionLabel(colors)
-                          .copyWith(color: tint),
-                    ),
+                  Text(
+                    message.isQueued ? 'Queued' : 'Steering',
+                    maxLines: 1,
+                    style: ApolloTypography.sectionLabel(colors)
+                        .copyWith(color: tint),
                   ),
                   if (message.attachments.isNotEmpty)
                     Icon(
@@ -596,7 +596,6 @@ class _PendingMessages extends StatelessWidget {
                       color: colors.ink2,
                     ),
                   Expanded(
-                    flex: 2,
                     child: Text(
                       _preview(message),
                       maxLines: 1,
