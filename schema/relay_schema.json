@@ -424,6 +424,7 @@
     "Kind": {
       "enum": [
         "reply",
+        "read",
         "waiting",
         "inbox",
         "failure",
@@ -548,6 +549,20 @@
         },
         "kind": {
           "$ref": "#/$defs/Kind"
+        },
+        "message_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 9223372036854775807,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message Id"
         },
         "preview": {
           "anyOf": [

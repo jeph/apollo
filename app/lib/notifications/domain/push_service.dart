@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/notifications/domain/push_binding.dart';
 import 'package:apollo/notifications/domain/push_installation.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
@@ -11,6 +12,7 @@ final class PushService {
   new({
     required this._installation,
     required this._client,
+    required this._chat,
     required this._unregister,
     required this._newRequestId,
     required this._now,
@@ -24,6 +26,7 @@ final class PushService {
 
   final PushInstallation _installation;
   final ChatGatewayClient _client;
+  final ChatService _chat;
   final Future<void> Function(PairedGateway) _unregister;
   final String Function() _newRequestId;
   final DateTime Function() _now;
@@ -37,6 +40,8 @@ final class PushService {
   StreamSubscription<String>? _unregistered;
   StreamSubscription<PushChallenge>? _challenges;
   StreamSubscription<PushTap>? _opened;
+  StreamSubscription<PushRead>? _remoteReads;
+  StreamSubscription<Map<String, int>>? _reads;
   StreamSubscription<ChatGatewayConnectionState>? _connections;
   int _revision = 0;
   int _tap = 0;
@@ -92,6 +97,15 @@ final class PushService {
     if (_attached != null) detach();
     if (_approved != gateway) return;
     _attached = gateway;
+    _reads = _chat.readPositions.listen((reads) {
+      unawaited(_dismissRead(gateway, reads));
+    });
+    _remoteReads = _messaging.reads.listen((read) {
+      if (read.pairing == _installation.enabledPairing) {
+        unawaited(_dismissRead(gateway, {read.conversationId: read.throughId}));
+      }
+    });
+    unawaited(_dismissCachedReads(gateway));
     _opened = _messaging.opened.listen((tap) {
       if (tap.pairing == _installation.enabledPairing) {
         unawaited(_open(gateway, tap, ++_tap, navigate));
@@ -113,6 +127,28 @@ final class PushService {
       }
     });
     unawaited(refresh());
+  }
+
+  Future<void> _dismissCachedReads(PairedGateway gateway) async {
+    if (_installation.enabledPairing == null) return;
+    final conversations = await _chat.watchConversations().first;
+    await _dismissRead(gateway, {
+      for (final conversation in conversations)
+        conversation.id: ?conversation.lastReadMessageId,
+    });
+  }
+
+  Future<void> _dismissRead(
+    PairedGateway gateway,
+    Map<String, int> reads,
+  ) async {
+    final pairing = _installation.enabledPairing;
+    if (pairing == null || _attached != gateway || reads.isEmpty) return;
+    try {
+      await _messaging.dismissRead(pairing, reads);
+    } on MessagingUnavailable {
+      return;
+    }
   }
 
   Future<void> _openInitial(
@@ -150,6 +186,9 @@ final class PushService {
     if (active == _foreground) return;
     _foreground = active;
     if (active) {
+      if (_attached case final gateway?) {
+        unawaited(_dismissCachedReads(gateway));
+      }
       unawaited(refresh());
     } else {
       _invalidate();
@@ -346,6 +385,8 @@ final class PushService {
     _tap++;
     _attached = null;
     unawaited(_opened?.cancel());
+    unawaited(_reads?.cancel());
+    unawaited(_remoteReads?.cancel());
     unawaited(_registered?.cancel());
     unawaited(_unregistered?.cancel());
     unawaited(_challenges?.cancel());

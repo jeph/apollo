@@ -17,7 +17,7 @@ from apollo_plugin.prompts import domain as prompts
 from apollo_plugin.push import domain, preview, service
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine, Mapping
+    from collections.abc import Awaitable, Callable, Coroutine, Mapping
 
 
 @dataclasses.dataclass
@@ -102,7 +102,7 @@ async def _title(conversation_id: str) -> str:
 
 
 class _Harness:
-    def __init__(self) -> None:
+    def __init__(self, *, title: Callable[[str], Awaitable[str]] = _title) -> None:
         self.devices = _Devices()
         self.scheduler = _Scheduler()
         self.sent: list[domain.Push] = []
@@ -113,7 +113,7 @@ class _Harness:
                 devices=self.devices,
                 cipher=preview.PreviewCipher(bytes),
                 send=self.send,
-                title=_title,
+                title=title,
                 scheduler=self.scheduler,
                 next_id=lambda: str(next(ids)),
             )
@@ -124,6 +124,24 @@ class _Harness:
     async def send(self, push: domain.Push) -> domain.Delivery:
         self.sent.append(push)
         return self.results.get(push.grant, domain.Delivery.SENT)
+
+    async def reply(
+        self, message_id: int | None, conversation_id: str = "thread"
+    ) -> None:
+        await self.publisher.publish_message(
+            chat.ChatMessageEvent(
+                conversation_id,
+                chat.MessageRole.ASSISTANT,
+                f"Reply {message_id}",
+                101,
+                message_id=message_id,
+            )
+        )
+
+    async def read(self, through_id: int, *, advanced: bool = True) -> None:
+        await self.publisher.publish_conversation_read(
+            conversations.ConversationRead("thread", through_id, advanced=advanced)
+        )
 
     async def question(self) -> None:
         await self.publisher.publish_prompt(
@@ -146,6 +164,186 @@ class _Harness:
                 200,
             )
         )
+
+
+class _SlowRelay(_Harness):
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def send(self, push: domain.Push) -> domain.Delivery:
+        if push.kind == domain.Kind.REPLY:
+            self.started.set()
+            await self.release.wait()
+        return await super().send(push)
+
+
+class TestReplyDismissals:
+    def test_should_clear_only_covered_replies_once_per_device(self) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            await app.reply(4)
+            await app.reply(7)
+            await app.reply(11)
+            await app.reply(3, "other")
+            await app.scheduler.advance()
+            assert [(p.grant, p.message_id) for p in app.sent] == [
+                ("phone", 4),
+                ("tablet", 4),
+                ("phone", 7),
+                ("tablet", 7),
+                ("phone", 11),
+                ("tablet", 11),
+                ("phone", 3),
+                ("tablet", 3),
+            ]
+            app.sent.clear()
+
+            await app.read(4)
+            await app.read(7)
+            await app.scheduler.advance()
+            await app.read(7, advanced=False)
+            await app.read(10)
+            await app.scheduler.advance()
+            await app.read(12)
+            await app.scheduler.advance()
+
+            assert app.sent == [
+                domain.Push(
+                    "device-phone", "phone", "thread", domain.Kind.READ, None, 7
+                ),
+                domain.Push(
+                    "device-tablet", "tablet", "thread", domain.Kind.READ, None, 7
+                ),
+                domain.Push(
+                    "device-phone", "phone", "thread", domain.Kind.READ, None, 12
+                ),
+                domain.Push(
+                    "device-tablet", "tablet", "thread", domain.Kind.READ, None, 12
+                ),
+            ]
+
+        asyncio.run(scenario())
+
+    def test_should_skip_failed_deliveries_revoked_and_replaced_grants(self) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            app.devices.devices += (_device("revoked", 3), _device("failed", 4))
+            app.results["failed"] = domain.Delivery.FAILED
+            await app.reply(6)
+            await app.scheduler.advance()
+            app.sent.clear()
+            app.results.clear()
+
+            await app.read(6)
+            app.devices.devices = (
+                _device("phone", 1),
+                dataclasses.replace(_device("tablet", 2), push_grant="rotated"),
+                _device("failed", 4),
+                _device("new", 5),
+            )
+            await app.scheduler.advance()
+
+            assert app.sent == [
+                domain.Push(
+                    "device-phone", "phone", "thread", domain.Kind.READ, None, 6
+                )
+            ]
+
+        asyncio.run(scenario())
+
+    def test_should_suppress_a_reply_read_while_preparing_its_preview(self) -> None:
+        async def scenario() -> None:
+            started = asyncio.Event()
+            release = asyncio.Event()
+
+            async def load_title(conversation_id: str) -> str:
+                started.set()
+                await release.wait()
+                return conversation_id
+
+            app = _Harness(title=load_title)
+            await app.reply(42)
+            preparing = asyncio.create_task(app.scheduler.advance())
+            await started.wait()
+            await app.read(42)
+            release.set()
+            await preparing
+            await app.scheduler.advance()
+
+            assert app.sent == []
+
+        asyncio.run(scenario())
+
+    def test_should_finish_the_read_while_a_reply_is_in_flight_then_clear_it(
+        self,
+    ) -> None:
+        async def scenario() -> None:
+            app = _SlowRelay()
+            app.results["tablet"] = domain.Delivery.FAILED
+            await app.reply(42)
+            sending = asyncio.create_task(app.scheduler.advance())
+            await app.started.wait()
+
+            await app.read(42)
+            dismissing = asyncio.create_task(app.scheduler.advance())
+            app.release.set()
+            await asyncio.gather(sending, dismissing)
+
+            assert [(p.kind, p.grant, p.message_id) for p in app.sent] == [
+                (domain.Kind.REPLY, "phone", 42),
+                (domain.Kind.REPLY, "tablet", 42),
+                (domain.Kind.READ, "phone", 42),
+            ]
+
+        asyncio.run(scenario())
+
+    def test_should_retry_only_outstanding_dismissals_after_reconnecting(self) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            await app.reply(5)
+            await app.scheduler.advance()
+            app.results["tablet"] = domain.Delivery.FAILED
+            await app.read(5)
+            await app.scheduler.advance()
+            app.sent.clear()
+            app.results.clear()
+
+            app.pushes.retry_dismissals()
+            await app.scheduler.advance()
+            app.pushes.retry_dismissals()
+            await app.scheduler.advance()
+
+            assert app.sent == [
+                domain.Push(
+                    "device-tablet", "tablet", "thread", domain.Kind.READ, None, 5
+                )
+            ]
+
+        asyncio.run(scenario())
+
+    def test_should_skip_suppressed_and_unnumbered_replies_and_prompts(self) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            screen = _Screen()
+            await app.hub.register(screen)
+            await app.reply(12)
+            event_id = screen.events[0]["event_id"]
+            assert isinstance(event_id, str)
+            app.pushes.acknowledge(event_id)
+            await app.reply(None)
+            await app.question()
+            await app.scheduler.advance()
+            app.sent.clear()
+
+            await app.read(12)
+            await app.reply(12)
+            await app.scheduler.advance()
+
+            assert app.sent == []
+
+        asyncio.run(scenario())
 
 
 class TestNotifications:
@@ -195,18 +393,8 @@ class TestNotifications:
                 ("other", 3),
                 ("thread", None),
             ):
-                await app.publisher.publish_message(
-                    chat.ChatMessageEvent(
-                        conversation_id,
-                        chat.MessageRole.ASSISTANT,
-                        f"Reply {message_id}",
-                        101,
-                        message_id=message_id,
-                    )
-                )
-            await app.publisher.publish_conversation_read(
-                conversations.ConversationRead("thread", 7, advanced=True)
-            )
+                await app.reply(message_id, conversation_id)
+            await app.read(7)
             await app.scheduler.advance()
 
             assert [(p.kind, p.conversation_id) for p in app.sent] == [

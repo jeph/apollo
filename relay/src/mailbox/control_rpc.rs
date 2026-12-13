@@ -166,13 +166,15 @@ fn decode_push(method: &str, value: Option<Value>) -> Option<Request> {
             let p: wire::PushParams = serde_json::from_value(value).ok()?;
             let kind = match p.kind {
                 wire::Kind::Reply => Kind::Reply,
+                wire::Kind::Read => Kind::Read,
                 wire::Kind::Waiting => Kind::Waiting,
                 wire::Kind::Inbox => Kind::Inbox,
                 wire::Kind::Failure => Kind::Failure,
                 wire::Kind::QuestionTimeout => Kind::QuestionTimeout,
                 wire::Kind::ApprovalTimeout => Kind::ApprovalTimeout,
             };
-            if !domain::valid_content(&p.conversation_id, kind, p.preview.as_deref()) {
+            if !domain::valid_content(&p.conversation_id, kind, p.message_id, p.preview.as_deref())
+            {
                 return None;
             }
             Some(Request::Notify {
@@ -180,6 +182,7 @@ fn decode_push(method: &str, value: Option<Value>) -> Option<Request> {
                 grant: p.grant,
                 conversation_id: p.conversation_id,
                 kind,
+                message_id: p.message_id,
                 preview: p.preview,
             })
         }

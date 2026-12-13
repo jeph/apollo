@@ -81,6 +81,53 @@ struct NotificationServiceTests {
     #expect(deliver(request, using: service) == [request.content])
   }
 
+  @Test("should replace only older delivered replies even without a preview key")
+  func replaceOlderReplies() throws {
+    let request = makeRequest(try PreviewVector.load()) {
+      $0["pairing"] = "phone"
+      $0["message_id"] = "30"
+    }
+    var remaining = ["29", "30", "31"]
+    let service = NotificationService(
+      dismiss: { dismissal, completion in
+        remaining.removeAll { id in
+          var info = request.content.userInfo
+          info["message_id"] = id
+          return dismissal.matches(info)
+        }
+        completion(true)
+      },
+      readKey: { nil }
+    )
+
+    let deliveries = deliver(request, using: service)
+
+    #expect(deliveries == [request.content])
+    #expect(remaining == ["30", "31"])
+  }
+
+  @Test("should not deliver twice if the extension expires during reply replacement")
+  func expirationDuringReplacement() throws {
+    let vector = try PreviewVector.load()
+    let request = makeRequest(vector) {
+      $0["pairing"] = "phone"
+      $0["message_id"] = "30"
+    }
+    var finish: ((Bool) -> Void)?
+    let service = NotificationService(
+      dismiss: { _, completion in finish = completion },
+      readKey: { vector.key }
+    )
+    var deliveries: [UNNotificationContent] = []
+    service.didReceive(request) { deliveries.append($0) }
+    let complete = try #require(finish)
+
+    service.serviceExtensionTimeWillExpire()
+    complete(true)
+
+    #expect(deliveries == [request.content])
+  }
+
   private func deliver(
     _ request: UNNotificationRequest,
     using service: NotificationService

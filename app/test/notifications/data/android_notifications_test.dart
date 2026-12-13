@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -36,16 +39,30 @@ void main() {
       );
     }
 
+    Object? tag(Map<Object?, Object?> item) =>
+        (item['platformSpecifics']! as Map<Object?, Object?>)['tag'];
+
     setUp(() async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       launch = null;
       posted = [];
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
       messenger.setMockMethodCallHandler(channel, (call) async {
         switch (call.method) {
           case 'initialize':
             return true;
           case 'show':
             posted.add(call.arguments as Map<Object?, Object?>);
+          case 'getActiveNotifications':
+            return [
+              for (final item in posted) {'id': item['id'], 'tag': tag(item)},
+            ];
+          case 'cancel':
+            final args = call.arguments! as Map<Object?, Object?>;
+            posted.removeWhere(
+              (item) => item['id'] == args['id'] && tag(item) == args['tag'],
+            );
           case 'cancelAll':
             posted.clear();
           case 'getNotificationAppLaunchDetails':
@@ -53,7 +70,10 @@ void main() {
         }
         return null;
       });
-      notifications = AndroidNotifications(FlutterLocalNotificationsPlugin());
+      notifications = AndroidNotifications(
+        FlutterLocalNotificationsPlugin(),
+        SharedPreferencesAsync(),
+      );
       await notifications.initialize();
     });
 
@@ -125,6 +145,49 @@ void main() {
         ),
       );
       expect(expiry['channelId'], isNot(prompt['channelId']));
+    });
+
+    SystemNotice reply(int id, {String chat = 'chat-7'}) => SystemNotice(
+      destination: chat,
+      tag: 'conversation-tag',
+      id: 702,
+      title: 'Trip',
+      body: '$chat reply $id',
+      waiting: false,
+      replyId: id,
+    );
+
+    test(
+      'should preserve a later reply, a prompt and other chats and pairings',
+      () async {
+        await notifications.show(reply(42), pairing);
+        await notifications.show(waiting, pairing);
+        await notifications.show(reply(43), pairing);
+        await notifications.show(reply(5, chat: 'chat-8'), pairing);
+        await notifications.show(reply(6), 'other');
+        await notifications.dismissRead(pairing, {'chat-7': 42});
+        expect(posted.map((item) => item['body']), [
+          waiting.body,
+          'chat-7 reply 43',
+          'chat-8 reply 5',
+          'chat-7 reply 6',
+        ]);
+        await notifications.dismissRead(pairing, {'chat-7': 43, 'chat-8': 6});
+        expect(posted.map((item) => item['body']), [
+          waiting.body,
+          'chat-7 reply 6',
+        ]);
+      },
+    );
+
+    test('should never restore a reply delivered after its read', () async {
+      await notifications.dismissRead(pairing, {'chat-7': 43});
+      await notifications.dismissRead(pairing, {'chat-7': 42});
+      await notifications.show(reply(43), pairing);
+      expect(posted, isEmpty);
+      await notifications.show(reply(45), pairing);
+      await notifications.show(reply(44), pairing);
+      expect(posted.single['body'], 'chat-7 reply 45');
     });
 
     test('should clear posted notifications', () async {

@@ -73,6 +73,7 @@ pub(crate) enum Request {
         grant: String,
         conversation_id: String,
         kind: Kind,
+        message_id: Option<i64>,
         preview: Option<String>,
     },
 }
@@ -198,6 +199,7 @@ impl PushService {
                 grant,
                 conversation_id,
                 kind,
+                message_id,
                 preview,
             } => {
                 let Some(fid) = self.keys.destination(mailbox, device.as_str(), &grant) else {
@@ -223,6 +225,7 @@ impl PushService {
                     pairing,
                     conversation_id,
                     kind,
+                    message_id,
                     preview,
                 })))
             }

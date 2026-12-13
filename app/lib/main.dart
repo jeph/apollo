@@ -169,37 +169,14 @@ Future<void> main() async {
       ? null
       : await FirebasePushMessaging.initialize(
           notifications: android
-              ? AndroidNotifications(FlutterLocalNotificationsPlugin())
+              ? AndroidNotifications(
+                  FlutterLocalNotificationsPlugin(),
+                  preferences,
+                )
               : null,
         );
   if (android && messaging != null) {
     FirebaseMessaging.onBackgroundMessage(receiveBackgroundPush);
-  }
-  PushService? push;
-  if (messaging != null) {
-    final random = Random.secure();
-    final binding = PushBinding(sha256);
-    final consent = PushConsent(preferences, binding);
-    final gateway = pairingController.currentGateway;
-    try {
-      push = PushService(
-        installation: PushInstallation(
-          messaging: messaging,
-          binding: binding,
-          state: await consent.load(gateway: gateway),
-          save: consent.save,
-        ),
-        client: gatewayClient,
-        unregister: RpcPushRevocation(
-          connectionService: gatewayConnectionService,
-        ).unregister,
-        newRequestId: () => newPushRequestId(random),
-        now: const SystemChatClock().now,
-      );
-      await push.restore(gateway);
-    } on MessagingUnavailable {
-      push = null;
-    }
   }
   final chatService = ChatService(
     conversations: DriftConversationRepository(database),
@@ -217,6 +194,33 @@ Future<void> main() async {
     delayScheduler: const DartChatDelayScheduler(),
     connectivity: NativeChatConnectivity(Connectivity()),
   );
+  PushService? push;
+  if (messaging != null) {
+    final random = Random.secure();
+    final binding = PushBinding(sha256);
+    final consent = PushConsent(preferences, binding);
+    final gateway = pairingController.currentGateway;
+    try {
+      push = PushService(
+        installation: PushInstallation(
+          messaging: messaging,
+          binding: binding,
+          state: await consent.load(gateway: gateway),
+          save: consent.save,
+        ),
+        client: gatewayClient,
+        chat: chatService,
+        unregister: RpcPushRevocation(
+          connectionService: gatewayConnectionService,
+        ).unregister,
+        newRequestId: () => newPushRequestId(random),
+        now: const SystemChatClock().now,
+      );
+      await push.restore(gateway);
+    } on MessagingUnavailable {
+      push = null;
+    }
+  }
   final chatController = ChatController(service: chatService);
   const bubbleChannel = MethodChannel('apollo/bubbles');
   final bubbles = android

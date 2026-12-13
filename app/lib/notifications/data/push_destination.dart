@@ -14,6 +14,31 @@ PushChallenge? pushChallenge(Map<String, Object?> data) => switch (data) {
   _ => null,
 };
 
+int? pushMessageId(Object? raw) {
+  if (raw is! String) return null;
+  final id = int.tryParse(raw, radix: 10);
+  return id != null && id > 0 && '$id' == raw ? id : null;
+}
+
+PushRead? pushRead(Map<String, Object?> data) {
+  if (data['kind'] != 'read' ||
+      data.containsKey('push_request') ||
+      data.containsKey('challenge')) {
+    return null;
+  }
+  final pairing = data['pairing'];
+  final id = data['conversation_id'];
+  final through = pushMessageId(data['message_id']);
+  if (pairing is! String ||
+      !validPushNonce(pairing) ||
+      id is! String ||
+      !isValidConversationId(id) ||
+      through == null) {
+    return null;
+  }
+  return (pairing: pairing, conversationId: id, throughId: through);
+}
+
 PushTap? pushTap(Map<String, Object?> data) {
   final pairing = data['pairing'];
   if (pairing is! String || !validPushNonce(pairing)) return null;

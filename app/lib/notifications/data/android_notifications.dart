@@ -6,11 +6,13 @@ import 'package:apollo/notifications/domain/push_binding.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/system_notice.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final class AndroidNotifications {
-  new(this._plugin);
+  new(this._plugin, this._preferences);
 
   final FlutterLocalNotificationsPlugin _plugin;
+  final SharedPreferencesAsync _preferences;
   final _opened = StreamController<PushTap>.broadcast();
   var _launchConsumed = false;
 
@@ -36,28 +38,93 @@ final class AndroidNotifications {
     return _destination(launch.notificationResponse?.payload);
   }
 
-  Future<void> show(SystemNotice notice, String pairing) => _plugin.show(
-    id: notice.id,
-    title: notice.title,
-    body: notice.body,
-    payload: '$pairing:${notice.destination}',
-    notificationDetails: NotificationDetails(
-      android: AndroidNotificationDetails(
-        notice.waiting ? 'waiting' : 'messages',
-        notice.waiting ? 'Waiting for your input' : 'Messages',
-        tag: notice.tag,
-        importance: notice.waiting
-            ? Importance.high
-            : Importance.defaultImportance,
-        priority: notice.waiting ? Priority.high : Priority.defaultPriority,
-        category: AndroidNotificationCategory.message,
-        visibility: NotificationVisibility.private,
-        styleInformation: BigTextStyleInformation(notice.body),
+  Future<bool> show(SystemNotice notice, String pairing) async {
+    final reply = notice.replyId;
+    final key = _replyKey(pairing, notice.destination);
+    final tag = reply == null ? notice.tag : '$key:$reply';
+    if (reply != null && (await _preferences.getInt(key) ?? 0) >= reply) {
+      return false;
+    }
+    await _plugin.show(
+      id: notice.id,
+      title: notice.title,
+      body: notice.body,
+      payload: '$pairing:${notice.destination}',
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          notice.waiting ? 'waiting' : 'messages',
+          notice.waiting ? 'Waiting for your input' : 'Messages',
+          tag: tag,
+          importance: notice.waiting
+              ? Importance.high
+              : Importance.defaultImportance,
+          priority: notice.waiting ? Priority.high : Priority.defaultPriority,
+          category: AndroidNotificationCategory.message,
+          visibility: NotificationVisibility.private,
+          styleInformation: BigTextStyleInformation(notice.body),
+        ),
       ),
-    ),
-  );
+    );
+    if (reply == null) return true;
+    if ((await _preferences.getInt(key) ?? 0) >= reply) {
+      await _plugin.cancel(id: notice.id, tag: tag);
+      return false;
+    }
+    final active = await _plugin.getActiveNotifications();
+    var latest = reply;
+    for (final notification in active) {
+      final other = notification.tag;
+      if (other == null || !other.startsWith('$key:')) continue;
+      final id = int.tryParse(other.substring(key.length + 1));
+      if (id != null && id > latest) latest = id;
+    }
+    await _remove(active, pairing, {notice.destination: latest - 1});
+    return latest == reply;
+  }
 
-  Future<void> clear() => _plugin.cancelAll();
+  String _replyKey(String pairing, String conversation) =>
+      'reply:$pairing:$conversation';
+
+  Future<void> dismissRead(String pairing, Map<String, int> reads) async {
+    final keys = {
+      for (final entry in reads.entries)
+        _replyKey(pairing, entry.key): entry.value,
+    };
+    final previous = await _preferences.getAll(allowList: keys.keys.toSet());
+    await Future.wait([
+      for (final entry in keys.entries)
+        if ((previous[entry.key] as int? ?? 0) < entry.value)
+          _preferences.setInt(entry.key, entry.value),
+    ]);
+    await _remove(await _plugin.getActiveNotifications(), pairing, reads);
+  }
+
+  Future<void> _remove(
+    List<ActiveNotification> active,
+    String pairing,
+    Map<String, int> reads,
+  ) async {
+    for (final notification in active) {
+      final id = notification.id;
+      final tag = notification.tag;
+      if (id == null || tag == null) continue;
+      if (tag.split(':') case ['reply', final owner, final chat, final raw]
+          when owner == pairing) {
+        final message = int.tryParse(raw);
+        if (message != null && message <= (reads[chat] ?? 0)) {
+          await _plugin.cancel(id: id, tag: tag);
+        }
+      }
+    }
+  }
+
+  Future<void> clear() async {
+    await _plugin.cancelAll();
+    final keys = (await _preferences.getKeys())
+        .where((key) => key.startsWith('reply:'))
+        .toSet();
+    if (keys.isNotEmpty) await _preferences.clear(allowList: keys);
+  }
 }
 
 PushTap? _destination(String? payload) {

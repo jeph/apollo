@@ -20,10 +20,12 @@ void main() {
     final sha256 = CryptographySha256Digest();
     final decoder = PushPreviewDecoder(sha256: sha256);
     late List<SystemNotice> posted;
+    late Map<String, int> reads;
     String? enabled;
     setUp(() {
       enabled = pairing;
       posted = [];
+      reads = {};
     });
     AndroidPushHandler handler(Future<String?> Function(String) read) =>
         AndroidPushHandler(
@@ -32,6 +34,7 @@ void main() {
           enabledPairing: () async => enabled,
           read: read,
           post: (notice, _) async => posted.add(notice),
+          dismissRead: (_, positions) async => reads.addAll(positions),
         );
 
     test(
@@ -51,6 +54,45 @@ void main() {
         );
       },
     );
+
+    test('should handle a read silently even with a locked keystore', () async {
+      final receiver = handler(
+        (_) async => throw PlatformException(code: 'locked'),
+      );
+      await receiver.deliver({
+        'pairing': pairing,
+        'conversation_id': 'abc',
+        'kind': 'read',
+        'message_id': '42',
+      });
+      expect(reads, {'abc': 42});
+      expect(posted, isEmpty);
+    });
+
+    test('should ignore malformed and stale read updates', () async {
+      final receiver = handler((_) async => null);
+      const read = {
+        'pairing': pairing,
+        'conversation_id': 'abc',
+        'kind': 'read',
+        'message_id': '42',
+      };
+      for (final id in [null, '0', '-1', '0x10', 42, '42.0']) {
+        await receiver.deliver({...read, 'message_id': id});
+      }
+      await receiver.deliver({...read, 'conversation_id': 'inbox'});
+      await receiver.deliver({...read, 'challenge': 'unexpected'});
+      enabled = null;
+      await receiver.deliver(read);
+      expect(reads, isEmpty);
+      expect(posted, isEmpty);
+    });
+
+    test('should keep the message id when a reply preview fails', () async {
+      await handler((_) async => throw PlatformException(code: 'locked'))
+          .deliver({...reply, 'message_id': '42'});
+      expect(posted.single.replyId, 42);
+    });
 
     test('should show fixed text when the keystore is locked', () async {
       final receiver = handler(

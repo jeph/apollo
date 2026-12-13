@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A33000000000000000000030 /* ReplyDismissal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A33000000000000000000031 /* ReplyDismissal.swift */; };
+		B3D6E77AA128497D8E531022 /* ReplyDismissal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A33000000000000000000031 /* ReplyDismissal.swift */; };
+		B3D6E77AA128497D8E531023 /* ReplyDismissal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A33000000000000000000031 /* ReplyDismissal.swift */; };
 		A33000000000000000000028 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3300000000000000000000A /* NotificationService.swift */; };
 		A33000000000000000000029 /* PreviewDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3300000000000000000000B /* PreviewDecoder.swift */; };
 		A3300000000000000000002A /* PreviewKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3300000000000000000000C /* PreviewKeychain.swift */; };
@@ -71,6 +74,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A33000000000000000000031 /* ReplyDismissal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyDismissal.swift; sourceTree = "<group>"; };
 		A3300000000000000000000A /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		A3300000000000000000000B /* PreviewDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewDecoder.swift; sourceTree = "<group>"; };
 		A3300000000000000000000C /* PreviewKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewKeychain.swift; sourceTree = "<group>"; };
@@ -121,6 +125,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		A33000000000000000000034 /* Notifications */ = {
+			isa = PBXGroup;
+			children = (
+				A33000000000000000000031 /* ReplyDismissal.swift */,
+			);
+			path = Notifications;
+			sourceTree = "<group>";
+		};
 		A33000000000000000000005 /* NotificationService */ = {
 			isa = PBXGroup;
 			children = (
@@ -173,6 +185,7 @@
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				A33000000000000000000005 /* NotificationService */,
+				A33000000000000000000034 /* Notifications */,
 			);
 			sourceTree = "<group>";
 		};
@@ -393,6 +406,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A3300000000000000000001E /* NotificationService.swift in Sources */,
+				A33000000000000000000030 /* ReplyDismissal.swift in Sources */,
 				A3300000000000000000001F /* PreviewDecoder.swift in Sources */,
 				A33000000000000000000020 /* PreviewKeychain.swift in Sources */,
 			);
@@ -404,6 +418,7 @@
 			files = (
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
 				A33000000000000000000028 /* NotificationService.swift in Sources */,
+				B3D6E77AA128497D8E531022 /* ReplyDismissal.swift in Sources */,
 				A33000000000000000000029 /* PreviewDecoder.swift in Sources */,
 				A3300000000000000000002A /* PreviewKeychain.swift in Sources */,
 				A3300000000000000000002B /* PreviewDecoderTests.swift in Sources */,
@@ -417,6 +432,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
+				B3D6E77AA128497D8E531023 /* ReplyDismissal.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 			);

@@ -49,6 +49,8 @@ final class _Messaging implements PushMessaging {
   final retirements = StreamController<String>.broadcast();
   final taps = StreamController<PushTap>.broadcast();
   final requests = StreamController<PushChallenge>.broadcast();
+  final readUpdates = StreamController<PushRead>.broadcast();
+  final replies = <String, int>{};
   bool enabled = true;
   bool offline = false;
   bool reuse = false;
@@ -71,6 +73,14 @@ final class _Messaging implements PushMessaging {
   Stream<PushChallenge> get challenges => requests.stream;
   @override
   Stream<PushTap> get opened => taps.stream;
+  @override
+  Stream<PushRead> get reads => readUpdates.stream;
+  @override
+  Future<void> dismissRead(String pairing, Map<String, int> reads) async {
+    if (pairing != _pairing) return;
+    replies.removeWhere((id, message) => (reads[id] ?? 0) >= message);
+  }
+
   @override
   Future<PushTap?> initialDestination() => initial;
   @override
@@ -109,6 +119,7 @@ final class _Messaging implements PushMessaging {
     await registrations.close();
     await retirements.close();
     await requests.close();
+    await readUpdates.close();
   }
 }
 
@@ -193,6 +204,7 @@ void main() {
           save: consent.save,
         ),
         client: client,
+        chat: stack.service,
         now: tester.binding.clock.now,
         newRequestId: () => request++ == 0 ? _id : _answer,
         unregister: (old) async {
@@ -266,6 +278,89 @@ void main() {
         expect((await consent.load()).pairing, _pairing);
       },
     );
+
+    ChatConversationSummary summary(int? read) => ChatConversationSummary(
+      conversationId: 'trip',
+      latestMessageId: 43,
+      lastReadMessageId: read,
+      createdAt: stack.clock.now(),
+      updatedAt: stack.clock.now(),
+    );
+
+    testWidgets('should dismiss a reply on a local read even while offline', (
+      tester,
+    ) async {
+      client.syncedConversations = [summary(null)];
+      await launch(tester);
+      await tester.runAsync(stack.service.disconnect);
+      messaging.replies['trip'] = 43;
+      await tester.runAsync(() => stack.service.markRead('trip', 43));
+      await settleLiveStreams(tester);
+      expect(messaging.replies, isEmpty);
+      expect(client.conversationReads, isEmpty);
+    });
+
+    testWidgets('should clear a cached read at startup before connecting', (
+      tester,
+    ) async {
+      await tester.runAsync(
+        () => stack.localStore.reconcileSyncedConversations([summary(42)]),
+      );
+      client.pendingConnect = Completer<void>();
+      messaging.replies['trip'] = 42;
+      await launch(tester);
+      expect(messaging.replies, isEmpty);
+      client.pendingConnect!.complete();
+      await settleLiveStreams(tester);
+    });
+
+    testWidgets('should clear posted replies when a desktop read arrives', (
+      tester,
+    ) async {
+      await launch(tester);
+      messaging.replies.addAll({'trip': 42, 'home': 3});
+      client.emitEvent(
+        ChatConversationReadEvent(conversationId: 'trip', throughId: 42),
+      );
+      await settleLiveStreams(tester);
+      expect(messaging.replies, {'home': 3});
+    });
+
+    testWidgets(
+      'should reconcile a missed read on sync and a late alert on resume',
+      (tester) async {
+        await launch(tester);
+        messaging.replies['trip'] = 42;
+        client.syncedConversations = [summary(42)];
+        await tester.runAsync(stack.service.syncConversations);
+        await settleLiveStreams(tester);
+        expect(messaging.replies, isEmpty);
+        push.setForeground(active: false);
+        messaging.replies['trip'] = 42;
+        push.setForeground(active: true);
+        await settleLiveStreams(tester);
+        expect(messaging.replies, isEmpty);
+      },
+    );
+
+    testWidgets('should ignore unrelated and stale foreground read pushes', (
+      tester,
+    ) async {
+      await launch(tester);
+      messaging.replies['trip'] = 43;
+      messaging.readUpdates
+        ..add((pairing: _otherPairing, conversationId: 'trip', throughId: 43))
+        ..add((pairing: _pairing, conversationId: 'trip', throughId: 42));
+      await tester.pump();
+      expect(messaging.replies, {'trip': 43});
+      messaging.readUpdates.add((
+        pairing: _pairing,
+        conversationId: 'trip',
+        throughId: 43,
+      ));
+      await tester.pump();
+      expect(messaging.replies, isEmpty);
+    });
 
     testWidgets('should never restore consent from a late permission dialog', (
       tester,

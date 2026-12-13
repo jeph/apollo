@@ -6,6 +6,7 @@ final class SystemNotice {
     required this.title,
     required this.body,
     required this.waiting,
+    this.replyId,
   });
 
   final String destination;
@@ -14,4 +15,5 @@ final class SystemNotice {
   final String title;
   final String body;
   final bool waiting;
+  final int? replyId;
 }

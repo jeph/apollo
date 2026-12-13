@@ -95,6 +95,7 @@ final class ChatService {
   Map<String, int>? _readsDuringSync;
   final _pendingHistorySync = <String>{};
   final _conversationSyncChanges = StreamController<void>.broadcast();
+  final _readPositions = StreamController<Map<String, int>>.broadcast();
   bool _conversationsSynced = false;
 
   final _pendingMessages = <String, Map<String, PendingChatMessage>>{};
@@ -209,6 +210,8 @@ final class ChatService {
   bool get conversationsSynced => _conversationsSynced;
 
   Stream<void> get conversationSyncChanges => _conversationSyncChanges.stream;
+
+  Stream<Map<String, int>> get readPositions => _readPositions.stream;
 
   void _setConversationsSynced({required bool synced}) {
     if (_conversationsSynced == synced) return;
@@ -342,6 +345,7 @@ final class ChatService {
   Future<void> markRead(String conversationId, int messageId) async {
     final generation = _connectionGeneration;
     await _conversations.markRead(conversationId, lastReadMessageId: messageId);
+    if (!_disposed) _readPositions.add({conversationId: messageId});
     if (_isSyncGenerationCurrent(generation)) {
       await _sendRead(conversationId, messageId);
     }
@@ -603,6 +607,7 @@ final class ChatService {
       }
       _reconcileSyncedPrompts(snapshot.prompts, deletedIds: result.deletedIds);
       _setConversationsSynced(synced: true);
+      _readPositions.add(result.readPositions);
       _scheduleBackgroundDeltaSync(result.history);
       unawaited(_flushReads(result.pendingReads, generation));
       await _flushInboxRead();
@@ -889,6 +894,7 @@ final class ChatService {
     await _notices.close();
     await _deletedConversationsController.close();
     await _conversationSyncChanges.close();
+    await _readPositions.close();
     await _connectionSnapshotController.close();
   }
 
@@ -1662,6 +1668,7 @@ final class ChatService {
           conversationId,
           lastReadMessageId: throughId,
         );
+        if (!_disposed) _readPositions.add({conversationId: throughId});
       case ChatInboxEvent(:final card):
         _inboxUpdatesDuringSync?.add(card.cardId);
         await _localStore.upsertInboxCards([card]);

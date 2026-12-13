@@ -3,6 +3,7 @@ import UserNotifications
 
 final class NotificationService: UNNotificationServiceExtension {
   private let readKey: () -> Data?
+  private let dismiss: ReplyDismissal.Handler
   private let lock = NSLock()
   private var pending: (original: UNNotificationContent, handler: (UNNotificationContent) -> Void)?
 
@@ -10,7 +11,11 @@ final class NotificationService: UNNotificationServiceExtension {
     self.init(readKey: PreviewKeychain().read)
   }
 
-  init(readKey: @escaping () -> Data?) {
+  init(
+    dismiss: @escaping ReplyDismissal.Handler = UNUserNotificationCenter.current().dismissReplies,
+    readKey: @escaping () -> Data?
+  ) {
+    self.dismiss = dismiss
     self.readKey = readKey
     super.init()
   }
@@ -22,6 +27,15 @@ final class NotificationService: UNNotificationServiceExtension {
     let original = request.content
     lock.withLock { pending = (original, contentHandler) }
 
+    let content = preview(for: original)
+    guard let older = ReplyDismissal(.reply, userInfo: original.userInfo) else {
+      finish(with: content)
+      return
+    }
+    dismiss(older) { _ in self.finish(with: content) }
+  }
+
+  private func preview(for original: UNNotificationContent) -> UNNotificationContent? {
     let info = original.userInfo
     guard let envelope = info["preview"] as? String,
           let conversationID = info["conversation_id"] as? String,
@@ -34,14 +48,11 @@ final class NotificationService: UNNotificationServiceExtension {
             kind: kind
           ),
           let content = original.mutableCopy() as? UNMutableNotificationContent
-    else {
-      finish()
-      return
-    }
+    else { return nil }
 
     content.title = preview.title
     content.body = preview.body
-    finish(with: content)
+    return content
   }
 
   override func serviceExtensionTimeWillExpire() {

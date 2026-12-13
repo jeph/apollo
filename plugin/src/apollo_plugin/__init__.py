@@ -158,6 +158,7 @@ def _build_pushes(
 def _build_session(
     ctx: _CompositionContext,
     rpc_server: Callable[[rpc_domain.RpcSessionContext], rpc_domain.RpcSessionServer],
+    on_connected: Callable[[], None],
 ) -> lifecycle_domain.ApolloGatewaySession:
     return lifecycle_domain.ApolloGatewaySession(
         runtime_config=ctx.runtime_config,
@@ -168,6 +169,7 @@ def _build_session(
             clock=_utc_now,
             sleep=asyncio.sleep,
             pid=os.getpid(),
+            on_connected=on_connected,
         ),
         admit_session=session_handler.NoiseRpcSessionHandler(
             secrets_provider=ctx.secrets_service,
@@ -363,7 +365,7 @@ def _build_platform_runtime(
         flush_scheduler.close()
         dedup_store.close()
 
-    session = _build_session(ctx, _build_rpc_server)
+    session = _build_session(ctx, _build_rpc_server, pushes.retry_dismissals)
     return hermes_platform_adapter.PlatformAdapterRuntime(
         session=session,
         chat_service=chat_service,

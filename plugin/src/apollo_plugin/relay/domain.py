@@ -196,6 +196,7 @@ class RelayRuntime:
     clock: Callable[[], dt.datetime]
     sleep: Callable[[float], Awaitable[None]]
     pid: int
+    on_connected: Callable[[], None] | None = None
 
 
 async def drain_data_session(data_channel: DataChannel) -> None:
@@ -337,6 +338,8 @@ class RelayClient:
         self._publish_state(ConnectionState.CONNECTED, last_error=None)
         self._connected_event.set()
         _LOGGER.info("connected relay control channel")
+        if self._runtime.on_connected is not None:
+            self._runtime.on_connected()
 
         try:
             return await self._read_control_signals(control)

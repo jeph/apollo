@@ -98,6 +98,7 @@ typedef ConversationSyncResult = ({
   Set<String> deletedIds,
   List<HistorySync> history,
   Map<String, int> pendingReads,
+  Map<String, int> readPositions,
 });
 
 abstract interface class ChatLocalStore {

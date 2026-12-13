@@ -48,6 +48,27 @@ final class FirebasePushMessaging implements PushMessaging {
       .cast<PushChallenge>();
 
   @override
+  Stream<PushRead> get reads => _notifications == null
+      ? const Stream.empty()
+      : FirebaseMessaging.onMessage
+            .map((message) => pushRead(message.data))
+            .where((read) => read != null)
+            .cast<PushRead>();
+
+  @override
+  Future<void> dismissRead(String pairing, Map<String, int> reads) =>
+      _call(() async {
+        final notifications = _notifications;
+        if (notifications != null) {
+          return await notifications.dismissRead(pairing, reads);
+        }
+        await const MethodChannel('apollo/notifications').invokeMethod<void>(
+          'dismissRead',
+          {'pairing': pairing, 'reads': reads},
+        );
+      });
+
+  @override
   Stream<PushTap> get opened =>
       _notifications?.opened ??
       FirebaseMessaging.onMessageOpenedApp

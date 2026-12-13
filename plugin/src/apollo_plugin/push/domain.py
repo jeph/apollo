@@ -9,6 +9,7 @@ MAX_GRANT_BYTES = 256
 
 class Kind(enum.StrEnum):
     REPLY = "reply"
+    READ = "read"
     WAITING = "waiting"
     INBOX = "inbox"
     FAILURE = "failure"
@@ -29,6 +30,7 @@ class Push:
     conversation_id: str
     kind: Kind
     preview: str | None = dataclasses.field(repr=False)
+    message_id: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
