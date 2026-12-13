@@ -193,7 +193,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
         reverse: true,
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
             sliver: SliverList.builder(
               key: _listKey,
               itemCount: widget.cards.length * 2,
