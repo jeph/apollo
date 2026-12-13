@@ -4,6 +4,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
+import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -70,10 +71,8 @@ class WelcomeScreen extends StatelessWidget {
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-                    child: ApolloRoundIconButton(
-                      tooltip: 'Settings',
+                    child: UpdateSettingsButton(
                       onPressed: () => _openSettings(context),
-                      icon: const Icon(Icons.tune_rounded),
                     ),
                   ),
                 ),

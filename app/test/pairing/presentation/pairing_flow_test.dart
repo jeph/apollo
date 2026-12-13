@@ -10,6 +10,8 @@ import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
+import 'package:apollo/updates/data/android_updates.dart';
+import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +24,7 @@ import '../../support/pairing_fakes.dart';
 Widget _buildApp({
   required PairingController pairingController,
   required TestChatStack chatStack,
+  UpdatePlatform? updates,
   ValueChanged<String>? Function(ValueChanged<String> onDetect)? onScannerMount,
 }) {
   final config = AppConfig.forEnvironment(
@@ -41,6 +44,7 @@ Widget _buildApp({
     appearanceController: appearanceController,
     pairingController: pairingController,
     chatController: chatStack.controller,
+    updates: updates,
     scannerViewBuilder: (context, onDetect) {
       onScannerMount?.call(onDetect);
       return Center(
@@ -63,6 +67,79 @@ void main() {
 
     tearDown(() async {
       await chatStack.dispose();
+    });
+
+    testWidgets('should announce a background update on resume and keep the '
+        'Settings reminder after viewing it', (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const channel = MethodChannel('apollo/updates');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final status = <String, Object?>{
+        'installed': '1.0.0',
+        'checks': true,
+        'downloads': false,
+        'allowed': false,
+        'phase': 'idle',
+      };
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final report = {...status};
+        status
+          ..remove('announce')
+          ..remove('open');
+        return report;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      Future<void> changed() async {
+        await messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(const MethodCall('changed')),
+          null,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(
+        _buildApp(
+          pairingController: PairingController(
+            service: buildTestPairingService(),
+          ),
+          chatStack: chatStack,
+          updates: const AndroidUpdates(channel),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final settings = find.byIcon(Icons.tune_rounded);
+      final position = tester.getRect(settings);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      status.addAll({'version': '1.2.0', 'announce': true});
+      await changed();
+      final message = find.text('Apollo 1.2.0 is available.');
+      expect(message, findsNothing);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(message, findsOneWidget);
+      expect(tester.getRect(settings), position);
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+      expect(find.text('Update now'), findsOneWidget);
+      status['open'] = true;
+      await changed();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(message, findsNothing);
+      await tester.tap(find.byTooltip('Settings, update available'));
+      await tester.pumpAndSettle();
+      expect(find.text('Update available'), findsOneWidget);
+      expect(find.byType(Badge), findsOneWidget);
+
+      status.remove('version');
+      await changed();
+      expect(find.byType(Badge), findsNothing);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Settings'), findsOneWidget);
+      expect(tester.getRect(settings), position);
     });
 
     group('Desktop pairing', () {

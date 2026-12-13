@@ -6,8 +6,8 @@ import 'package:flutter/widgets.dart';
 class UpdateScope extends StatefulWidget {
   const new({
     required this.updates,
+    required this.onOpen,
     required this.child,
-    this.onOpen,
     this.onAvailable,
     this.now = DateTime.now,
     super.key,
@@ -15,7 +15,7 @@ class UpdateScope extends StatefulWidget {
 
   final UpdatePlatform updates;
   final Widget child;
-  final VoidCallback? onOpen;
+  final VoidCallback onOpen;
   final ValueChanged<String>? onAvailable;
   final DateTime Function() now;
 
@@ -42,6 +42,8 @@ class UpdateView extends InheritedWidget {
 
   Duration get checkWait =>
       status?.nextManualCheck?.difference(_owner.widget.now()) ?? Duration.zero;
+
+  void open() => _owner.widget.onOpen();
 
   void refresh() => _owner.refresh();
 
@@ -104,6 +106,9 @@ class _UpdateScopeState extends State<UpdateScope> with WidgetsBindingObserver {
   void refresh() => unawaited(_load());
 
   Future<void> _load() async {
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     final revision = ++_revision;
     final updates = widget.updates;
     try {
@@ -116,7 +121,7 @@ class _UpdateScopeState extends State<UpdateScope> with WidgetsBindingObserver {
         });
       }
       if (report.open) {
-        widget.onOpen?.call();
+        widget.onOpen();
       } else if (report.status.version case final version?
           when report.announce) {
         widget.onAvailable?.call(version);

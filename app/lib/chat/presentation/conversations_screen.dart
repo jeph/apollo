@@ -15,6 +15,7 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -446,7 +447,7 @@ class _ConversationsHeader extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
             ),
-            if (onOpenSettings != null) ...[
+            if (onOpenSettings case final openSettings?) ...[
               const SizedBox(width: 8),
               ApolloRoundIconButton(
                 tooltip: sidebar ? 'Collapse sidebar' : 'New conversation',
@@ -456,11 +457,7 @@ class _ConversationsHeader extends StatelessWidget {
                     : const Icon(Icons.add_comment_outlined),
               ),
               const SizedBox(width: 8),
-              ApolloRoundIconButton(
-                tooltip: 'Settings',
-                onPressed: onOpenSettings,
-                icon: const Icon(Icons.tune_rounded),
-              ),
+              UpdateSettingsButton(onPressed: openSettings),
             ],
           ],
         ),

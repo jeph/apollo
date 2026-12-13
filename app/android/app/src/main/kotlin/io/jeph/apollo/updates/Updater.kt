@@ -107,11 +107,20 @@ internal class Updater(
         run(Phase.CHECK, finished, { releases.latest(storage.installed) }) { latest ->
             error = null
             storage.save(latest, now())
-            if (latest != null && latest.version != storage.announced) {
-                if (finished == null || notice.show(latest.version)) storage.announce(latest.version)
-            }
+            if (latest != null) announceRelease(latest.version, scheduled = finished != null)
             refreshSchedule()
         }
+
+    private fun announceRelease(version: String, scheduled: Boolean) {
+        if (version == storage.announced) return
+        if (!scheduled) {
+            storage.announce(version)
+            return
+        }
+        if (storage.checks && storage.notified != version && notice.show(version)) {
+            storage.notified = version
+        }
+    }
 
     fun download(finished: ((Boolean) -> Unit)? = null): Boolean {
         val release = storage.release ?: return false

@@ -14,16 +14,16 @@ import 'package:material_ui/material_ui.dart';
 import '../support/appearance_fakes.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Updates', () {
     const channel = MethodChannel('apollo/updates');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger = binding.defaultBinaryMessenger;
     late Map<String, Object?> status;
     late AppearanceController appearance;
 
     setUp(() {
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       appearance = AppearanceController(
         repository: MemoryAppearanceRepository(),
       );
@@ -57,15 +57,19 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Widget withUpdates(Widget home) {
+      final navigator = GlobalKey<NavigatorState>();
+      return UpdateScope(
+        updates: const AndroidUpdates(channel),
+        onOpen: () => unawaited(openUpdates(navigator.currentState!)),
+        now: binding.clock.now,
+        child: MaterialApp(navigatorKey: navigator, home: home),
+      );
+    }
+
     Future<void> openSettings(WidgetTester tester) async {
       await tester.pumpWidget(
-        UpdateScope(
-          updates: const AndroidUpdates(channel),
-          now: tester.binding.clock.now,
-          child: MaterialApp(
-            home: UnpairedSettingsScreen(appearanceController: appearance),
-          ),
-        ),
+        withUpdates(UnpairedSettingsScreen(appearanceController: appearance)),
       );
       await tester.tap(find.text('Updates'));
       await tester.pumpAndSettle();
@@ -233,17 +237,10 @@ void main() {
 
     testWidgets('should keep the ready state when an older notification '
         'response arrives late', (tester) async {
-      final navigator = GlobalKey<NavigatorState>();
       final pending = Completer<Map<String, Object?>>();
       final oldStatus = {...status, 'phase': 'downloading', 'open': true};
       messenger.setMockMethodCallHandler(channel, (call) => pending.future);
-      await tester.pumpWidget(
-        UpdateScope(
-          updates: const AndroidUpdates(channel),
-          onOpen: () => unawaited(openUpdates(navigator.currentState!)),
-          child: MaterialApp(navigatorKey: navigator, home: const SizedBox()),
-        ),
-      );
+      await tester.pumpWidget(withUpdates(const SizedBox()));
       status.addAll({'phase': 'ready', 'version': '1.2.0', 'allowed': true});
       messenger.setMockMethodCallHandler(channel, (call) async => status);
       await changed(tester);
@@ -273,17 +270,14 @@ void main() {
         return null;
       });
       await tester.pumpWidget(
-        UpdateScope(
-          updates: const AndroidUpdates(channel),
-          child: MaterialApp(
-            home: ProtocolVersionMismatchScreen(
-              mismatch: const ProtocolMismatch(
-                appProtocolVersion: 1,
-                pluginMinProtocolVersion: 2,
-                pluginMaxProtocolVersion: 2,
-              ),
-              onRetry: () => fail('Unexpected gateway check'),
+        withUpdates(
+          ProtocolVersionMismatchScreen(
+            mismatch: const ProtocolMismatch(
+              appProtocolVersion: 1,
+              pluginMinProtocolVersion: 2,
+              pluginMaxProtocolVersion: 2,
             ),
+            onRetry: () => fail('Unexpected gateway check'),
           ),
         ),
       );

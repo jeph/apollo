@@ -54,6 +54,7 @@ class ApolloApp extends StatefulWidget {
 
 class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   bool _askingPermission = false;
+  bool _viewingUpdates = false;
   Future<List<void>>? _replacement;
   bool _erasing = false;
   bool _checkedDisconnection = false;
@@ -270,16 +271,24 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     );
   }
 
-  void _openUpdates() {
+  Future<void> _openUpdates() async {
     final navigator = _navigatorKey.currentState;
-    if (navigator != null) unawaited(openUpdates(navigator));
+    if (navigator == null || _viewingUpdates) return;
+    _viewingUpdates = true;
+    try {
+      await openUpdates(navigator);
+    } finally {
+      _viewingUpdates = false;
+    }
   }
 
   void _announceUpdate(String version) {
     final context = _navigatorKey.currentContext;
-    if (context == null) return;
+    if (context == null || _viewingUpdates) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        behavior: SnackBarBehavior.floating,
+        persist: false,
         content: Text('Apollo $version is available.'),
         action: SnackBarAction(label: 'View', onPressed: _openUpdates),
       ),

@@ -15,6 +15,9 @@ internal class UpdateStorage(
     val downloads get() = preferences.getBoolean("downloads", true)
     val checked get() = preferences.getLong("checked", 0).takeIf { it > 0 }
     val announced get() = preferences.getString("announced", null)
+    var notified: String?
+        get() = preferences.getString("notified", null)
+        set(value) = preferences.edit().putString("notified", value).apply()
 
     var release: Release? = load()
         private set

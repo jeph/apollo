@@ -29,6 +29,29 @@ String _summary(UpdateView view) {
   };
 }
 
+class UpdateSettingsButton extends StatelessWidget {
+  const new({required this.onPressed, super.key});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final available = UpdateScope.maybeOf(context)?.status?.version != null;
+    return Badge(
+      isLabelVisible: available,
+      backgroundColor: context.apolloColors.accent,
+      smallSize: _updateDotSize,
+      child: ApolloRoundIconButton(
+        tooltip: available ? 'Settings, update available' : 'Settings',
+        onPressed: onPressed,
+        icon: const Icon(Icons.tune_rounded),
+      ),
+    );
+  }
+}
+
+const _updateDotSize = 9.0;
+
 class UpdatesEntry extends StatelessWidget {
   const new({super.key});
 
@@ -50,8 +73,19 @@ class UpdatesEntry extends StatelessWidget {
             _summary(view),
             style: ApolloTypography.caption(colors),
           ),
-          trailing: Icon(Icons.chevron_right_rounded, color: colors.ink2),
-          onTap: () => unawaited(openUpdates(Navigator.of(context))),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              if (view.status?.version != null)
+                Badge(
+                  backgroundColor: colors.accent,
+                  smallSize: _updateDotSize,
+                ),
+              Icon(Icons.chevron_right_rounded, color: colors.ink2),
+            ],
+          ),
+          onTap: view.open,
         ),
       ),
     );

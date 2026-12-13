@@ -27,6 +27,8 @@ To install a specific version, use the `hermes plugins install` command in that 
 
 Download `apollo-v<version>.apk` from the [latest release](https://github.com/jeph/apollo/releases/latest) on your phone. Open the file and tap **Install**. If Android prompts you, allow installs from the browser or file manager you used to open the APK. You can turn that permission off again afterward.
 
+When a daily check finds a new version, Apollo shows a one-time message in the app, even if Android notifications are off. Tap **View** to see the release notes. Purple dots on **Settings** and **Updates** stay visible while an update is available.
+
 To check for updates in Apollo, open **Settings → Updates → Check now**. You can check manually once a minute. The button shows how long to wait before checking again.
 
 ### iPhone
