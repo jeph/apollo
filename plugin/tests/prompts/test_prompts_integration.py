@@ -423,7 +423,9 @@ class _Harness:
             mailbox_id=self.mailbox_id,
             device_id=device_id,
         )
-        server_task = asyncio.create_task(self.session_handler(signal, server_wire))
+        session = self.session_handler.admit(signal)
+        assert session is not None
+        server_task = asyncio.create_task(session(server_wire))
         cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
             noise_domain.NoiseHandshakeConfig(
                 role=noise_domain.NoiseRole.INITIATOR,

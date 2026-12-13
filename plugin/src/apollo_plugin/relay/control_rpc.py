@@ -8,6 +8,7 @@ from apollo_plugin.relay import domain
 
 JSONRPC_VERSION = "2.0"
 METHOD_APP_CONNECT = "app_connect"
+METHOD_APP_REJECT = "app_reject"
 METHOD_PUSH = "push"
 METHOD_BEGIN_PUSH = "begin_push"
 METHOD_CONFIRM_PUSH = "confirm_push"
@@ -48,6 +49,17 @@ def encode_push(request_id: int, push: push_domain.Request) -> str:
             "params": params,
         },
         ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
+def encode_reject(session_id: str, rejection: domain.SessionRejection) -> str:
+    return json.dumps(
+        {
+            "jsonrpc": JSONRPC_VERSION,
+            "method": METHOD_APP_REJECT,
+            "params": {"session_id": session_id, "reason": rejection.value},
+        },
         separators=(",", ":"),
     )
 
@@ -116,18 +128,24 @@ def _parse_app_connect_params(raw_params: object) -> domain.AppConnectSignal:
 
     session_id = _require_non_empty_str(raw_params.get("session_id"), "session_id")
     mailbox_id = _require_non_empty_str(raw_params.get("mailbox_id"), "mailbox_id")
-    raw_device_id = raw_params.get("device_id")
-    if raw_device_id is not None and (
-        not isinstance(raw_device_id, str) or not raw_device_id.strip()
-    ):
-        msg = "device_id must be a non-empty string or null"
+    device_id = _optional_non_empty_str(raw_params, "device_id")
+    challenge_id = _optional_non_empty_str(raw_params, "challenge_id")
+    if (device_id is None) == (challenge_id is None):
+        msg = "app_connect requires exactly one of device_id or challenge_id"
         raise ControlProtocolError(msg)
 
     return domain.AppConnectSignal(
         session_id=session_id,
         mailbox_id=mailbox_id,
-        device_id=raw_device_id,
+        device_id=device_id,
+        challenge_id=challenge_id,
     )
+
+
+def _optional_non_empty_str(params: dict[str, object], field_name: str) -> str | None:
+    if field_name not in params:
+        return None
+    return _require_non_empty_str(params[field_name], field_name)
 
 
 def _require_non_empty_str(value: object, field_name: str) -> str:

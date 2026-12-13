@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+from urllib import parse as urllib_parse
 
 import pytest
 
@@ -121,18 +122,21 @@ class TestPairingPayloadCodec:
             mailbox_id=keypair.mailbox_id,
             public_key=keypair.public_key,
             pairing_secret=bytes(range(32)),
+            challenge_id="AAECAwQFBgcICQoLDA0ODw",
         )
 
         encoded = payload.encode_code()
         decoded = pairing_domain.PairingPayload.decode_code(f"  {encoded}\n")
 
-        assert encoded.startswith("apollo://pair?")
+        assert encoded.startswith("apollo://pair?v=2&")
+        assert encoded.endswith("&challenge=AAECAwQFBgcICQoLDA0ODw")
         assert decoded == pairing_domain.PairingPayload(
             version=pairing_domain.PAIRING_CODE_VERSION,
             relay_url="wss://relay.example.com:8443/apollo",
             mailbox_id=keypair.mailbox_id,
             public_key=keypair.public_key,
             pairing_secret=bytes(range(32)),
+            challenge_id="AAECAwQFBgcICQoLDA0ODw",
         )
 
     @pytest.mark.parametrize(
@@ -140,11 +144,11 @@ class TestPairingPayloadCodec:
         [
             "",
             "   ",
-            "https://pair?v=1",
-            "apollo://wrong?v=1",
-            "apollo://pair/extra?v=1",
-            "apollo://pair?v=1&relay=wss://relay.example.com",
-            "apollo://pair?v=notanint&relay=wss://r&mailbox=m&pk=a&psk=b",
+            "https://pair?v=2",
+            "apollo://wrong?v=2",
+            "apollo://pair/extra?v=2",
+            "apollo://pair?v=2&relay=wss://relay.example.com",
+            "apollo://pair?v=notanint&relay=wss://r&mailbox=m&pk=a&psk=b&challenge=c",
         ],
     )
     def test_should_reject_malformed_pairing_codes(self, raw_code: str) -> None:
@@ -160,6 +164,7 @@ class TestPairingPayloadCodec:
             mailbox_id=keypair_a.mailbox_id,
             public_key=keypair_a.public_key,
             pairing_secret=bytes([0xAB] * 32),
+            challenge_id="AAECAwQFBgcICQoLDA0ODw",
         ).encode_code()
         tampered = valid.replace(keypair_a.mailbox_id, keypair_b.mailbox_id)
 
@@ -169,7 +174,10 @@ class TestPairingPayloadCodec:
         ):
             pairing_domain.PairingPayload.decode_code(tampered)
 
-    def test_should_reject_pairing_code_with_unsupported_version(self) -> None:
+    @pytest.mark.parametrize("version", ["1", "99"])
+    def test_should_reject_pairing_code_with_unsupported_version(
+        self, version: str
+    ) -> None:
         keypair = crypto_adapter.X25519KeyPairGenerator().generate()
         valid = pairing_domain.PairingPayload(
             version=pairing_domain.PAIRING_CODE_VERSION,
@@ -177,14 +185,46 @@ class TestPairingPayloadCodec:
             mailbox_id=keypair.mailbox_id,
             public_key=keypair.public_key,
             pairing_secret=bytes([0xCD] * 32),
+            challenge_id="AAECAwQFBgcICQoLDA0ODw",
         ).encode_code()
-        future_version = valid.replace("v=1", "v=99")
+        other_version = valid.replace("v=2", f"v={version}")
 
         with pytest.raises(
             pairing_domain.InvalidPairingCodeError,
             match="version",
         ):
-            pairing_domain.PairingPayload.decode_code(future_version)
+            pairing_domain.PairingPayload.decode_code(other_version)
+
+    @pytest.mark.parametrize(
+        "challenge_id",
+        [
+            "AAECAwQFBgcICQoLDA0ODw==",
+            "AAECAwQFBgcICQoLDA0O",
+            "not a challenge!",
+            "défi-AQIDBAUGBwgJCgsMDQ",
+        ],
+    )
+    def test_should_reject_pairing_code_with_malformed_challenge_id(
+        self, challenge_id: str
+    ) -> None:
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+        valid = pairing_domain.PairingPayload(
+            version=pairing_domain.PAIRING_CODE_VERSION,
+            relay_url="wss://relay.example.com",
+            mailbox_id=keypair.mailbox_id,
+            public_key=keypair.public_key,
+            pairing_secret=bytes([0xEF] * 32),
+            challenge_id="AAECAwQFBgcICQoLDA0ODw",
+        ).encode_code()
+        tampered = valid.replace(
+            "AAECAwQFBgcICQoLDA0ODw", urllib_parse.quote(challenge_id)
+        )
+
+        with pytest.raises(
+            pairing_domain.InvalidPairingCodeError,
+            match="challenge_id",
+        ):
+            pairing_domain.PairingPayload.decode_code(tampered)
 
 
 class TestPairingService:
@@ -201,6 +241,7 @@ class TestPairingService:
         assert issued.token.expires_at == start + dt.timedelta(seconds=180)
         assert issued.payload.mailbox_id == keypair.mailbox_id
         assert issued.payload.public_key == keypair.public_key
+        assert issued.payload.challenge_id == issued.token.challenge_id
         assert issued.public_key_fingerprint == keypair.fingerprint
         assert token_store.token == issued.token
         assert (
@@ -230,6 +271,7 @@ class TestPairingService:
         active = service.active_challenge()
         assert active is not None
         assert active.psk == issued.token.pairing_secret
+        assert active.challenge_id == issued.token.challenge_id
 
         clock.now = start + dt.timedelta(seconds=60)
         assert service.active_challenge() is None

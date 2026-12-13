@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('RelayConnectionTarget', () {
     test('should build wss app URI from https base URL with device_id', () {
-      final target = RelayConnectionTarget(
+      final target = RelayConnectionTarget.device(
         relayUri: Uri.parse('https://relay.example.com/apollo/'),
         mailboxId: 'mbx-123',
         deviceId: 'dev-456',
@@ -23,31 +23,38 @@ void main() {
       );
     });
 
-    test('should build ws app URI from http base URL without device_id', () {
-      final target = RelayConnectionTarget(
+    test('should build ws app URI from http base URL with challenge_id', () {
+      final target = RelayConnectionTarget.pairing(
         relayUri: Uri.parse('http://127.0.0.1:8080'),
         mailboxId: 'mbx-local',
+        challengeId: 'q83vEjRWeJCrze8SNFZ4kA',
       );
 
       expect(
         target.toWebSocketUri(),
-        equals(Uri.parse('ws://127.0.0.1:8080/v1/app/mbx-local')),
+        equals(
+          Uri.parse(
+            'ws://127.0.0.1:8080/v1/app/mbx-local'
+            '?challenge_id=q83vEjRWeJCrze8SNFZ4kA',
+          ),
+        ),
       );
     });
 
     test('should reject blank mailboxId', () {
       expect(
-        () => RelayConnectionTarget(
+        () => RelayConnectionTarget.device(
           relayUri: Uri.parse('ws://127.0.0.1:8080'),
           mailboxId: '   ',
+          deviceId: 'dev-1',
         ),
         throwsArgumentError,
       );
     });
 
-    test('should reject blank deviceId when supplied', () {
+    test('should reject blank deviceId', () {
       expect(
-        () => RelayConnectionTarget(
+        () => RelayConnectionTarget.device(
           relayUri: Uri.parse('ws://127.0.0.1:8080'),
           mailboxId: 'mbx-1',
           deviceId: '  ',
@@ -56,10 +63,22 @@ void main() {
       );
     });
 
+    test('should reject blank challengeId', () {
+      expect(
+        () => RelayConnectionTarget.pairing(
+          relayUri: Uri.parse('ws://127.0.0.1:8080'),
+          mailboxId: 'mbx-1',
+          challengeId: '',
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('should reject unsupported relay URI scheme', () {
-      final target = RelayConnectionTarget(
+      final target = RelayConnectionTarget.device(
         relayUri: Uri.parse('ftp://relay.example.com'),
         mailboxId: 'mbx-1',
+        deviceId: 'dev-1',
       );
 
       expect(target.toWebSocketUri, throwsArgumentError);

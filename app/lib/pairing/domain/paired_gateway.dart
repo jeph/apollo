@@ -66,7 +66,7 @@ final class PairedGateway {
   }
 
   RelayConnectionTarget toConnectionTarget() {
-    return RelayConnectionTarget(
+    return RelayConnectionTarget.device(
       relayUri: relayUri,
       mailboxId: mailboxId,
       deviceId: deviceId,

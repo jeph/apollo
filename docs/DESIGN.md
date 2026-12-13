@@ -302,28 +302,31 @@ Why the app's handshake is written by us:
 **Pairing.**
 
 1. The plugin generates its key pair once.
-2. `hermes apollo pair` shows both a QR code and the same payload as a copy-pasteable pairing code, containing the relay address, the mailbox ID, the plugin's public key and a one-time pairing secret. The code is valid for a few minutes.
-3. The app scans the QR code or accepts the pasted pairing code, connects through the relay and completes the handshake with the pairing secret mixed in. That only succeeds with the plugin that holds that key and showed that code.
+2. `hermes apollo pair` shows both a QR code and the same payload as a copy-pasteable pairing code, containing the relay address, the mailbox ID, the plugin's public key, a one-time pairing secret and a random challenge ID that names this code. The code is valid for a few minutes.
+3. The app scans the QR code or accepts the pasted pairing code, connects through the relay stating the challenge ID and completes the handshake with the pairing secret mixed in. That only succeeds with the plugin that holds that key and showed that code.
 4. The plugin burns the pairing secret, records the phone under the name the app sends, and gives it a device ID, a long-lived secret of its own and a preview key for notifications.
 5. The app stores the public key, its device ID, its secret and the preview key in Keychain or Keystore.
 6. On every later connection the app states its device ID and the handshake mixes in that phone's secret. A completed handshake is the proof of which phone is calling.
 
-- A photo or copy of the pairing code taken later reveals nothing useful: the pairing secret is spent or expired.
+- A photo or copy of the pairing code taken later cannot pair or connect: the pairing secret and challenge ID are spent or expired. It still shows the relay address, the mailbox ID and the plugin's public key.
 - Pairing happens only through the plugin. A paired phone cannot add another.
 - A lost phone is handled by revoking it, which deletes its secret. Other phones are not affected.
 - The device ID is random and is sent before the handshake, so the relay can tell one plugin's phones apart. Accepted.
+- The challenge ID is random, unrelated to the pairing secret and sent before the handshake. It only tells the plugin which connections come from someone who has seen the current code.
 - Not chosen: one shared secret for every phone, with a pairing token and a device token on top. A revoked phone would still know the shared secret.
 
 **Routing.**
 
 - The mailbox ID is derived from the plugin's public key.
-- The app connects to the relay's address with the mailbox ID in the URL. The relay joins it to the plugin registered under that ID.
+- The app connects to the relay's address with the mailbox ID in the URL and exactly one identifier in the query: its device ID, or the challenge ID while pairing. The relay refuses anything else before the WebSocket upgrade and joins the rest to the plugin registered under that mailbox ID.
 - The relay needs one DNS record and port 443. Stock Caddy passes the connections to the relay on the same machine.
 
 **Plugin-to-relay link.**
 
 - The plugin opens `/v2/plugin/control` over WSS and sends its 32-byte X25519 public key. The relay derives the mailbox ID from that key. It initiates `Noise_NK_25519_ChaChaPoly_SHA256` with this responder key, prologue `apollo-relay-v2:control` and fresh ephemeral keys. Each handshake message occupies one binary frame. Both payloads are empty. Only a successful handshake within five seconds can register or replace a plugin. The relay sends the text frame `ok` before JSON-RPC starts.
-- The relay sends a single-use random session ID to the registered control connection when an app connects. The plugin opens `/v2/plugin/data` with the same identity, prologue `apollo-relay-v2:data` and that ASCII ID in the encrypted response payload. The relay acknowledges a matching pending session with `ok` before bridging phone traffic unchanged. Expiry, replacement and disconnect invalidate pending sessions.
+- The relay sends a single-use random session ID and the app's identifier to the registered control connection when an app connects. The plugin admits the session only for a paired device ID or the challenge ID of its current pairing code. It answers anything else with an `app_reject` notification, without opening a connection, and the relay closes that app at once with code 4403. A plugin already serving its maximum number of sessions rejects with `busy`, which closes the app with code 4413.
+- For an admitted session the plugin opens `/v2/plugin/data` with the same identity, prologue `apollo-relay-v2:data` and that ASCII ID in the encrypted response payload. The relay acknowledges a matching pending session with `ok` before bridging phone traffic unchanged. Expiry, rejection, replacement and disconnect invalidate pending sessions.
+- A data connection that attaches to a pending session does not count against the plugin address's upgrade rate. Control connections and data connections that match no session do.
 - Push requests go over the first connection.
 - The relay holds only live connections, in memory.
 - Not chosen: carrying every app connection inside the one connection, which needs framing of our own. Tunnel tools such as frp, which are built to expose a port and have no way to carry push requests.
@@ -333,7 +336,8 @@ Why the app's handshake is written by us:
 - The app's handshake code is ours. A mistake could weaken the end-to-end layer; the tests above guard against that, and HTTPS still protects against everyone but the relay.
 - `noiseprotocol` was last released in 2020. If a future Python or `cryptography` version breaks it, the replacement is a handshake like the app's, checked against the same test vector.
 - Anyone can create a plugin identity and request rate-limited silent challenges. Only a matching installation proof authorizes visible pushes. A malicious paired plugin can still send unwanted alerts to its authorized phone within the limits.
-- The relay sees timing, sizes, IP addresses, mailbox IDs, device IDs and the FID during enrollment and delivery. Firebase sees the destination, pairing marker, notification kind, conversation ID and ciphertext.
+- The relay sees timing, sizes, IP addresses, mailbox IDs, device IDs, challenge IDs and the FID during enrollment and delivery. Firebase sees the destination, pairing marker, notification kind, conversation ID and ciphertext.
+- Whoever learns a mailbox ID can make the relay ask the plugin about connections, within the relay's per-address limits. The plugin answers each with one small control message and opens nothing.
 
 **Tested on 2026-12-11.** Throwaway code on a Mac, not kept in this repository. Python 3.14 with `noiseprotocol` 0.3.1, `websockets` 15.0.1 and `cryptography` 50.0.2; Dart 3.14.3 with `cryptography` 2.9.0 and `web_socket_channel` 3.0.3.
 

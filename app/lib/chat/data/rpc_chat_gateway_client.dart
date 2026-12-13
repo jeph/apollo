@@ -410,7 +410,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     _setConnectionState(ChatGatewayConnectionState.connecting);
     try {
       final session = await _connectionService.connectAndNegotiate(
-        target: RelayConnectionTarget(
+        target: RelayConnectionTarget.device(
           relayUri: target.relayUri,
           mailboxId: target.mailboxId,
           deviceId: target.deviceId,

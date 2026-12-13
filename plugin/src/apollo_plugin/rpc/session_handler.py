@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import functools
 import hmac
 import logging
 from typing import TYPE_CHECKING, Protocol
@@ -84,21 +85,29 @@ class NoiseRpcSessionHandler:
         self._pairing_challenge_provider = pairing_challenge_provider
         self._limits = limits
 
-    async def __call__(
-        self,
-        signal: relay_domain.AppConnectSignal,
-        data_channel: relay_domain.DataChannel,
-    ) -> None:
+    def admit(
+        self, signal: relay_domain.AppConnectSignal
+    ) -> relay_domain.DataSession | None:
         try:
             auth = self._resolve_auth(signal)
-            if auth is None:
-                _LOGGER.warning("refusing connection without recognized credentials")
-                return
-            if signal.device_id is None:
+        except credentials_domain.CorruptedSecretsStoreError:
+            _LOGGER.warning("refusing connection because credentials are unavailable")
+            return None
+        if auth is None:
+            _LOGGER.warning("refusing connection without recognized credentials")
+            return None
+        return functools.partial(self._run, auth)
+
+    async def _run(
+        self, auth: _ResolvedSessionAuth, data_channel: relay_domain.DataChannel
+    ) -> None:
+        device = auth.context.authenticated_device
+        try:
+            if device is None:
                 await self._serve(auth, data_channel)
                 return
             channel = _DeviceChannel(
-                data_channel, self._secrets_provider, signal.device_id, auth.psk
+                data_channel, self._secrets_provider, device.device_id, auth.psk
             )
             await self._serve_device(auth, channel)
         except _DeviceRevokedError:
@@ -179,10 +188,12 @@ class NoiseRpcSessionHandler:
                 ),
             )
 
-        if self._pairing_challenge_provider is None:
+        if self._pairing_challenge_provider is None or signal.challenge_id is None:
             return None
         challenge = self._pairing_challenge_provider.active_challenge()
-        if challenge is None:
+        if challenge is None or not hmac.compare_digest(
+            challenge.challenge_id.encode(), signal.challenge_id.encode()
+        ):
             return None
         return _ResolvedSessionAuth(
             psk=challenge.psk,

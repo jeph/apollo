@@ -138,12 +138,20 @@ impl Connection {
     }
 
     pub(crate) fn established(&self) {
+        self.with_socket(Pool::establish);
+    }
+
+    pub(crate) fn refund_upgrade(&self) {
+        self.with_socket(|pool, socket| pool.refund(socket, Instant::now().into_std()));
+    }
+
+    fn with_socket(&self, update: impl FnOnce(&mut Pool, &mut Socket)) {
         if let Some(lease) = self.0.upgrade()
             && let Ok(mut slot) = lease.socket.lock()
             && let Some(socket) = slot.as_mut()
             && let Ok(mut pool) = lease.pool.lock()
         {
-            pool.establish(socket);
+            update(&mut pool, socket);
         }
     }
 }
@@ -337,6 +345,32 @@ mod websocket_admission {
         drop(live);
         time::advance(Duration::from_secs(1)).await;
         let _recovered = open(&admission, OTHER, Role::Control)?;
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn should_return_one_upgrade_per_refunded_socket_to_the_address_budget()
+    -> Result<(), StatusCode> {
+        let admission = Admission::new(Limits {
+            burst: 2,
+            upgrades_per_minute: 1,
+            ..Limits::default()
+        });
+        let _control = open(&admission, LOCAL, Role::Control)?;
+        let attached = open(&admission, LOCAL, Role::Data)?;
+        assert_eq!(
+            open(&admission, LOCAL, Role::Data).err(),
+            Some(StatusCode::TOO_MANY_REQUESTS)
+        );
+
+        attached.connection().refund_upgrade();
+        attached.connection().refund_upgrade();
+
+        let _next = open(&admission, LOCAL, Role::Data)?;
+        assert_eq!(
+            open(&admission, LOCAL, Role::Data).err(),
+            Some(StatusCode::TOO_MANY_REQUESTS)
+        );
         Ok(())
     }
 

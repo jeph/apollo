@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 PAIRING_URI_SCHEME = "apollo"
 PAIRING_URI_HOST = "pair"
-PAIRING_CODE_VERSION = 1
+PAIRING_CODE_VERSION = 2
 
 DEFAULT_PAIRING_TTL_SECONDS = 300
 MIN_PAIRING_TTL_SECONDS = 30
@@ -29,6 +29,7 @@ _PARAM_RELAY = "relay"
 _PARAM_MAILBOX = "mailbox"
 _PARAM_PUBLIC_KEY = "pk"
 _PARAM_PSK = "psk"
+_PARAM_CHALLENGE = "challenge"
 _REQUIRED_PARAMS = frozenset(
     {
         _PARAM_VERSION,
@@ -36,6 +37,7 @@ _REQUIRED_PARAMS = frozenset(
         _PARAM_MAILBOX,
         _PARAM_PUBLIC_KEY,
         _PARAM_PSK,
+        _PARAM_CHALLENGE,
     }
 )
 _MAX_DEVICE_ID_ATTEMPTS = 4
@@ -128,6 +130,7 @@ class PairingPayload:
     mailbox_id: str
     public_key: bytes
     pairing_secret: bytes
+    challenge_id: str
 
     def __post_init__(self) -> None:
         if self.version != PAIRING_CODE_VERSION:
@@ -153,6 +156,9 @@ class PairingPayload:
         if self.mailbox_id != expected_mailbox:
             msg = "mailbox_id does not match public_key"
             raise InvalidPairingCodeError(msg)
+        if not _is_challenge_id(self.challenge_id):
+            msg = "invalid challenge_id"
+            raise InvalidPairingCodeError(msg)
 
     def encode_code(self) -> str:
         query = urllib_parse.urlencode(
@@ -162,6 +168,7 @@ class PairingPayload:
                 (_PARAM_MAILBOX, self.mailbox_id),
                 (_PARAM_PUBLIC_KEY, base64url.encode_nopad(self.public_key)),
                 (_PARAM_PSK, base64url.encode_nopad(self.pairing_secret)),
+                (_PARAM_CHALLENGE, self.challenge_id),
             ],
             quote_via=urllib_parse.quote,
         )
@@ -203,7 +210,19 @@ class PairingPayload:
             mailbox_id=params[_PARAM_MAILBOX],
             public_key=public_key,
             pairing_secret=pairing_secret,
+            challenge_id=params[_PARAM_CHALLENGE],
         )
+
+
+def _is_challenge_id(raw: str) -> bool:
+    try:
+        decoded = base64url.decode(raw)
+    except ValueError:
+        return False
+    return (
+        len(decoded) == CHALLENGE_ID_BYTE_LENGTH
+        and base64url.encode_nopad(decoded) == raw
+    )
 
 
 def _parse_pairing_query(query: str) -> dict[str, str]:
@@ -325,6 +344,7 @@ class PairingService:
             mailbox_id=keypair.mailbox_id,
             public_key=keypair.public_key,
             pairing_secret=token.pairing_secret,
+            challenge_id=token.challenge_id,
         )
         return IssuedPairingSession(
             token=token,
@@ -346,6 +366,7 @@ class PairingService:
         if token is None:
             return None
         return rpc_domain.ActivePairingChallenge(
+            challenge_id=token.challenge_id,
             psk=token.pairing_secret,
             pair_handler=_TokenBoundPairHandler(self, token.challenge_id),
         )

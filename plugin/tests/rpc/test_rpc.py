@@ -247,6 +247,15 @@ def _make_session_handler(
     )
 
 
+def _admitted(
+    handler: session_handler.NoiseRpcSessionHandler,
+    signal: relay_domain.AppConnectSignal,
+) -> relay_domain.DataSession:
+    session = handler.admit(signal)
+    assert session is not None
+    return session
+
+
 class TestCoreRpcService:
     def test_should_accept_supported_protocol_version_and_return_negotiated_info(
         self,
@@ -1068,7 +1077,7 @@ class TestNoiseRpcSessionHandler:
             phone, plugin = _make_channel_pair()
 
             async with asyncio.timeout(1):
-                await handler(signal, plugin)
+                await _admitted(handler, signal)(plugin)
                 assert await phone.recv_bytes() is None
 
             assert secrets.get_device(device.device_id) == device
@@ -1109,7 +1118,9 @@ class TestNoiseRpcSessionHandler:
                 mailbox_id=keypair.mailbox_id,
                 device_id="phone-1",
             )
-            handler_task = asyncio.create_task(handler(signal, resp_transport))
+            handler_task = asyncio.create_task(
+                _admitted(handler, signal)(resp_transport)
+            )
 
             factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
             init_cipher = factory.create(
@@ -1139,7 +1150,7 @@ class TestNoiseRpcSessionHandler:
 
         asyncio.run(_scenario())
 
-    def test_should_refuse_unknown_device_id_before_handshake(
+    def test_should_refuse_unknown_device_id_before_opening_a_data_channel(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         async def _scenario() -> None:
@@ -1153,22 +1164,89 @@ class TestNoiseRpcSessionHandler:
                 clock=lambda: dt.datetime.now(tz=dt.UTC),
             )
             handler = _make_session_handler(secrets_service=secrets_service)
-            init_transport, resp_transport = _make_channel_pair()
             signal = relay_domain.AppConnectSignal(
                 session_id="sess-unknown",
                 mailbox_id=keypair.mailbox_id,
                 device_id="revoked-phone",
             )
 
-            await handler(signal, resp_transport)
+            assert handler.admit(signal) is None
             assert "revoked-phone" not in caplog.text
             assert "sess-unknown" not in caplog.text
             assert keypair.mailbox_id not in caplog.text
 
-            assert resp_transport.closed is True
-            assert await init_transport.recv_bytes() is None
-
         asyncio.run(_scenario())
+
+    def test_should_refuse_pairing_without_the_active_challenge_id(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+        secrets_service = credentials_domain.SecretsService(
+            repository=_InMemorySecretsRepo(
+                credentials_domain.SecretsBundle(keypair=keypair),
+            ),
+            key_generator=crypto_adapter.X25519KeyPairGenerator(),
+            clock=lambda: now,
+        )
+        pairing_service = pairing_domain.PairingService(
+            secrets_service=secrets_service,
+            token_store=pairing_file_store.FilePairingTokenStore(
+                tmp_path / "pairing_token.json",
+            ),
+            clock=lambda: now,
+            random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
+            relay_url_resolver=lambda: "wss://relay.example.com",
+        )
+        handler = _make_session_handler(
+            secrets_service=secrets_service,
+            pairing_challenge_provider=pairing_service,
+        )
+        before_issue = handler.admit(
+            relay_domain.AppConnectSignal(
+                session_id="sess-early",
+                mailbox_id=keypair.mailbox_id,
+                challenge_id="AAECAwQFBgcICQoLDA0ODw",
+            )
+        )
+        issued = pairing_service.create_pairing_session()
+
+        anonymous = handler.admit(
+            relay_domain.AppConnectSignal(
+                session_id="sess-anonymous",
+                mailbox_id=keypair.mailbox_id,
+            )
+        )
+        guessed = handler.admit(
+            relay_domain.AppConnectSignal(
+                session_id="sess-guess",
+                mailbox_id=keypair.mailbox_id,
+                challenge_id=issued.token.challenge_id[:-1] + "é",
+            )
+        )
+        as_device = handler.admit(
+            relay_domain.AppConnectSignal(
+                session_id="sess-device",
+                mailbox_id=keypair.mailbox_id,
+                device_id=issued.token.challenge_id,
+            )
+        )
+        scanned = handler.admit(
+            relay_domain.AppConnectSignal(
+                session_id="sess-scanned",
+                mailbox_id=keypair.mailbox_id,
+                challenge_id=issued.token.challenge_id,
+            )
+        )
+
+        assert (before_issue, anonymous, guessed, as_device) == (
+            None,
+            None,
+            None,
+            None,
+        )
+        assert scanned is not None
 
     def test_should_refuse_wrong_psk_during_handshake(self) -> None:
         async def _scenario() -> None:
@@ -1195,7 +1273,9 @@ class TestNoiseRpcSessionHandler:
                 mailbox_id=keypair.mailbox_id,
                 device_id="phone-1",
             )
-            handler_task = asyncio.create_task(handler(signal, resp_transport))
+            handler_task = asyncio.create_task(
+                _admitted(handler, signal)(resp_transport)
+            )
 
             factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
             wrong_cipher = factory.create(
@@ -1250,9 +1330,11 @@ class TestNoiseRpcSessionHandler:
             pair_signal = relay_domain.AppConnectSignal(
                 session_id="sess-pair-1",
                 mailbox_id=keypair.mailbox_id,
-                device_id=None,
+                challenge_id=issued.token.challenge_id,
             )
-            handler_task = asyncio.create_task(handler(pair_signal, resp_transport))
+            handler_task = asyncio.create_task(
+                _admitted(handler, pair_signal)(resp_transport)
+            )
 
             factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
             init_cipher = factory.create(
@@ -1312,28 +1394,23 @@ class TestNoiseRpcSessionHandler:
             await init_ch.close()
             await handler_task
 
-            replay_init, replay_resp = _make_channel_pair()
-            await handler(
+            replay = handler.admit(
                 relay_domain.AppConnectSignal(
                     session_id="sess-pair-replay",
                     mailbox_id=keypair.mailbox_id,
-                    device_id=None,
-                ),
-                replay_resp,
+                    challenge_id=issued.token.challenge_id,
+                )
             )
-            assert replay_resp.closed is True
-            assert await replay_init.recv_bytes() is None
+            assert replay is None
 
             device_init, device_resp = _make_channel_pair()
+            device_signal = relay_domain.AppConnectSignal(
+                session_id="sess-device-1",
+                mailbox_id=keypair.mailbox_id,
+                device_id=device_id,
+            )
             device_task = asyncio.create_task(
-                handler(
-                    relay_domain.AppConnectSignal(
-                        session_id="sess-device-1",
-                        mailbox_id=keypair.mailbox_id,
-                        device_id=device_id,
-                    ),
-                    device_resp,
-                ),
+                _admitted(handler, device_signal)(device_resp)
             )
             device_cipher = factory.create(
                 noise_domain.NoiseHandshakeConfig(
@@ -1405,15 +1482,13 @@ class TestNoiseRpcSessionHandler:
             )
 
             init_transport, resp_transport = _make_channel_pair()
+            signal = relay_domain.AppConnectSignal(
+                session_id="sess-paired-abuse",
+                mailbox_id=keypair.mailbox_id,
+                device_id="phone-existing",
+            )
             handler_task = asyncio.create_task(
-                handler(
-                    relay_domain.AppConnectSignal(
-                        session_id="sess-paired-abuse",
-                        mailbox_id=keypair.mailbox_id,
-                        device_id="phone-existing",
-                    ),
-                    resp_transport,
-                ),
+                _admitted(handler, signal)(resp_transport)
             )
             factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
             init_cipher = factory.create(
@@ -1478,16 +1553,12 @@ class TestNoiseRpcSessionHandler:
             factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
 
             bad_init, bad_resp = _make_channel_pair()
-            bad_task = asyncio.create_task(
-                handler(
-                    relay_domain.AppConnectSignal(
-                        session_id="sess-wrong-psk",
-                        mailbox_id=keypair.mailbox_id,
-                        device_id=None,
-                    ),
-                    bad_resp,
-                ),
+            bad_signal = relay_domain.AppConnectSignal(
+                session_id="sess-wrong-psk",
+                mailbox_id=keypair.mailbox_id,
+                challenge_id=issued.token.challenge_id,
             )
+            bad_task = asyncio.create_task(_admitted(handler, bad_signal)(bad_resp))
             wrong_cipher = factory.create(
                 noise_domain.NoiseHandshakeConfig(
                     role=noise_domain.NoiseRole.INITIATOR,
@@ -1502,16 +1573,12 @@ class TestNoiseRpcSessionHandler:
             assert pairing_service.active_token() == issued.token
 
             good_init, good_resp = _make_channel_pair()
-            good_task = asyncio.create_task(
-                handler(
-                    relay_domain.AppConnectSignal(
-                        session_id="sess-good-pair",
-                        mailbox_id=keypair.mailbox_id,
-                        device_id=None,
-                    ),
-                    good_resp,
-                ),
+            good_signal = relay_domain.AppConnectSignal(
+                session_id="sess-good-pair",
+                mailbox_id=keypair.mailbox_id,
+                challenge_id=issued.token.challenge_id,
             )
+            good_task = asyncio.create_task(_admitted(handler, good_signal)(good_resp))
             good_cipher = factory.create(
                 noise_domain.NoiseHandshakeConfig(
                     role=noise_domain.NoiseRole.INITIATOR,
@@ -1534,16 +1601,13 @@ class TestNoiseRpcSessionHandler:
 
             pairing_service.revoke_device("Pixel 9")
 
-            revoked_init, revoked_resp = _make_channel_pair()
-            await handler(
+            revoked = handler.admit(
                 relay_domain.AppConnectSignal(
                     session_id="sess-revoked",
                     mailbox_id=keypair.mailbox_id,
                     device_id=paired_id,
-                ),
-                revoked_resp,
+                )
             )
-            assert revoked_resp.closed is True
-            assert await revoked_init.recv_bytes() is None
+            assert revoked is None
 
         asyncio.run(_scenario())

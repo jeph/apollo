@@ -643,6 +643,7 @@ class CommandsHandler(Protocol):
 
 @dataclasses.dataclass(frozen=True)
 class ActivePairingChallenge:
+    challenge_id: str
     psk: bytes
     pair_handler: PairHandler
 

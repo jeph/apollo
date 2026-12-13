@@ -89,6 +89,15 @@ class WebsocketsControlConnection:
         finally:
             self._pending.pop(request_id, None)
 
+    async def reject_session(
+        self, session_id: str, rejection: domain.SessionRejection
+    ) -> None:
+        await _write(
+            self._connection,
+            control_rpc.encode_reject(session_id, rejection),
+            self._limits,
+        )
+
     async def recv_signal(self) -> domain.AppConnectSignal | None:
         while True:
             raw_text = await self._recv_text()

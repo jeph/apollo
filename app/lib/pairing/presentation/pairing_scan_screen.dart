@@ -397,7 +397,7 @@ class _PastePairingCodeSheetState extends State<_PastePairingCodeSheet> {
                   contentPadding: const EdgeInsets.all(16),
                   hintStyle: ApolloTypography.mono(colors)
                       .copyWith(color: colors.ink3),
-                  hintText: 'apollo://pair?v=1&relay=...',
+                  hintText: 'apollo://pair?v=2&relay=...',
                 ),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _submit(),

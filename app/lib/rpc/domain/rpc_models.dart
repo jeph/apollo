@@ -1428,24 +1428,33 @@ final class UnknownServerEvent extends RpcServerEvent {
 
 @immutable
 final class RelayConnectionTarget {
-  new({required this.relayUri, required String mailboxId, String? deviceId})
+  new device({
+    required Uri relayUri,
+    required String mailboxId,
+    required String deviceId,
+  }) : this._(relayUri, mailboxId, relayDeviceIdQueryParam, deviceId);
+
+  new pairing({
+    required Uri relayUri,
+    required String mailboxId,
+    required String challengeId,
+  }) : this._(relayUri, mailboxId, relayChallengeIdQueryParam, challengeId);
+
+  new _(this.relayUri, String mailboxId, this._identityParam, String identity)
     : mailboxId = mailboxId.trim(),
-      deviceId = deviceId?.trim() {
+      _identity = identity.trim() {
     if (this.mailboxId.isEmpty) {
       throw ArgumentError.value(mailboxId, 'mailboxId', 'must not be empty');
     }
-    if (this.deviceId != null && this.deviceId!.isEmpty) {
-      throw ArgumentError.value(
-        deviceId,
-        'deviceId',
-        'must not be blank when provided',
-      );
+    if (_identity.isEmpty) {
+      throw ArgumentError.value(identity, _identityParam, 'must not be empty');
     }
   }
 
   final Uri relayUri;
   final String mailboxId;
-  final String? deviceId;
+  final String _identityParam;
+  final String _identity;
 
   Uri toWebSocketUri() {
     final wsScheme = switch (relayUri.scheme.toLowerCase()) {
@@ -1462,14 +1471,11 @@ final class RelayConnectionTarget {
         ? relayUri.path.substring(0, relayUri.path.length - 1)
         : relayUri.path;
     final fullPath = '$basePath$relayAppPathPrefix/$mailboxId';
-    final queryParameters = deviceId == null
-        ? null
-        : <String, String>{relayDeviceIdQueryParam: deviceId!};
 
     return relayUri.replace(
       scheme: wsScheme,
       path: fullPath,
-      queryParameters: queryParameters,
+      queryParameters: <String, String>{_identityParam: _identity},
     );
   }
 }

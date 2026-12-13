@@ -21,9 +21,10 @@ final class RpcPairingGatewayConnector implements PairingGatewayConnector {
     required PairingCode code,
     required String deviceName,
   }) async {
-    final target = RelayConnectionTarget(
+    final target = RelayConnectionTarget.pairing(
       relayUri: code.relayUri,
       mailboxId: code.mailboxId,
+      challengeId: code.challengeId,
     );
     final connected = await _connectionService.connectAndNegotiate(
       target: target,

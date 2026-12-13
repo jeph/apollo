@@ -1,12 +1,15 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::mailbox::domain::{DeviceId, PluginControlCommand};
+use crate::mailbox::domain::{
+    AppIdentity, DeviceId, PluginControlCommand, SessionId, SessionRejection,
+};
 use crate::push::authorization::{Enrollment, PushError, Request, Response};
 use crate::push::domain::{self, Delivery, Kind};
 
 pub const JSONRPC_VERSION: &str = "2.0";
 pub const METHOD_APP_CONNECT: &str = "app_connect";
+const METHOD_APP_REJECT: &str = "app_reject";
 pub const METHOD_PING: &str = "ping";
 const METHOD_PUSH: &str = "push";
 const METHOD_BEGIN_PUSH: &str = "begin_push";
@@ -23,7 +26,21 @@ const ERROR_CODE_CHALLENGE_UNAVAILABLE: i64 = -32004;
 
 pub(super) enum ControlAction {
     Reply(String),
-    Push { id: Value, request: Request },
+    Push {
+        id: Value,
+        request: Request,
+    },
+    Reject {
+        session_id: SessionId,
+        rejection: SessionRejection,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RejectParams {
+    session_id: String,
+    reason: String,
 }
 
 #[derive(Deserialize)]
@@ -65,8 +82,15 @@ struct AppConnectParams<'a> {
     session: &'a str,
     #[serde(rename = "mailbox_id")]
     mailbox: &'a str,
-    #[serde(rename = "device_id")]
-    device: Option<&'a str>,
+    #[serde(flatten)]
+    identity: IdentityParam<'a>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum IdentityParam<'a> {
+    DeviceId(&'a str),
+    ChallengeId(&'a str),
 }
 
 #[derive(Debug, Serialize)]
@@ -106,7 +130,7 @@ pub fn encode_control_command(command: &PluginControlCommand) -> Result<String, 
         PluginControlCommand::AppConnect {
             session_id,
             mailbox_id,
-            device_id,
+            identity,
         } => {
             let notification = JsonRpcNotification {
                 jsonrpc: JSONRPC_VERSION,
@@ -114,7 +138,12 @@ pub fn encode_control_command(command: &PluginControlCommand) -> Result<String, 
                 params: AppConnectParams {
                     session: session_id.as_str(),
                     mailbox: mailbox_id.as_str(),
-                    device: device_id.as_ref().map(DeviceId::as_str),
+                    identity: match identity {
+                        AppIdentity::Device(device) => IdentityParam::DeviceId(device.as_str()),
+                        AppIdentity::PairingChallenge(challenge) => {
+                            IdentityParam::ChallengeId(challenge.as_str())
+                        }
+                    },
                 },
             };
             serde_json::to_string(&notification)
@@ -138,7 +167,9 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
     if object.get("jsonrpc").and_then(Value::as_str) != Some(JSONRPC_VERSION) || method.is_empty() {
         return invalid_request();
     }
-    let id = id?;
+    let Some(id) = id else {
+        return decode_notification(&method, object.remove("params"));
+    };
     if !is_valid_jsonrpc_id(&id) {
         return invalid_request();
     }
@@ -159,6 +190,23 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
 fn invalid_request() -> Option<ControlAction> {
     encode_error(Value::Null, ERROR_CODE_INVALID_REQUEST, "invalid request")
         .map(ControlAction::Reply)
+}
+
+fn decode_notification(method: &str, params: Option<Value>) -> Option<ControlAction> {
+    if method != METHOD_APP_REJECT {
+        return None;
+    }
+    let params = params.filter(Value::is_object)?;
+    let params: RejectParams = serde_json::from_value(params).ok()?;
+    let rejection = match params.reason.as_str() {
+        "unauthorized" => SessionRejection::Unauthorized,
+        "busy" => SessionRejection::Busy,
+        _ => return None,
+    };
+    Some(ControlAction::Reject {
+        session_id: SessionId::new(params.session_id).ok()?,
+        rejection,
+    })
 }
 
 fn decode_push(method: &str, value: Option<Value>) -> Option<Request> {
@@ -263,10 +311,13 @@ mod control_rpc_codec {
     use super::ERROR_CODE_PARSE_ERROR;
     use super::encode_control_command;
     use super::handle_incoming_message;
+    use crate::mailbox::domain::AppIdentity;
     use crate::mailbox::domain::DeviceId;
     use crate::mailbox::domain::MailboxId;
+    use crate::mailbox::domain::PairingChallengeId;
     use crate::mailbox::domain::PluginControlCommand;
     use crate::mailbox::domain::SessionId;
+    use crate::mailbox::domain::SessionRejection;
 
     fn read_reply(raw: &str) -> Result<Value, Box<dyn Error>> {
         let Some(ControlAction::Reply(reply)) = handle_incoming_message(raw) else {
@@ -280,7 +331,7 @@ mod control_rpc_codec {
         let command = PluginControlCommand::AppConnect {
             session_id: SessionId::new("sess-123")?,
             mailbox_id: MailboxId::new("mb-456")?,
-            device_id: Some(DeviceId::new("dev-789")?),
+            identity: AppIdentity::Device(DeviceId::new("dev-789")?),
         };
         let expected = json!({
             "jsonrpc": "2.0",
@@ -300,11 +351,12 @@ mod control_rpc_codec {
     }
 
     #[test]
-    fn should_encode_app_connect_notification_without_device_id() -> Result<(), Box<dyn Error>> {
+    fn should_encode_app_connect_notification_with_pairing_challenge_id()
+    -> Result<(), Box<dyn Error>> {
         let command = PluginControlCommand::AppConnect {
             session_id: SessionId::new("sess-pair")?,
             mailbox_id: MailboxId::new("mb-pair")?,
-            device_id: None,
+            identity: AppIdentity::PairingChallenge(PairingChallengeId::new("code-1")?),
         };
         let expected = json!({
             "jsonrpc": "2.0",
@@ -312,7 +364,7 @@ mod control_rpc_codec {
             "params": {
                 "session_id": "sess-pair",
                 "mailbox_id": "mb-pair",
-                "device_id": null
+                "challenge_id": "code-1"
             }
         });
 
@@ -351,6 +403,79 @@ mod control_rpc_codec {
         });
 
         let actual = read_reply(raw)?;
+
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn should_decode_app_reject_notifications_for_each_reason() -> Result<(), Box<dyn Error>> {
+        for (reason, expected) in [
+            ("unauthorized", SessionRejection::Unauthorized),
+            ("busy", SessionRejection::Busy),
+        ] {
+            let raw = json!({
+                "jsonrpc": "2.0",
+                "method": "app_reject",
+                "params": { "session_id": "sess-123", "reason": reason }
+            })
+            .to_string();
+
+            let Some(ControlAction::Reject {
+                session_id,
+                rejection,
+            }) = handle_incoming_message(&raw)
+            else {
+                return Err(format!("expected rejection for reason '{reason}'").into());
+            };
+
+            assert_eq!(
+                (session_id, rejection),
+                (SessionId::new("sess-123")?, expected)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn should_ignore_malformed_app_reject_notifications() {
+        for params in [
+            json!({ "session_id": "sess-123", "reason": "bored" }),
+            json!({ "session_id": "bad id", "reason": "busy" }),
+            json!({ "session_id": "sess-123" }),
+            json!({ "session_id": "sess-123", "reason": "busy", "extra": true }),
+            json!(["sess-123", "busy"]),
+        ] {
+            let raw =
+                json!({ "jsonrpc": "2.0", "method": "app_reject", "params": params }).to_string();
+
+            assert!(
+                handle_incoming_message(&raw).is_none(),
+                "expected '{raw}' to be ignored"
+            );
+        }
+    }
+
+    #[test]
+    fn should_reply_method_not_found_when_app_reject_is_sent_as_a_request()
+    -> Result<(), Box<dyn Error>> {
+        let raw = json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "app_reject",
+            "params": { "session_id": "sess-123", "reason": "busy" }
+        })
+        .to_string();
+        let expected = json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "error": {
+                "code": ERROR_CODE_METHOD_NOT_FOUND,
+                "message": "method not found"
+            }
+        });
+
+        let actual = read_reply(&raw)?;
 
         assert_eq!(actual, expected);
         Ok(())

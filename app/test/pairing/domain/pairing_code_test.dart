@@ -32,6 +32,7 @@ void main() {
           relayUrl: 'wss://relay.example.com:8443/apollo/',
           publicKey: publicKey,
           pairingSecret: psk,
+          challengeId: 'AAECAwQFBgcICQoLDA0ODw',
         );
 
         final parsed = await PairingCode.parse(
@@ -40,15 +41,65 @@ void main() {
           sha256: sha256,
         );
 
-        expect(parsed.version, equals(1));
+        expect(parsed.version, equals(2));
         expect(
           parsed.relayUri,
           equals(Uri.parse('wss://relay.example.com:8443/apollo')),
         );
         expect(parsed.pluginPublicKey, equals(publicKey));
         expect(parsed.pairingSecret, equals(psk));
+        expect(parsed.challengeId, equals('AAECAwQFBgcICQoLDA0ODw'));
       },
     );
+
+    test('should name the version when given a version 1 code', () async {
+      final current = Uri.parse(await buildValidPairingCodeUri());
+      final legacy = current
+          .replace(
+            queryParameters: {
+              for (final entry in current.queryParameters.entries)
+                if (entry.key != 'challenge') entry.key: entry.value,
+              'v': '1',
+            },
+          )
+          .toString();
+
+      await expectLater(
+        PairingCode.parse(legacy, allowCleartextRelay: false, sha256: sha256),
+        throwsA(
+          isA<InvalidPairingCodeException>().having(
+            (error) => error.message,
+            'message',
+            'Unsupported pairing code version 1.',
+          ),
+        ),
+      );
+    });
+
+    test('should reject a missing, padded, or wrong-size challenge', () async {
+      final missing = Uri.parse(await buildValidPairingCodeUri());
+      final codes = [
+        missing
+            .replace(
+              queryParameters: {
+                for (final entry in missing.queryParameters.entries)
+                  if (entry.key != 'challenge') entry.key: entry.value,
+              },
+            )
+            .toString(),
+        await buildValidPairingCodeUri(challengeId: 'AAECAwQFBgcICQoLDA0ODw=='),
+        await buildValidPairingCodeUri(challengeId: 'AAECAwQFBgcICQoLDA0O'),
+        await buildValidPairingCodeUri(challengeId: 'not a challenge!'),
+      ];
+
+      for (final code in codes) {
+        await expectLater(
+          PairingCode.parse(code, allowCleartextRelay: false, sha256: sha256),
+          throwsA(isA<InvalidPairingCodeException>()),
+          reason: code,
+        );
+      }
+    });
 
     test('should reject cleartext ws:// relay when disallowed', () async {
       final raw = await buildValidPairingCodeUri(
@@ -100,7 +151,7 @@ void main() {
         'https://example.com',
         'apollo://other?v=1',
         'apollo://pair?v=99&relay=wss://r&mailbox=m&pk=a&psk=b',
-        'apollo://pair?v=1&relay=wss://relay.example.com',
+        'apollo://pair?v=2&relay=wss://relay.example.com',
       ]) {
         await expectLater(
           PairingCode.parse(invalid, allowCleartextRelay: true, sha256: sha256),

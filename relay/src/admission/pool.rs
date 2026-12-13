@@ -34,6 +34,7 @@ pub(super) struct Socket {
     pub(super) ip: IpAddr,
     role: Role,
     preauth: bool,
+    charged: bool,
 }
 
 #[derive(Debug, Default)]
@@ -259,6 +260,7 @@ impl Pool {
             ip,
             role,
             preauth: true,
+            charged: true,
         })
     }
 
@@ -272,6 +274,19 @@ impl Pool {
         {
             client.preauth.remove(socket.role);
             socket.preauth = false;
+        }
+    }
+
+    pub(super) fn refund(&mut self, socket: &mut Socket, now: Instant) {
+        if !socket.charged {
+            return;
+        }
+        socket.charged = false;
+        if let Some(client) = self.clients.get_mut(&socket.ip) {
+            client.debt = client
+                .remaining(now, self.limits.upgrades_per_minute)
+                .saturating_sub(MINUTE);
+            client.last_upgrade = now;
         }
     }
 

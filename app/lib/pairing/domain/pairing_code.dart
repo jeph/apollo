@@ -56,6 +56,7 @@ final class PairingCode {
     required this.mailboxId,
     required this.pluginPublicKey,
     required this.pairingSecret,
+    required this.challengeId,
   });
 
   final int version;
@@ -63,6 +64,7 @@ final class PairingCode {
   final String mailboxId;
   final Uint8List pluginPublicKey;
   final Uint8List pairingSecret;
+  final String challengeId;
 
   static Future<PairingCode> parse(
     String raw, {
@@ -122,6 +124,12 @@ final class PairingCode {
     );
     final pluginPublicKey = _decodeFixedKey(rawPublicKey, 'public key');
     final pairingSecret = _decodeFixedKey(rawPsk, 'pairing secret');
+    final challengeId = _requireSingleParam(params, pairingParamChallenge);
+    if (!_isChallengeId(challengeId)) {
+      throw const InvalidPairingCodeException(
+        'Pairing code challenge is invalid.',
+      );
+    }
 
     final expectedMailbox = await deriveMailboxId(
       publicKey: pluginPublicKey,
@@ -139,7 +147,16 @@ final class PairingCode {
       mailboxId: mailboxId,
       pluginPublicKey: pluginPublicKey,
       pairingSecret: pairingSecret,
+      challengeId: challengeId,
     );
+  }
+
+  static bool _isChallengeId(String raw) {
+    final bytes = tryDecodeBase64UrlFixedLength(
+      raw,
+      pairingChallengeIdByteLength,
+    );
+    return bytes != null && encodeBase64UrlNoPad(bytes) == raw;
   }
 
   static String _requireSingleParam(

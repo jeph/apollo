@@ -36,6 +36,7 @@ const rpcEventPromptClosed = 'prompt_closed';
 
 const relayAppPathPrefix = '/v1/app';
 const relayDeviceIdQueryParam = 'device_id';
+const relayChallengeIdQueryParam = 'challenge_id';
 const defaultRelayConnectTimeout = Duration(seconds: 10);
 
 const relayCloseCodePluginOffline = 4404;

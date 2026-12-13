@@ -64,17 +64,13 @@ class ApolloGatewaySession:
         ],
         runtime: relay_domain.RelayRuntime,
         *,
-        session_handler: relay_domain.DataSessionHandler | None = None,
+        admit_session: relay_domain.SessionAdmission,
     ) -> None:
         self._runtime_config = runtime_config
         self._secrets_service = secrets_service
         self._transport_factory = transport_factory
         self._runtime = runtime
-        self._session_handler = (
-            session_handler
-            if session_handler is not None
-            else relay_domain.drain_data_session
-        )
+        self._admit_session = admit_session
         self._relay_client: relay_domain.RelayClient | None = None
 
     @property
@@ -98,7 +94,7 @@ class ApolloGatewaySession:
             config=relay_config,
             mailbox_id=keypair.mailbox_id,
             transport=self._transport_factory(relay_config, keypair),
-            session_handler=self._session_handler,
+            admit_session=self._admit_session,
             runtime=self._runtime,
         )
         self._relay_client = client

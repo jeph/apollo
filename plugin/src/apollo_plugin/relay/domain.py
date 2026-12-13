@@ -6,7 +6,7 @@ import dataclasses
 import enum
 import logging
 import math
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import TYPE_CHECKING, Protocol
 from urllib import parse as urllib_parse
 
@@ -131,6 +131,12 @@ class AppConnectSignal:
     session_id: str
     mailbox_id: str
     device_id: str | None = None
+    challenge_id: str | None = None
+
+
+class SessionRejection(enum.StrEnum):
+    UNAUTHORIZED = "unauthorized"
+    BUSY = "busy"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -150,6 +156,10 @@ class ControlChannel(Protocol):
     async def recv_signal(self) -> AppConnectSignal | None: ...
 
     async def request_push(self, push: push_domain.Request) -> push_domain.Result: ...
+
+    async def reject_session(
+        self, session_id: str, rejection: SessionRejection
+    ) -> None: ...
 
     async def close(self) -> None: ...
 
@@ -176,7 +186,8 @@ class StatusReader(Protocol):
     def read_status(self) -> tuple[RelayStatusSnapshot | None, bool]: ...
 
 
-DataSessionHandler = Callable[[AppConnectSignal, DataChannel], Awaitable[None]]
+DataSession = Callable[[DataChannel], Coroutine[None, None, None]]
+SessionAdmission = Callable[[AppConnectSignal], DataSession | None]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -187,11 +198,7 @@ class RelayRuntime:
     pid: int
 
 
-async def drain_data_session(
-    signal: AppConnectSignal,
-    data_channel: DataChannel,
-) -> None:
-    del signal
+async def drain_data_session(data_channel: DataChannel) -> None:
     while await data_channel.recv_bytes() is not None:
         pass
 
@@ -202,13 +209,13 @@ class RelayClient:
         config: RelayConfig,
         mailbox_id: str,
         transport: RelayTransport,
-        session_handler: DataSessionHandler,
+        admit_session: SessionAdmission,
         runtime: RelayRuntime,
     ) -> None:
         self._config = config
         self._mailbox_id = mailbox_id
         self._transport = transport
-        self._session_handler = session_handler
+        self._admit_session = admit_session
         self._runtime = runtime
 
         self._connected_event = asyncio.Event()
@@ -339,41 +346,50 @@ class RelayClient:
             await self._close(control)
 
     async def _read_control_signals(self, control: ControlChannel) -> str:
-        while True:
-            try:
+        try:
+            while True:
                 signal = await control.recv_signal()
-            except RelayConnectionReplacedError:
-                _LOGGER.warning("relay control connection replaced by newer plugin")
-                return "relay control connection replaced"
-            except (RelayTransportError, OSError) as exc:
-                return type(exc).__name__
+                if signal is None:
+                    return "relay control channel closed"
+                await self._handle_connect_signal(control, signal)
+        except RelayConnectionReplacedError:
+            _LOGGER.warning("relay control connection replaced by newer plugin")
+            return "relay control connection replaced"
+        except (RelayTransportError, OSError) as exc:
+            return type(exc).__name__
 
-            if signal is None:
-                return "relay control channel closed"
-
-            self._handle_connect_signal(signal)
-
-    def _handle_connect_signal(self, signal: AppConnectSignal) -> None:
+    async def _handle_connect_signal(
+        self, control: ControlChannel, signal: AppConnectSignal
+    ) -> None:
         if signal.mailbox_id != self._mailbox_id:
             _LOGGER.warning("ignoring app_connect for mismatched mailbox")
             return
         if signal.session_id in self._session_tasks:
             return
         if len(self._session_tasks) >= self._config.limits.max_data_sessions:
+            await control.reject_session(signal.session_id, SessionRejection.BUSY)
             return
         task = asyncio.create_task(
-            self._run_data_session(signal),
+            self._run_data_session(control, signal),
             name="apollo-relay-data",
         )
         self._session_tasks[signal.session_id] = task
 
-    async def _run_data_session(self, signal: AppConnectSignal) -> None:
+    async def _run_data_session(
+        self, control: ControlChannel, signal: AppConnectSignal
+    ) -> None:
         data_channel: DataChannel | None = None
         try:
+            session = self._admit_session(signal)
+            if session is None:
+                await control.reject_session(
+                    signal.session_id, SessionRejection.UNAUTHORIZED
+                )
+                return
             data_channel = await self._transport.connect_data(signal.session_id)
             self._active_sessions.add(signal.session_id)
             self._publish_snapshot()
-            await self._session_handler(signal, data_channel)
+            await session(data_channel)
         except (RelayTransportError, OSError) as exc:
             _LOGGER.debug(
                 "data session ended with transport error: %s", type(exc).__name__

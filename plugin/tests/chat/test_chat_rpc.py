@@ -205,6 +205,7 @@ class _InMemoryHistoryStore:
 class _RpcHarness:
     keypair: credentials_domain.KeyPair
     pairing_psk: bytes
+    pairing_challenge_id: str
     inbox: inbox_domain.InboxService
     dispatcher: _StubDispatcher
     conversation_store: _InMemoryConversationStore
@@ -380,6 +381,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
         inbox=inbox,
         keypair=keypair,
         pairing_psk=pairing_session.payload.pairing_secret,
+        pairing_challenge_id=pairing_session.token.challenge_id,
         dispatcher=dispatcher,
         conversation_store=conversation_store,
         conversation_service=conversation_service,
@@ -420,16 +422,16 @@ async def _connect_client(
     negotiate_hello: bool = True,
 ) -> tuple[noise_domain.NoiseEncryptedChannel, asyncio.Task[None]]:
     init_transport, resp_transport = _make_channel_pair()
-    server_task = asyncio.create_task(
-        harness.handler(
-            relay_domain.AppConnectSignal(
-                session_id=session_id,
-                mailbox_id=harness.keypair.mailbox_id,
-                device_id=device_id,
-            ),
-            resp_transport,
-        ),
+    session = harness.handler.admit(
+        relay_domain.AppConnectSignal(
+            session_id=session_id,
+            mailbox_id=harness.keypair.mailbox_id,
+            device_id=device_id,
+            challenge_id=harness.pairing_challenge_id if device_id is None else None,
+        )
     )
+    assert session is not None
+    server_task = asyncio.create_task(session(resp_transport))
     cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
         noise_domain.NoiseHandshakeConfig(
             role=noise_domain.NoiseRole.INITIATOR,
@@ -833,7 +835,9 @@ class TestChatRpcOverNoise:
             signal = relay_domain.AppConnectSignal(
                 "opening", harness.keypair.mailbox_id, "phone-a"
             )
-            task = asyncio.create_task(harness.handler(signal, plugin))
+            session = harness.handler.admit(signal)
+            assert session is not None
+            task = asyncio.create_task(session(plugin))
             cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
                 noise_domain.NoiseHandshakeConfig(
                     role=noise_domain.NoiseRole.INITIATOR,

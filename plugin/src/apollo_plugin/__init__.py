@@ -169,13 +169,13 @@ def _build_session(
             sleep=asyncio.sleep,
             pid=os.getpid(),
         ),
-        session_handler=session_handler.NoiseRpcSessionHandler(
+        admit_session=session_handler.NoiseRpcSessionHandler(
             secrets_provider=ctx.secrets_service,
             cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
             rpc_server_factory=rpc_server,
             limits=ctx.runtime_config.limits,
             pairing_challenge_provider=ctx.pairing_service,
-        ),
+        ).admit,
     )
 
 

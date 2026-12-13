@@ -111,6 +111,7 @@ Future<String> buildValidPairingCodeUri({
   String relayUrl = 'wss://relay.example.com',
   Uint8List? publicKey,
   Uint8List? pairingSecret,
+  String challengeId = 'q83vEjRWeJCrze8SNFZ4kA',
 }) async {
   final pk = publicKey ?? Uint8List.fromList(List<int>.filled(32, 0x11));
   final psk = pairingSecret ?? Uint8List.fromList(List<int>.filled(32, 0x22));
@@ -127,6 +128,7 @@ Future<String> buildValidPairingCodeUri({
       pairingParamMailbox: mailbox,
       pairingParamPublicKey: encodeBase64UrlNoPad(pk),
       pairingParamPsk: encodeBase64UrlNoPad(psk),
+      pairingParamChallenge: challengeId,
     },
   ).toString();
 }

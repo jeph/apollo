@@ -1163,7 +1163,7 @@ void main() {
         );
 
         final connected = await service.connectAndNegotiate(
-          target: RelayConnectionTarget(
+          target: RelayConnectionTarget.device(
             relayUri: Uri.parse('https://relay.example.com'),
             mailboxId: 'mbx-abc',
             deviceId: 'dev-1',
@@ -1271,7 +1271,7 @@ void main() {
       );
 
       final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget(
+        target: RelayConnectionTarget.device(
           relayUri: Uri.parse('ws://127.0.0.1:8080'),
           mailboxId: 'mbx-abc',
           deviceId: 'dev-1',
@@ -1448,7 +1448,7 @@ void main() {
       );
 
       final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget(
+        target: RelayConnectionTarget.device(
           relayUri: Uri.parse('ws://127.0.0.1:8080'),
           mailboxId: 'mbx-abc',
           deviceId: 'dev-1',
@@ -1529,9 +1529,10 @@ void main() {
 
       await expectLater(
         service.connectAndNegotiate(
-          target: RelayConnectionTarget(
+          target: RelayConnectionTarget.device(
             relayUri: Uri.parse('ws://127.0.0.1:8080'),
             mailboxId: 'mbx-abc',
+            deviceId: 'dev-1',
           ),
           psk: psk,
           remoteStaticPublicKey: keyPair.publicKey,
@@ -1637,7 +1638,7 @@ void main() {
         rpcClientFactory: const JsonRpcClientFactory(),
       );
       final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget(
+        target: RelayConnectionTarget.device(
           relayUri: Uri.parse('ws://127.0.0.1:8080'),
           mailboxId: 'mbx-sync',
           deviceId: 'dev-1',
@@ -1815,7 +1816,7 @@ void main() {
       );
 
       final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget(
+        target: RelayConnectionTarget.device(
           relayUri: Uri.parse('https://relay.example.com'),
           mailboxId: 'mbx-hist',
           deviceId: 'dev-hist',
@@ -1979,7 +1980,7 @@ void main() {
         rpcClientFactory: const JsonRpcClientFactory(),
       );
       final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget(
+        target: RelayConnectionTarget.device(
           relayUri: Uri.parse('https://relay.example.com'),
           mailboxId: 'mbx-prompts',
           deviceId: 'dev-1',
@@ -2211,7 +2212,7 @@ void main() {
       );
 
       final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget(
+        target: RelayConnectionTarget.device(
           relayUri: Uri.parse('ws://127.0.0.1:8080'),
           mailboxId: 'mbx-abc',
           deviceId: 'dev-1',

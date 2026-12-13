@@ -158,6 +158,7 @@ class TestQrcodeTerminalRenderer:
             mailbox_id=keypair.mailbox_id,
             public_key=keypair.public_key,
             pairing_secret=bytes([0x42] * 32),
+            challenge_id="AAECAwQFBgcICQoLDA0ODw",
         ).encode_code()
 
         rendered = qr_adapter.QrcodeTerminalRenderer().render_terminal(code)

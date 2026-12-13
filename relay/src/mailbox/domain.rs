@@ -61,6 +61,7 @@ pub enum IdentifierKind {
     MailboxId,
     SessionId,
     DeviceId,
+    PairingChallengeId,
 }
 
 impl IdentifierKind {
@@ -70,6 +71,7 @@ impl IdentifierKind {
             Self::MailboxId => "mailbox_id",
             Self::SessionId => "session_id",
             Self::DeviceId => "device_id",
+            Self::PairingChallengeId => "challenge_id",
         }
     }
 }
@@ -209,6 +211,26 @@ impl AsRef<str> for DeviceId {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PairingChallengeId(String);
+
+impl PairingChallengeId {
+    pub fn new(raw: impl Into<String>) -> Result<Self, IdentifierError> {
+        validate_identifier(raw.into(), IdentifierKind::PairingChallengeId).map(Self)
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppIdentity {
+    Device(DeviceId),
+    PairingChallenge(PairingChallengeId),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RegistrationId(u64);
 
@@ -224,8 +246,14 @@ pub enum PluginControlCommand {
     AppConnect {
         session_id: SessionId,
         mailbox_id: MailboxId,
-        device_id: Option<DeviceId>,
+        identity: AppIdentity,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionRejection {
+    Unauthorized,
+    Busy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,6 +267,7 @@ pub enum AppSessionError {
 #[must_use]
 pub enum PendingSessionFailure {
     PluginOffline,
+    Rejected(SessionRejection),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -328,6 +357,21 @@ impl<P> RegistryState<P> {
             }
         }
         Some(entry)
+    }
+
+    fn take_pending(
+        &mut self,
+        mailbox_id: &MailboxId,
+        session_id: &SessionId,
+    ) -> Option<PendingEntry<P>> {
+        let matches_mailbox = self
+            .pending
+            .get(session_id)
+            .is_some_and(|pending| pending.mailbox_id == *mailbox_id);
+        if !matches_mailbox {
+            return None;
+        }
+        self.remove_pending(session_id)
     }
 
     fn fail_pending_for_registration(&mut self, registration_id: RegistrationId) {
@@ -476,7 +520,7 @@ impl<P> MailboxRegistry<P> {
     pub async fn request_app_session(
         &self,
         mailbox_id: &MailboxId,
-        device_id: Option<DeviceId>,
+        identity: AppIdentity,
     ) -> Result<PendingAppSession<P>, AppSessionError> {
         let mut state = self.state.lock().await;
 
@@ -496,7 +540,7 @@ impl<P> MailboxRegistry<P> {
         let command = PluginControlCommand::AppConnect {
             session_id: session_id.clone(),
             mailbox_id: mailbox_id.clone(),
-            device_id,
+            identity,
         };
 
         match plugin.command_tx.try_send(command) {
@@ -527,23 +571,29 @@ impl<P> MailboxRegistry<P> {
         state.remove_pending(session_id).is_some()
     }
 
+    pub async fn reject_pending_session(
+        &self,
+        mailbox_id: &MailboxId,
+        session_id: &SessionId,
+        rejection: SessionRejection,
+    ) -> bool {
+        let entry = self.state.lock().await.take_pending(mailbox_id, session_id);
+        let Some(entry) = entry else {
+            return false;
+        };
+        let _ = entry
+            .peer_tx
+            .send(Err(PendingSessionFailure::Rejected(rejection)));
+        true
+    }
+
     pub async fn attach_plugin_data(
         &self,
         mailbox_id: &MailboxId,
         session_id: &SessionId,
         peer: P,
     ) -> Result<(), (SessionAttachError, P)> {
-        let entry = {
-            let mut state = self.state.lock().await;
-            let matches_mailbox = state
-                .pending
-                .get(session_id)
-                .is_some_and(|pending| pending.mailbox_id == *mailbox_id);
-            if !matches_mailbox {
-                return Err((SessionAttachError::SessionNotFound, peer));
-            }
-            state.remove_pending(session_id)
-        };
+        let entry = self.state.lock().await.take_pending(mailbox_id, session_id);
 
         let Some(entry) = entry else {
             return Err((SessionAttachError::SessionNotFound, peer));
@@ -573,6 +623,7 @@ mod identifiers {
     use super::IdentifierKind;
     use super::MAX_IDENTIFIER_LEN;
     use super::MailboxId;
+    use super::PairingChallengeId;
     use super::SessionId;
 
     #[test]
@@ -580,6 +631,7 @@ mod identifiers {
         let mailbox = MailboxId::new("AbZ_09-mailbox");
         let session = SessionId::new("sess_01-AZ");
         let device = DeviceId::new("dev-42_iphone");
+        let challenge = PairingChallengeId::new("q83vEjRWeJCrze8SNFZ4kA");
 
         assert_eq!(
             mailbox.as_ref().map(MailboxId::as_str),
@@ -587,6 +639,10 @@ mod identifiers {
         );
         assert_eq!(session.as_ref().map(SessionId::as_str), Ok("sess_01-AZ"));
         assert_eq!(device.as_ref().map(DeviceId::as_str), Ok("dev-42_iphone"));
+        assert_eq!(
+            challenge.as_ref().map(PairingChallengeId::as_str),
+            Ok("q83vEjRWeJCrze8SNFZ4kA")
+        );
     }
 
     #[test]
@@ -671,16 +727,20 @@ mod mailbox_registry {
     use std::sync::atomic::AtomicU64;
     use std::sync::atomic::Ordering;
 
+    use super::AppIdentity;
     use super::AppSessionError;
     use super::DeviceId;
+    use super::IdentifierError;
     use super::MailboxConfig;
     use super::MailboxId;
     use super::MailboxRegistry;
+    use super::PairingChallengeId;
     use super::PendingSessionFailure;
     use super::PluginControlCommand;
     use super::SessionAttachError;
     use super::SessionId;
     use super::SessionIdGenerator;
+    use super::SessionRejection;
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     struct FakePeer(u32);
@@ -712,13 +772,17 @@ mod mailbox_registry {
         SessionId::from_entropy_bytes(&u128::from(n).to_be_bytes())
     }
 
+    fn phone() -> Result<AppIdentity, IdentifierError> {
+        DeviceId::new("phone-1").map(AppIdentity::Device)
+    }
+
     #[tokio::test]
     async fn should_reject_app_session_when_no_plugin_is_registered() -> Result<(), Box<dyn Error>>
     {
         let registry = new_registry(MailboxConfig::default());
         let mailbox = MailboxId::new("mailbox-offline")?;
 
-        let actual = registry.request_app_session(&mailbox, None).await;
+        let actual = registry.request_app_session(&mailbox, phone()?).await;
 
         assert_eq!(actual.err(), Some(AppSessionError::PluginOffline));
         Ok(())
@@ -729,11 +793,11 @@ mod mailbox_registry {
     {
         let registry = new_registry(MailboxConfig::default());
         let mailbox = MailboxId::new("mailbox-alpha")?;
-        let device = DeviceId::new("phone-1")?;
+        let challenge = AppIdentity::PairingChallenge(PairingChallengeId::new("code-1")?);
         let mut registration = registry.register_plugin(mailbox.clone()).await;
 
         let pending = registry
-            .request_app_session(&mailbox, Some(device.clone()))
+            .request_app_session(&mailbox, challenge.clone())
             .await
             .map_err(|err| format!("unexpected error: {err:?}"))?;
 
@@ -743,7 +807,7 @@ mod mailbox_registry {
             Some(PluginControlCommand::AppConnect {
                 session_id: expected_session_id(1),
                 mailbox_id: mailbox.clone(),
-                device_id: Some(device),
+                identity: challenge,
             })
         );
 
@@ -765,7 +829,7 @@ mod mailbox_registry {
 
         let first = registry.register_plugin(mailbox.clone()).await;
         let pending_before_replace = registry
-            .request_app_session(&mailbox, None)
+            .request_app_session(&mailbox, phone()?)
             .await
             .map_err(|err| format!("unexpected error: {err:?}"))?;
 
@@ -782,7 +846,7 @@ mod mailbox_registry {
             .await;
 
         let pending_after_replace = registry
-            .request_app_session(&mailbox, None)
+            .request_app_session(&mailbox, phone()?)
             .await
             .map_err(|err| format!("unexpected error: {err:?}"))?;
         assert_eq!(
@@ -790,7 +854,7 @@ mod mailbox_registry {
             Some(PluginControlCommand::AppConnect {
                 session_id: expected_session_id(2),
                 mailbox_id: mailbox,
-                device_id: None,
+                identity: phone()?,
             })
         );
         drop(pending_after_replace);
@@ -804,7 +868,7 @@ mod mailbox_registry {
         let registration = registry.register_plugin(mailbox.clone()).await;
 
         let pending = registry
-            .request_app_session(&mailbox, None)
+            .request_app_session(&mailbox, phone()?)
             .await
             .map_err(|err| format!("unexpected error: {err:?}"))?;
 
@@ -817,7 +881,7 @@ mod mailbox_registry {
             Err(PendingSessionFailure::PluginOffline)
         );
         assert_eq!(
-            registry.request_app_session(&mailbox, None).await.err(),
+            registry.request_app_session(&mailbox, phone()?).await.err(),
             Some(AppSessionError::PluginOffline)
         );
         Ok(())
@@ -832,7 +896,7 @@ mod mailbox_registry {
         let _registration = registry.register_plugin(mailbox_a.clone()).await;
 
         let pending = registry
-            .request_app_session(&mailbox_a, None)
+            .request_app_session(&mailbox_a, phone()?)
             .await
             .map_err(|err| format!("unexpected error: {err:?}"))?;
 
@@ -879,22 +943,90 @@ mod mailbox_registry {
         let _registration = registry.register_plugin(mailbox.clone()).await;
 
         let first = registry
-            .request_app_session(&mailbox, None)
+            .request_app_session(&mailbox, phone()?)
             .await
             .map_err(|err| format!("unexpected error: {err:?}"))?;
         let _second = registry
-            .request_app_session(&mailbox, None)
+            .request_app_session(&mailbox, phone()?)
             .await
             .map_err(|err| format!("unexpected error: {err:?}"))?;
 
-        let third = registry.request_app_session(&mailbox, None).await;
+        let third = registry.request_app_session(&mailbox, phone()?).await;
         assert_eq!(third.err(), Some(AppSessionError::TooManyPendingSessions));
 
         assert!(registry.cancel_pending_session(&first.session_id).await);
         assert!(!registry.cancel_pending_session(&first.session_id).await);
 
-        let retry = registry.request_app_session(&mailbox, None).await;
+        let retry = registry.request_app_session(&mailbox, phone()?).await;
         assert!(retry.is_ok(), "expected slot to open after cancellation");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn should_fail_a_rejected_session_at_once_and_free_its_pending_slot()
+    -> Result<(), Box<dyn Error>> {
+        let config = MailboxConfig {
+            max_pending_sessions_per_mailbox: 1,
+            ..MailboxConfig::default()
+        };
+        let registry = new_registry(config);
+        let mailbox = MailboxId::new("mailbox-reject")?;
+        let _registration = registry.register_plugin(mailbox.clone()).await;
+        let pending = registry
+            .request_app_session(&mailbox, phone()?)
+            .await
+            .map_err(|err| format!("unexpected error: {err:?}"))?;
+
+        let rejected = registry
+            .reject_pending_session(
+                &mailbox,
+                &pending.session_id,
+                SessionRejection::Unauthorized,
+            )
+            .await;
+
+        assert!(rejected);
+        assert_eq!(
+            pending.peer_rx.await?,
+            Err(PendingSessionFailure::Rejected(
+                SessionRejection::Unauthorized
+            ))
+        );
+        let attach = registry
+            .attach_plugin_data(&mailbox, &pending.session_id, FakePeer(5))
+            .await;
+        assert_eq!(
+            attach,
+            Err((SessionAttachError::SessionNotFound, FakePeer(5)))
+        );
+        let retry = registry.request_app_session(&mailbox, phone()?).await;
+        assert!(retry.is_ok(), "expected slot to open after rejection");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn should_keep_a_session_pending_when_another_mailbox_rejects_it()
+    -> Result<(), Box<dyn Error>> {
+        let registry = new_registry(MailboxConfig::default());
+        let mailbox = MailboxId::new("mailbox-owner")?;
+        let other = MailboxId::new("mailbox-other")?;
+        let _registration = registry.register_plugin(mailbox.clone()).await;
+        let _other_registration = registry.register_plugin(other.clone()).await;
+        let pending = registry
+            .request_app_session(&mailbox, phone()?)
+            .await
+            .map_err(|err| format!("unexpected error: {err:?}"))?;
+
+        let rejected = registry
+            .reject_pending_session(&other, &pending.session_id, SessionRejection::Busy)
+            .await;
+
+        assert!(!rejected);
+        let attach = registry
+            .attach_plugin_data(&mailbox, &pending.session_id, FakePeer(6))
+            .await;
+        assert_eq!(attach, Ok(()));
+        assert_eq!(pending.peer_rx.await?, Ok(FakePeer(6)));
         Ok(())
     }
 
@@ -906,7 +1038,7 @@ mod mailbox_registry {
         let _registration = registry.register_plugin(mailbox.clone()).await;
 
         let pending = registry
-            .request_app_session(&mailbox, None)
+            .request_app_session(&mailbox, phone()?)
             .await
             .map_err(|err| format!("unexpected error: {err:?}"))?;
         let session_id = pending.session_id.clone();
