@@ -1,5 +1,6 @@
 package io.jeph.apollo.overlay
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,6 +30,38 @@ class BubbleMotionTest {
     @Test
     fun shouldCrossAWideDisplayWithAShortRightFlick() {
         assertTrue(dockOnRight(90f, 900f, 52f, 700f, -100f))
+    }
+
+    @Test
+    fun shouldCrossTheScreenWithALightDiagonalFlick() {
+        assertTrue(dockOnRight(45f, 420f, 18f, 360f, 390f))
+        assertFalse(dockOnRight(375f, 420f, -18f, -360f, -390f))
+    }
+
+    @Test
+    fun shouldCarryVerticalFlicksWithoutDriftingOnSlowRelease() {
+        assertTrue(verticalCarry(1000f) > 100f)
+        assertTrue(verticalCarry(-1000f) < -100f)
+        assertEquals(0f, verticalCarry(150f), 0f)
+    }
+
+    @Test
+    fun shouldReboundJustAFewDpAndSettleAtTheDockOnAWideScreen() {
+        val flight = BubbleFlight(840f, 420f, remove = false)
+        val positions = (0..100).map { flight.progress(it / 100f) * 840f }
+        val impact = positions.indexOfFirst { it >= 839f }
+        assertTrue(impact in 1..70)
+        assertTrue(positions.max() <= 840f)
+        assertTrue(positions.drop(impact).min() in 834f..838f)
+        assertEquals(840f, positions.last(), 0.01f)
+    }
+
+    @Test
+    fun shouldMoveDirectlyIntoTheDismissTargetWithoutRebounding() {
+        val flight = BubbleFlight(500f, 2000f, remove = true)
+        val positions = (0..100).map { flight.progress(it / 100f) }
+        assertEquals(positions.sorted(), positions)
+        assertEquals(1f, positions.last(), 0.001f)
     }
 
     @Test

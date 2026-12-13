@@ -15,6 +15,7 @@ import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.PathShape
 import android.os.Build
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -259,16 +260,15 @@ class BubbleStrip(
             val bubble = bubbleAt(downX, downY) ?: return false
             candidate = bubble.takeIf { it.tag != null }
             trail.track(event)
+            if (candidate != null) {
+                trail.awaitHold(event) { if (trail.visibility != VISIBLE) startDrag(bubble) }
+            }
             return super.dispatchTouchEvent(event)
         }
         val bubble = candidate ?: return super.dispatchTouchEvent(event)
         trail.track(event)
         if (trail.visibility != VISIBLE) {
             if (!shouldDrag(event)) return super.dispatchTouchEvent(event)
-            val cancel = MotionEvent.obtain(event)
-            cancel.action = MotionEvent.ACTION_CANCEL
-            super.dispatchTouchEvent(cancel)
-            cancel.recycle()
             startDrag(bubble)
         }
         val x = bubbleCenterX(bubble)
@@ -305,13 +305,15 @@ class BubbleStrip(
         val moving = event.actionMasked == MotionEvent.ACTION_MOVE ||
             event.actionMasked == MotionEvent.ACTION_UP
         if (moving && abs(dy) > slop && abs(dy) > dx) return true
-        if (!moving || dx > slop) {
-            candidate = null
-        }
+        if (!moving || dx > slop) endDrag()
         return false
     }
 
     private fun startDrag(bubble: View) {
+        val now = SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, downX, downY, 0)
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
         val visible = Rect()
         getWindowVisibleDisplayFrame(visible)
         val location = IntArray(2)
@@ -334,8 +336,8 @@ class BubbleStrip(
 
     private fun endDrag() {
         candidate = null
-        if (trail.visibility != VISIBLE) return
         trail.reset()
+        if (trail.visibility != VISIBLE) return
         returning = false
         trail.visibility = INVISIBLE
         scroll.visibility = VISIBLE

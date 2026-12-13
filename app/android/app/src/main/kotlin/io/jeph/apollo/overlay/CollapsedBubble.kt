@@ -54,7 +54,7 @@ internal class CollapsedBubble(
         val front = preferences.front
         val action = "Open ${front.title}"
         contentDescription = if (unread > 0) "$action, $unread unread" else action
-        if (dragging) return
+        if (dragging || tracking) return
         faces(front, preferences.dark, preferences.threads, unread)
         reposition()
         if (parent == null) windows.addView(this, window)
@@ -116,6 +116,7 @@ internal class CollapsedBubble(
                 startX = dockX
                 startY = dockY
                 tracking = true
+                awaitHold(event) { if (!dragging) startDrag() }
             }
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                 if (!tracking) return true
@@ -134,7 +135,8 @@ internal class CollapsedBubble(
                         velocity.yVelocity / density,
                     )
                     val travel = (screenHeight - 2 * inset).coerceAtLeast(1f)
-                    val position = ((startY + dy - inset) / travel).coerceIn(0f, 1f)
+                    val carry = verticalCarry(velocity.yVelocity / density) * density
+                    val position = ((startY + dy + carry - inset) / travel).coerceIn(0f, 1f)
                     dock(event, right, position)
                 }
             }
