@@ -6,10 +6,12 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams
+import android.view.WindowInsets
 import android.view.animation.PathInterpolator
 import androidx.core.view.doOnLayout
 import io.flutter.embedding.android.FlutterActivity
@@ -22,16 +24,12 @@ class OverlayHost(
     private val channel: MethodChannel,
 ) {
     private var strip: BubbleStrip? = null
-    private val scrim = View(activity)
+    private val scrim = View(activity).apply { setOnClickListener { dismiss() } }
     private val bounds = Rect()
-    private val anchor
-        get() = if (preferences.expanded) {
-            mapOf("right" to preferences.rightEdge, "fraction" to preferences.heightFraction)
-        } else {
-            null
-        }
     private var transition: ValueAnimator? = null
+    private var progress = 0f
     private var closing = false
+    private var pendingBackground = false
     private var openingSettings = false
     private var pickingFile = false
     private val permitted get() = Settings.canDrawOverlays(activity)
@@ -47,6 +45,7 @@ class OverlayHost(
     }
 
     fun launch(intent: Intent) {
+        pendingBackground = false
         if (intent.action != SHOW_BUBBLES || !preferences.enabled || !permitted) {
             hide()
             return
@@ -57,15 +56,15 @@ class OverlayHost(
         }
         surface.alpha = 0f
         preferences.expanded = true
-        channel.invokeMethod("visibility", anchor)
+        channel.invokeMethod("visibility", true)
     }
 
     fun start() {
-        preferences.activityVisible = true
+        if (!preferences.expanded) preferences.activityVisible = true
     }
 
     fun resume() {
-        preferences.activityVisible = true
+        start()
         if (!preferences.expanded) surface.alpha = 1f
         if (openingSettings) {
             openingSettings = false
@@ -84,6 +83,7 @@ class OverlayHost(
         preferences.expanded = false
         transition?.cancel()
         transition = null
+        progress = 0f
         closing = false
         strip?.let { (it.parent as? ViewGroup)?.removeView(it) }
         strip = null
@@ -94,13 +94,13 @@ class OverlayHost(
             translationY = 0f
             alpha = if (background) 0f else 1f
             scaleX = 1f
-            scaleY = 1f
         }
-        channel.invokeMethod("visibility", null)
-        if (background) preferences.activityVisible = false
+        channel.invokeMethod("visibility", false)
+        preferences.activityVisible = !background
     }
 
     fun stop() {
+        pendingBackground = false
         if (!pickingFile) hide()
         preferences.activityVisible = false
     }
@@ -153,7 +153,7 @@ class OverlayHost(
         }
         result.success(mapOf(
             "enabled" to (preferences.enabled && permitted),
-            "anchor" to anchor,
+            "expanded" to preferences.expanded,
         ))
     }
 
@@ -168,7 +168,7 @@ class OverlayHost(
         if (changed) preferences.threads = threads
         val countChanged = unread != preferences.count
         if (countChanged) preferences.count = unread
-        if ((countChanged || changed) && !preferences.activityVisible) {
+        if ((countChanged || changed) && !preferences.activityVisible && !preferences.expanded) {
             preferences.refreshBubble?.invoke()
         }
         if (!preferences.expanded || closing) return
@@ -211,9 +211,12 @@ class OverlayHost(
             LayoutParams.MATCH_PARENT,
         ))
         strip = row
-        row.alpha = 0f
         row.doOnLayout {
-            if (strip === row && !closing) animate(row, opening = true)
+            if (strip !== row || closing) return@doOnLayout
+            animate(row, opening = true)
+            row.postOnAnimation {
+                if (strip === row) preferences.activityVisible = true
+            }
         }
         activity.addContentView(row, LayoutParams(
             LayoutParams.MATCH_PARENT,
@@ -230,7 +233,37 @@ class OverlayHost(
     }
 
     private fun finishClosing() {
-        hide(background = activity.moveTaskToBack(true))
+        val panel = surface
+        pendingBackground = true
+        hide(background = true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && panel.isHardwareAccelerated) {
+            panel.viewTreeObserver.registerFrameCommitCallback {
+                panel.postOnAnimation { backgroundAfterDraw() }
+            }
+            panel.invalidate()
+        } else {
+            panel.postOnAnimation { panel.postOnAnimation { backgroundAfterDraw() } }
+        }
+    }
+
+    private fun backgroundAfterDraw() {
+        if (!pendingBackground) return
+        pendingBackground = false
+        if (activity.moveTaskToBack(true)) return
+        preferences.activityVisible = true
+        surface.alpha = 1f
+    }
+
+    private fun updateDock(row: BubbleStrip, location: IntArray) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val types = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+        val safe = row.rootWindowInsets.getInsetsIgnoringVisibility(types)
+        val inset = DOCK_INSET * row.resources.displayMetrics.density
+        val width = row.width - safe.left - safe.right
+        val height = row.height - safe.top - safe.bottom
+        val x = safe.left + dockX(width, inset, preferences.rightEdge)
+        val y = safe.top + dockY(height, inset, preferences.verticalPosition)
+        preferences.anchor.set(location[0] + x, location[1] + y)
     }
 
     private fun animate(row: BubbleStrip, opening: Boolean) {
@@ -238,40 +271,32 @@ class OverlayHost(
         val panel = surface
         val location = IntArray(2)
         (panel.parent as View).getLocationOnScreen(location)
-        val dx = preferences.anchor.x - location[0] - row.launcherX
-        val dy = preferences.anchor.y - location[1] - row.launcherY
+        if (!opening) updateDock(row, location)
+        val anchor = preferences.anchor
+        val dx = anchor.x - location[0] - row.launcherX
+        val dy = anchor.y - location[1] - row.launcherY
         panel.pivotX = row.launcherX
-        panel.pivotY = row.launcherY
-        row.pivotX = panel.pivotX
-        row.pivotY = panel.pivotY
         val reveal = Rect()
-        val from = if (opening) 0f else row.alpha
         val to = if (opening) 1f else 0f
-        val animator = ValueAnimator.ofFloat(from, to).apply {
-            duration = if (opening) 280 else 210
-            interpolator = if (opening) {
-                PathInterpolator(0.2f, 0f, 0.2f, 1f)
-            } else {
-                PathInterpolator(0.4f, 0f, 0.8f, 1f)
-            }
+        val from = progress
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = if (opening) 340L else (280 * progress).toLong()
+            interpolator = PathInterpolator(0.32f, 0f, 0.2f, 1f)
             addUpdateListener {
-                val t = it.animatedValue as Float
-                val remaining = 1f - t
-                val scale = 1f - 0.18f * remaining
-                scrim.alpha = t
-                panel.alpha = (t * 2f).coerceAtMost(1f)
-                row.alpha = t
-                panel.translationX = dx * remaining
-                panel.translationY = dy * remaining
-                row.translationX = panel.translationX
-                row.translationY = panel.translationY
+                progress = from + (to - from) * it.animatedFraction
+                val remaining = 1f - progress
+                val expansion = ((progress - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                row.translationX = dx * remaining
+                row.translationY = dy * remaining
+                row.spread(expansion)
+                scrim.alpha = progress
+                panel.translationX = row.translationX
+                panel.translationY = row.translationY
+                panel.alpha = (expansion * 2f).coerceAtMost(1f)
+                panel.scaleX = 0.86f + 0.14f * expansion
                 reveal.set(bounds)
-                reveal.bottom = bounds.top + (bounds.height() * t).toInt()
-                panel.clipBounds = if (t == 1f) null else reveal
-                panel.scaleX = scale
-                panel.scaleY = scale
-                row.scaleX = scale
-                row.scaleY = scale
+                reveal.bottom = bounds.top + (bounds.height() * expansion).toInt()
+                panel.clipBounds = if (progress == 1f) null else reveal
                 if (!opening && it.animatedFraction == 1f) finishClosing()
             }
         }

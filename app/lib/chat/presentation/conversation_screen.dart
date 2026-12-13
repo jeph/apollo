@@ -446,12 +446,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 math.max<double>(availableHeight * 0.72, 380),
               );
         return Column(
-          mainAxisSize: _inOverlay ? MainAxisSize.min : MainAxisSize.max,
           children: [
-            Flexible(
-              fit: _inOverlay ? FlexFit.loose : FlexFit.tight,
-              child: _buildTimeline(rows),
-            ),
+            Expanded(child: _buildTimeline(rows)),
             _buildBottomPanel(maxPanelHeight),
           ],
         );
@@ -487,9 +483,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       onNotification: _handleScrollNotification,
       child: isDesktop ? SelectionArea(child: history) : history,
     );
-    return _inOverlay
-        ? list
-        : Align(alignment: Alignment.topCenter, child: list);
+    return Align(alignment: Alignment.topCenter, child: list);
   }
 
   Widget _buildBottomPanel(double maxHeight) {

@@ -2,19 +2,17 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/inbox/presentation/inbox_screen.dart';
-import 'package:apollo/overlay/domain/bubble_platform.dart' show BubbleAnchor;
 import 'package:material_ui/material_ui.dart';
 
 class BubblePanel extends StatelessWidget {
   const new({
     required this.controller,
     required this.panelKey,
-    required this.anchor,
     required this.switcher,
     required this.onSelect,
     required this.onOpenInbox,
@@ -24,7 +22,6 @@ class BubblePanel extends StatelessWidget {
   });
   final ChatController controller;
   final GlobalKey panelKey;
-  final BubbleAnchor anchor;
   final bool switcher;
   final ValueChanged<String?> onSelect;
   final VoidCallback onOpenInbox;
@@ -37,21 +34,9 @@ class BubblePanel extends StatelessWidget {
     final safe = media.viewPadding;
     final bottom =
         media.size.height - math.max(media.viewInsets.bottom, safe.bottom);
-    final space = bottom - safe.top;
-    final strip = space < 180 ? 0.0 : 80.0;
-    final available = math.max<double>(0, space - strip);
-    final center =
-        safe.top + (media.size.height - safe.vertical) * anchor.fraction;
-    final minTop = safe.top + strip;
-    final minHeight = math.min<double>(available, 340);
-    final top = (center + strip / 2)
-        .clamp(minTop, math.max(minTop, bottom - minHeight))
-        .toDouble();
-    final width = math.min<double>(
-      720,
-      media.size.width - safe.horizontal - 16,
-    );
-    final limit = math.max<double>(0, bottom - top);
+    final top = safe.top + 80;
+    final height = math.max<double>(0, bottom - top);
+    final width = media.size.width - safe.horizontal;
     onLayout();
     return PopScope<void>(
       canPop: false,
@@ -67,38 +52,25 @@ class BubblePanel extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: anchor.right ? null : safe.left + 8,
-            right: anchor.right ? safe.right + 8 : null,
+            left: safe.left,
             top: top,
             width: width,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: limit),
-              child: MediaQuery(
-                data: media.copyWith(
-                  size: Size(width, limit),
-                  padding: EdgeInsets.zero,
-                  viewInsets: EdgeInsets.zero,
-                  viewPadding: EdgeInsets.zero,
+            height: height,
+            child: MediaQuery(
+              data: media.copyWith(
+                size: Size(width, height),
+                padding: EdgeInsets.zero,
+                viewInsets: EdgeInsets.zero,
+                viewPadding: EdgeInsets.zero,
+              ),
+              child: Material(
+                key: panelKey,
+                color: context.apolloColors.bg,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(32),
                 ),
-                child: Material(
-                  color: context.apolloColors.bg,
-                  borderRadius: BorderRadius.circular(32),
-                  clipBehavior: Clip.antiAlias,
-                  child: _reveal(
-                    context,
-                    AnimatedSize(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 200),
-                      alignment: Alignment.topCenter,
-                      curve: Curves.easeOutCubic,
-                      child: SizeChangedLayoutNotifier(
-                        key: panelKey,
-                        child: _content(),
-                      ),
-                    ),
-                  ),
-                ),
+                clipBehavior: Clip.antiAlias,
+                child: _reveal(context, _content()),
               ),
             ),
           ),
@@ -117,8 +89,13 @@ class BubblePanel extends StatelessWidget {
       curve: Curves.easeOutCubic,
       builder: (_, progress, child) => Align(
         alignment: Alignment.topCenter,
-        heightFactor: progress,
-        child: child,
+        child: ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: progress,
+            child: child,
+          ),
+        ),
       ),
       child: child,
     );
@@ -145,11 +122,15 @@ class BubblePanel extends StatelessWidget {
     }
     if (controller.activeConversationId == null &&
         controller.activeInboxCard == null) {
-      return ChatComposer(
+      return NewConversationScreen(
+        now: controller.now(),
+        recentConversations: controller.conversations,
+        onOpenMenu: () => onSelect(''),
+        onOpenConversation: onSelect,
         connectionSnapshot: controller.connectionSnapshot,
-        onSubmit: controller.submitMessage,
+        onSubmitMessage: controller.submitMessage,
         slashCommands: controller.slashCommands,
-        errorText: controller.composerError,
+        composerError: controller.composerError,
       );
     }
     return KeyedSubtree(

@@ -3,6 +3,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
@@ -21,16 +22,15 @@ void main() {
     final input = find.byKey(const ValueKey('chat-composer-input'));
     late TestChatStack stack;
     late BubbleController bubbles;
-    const left = {'right': false, 'fraction': 0.25};
-    Object? anchor;
+    var expanded = false;
     setUp(usePhoneSize);
     setUp(() async {
-      anchor = null;
+      expanded = false;
       stack = await TestChatStack.open();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-            if (call.method == 'dismiss') anchor = null;
-            return {'enabled': true, 'anchor': anchor};
+            if (call.method == 'dismiss') expanded = false;
+            return {'enabled': true, 'expanded': expanded};
           });
       bubbles = BubbleController(const AndroidBubbles(channel));
       await bubbles.initialize();
@@ -44,7 +44,7 @@ void main() {
       String method,
       Object? value,
     ) async {
-      if (method == 'visibility') anchor = value;
+      if (method == 'visibility') expanded = value == true;
       await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
         channel.name,
         channel.codec.encodeMethodCall(MethodCall(method, value)),
@@ -75,46 +75,47 @@ void main() {
       await settleLiveStreams(tester);
     }
 
-    testWidgets('should open below the bubble on its side of a wide screen', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(1000, 800);
-      await launch(tester);
-      final panel = find.byType(ConversationsScreen);
-      await event(tester, 'visibility', left);
-      expect(tester.getTopLeft(panel), const Offset(8, 240));
+    testWidgets(
+      'should fill a wide screen below the row and dismiss above the chat',
+      (tester) async {
+        tester.view.physicalSize = const Size(1000, 800);
+        await launch(tester);
+        await event(tester, 'visibility', true);
+        final panel = tester.getRect(find.byType(ConversationsScreen));
+        expect(panel, const Rect.fromLTRB(0, 80, 1000, 800));
+        await event(tester, 'select', 'trip');
+        expect(tester.getRect(find.byType(ConversationScreen)), panel);
+        await tester.tapAt(const Offset(500, 40));
+        await tester.pumpAndSettle();
+        expect(bubbles.expanded, isFalse);
+      },
+    );
 
-      await event(tester, 'visibility', null);
-      await event(tester, 'visibility', {'right': true, 'fraction': 0.5});
-      expect(tester.getTopRight(panel), const Offset(992, 440));
-    });
-
-    testWidgets('should lift a low bubble above the keyboard and return it', (
-      tester,
-    ) async {
-      await launch(tester);
-      await event(tester, 'visibility', {'right': true, 'fraction': 0.9});
-      final panel = find.byType(ConversationsScreen);
-      final original = tester.getRect(panel);
-      expect(original.bottom, 844);
-      expect(original.height, greaterThanOrEqualTo(260));
-
-      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
-      await tester.pumpAndSettle();
-      expect(tester.getRect(panel).bottom, 524);
-      expect(tester.getRect(panel).height, original.height);
-
-      tester.view.resetViewInsets();
-      await tester.pumpAndSettle();
-      expect(tester.getRect(panel), original);
-    });
+    testWidgets(
+      'should keep the bubble row at the top when the keyboard opens',
+      (tester) async {
+        await launch(tester);
+        await event(tester, 'visibility', true);
+        await event(tester, 'select', 'trip');
+        final panel = find.byType(ConversationScreen);
+        final original = tester.getRect(panel);
+        expect(original, const Rect.fromLTRB(0, 80, 390, 844));
+        tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(panel), const Rect.fromLTRB(0, 80, 390, 524));
+        expect(tester.getBottomLeft(input).dy, lessThan(524));
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(panel), original);
+      },
+    );
 
     testWidgets('should preserve the main draft when asking in a new bubble', (
       tester,
     ) async {
       await launch(tester);
       await tester.enterText(input, 'Main draft');
-      await event(tester, 'visibility', left);
+      await event(tester, 'visibility', true);
       expect(find.text('Conversations'), findsOneWidget);
       expect(input, findsNothing);
       await tester.tap(find.text('New conversation'));
@@ -126,7 +127,7 @@ void main() {
       await settleLiveStreams(tester, settleAnimations: false);
       expect(stack.gatewayClient.sentMessages.single.text, 'Tokyo train');
       expect(find.text('Ask a follow-up'), findsOneWidget);
-      await event(tester, 'visibility', null);
+      await event(tester, 'visibility', false);
       expect(find.text('Main draft'), findsOneWidget);
       expect(stack.controller.activeConversationId, isNull);
     });
@@ -137,7 +138,7 @@ void main() {
         stack.controller.openConversation('trip');
         await settleLiveStreams(tester);
         await tester.enterText(input, 'Trip draft');
-        await event(tester, 'visibility', left);
+        await event(tester, 'visibility', true);
         await tester.binding.handlePopRoute();
         await settleLiveStreams(tester);
         expect(find.text('Trip draft'), findsOneWidget);
@@ -155,7 +156,7 @@ void main() {
         reason: ChatUnreachableReason.relay,
       );
       await launch(tester);
-      await event(tester, 'visibility', left);
+      await event(tester, 'visibility', true);
       await event(tester, 'select', null);
       expect(find.text("Can't reach the relay"), findsOneWidget);
       await tester.enterText(input, 'Tokyo train');
@@ -178,7 +179,7 @@ void main() {
       tester,
     ) async {
       await launch(tester);
-      await event(tester, 'visibility', left);
+      await event(tester, 'visibility', true);
       await event(tester, 'select', 'trip');
       await tester.enterText(input, 'Follow up');
       await tester.pump();
@@ -193,14 +194,14 @@ void main() {
       tester,
     ) async {
       await launch(tester);
-      await event(tester, 'visibility', left);
+      await event(tester, 'visibility', true);
       await event(tester, 'select', 'trip');
       await event(tester, 'select', '');
       expect(find.text('Conversations'), findsOneWidget);
       await event(tester, 'select', 'trip');
       expect(input, findsOneWidget);
-      await event(tester, 'visibility', null);
-      await event(tester, 'visibility', left);
+      await event(tester, 'visibility', false);
+      await event(tester, 'visibility', true);
       expect(find.text('Conversations'), findsOneWidget);
       expect(input, findsNothing);
       expect(stack.gatewayClient.sentMessages, isEmpty);
@@ -209,7 +210,7 @@ void main() {
       tester,
     ) async {
       await launch(tester);
-      await event(tester, 'visibility', left);
+      await event(tester, 'visibility', true);
       await event(tester, 'select', '');
       await tester.tap(find.byKey(const ValueKey('inbox-row')));
       await settleLiveStreams(tester);

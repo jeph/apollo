@@ -19,6 +19,10 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 
+internal val LAUNCHER_FILL = 0xff1e1e2e.toInt()
+internal val LAUNCHER_HALO = 0xff26273a.toInt()
+internal val LAUNCHER_ACCENT = 0xffcba6f7.toInt()
+
 internal open class BubbleTrail(context: Context) : View(context) {
     protected val density get() = resources.displayMetrics.density
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -224,13 +228,13 @@ internal open class BubbleTrail(context: Context) : View(context) {
         canvas.translate(x, y)
         canvas.scale(scale, scale)
         canvas.drawCircle(0f, 2f, 36f, shadow)
-        disc.color = if (glyph == null) 0xff1e1e2e.toInt() else 0xff45475a.toInt()
+        disc.color = if (glyph == null) LAUNCHER_FILL else 0xff45475a.toInt()
         canvas.drawCircle(0f, 0f, 28f, disc)
         canvas.drawCircle(0f, 0f, 28f, rim)
         if (glyph == null) {
-            fill.color = 0xff26273a.toInt()
+            fill.color = LAUNCHER_HALO
             canvas.drawCircle(0f, 0f, 18f, fill)
-            fill.color = 0xffcba6f7.toInt()
+            fill.color = LAUNCHER_ACCENT
             canvas.drawCircle(0f, 0f, 12f, fill)
             if (badge.isNotEmpty()) drawBadge(canvas)
         } else {

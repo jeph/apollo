@@ -178,23 +178,16 @@ class _BubbleLayerState extends State<BubbleLayer> {
           controller: _chat,
           child: const SizedBox.shrink(),
         ),
-        if (_host.anchor case final anchor?)
-          NotificationListener<SizeChangedLayoutNotification>(
-            onNotification: (_) {
-              _scheduleRender();
-              return false;
-            },
-            child: BubblePanel(
-              key: ValueKey(_switcher ? '' : _chat.activeConversationId),
-              controller: _chat,
-              anchor: anchor,
-              panelKey: _panel,
-              onLayout: _scheduleRender,
-              switcher: _switcher,
-              onSelect: _select,
-              onOpenInbox: () => _openPanel().openInbox(),
-              onDismiss: () => unawaited(_host.dismiss()),
-            ),
+        if (_visible)
+          BubblePanel(
+            key: ValueKey(_switcher ? '' : _chat.activeConversationId),
+            controller: _chat,
+            panelKey: _panel,
+            onLayout: _scheduleRender,
+            switcher: _switcher,
+            onSelect: _select,
+            onOpenInbox: () => _openPanel().openInbox(),
+            onDismiss: () => unawaited(_host.dismiss()),
           ),
       ],
     );

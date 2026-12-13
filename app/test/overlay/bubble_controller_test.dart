@@ -16,7 +16,6 @@ void main() {
 
   group('BubbleController', () {
     const channel = MethodChannel('apollo/bubbles');
-    const anchor = {'right': true, 'fraction': 0.25};
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     late BubbleController controller;
@@ -60,10 +59,7 @@ void main() {
           case 'render':
             renders.add(call.arguments as Map<Object?, Object?>);
         }
-        return {
-          'enabled': enabled && permitted,
-          'anchor': expanded ? anchor : null,
-        };
+        return {'enabled': enabled && permitted, 'expanded': expanded};
       });
       controller = BubbleController(const AndroidBubbles(channel));
     });
@@ -79,7 +75,7 @@ void main() {
       await controller.initialize();
 
       expect(controller.enabled, isTrue);
-      expect(controller.anchor, (right: true, fraction: 0.25));
+      expect(controller.expanded, isTrue);
     });
 
     testWidgets('should stay off if Android overlay access is denied', (
@@ -159,7 +155,7 @@ void main() {
       addTearDown(selections.cancel);
       addTearDown(closures.cancel);
 
-      await event('visibility', anchor);
+      await event('visibility', true);
       await event('select', '');
       await event('select', null);
       await event('select', 'chat-7');
@@ -272,7 +268,7 @@ void main() {
       await controller.dismiss();
       expect((controller.enabled, controller.expanded), (true, false));
       expanded = true;
-      await event('visibility', anchor);
+      await event('visibility', true);
       await render();
 
       expect(renders, [frame, frame]);

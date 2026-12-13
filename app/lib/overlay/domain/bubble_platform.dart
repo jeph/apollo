@@ -1,5 +1,4 @@
-typedef BubbleAnchor = ({bool right, double fraction});
-typedef BubbleState = ({bool enabled, BubbleAnchor? anchor});
+typedef BubbleState = ({bool enabled, bool expanded});
 
 typedef PanelBounds = ({int left, int top, int width, int height});
 typedef BubblePanel = ({
@@ -13,7 +12,7 @@ enum BubbleFailure implements Exception { unavailable, failed }
 
 abstract interface class BubblePlatform {
   void listen({
-    required void Function(BubbleAnchor?) onVisibility,
+    required void Function(bool) onVisibility,
     required void Function() onDisabled,
     required void Function(String?) onSelect,
     required void Function(String) onClose,

@@ -2,6 +2,14 @@ package io.jeph.apollo.overlay
 
 import kotlin.math.abs
 
+internal const val DOCK_INSET = 38
+
+internal fun dockX(width: Int, inset: Float, rightEdge: Boolean) =
+    if (rightEdge) width - inset else inset
+
+internal fun dockY(height: Int, inset: Float, position: Float) =
+    inset + (height - inset * 2) * position
+
 internal fun dockOnRight(
     x: Float,
     width: Float,

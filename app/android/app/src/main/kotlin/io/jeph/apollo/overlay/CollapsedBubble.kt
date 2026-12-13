@@ -33,17 +33,17 @@ internal class CollapsedBubble(
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var screenWidth = 0
     private var screenHeight = 0
-    private var rightEdge = true
-    private var verticalPosition = 0.47f
+    private var rightEdge by preferences::rightEdge
+    private var verticalPosition by preferences::verticalPosition
     private var downX = 0f
     private var downY = 0f
     private var startX = 0f
     private var startY = 0f
     private var tracking = false
     private var dragging = false
-    private val inset get() = 38 * density
-    private val dockX get() = if (rightEdge) screenWidth - inset else inset
-    private val dockY get() = inset + (screenHeight - inset * 2) * verticalPosition
+    private val inset get() = DOCK_INSET * density
+    private val dockX get() = dockX(screenWidth, inset, rightEdge)
+    private val dockY get() = dockY(screenHeight, inset, verticalPosition)
 
     init {
         enableDismissal("Remove all bubbles", dismiss)
@@ -105,8 +105,6 @@ internal class CollapsedBubble(
         val location = IntArray(2)
         getLocationOnScreen(location)
         preferences.anchor.set(location[0] + dockX - window.x, location[1] + inset)
-        preferences.rightEdge = rightEdge
-        preferences.heightFraction = dockY / screenHeight
         return super.performClick()
     }
 

@@ -10,13 +10,12 @@ final class BubbleController extends ChangeNotifier
   final BubblePlatform _platform;
   final _selections = StreamController<String?>.broadcast();
   final _closures = StreamController<String>.broadcast();
-  BubbleState _state = (enabled: false, anchor: null);
+  BubbleState _state = (enabled: false, expanded: false);
   BubbleFailure? _failure;
   ({int unread, Map<String, String> threads, BubblePanel? panel})? _lastRender;
 
   bool get enabled => _state.enabled;
-  BubbleAnchor? get anchor => _state.anchor;
-  bool get expanded => anchor != null;
+  bool get expanded => _state.expanded;
   Stream<String?> get selections => _selections.stream;
   Stream<String> get closures => _closures.stream;
   String? get error => switch (_failure) {
@@ -29,9 +28,9 @@ final class BubbleController extends ChangeNotifier
   Future<void> initialize() {
     WidgetsBinding.instance.addObserver(this);
     _platform.listen(
-      onVisibility: (anchor) =>
-          _apply((enabled: anchor != null || enabled, anchor: anchor)),
-      onDisabled: () => _apply((enabled: false, anchor: null)),
+      onVisibility: (visible) =>
+          _apply((enabled: visible || enabled, expanded: visible)),
+      onDisabled: () => _apply((enabled: false, expanded: false)),
       onSelect: _selections.add,
       onClose: _closures.add,
     );

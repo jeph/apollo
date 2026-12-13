@@ -159,6 +159,16 @@ class BubbleStrip(
     val launcherX get() = bubbleCenterX(launcher)
     val launcherY get() = scroll.y + diameter / 2f
 
+    fun spread(progress: Float) {
+        val home = launcher
+        for (index in 1 until row.childCount) {
+            val face = bubbleAtIndex(index)
+            face.translationX = (home.left - face.left) * (1f - progress)
+            face.alpha = progress
+        }
+        pointer.alpha = progress
+    }
+
     private fun alignIndicators() {
         val active = selected ?: return
         val start = scroll.left + row.left - scroll.scrollX
@@ -172,7 +182,7 @@ class BubbleStrip(
 
     private fun addBubble(id: String?, description: String, glyph: String) {
         val fill = when (id) {
-            "" -> panelColor
+            "" -> LAUNCHER_FILL
             null -> if (dark) 0xff2b2c3f.toInt() else 0xffdce0e8.toInt()
             else -> if (dark) 0xff45475a.toInt() else 0xff4c4f69.toInt()
         }
@@ -184,8 +194,8 @@ class BubbleStrip(
         val rim = if (dark) 0x2ecdd6f4 else 0x2e4c4f69
         val disc = circle(fill, rim, dp(1))
         val face = if (id == "") {
-            val halo = circle(if (dark) 0xff26273a.toInt() else 0xffe6e9ef.toInt())
-            LayerDrawable(arrayOf(disc, halo, circle(accent))).apply {
+            val halo = circle(LAUNCHER_HALO)
+            LayerDrawable(arrayOf(disc, halo, circle(LAUNCHER_ACCENT))).apply {
                 setLayerGravity(1, Gravity.CENTER)
                 setLayerSize(1, dp(36), dp(36))
                 setLayerGravity(2, Gravity.CENTER)
