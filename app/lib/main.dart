@@ -45,6 +45,7 @@ import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
+import 'package:apollo/updates/data/android_updates.dart';
 import 'package:audio_waveforms/audio_waveforms.dart' show PlayerController;
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -213,6 +214,9 @@ Future<void> main() async {
         chatController: chatController,
         push: push,
         bubbles: bubbles,
+        updates: android && config.isProd
+            ? const AndroidUpdates(MethodChannel('apollo/updates'))
+            : null,
       ),
     ),
   );

@@ -6,8 +6,10 @@ import android.content.Intent
 import android.graphics.PointF
 import android.icu.text.BreakIterator
 import io.jeph.apollo.MainActivity
+import io.jeph.apollo.updates.createUpdater
 
 class ApolloApplication : Application() {
+    internal val updater by lazy { createUpdater(this) }
     val overlayPreferences by lazy { OverlayPreferences(this) }
 }
 

@@ -1,6 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
+import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class PairingExpiredScreen extends StatelessWidget {
@@ -157,6 +158,7 @@ class ProtocolVersionMismatchScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              const UpdatesEntry(),
               const SizedBox(height: 14),
               ApolloButton(label: 'Check again', onPressed: onRetry),
               if (onBack != null) ...[

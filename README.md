@@ -47,6 +47,12 @@ Each release includes the R8 mapping for Android crash reports, the plugin sourc
 
 Run `shasum -a 256 -c SHA256SUMS` in a directory containing all files listed in `SHA256SUMS` and the checksum file itself. For public releases, verify an individual download with `gh attestation verify <file> --repo jeph/apollo --signer-workflow jeph/apollo/.github/workflows/release.yml`.
 
+### Updating Apollo on Android
+
+Open **Settings → Updates** from the welcome screen or a paired phone and tap **Check now**. The production Android app checks the latest stable GitHub release directly, even if Hermes is offline. Android schedules daily checks and downloads available updates over unmetered Wi-Fi by default. Turn off **Auto-download on Wi-Fi** to download manually, or turn off **Check daily** to stop both background tasks. Android may delay background work to save battery.
+
+Tap **Update now** to download an available update manually. Apollo verifies the APK before offering installation. If prompted, open Android settings, allow installs from Apollo and return to the app. Tap **Install** and confirm the update in Android. Apollo never installs updates automatically. Use the same release signing key across builds. Local debug-signed builds cannot upgrade to official releases in place.
+
 ### Publishing a release
 
 Promote the reviewed `dev` commit by fast-forwarding `main`. The [release workflow](.github/workflows/release.yml) accepts ordinary updates to `main` in `jeph/apollo` only. The first workflow run builds `v0.1.0` with mobile build number 1. Subsequent runs increment the patch and build numbers, including failed runs. Rerun failed jobs to retain the version and finish an interrupted publication. An existing tag on a different commit blocks publication. Plugin installs use the exact commit, independent of the package metadata version.

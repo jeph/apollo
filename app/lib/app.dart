@@ -16,6 +16,9 @@ import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/pairing/presentation/pairing_error_screens.dart';
 import 'package:apollo/pairing/presentation/pairing_scan_screen.dart';
 import 'package:apollo/pairing/presentation/welcome_screen.dart';
+import 'package:apollo/updates/domain/update_platform.dart';
+import 'package:apollo/updates/presentation/update_scope.dart';
+import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ApolloApp extends StatefulWidget {
@@ -27,6 +30,7 @@ class ApolloApp extends StatefulWidget {
     required this.chatController,
     this.push,
     this.bubbles,
+    this.updates,
     this.scannerViewBuilder,
     super.key,
   });
@@ -38,6 +42,7 @@ class ApolloApp extends StatefulWidget {
   final ChatController chatController;
   final PushService? push;
   final BubbleController? bubbles;
+  final UpdatePlatform? updates;
   final PairingScannerViewBuilder? scannerViewBuilder;
 
   @override
@@ -205,7 +210,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final appInfo = widget.appInfoRepository.load();
 
-    return ListenableBuilder(
+    final app = ListenableBuilder(
       listenable: Listenable.merge([
         widget.appearanceController,
         widget.pairingController,
@@ -221,6 +226,30 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
           home: _buildCurrentScreen(),
         );
       },
+    );
+    final updates = widget.updates;
+    if (updates == null) return app;
+    return UpdateScope(
+      updates: updates,
+      onOpen: _openUpdates,
+      onAvailable: _announceUpdate,
+      child: app,
+    );
+  }
+
+  void _openUpdates() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator != null) unawaited(openUpdates(navigator));
+  }
+
+  void _announceUpdate(String version) {
+    final context = _navigatorKey.currentContext;
+    if (context == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Apollo $version is available.'),
+        action: SnackBarAction(label: 'View', onPressed: _openUpdates),
+      ),
     );
   }
 

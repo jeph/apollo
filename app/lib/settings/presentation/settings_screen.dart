@@ -9,6 +9,7 @@ import 'package:apollo/appearance/presentation/appearance_mode_selector.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class UnpairedSettingsScreen extends StatelessWidget {
@@ -18,7 +19,10 @@ class UnpairedSettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _SettingsScaffold(
-    children: [_AppearanceSection(controller: appearanceController)],
+    children: [
+      _AppearanceSection(controller: appearanceController),
+      const UpdatesEntry(),
+    ],
   );
 }
 
@@ -100,6 +104,7 @@ class SettingsScreen extends StatelessWidget {
         _AppearanceSection(controller: appearanceController),
         if (bubbles case final controller?)
           _BubbleSection(controller: controller),
+        const UpdatesEntry(),
         const SizedBox(height: 22),
         ApolloButton(
           label: 'Pair a different Hermes',

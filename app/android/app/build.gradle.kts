@@ -25,6 +25,7 @@ tasks.withType<GoogleServicesTask>().configureEach {
 android {
     namespace = "io.jeph.apollo"
     compileSdk = 37
+    buildFeatures.buildConfig = true
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -72,6 +73,9 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver3:5.3.2")
+    testImplementation("org.json:json:20250517")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
