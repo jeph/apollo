@@ -4,7 +4,12 @@ enum BubbleStatus { idle, working, unread }
 
 typedef BubbleThread = ({String title, BubbleStatus status});
 
-typedef BubbleUnread = ({int inbox, List<String> chats, String? reading});
+typedef BubbleUnread = ({
+  int inbox,
+  List<String> chats,
+  String? reading,
+  bool synced,
+});
 
 typedef PanelBounds = ({int left, int top, int width, int height});
 typedef BubblePanel = ({

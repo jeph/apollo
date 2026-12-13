@@ -104,6 +104,7 @@ class OverlayHost(
 
     fun dispose() {
         channel.setMethodCallHandler(null)
+        preferences.synced = false
         pickingFile = false
         preferences.onDisabled = null
         stop()
@@ -161,6 +162,7 @@ class OverlayHost(
             call.argument<List<String>>("unreadChats").orEmpty().toSet(),
             call.argument<Int>("inboxUnread") ?: 0,
             call.argument("reading"),
+            synced = call.argument<Boolean>("synced") == true,
         )
         val unread = preferences.count
         val threads = call.argument<List<Map<String, String>>>("threads").orEmpty().map {

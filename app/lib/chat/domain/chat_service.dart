@@ -94,6 +94,8 @@ final class ChatService {
   Set<String>? _conversationUpdatesDuringSync;
   Map<String, int>? _readsDuringSync;
   final _pendingHistorySync = <String>{};
+  final _conversationSyncChanges = StreamController<void>.broadcast();
+  bool _conversationsSynced = false;
 
   final _pendingMessages = <String, Map<String, PendingChatMessage>>{};
   final _pendingChanges = StreamController<String>.broadcast();
@@ -203,6 +205,16 @@ final class ChatService {
   }
 
   Stream<List<Conversation>> watchConversations() => _conversations.watchAll();
+
+  bool get conversationsSynced => _conversationsSynced;
+
+  Stream<void> get conversationSyncChanges => _conversationSyncChanges.stream;
+
+  void _setConversationsSynced({required bool synced}) {
+    if (_conversationsSynced == synced) return;
+    _conversationsSynced = synced;
+    _conversationSyncChanges.add(null);
+  }
 
   Stream<Conversation?> watchConversation(String conversationId) =>
       _conversations.watchById(conversationId);
@@ -590,6 +602,7 @@ final class ChatService {
         _emitDeletedConversation(conversationId);
       }
       _reconcileSyncedPrompts(snapshot.prompts, deletedIds: result.deletedIds);
+      _setConversationsSynced(synced: true);
       _scheduleBackgroundDeltaSync(result.history);
       unawaited(_flushReads(result.pendingReads, generation));
       await _flushInboxRead();
@@ -875,6 +888,7 @@ final class ChatService {
     await _recordedMessagesController.close();
     await _notices.close();
     await _deletedConversationsController.close();
+    await _conversationSyncChanges.close();
     await _connectionSnapshotController.close();
   }
 
@@ -1424,6 +1438,7 @@ final class ChatService {
   }
 
   void _invalidateHistoryOperations() {
+    _setConversationsSynced(synced: false);
     _connectionGeneration += 1;
     _backgroundSyncGeneration += 1;
   }

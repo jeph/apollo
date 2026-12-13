@@ -68,6 +68,7 @@ final class AndroidBubbles implements BubblePlatform {
     return _invoke('render', {
       'inboxUnread': unread.inbox,
       'unreadChats': unread.chats,
+      if (unread.synced) 'synced': true,
       if (unread.reading != null) 'reading': unread.reading,
       'threads': [
         for (final entry in threads.entries)

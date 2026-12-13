@@ -68,7 +68,12 @@ final class BubbleController extends ChangeNotifier
         ? previous!
         : List<String>.unmodifiable(unread.chats);
     final frame = (
-      unread: (inbox: unread.inbox, chats: chats, reading: unread.reading),
+      unread: (
+        inbox: unread.inbox,
+        chats: chats,
+        reading: unread.reading,
+        synced: unread.synced,
+      ),
       panel: panel,
       threads: _snapshot(threads),
     );

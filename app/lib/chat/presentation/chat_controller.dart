@@ -274,6 +274,10 @@ final class ChatController extends ChangeNotifier {
 
   List<Conversation> get conversations => _conversations;
 
+  bool get conversationsSynced => _service.conversationsSynced;
+
+  Stream<void> get conversationSyncChanges => _service.conversationSyncChanges;
+
   ChatController createView() => ChatController._(
     _service,
     _transientUnread,

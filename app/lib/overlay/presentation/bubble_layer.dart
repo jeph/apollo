@@ -30,6 +30,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
   late final StreamSubscription<String?> _selections;
   late final StreamSubscription<String> _closures;
   late final StreamSubscription<String> _deletions;
+  late final StreamSubscription<void> _syncChanges;
   ChatController? _overlay;
   bool _visible = false;
   bool get _switcher => _overlay == null;
@@ -51,6 +52,9 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
     _selections = _host.selections.listen(_tapBubble);
     _closures = _host.closures.listen(_close);
     _deletions = widget.primary.deletedConversations.listen(_close);
+    _syncChanges = widget.primary.conversationSyncChanges.listen(
+      (_) => _scheduleRender(),
+    );
     widget.primary.addListener(_scheduleRender);
     _syncVisibility();
   }
@@ -64,6 +68,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
     unawaited(_selections.cancel());
     unawaited(_closures.cancel());
     unawaited(_deletions.cancel());
+    unawaited(_syncChanges.cancel());
     _overlay?.dispose();
     super.dispose();
   }
@@ -182,6 +187,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
           if (_isUnread(c.id, reading)) c.id,
       ],
       reading: reading,
+      synced: foreground && widget.primary.conversationsSynced,
     );
     final titles = {
       for (final c in _chat.conversations)

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -27,12 +29,14 @@ void main() {
     late BubbleController bubbles;
     var expanded = false;
     String? selected;
+    var synced = false;
     final unreadFrames = <List<Object?>>[];
     final unreadThreads = <Object?>{};
     setUp(usePhoneSize);
     setUp(() async {
       expanded = false;
       selected = null;
+      synced = false;
       unreadFrames.clear();
       unreadThreads.clear();
       stack = await TestChatStack.open();
@@ -42,6 +46,7 @@ void main() {
             if (call.method == 'render') {
               final frame = call.arguments as Map<Object?, Object?>;
               selected = frame['selected'] as String?;
+              synced = frame['synced'] == true;
               unreadFrames.add(frame['unreadChats']! as List<Object?>);
               for (final thread in frame['threads']! as List<Object?>) {
                 if (thread case {'id': final id, 'status': 'unread'}) {
@@ -415,6 +420,69 @@ void main() {
         ),
       );
     }
+
+    testWidgets(
+      'should clear pending pushes only after sync even if no chat changed',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final pending = stack.gatewayClient.pendingSync =
+            Completer<ChatSyncSnapshot>();
+        await launch(tester);
+        await event(tester, 'visibility', true);
+        expect(stack.gatewayClient.syncCount, 1);
+        expect(synced, isFalse);
+
+        pending.complete(ChatSyncSnapshot(conversations: const []));
+        await settleLiveStreams(tester);
+
+        expect(synced, isTrue);
+        expect(unreadFrames.last, isEmpty);
+      },
+    );
+
+    testWidgets('should accept background pushes again until resumed', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await launch(tester);
+      expect(synced, isTrue);
+
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.idle();
+      final paused = synced;
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settleLiveStreams(tester);
+
+      expect((paused, synced), (false, true));
+    });
+
+    testWidgets('should remove the final badge when another phone reads', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      receiveReply(9);
+      await settleLiveStreams(tester);
+      expect(unreadFrames.last, ['trip']);
+
+      stack.gatewayClient.emitEvent(
+        ChatConversationReadEvent(conversationId: 'trip', throughId: 9),
+      );
+      await settleLiveStreams(tester);
+
+      expect(synced, isTrue);
+      expect(unreadFrames.last, isEmpty);
+      expect(stack.gatewayClient.conversationReads, isEmpty);
+    });
 
     testWidgets('should never badge a reply being read in a bubble', (
       tester,

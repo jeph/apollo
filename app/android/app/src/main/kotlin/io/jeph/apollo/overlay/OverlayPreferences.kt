@@ -76,12 +76,13 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
             preferences.edit().putBoolean("enabled", value).apply()
         }
 
+    internal var synced = false
     val count get() = inbox + unread.size + pending.count { it !in unread }
 
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
         if (key == null || !key.startsWith(REPLY_PREFIX) || !prefs.contains(key)) return
         val id = key.removePrefix(REPLY_PREFIX)
-        if (!enabled || id in unread) {
+        if (!enabled || synced || id in unread) {
             prefs.edit().remove(key).apply()
             return
         }
@@ -90,7 +91,13 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
 
     internal fun pendingReply(id: String) = id in pending
 
-    internal fun updateUnread(chats: Set<String>, inboxCount: Int, reading: String?) {
+    internal fun updateUnread(
+        chats: Set<String>,
+        inboxCount: Int,
+        reading: String?,
+        synced: Boolean,
+    ) {
+        this.synced = synced
         if (unread == chats && inbox == inboxCount && pending.isEmpty()) return
         val edit = preferences.edit()
         if (unread != chats) edit.putStringSet("chats", chats)
@@ -98,7 +105,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
         unread = chats
         inbox = inboxCount
         pending.removeAll { id ->
-            val acknowledged = id == reading || id in chats
+            val acknowledged = synced || id == reading || id in chats
             if (acknowledged) edit.remove(REPLY_PREFIX + id)
             acknowledged
         }
@@ -124,6 +131,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     fun disable() {
         preferences.edit().clear().apply()
         pending.clear()
+        synced = false
         unread = emptySet()
         inbox = 0
         threads = emptyList()
