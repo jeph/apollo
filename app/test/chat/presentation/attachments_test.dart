@@ -262,7 +262,13 @@ void main() {
         await launch(tester);
         await receive(tester, [inline, file]);
         expect(find.text(file.name), findsOneWidget);
-        expect(find.text(photo.name), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(AttachmentCard),
+            matching: find.text(photo.name),
+          ),
+          findsNothing,
+        );
         await waitForPreview(tester);
         stack.gatewayClient.downloads.clear();
 
@@ -300,7 +306,12 @@ void main() {
       await launch(tester);
       await receive(tester, [inline]);
       stack.gatewayClient.downloads[inline.id] = photo.bytes;
-      await tester.tap(find.text(photo.name));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AttachmentCard),
+          matching: find.text(photo.name),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(InteractiveViewer), findsOneWidget);
       await tester.tap(find.byTooltip('Save file'));
