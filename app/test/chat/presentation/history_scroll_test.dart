@@ -50,6 +50,52 @@ void main() {
       expect(tester.widget<TextField>(field).controller!.value, draft);
       expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
     });
+    testWidgets('should pause the cached Thinking label outside the viewport', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ApolloTheme.dark(),
+          home: ConversationScreen(
+            conversation: null,
+            timeline: [
+              for (var id = 1; id <= 30; id++)
+                PersistedMessageEntry(
+                  ChatMessage(
+                    localId: id,
+                    conversationId: 'history',
+                    role: ChatMessageRole.user,
+                    content: 'Question $id',
+                    createdAt: DateTime.utc(2026),
+                  ),
+                ),
+            ],
+            isWorking: true,
+            onOpenMenu: () {},
+            onStartNewConversation: () {},
+            onSubmitMessage: (_, {required attachments}) async => true,
+          ),
+        ),
+      );
+      final label = find.text('Thinking', skipOffstage: false);
+      await tester.pump(const Duration(seconds: 1));
+      expect(label.hitTestable(), findsOneWidget);
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      final position = Scrollable.of(tester.element(label)).position
+        ..jumpTo(120);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(label, findsOneWidget);
+      expect(label.hitTestable(), findsNothing);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      position.jumpTo(0);
+      await tester.pump();
+      await tester.pump();
+      expect(label.hitTestable(), findsOneWidget);
+      expect(tester.binding.hasScheduledFrame, isTrue);
+    });
+
     testWidgets(
       'should keep the reading position and draft while a reply grows',
       (tester) async {

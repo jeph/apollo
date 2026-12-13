@@ -181,9 +181,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       backgroundColor: isDesktop ? context.desktopRailColor : null,
       body: SafeArea(
         bottom: false,
-        child: ListenableBuilder(
+        child: VisibleChatBuilder(
           listenable: widget.chatController,
-          builder: (context, _) {
+          builder: (context) {
             final allConversations = widget.chatController.conversations;
             final filtered = _filterConversations(allConversations);
             final now = widget.chatController.now();
@@ -837,12 +837,14 @@ class _ConversationListTile extends StatelessWidget {
       final step = resolveCurrentLiveActivityStep(liveActivitySteps);
       final icon = activityStepIconDataFor(step);
       if (streamingText case final live?) {
-        return ValueListenableBuilder(
-          valueListenable: live,
-          builder: (context, text, _) => _ConversationPreviewLine(
-            text: deriveMessagePreview(text),
-            icon: icon,
-            isWorking: true,
+        return ViewportTickerMode(
+          child: VisibleChatBuilder(
+            listenable: live,
+            builder: (context) => _ConversationPreviewLine(
+              text: deriveMessagePreview(live.value),
+              icon: icon,
+              isWorking: true,
+            ),
           ),
         );
       }
@@ -1022,14 +1024,16 @@ class _WorkingIndicator extends StatelessWidget {
         semanticLabel: 'Working',
       );
     }
-    return SizedBox.square(
-      dimension: 14,
-      child: CircularProgressIndicator(
-        color: color,
-        backgroundColor: color.withValues(alpha: 0.25),
-        strokeWidth: 2,
-        strokeCap: StrokeCap.round,
-        semanticsLabel: 'Working',
+    return ViewportTickerMode(
+      child: SizedBox.square(
+        dimension: 14,
+        child: CircularProgressIndicator(
+          color: color,
+          backgroundColor: color.withValues(alpha: 0.25),
+          strokeWidth: 2,
+          strokeCap: StrokeCap.round,
+          semanticsLabel: 'Working',
+        ),
       ),
     );
   }
