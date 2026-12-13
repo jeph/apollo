@@ -368,19 +368,16 @@ class _ConversationsHeader extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: colors.line)),
         ),
-        padding: const EdgeInsets.only(left: 20, right: 12),
+        padding: const EdgeInsets.only(left: 16, right: 12),
         child: Row(
           children: [
-            Container(
-              width: 23,
-              height: 23,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colors.accent,
-                border: Border.all(color: colors.wash, width: 4),
-              ),
+            Image.asset(
+              'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_128.png',
+              width: 32,
+              height: 32,
+              excludeFromSemantics: true,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 5),
             Expanded(
               child: Text(
                 'Apollo',

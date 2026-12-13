@@ -43,8 +43,7 @@ select { height: 35px; padding: 0 9px; }
 .traffic i { width: 12px; height: 12px; background: #ff5f57; border-radius: 50%; box-shadow: inset 0 0 0 1px #0001; }
 .traffic i:nth-child(2) { background: #febc2e; }
 .traffic i:last-child { background: #28c840; }
-.brand { gap: 10px; letter-spacing: -.6px; font-size: 17px; }
-.sunmark { width: 15px; height: 15px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 0 4px var(--wash); }
+.brand { gap: 5px; letter-spacing: -.6px; font-size: 17px; }
 #sidebar { margin-left: auto; }
 .heading { flex: 1; min-width: 0; padding: 0 18px 0 52px; }
 h1 { flex: 1; text-align: center; font-size: 15px; font-weight: 600; letter-spacing: -.3px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
