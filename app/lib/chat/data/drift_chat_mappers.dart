@@ -7,6 +7,7 @@ import 'package:drift/drift.dart';
 
 const _roleUser = 'user';
 const _roleAssistant = 'assistant';
+const _roleSteers = 'user_steers';
 
 const _outboxStatusPending = 'pending';
 const _outboxStatusSending = 'sending';
@@ -19,16 +20,22 @@ const _stepStatusRunning = 'running';
 const _stepStatusCompleted = 'completed';
 const _stepStatusFailed = 'failed';
 
-String chatMessageRoleToStorage(ChatMessageRole role) {
-  return switch (role) {
+({String role, String content}) messageBodyToStorage(
+  IncomingChatMessage message,
+) {
+  if (message.steeringParts.isNotEmpty) {
+    return (role: _roleSteers, content: jsonEncode(message.steeringParts));
+  }
+  final role = switch (message.role) {
     ChatMessageRole.user => _roleUser,
     ChatMessageRole.assistant => _roleAssistant,
   };
+  return (role: role, content: message.content);
 }
 
 ChatMessageRole chatMessageRoleFromStorage(String raw) {
   return switch (raw) {
-    _roleUser => ChatMessageRole.user,
+    _roleUser || _roleSteers => ChatMessageRole.user,
     _roleAssistant => ChatMessageRole.assistant,
     _ => throw FormatException('Unknown stored chat message role: $raw'),
   };
@@ -180,17 +187,25 @@ List<ChatAttachment> decodeMessageAttachments(String? encoded) {
       .toList(growable: false);
 }
 
+List<String> steeringPartsFromRow(MessageRow row) {
+  if (row.role != _roleSteers) return const [];
+  final values = jsonDecode(row.content) as List<dynamic>;
+  return [for (final value in values) value as String];
+}
+
 ChatMessage chatMessageFromRow(
   MessageRow row, {
   List<ActivityStep> steps = const [],
 }) {
+  final parts = steeringPartsFromRow(row);
   return ChatMessage(
     localId: row.localId,
     conversationId: row.conversationId,
     serverMessageId: row.serverMessageId,
     clientMessageId: row.clientMessageId,
     role: chatMessageRoleFromStorage(row.role),
-    content: row.content,
+    content: parts.isEmpty ? row.content : parts.join('\n'),
+    steeringParts: parts,
     createdAt: fromUtcEpochMs(row.createdAtMs),
     steps: steps,
     attachments: decodeMessageAttachments(row.attachmentsJson),

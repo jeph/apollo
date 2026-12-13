@@ -35,6 +35,7 @@ _STEER_ORIGIN = re.compile(
 class SteeringMessage:
     text: str
     client_ids: tuple[str, ...]
+    steering_lines: tuple[int, ...]
 
 
 def read_steering_message(
@@ -62,19 +63,25 @@ def steering_from_content(
     elif not _STEER_ORIGIN.match(content):
         return None
     ids: list[str] = []
+    lines: list[int] = []
+    start = 0
 
     def strip_origin(match: re.Match[str]) -> str:
+        nonlocal start
         try:
             origin = json.loads(match[1])
         except json.JSONDecodeError:
             return match[0]
         client_id = _origin_client_id(origin, conversation_id)
         if client_id is not None:
+            if ids:
+                lines.append(content.count("\n", start, match.start()))
             ids.append(client_id)
+            start = match.end()
         return ""
 
     body = _STEER_ORIGIN.sub(strip_origin, content)
-    return SteeringMessage(body, tuple(ids))
+    return SteeringMessage(body, tuple(ids), tuple(lines))
 
 
 def _origin_client_id(origin: dict[str, object], conversation_id: str) -> str | None:

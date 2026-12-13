@@ -827,6 +827,13 @@
         "role": {
           "$ref": "#/$defs/WireMessageRole"
         },
+        "steering_lines": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Steering Lines",
+          "type": "array"
+        },
         "steps": {
           "items": {
             "$ref": "#/$defs/ActivityStepWire"
@@ -1085,6 +1092,13 @@
         },
         "role": {
           "$ref": "#/$defs/WireMessageRole"
+        },
+        "steering_lines": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Steering Lines",
+          "type": "array"
         },
         "timestamp_ms": {
           "title": "Timestamp Ms",

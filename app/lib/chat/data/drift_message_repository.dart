@@ -198,6 +198,7 @@ final class DriftMessageRepository implements MessageRepository {
   }
 
   Future<ChatMessage> _insertNewRow(IncomingChatMessage message) async {
+    final body = messageBodyToStorage(message);
     final insertedLocalId = await _db
         .into(_db.messagesTable)
         .insert(
@@ -205,8 +206,8 @@ final class DriftMessageRepository implements MessageRepository {
             conversationId: message.conversationId,
             serverMessageId: Value(message.serverMessageId),
             clientMessageId: Value(message.clientMessageId),
-            role: chatMessageRoleToStorage(message.role),
-            content: message.content,
+            role: body.role,
+            content: body.content,
             attachmentsJson: Value(
               encodeMessageAttachments(message.attachments),
             ),
@@ -222,6 +223,7 @@ final class DriftMessageRepository implements MessageRepository {
       clientMessageId: message.clientMessageId,
       role: message.role,
       content: message.content,
+      steeringParts: message.steeringParts,
       createdAt: message.createdAt,
       steps: initialSteps,
       attachments: message.attachments,
@@ -234,6 +236,7 @@ final class DriftMessageRepository implements MessageRepository {
     required int? serverMessageId,
     required String? clientMessageId,
   }) async {
+    final body = messageBodyToStorage(incoming);
     await (_db.update(
       _db.messagesTable,
     )..where((table) => table.localId.equals(existing.localId))).write(
@@ -241,8 +244,8 @@ final class DriftMessageRepository implements MessageRepository {
         conversationId: Value(incoming.conversationId),
         serverMessageId: Value(serverMessageId),
         clientMessageId: Value(clientMessageId),
-        role: Value(chatMessageRoleToStorage(incoming.role)),
-        content: Value(incoming.content),
+        role: Value(body.role),
+        content: Value(body.content),
         attachmentsJson: Value(encodeMessageAttachments(incoming.attachments)),
         createdAtMs: Value(toUtcEpochMs(incoming.createdAt)),
       ),
@@ -263,6 +266,7 @@ final class DriftMessageRepository implements MessageRepository {
       clientMessageId: clientMessageId,
       role: incoming.role,
       content: incoming.content,
+      steeringParts: incoming.steeringParts,
       createdAt: incoming.createdAt,
       steps: resolvedSteps,
       attachments: incoming.attachments,
@@ -318,6 +322,8 @@ final class DriftMessageRepository implements MessageRepository {
 
   String? _preview(MessageRow? row) {
     if (row == null) return null;
+    final parts = steeringPartsFromRow(row);
+    if (parts.isNotEmpty) return deriveMessagePreview(parts.join('\n'));
     if (row.content.trimLeft().isNotEmpty) {
       return deriveMessagePreview(row.content);
     }

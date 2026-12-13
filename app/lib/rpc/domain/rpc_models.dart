@@ -914,10 +914,12 @@ final class RpcHistoryMessage {
     required this.timestampMs,
     this.clientMessageId,
     List<String> mergedClientMessageIds = const [],
+    List<int> steeringLines = const [],
     List<RpcActivityStep> steps = const [],
     List<ChatAttachment> attachments = const [],
   }) : attachments = List.unmodifiable(attachments),
        mergedClientMessageIds = List.unmodifiable(mergedClientMessageIds),
+       steeringLines = List.unmodifiable(steeringLines),
        steps = List<RpcActivityStep>.unmodifiable(steps);
 
   final int messageId;
@@ -926,6 +928,7 @@ final class RpcHistoryMessage {
   final int timestampMs;
   final String? clientMessageId;
   final List<String> mergedClientMessageIds;
+  final List<int> steeringLines;
   final List<RpcActivityStep> steps;
   final List<ChatAttachment> attachments;
 
@@ -941,6 +944,7 @@ final class RpcHistoryMessage {
         other.timestampMs != timestampMs ||
         other.clientMessageId != clientMessageId ||
         !listsEqual(mergedClientMessageIds, other.mergedClientMessageIds) ||
+        !listsEqual(steeringLines, other.steeringLines) ||
         !listsEqual(attachments, other.attachments) ||
         other.steps.length != steps.length) {
       return false;
@@ -962,6 +966,7 @@ final class RpcHistoryMessage {
     clientMessageId,
     Object.hashAll(steps),
     Object.hashAll(mergedClientMessageIds),
+    Object.hashAll(steeringLines),
     Object.hashAll(attachments),
   );
 
@@ -1136,6 +1141,7 @@ final class MessageServerEvent extends RpcServerEvent {
     this.clientMessageId,
     this.attachments = const [],
     this.mergedClientMessageIds = const [],
+    this.steeringLines = const [],
     super.eventId,
   });
 
@@ -1147,6 +1153,7 @@ final class MessageServerEvent extends RpcServerEvent {
   final String? clientMessageId;
   final List<ChatAttachment> attachments;
   final List<String> mergedClientMessageIds;
+  final List<int> steeringLines;
 
   @override
   String get method => rpcEventMessage;
@@ -1163,6 +1170,7 @@ final class MessageServerEvent extends RpcServerEvent {
             other.messageId == messageId &&
             listsEqual(attachments, other.attachments) &&
             listsEqual(mergedClientMessageIds, other.mergedClientMessageIds) &&
+            listsEqual(steeringLines, other.steeringLines) &&
             other.clientMessageId == clientMessageId);
   }
 
@@ -1177,6 +1185,7 @@ final class MessageServerEvent extends RpcServerEvent {
     eventId,
     Object.hashAll(attachments),
     Object.hashAll(mergedClientMessageIds),
+    Object.hashAll(steeringLines),
   );
 
   @override

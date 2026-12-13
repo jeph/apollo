@@ -256,6 +256,7 @@ def map_raw_transcript_row(
         compressed_summary=bool(getattr(row, "compressed_summary", False)),
         display_kind=display_kind,
         merged_client_message_ids=steer.client_ids[1:] if steer else (),
+        steering_lines=steer.steering_lines if steer else (),
         model_only=model_only,
         has_tool_calls=has_tool_calls,
         reasoning=_extract_reasoning_text(row),

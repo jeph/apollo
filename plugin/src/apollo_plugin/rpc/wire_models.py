@@ -495,6 +495,11 @@ _MergedClientIds: TypeAlias = Annotated[
 ]
 
 
+_SteeringLines: TypeAlias = Annotated[
+    list[int], pydantic.Field(default_factory=list, exclude_if=lambda value: not value)
+]
+
+
 class HistoryMessageWire(ApolloWireModel):
     message_id: int
     role: WireMessageRole
@@ -503,6 +508,7 @@ class HistoryMessageWire(ApolloWireModel):
     client_message_id: str | None = None
     steps: list[ActivityStepWire] = pydantic.Field(default_factory=list)
     merged_client_message_ids: _MergedClientIds
+    steering_lines: _SteeringLines
     attachments: list[AttachmentWire] = pydantic.Field(
         default_factory=list,
         exclude_if=lambda value: not value,
@@ -541,6 +547,7 @@ class MessageEventParams(_AcknowledgableEvent):
     message_id: int | None = None
     client_message_id: str | None = None
     merged_client_message_ids: _MergedClientIds
+    steering_lines: _SteeringLines
     attachments: list[AttachmentWire] = pydantic.Field(
         default_factory=list,
         exclude_if=lambda value: not value,
@@ -1101,6 +1108,7 @@ def _history_message_from_domain(
         timestamp_ms=message.timestamp_ms,
         client_message_id=message.client_message_id,
         merged_client_message_ids=list(message.merged_client_message_ids),
+        steering_lines=list(message.steering_lines),
         steps=[_activity_step_from_domain(step) for step in message.steps],
         attachments=[attachment_from_domain(item) for item in message.attachments],
     )

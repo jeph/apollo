@@ -441,6 +441,7 @@ class HistoryMessage:
     steps: tuple[ActivityStep, ...] = ()
     attachments: tuple[media.Attachment, ...] = ()
     merged_client_message_ids: tuple[str, ...] = ()
+    steering_lines: tuple[int, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
