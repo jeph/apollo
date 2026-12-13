@@ -7,8 +7,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -27,14 +25,6 @@ internal open class BubbleTrail(context: Context) : View(context) {
         setBounds(-BUBBLE_RADIUS, -BUBBLE_RADIUS, BUBBLE_RADIUS, BUBBLE_RADIUS)
     }
     private val radius = BUBBLE_RADIUS.toFloat()
-    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = RadialGradient(
-            0f, 2f, radius + 8f,
-            intArrayOf(0x48000000, 0x40000000, Color.TRANSPARENT),
-            floatArrayOf(0f, 0.7f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-    }
     private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -242,7 +232,6 @@ internal open class BubbleTrail(context: Context) : View(context) {
         canvas.save()
         canvas.translate(x, y)
         canvas.scale(size, size)
-        canvas.drawCircle(0f, 2f, radius + 8f, shadow)
         disc.color = face.fill(dark, launcherFill)
         canvas.drawCircle(0f, 0f, radius, disc)
         canvas.drawCircle(0f, 0f, radius, rim)

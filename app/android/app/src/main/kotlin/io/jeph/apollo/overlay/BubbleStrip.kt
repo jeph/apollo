@@ -222,7 +222,6 @@ class BubbleStrip(
             if (id != null) setTypeface(null, Typeface.BOLD)
             setTextColor(model.ink(dark))
             background = RippleDrawable(ColorStateList.valueOf(rim), face, null)
-            elevation = dp(6).toFloat()
             isFocusable = true
             setOnClickListener { onSelect(id) }
             if (id != null) {
