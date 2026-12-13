@@ -18,12 +18,6 @@ class WelcomeScreen extends StatelessWidget {
 
   final VoidCallback onStartPairing;
 
-  static const List<String> _highlights = [
-    'No account',
-    'End-to-end encrypted',
-    'Your own relay',
-  ];
-
   void _openSettings(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -110,15 +104,6 @@ class WelcomeScreen extends StatelessWidget {
                     'A direct line to your Hermes.',
                     style: ApolloTypography.lede(colors),
                   ),
-                  const SizedBox(height: 22),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final label in _highlights)
-                        _WelcomeChip(label: label),
-                    ],
-                  ),
                 ],
               ),
             ),
@@ -142,32 +127,6 @@ class WelcomeScreen extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _WelcomeChip extends StatelessWidget {
-  const new({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(13, 6, 13, 8),
-      decoration: BoxDecoration(
-        color: colors.sunk,
-        borderRadius: const BorderRadius.all(Radius.circular(16)),
-      ),
-      child: Text(
-        label,
-        style: ApolloTypography.body(colors).copyWith(
-          fontSize: 13.5,
-          fontWeight: FontWeight.w500,
-          color: colors.ink2,
         ),
       ),
     );
