@@ -396,6 +396,7 @@ class RpcChatEventPublisher:
             timestamp_ms=event.timestamp_ms,
             message_id=event.message_id,
             merged_client_message_ids=list(event.merged_client_message_ids),
+            steering_lines=list(event.steering_lines),
             attachments=[
                 wire_models.attachment_from_domain(item) for item in event.attachments
             ],

@@ -285,6 +285,48 @@ class TestChatValidation:
 
 
 class TestChatService:
+    def test_should_keep_deferred_steers_pending_until_their_own_requests(self) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, dispatcher, publisher, _ = _build_service(scheduler=scheduler)
+        dispatcher.pending_kind = chat_domain.PendingKind.DEFERRED_STEER
+
+        async def run() -> None:
+            await service.on_turn_started("trip", client_message_id="first")
+            await service.send_message(
+                chat_domain.SendMessageRequest("trip", "a", "/steer Direct"),
+                sender=_DEFAULT_SENDER,
+            )
+            await service.send_message(
+                chat_domain.SendMessageRequest("trip", "b", "/steer Direct"),
+                sender=_DEFAULT_SENDER,
+            )
+            await service.on_turn_completed(
+                "trip", chat_domain.TurnStatus.FINISHED, client_message_id="first"
+            )
+            await service.on_turn_started("trip", client_message_id="a")
+            assert [
+                event.client_message_id for event in service.pending_messages()
+            ] == ["a", "b"]
+            service.on_guidance_injected("trip", (), turn_id="next")
+            await scheduler.run_immediate()
+            assert [
+                event.client_message_id for event in service.pending_messages()
+            ] == ["b"]
+            await service.on_turn_completed(
+                "trip", chat_domain.TurnStatus.FINISHED, client_message_id="a"
+            )
+            await service.on_turn_started("trip", client_message_id="b")
+            service.on_guidance_injected("trip", (), turn_id="last")
+            await scheduler.run_immediate()
+
+        asyncio.run(run())
+        assert service.pending_messages() == ()
+        assert [
+            (event.client_message_id, event.content)
+            for event in publisher.messages
+            if event.pending_kind is None
+        ] == [("a", "Direct"), ("b", "Direct")]
+
     def test_should_recognize_an_inline_steer_drained_before_dispatch_returns(
         self,
     ) -> None:
@@ -364,7 +406,9 @@ class TestChatService:
         assert [event.delta for event in publisher.deltas] == ["First", "Second"]
         assert [
             event.content for event in publisher.messages if event.pending_kind is None
-        ] == ["First", "Direct only", "After noon"]
+        ] == ["First", "Direct only\nAfter noon"]
+        assert publisher.messages[-1].merged_client_message_ids == ("b",)
+        assert publisher.messages[-1].steering_lines == (1,)
         assert [
             (event.status, event.client_message_id) for event in publisher.turns
         ] == [

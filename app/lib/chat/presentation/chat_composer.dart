@@ -55,14 +55,11 @@ class ChatComposer extends StatefulWidget {
     this.isStopping = false,
     this.onStop,
     this.pendingMessages = const [],
-    this.steeringLabel = defaultSteeringLabel,
     this.onTakeQueuedMessage,
     this.errorText,
     this.autofocus = false,
     super.key,
   });
-
-  static const defaultSteeringLabel = 'Steer pending';
 
   final String placeholder;
   final SubmitChatMessage onSubmit;
@@ -72,7 +69,6 @@ class ChatComposer extends StatefulWidget {
   final bool isStopping;
   final Future<void> Function()? onStop;
   final List<PendingChatMessage> pendingMessages;
-  final String steeringLabel;
   final TakeQueuedMessage? onTakeQueuedMessage;
   final String? errorText;
   final bool autofocus;
@@ -385,7 +381,6 @@ class _ChatComposerState extends State<ChatComposer> {
                   Flexible(
                     child: _PendingMessages(
                       messages: widget.pendingMessages,
-                      steeringLabel: widget.steeringLabel,
                       editingId: _editingId,
                       onEdit: _canEdit ? _editQueued : null,
                     ),
@@ -517,19 +512,127 @@ class _ChatComposerState extends State<ChatComposer> {
 class _PendingMessages extends StatelessWidget {
   const new({
     required this.messages,
-    required this.steeringLabel,
     required this.editingId,
     required this.onEdit,
   });
 
   final List<PendingChatMessage> messages;
-  final String steeringLabel;
   final String? editingId;
   final Future<void> Function(PendingChatMessage)? onEdit;
 
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final steers = <PendingChatMessage>[];
+    final queued = <PendingChatMessage>[];
+    for (final message in messages) {
+      (message.isQueued ? queued : steers).add(message);
+    }
+    final queuedStart = steers.isEmpty ? 0 : 1;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      constraints: const BoxConstraints(maxHeight: 144),
+      decoration: BoxDecoration(
+        color: colors.wash,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.line2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListView.separated(
+        primary: false,
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        itemCount: queued.length + queuedStart,
+        separatorBuilder: (_, _) =>
+            Divider(height: 1, indent: 14, endIndent: 14, color: colors.line2),
+        itemBuilder: (context, index) => index < queuedStart
+            ? _SteeringGroup(messages: steers)
+            : _QueuedRow(
+                message: queued[index - queuedStart],
+                editingId: editingId,
+                onEdit: onEdit,
+              ),
+      ),
+    );
+  }
+}
+
+class _SteeringGroup extends StatelessWidget {
+  const new({required this.messages});
+
+  final List<PendingChatMessage> messages;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          Text(
+            'Steering',
+            style: ApolloTypography.sectionLabel(colors)
+                .copyWith(color: colors.accent),
+          ),
+          for (final steer in messages) _PendingPreview(message: steer),
+        ],
+      ),
+    );
+  }
+}
+
+class _QueuedRow extends StatelessWidget {
+  const new({
+    required this.message,
+    required this.editingId,
+    required this.onEdit,
+  });
+
+  final PendingChatMessage message;
+  final String? editingId;
+  final Future<void> Function(PendingChatMessage)? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final edit = onEdit;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 14),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 46),
+        child: Row(
+          spacing: 8,
+          children: [
+            Icon(Icons.schedule_rounded, size: 16, color: colors.ink2),
+            Text(
+              'Queued',
+              style: ApolloTypography.sectionLabel(colors)
+                  .copyWith(color: colors.ink2),
+            ),
+            if (message.attachments.isNotEmpty)
+              Icon(Icons.attach_file_rounded, size: 15, color: colors.ink2),
+            Expanded(child: _PendingPreview(message: message)),
+            _EditQueuedButton(
+              editing: editingId == message.clientMessageId,
+              onPressed: edit == null ? null : () => unawaited(edit(message)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PendingPreview extends StatelessWidget {
+  const new({required this.message});
+
+  final PendingChatMessage message;
+
   static final _whitespace = RegExp(r'\s+');
 
-  String _preview(PendingChatMessage message) {
+  String get _preview {
     final text = message.text;
     const limit = 160;
     final truncated = text.length > limit;
@@ -545,81 +648,11 @@ class _PendingMessages extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      constraints: const BoxConstraints(maxHeight: 144),
-      decoration: BoxDecoration(
-        color: colors.wash,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.line2),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ListView.separated(
-        primary: false,
-        shrinkWrap: true,
-        padding: EdgeInsets.zero,
-        itemCount: messages.length,
-        separatorBuilder: (_, _) =>
-            Divider(height: 1, indent: 14, endIndent: 14, color: colors.line2),
-        itemBuilder: (context, index) {
-          final message = messages[index];
-          final tint = message.isQueued ? colors.ink2 : colors.accent;
-          final edit = onEdit;
-          return Padding(
-            padding: EdgeInsetsDirectional.only(
-              start: 14,
-              end: message.isQueued ? 0 : 14,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 46),
-              child: Row(
-                spacing: 8,
-                children: [
-                  Icon(
-                    message.isQueued
-                        ? Icons.schedule_rounded
-                        : Icons.alt_route_rounded,
-                    size: 16,
-                    color: tint,
-                  ),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 144),
-                    child: Text(
-                      message.isQueued ? 'Queued' : steeringLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ApolloTypography.sectionLabel(colors)
-                          .copyWith(color: tint),
-                    ),
-                  ),
-                  if (message.attachments.isNotEmpty)
-                    Icon(
-                      Icons.attach_file_rounded,
-                      size: 15,
-                      color: colors.ink2,
-                    ),
-                  Expanded(
-                    child: Text(
-                      _preview(message),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ApolloTypography.caption(colors)
-                          .copyWith(color: colors.ink),
-                    ),
-                  ),
-                  if (message.isQueued)
-                    _EditQueuedButton(
-                      editing: editingId == message.clientMessageId,
-                      onPressed: edit == null
-                          ? null
-                          : () => unawaited(edit(message)),
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+    return Text(
+      _preview,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: ApolloTypography.caption(colors).copyWith(color: colors.ink),
     );
   }
 }

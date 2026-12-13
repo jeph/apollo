@@ -304,6 +304,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           serverMessageId: item.messageId,
           clientMessageId: item.clientMessageId,
           mergedClientMessageIds: item.mergedClientMessageIds,
+          steeringLines: item.steeringLines,
           role: item.role,
           content: item.content,
           timestampMs: item.timestampMs,
@@ -840,6 +841,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       serverMessageId: event.messageId,
       clientMessageId: event.clientMessageId,
       mergedClientMessageIds: event.mergedClientMessageIds,
+      steeringLines: event.steeringLines,
       role: event.role,
       content: event.content,
       timestampMs: event.timestampMs,
@@ -856,6 +858,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required String? clientMessageId,
     required RpcMessageRole role,
     required List<String> mergedClientMessageIds,
+    required List<int> steeringLines,
     required String content,
     required int timestampMs,
     required List<ChatAttachment> attachments,
@@ -876,11 +879,31 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       clientMessageId: clientMessageId,
       role: _mapMessageRole(role),
       mergedClientMessageIds: mergedClientMessageIds,
+      steeringParts: role == RpcMessageRole.user && attachments.isEmpty
+          ? _splitSteers(content, steeringLines)
+          : const [],
       content: content,
       createdAt: DateTime.fromMillisecondsSinceEpoch(timestampMs, isUtc: true),
       steps: mappedSteps,
       attachments: attachments,
     );
+  }
+
+  List<String> _splitSteers(String content, List<int> lines) {
+    if (lines.isEmpty) return const [];
+    final parts = <String>[];
+    var start = 0;
+    var end = -1;
+    for (final count in lines) {
+      if (count < 1) return const [];
+      for (var line = 0; line < count; line++) {
+        end = content.indexOf('\n', end + 1);
+        if (end < 0) return const [];
+      }
+      parts.add(content.substring(start, end));
+      start = end + 1;
+    }
+    return parts..add(content.substring(start));
   }
 
   ChatMessageRole _mapMessageRole(RpcMessageRole role) {

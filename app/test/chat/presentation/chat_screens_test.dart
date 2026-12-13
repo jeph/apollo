@@ -338,7 +338,7 @@ void main() {
       );
     }
 
-    testWidgets('should distinguish waiting for tools from following up', (
+    testWidgets('should move only the steers added to context into chat', (
       tester,
     ) async {
       await tester.pumpWidget(_buildShell(stack: stack));
@@ -366,8 +366,19 @@ void main() {
           ),
         );
       pending('filter', 'Direct only', queued: false);
+      pending('time', 'After noon', queued: false);
+      pending('again', 'Direct only', queued: false);
       await settleLiveStreams(tester, settleAnimations: false);
-      expect(find.text('Waiting for tools'), findsOneWidget);
+      expect(find.text('Steering'), findsOneWidget);
+      expect(find.text('Direct only'), findsNWidgets(2));
+      expect(
+        tester.getTopLeft(find.text('Direct only').first).dy,
+        lessThan(tester.getTopLeft(find.text('After noon')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('After noon')).dy,
+        lessThan(tester.getTopLeft(find.text('Direct only').last).dy),
+      );
       stack.gatewayClient.emitEvent(
         ChatIncomingMessageEvent(
           IncomingChatMessage(
@@ -380,8 +391,61 @@ void main() {
         ),
       );
       await settleLiveStreams(tester, settleAnimations: false);
-      expect(find.text('Following up'), findsOneWidget);
-      expect(find.text('Direct only'), findsOneWidget);
+      expect(find.text('Steering'), findsOneWidget);
+      expect(find.text('Direct only'), findsNWidgets(2));
+      stack.gatewayClient.emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'travel',
+            role: ChatMessageRole.user,
+            content: 'Direct only\nAfter noon',
+            clientMessageId: 'filter',
+            mergedClientMessageIds: const ['time'],
+            steeringParts: const ['Direct only', 'After noon'],
+            createdAt: now,
+            serverMessageId: 2,
+          ),
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Steering'), findsOneWidget);
+      expect(
+        stack.controller.activePendingMessages.single.clientMessageId,
+        'again',
+      );
+      expect(
+        tester.getTopLeft(find.text('Direct only').first).dy,
+        lessThan(tester.getTopLeft(find.text('After noon')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('After noon')).dy,
+        lessThan(tester.getTopLeft(find.text('Steering')).dy),
+      );
+      stack.gatewayClient.emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'travel',
+            role: ChatMessageRole.user,
+            content: 'Direct only',
+            clientMessageId: 'again',
+            createdAt: now,
+            serverMessageId: 3,
+          ),
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Steering'), findsNothing);
+      final repeated = find.byWidgetPredicate(
+        (widget) => widget is SelectableText && widget.data == 'Direct only',
+      );
+      expect(repeated, findsNWidgets(2));
+      final positions = [
+        tester.getTopLeft(repeated.first).dy,
+        tester.getTopLeft(repeated.last).dy,
+      ]..sort();
+      final middle = tester.getTopLeft(find.text('After noon')).dy;
+      expect(positions.first, lessThan(middle));
+      expect(positions.last, greaterThan(middle));
     });
 
     testWidgets(
@@ -396,7 +460,7 @@ void main() {
         pending('filter', 'Direct only', queued: false);
         await settleLiveStreams(tester);
         expect(find.text('Queued'), findsOneWidget);
-        expect(find.text('Steer pending'), findsOneWidget);
+        expect(find.text('Steering'), findsOneWidget);
         expect(find.text('Direct only'), findsOneWidget);
         final preview = find.textContaining('Check 東京');
         final line = tester.widget<Text>(preview).data!;
@@ -412,7 +476,7 @@ void main() {
         await settleLiveStreams(tester);
         expect(stack.gatewayClient.cancelledMessageIds, ['trains']);
         expect(find.text('Queued'), findsNothing);
-        expect(find.text('Steer pending'), findsOneWidget);
+        expect(find.text('Steering'), findsOneWidget);
         final field = tester.widget<TextField>(input);
         expect(field.controller!.text, text);
         expect(field.focusNode!.hasFocus, isTrue);

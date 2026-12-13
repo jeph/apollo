@@ -191,7 +191,7 @@ class TestHermesHistoryStore:
                 2,
                 "user",
                 "[OUT-OF-BAND USER MESSAGE]\n"
-                f"{origin.format(message_id='one')}Direct\n"
+                f"{origin.format(message_id='one')}Direct\n東京\n"
                 f"{origin.format(message_id='two')}After noon\n"
                 "[/OUT-OF-BAND USER MESSAGE]",
                 display_kind="steer",
@@ -213,10 +213,11 @@ class TestHermesHistoryStore:
         assert messages[0] == history.HistoryMessage(
             2,
             chat_domain.MessageRole.USER,
-            "Direct\nAfter noon",
+            "Direct\n東京\nAfter noon",
             1700000001000,
             "one",
             merged_client_message_ids=("two",),
+            steering_lines=(2,),
         )
         assert messages[1].steps[0].text == "Checking"
         assert messages[2] == history.HistoryMessage(

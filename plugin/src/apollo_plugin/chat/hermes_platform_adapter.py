@@ -326,6 +326,12 @@ class _ApolloAdapterCore:
         else:
             result = await hermes_busy.dispatch_plain(host, event, key)
         if result is chat_domain.PendingKind.QUEUED:
+            if (
+                message.follow_up_text is None
+                and not message.attachments
+                and hermes_busy.uses_steering(host, event)
+            ):
+                return chat_domain.PendingKind.DEFERRED_STEER
             return result
         steer = hermes_busy.buffered_steer(agent, event, key)
         if steer is None:
@@ -340,7 +346,7 @@ class _ApolloAdapterCore:
             return chat_domain.PendingKind.STEERING
         if steer.withdraw() and not (turn and turn.stopped):
             await steer.enqueue(host)
-            return chat_domain.PendingKind.QUEUED
+            return chat_domain.PendingKind.DEFERRED_STEER
         return None
 
     async def _deliver_command(
@@ -384,11 +390,13 @@ class _ApolloAdapterCore:
 
     def _command_kind(self, reply: str) -> chat_domain.PendingKind:
         translate = self._symbols.translate
-        if reply.startswith(translate("gateway.queue.queued")) or reply in {
+        if reply.startswith(translate("gateway.queue.queued")):
+            return chat_domain.PendingKind.QUEUED
+        if reply in {
             translate("gateway.steer.queued_starting"),
             translate("gateway.steer.queued_no_agent"),
         }:
-            return chat_domain.PendingKind.QUEUED
+            return chat_domain.PendingKind.DEFERRED_STEER
         parts = re.split(r"\{(?:target|preview)\}", translate("gateway.steer.queued"))
         pattern = ".*".join(map(re.escape, parts))
         if re.fullmatch(pattern, reply, re.DOTALL):
@@ -919,7 +927,7 @@ class _ApolloAdapterCore:
                 _LOGGER.exception("Hermes could not queue a late steering message")
                 continue
             source = steer.event.source
-            await self._runtime.chat_service.on_guidance_queued(
+            self._runtime.chat_service.on_guidance_queued(
                 source.chat_id, source.message_id
             )
 

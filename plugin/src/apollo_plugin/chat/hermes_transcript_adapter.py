@@ -237,6 +237,7 @@ def _map_transcript_row(
         role=role,
         content=steer.text if steer else content,
         merged_client_message_ids=steer.client_ids[1:] if steer else (),
+        steering_lines=steer.steering_lines if steer else (),
         is_steering=steer is not None,
         timestamp_ms=timestamp_ms,
         platform_message_id=(

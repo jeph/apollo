@@ -420,8 +420,8 @@ class TestHermesPlatformAdapter:
         [
             ("/queue", "Queued. (2 queued)", chat_domain.PendingKind.QUEUED),
             ("/steer", "Steering run with guidance", chat_domain.PendingKind.STEERING),
-            ("/steer", "Starting.", chat_domain.PendingKind.QUEUED),
-            ("/steer", "Next turn.", chat_domain.PendingKind.QUEUED),
+            ("/steer", "Starting.", chat_domain.PendingKind.DEFERRED_STEER),
+            ("/steer", "Next turn.", chat_domain.PendingKind.DEFERRED_STEER),
         ],
     )
     def test_should_keep_follow_up_receipts_out_of_the_running_reply(
@@ -650,23 +650,28 @@ class TestHermesBusyInput:
         assert parts == [("other", "unrelated")]
 
     @pytest.mark.parametrize(
-        ("admitted", "notice", "expected"),
+        ("mode", "admitted", "notice", "expected"),
         [
-            (True, None, chat_domain.PendingKind.QUEUED),
-            (True, "Will respond later", chat_domain.PendingKind.QUEUED),
-            (False, None, None),
-            (False, "Changing course", None),
+            ("queue", True, None, chat_domain.PendingKind.QUEUED),
+            ("steer", True, None, chat_domain.PendingKind.DEFERRED_STEER),
+            ("queue", True, "Will respond later", chat_domain.PendingKind.QUEUED),
+            ("steer", False, None, None),
+            ("interrupt", False, "Changing course", None),
         ],
     )
     def test_should_route_plain_text_during_a_turn_without_an_adapter_guard(
         self,
         monkeypatch: pytest.MonkeyPatch,
         *,
+        mode: str,
         admitted: bool,
         notice: str | None,
         expected: chat_domain.PendingKind | None,
     ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
+        adapter.gateway_runner = types.SimpleNamespace(
+            _effective_busy_input_mode=lambda _source: mode
+        )
         sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
         _install_module(
             monkeypatch,

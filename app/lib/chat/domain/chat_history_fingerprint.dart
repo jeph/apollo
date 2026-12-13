@@ -25,6 +25,10 @@ Future<String> computeHistoryPageFingerprint(
       ..add(ascii.encode('$serverId:$roleWire:${contentBytes.length}:'))
       ..add(contentBytes)
       ..add(ascii.encode(':${message.steps.length}\n'));
+    for (var i = 0; i + 1 < message.steeringParts.length; i++) {
+      final lines = '\n'.allMatches(message.steeringParts[i]).length + 1;
+      builder.add(ascii.encode('steer:$lines\n'));
+    }
     for (final step in message.steps) {
       _appendStepFingerprint(builder, step);
     }

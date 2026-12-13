@@ -421,7 +421,7 @@ void main() {
               content: text,
               createdAt: _utc(1),
             );
-        await localStore.recordServerMessage(steer('one', 'Direct'));
+        await localStore.recordServerMessage(steer('one', 'Direct\n東京'));
         await localStore.recordServerMessage(steer('two', 'Noon'));
         await localStore.recordServerMessage(steer('later', 'Window seat'));
 
@@ -432,15 +432,21 @@ void main() {
             clientMessageId: 'one',
             mergedClientMessageIds: const ['two'],
             role: ChatMessageRole.user,
-            content: 'Direct\nNoon',
+            content: 'Direct\n東京\nNoon',
+            steeringParts: const ['Direct\n東京', 'Noon'],
             createdAt: _utc(1),
           ),
         ]);
 
         final rows = await messages.listByConversation('trip');
         expect(rows.map((m) => (m.serverMessageId, m.content)), [
-          (4, 'Direct\nNoon'),
+          (4, 'Direct\n東京\nNoon'),
           (null, 'Window seat'),
+        ]);
+        expect(rows.first.steeringParts, ['Direct\n東京', 'Noon']);
+        expect((await messages.listPage('trip')).single.steeringParts, [
+          'Direct\n東京',
+          'Noon',
         ]);
       },
     );

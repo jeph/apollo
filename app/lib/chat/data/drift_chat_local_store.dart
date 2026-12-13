@@ -114,6 +114,12 @@ final class DriftChatLocalStore implements ChatLocalStore {
     IncomingChatMessage message,
   ) async {
     if (message.mergedClientMessageIds.isNotEmpty) {
+      await (_db.delete(_db.outboxMessagesTable)..where(
+            (row) =>
+                row.conversationId.equals(message.conversationId) &
+                row.clientMessageId.isIn(message.mergedClientMessageIds),
+          ))
+          .go();
       await (_db.delete(_db.messagesTable)..where(
             (row) =>
                 row.conversationId.equals(message.conversationId) &

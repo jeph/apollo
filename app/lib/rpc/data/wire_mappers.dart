@@ -413,6 +413,7 @@ RpcHistoryMessage historyMessageFromWire(HistoryMessageWire wire) {
     clientMessageId: wire.clientMessageId,
     steps: wire.steps.map(activityStepFromWire).toList(growable: false),
     mergedClientMessageIds: wire.mergedClientMessageIds ?? const [],
+    steeringLines: wire.steeringLines ?? const [],
     attachments: _attachmentsFromWire(wire.attachments),
   );
 }
@@ -475,6 +476,7 @@ MessageServerEvent messageServerEventFromWire(MessageEventParams wire) {
     clientMessageId: wire.clientMessageId,
     attachments: _attachmentsFromWire(wire.attachments),
     mergedClientMessageIds: wire.mergedClientMessageIds ?? const [],
+    steeringLines: wire.steeringLines ?? const [],
   );
 }
 

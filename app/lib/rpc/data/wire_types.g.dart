@@ -764,6 +764,7 @@ class HistoryMessageWire {
   final List<String>? mergedClientMessageIds;
   final int messageId;
   final WireMessageRole role;
+  final List<int>? steeringLines;
   final List<ActivityStepWire> steps;
   final int timestampMs;
 
@@ -774,6 +775,7 @@ class HistoryMessageWire {
     this.mergedClientMessageIds,
     required this.messageId,
     required this.role,
+    this.steeringLines,
     required this.steps,
     required this.timestampMs,
   });
@@ -794,6 +796,9 @@ class HistoryMessageWire {
               ),
         messageId: json["message_id"],
         role: wireMessageRoleValues.map[json["role"]]!,
+        steeringLines: json["steering_lines"] == null
+            ? []
+            : List<int>.from(json["steering_lines"]!.map((x) => x)),
         steps: List<ActivityStepWire>.from(
           json["steps"].map((x) => ActivityStepWire.fromJson(x)),
         ),
@@ -811,6 +816,9 @@ class HistoryMessageWire {
         : List<dynamic>.from(mergedClientMessageIds!.map((x) => x)),
     "message_id": messageId,
     "role": wireMessageRoleValues.reverse[role],
+    "steering_lines": steeringLines == null
+        ? []
+        : List<dynamic>.from(steeringLines!.map((x) => x)),
     "steps": List<dynamic>.from(steps.map((x) => x.toJson())),
     "timestamp_ms": timestampMs,
   };
@@ -957,6 +965,7 @@ class MessageEventParams {
   final List<String>? mergedClientMessageIds;
   final int? messageId;
   final WireMessageRole role;
+  final List<int>? steeringLines;
   final int timestampMs;
 
   MessageEventParams({
@@ -968,6 +977,7 @@ class MessageEventParams {
     this.mergedClientMessageIds,
     required this.messageId,
     required this.role,
+    this.steeringLines,
     required this.timestampMs,
   });
 
@@ -989,6 +999,9 @@ class MessageEventParams {
               ),
         messageId: json["message_id"],
         role: wireMessageRoleValues.map[json["role"]]!,
+        steeringLines: json["steering_lines"] == null
+            ? []
+            : List<int>.from(json["steering_lines"]!.map((x) => x)),
         timestampMs: json["timestamp_ms"],
       );
 
@@ -1005,6 +1018,9 @@ class MessageEventParams {
         : List<dynamic>.from(mergedClientMessageIds!.map((x) => x)),
     "message_id": messageId,
     "role": wireMessageRoleValues.reverse[role],
+    "steering_lines": steeringLines == null
+        ? []
+        : List<dynamic>.from(steeringLines!.map((x) => x)),
     "timestamp_ms": timestampMs,
   };
 }

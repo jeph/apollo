@@ -248,6 +248,7 @@ class HistoryRpcAdapter:
                     timestamp_ms=item.timestamp_ms,
                     client_message_id=item.client_message_id,
                     merged_client_message_ids=item.merged_client_message_ids,
+                    steering_lines=item.steering_lines,
                     attachments=item.attachments,
                     steps=tuple(
                         rpc_domain.ActivityStep(

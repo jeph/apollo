@@ -43,6 +43,7 @@ class StoredTranscriptRow:
     compressed_summary: bool = False
     display_kind: str | None = None
     merged_client_message_ids: tuple[str, ...] = ()
+    steering_lines: tuple[int, ...] = ()
     model_only: bool = False
     has_tool_calls: bool = False
     reasoning: str | None = None
@@ -64,6 +65,7 @@ class HistoryMessage:
     steps: tuple[activity.ActivityStep, ...] = ()
     attachments: tuple[media.Attachment, ...] = ()
     merged_client_message_ids: tuple[str, ...] = ()
+    steering_lines: tuple[int, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -110,6 +112,8 @@ def compute_page_fingerprint(messages: Sequence[HistoryMessage]) -> str:
         hasher.update(header)
         hasher.update(content_bytes)
         hasher.update(f":{len(message.steps)}\n".encode("ascii"))
+        for count in message.steering_lines:
+            hasher.update(f"steer:{count}\n".encode("ascii"))
         for step in message.steps:
             _update_step_fingerprint(hasher, step)
         for attachment in message.attachments:
@@ -169,6 +173,7 @@ class _LogicalTranscriptRow:
     timestamp_ms: int
     client_message_id: str | None
     merged_client_message_ids: tuple[str, ...]
+    steering_lines: tuple[int, ...]
     is_steering: bool
     has_tool_calls: bool
     reasoning: str | None
@@ -345,6 +350,7 @@ def project_visible_history(
                     timestamp_ms=row.timestamp_ms,
                     client_message_id=row.client_message_id,
                     merged_client_message_ids=row.merged_client_message_ids,
+                    steering_lines=row.steering_lines,
                 ),
             )
             continue
@@ -463,6 +469,7 @@ def _merge_logical_row(
         timestamp_ms=timestamp_ms,
         client_message_id=client_message_id,
         merged_client_message_ids=latest_row.merged_client_message_ids,
+        steering_lines=latest_row.steering_lines,
         is_steering=latest_row.display_kind == STEER_DISPLAY_KIND,
         has_tool_calls=has_tool_calls,
         reasoning=reasoning,

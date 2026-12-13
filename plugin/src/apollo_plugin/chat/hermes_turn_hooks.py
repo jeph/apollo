@@ -222,13 +222,12 @@ class HermesTurnHookBridge:
                 conversation_id,
                 marked=row.get("display_kind") == history.STEER_DISPLAY_KIND,
             )
-            if steer and steer.client_ids:
-                self._dispatch(
-                    _dispatch_guidance,
-                    conversation_id,
-                    steer.client_ids,
-                    _extract_non_empty_str(payload.get("turn_id")),
-                )
+            self._dispatch(
+                _dispatch_guidance,
+                conversation_id,
+                steer.client_ids if steer else (),
+                _extract_non_empty_str(payload.get("turn_id")),
+            )
             return
 
     def handle_post_api_request(self, **payload: object) -> None:

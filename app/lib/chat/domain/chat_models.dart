@@ -168,11 +168,15 @@ final class ChatMessage {
     required this.role,
     required this.content,
     required DateTime createdAt,
+    List<String> steeringParts = const [],
     this.serverMessageId,
     String? clientMessageId,
     List<ActivityStep> steps = const [],
     List<ChatAttachment> attachments = const [],
   }) : attachments = List.unmodifiable(attachments),
+       steeringParts = steeringParts.isEmpty
+           ? const []
+           : List.unmodifiable(steeringParts),
        conversationId = validateConversationId(conversationId),
        clientMessageId = clientMessageId == null
            ? null
@@ -186,6 +190,7 @@ final class ChatMessage {
   final String? clientMessageId;
   final ChatMessageRole role;
   final String content;
+  final List<String> steeringParts;
   final DateTime createdAt;
   final List<ChatAttachment> attachments;
   final List<ActivityStep> steps;
@@ -202,6 +207,7 @@ final class ChatMessage {
         other.clientMessageId == clientMessageId &&
         other.role == role &&
         other.content == content &&
+        listsEqual(steeringParts, other.steeringParts) &&
         listsEqual(attachments, other.attachments) &&
         other.createdAt == createdAt &&
         _activityStepsEqual(other.steps, steps);
@@ -215,6 +221,7 @@ final class ChatMessage {
     clientMessageId,
     role,
     content,
+    Object.hashAll(steeringParts),
     createdAt,
     Object.hashAll(attachments),
     Object.hashAll(steps),
@@ -234,12 +241,16 @@ final class IncomingChatMessage {
     required this.role,
     required this.content,
     required DateTime createdAt,
+    List<String> steeringParts = const [],
     this.serverMessageId,
     String? clientMessageId,
     List<String> mergedClientMessageIds = const [],
     List<ActivityStep>? steps,
     List<ChatAttachment> attachments = const [],
   }) : attachments = List.unmodifiable(attachments),
+       steeringParts = steeringParts.isEmpty
+           ? const []
+           : List.unmodifiable(steeringParts),
        conversationId = validateConversationId(conversationId),
        clientMessageId = clientMessageId == null
            ? null
@@ -253,6 +264,7 @@ final class IncomingChatMessage {
   final String? clientMessageId;
   final ChatMessageRole role;
   final String content;
+  final List<String> steeringParts;
   final DateTime createdAt;
   final List<ChatAttachment> attachments;
   final List<ActivityStep>? steps;
@@ -268,6 +280,7 @@ final class IncomingChatMessage {
       createdAt: createdAt,
       steps: nextSteps,
       mergedClientMessageIds: mergedClientMessageIds,
+      steeringParts: steeringParts,
       attachments: attachments,
     );
   }
@@ -284,6 +297,7 @@ final class IncomingChatMessage {
         other.clientMessageId == clientMessageId &&
         other.role == role &&
         other.content == content &&
+        listsEqual(steeringParts, other.steeringParts) &&
         listsEqual(attachments, other.attachments) &&
         other.createdAt == createdAt &&
         _nullableActivityStepsEqual(other.steps, steps);
@@ -296,6 +310,7 @@ final class IncomingChatMessage {
     clientMessageId,
     role,
     content,
+    Object.hashAll(steeringParts),
     createdAt,
     Object.hashAll(attachments),
     steps == null ? null : Object.hashAll(steps!),

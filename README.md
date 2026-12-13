@@ -87,7 +87,7 @@ Run `hermes apollo devices` to see paired phones. To disconnect one, run `hermes
 
 ### Follow up while Hermes is working
 
-Send a message while Hermes is working to use its current `/busy` mode. Use `/queue` for a separate turn, or `/steer` for text guidance without stopping the current work. **Waiting for tools** means Hermes can apply the guidance after the current batch of tools finishes. If the reply finishes first, **Following up** appears while Hermes prepares the next turn. The guidance moves into the chat when Hermes adds it to the conversation.
+Send a message while Hermes is working to use its current `/busy` mode. Use `/queue` for a separate turn, or `/steer` for text guidance without stopping the current work. **Steering** lists pending messages in send order. Each moves into the chat when Hermes adds it to context.
 
 ## Set up the relay
 

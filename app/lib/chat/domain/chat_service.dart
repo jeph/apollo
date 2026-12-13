@@ -1472,12 +1472,6 @@ final class ChatService {
         if (message.serverMessageId case final id?) {
           _inFlightHistoryOps[message.conversationId]?.liveIds.add(id);
         }
-        if (message.clientMessageId case final id?) {
-          _removePending(message.conversationId, id);
-        }
-        for (final id in message.mergedClientMessageIds) {
-          _removePending(message.conversationId, id);
-        }
         final liveSteps = message.role == ChatMessageRole.assistant
             ? _liveActivitySteps[message.conversationId]
             : null;
@@ -1488,6 +1482,12 @@ final class ChatService {
         final stored = await _localStore.recordServerMessage(messageToRecord);
         if (!_recordedMessagesController.isClosed) {
           _recordedMessagesController.add(stored);
+        }
+        if (message.clientMessageId case final id?) {
+          _removePending(message.conversationId, id);
+        }
+        for (final id in message.mergedClientMessageIds) {
+          _removePending(message.conversationId, id);
         }
         if (message.role == ChatMessageRole.assistant) {
           _clearStreamingDraft(message.conversationId);

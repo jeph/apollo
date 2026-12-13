@@ -113,6 +113,14 @@ class BufferedSteer:
             raise chat_domain.GatewayUnavailableError
 
 
+def uses_steering(adapter: object, event: Event) -> bool:
+    runner = getattr(adapter, "gateway_runner", None)
+    mode = getattr(runner, "_effective_busy_input_mode", None)
+    if not callable(mode):
+        return False
+    return bool(mode(event.source) == "steer")
+
+
 def running_agent(adapter: object, session_key: str) -> object | None:
     runner = getattr(adapter, "gateway_runner", None)
     peek = getattr(runner, "_peek_session_state", None)
