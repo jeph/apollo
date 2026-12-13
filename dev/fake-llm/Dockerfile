@@ -17,6 +17,6 @@ EXPOSE 8000
 USER fakellm
 
 HEALTHCHECK --interval=2s --timeout=2s --start-period=2s --retries=15 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=1)" || exit 1
+    CMD ["python", "-m", "apollo_fake_llm.healthcheck"]
 
 ENTRYPOINT ["python", "-m", "apollo_fake_llm"]

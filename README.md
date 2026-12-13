@@ -312,7 +312,10 @@ Without a client config the app skips notification setup.
 
 ### Static checks and unit tests
 
+Run the script checks from the repository root. They use `uvx` for ShellCheck and shfmt and require Ruby to check the Homebrew cask template.
+
 ```bash
+bash dev/check-scripts.sh
 (cd plugin && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 (cd relay && cargo fmt --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test)
 (cd app && dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && flutter test)

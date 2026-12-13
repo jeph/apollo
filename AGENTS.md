@@ -32,6 +32,8 @@
   - `uv run ruff check`
   - `uv run ty check`
 
+- Shell scripts and Homebrew cask (`uvx`, Ruby) — run `bash dev/check-scripts.sh` from the repository root for ShellCheck, shfmt and Ruby syntax checks.
+
 # Language & Testing Best Practices
 
 - When writing or modifying Python, Rust, Dart, Kotlin, or Swift code anywhere in the repository, read and follow the corresponding project skill in `.agents/skills/`:
@@ -43,6 +45,8 @@
 - When writing unit tests or testing in general, read and follow the `testing-best-practices` skill in `.agents/skills/`.
 
 # Linters & Safety Checks
+
+- Keep substantive executable code in standalone files with the appropriate language extension. Include those files in the language's formatting, linting and type checks where available. Simple command invocations, short expressions and non-executable fixtures can stay inline.
 
 - Never suppress linter, formatter, or type-checker rules (`# noqa`, `# type: ignore`, `# ty: ignore`, `#[allow(...)]`, `#[expect(...)]`, `// ignore:`, `// ignore_for_file:`) as an escape hatch.
 - Always refactor or rewrite the code to satisfy the check cleanly.

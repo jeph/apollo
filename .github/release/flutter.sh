@@ -15,7 +15,9 @@ case "$RUNNER_OS-$RUNNER_ARCH" in
     path="windows/flutter_windows_$version-stable.zip"
     digest=66e36808bef44e7eea605e13cb18e809ff6529d4fbda8bb330a0a1e6603775e8
     ;;
-  *) echo "Unsupported Flutter host: $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
+  *)
+    echo "Unsupported Flutter host: $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1
+    ;;
 esac
 root="$RUNNER_TEMP"
 if [[ $RUNNER_OS == Windows ]]; then root=$(cygpath -u "$RUNNER_TEMP"); fi

@@ -12,70 +12,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'hex_codec.dart';
 
-const _pythonResponderScript = '''
-import json
-import sys
-from apollo_plugin.credentials import crypto_adapter
-from apollo_plugin.noise import domain, noiseprotocol_adapter
-
-mode = sys.argv[1]
-psk = bytes.fromhex(sys.argv[2])
-kp = crypto_adapter.X25519KeyPairGenerator().generate()
-print(json.dumps({"public_key": kp.public_key.hex()}), flush=True)
-
-factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-cipher = factory.create(
-    domain.NoiseHandshakeConfig(
-        role=domain.NoiseRole.RESPONDER,
-        psk=psk,
-        local_static_private_key=kp.private_key,
-    )
-)
-session = domain.NoiseSession(cipher)
-
-line = sys.stdin.readline()
-if not line:
-    sys.exit(0)
-hs1 = bytes.fromhex(line.strip())
-try:
-    hs1_payload = session.read_handshake_message(hs1)
-except domain.NoiseHandshakeFailedError as exc:
-    print(json.dumps({"handshake_error": str(exc)}), flush=True)
-    sys.exit(0)
-
-hs2 = session.write_handshake_message(b"python-responder:" + hs1_payload)
-print(
-    json.dumps({
-        "hs2": hs2.hex(),
-        "handshake_hash": session.handshake_hash().hex(),
-    }),
-    flush=True,
-)
-
-for raw_line in sys.stdin:
-    stripped = raw_line.strip()
-    if not stripped:
-        continue
-    frame = bytes.fromhex(stripped)
-    try:
-        assembled = session.decrypt_frame(frame)
-    except domain.NoiseAuthenticationError as exc:
-        print(json.dumps({"auth_error": str(exc)}), flush=True)
-        continue
-    if assembled is None:
-        continue
-    reply_payload = b"py-echo:" + assembled
-    reply_frames = session.encrypt_message(reply_payload)
-    if mode == "tamper_reply":
-        corrupted = bytearray(reply_frames[0])
-        corrupted[0] ^= 0x80
-        reply_frames[0] = bytes(corrupted)
-    print(
-        json.dumps({"frames": [f.hex() for f in reply_frames]}),
-        flush=True,
-    )
-''';
-
 final class _PythonNoisePeer {
   new _({required this.process, required this.lines, required this.publicKey});
 
@@ -92,8 +28,7 @@ final class _PythonNoisePeer {
       '--project',
       '../plugin',
       'python',
-      '-c',
-      _pythonResponderScript,
+      '../plugin/tests/noise/responder.py',
       mode,
       bytesToHex(psk),
     ]);

@@ -58,7 +58,7 @@ ignore = [
 python-version = "3.12"
 
 [tool.ty.src]
-include = ["src", "tests"]
+include = ["src", "tests", "hermes"]
 
 [tool.ty.terminal]
 error-on-warning = true

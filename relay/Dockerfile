@@ -6,33 +6,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends cmake && rm -rf
 
 WORKDIR /build
 
-COPY Cargo.toml Cargo.lock ./
-RUN set -eu; \
-    mkdir -p src; \
-    printf 'fn main() {}\n' > src/main.rs; \
-    case "$BUILD_PROFILE" in \
-        dev) cargo build --locked ;; \
-        release) cargo build --locked --release ;; \
-        *) echo "Unsupported BUILD_PROFILE: $BUILD_PROFILE (expected 'dev' or 'release')" >&2; exit 2 ;; \
-    esac; \
-    rm -rf src
+COPY Cargo.toml Cargo.lock build.sh ./
+RUN mkdir -p src && printf 'fn main() {}\n' > src/main.rs && bash build.sh && rm -rf src
 
 COPY src ./src
 COPY LICENSE licenses.sh ./
 RUN bash licenses.sh /out/licenses
-RUN set -eu; \
-    touch src/main.rs; \
-    mkdir -p /out; \
-    case "$BUILD_PROFILE" in \
-        dev) \
-            cargo build --locked; \
-            cp target/debug/apollo-relay /out/apollo-relay \
-            ;; \
-        release) \
-            cargo build --locked --release; \
-            cp target/release/apollo-relay /out/apollo-relay \
-            ;; \
-    esac
+RUN touch src/main.rs && bash build.sh /out/apollo-relay
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
 

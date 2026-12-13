@@ -33,20 +33,19 @@ jobs:
     outputs:
       version: ${{ steps.number.outputs.version }}
     steps:
+      - &release-scripts
+        name: Check out release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: /.github/release/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - id: number
         name: Reserve the workflow run number and skip published releases
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          version="0.1.$((GITHUB_RUN_NUMBER - 1))"
-          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version")
-          existing=$(jq -r --arg tag "refs/tags/v$version" '.[] | select(.ref == $tag) | .object.sha' <<< "$refs")
-          if [[ -n "$existing" ]]; then
-            [[ "$existing" == "$GITHUB_SHA" ]] || { echo 'Release tag already belongs to another commit' >&2; exit 1; }
-            echo "v$version already tagged"
-            exit 0
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+        run: bash .github/release/version.sh
 
   plugin:
     name: Package Hermes plugin
@@ -70,18 +69,11 @@ jobs:
           checksum: 0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
           enable-cache: false
           python-version: '3.12'
+      - name: Check shell scripts and Homebrew template
+        run: bash dev/check-scripts.sh
       - name: Check the plugin and archive its tracked install tree
         working-directory: plugin
-        run: |
-          uv run --locked ruff format --check
-          uv run --locked ruff check
-          uv run --locked ty check
-          uv run --locked pytest
-          for package in app plugin relay dev dev/fake-llm; do
-            cmp ../LICENSE "../$package/LICENSE"
-          done
-          git -C .. archive --format=tar.gz --prefix=apollo/ --output=plugin.tar.gz HEAD:plugin \
-            LICENSE __init__.py plugin.yaml pyproject.toml uv.lock src
+        run: bash ../.github/release/plugin.sh
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -105,26 +97,12 @@ jobs:
       - name: Check the relay
         if: runner.arch == 'X64'
         working-directory: relay
-        run: |
-          cargo fmt --check
-          cargo clippy --locked --all-targets --all-features -- -D warnings
-          cargo test --locked
+        run: bash ../.github/release/check-relay.sh
       - name: Build and exercise the native image
         id: image
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          arch=$(dpkg --print-architecture)
-          tag="$IMAGE:$VERSION-$arch"
-          docker build --provenance=false --platform "linux/$arch" --tag "$tag" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.version=$VERSION" relay
-          container=$(docker run -d --name "apollo-release-$GITHUB_RUN_ID-$arch" "$tag")
-          trap 'docker rm -f "$container"' EXIT
-          docker exec "$container" curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/health
-          docker save "$tag" | gzip -1 > "relay-$arch.tar.gz"
-          echo "arch=$arch" >> "$GITHUB_OUTPUT"
+        run: bash .github/release/relay.sh
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -229,17 +207,7 @@ jobs:
         working-directory: app
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          flutter pub get --enforce-lockfile
-          flutter build macos --release --flavor prod --no-pub --build-name "$VERSION" --build-number "$GITHUB_RUN_NUMBER"
-          app=build/macos/Build/Products/Release-prod/Apollo.app
-          plist="$app/Contents/Info.plist"
-          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = io.jeph.apollo
-          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION"
-          test "$(plutil -extract CFBundleVersion raw "$plist")" = "$GITHUB_RUN_NUMBER"
-          lipo "$app/Contents/MacOS/Apollo" -verify_arch x86_64 arm64
-          sed "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/io.jeph.apollo/g" macos/Runner/Release.entitlements > Release.entitlements
-          ditto -c -k --keepParent "$app" ../Apollo.zip
+        run: bash ../.github/release/macos.sh
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -257,25 +225,19 @@ jobs:
     runs-on: macos-26
     environment: release
     timeout-minutes: 75
-    permissions: {}
+    permissions:
+      contents: read
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
+      - *release-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.macos.outputs.artifact }}
           path: unsigned
           merge-multiple: true
       - name: Prepare the app and validate production entitlements
-        run: |
-          ditto -x -k unsigned/Apollo.zip "$RUNNER_TEMP/unpacked"
-          plutil -convert json -o - unsigned/app/Release.entitlements | jq -e '. == {
-            "com.apple.security.app-sandbox": true,
-            "com.apple.security.temporary-exception.mach-lookup.global-name": ["io.jeph.apollo-spks", "io.jeph.apollo-spki"],
-            "com.apple.security.network.client": true,
-            "com.apple.security.files.user-selected.read-write": true,
-            "com.apple.security.device.audio-input": true
-          }'
+        run: bash .github/release/check-entitlements.sh
       - name: Sign with Developer ID in a temporary keychain
         env:
           MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
@@ -284,92 +246,12 @@ jobs:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: |
-          set -u
-          work=$(mktemp -d)
-          keychain="$work/signing.keychain-db"
-          api_key="$work/AuthKey_${APPLE_API_KEY_ID:?}.p8"
-          password=$(openssl rand -hex 32)
-          cleanup() {
-            security list-keychains -d user -s "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1 || true
-            security delete-keychain "$keychain" >/dev/null 2>&1 || true
-            rm -rf "$work"
-          }
-          trap cleanup EXIT
-          (umask 077
-            printf '%s' "${MACOS_CERTIFICATE_P12_BASE64:?}" | base64 --decode > "$work/signing.p12"
-            printf '%s\n' "${APPLE_API_KEY_P8:?}" > "$api_key")
-          unset MACOS_CERTIFICATE_P12_BASE64 APPLE_API_KEY_P8
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 4500 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          security import "$work/signing.p12" -P "${MACOS_CERTIFICATE_PASSWORD:?}" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
-          unset MACOS_CERTIFICATE_PASSWORD
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
-          security list-keychains -d user -s "$keychain"
-
-          sign() {
-            codesign --force --keychain "$keychain" --sign "${MACOS_SIGNING_IDENTITY:?}" --timestamp "$@"
-          }
-          notarize() {
-            local result="$work/notary.json"
-            local auth=(--key "$api_key" --key-id "$APPLE_API_KEY_ID" --issuer "${APPLE_API_ISSUER_ID:?}")
-            xcrun notarytool submit "$1" "${auth[@]}" --wait --timeout 30m --no-progress --output-format json > "$result"
-            if [[ $(plutil -extract status raw "$result") != Accepted ]]; then
-              xcrun notarytool log "$(plutil -extract id raw "$result")" "${auth[@]}"
-              exit 1
-            fi
-            xcrun stapler staple "$2"
-            xcrun stapler validate "$2"
-          }
-
-          app="$RUNNER_TEMP/unpacked/Apollo.app"
-          entitlements=unsigned/app/Release.entitlements
-          sparkle="$app/Contents/Frameworks/Sparkle.framework/Versions/B"
-          sign --options runtime "$sparkle/XPCServices/Installer.xpc"
-          sign --options runtime --preserve-metadata=entitlements "$sparkle/XPCServices/Downloader.xpc"
-          sign --options runtime "$sparkle/Autoupdate"
-          sign --options runtime "$sparkle/Updater.app"
-          find "$app/Contents/Frameworks" -depth \( -name '*.dylib' -o -name '*.framework' \) -print0 |
-            while IFS= read -r -d '' component; do
-              sign --options runtime "$component"
-            done
-          sign --options runtime --entitlements "$entitlements" "$app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          codesign --display --entitlements - --xml "$app" | plutil -convert json -o - - | jq -S . > "$work/signed.json"
-          plutil -convert json -o - "$entitlements" | jq -S . | diff - "$work/signed.json"
-          ditto -c -k --keepParent "$app" "$work/Apollo.zip"
-          notarize "$work/Apollo.zip" "$app"
-          spctl --assess --type execute --verbose=2 "$app"
-
-          mkdir "$work/disk"
-          ditto "$app" "$work/disk/Apollo.app"
-          ln -s /Applications "$work/disk/Applications"
-          hdiutil create -quiet -volname Apollo -srcfolder "$work/disk" -fs APFS -format ULMO Apollo.dmg
-          sign Apollo.dmg
-          notarize Apollo.dmg Apollo.dmg
-          spctl --assess --type open --context context:primary-signature --verbose=2 Apollo.dmg
+        run: bash .github/release/sign-macos.sh
       - name: Sign the notarized update and feed
         env:
           VERSION: ${{ needs.version.outputs.version }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
-        run: |
-          : "${SPARKLE_ED_PRIVATE_KEY:?missing Sparkle key}"
-          framework="$RUNNER_TEMP/unpacked/Apollo.app/Contents/Frameworks/Sparkle.framework"
-          version=$(plutil -extract CFBundleShortVersionString raw "$framework/Resources/Info.plist")
-          archive="$RUNNER_TEMP/sparkle.tar.xz"
-          curl --fail --silent --show-error --location --output "$archive" \
-            "https://github.com/sparkle-project/Sparkle/releases/download/$version/Sparkle-$version.tar.xz"
-          echo "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27  $archive" | shasum -a 256 --check
-          mkdir "$RUNNER_TEMP/sparkle" "$RUNNER_TEMP/updates"
-          tar -xf "$archive" -C "$RUNNER_TEMP/sparkle"
-          asset="$RUNNER_TEMP/updates/apollo-v$VERSION-macos-universal"
-          cp Apollo.dmg "$asset.dmg"
-          printf '<a href="https://github.com/%s/releases/tag/v%s">View release notes on GitHub</a>' \
-            "$GITHUB_REPOSITORY" "$VERSION" > "$asset.html"
-          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$RUNNER_TEMP/sparkle/bin/generate_appcast" --ed-key-file - \
-            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/" \
-            -o "$GITHUB_WORKSPACE/appcast.xml" "$RUNNER_TEMP/updates"
+        run: bash .github/release/sparkle.sh
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -387,10 +269,12 @@ jobs:
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions: {}
+    permissions:
+      contents: read
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
+      - *release-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.android.outputs.artifact }}
@@ -403,28 +287,7 @@ jobs:
           ALIAS: ${{ vars.ANDROID_RELEASE_KEY_ALIAS }}
           CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          set -eu
-          umask 077
-          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          printf '%s' "${KEYSTORE:?missing release keystore}" | base64 --decode > "$work/key.p12"
-          unset KEYSTORE
-          : "${PASSWORD:?missing keystore password}"
-          "$tools/zipalign" -P 16 -f 4 android/built.apk "$work/aligned.apk"
-          "$tools/apksigner" sign --ks "$work/key.p12" --ks-type PKCS12 --ks-pass env:PASSWORD \
-            --ks-key-alias "${ALIAS:?missing key alias}" --v4-signing-enabled false \
-            --out signed.apk "$work/aligned.apk"
-          unset PASSWORD
-          certificates=$("$tools/apksigner" verify --print-certs signed.apk)
-          actual=$(sed -n 's/^.*certificate SHA-256 digest: //p' <<< "$certificates" | sort -u)
-          expected=$(tr -d ':' <<< "$CERT" | tr 'A-F' 'a-f')
-          [[ "$expected" =~ ^[a-f0-9]{64}$ && "$actual" == "$expected" ]]
-          badging=$("$tools/aapt2" dump badging signed.apk)
-          package="package: name='io.jeph.apollo' versionCode='$GITHUB_RUN_NUMBER' versionName='$VERSION'"
-          [[ "$badging" == "$package"* && "$badging" != *application-debuggable* ]]
-          mv android/mapping.txt.gz mapping.txt.gz
+        run: bash .github/release/sign-android.sh
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -442,10 +305,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
+      contents: read
       packages: write # Upload native images and the multi-platform index to GHCR.
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
+      - *release-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.relay-amd64.outputs.artifact }},${{ needs.relay-arm64.outputs.artifact }}
@@ -459,21 +324,7 @@ jobs:
         id: push
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          sources=()
-          for platform in X64:amd64 ARM64:arm64; do
-            arch=${platform#*:}
-            archive=(images/relay-"${platform%:*}"-*/relay-"$arch".tar.gz)
-            source="docker-archive:${archive[0]}"
-            [[ $(skopeo inspect --format '{{.Os}}/{{.Architecture}}' "$source") == "linux/$arch" ]]
-            skopeo copy --digestfile digest "$source" "docker://$IMAGE:$VERSION-$arch"
-            sources+=("$IMAGE@$(<digest)")
-          done
-          docker buildx imagetools create --tag "$IMAGE:$VERSION" --metadata-file index.json "${sources[@]}"
-          digest=$(jq -er '."containerimage.descriptor".digest | select(test("^sha256:[0-9a-f]{64}$"))' index.json)
-          docker buildx imagetools inspect --raw "$IMAGE@$digest" | jq -e '
-            [.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]'
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+        run: bash .github/release/registry.sh
 
   publish:
     name: Publish GitHub release
@@ -488,24 +339,13 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       DIGEST: ${{ needs.registry.outputs.digest }}
     steps:
+      - *release-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.sign.outputs.artifact }},${{ needs.sign-macos.outputs.artifact }},${{ needs.windows.outputs.artifact }},${{ needs.plugin.outputs.artifact }},${{ needs.relay-amd64.outputs.artifact }},${{ needs.relay-arm64.outputs.artifact }}
           path: artifacts
       - name: Assemble the release and calculate checksums
-        run: |
-          mkdir dist
-          mv artifacts/notarized-*/Apollo.dmg "dist/apollo-v$VERSION-macos-universal.dmg"
-          mv artifacts/notarized-*/appcast.xml dist/appcast.xml
-          mv artifacts/windows-*/Apollo.zip "dist/apollo-v$VERSION-windows-x64.zip"
-          mv artifacts/signed-*/signed.apk "dist/apollo-v$VERSION.apk"
-          mv artifacts/signed-*/mapping.txt.gz "dist/apollo-v$VERSION-mapping.txt.gz"
-          mv artifacts/plugin-*/plugin.tar.gz "dist/apollo-plugin-v$VERSION.tar.gz"
-          mv artifacts/relay-X64-*/relay-amd64.tar.gz "dist/apollo-relay-v$VERSION-linux-amd64.tar.gz"
-          mv artifacts/relay-ARM64-*/relay-arm64.tar.gz "dist/apollo-relay-v$VERSION-linux-arm64.tar.gz"
-          cd dist
-          for file in ./*; do [[ -f "$file" && -s "$file" && ! -L "$file" ]]; done
-          sha256sum ./* > SHA256SUMS
+        run: bash .github/release/assemble.sh
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         if: github.event.repository.visibility == 'public'
         with:
@@ -519,26 +359,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          cat > notes.md <<EOF
-          **Android** · Install the signed universal APK. The mapping file is for crash reports.
-
-          **macOS** · Run \`brew install --cask jeph/tap/apollo\` for the latest release, or open this version's signed and notarized universal DMG and drag Apollo to Applications. Supports Apple silicon and Intel.
-
-          **Windows x64** · Extract the entire ZIP and run \`apollo.exe\` inside the Apollo folder. The Windows executable is unsigned.
-
-          **Desktop pairing** · Run \`hermes apollo pair\` on your Hermes machine and paste the full one-time code in Apollo.
-
-          **Hermes** · Install this exact plugin revision with
-          \`hermes plugins install jeph/apollo#plugin --ref $GITHUB_SHA\`.
-          To change an existing pin, add \`--force\` and restart the gateway after installation.
-
-          **Relay** · Pull the amd64 or arm64 image with \`docker pull $IMAGE@$DIGEST\` or use \`docker load -i\` with the matching Linux archive.
-
-          [Installation and configuration](https://github.com/jeph/apollo/blob/$GITHUB_SHA/README.md)
-          EOF
-          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "Apollo $VERSION" \
-            --notes-file notes.md --generate-notes --latest=false
+        run: bash .github/release/publish.sh
 
   promote:
     name: Update release aliases
@@ -549,6 +370,7 @@ jobs:
       packages: write # Point latest at the newest published relay digest.
       contents: write # Set GitHub's latest release to the same version.
     steps:
+      - *release-scripts
       - *login
       - name: Promote the published image and release without rolling latest back
         env:
@@ -556,13 +378,7 @@ jobs:
           DIGEST: ${{ needs.registry.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          tags=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')
-          newest=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -1)
-          if [[ "$newest" == "v$VERSION" ]]; then
-            docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE@$DIGEST"
-            gh release edit "v$VERSION" --latest
-          fi
+        run: bash .github/release/promote.sh
 
   homebrew:
     name: Update Homebrew cask
@@ -574,7 +390,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - *checkout
+      - *release-scripts
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: jeph/homebrew-tap
@@ -591,25 +407,4 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
           DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
-        run: |
-          if [[ ! -f Casks/apollo.rb ]]; then exit 0; fi
-          git add Casks/apollo.rb
-          if git diff --cached --quiet; then exit 0; fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "chore(cask): update Apollo to $VERSION"
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          (umask 077; printf '%s\n' "${DEPLOY_KEY:?}" > "$work/key")
-          unset DEPLOY_KEY
-          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$work/known_hosts"
-          export GIT_SSH_COMMAND="ssh -i $work/key -o IdentityAgent=none -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts"
-          git remote set-url origin git@github.com:jeph/homebrew-tap.git
-          for attempt in 1 2 3; do
-            if git push origin HEAD:main; then exit 0; fi
-            if [[ $attempt == 3 ]]; then exit 1; fi
-            git fetch origin main
-            if git merge-base --is-ancestor HEAD FETCH_HEAD; then exit 0; fi
-            if git merge-base --is-ancestor FETCH_HEAD HEAD; then exit 1; fi
-            git rebase FETCH_HEAD
-          done
+        run: bash ../.github/release/publish-cask.sh

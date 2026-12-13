@@ -14,26 +14,6 @@ gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --p
 digest=$(shasum -a 256 "$work/$asset" | cut -d ' ' -f 1)
 grep -Fxq "$digest  ./$asset" "$work/SHA256SUMS"
 
-cat > tap/Casks/apollo.rb <<EOF
-cask "apollo" do
-  version "$VERSION"
-  sha256 "$digest"
-
-  url "https://github.com/$GITHUB_REPOSITORY/releases/download/v#{version}/apollo-v#{version}-macos-universal.dmg"
-  name "Apollo"
-  desc "Encrypted chat client for Hermes Agent"
-  homepage "https://github.com/$GITHUB_REPOSITORY"
-
-  auto_updates true
-  depends_on macos: :monterey
-
-  app "Apollo.app"
-
-  uninstall quit: "io.jeph.apollo"
-
-  zap trash: [
-    "~/Library/Containers/io.jeph.apollo",
-    "~/Library/Preferences/io.jeph.apollo.plist",
-  ]
-end
-EOF
+sed -e "s|@VERSION@|$VERSION|g" -e "s|@SHA256@|$digest|g" -e "s|@REPOSITORY@|$GITHUB_REPOSITORY|g" \
+  .github/release/apollo.rb > tap/Casks/apollo.rb
+ruby -c tap/Casks/apollo.rb

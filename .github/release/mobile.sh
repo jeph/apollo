@@ -9,7 +9,7 @@ mkdir -p "$(dirname "$config")"
 printf '%s' "$FIREBASE_CONFIG" | base64 --decode > "$config"
 jq -e '.project_info.project_id and .project_info.project_number and
   any(.client[]; .client_info.android_client_info.package_name == "io.jeph.apollo" and
-  .client_info.mobilesdk_app_id and .api_key[0].current_key)' "$config" >/dev/null
+  .client_info.mobilesdk_app_id and .api_key[0].current_key)' "$config" > /dev/null
 
 flutter pub get --enforce-lockfile
 dart format --output=none --set-exit-if-changed lib test tool
