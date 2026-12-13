@@ -11,10 +11,12 @@ class NoticeHost extends StatefulWidget {
     required this.controller,
     required this.child,
     this.showingChat = true,
+    this.showBanners = true,
     super.key,
   });
 
   final bool showingChat;
+  final bool showBanners;
   final ChatController controller;
   final Widget child;
 
@@ -99,7 +101,7 @@ class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
 
   void _receive(Notice notice) {
     _controller.receiveNotice(notice, foreground: _foreground);
-    if (!_foreground || _visible(notice)) return;
+    if (!widget.showBanners || !_foreground || _visible(notice)) return;
     _dismiss();
     _notice = notice;
     _entry = OverlayEntry(builder: (_) => _buildBanner(notice));

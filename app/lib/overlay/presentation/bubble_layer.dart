@@ -228,6 +228,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
           key: ValueKey((_chat, _visible)),
           controller: _chat,
           showingChat: !_visible || !_switcher,
+          showBanners: !_visible,
           child: const SizedBox.shrink(),
         ),
         if (_visible)

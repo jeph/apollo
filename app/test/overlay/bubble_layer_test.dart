@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:apollo/notifications/presentation/in_app_banner.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:flutter/services.dart';
@@ -391,6 +392,56 @@ void main() {
       await event(tester, 'visibility', true);
       expect(find.text('Conversations'), findsOneWidget);
     });
+
+    void receiveReply(int id) {
+      stack.gatewayClient.emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'trip',
+            serverMessageId: id,
+            role: ChatMessageRole.assistant,
+            content: 'Arrived $id',
+            createdAt: stack.clock.now(),
+          ),
+          eventId: 'reply-$id',
+        ),
+      );
+    }
+
+    testWidgets('should show banners only while bubbles are collapsed', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await launch(tester);
+      final banner = find.byType(InAppBanner);
+      receiveReply(1);
+      await settleLiveStreams(tester);
+      expect(banner, findsOneWidget);
+
+      await event(tester, 'visibility', true);
+      expect(banner, findsNothing);
+      receiveReply(2);
+      await settleLiveStreams(tester);
+      expect(banner, findsNothing);
+
+      await event(tester, 'select', 'other');
+      receiveReply(3);
+      await settleLiveStreams(tester);
+      expect(banner, findsNothing);
+      expect(unread, ['trip']);
+      expect(stack.gatewayClient.acknowledgedEventIds, [
+        'reply-1',
+        'reply-2',
+        'reply-3',
+      ]);
+
+      await event(tester, 'visibility', false);
+      expect(banner, findsNothing);
+      receiveReply(4);
+      await settleLiveStreams(tester);
+      expect(banner, findsOneWidget);
+    });
+
     testWidgets('should update a paused bubble before the next frame', (
       tester,
     ) async {
@@ -401,18 +452,7 @@ void main() {
           AppLifecycleState.resumed,
         ),
       );
-      stack.gatewayClient.emitEvent(
-        ChatIncomingMessageEvent(
-          IncomingChatMessage(
-            conversationId: 'trip',
-            serverMessageId: 7,
-            role: ChatMessageRole.assistant,
-            content: 'Arrived',
-            createdAt: stack.clock.now(),
-          ),
-          eventId: 'reply-7',
-        ),
-      );
+      receiveReply(7);
       await tester.idle();
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.idle();
