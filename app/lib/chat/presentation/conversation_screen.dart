@@ -377,6 +377,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
             data: streamingText.value,
             selectable: false,
             streaming: true,
+            streamGeneration: streamingText is StreamingTextNotifier
+                ? streamingText.generation
+                : null,
             onTapLink: widget.onTapLink,
           ),
         ),
@@ -478,23 +481,24 @@ class _ConversationScreenState extends State<ConversationScreen> {
       key: key,
       controller: _scrollController,
       reverse: true,
-      shrinkWrap: true,
       slivers: [
-        SliverPadding(
-          key: _paddingKey,
-          padding: EdgeInsets.fromLTRB(20, _inOverlay ? 0 : 10, 20, 16),
-          sliver: _HistoryList(
-            key: key,
-            rows: rows,
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final row = _buildRow(rows[rows.length - 1 - index]);
-                return isDesktop
-                    ? _SelectableRow(key: row.key, child: row)
-                    : row;
-              },
-              childCount: rows.length,
-              findChildIndexCallback: rows.findIndex,
+        _TopAlignedSliver(
+          sliver: SliverPadding(
+            key: _paddingKey,
+            padding: EdgeInsets.fromLTRB(20, _inOverlay ? 0 : 10, 20, 16),
+            sliver: _HistoryList(
+              key: key,
+              rows: rows,
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final row = _buildRow(rows[rows.length - 1 - index]);
+                  return isDesktop
+                      ? _SelectableRow(key: row.key, child: row)
+                      : row;
+                },
+                childCount: rows.length,
+                findChildIndexCallback: rows.findIndex,
+              ),
             ),
           ),
         ),
@@ -516,7 +520,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       child: Stack(
         alignment: Alignment.bottomCenter,
         children: [
-          Align(alignment: Alignment.topCenter, child: list),
+          Positioned.fill(child: list),
           Positioned(
             bottom: 10,
             child: ValueListenableBuilder(
@@ -689,6 +693,52 @@ final class _HistoryKey extends ValueKey<(String, bool)> {
 }
 
 typedef _Bookmark = ({_MessageKey? message, double offset});
+
+class _TopAlignedSliver extends SingleChildRenderObjectWidget {
+  const new({required Widget sliver}) : super(child: sliver);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTopAlignedSliver();
+}
+
+class _RenderTopAlignedSliver extends RenderProxySliver {
+  @override
+  void performLayout() {
+    child!.layout(constraints, parentUsesSize: true);
+    final childGeometry = child!.geometry!;
+    if (childGeometry.scrollOffsetCorrection != null) {
+      geometry = childGeometry;
+      return;
+    }
+    final slack =
+        constraints.viewportMainAxisExtent - childGeometry.scrollExtent;
+    if (slack <= 0) {
+      geometry = childGeometry;
+      return;
+    }
+    final shift = math.min(
+      slack,
+      math.max<double>(
+        0,
+        constraints.remainingPaintExtent - childGeometry.paintExtent,
+      ),
+    );
+
+    geometry = SliverGeometry(
+      scrollExtent: childGeometry.scrollExtent,
+      paintOrigin: childGeometry.paintOrigin + shift,
+      paintExtent: childGeometry.paintExtent,
+      layoutExtent: childGeometry.layoutExtent,
+      maxPaintExtent: childGeometry.maxPaintExtent,
+      maxScrollObstructionExtent: childGeometry.maxScrollObstructionExtent,
+      hitTestExtent: childGeometry.hitTestExtent,
+      visible: childGeometry.visible,
+      hasVisualOverflow: childGeometry.hasVisualOverflow,
+      cacheExtent: childGeometry.cacheExtent,
+    );
+  }
+}
 
 class _HistoryList extends SliverList {
   const new({required super.delegate, required this.rows, super.key});

@@ -1010,4 +1010,52 @@ void main() {
       },
     );
   });
+
+  group('ApolloDatabase', () {
+    test('should enable WAL journal mode on file-backed databases', () async {
+      final tempDir = await Directory.systemTemp.createTemp('apollo_wal_test_');
+      final file = File('${tempDir.path}/apollo.sqlite');
+      final fileDb = ApolloDatabase(NativeDatabase(file));
+      addTearDown(() async {
+        await fileDb.close();
+        if (tempDir.existsSync()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final row = await fileDb.customSelect('PRAGMA journal_mode').getSingle();
+      expect(row.read<String>('journal_mode').toLowerCase(), 'wal');
+    });
+  });
+
+  group('DriftConversationRepository watch deduplication', () {
+    test('should not re-emit unchanged conversation list when identical '
+        'metadata is written', () async {
+      await conversations.upsert(
+        Conversation(
+          id: 'conv-1',
+          title: 'One',
+          createdAt: _utc(1),
+          updatedAt: _utc(1),
+        ),
+      );
+
+      final emissions = <List<Conversation>>[];
+      final sub = conversations.watchAll().listen(emissions.add);
+      addTearDown(sub.cancel);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(emissions, hasLength(1));
+
+      await conversations.upsert(
+        Conversation(
+          id: 'conv-1',
+          title: 'One',
+          createdAt: _utc(1),
+          updatedAt: _utc(1),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(emissions, hasLength(1));
+    });
+  });
 }

@@ -182,7 +182,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       body: SafeArea(
         bottom: false,
         child: VisibleChatBuilder(
-          listenable: widget.chatController,
+          listenable: widget.chatController.conversationListChanges,
           builder: (context) {
             final allConversations = widget.chatController.conversations;
             final filtered = _filterConversations(allConversations);
@@ -300,6 +300,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         ? 10.0
         : 24.0;
     final activeId = widget.chatController.activeConversationId;
+    final items = <_ConversationListEntry>[
+      for (final section in sections) ...[
+        _SectionHeaderEntry(section.label),
+        for (final conversation in section.conversations)
+          _ConversationTileEntry(conversation),
+      ],
+    ];
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(
         inset,
@@ -307,55 +314,69 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         inset,
         MediaQuery.paddingOf(context).bottom + 20,
       ),
-      sliver: SliverList.list(
-        children: [
-          for (final section in sections) ...[
-            Padding(
-              padding: isDesktop
-                  ? const EdgeInsets.fromLTRB(16, 14, 0, 6)
-                  : EdgeInsets.fromLTRB(sidebar ? 12 : 0, 22, 0, 6),
-              child: Text(
-                section.label,
-                style: isDesktop
-                    ? ApolloTypography.sectionLabel(colors)
-                          .copyWith(fontSize: 12, color: colors.ink2)
-                    : ApolloTypography.sectionLabel(colors),
-              ),
+      sliver: SliverList.builder(
+        itemCount: items.length,
+        itemBuilder: (context, index) => switch (items[index]) {
+          _SectionHeaderEntry(:final label) => Padding(
+            padding: isDesktop
+                ? const EdgeInsets.fromLTRB(16, 14, 0, 6)
+                : EdgeInsets.fromLTRB(sidebar ? 12 : 0, 22, 0, 6),
+            child: Text(
+              label,
+              style: isDesktop
+                  ? ApolloTypography.sectionLabel(colors)
+                        .copyWith(fontSize: 12, color: colors.ink2)
+                  : ApolloTypography.sectionLabel(colors),
             ),
-            for (final conversation in section.conversations)
-              _ConversationListTile(
-                key: ValueKey<String>('conversation-row-${conversation.id}'),
-                visibility: widget.chatController.visibility,
-                bubble: widget.bubble,
-                conversation: conversation,
-                now: now,
-                selected: sidebar ? activeId == conversation.id : null,
-                isUnread: widget.chatController.isConversationUnread(
-                  conversation.id,
-                ),
-                activePrompt: widget.chatController.activePromptFor(
-                  conversation.id,
-                ),
-                isWorking: widget.chatController.isConversationWorking(
-                  conversation.id,
-                ),
-                streamingText: widget.chatController.streamingTextFor(
-                  conversation.id,
-                ),
-                liveActivitySteps: widget.chatController.liveActivityStepsFor(
-                  conversation.id,
-                ),
-                onTap: () => widget.onSelectConversation(conversation.id),
-                onOpenActions: () =>
-                    unawaited(_openConversationActions(conversation)),
-                onRename: () => unawaited(_openRenameDialog(conversation)),
-                onDelete: () => unawaited(_openDeleteDialog(conversation)),
-              ),
-          ],
-        ],
+          ),
+          _ConversationTileEntry(:final conversation) => _ConversationListTile(
+            key: ValueKey<String>('conversation-row-${conversation.id}'),
+            visibility: widget.chatController.visibility,
+            bubble: widget.bubble,
+            conversation: conversation,
+            now: now,
+            selected: sidebar ? activeId == conversation.id : null,
+            isUnread: widget.chatController.isConversationUnread(
+              conversation.id,
+            ),
+            activePrompt: widget.chatController.activePromptFor(
+              conversation.id,
+            ),
+            isWorking: widget.chatController.isConversationWorking(
+              conversation.id,
+            ),
+            streamingText: widget.chatController.streamingTextFor(
+              conversation.id,
+            ),
+            liveActivitySteps: widget.chatController.liveActivityStepsFor(
+              conversation.id,
+            ),
+            onTap: () => widget.onSelectConversation(conversation.id),
+            onOpenActions: () =>
+                unawaited(_openConversationActions(conversation)),
+            onRename: () => unawaited(_openRenameDialog(conversation)),
+            onDelete: () => unawaited(_openDeleteDialog(conversation)),
+          ),
+        },
       ),
     );
   }
+}
+
+sealed class _ConversationListEntry {
+  const new();
+}
+
+final class _SectionHeaderEntry extends _ConversationListEntry {
+  const new(this.label);
+
+  final String label;
+}
+
+final class _ConversationTileEntry extends _ConversationListEntry {
+  const new(this.conversation);
+
+  final Conversation conversation;
 }
 
 enum _ConversationAction { rename, delete }
@@ -1025,14 +1046,16 @@ class _WorkingIndicator extends StatelessWidget {
       );
     }
     return ViewportTickerMode(
-      child: SizedBox.square(
-        dimension: 14,
-        child: CircularProgressIndicator(
-          color: color,
-          backgroundColor: color.withValues(alpha: 0.25),
-          strokeWidth: 2,
-          strokeCap: StrokeCap.round,
-          semanticsLabel: 'Working',
+      child: AmbientTickerMode(
+        child: SizedBox.square(
+          dimension: 14,
+          child: CircularProgressIndicator(
+            color: color,
+            backgroundColor: color.withValues(alpha: 0.25),
+            strokeWidth: 2,
+            strokeCap: StrokeCap.round,
+            semanticsLabel: 'Working',
+          ),
         ),
       ),
     );

@@ -11,6 +11,7 @@ import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/domain/notice.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:flutter/foundation.dart';
 
 final class ChatPage {
@@ -35,6 +36,23 @@ final class ChatPage {
   bool get _isNew => _draftId == null && !inbox;
 }
 
+final class StreamingTextNotifier extends ValueNotifier<String> {
+  new(super._value, {required this._generation});
+
+  int _generation;
+
+  int get generation => _generation;
+
+  void update(String text, {required int generation}) {
+    _generation = generation;
+    value = text;
+  }
+}
+
+final class _SignalNotifier extends ChangeNotifier {
+  void emit() => notifyListeners();
+}
+
 final class ChatController extends ChangeNotifier {
   new({required ChatService service})
     : this._(service, {}, {}, [], ChatVisibility(service.setVisibility));
@@ -55,12 +73,15 @@ final class ChatController extends ChangeNotifier {
       _failedTurns = _service.failedTurns,
       _historyStates = _service.historyStates {
     _inboxSub = _service.watchInbox().listen((cards) {
+      final activeId = _activeConversationId;
+      final previousCard = activeId == null ? null : _threadCards[activeId];
       _inboxCards = cards;
       _threadCards = {
         for (final card in cards)
           if (card.conversationId case final String id) id: card,
       };
-      notifyListeners();
+      final nextCard = activeId == null ? null : _threadCards[activeId];
+      _notify(list: true, pane: showingInbox || previousCard != nextCard);
     });
     _conversationsSub = _service.watchConversations().listen((items) {
       _conversations = items;
@@ -68,56 +89,84 @@ final class ChatController extends ChangeNotifier {
         for (final item in items)
           if (item.hasUnread) item.id,
       };
-      notifyListeners();
+      _notify(list: true, pane: _page._isNew);
     });
     _pendingSub = _service.pendingChanges.listen((id) {
-      if (_activeConversationId == id) notifyListeners();
+      if (_activeConversationId == id) _notify(pane: true);
     });
     _activeTurnsSub = _service.watchActiveTurnConversations().listen((active) {
+      final activeId = _activeConversationId;
+      final wasWorking =
+          activeId != null && _activeTurnConversations.contains(activeId);
+      final isWorking = activeId != null && active.contains(activeId);
       _activeTurnConversations = active;
-      _rebuildTimeline();
-      notifyListeners();
+      if (wasWorking != isWorking) {
+        _rebuildTimeline();
+      }
+      _notify(list: true, pane: wasWorking != isWorking);
     });
     _stoppingTurnsSub = _service.watchStoppingConversations().listen((
       stopping,
     ) {
+      final activeId = _activeConversationId;
+      final wasStopping =
+          activeId != null && _stoppingConversations.contains(activeId);
+      final isStopping = activeId != null && stopping.contains(activeId);
       _stoppingConversations = stopping;
-      notifyListeners();
+      _notify(pane: wasStopping != isStopping);
     });
     _updateStreamingDrafts(_service.streamingDrafts);
     _streamingDraftsSub = _service.watchStreamingDrafts().listen(
       _updateStreamingDrafts,
     );
     _liveActivityStepsSub = _service.watchLiveActivitySteps().listen((steps) {
+      final activeId = _activeConversationId;
+      final activeChanged =
+          activeId != null &&
+          !listsEqual(
+            _liveActivitySteps[activeId] ?? const [],
+            steps[activeId] ?? const [],
+          );
       _liveActivitySteps = steps;
-      notifyListeners();
+      _notify(list: true, pane: activeChanged);
     });
     _activePromptsSub = _service.watchActivePrompts().listen((prompts) {
-      final previousPromptId = activePrompt?.promptId;
+      final previousPrompt = activePrompt;
       _activePrompts = prompts;
       _seenPrompts.removeWhere(
         (id, promptId) => prompts[id]?.promptId != promptId,
       );
-      if (activePrompt?.promptId != previousPromptId) {
+      final nextPrompt = activePrompt;
+      if (nextPrompt?.promptId != previousPrompt?.promptId) {
         _promptError = null;
       }
-      notifyListeners();
+      _notify(list: true, pane: nextPrompt != previousPrompt);
     });
     _respondingPromptIdsSub = _service.watchRespondingPromptIds().listen((ids) {
+      final promptId = activePrompt?.promptId;
+      final changed =
+          promptId != null &&
+          _respondingPromptIds.contains(promptId) != ids.contains(promptId);
       _respondingPromptIds = ids;
-      notifyListeners();
+      _notify(pane: changed);
     });
     _commandsSub = _service.watchCommands().listen((commands) {
       _slashCommands = commands;
-      notifyListeners();
+      _notify(pane: true);
     });
     _failedTurnsSub = _service.watchFailedTurns().listen((failed) {
+      final activeId = _activeConversationId;
+      final changed =
+          activeId != null && _failedTurns[activeId] != failed[activeId];
       _failedTurns = failed;
-      notifyListeners();
+      _notify(pane: changed);
     });
     _historyStatesSub = _service.watchHistoryStates().listen((states) {
+      final activeId = _activeConversationId;
+      final changed =
+          activeId != null && _historyStates[activeId] != states[activeId];
       _historyStates = states;
-      notifyListeners();
+      _notify(pane: changed);
     });
     _recordedMessagesSub = _service.watchRecordedMessages().listen(
       _handleRecordedMessage,
@@ -130,7 +179,7 @@ final class ChatController extends ChangeNotifier {
     ) {
       final wasConnected = _connectionSnapshot.isConnected;
       _connectionSnapshot = snapshot;
-      notifyListeners();
+      _notify(list: true, pane: true);
       if (!wasConnected && snapshot.isConnected) {
         final activeId = _activeConversationId;
         if (activeId != null) {
@@ -142,6 +191,19 @@ final class ChatController extends ChangeNotifier {
 
   final ChatService _service;
   final ChatVisibility visibility;
+  final _SignalNotifier _conversationListChanges = _SignalNotifier();
+  final _SignalNotifier _activePaneChanges = _SignalNotifier();
+
+  Listenable get conversationListChanges => _conversationListChanges;
+
+  Listenable get activePaneChanges => _activePaneChanges;
+
+  void _notify({bool list = false, bool pane = false}) {
+    if (_isDisposed) return;
+    if (list) _conversationListChanges.emit();
+    if (pane) _activePaneChanges.emit();
+    notifyListeners();
+  }
 
   late final StreamSubscription<List<InboxCard>> _inboxSub;
   late final StreamSubscription<List<Conversation>> _conversationsSub;
@@ -185,7 +247,7 @@ final class ChatController extends ChangeNotifier {
   List<ChatTimelineEntry> _activeTimeline = const [];
   Set<String> _activeTurnConversations;
   Set<String> _stoppingConversations;
-  final _streamingText = <String, ValueNotifier<String>>{};
+  final _streamingText = <String, StreamingTextNotifier>{};
   Map<String, List<ActivityStep>> _liveActivitySteps;
   Map<String, ChatActivePrompt> _activePrompts;
   Set<String> _respondingPromptIds;
@@ -227,7 +289,7 @@ final class ChatController extends ChangeNotifier {
   void receiveNotice(Notice notice, {required bool foreground}) {
     if (foreground) unawaited(_service.acknowledge(notice.eventId));
     if (notice.kind == NoticeKind.failure || notice.kind == NoticeKind.reply) {
-      if (_transientUnread.add(notice.conversationId)) notifyListeners();
+      if (_transientUnread.add(notice.conversationId)) _notify(list: true);
     }
   }
 
@@ -355,8 +417,11 @@ final class ChatController extends ChangeNotifier {
     return _service.disconnect();
   }
 
-  void setForeground({required bool active}) {
-    _service.setForeground(active: active);
+  void setForeground({required bool active, bool suspendConnection = false}) {
+    _service.setForeground(
+      active: active,
+      suspendConnection: suspendConnection,
+    );
   }
 
   Future<void> reconnectNow() {
@@ -492,7 +557,7 @@ final class ChatController extends ChangeNotifier {
     _page = page;
     final validatedId = page.conversationId;
     if (validatedId == null) {
-      notifyListeners();
+      _notify(list: true, pane: true);
       return;
     }
 
@@ -500,21 +565,21 @@ final class ChatController extends ChangeNotifier {
       conversation,
     ) {
       _activeConversation = conversation;
-      notifyListeners();
+      _notify(pane: true);
     });
     _activeMessagesSub = _service.watchMessages(validatedId).listen((messages) {
       _activeMessages = messages;
       _prunePendingRecordedMessages();
       _rebuildTimeline();
-      notifyListeners();
+      _notify(pane: true);
     });
     _activeOutboxSub = _service.watchOutbox(validatedId).listen((outbox) {
       _activeOutbox = outbox;
       _rebuildTimeline();
-      notifyListeners();
+      _notify(pane: true);
     });
 
-    notifyListeners();
+    _notify(list: true, pane: true);
     if (reconcileOnOpen) {
       unawaited(_service.reconcileConversationOnOpen(validatedId));
     }
@@ -543,7 +608,7 @@ final class ChatController extends ChangeNotifier {
       return null;
     } finally {
       origin.editingQueued = false;
-      if (!_isDisposed && origin == _page) notifyListeners();
+      if (!_isDisposed && origin == _page) _notify(pane: true);
     }
   }
 
@@ -560,7 +625,7 @@ final class ChatController extends ChangeNotifier {
     );
     if (validationError != null) {
       _composerError = validationError;
-      notifyListeners();
+      _notify(pane: true);
       return false;
     }
 
@@ -578,6 +643,7 @@ final class ChatController extends ChangeNotifier {
     if (!_isDisposed) {
       unawaited(_service.flushOutbox(userInitiated: true));
     }
+
     return true;
   }
 
@@ -599,7 +665,7 @@ final class ChatController extends ChangeNotifier {
         _composerError =
             'This card is no longer available to reply to. '
             'Open the Inbox to see its thread.';
-        notifyListeners();
+        _notify(pane: true);
       }
       return false;
     }
@@ -620,7 +686,7 @@ final class ChatController extends ChangeNotifier {
     if (_service.connectionSnapshot.isRelayUnreachable) return;
     if (_composerError != null) {
       _composerError = null;
-      notifyListeners();
+      _notify(pane: true);
     }
     await _service.retryOutboxMessage(clientMessageId);
   }
@@ -632,7 +698,7 @@ final class ChatController extends ChangeNotifier {
     }
     if (_composerError != null) {
       _composerError = null;
-      notifyListeners();
+      _notify(pane: true);
     }
     await _service.retryFailedTurn(activeId);
   }
@@ -644,14 +710,14 @@ final class ChatController extends ChangeNotifier {
     }
     if (_composerError != null) {
       _composerError = null;
-      notifyListeners();
+      _notify(pane: true);
     }
     try {
       return await _service.stopTurn(activeId);
     } on ChatException catch (error) {
       if (!_isDisposed) {
         _composerError = error.message;
-        notifyListeners();
+        _notify(pane: true);
       }
       return false;
     }
@@ -666,7 +732,7 @@ final class ChatController extends ChangeNotifier {
     }
     if (_promptError != null) {
       _promptError = null;
-      notifyListeners();
+      _notify(pane: true);
     }
     try {
       final receipt = await _service.respondToPrompt(
@@ -677,7 +743,7 @@ final class ChatController extends ChangeNotifier {
     } on ChatException catch (error) {
       if (!_isDisposed) {
         _promptError = error.message;
-        notifyListeners();
+        _notify(pane: true);
       }
       return false;
     }
@@ -691,9 +757,7 @@ final class ChatController extends ChangeNotifier {
     _page = ChatPage._();
     _clearActiveConversationState();
     await _service.clearAllLocalData();
-    if (!_isDisposed) {
-      notifyListeners();
-    }
+    _notify(list: true, pane: true);
   }
 
   void _handleDeletedConversation(String conversationId) {
@@ -703,7 +767,7 @@ final class ChatController extends ChangeNotifier {
     final history = _history;
     history?.removeWhere((page) => page.conversationId == conversationId);
     if (_activeConversationId != conversationId) {
-      notifyListeners();
+      _notify(list: true);
       return;
     }
     if (history != null && history.isNotEmpty) {
@@ -728,7 +792,7 @@ final class ChatController extends ChangeNotifier {
       recorded,
     ];
     _rebuildTimeline();
-    notifyListeners();
+    _notify(pane: true);
   }
 
   void _prunePendingRecordedMessages() {
@@ -760,26 +824,39 @@ final class ChatController extends ChangeNotifier {
   }
 
   void _updateStreamingDrafts(Map<String, StreamingDraft> drafts) {
-    var visibilityChanged = false;
+    var listChanged = false;
+    var paneChanged = false;
+    final activeId = _activeConversationId;
     _streamingText.removeWhere((id, text) {
       final draft = drafts[id];
-      if (draft != null && draft.text.trimLeft().isNotEmpty) {
-        text.value = draft.text;
+      if (draft != null && _service.hasVisibleStreamingDraft(id)) {
+        text.update(
+          draft.text,
+          generation: _service.streamingDraftGeneration(id),
+        );
         return false;
       }
       text.dispose();
-      visibilityChanged = true;
+      listChanged = true;
+      if (id == activeId) paneChanged = true;
       return true;
     });
     for (final draft in drafts.values) {
-      if (_streamingText.containsKey(draft.conversationId) ||
-          draft.text.trimLeft().isEmpty) {
+      final id = draft.conversationId;
+      if (_streamingText.containsKey(id) ||
+          !_service.hasVisibleStreamingDraft(id)) {
         continue;
       }
-      _streamingText[draft.conversationId] = ValueNotifier(draft.text);
-      visibilityChanged = true;
+      _streamingText[id] = StreamingTextNotifier(
+        draft.text,
+        generation: _service.streamingDraftGeneration(id),
+      );
+      listChanged = true;
+      if (id == activeId) paneChanged = true;
     }
-    if (visibilityChanged) notifyListeners();
+    if (listChanged || paneChanged) {
+      _notify(list: listChanged, pane: paneChanged);
+    }
   }
 
   void _clearActiveConversationState() {
@@ -822,6 +899,8 @@ final class ChatController extends ChangeNotifier {
     unawaited(_connectionSnapshotSub.cancel());
 
     _clearActiveConversationState();
+    _conversationListChanges.dispose();
+    _activePaneChanges.dispose();
     super.dispose();
   }
 }

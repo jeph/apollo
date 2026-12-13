@@ -1634,5 +1634,134 @@ void main() {
         ]),
       );
     });
+
+    test('should suspend the connection after the background grace period and '
+        'reconnect on foreground resume', () async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+
+      await stack.service.connect(_buildTarget());
+      expect(stack.gatewayClient.connectedTargets, hasLength(1));
+      expect(stack.gatewayClient.disconnectCount, 0);
+
+      stack.service.setForeground(active: false, suspendConnection: true);
+      expect(stack.gatewayClient.disconnectCount, 0);
+      expect(stack.delayScheduler.pending, hasLength(1));
+      expect(
+        stack.delayScheduler.pending.single.delay,
+        const Duration(seconds: 30),
+      );
+
+      expect(stack.delayScheduler.fireNext(), isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(stack.gatewayClient.disconnectCount, 1);
+      expect(stack.delayScheduler.pending, isEmpty);
+
+      stack.service.setForeground(active: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(stack.gatewayClient.connectedTargets, hasLength(2));
+      expect(stack.service.connectionSnapshot.isConnected, isTrue);
+    });
+
+    test(
+      'should cancel pending background suspension when resumed early',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+
+        await stack.service.connect(_buildTarget());
+        stack.service.setForeground(active: false, suspendConnection: true);
+        expect(stack.delayScheduler.pending, hasLength(1));
+
+        stack.service.setForeground(active: true);
+        await Future<void>.delayed(Duration.zero);
+        expect(stack.delayScheduler.pending, isEmpty);
+        expect(stack.gatewayClient.disconnectCount, 0);
+        expect(stack.gatewayClient.connectedTargets, hasLength(1));
+      },
+    );
+
+    test(
+      'should wait for an in-flight background disconnect before reconnecting',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+
+        await stack.service.connect(_buildTarget());
+        final disconnectGate = Completer<void>();
+        stack.gatewayClient.disconnectGate = disconnectGate;
+
+        stack.service.setForeground(active: false, suspendConnection: true);
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await Future<void>.delayed(Duration.zero);
+        expect(stack.gatewayClient.disconnectCount, 1);
+
+        stack.service.setForeground(active: true);
+        await Future<void>.delayed(Duration.zero);
+        expect(stack.gatewayClient.connectedTargets, hasLength(1));
+
+        disconnectGate.complete();
+        stack.gatewayClient.disconnectGate = null;
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+        expect(stack.gatewayClient.connectedTargets, hasLength(2));
+        expect(stack.service.connectionSnapshot.isConnected, isTrue);
+      },
+    );
+  });
+
+  group('ChatController', () {
+    test(
+      'should scope pane and list notifications to affected conversations',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+
+        await stack.service.connect(_buildTarget());
+        stack.controller.openConversation('conv-active');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        var paneNotifications = 0;
+        var listNotifications = 0;
+        void onPane() => paneNotifications += 1;
+        void onList() => listNotifications += 1;
+        stack.controller.activePaneChanges.addListener(onPane);
+        stack.controller.conversationListChanges.addListener(onList);
+        addTearDown(() {
+          stack.controller.activePaneChanges.removeListener(onPane);
+          stack.controller.conversationListChanges.removeListener(onList);
+        });
+
+        stack.gatewayClient
+          ..emitEvent(
+            ChatTurnEvent(
+              conversationId: 'conv-other',
+              status: ChatTurnStatus.started,
+              timestamp: stack.clock.now(),
+            ),
+          )
+          ..emitEvent(
+            ChatStepEvent(
+              conversationId: 'conv-other',
+              step: ActivityStep(
+                stepId: 'step-other',
+                kind: ActivityStepKind.tool,
+                status: ActivityStepStatus.running,
+                timestamp: stack.clock.now(),
+                toolName: 'web_search',
+              ),
+            ),
+          );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(paneNotifications, equals(0));
+        expect(listNotifications, greaterThan(0));
+
+        listNotifications = 0;
+        await stack.controller.submitMessage('');
+        expect(paneNotifications, greaterThan(0));
+        expect(listNotifications, equals(0));
+      },
+    );
   });
 }

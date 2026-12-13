@@ -374,17 +374,26 @@ private class BubbleButton(
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = if (dark) 0xff1e1e2e.toInt() else 0xff4c4f69.toInt()
     }
+    private val redraw = Runnable { invalidate() }
     private var status = BubbleStatus.IDLE
 
     fun bind(face: BubbleFace) {
         text = face.glyph
         status = face.status
+        if (status != BubbleStatus.WORKING) {
+            removeCallbacks(redraw)
+        }
         contentDescription = when (status) {
             BubbleStatus.IDLE -> face.title
             BubbleStatus.WORKING -> "${face.title}, working"
             BubbleStatus.UNREAD -> "${face.title}, unread"
         }
         invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(redraw)
+        super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -398,10 +407,13 @@ private class BubbleButton(
                 canvas.drawArc(
                     inset, inset, width - inset, height - inset, angle, 110f, false, indicator,
                 )
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-                    ValueAnimator.areAnimatorsEnabled()
+                if (isAttachedToWindow && isShown && (
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                            ValueAnimator.areAnimatorsEnabled()
+                        )
                 ) {
-                    postInvalidateOnAnimation()
+                    removeCallbacks(redraw)
+                    postDelayed(redraw, WORKING_FRAME_DELAY_MS)
                 }
             }
             BubbleStatus.UNREAD -> {
@@ -414,6 +426,8 @@ private class BubbleButton(
         }
     }
 }
+
+private const val WORKING_FRAME_DELAY_MS = 33L
 
 internal fun badgeFill(dark: Boolean) = if (dark) 0xffcba6f7.toInt() else 0xff8839ef.toInt()
 

@@ -1,6 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -156,6 +157,135 @@ void main() {
           'another question',
         );
         expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      },
+    );
+  });
+
+  group('Ambient activity animations', () {
+    setUp(usePhoneSize);
+
+    testWidgets(
+      'should stop breathing animation while waiting on a user prompt',
+      (tester) async {
+        final prompt = ChatActivePrompt(
+          promptId: 'prompt-1',
+          conversationId: 'history',
+          kind: ChatPromptKind.question,
+          timestamp: DateTime.utc(2026),
+          question: ChatQuestionPrompt(
+            question: 'Proceed?',
+            choices: const [ChatPromptChoice(label: 'Yes')],
+          ),
+        );
+        final liveSteps = [
+          ActivityStep(
+            stepId: 'tool-1',
+            kind: ActivityStepKind.tool,
+            status: ActivityStepStatus.running,
+            timestamp: DateTime.utc(2026),
+            toolName: 'web_search',
+          ),
+        ];
+        final activePrompt = ValueNotifier<ChatActivePrompt?>(prompt);
+        addTearDown(() {
+          activePrompt.dispose();
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        });
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ApolloTheme.dark(),
+            home: ValueListenableBuilder(
+              valueListenable: activePrompt,
+              builder: (context, currentPrompt, _) => ConversationScreen(
+                conversation: null,
+                timeline: const [],
+                isWorking: true,
+                liveActivitySteps: liveSteps,
+                activePrompt: currentPrompt,
+                onOpenMenu: () {},
+                onStartNewConversation: () {},
+                onSubmitMessage: (_, {required attachments}) async => true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.binding.hasScheduledFrame, isFalse);
+
+        activePrompt.value = null;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.binding.hasScheduledFrame, isTrue);
+      },
+    );
+
+    testWidgets(
+      'should pause ambient tickers when inactive while still updating '
+      'streaming text',
+      (tester) async {
+        final liveSteps = [
+          ActivityStep(
+            stepId: 'tool-1',
+            kind: ActivityStepKind.tool,
+            status: ActivityStepStatus.running,
+            timestamp: DateTime.utc(2026),
+            toolName: 'web_search',
+          ),
+        ];
+        final stream = ValueNotifier('Initial');
+        addTearDown(() {
+          stream.dispose();
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        });
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ApolloTheme.dark(),
+            home: ConversationScreen(
+              conversation: null,
+              timeline: const [],
+              isWorking: true,
+              liveActivitySteps: liveSteps,
+              streamingText: stream,
+              onOpenMenu: () {},
+              onStartNewConversation: () {},
+              onSubmitMessage: (_, {required attachments}) async => true,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.binding.hasScheduledFrame, isTrue);
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.binding.hasScheduledFrame, isFalse);
+
+        stream.value = 'Initial updated while inactive';
+        await tester.pump();
+        expect(
+          find.text('Initial updated while inactive', findRichText: true),
+          findsOneWidget,
+        );
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        expect(tester.binding.hasScheduledFrame, isTrue);
       },
     );
   });

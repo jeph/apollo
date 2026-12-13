@@ -21,6 +21,7 @@ class ApolloMarkdownBody extends StatelessWidget {
     required this.data,
     this.selectable = true,
     this.streaming = false,
+    this.streamGeneration,
     this.onTapLink,
     this.highlighter,
     super.key,
@@ -28,6 +29,7 @@ class ApolloMarkdownBody extends StatelessWidget {
 
   final String data;
   final bool streaming;
+  final int? streamGeneration;
   final bool selectable;
   final ApolloMarkdownLinkHandler? onTapLink;
   final ApolloCodeHighlighter? highlighter;
@@ -60,6 +62,7 @@ class _StreamingMarkdown extends StatefulWidget {
 
 class _StreamingMarkdownState extends State<_StreamingMarkdown> {
   static final _boundary = RegExp(r'\n\r?\n(?=\S)');
+  static final _referenceDefinition = RegExp(r'(?:^|\n)[ ]{0,3}\[[^\]\n]+\]:');
   final _stable = <Widget>[];
   var _start = 0;
   var _hasDefinitions = false;
@@ -75,10 +78,14 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
     super.didUpdateWidget(oldWidget);
     final old = oldWidget.body;
     final body = widget.body;
+    final isKnownAppend =
+        body.streamGeneration != null &&
+        body.streamGeneration == old.streamGeneration &&
+        body.data.length >= old.data.length;
     if (body.selectable != old.selectable ||
         body.onTapLink != old.onTapLink ||
         body.highlighter != old.highlighter ||
-        !body.data.startsWith(old.data)) {
+        (!isKnownAppend && !body.data.startsWith(old.data))) {
       _stable.clear();
       _start = 0;
       _hasDefinitions = false;
@@ -91,8 +98,11 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
   void _update(int previousLength) {
     final data = widget.body.data;
     if (_hasDefinitions) return;
+    final lineStart = previousLength <= 0
+        ? 0
+        : data.lastIndexOf('\n', previousLength - 1) + 1;
     // Link and footnote definitions can change any earlier block.
-    if (data.contains(']:', math.max(0, previousLength - 1))) {
+    if (_referenceDefinition.hasMatch(data.substring(lineStart))) {
       _hasDefinitions = true;
       _stable.clear();
       _start = 0;

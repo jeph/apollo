@@ -124,12 +124,19 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   void _updateForeground() {
     final state = WidgetsBinding.instance.lifecycleState;
+    final active =
+        _bubbleOpen ||
+        state == null ||
+        state == AppLifecycleState.resumed ||
+        (isDesktop && state == AppLifecycleState.inactive);
+    final suspendConnection =
+        !isDesktop &&
+        !_bubbleOpen &&
+        (state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden);
     widget.chatController.setForeground(
-      active:
-          _bubbleOpen ||
-          state == null ||
-          state == AppLifecycleState.resumed ||
-          (isDesktop && state == AppLifecycleState.inactive),
+      active: active,
+      suspendConnection: suspendConnection,
     );
   }
 
@@ -448,7 +455,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       showSidebar: _sidebar,
       onDismissSidebar: _dismissSidebar,
       child: VisibleChatBuilder(
-        listenable: widget.chatController,
+        listenable: widget.chatController.activePaneChanges,
         builder: (context) {
           final controller = widget.chatController;
           final pane = ChatDraftScope(

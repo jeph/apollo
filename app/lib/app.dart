@@ -60,16 +60,18 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   Future<List<void>>? _replacement;
   bool _erasing = false;
   bool _checkedDisconnection = false;
+  bool _hidden = false;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.push?.setForeground(
-      active:
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
-    );
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _hidden =
+        lifecycle == AppLifecycleState.hidden ||
+        lifecycle == AppLifecycleState.paused;
+    widget.push?.setForeground(active: lifecycle == AppLifecycleState.resumed);
     widget.pairingController.addListener(_handlePairingStateChanged);
     if (isDesktop) widget.chatController.addListener(_checkDesktopPairing);
     widget.bubbles?.addListener(_onBubbleVisibility);
@@ -102,6 +104,11 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     widget.push?.setForeground(active: state == AppLifecycleState.resumed);
+    final hidden =
+        state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+    if (hidden != _hidden) {
+      setState(() => _hidden = hidden);
+    }
   }
 
   @override
@@ -260,13 +267,14 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
         );
       },
     );
+    final gated = TickerMode(enabled: !_hidden, child: app);
     final updates = widget.updates;
-    if (updates == null) return app;
+    if (updates == null) return gated;
     return UpdateScope(
       updates: updates,
       onOpen: _openUpdates,
       onAvailable: _announceUpdate,
-      child: app,
+      child: gated,
     );
   }
 

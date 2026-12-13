@@ -1,5 +1,6 @@
 import 'package:apollo/chat/data/drift_chat_mappers.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
@@ -14,19 +15,22 @@ final class DriftInboxStore {
         (table) => OrderingTerm.asc(table.createdAtMs),
         (table) => OrderingTerm.asc(table.cardId),
       ]);
-    return query.watch().map(
-      (rows) => [
-        for (final row in rows)
-          InboxCard(
-            cardId: row.cardId,
-            title: row.title,
-            content: row.content,
-            createdAt: fromUtcEpochMs(row.createdAtMs),
-            isRead: row.isRead,
-            conversationId: row.conversationId,
-          ),
-      ],
-    );
+    return query
+        .watch()
+        .map(
+          (rows) => [
+            for (final row in rows)
+              InboxCard(
+                cardId: row.cardId,
+                title: row.title,
+                content: row.content,
+                createdAt: fromUtcEpochMs(row.createdAtMs),
+                isRead: row.isRead,
+                conversationId: row.conversationId,
+              ),
+          ],
+        )
+        .distinct(listsEqual);
   }
 
   Future<void> upsertInboxCards(List<InboxCard> cards) async {

@@ -2,6 +2,7 @@ import 'package:apollo/chat/data/drift_chat_mappers.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
@@ -12,9 +13,10 @@ final class DriftConversationRepository implements ConversationRepository {
 
   @override
   Stream<List<Conversation>> watchAll() {
-    return _selectOrderedConversations().watch().map(
-      (rows) => rows.map(conversationFromRow).toList(growable: false),
-    );
+    return _selectOrderedConversations()
+        .watch()
+        .map((rows) => rows.map(conversationFromRow).toList(growable: false))
+        .distinct(listsEqual);
   }
 
   @override
@@ -22,9 +24,10 @@ final class DriftConversationRepository implements ConversationRepository {
     final validatedId = validateConversationId(conversationId);
     final query = _db.select(_db.conversationsTable)
       ..where((table) => table.id.equals(validatedId));
-    return query.watchSingleOrNull().map(
-      (row) => row == null ? null : conversationFromRow(row),
-    );
+    return query
+        .watchSingleOrNull()
+        .map((row) => row == null ? null : conversationFromRow(row))
+        .distinct();
   }
 
   @override

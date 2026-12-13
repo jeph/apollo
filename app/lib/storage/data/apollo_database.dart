@@ -39,6 +39,8 @@ class ApolloDatabase extends _$ApolloDatabase {
     onUpgrade: destructiveFallback.onUpgrade,
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
+      await customStatement('PRAGMA journal_mode = WAL');
+      await customStatement('PRAGMA synchronous = NORMAL');
     },
   );
 

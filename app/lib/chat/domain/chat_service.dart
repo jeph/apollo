@@ -27,6 +27,39 @@ final class _HistoryQueue {
   bool deleted = false;
 }
 
+final class _StreamingDraftBuffer {
+  new({
+    required this.conversationId,
+    required String initialText,
+    required this.updatedAt,
+    required this.generation,
+  }) : hasNonWhitespace = initialText.trimLeft().isNotEmpty {
+    _buffer.write(initialText);
+  }
+
+  final String conversationId;
+  final StringBuffer _buffer = StringBuffer();
+  DateTime updatedAt;
+  final int generation;
+  bool hasNonWhitespace;
+  StreamingDraft? _cached;
+
+  void append(String delta, DateTime timestamp) {
+    _buffer.write(delta);
+    updatedAt = timestamp;
+    if (!hasNonWhitespace && delta.trimLeft().isNotEmpty) {
+      hasNonWhitespace = true;
+    }
+    _cached = null;
+  }
+
+  StreamingDraft toDraft() => _cached ??= StreamingDraft(
+    conversationId: conversationId,
+    text: _buffer.toString(),
+    updatedAt: updatedAt,
+  );
+}
+
 final class ChatService {
   new({
     required this._conversations,
@@ -40,6 +73,7 @@ final class ChatService {
     required this._delayScheduler,
     this._connectivity,
     this._reconnectPolicy = const ChatReconnectPolicy.standard(),
+    this._backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
     int historyPageSize = defaultMessagePageSize,
   }) : _historyPageSize = _validateHistoryPageSize(historyPageSize);
 
@@ -54,6 +88,7 @@ final class ChatService {
   final ChatDelayScheduler _delayScheduler;
   final ChatConnectivity? _connectivity;
   final ChatReconnectPolicy _reconnectPolicy;
+  final Duration _backgroundDisconnectDelay;
   final int _historyPageSize;
   Set<int>? _inboxUpdatesDuringSync;
   Set<String>? _conversationUpdatesDuringSync;
@@ -63,8 +98,9 @@ final class ChatService {
   final _pendingChanges = StreamController<String>.broadcast();
   final Set<String> _activeTurnConversations = <String>{};
   final Set<String> _stoppingConversations = <String>{};
-  final Map<String, StreamingDraft> _streamingDrafts =
-      <String, StreamingDraft>{};
+  final Map<String, _StreamingDraftBuffer> _streamingDrafts =
+      <String, _StreamingDraftBuffer>{};
+  int _nextDraftGeneration = 1;
   final Map<String, List<ActivityStep>> _liveActivitySteps =
       <String, List<ActivityStep>>{};
   final Map<String, ChatActivePrompt> _activePrompts =
@@ -119,6 +155,9 @@ final class ChatService {
   int _networkRevision = 0;
   bool _networkChangedDuringConnect = false;
   bool _foreground = true;
+  bool _backgroundSuspended = false;
+  ChatTimerHandle? _backgroundDisconnectTimer;
+  Future<void>? _backgroundDisconnectFuture;
   bool _authenticationFailed = false;
   Future<void>? _pendingEventQueue;
   Future<void>? _backgroundSyncFuture;
@@ -231,7 +270,16 @@ final class ChatService {
       _streamingDraftsController.stream;
 
   Map<String, StreamingDraft> get streamingDrafts =>
-      Map<String, StreamingDraft>.unmodifiable(_streamingDrafts);
+      Map<String, StreamingDraft>.unmodifiable({
+        for (final entry in _streamingDrafts.entries)
+          entry.key: entry.value.toDraft(),
+      });
+
+  bool hasVisibleStreamingDraft(String conversationId) =>
+      _streamingDrafts[conversationId]?.hasNonWhitespace ?? false;
+
+  int streamingDraftGeneration(String conversationId) =>
+      _streamingDrafts[conversationId]?.generation ?? 0;
 
   Stream<Map<String, List<ActivityStep>>> watchLiveActivitySteps() =>
       _liveActivityStepsController.stream;
@@ -317,6 +365,8 @@ final class ChatService {
     if (_disposed) return;
     final replacing = _activeTarget != null;
     _activeTarget = target;
+    _backgroundSuspended = false;
+    _cancelBackgroundDisconnectTimer();
     _cancelReconnectTimer();
     _reconnectAttempt = 0;
     _authenticationFailed = false;
@@ -335,10 +385,43 @@ final class ChatService {
     );
   }
 
-  void setForeground({required bool active}) {
-    if (_foreground == active) return;
-    _foreground = active;
-    if (!active) return;
+  void setForeground({required bool active, bool suspendConnection = false}) {
+    if (!active) {
+      _foreground = false;
+      if (!suspendConnection) {
+        _cancelBackgroundDisconnectTimer();
+        return;
+      }
+      if (_disposed ||
+          _activeTarget == null ||
+          _backgroundSuspended ||
+          _backgroundDisconnectTimer != null) {
+        return;
+      }
+      _backgroundDisconnectTimer = _delayScheduler.schedule(
+        _backgroundDisconnectDelay,
+        () => unawaited(_suspendInBackground()),
+      );
+      return;
+    }
+
+    final wasForeground = _foreground;
+    final wasSuspended = _backgroundSuspended;
+    final hadDisconnectTimer = _backgroundDisconnectTimer != null;
+    final disconnectInFlight = _backgroundDisconnectFuture;
+    _foreground = true;
+    _backgroundSuspended = false;
+    _cancelBackgroundDisconnectTimer();
+    if (wasForeground &&
+        !wasSuspended &&
+        !hadDisconnectTimer &&
+        disconnectInFlight == null) {
+      return;
+    }
+    if (wasSuspended || disconnectInFlight != null) {
+      unawaited(_resumeFromBackground(disconnectInFlight));
+      return;
+    }
     final target = _activeTarget;
     if (target == null) return;
     if (_sessionReady) {
@@ -346,6 +429,52 @@ final class ChatService {
     } else {
       unawaited(reconnectNow());
     }
+  }
+
+  Future<void> _suspendInBackground() async {
+    _backgroundDisconnectTimer = null;
+    if (_disposed || _foreground || _activeTarget == null) {
+      return;
+    }
+    _backgroundSuspended = true;
+    _cancelReconnectTimer();
+    _invalidateHistoryOperations();
+    _clearAllLiveState();
+    _clearAllHistoryStates();
+    if (!_isGatewayConnected && _connectTask == null) {
+      return;
+    }
+    final disconnect = _gatewayClient.disconnect();
+    _backgroundDisconnectFuture = disconnect;
+    try {
+      await disconnect;
+    } finally {
+      if (identical(_backgroundDisconnectFuture, disconnect)) {
+        _backgroundDisconnectFuture = null;
+      }
+    }
+  }
+
+  Future<void> _resumeFromBackground(Future<void>? disconnectInFlight) async {
+    final pendingDisconnect = disconnectInFlight ?? _backgroundDisconnectFuture;
+    if (pendingDisconnect != null) {
+      await pendingDisconnect;
+    }
+    if (_disposed || !_foreground || _backgroundSuspended) {
+      return;
+    }
+    final target = _activeTarget;
+    if (target == null) return;
+    if (_sessionReady) {
+      await _refreshNetwork(target);
+      return;
+    }
+    await reconnectNow();
+  }
+
+  void _cancelBackgroundDisconnectTimer() {
+    _backgroundDisconnectTimer?.cancel();
+    _backgroundDisconnectTimer = null;
   }
 
   Future<void> reconnectNow() async {
@@ -382,6 +511,9 @@ final class ChatService {
       return;
     }
     if (network == ChatNetwork.unknown && previous != ChatNetwork.offline) {
+      return;
+    }
+    if (_backgroundSuspended) {
       return;
     }
     if (_connectTask != null) {
@@ -502,6 +634,8 @@ final class ChatService {
 
   Future<void> disconnect() async {
     _activeTarget = null;
+    _backgroundSuspended = false;
+    _cancelBackgroundDisconnectTimer();
     _cancelReconnectTimer();
     _reconnectAttempt = 0;
     _invalidateHistoryOperations();
@@ -1341,7 +1475,10 @@ final class ChatService {
     _clearAllLiveState();
     _clearAllHistoryStates();
     final target = _activeTarget;
-    if (target == null || !wasConnected || _authenticationFailed) {
+    if (target == null ||
+        !wasConnected ||
+        _authenticationFailed ||
+        _backgroundSuspended) {
       return;
     }
     unawaited(_outbox.resetInFlightToPending(updatedAt: _clock.now()));
@@ -1384,6 +1521,7 @@ final class ChatService {
     final target = _activeTarget;
     if (target == null ||
         _authenticationFailed ||
+        _backgroundSuspended ||
         _connectTask != null ||
         _reconnectTimer != null) {
       return;
@@ -1395,6 +1533,9 @@ final class ChatService {
     ChatGatewayTarget target, {
     bool networkChanged = false,
   }) {
+    if (_backgroundSuspended) {
+      return;
+    }
     if (_network == ChatNetwork.offline) {
       _pauseOffline();
       return;
@@ -1573,14 +1714,17 @@ final class ChatService {
       }
       return;
     }
-    final text = reset
-        ? delta
-        : '${_streamingDrafts[conversationId]?.text ?? ''}$delta';
-    _streamingDrafts[conversationId] = StreamingDraft(
-      conversationId: conversationId,
-      text: text,
-      updatedAt: timestamp,
-    );
+    final existing = reset ? null : _streamingDrafts[conversationId];
+    if (existing != null) {
+      existing.append(delta, timestamp);
+    } else {
+      _streamingDrafts[conversationId] = _StreamingDraftBuffer(
+        conversationId: conversationId,
+        initialText: delta,
+        updatedAt: timestamp,
+        generation: _nextDraftGeneration++,
+      );
+    }
     _emitStreamingDrafts();
   }
 

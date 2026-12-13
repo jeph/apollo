@@ -13,7 +13,9 @@ const waitingForApprovalActivityLabel = 'Waiting for your OK';
 const defaultInitialReconnectDelay = Duration(seconds: 1);
 const defaultMaxReconnectDelay = Duration(seconds: 15);
 const backgroundMaxReconnectDelay = Duration(minutes: 5);
+const defaultBackgroundDisconnectDelay = Duration(seconds: 30);
 const networkChangeDelay = Duration(milliseconds: 350);
+
 const retryTurnCommandText = '/retry';
 const clarifyToolName = 'clarify';
 const approvalToolName = 'approval';

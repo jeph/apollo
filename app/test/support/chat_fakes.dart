@@ -306,6 +306,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   final List<ChatGatewayTarget> connectedTargets = <ChatGatewayTarget>[];
   int syncCount = 0;
   int disconnectCount = 0;
+  Completer<void>? disconnectGate;
 
   final StreamController<ChatGatewayEvent> _eventsController =
       StreamController<ChatGatewayEvent>.broadcast();
@@ -613,6 +614,10 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   @override
   Future<void> disconnect() async {
     disconnectCount++;
+    final gate = disconnectGate;
+    if (gate != null) {
+      await gate.future;
+    }
     _setState(ChatGatewayConnectionState.disconnected);
   }
 
@@ -677,6 +682,7 @@ final class TestChatStack {
     List<ChatActivePrompt>? syncedPrompts,
     List<InboxCard> syncedInbox = const [],
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
+    Duration backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
     int historyPageSize = defaultMessagePageSize,
   }) {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -715,6 +721,7 @@ final class TestChatStack {
       connectivity: connectivity,
       delayScheduler: delayScheduler,
       reconnectPolicy: reconnectPolicy,
+      backgroundDisconnectDelay: backgroundDisconnectDelay,
       historyPageSize: historyPageSize,
     );
     final controller = ChatController(service: service);
@@ -741,6 +748,7 @@ final class TestChatStack {
     List<ChatActivePrompt>? syncedPrompts,
     List<InboxCard> syncedInbox = const [],
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
+    Duration backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
     int historyPageSize = defaultMessagePageSize,
   }) async {
     final stack = TestChatStack.create(
@@ -750,8 +758,10 @@ final class TestChatStack {
       syncedPrompts: syncedPrompts,
       syncedInbox: syncedInbox,
       reconnectPolicy: reconnectPolicy,
+      backgroundDisconnectDelay: backgroundDisconnectDelay,
       historyPageSize: historyPageSize,
     );
+
     await stack.db.customSelect('SELECT 1').get();
     return stack;
   }

@@ -52,11 +52,14 @@ class LiveActivityLine extends StatelessWidget {
       steps: steps,
       expandHeader: true,
       header: ViewportTickerMode(
-        child: _LiveActivityLabel(
-          switcherKey: switcherKey,
-          icon: icon,
-          iconColor: iconColor,
-          label: label,
+        child: AmbientTickerMode(
+          child: _LiveActivityLabel(
+            switcherKey: switcherKey,
+            icon: icon,
+            iconColor: iconColor,
+            label: label,
+            animate: activePrompt == null,
+          ),
         ),
       ),
     );
@@ -69,12 +72,14 @@ class _LiveActivityLabel extends StatefulWidget {
     required this.icon,
     required this.iconColor,
     required this.label,
+    required this.animate,
   });
 
   final Key switcherKey;
   final IconData icon;
   final Color iconColor;
   final String label;
+  final bool animate;
 
   @override
   State<_LiveActivityLabel> createState() => _LiveActivityLabelState();
@@ -91,13 +96,25 @@ class _LiveActivityLabelState extends State<_LiveActivityLabel>
     end: 0.55,
   ).chain(CurveTween(curve: Curves.easeInOut)).animate(_breathe);
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+  void _syncAnimation() {
+    if (!widget.animate || MediaQuery.disableAnimationsOf(context)) {
       _breathe.reset();
     } else if (!_breathe.isAnimating) {
       _breathe.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LiveActivityLabel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animate != widget.animate) {
+      _syncAnimation();
     }
   }
 

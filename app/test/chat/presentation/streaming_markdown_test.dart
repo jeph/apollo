@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 Widget _reply(
   String data, {
   bool streaming = true,
+  int? streamGeneration,
   ApolloMarkdownLinkHandler? onTapLink,
   Key? key,
 }) => MaterialApp(
@@ -17,6 +18,7 @@ Widget _reply(
         data: data,
         selectable: !streaming,
         streaming: streaming,
+        streamGeneration: streamGeneration,
         onTapLink: onTapLink,
       ),
     ),
@@ -149,5 +151,31 @@ void main() {
       expect(selections(), completed);
       expect(code(), highlighted);
     });
+
+    testWidgets(
+      'should preserve settled sections when code contains slice or type '
+      'brackets followed by a colon',
+      (tester) async {
+        const prefix = 'Settled intro\n\n';
+        await tester.pumpWidget(
+          _reply('${prefix}Checking code', streamGeneration: 1),
+        );
+        final intro = tester.widget<Text>(find.text('Settled intro'));
+
+        await tester.pumpWidget(
+          _reply(
+            '$prefix```python\nfor item in items[1:]:\n    pass\n```',
+            streamGeneration: 1,
+          ),
+        );
+        expect(tester.widget<Text>(find.text('Settled intro')), same(intro));
+
+        await tester.pumpWidget(
+          _reply('Replacement after reset', streamGeneration: 2),
+        );
+        expect(find.text('Settled intro'), findsNothing);
+        expect(find.text('Replacement after reset'), findsOneWidget);
+      },
+    );
   });
 }

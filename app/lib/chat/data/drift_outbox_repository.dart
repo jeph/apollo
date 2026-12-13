@@ -3,6 +3,7 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
@@ -28,7 +29,10 @@ final class DriftOutboxRepository implements OutboxRepository {
     SimpleSelectStatement<$OutboxMessagesTableTable, OutboxMessageRow> query,
   ) {
     final files = <String, List<OutgoingAttachment>>{};
-    return query.watch().asyncMap((rows) => _hydrate(rows, files));
+    return query
+        .watch()
+        .asyncMap((rows) => _hydrate(rows, files))
+        .distinct(listsEqual);
   }
 
   Future<List<OutboxMessage>> _hydrate(

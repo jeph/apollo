@@ -246,3 +246,44 @@ class _ViewportTickerModeState extends State<ViewportTickerMode> {
     return TickerMode(enabled: _visible, child: widget.child);
   }
 }
+
+class AmbientTickerMode extends StatefulWidget {
+  const new({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<AmbientTickerMode> createState() => _AmbientTickerModeState();
+}
+
+class _AmbientTickerModeState extends State<AmbientTickerMode>
+    with WidgetsBindingObserver {
+  late bool _active = _isActive(WidgetsBinding.instance.lifecycleState);
+
+  static bool _isActive(AppLifecycleState? state) =>
+      state == null || state == AppLifecycleState.resumed;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = _isActive(state);
+    if (active != _active) {
+      setState(() => _active = active);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      TickerMode(enabled: _active, child: widget.child);
+}
