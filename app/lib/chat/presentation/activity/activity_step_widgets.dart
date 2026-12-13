@@ -184,9 +184,6 @@ class CompletedActivityFold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final hasFailure = steps.any(
-      (step) => step.status == ActivityStepStatus.failed,
-    );
     final summary = formatCompletedActivitySummary(steps);
 
     return _ExpandableActivitySection(
@@ -197,11 +194,9 @@ class CompletedActivityFold extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            hasFailure
-                ? Icons.error_outline_rounded
-                : Icons.check_circle_outline_rounded,
+            Icons.check_circle_outline_rounded,
             size: 16,
-            color: hasFailure ? colors.alert : colors.ink2,
+            color: colors.ink2,
           ),
           const SizedBox(width: 10),
           Flexible(

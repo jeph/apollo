@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -514,14 +515,21 @@ void main() {
           ),
         );
 
-        expect(find.text('Done · 1 step'), findsOneWidget);
+        final summaryIcon = find.byIcon(Icons.check_circle_outline_rounded);
+        expect(tester.widget<Icon>(summaryIcon).color, ApolloColors.latte.ink2);
         await tester.tap(find.text('Done · 1 step'));
         await tester.pumpAndSettle();
 
-        expect(find.text('1m 15s'), findsOneWidget);
-        await tester.tap(
-          find.byKey(const ValueKey<String>('activity-step-row-failed-long')),
+        final failedRow = find.byKey(
+          const ValueKey<String>('activity-step-row-failed-long'),
         );
+        final toolIcon = find.descendant(
+          of: failedRow,
+          matching: find.byType(Icon),
+        );
+        expect(tester.widget<Icon>(toolIcon).color, ApolloColors.latte.alert);
+        expect(find.text('1m 15s'), findsOneWidget);
+        await tester.tap(failedRow);
         await tester.pumpAndSettle();
 
         final detailSheet = find.byType(ActivityStepDetailSheet);
