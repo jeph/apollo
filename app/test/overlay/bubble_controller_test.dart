@@ -196,6 +196,7 @@ void main() {
             'unreadChats': <String>[],
             'selected': 'chat-7',
             'dark': true,
+            'scrim': 0x6B4C4F69,
             'threads': [
               {'id': 'chat-7', 'title': 'Plan'},
             ],
@@ -205,6 +206,7 @@ void main() {
             'unreadChats': <String>[],
             'selected': 'chat-7',
             'dark': true,
+            'scrim': 0x6B4C4F69,
             'threads': [
               {'id': 'chat-7', 'title': 'Revised plan'},
             ],
@@ -214,6 +216,7 @@ void main() {
             'unreadChats': <String>[],
             'selected': 'chat-7',
             'dark': true,
+            'scrim': 0x6B4C4F69,
             'threads': [
               {'id': 'chat-7', 'title': 'Revised plan'},
             ],

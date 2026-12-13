@@ -119,6 +119,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     internal var threads = emptyList<BubbleFace>()
     internal var front = BubbleFace.LAUNCHER
     internal var dark = false
+    internal var scrim = 0
     var onDisabled: (() -> Unit)? = null
 
     fun disable() {

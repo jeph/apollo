@@ -15,6 +15,7 @@ class BubblePanel extends StatelessWidget {
     required this.controller,
     required this.panelKey,
     required this.switcher,
+    required this.animateSelection,
     required this.onSelect,
     required this.onOpenInbox,
     required this.onDismiss,
@@ -24,6 +25,7 @@ class BubblePanel extends StatelessWidget {
   final ChatController controller;
   final GlobalKey panelKey;
   final bool switcher;
+  final bool animateSelection;
   final ValueChanged<String?> onSelect;
   final VoidCallback onOpenInbox;
   final VoidCallback onDismiss;
@@ -86,7 +88,9 @@ class BubblePanel extends StatelessWidget {
   }
 
   Widget _reveal(BuildContext context, Widget child) {
-    if (switcher || MediaQuery.disableAnimationsOf(context)) {
+    if (!animateSelection ||
+        switcher ||
+        MediaQuery.disableAnimationsOf(context)) {
       return child;
     }
     return TweenAnimationBuilder<double>(
