@@ -423,7 +423,13 @@ class _ApolloAdapterCore:
         )
 
     async def send_media(
-        self, chat_id: str, path: str, caption: str | None, name: str | None = None
+        self,
+        chat_id: str,
+        path: str,
+        caption: str | None,
+        name: str | None = None,
+        *,
+        inline_image: bool = False,
     ) -> object:
         if not self._runtime.private_dir or chat_id == inbox_domain.INBOX_CHAT_ID:
             return self._symbols.send_result_cls(
@@ -431,6 +437,8 @@ class _ApolloAdapterCore:
             )
         try:
             upload = await hermes_media.outbound(path, name, self._runtime.private_dir)
+            if inline_image:
+                upload = dataclasses.replace(upload, inline_image=True)
             message_id = await self._runtime.chat_service.on_assistant_attachment(
                 chat_id, upload, caption=caption or ""
             )
@@ -915,7 +923,9 @@ class _ApolloAdapterMixin:
         caption: str | None = None,
         **_kwargs: object,
     ) -> object:
-        return await self._apollo_core.send_media(chat_id, image_url, caption)
+        return await self._apollo_core.send_media(
+            chat_id, image_url, caption, inline_image=True
+        )
 
     async def send_video(
         self,

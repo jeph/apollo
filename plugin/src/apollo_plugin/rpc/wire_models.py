@@ -165,6 +165,9 @@ class AttachmentWire(ApolloWireModel):
     name: str
     mime_type: str
     size_bytes: int = pydantic.Field(gt=0, le=media.MAX_BYTES)
+    inline_image: bool = pydantic.Field(
+        default=False, exclude_if=lambda value: not value
+    )
 
 
 class GetAttachmentParams(ApolloWireModel):
@@ -635,6 +638,7 @@ def attachment_from_domain(attachment: media.Attachment) -> AttachmentWire:
         name=attachment.name,
         mime_type=attachment.mime_type,
         size_bytes=attachment.size_bytes,
+        inline_image=attachment.inline_image,
     )
 
 

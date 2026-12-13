@@ -215,6 +215,11 @@
           "title": "Id",
           "type": "string"
         },
+        "inline_image": {
+          "default": false,
+          "title": "Inline Image",
+          "type": "boolean"
+        },
         "mime_type": {
           "title": "Mime Type",
           "type": "string"

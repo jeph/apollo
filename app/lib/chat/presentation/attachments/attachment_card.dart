@@ -49,16 +49,19 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     return remote == null ? _bytes! : await scope.download(remote);
   }
 
-  Future<void> _open(BuildContext context) {
+  Future<void> _open(BuildContext context, {Future<Uint8List>? download}) {
     final scope = AttachmentScope.of(context);
     return Navigator.of(context).push<void>(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => AttachmentPreview(
-          name: name,
-          mimeType: mimeType,
-          load: () => _load(scope),
-          files: scope.files,
+        builder: (_) => ScaffoldMessenger(
+          child: AttachmentPreview(
+            name: name,
+            mimeType: mimeType,
+            load: () => _load(scope),
+            initialDownload: download,
+            files: scope.files,
+          ),
         ),
       ),
     );
@@ -66,6 +69,19 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
 
   @override
   Widget build(BuildContext context) {
+    final remote = _remote;
+    if (remote != null && remote.inlineImage && mimeType.startsWith('image/')) {
+      final scope = AttachmentScope.of(context);
+      return _InlineImage(
+        key: ValueKey(remote),
+        card: this,
+        load: () => scope.download(remote),
+      );
+    }
+    return _fileCard(context);
+  }
+
+  Widget _fileCard(BuildContext context) {
     final colors = context.apolloColors;
     final draft = onRemove != null;
     final description = _fileSize(size);
@@ -163,8 +179,83 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
       ),
       clipBehavior: Clip.antiAlias,
       child: image && _bytes != null
-          ? attachmentImage(_bytes, thumbnail: true, onError: icon)
+          ? attachmentImage(
+              _bytes,
+              size: AttachmentImageSize.thumbnail,
+              onError: icon,
+            )
           : icon,
+    );
+  }
+}
+
+class _InlineImage extends StatefulWidget {
+  const new({required this.card, required this.load, super.key});
+
+  final AttachmentCard card;
+  final Future<Uint8List> Function() load;
+
+  @override
+  State<_InlineImage> createState() => _InlineImageState();
+}
+
+class _InlineImageState extends State<_InlineImage> {
+  late final Future<Uint8List> _download = widget.load();
+
+  static const _loading = AspectRatio(
+    aspectRatio: 1.6,
+    child: Center(
+      child: SizedBox.square(
+        dimension: 24,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final card = widget.card;
+    final colors = context.apolloColors;
+    final description = _fileSize(card.size);
+    return FutureBuilder<Uint8List>(
+      future: _download,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return card._fileCard(context);
+        final bytes = snapshot.data;
+        final image = bytes == null
+            ? _loading
+            : attachmentImage(
+                bytes,
+                size: AttachmentImageSize.inline,
+                loading: _loading,
+                onError: card._details(colors, description, draft: false),
+              );
+        return Align(
+          widthFactor: 1,
+          alignment: Alignment.centerLeft,
+          child: Semantics(
+            button: true,
+            label: 'View ${card.name}, $description',
+            child: Material(
+              color: colors.raise,
+              borderRadius: BorderRadius.circular(18),
+              clipBehavior: Clip.antiAlias,
+              child: ApolloInkWell(
+                onTap: () => card._open(context, download: _download),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                    maxWidth: 480,
+                    maxHeight: 360,
+                  ),
+                  child: ExcludeSemantics(child: image),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

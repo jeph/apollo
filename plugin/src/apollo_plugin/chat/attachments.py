@@ -18,6 +18,7 @@ class Attachment:
     name: str
     mime_type: str
     size_bytes: int
+    inline_image: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -25,6 +26,7 @@ class Upload:
     name: str
     mime_type: str
     data: bytes = dataclasses.field(repr=False)
+    inline_image: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

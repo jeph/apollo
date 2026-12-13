@@ -188,7 +188,9 @@ void main() {
           'message_id': 7,
           'content': '',
           'timestamp_ms': 1700000000123,
-          'attachments': [metadata],
+          'attachments': [
+            {...metadata, 'inline_image': true},
+          ],
         };
         final downloads = <Object?>[];
         final gateway = await _connectChat((peer) {
@@ -230,7 +232,15 @@ void main() {
           role: ChatMessageRole.assistant,
           content: '',
           createdAt: DateTime.utc(2023, 11, 14, 22, 13, 20, 123),
-          attachments: const [file],
+          attachments: const [
+            ChatAttachment(
+              id: '0123456789abcdef0123456789abcdef',
+              name: 'café.png',
+              mimeType: 'image/png',
+              sizeBytes: 3,
+              inlineImage: true,
+            ),
+          ],
         );
         expect(await event, ChatIncomingMessageEvent(incoming));
         final page = await gateway.client.fetchHistory(

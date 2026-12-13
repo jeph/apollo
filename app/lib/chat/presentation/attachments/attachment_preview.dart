@@ -13,6 +13,7 @@ class AttachmentPreview extends StatefulWidget {
     required this.mimeType,
     required this.load,
     required this.files,
+    this.initialDownload,
     super.key,
   });
 
@@ -20,13 +21,14 @@ class AttachmentPreview extends StatefulWidget {
   final String mimeType;
   final Future<Uint8List> Function() load;
   final AttachmentFiles files;
+  final Future<Uint8List>? initialDownload;
 
   @override
   State<AttachmentPreview> createState() => _AttachmentPreviewState();
 }
 
 class _AttachmentPreviewState extends State<AttachmentPreview> {
-  late Future<Uint8List> _download = widget.load();
+  late Future<Uint8List> _download = widget.initialDownload ?? widget.load();
   bool _saving = false;
 
   Future<void> _save(Uint8List bytes) async {
@@ -121,7 +123,7 @@ class _FileContents extends StatelessWidget {
       return Center(
         child: InteractiveViewer(
           maxScale: 6,
-          child: attachmentImage(bytes, thumbnail: false, onError: unavailable),
+          child: attachmentImage(bytes, onError: unavailable),
         ),
       );
     }
@@ -161,20 +163,33 @@ class _FileContents extends StatelessWidget {
   }
 }
 
+enum AttachmentImageSize {
+  thumbnail(160),
+  inline(1024),
+  full(2048);
+
+  new(this.extent);
+
+  final int extent;
+}
+
 Widget attachmentImage(
   Uint8List bytes, {
-  required bool thumbnail,
   required Widget onError,
+  AttachmentImageSize size = AttachmentImageSize.full,
+  Widget? loading,
 }) {
-  final extent = thumbnail ? 160 : 2048;
   return Image(
     image: ResizeImage(
       MemoryImage(bytes),
-      width: extent,
-      height: extent,
+      width: size.extent,
+      height: size.extent,
       policy: ResizeImagePolicy.fit,
     ),
-    fit: thumbnail ? BoxFit.cover : BoxFit.contain,
+    fit: size == AttachmentImageSize.thumbnail ? BoxFit.cover : BoxFit.contain,
+    frameBuilder: loading == null
+        ? null
+        : (_, child, frame, _) => frame == null ? loading : child,
     errorBuilder: (_, _, _) => onError,
   );
 }

@@ -29,7 +29,9 @@ Future<String> computeHistoryPageFingerprint(
       _appendStepFingerprint(builder, step);
     }
     for (final attachment in message.attachments) {
-      builder.add(ascii.encode('attachment:'));
+      builder.add(
+        ascii.encode(attachment.inlineImage ? 'inline_image:' : 'attachment:'),
+      );
       _appendLengthPrefixed(builder, attachment.id);
       _appendLengthPrefixed(builder, attachment.name);
       _appendLengthPrefixed(builder, attachment.mimeType);

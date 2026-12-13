@@ -33,6 +33,7 @@ class AttachmentRow(sqlalchemy_db.ApolloSqlBase):
     name: sa_orm.Mapped[str]
     mime_type: sa_orm.Mapped[str]
     size_bytes: sa_orm.Mapped[int]
+    inline_image: sa_orm.Mapped[bool]
     data: sa_orm.Mapped[bytes] = cast(
         "sa_orm.Mapped[bytes]", sa_orm.mapped_column(deferred=True)
     )
@@ -50,7 +51,11 @@ def _load_messages(
     for row in session.scalars(query.order_by(AttachmentRow.row_id)):
         existing = messages.get(row.message_key)
         item = attachments.Attachment(
-            row.attachment_id, row.name, row.mime_type, row.size_bytes
+            row.attachment_id,
+            row.name,
+            row.mime_type,
+            row.size_bytes,
+            inline_image=row.inline_image,
         )
         messages[row.message_key] = attachments.Message(
             text=existing.text if existing else (row.caption or ""),
@@ -115,7 +120,11 @@ class SqlAlchemyAttachmentStore:
             items = list(existing)
             for upload in uploads:
                 item = attachments.Attachment(
-                    self._id_factory(), upload.name, upload.mime_type, len(upload.data)
+                    self._id_factory(),
+                    upload.name,
+                    upload.mime_type,
+                    len(upload.data),
+                    inline_image=upload.inline_image,
                 )
                 session.add(
                     AttachmentRow(
@@ -126,6 +135,7 @@ class SqlAlchemyAttachmentStore:
                         name=item.name,
                         mime_type=item.mime_type,
                         size_bytes=item.size_bytes,
+                        inline_image=item.inline_image,
                         data=upload.data,
                     )
                 )

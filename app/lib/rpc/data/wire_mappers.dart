@@ -60,6 +60,7 @@ List<ChatAttachment> _attachmentsFromWire(List<AttachmentWire>? files) {
         name: file.name,
         mimeType: file.mimeType,
         sizeBytes: file.sizeBytes,
+        inlineImage: file.inlineImage ?? false,
       );
       total += file.sizeBytes;
       if (!attachment.isValid || total > maxAttachmentBytes) {

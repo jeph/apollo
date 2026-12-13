@@ -644,12 +644,14 @@ class HistoryMessageWire {
 
 class AttachmentWire {
   final String id;
+  final bool? inlineImage;
   final String mimeType;
   final String name;
   final int sizeBytes;
 
   AttachmentWire({
     required this.id,
+    this.inlineImage,
     required this.mimeType,
     required this.name,
     required this.sizeBytes,
@@ -657,6 +659,7 @@ class AttachmentWire {
 
   factory AttachmentWire.fromJson(Map<String, dynamic> json) => AttachmentWire(
     id: json["id"],
+    inlineImage: json["inline_image"],
     mimeType: json["mime_type"],
     name: json["name"],
     sizeBytes: json["size_bytes"],
@@ -664,6 +667,7 @@ class AttachmentWire {
 
   Map<String, dynamic> toJson() => {
     "id": id,
+    "inline_image": inlineImage,
     "mime_type": mimeType,
     "name": name,
     "size_bytes": sizeBytes,

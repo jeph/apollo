@@ -113,7 +113,9 @@ def compute_page_fingerprint(messages: Sequence[HistoryMessage]) -> str:
         for step in message.steps:
             _update_step_fingerprint(hasher, step)
         for attachment in message.attachments:
-            hasher.update(b"attachment:")
+            hasher.update(
+                b"inline_image:" if attachment.inline_image else b"attachment:"
+            )
             _update_length_prefixed(hasher, attachment.id)
             _update_length_prefixed(hasher, attachment.name)
             _update_length_prefixed(hasher, attachment.mime_type)

@@ -265,7 +265,11 @@ class TestHermesHistoryStore:
                     "thread",
                     attachments.assistant_key(2),
                     "Ready",
-                    (attachments.Upload("first.txt", "text/plain", b"1"),),
+                    (
+                        attachments.Upload(
+                            "photo.jpg", "image/jpeg", b"1", inline_image=True
+                        ),
+                    ),
                 )
             )
             asyncio.run(
@@ -273,7 +277,7 @@ class TestHermesHistoryStore:
                     "thread",
                     attachments.assistant_key(2),
                     "",
-                    (attachments.Upload("second.txt", "text/plain", b"22"),),
+                    (attachments.Upload("photo.jpg", "image/jpeg", b"22"),),
                 )
             )
         finally:
@@ -304,8 +308,10 @@ class TestHermesHistoryStore:
                     "Ready",
                     1700000001000,
                     attachments=(
-                        attachments.Attachment("b" * 32, "first.txt", "text/plain", 1),
-                        attachments.Attachment("c" * 32, "second.txt", "text/plain", 2),
+                        attachments.Attachment(
+                            "b" * 32, "photo.jpg", "image/jpeg", 1, inline_image=True
+                        ),
+                        attachments.Attachment("c" * 32, "photo.jpg", "image/jpeg", 2),
                     ),
                 ),
                 history.HistoryMessage(

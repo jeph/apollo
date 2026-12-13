@@ -9,7 +9,7 @@ from sqlalchemy import orm as sa_orm
 if TYPE_CHECKING:
     import pathlib
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class ApolloSqlBase(sa_orm.DeclarativeBase):

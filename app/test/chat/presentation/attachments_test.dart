@@ -9,6 +9,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:flutter/gestures.dart';
@@ -177,7 +178,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> receiveSkill(WidgetTester tester) async {
+    Future<void> receive(
+      WidgetTester tester,
+      List<ChatAttachment> attachments,
+    ) async {
       stack.controller.openConversation('calendar');
       stack.gatewayClient.emitEvent(
         ChatIncomingMessageEvent(
@@ -187,11 +191,11 @@ void main() {
             role: ChatMessageRole.assistant,
             content: '',
             createdAt: stack.clock.now(),
-            attachments: [received],
+            attachments: attachments,
           ),
         ),
       );
-      await settleLiveStreams(tester);
+      await settleLiveStreams(tester, settleAnimations: false);
     }
 
     testWidgets('should offer only Queue for an attachment during a response', (
@@ -218,6 +222,90 @@ void main() {
       expect(sent.text, '/queue');
       expect(sent.attachments, [skill]);
       expect(find.byTooltip('Stop response'), findsOneWidget);
+    });
+
+    final inline = ChatAttachment(
+      id: 'a39bf9ce67dd4a5ca8a35c6ab346ea15',
+      name: photo.name,
+      mimeType: photo.mimeType,
+      sizeBytes: photo.bytes.length,
+      inlineImage: true,
+    );
+
+    final preview = find.descendant(
+      of: find.byType(AttachmentCard),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is RawImage && widget.image != null,
+      ),
+    );
+
+    Future<void> waitForPreview(WidgetTester tester) async {
+      for (var i = 0; i < 50 && preview.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump();
+      }
+      expect(preview, findsOneWidget);
+    }
+
+    testWidgets(
+      'should display only the inline photo and save it even after disconnect',
+      (tester) async {
+        final file = ChatAttachment(
+          id: received.id,
+          name: 'original.png',
+          mimeType: photo.mimeType,
+          sizeBytes: photo.bytes.length,
+        );
+        stack.gatewayClient.downloads[inline.id] = photo.bytes;
+        await launch(tester);
+        await receive(tester, [inline, file]);
+        expect(find.text(file.name), findsOneWidget);
+        expect(find.text(photo.name), findsNothing);
+        await waitForPreview(tester);
+        stack.gatewayClient.downloads.clear();
+
+        await tester.tap(preview);
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        expect(find.text(photo.name), findsOneWidget);
+        await tester.tap(find.byTooltip('Save file'));
+        await tester.pumpAndSettle();
+        expect(files.saved, [photo]);
+      },
+    );
+
+    testWidgets('should open the inline photo on a desktop click', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1100, 720);
+      stack.gatewayClient.downloads[inline.id] = photo.bytes;
+      await launch(tester);
+      await receive(tester, [inline]);
+      await waitForPreview(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.down(tester.getCenter(preview));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byTooltip('Save file'));
+      await tester.pumpAndSettle();
+      expect(files.saved, [photo]);
+    }, variant: desktop);
+
+    testWidgets('should retry an unavailable inline image from its card', (
+      tester,
+    ) async {
+      await launch(tester);
+      await receive(tester, [inline]);
+      stack.gatewayClient.downloads[inline.id] = photo.bytes;
+      await tester.tap(find.text(photo.name));
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byTooltip('Save file'));
+      await tester.pumpAndSettle();
+      expect(files.saved, [photo]);
     });
 
     testWidgets('should offer both sources in a mobile sheet', (tester) async {
@@ -436,7 +524,7 @@ void main() {
       (tester) async {
         files.documents.add(skill);
         await launch(tester);
-        await receiveSkill(tester);
+        await receive(tester, [received]);
         await tester.enterText(find.byType(TextField), 'Review this');
         await pick(tester, 'Files');
         files.error = const AttachmentSelectionException('Too large');
@@ -462,7 +550,7 @@ void main() {
       'should retry a failed download and save the exact skill source',
       (tester) async {
         await launch(tester);
-        await receiveSkill(tester);
+        await receive(tester, [received]);
         await tester.tap(find.bySemanticsLabel(RegExp('View SKILL.md')));
         await tester.pumpAndSettle();
         expect(find.byTooltip('Save file'), findsNothing);

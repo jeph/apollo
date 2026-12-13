@@ -158,6 +158,7 @@ String? encodeMessageAttachments(List<ChatAttachment> attachments) {
         'name': file.name,
         'mimeType': file.mimeType,
         'sizeBytes': file.sizeBytes,
+        if (file.inlineImage) 'inlineImage': true,
       },
   ]);
 }
@@ -173,6 +174,7 @@ List<ChatAttachment> decodeMessageAttachments(String? encoded) {
           name: file['name']! as String,
           mimeType: file['mimeType']! as String,
           sizeBytes: file['sizeBytes']! as int,
+          inlineImage: file['inlineImage'] as bool? ?? false,
         );
       })
       .toList(growable: false);

@@ -57,6 +57,7 @@ final class ChatAttachment implements AttachmentMetadata {
     required this.name,
     required this.mimeType,
     required this.sizeBytes,
+    this.inlineImage = false,
   });
 
   final String id;
@@ -65,6 +66,7 @@ final class ChatAttachment implements AttachmentMetadata {
   @override
   final String mimeType;
   final int sizeBytes;
+  final bool inlineImage;
 
   bool get isValid =>
       _attachmentId.hasMatch(id) &&
@@ -80,10 +82,11 @@ final class ChatAttachment implements AttachmentMetadata {
           id == other.id &&
           name == other.name &&
           mimeType == other.mimeType &&
-          sizeBytes == other.sizeBytes;
+          sizeBytes == other.sizeBytes &&
+          inlineImage == other.inlineImage;
 
   @override
-  int get hashCode => Object.hash(id, name, mimeType, sizeBytes);
+  int get hashCode => Object.hash(id, name, mimeType, sizeBytes, inlineImage);
 }
 
 @immutable
