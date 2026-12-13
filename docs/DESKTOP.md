@@ -4,7 +4,7 @@
 
 ## Build from source
 
-Install Flutter and the native toolchain for your computer. Run `flutter doctor -v` and `flutter pub get` in `app/`, then choose a build.
+Install Flutter and the native toolchain for your computer. Run `flutter doctor -v` and `flutter pub get` in `app/`. If you changed the app RPC protocol, [regenerate the protocol files](../README.md#protocol-generation) before running or building the app.
 
 | Host | Run locally | Build for production |
 | --- | --- | --- |

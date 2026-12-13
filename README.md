@@ -189,16 +189,20 @@ Run the commands below from the repository root. The local stack needs Docker Co
 
 ### Protocol generation
 
-Python owns both protocols. For encrypted app RPC, edit the Pydantic models in `plugin/src/apollo_plugin/rpc/wire_models.py` and the method and event bindings in `rpc/contract.py`. For plugin ↔ relay control messages, edit the Python definitions under `plugin/src/apollo_plugin/relay/`.
+**Regenerate manually after changing a protocol or its generator.** Flutter, Cargo and Docker builds use the files committed to the repository. They skip generation, so a successful build can still use an outdated contract. If you’re building an unchanged checkout, skip this step.
 
-Regenerate the two JSON schemas and the Rust relay types, then regenerate the Dart models and bindings. Commit the generated files with the Python changes.
+Python owns both protocols. Start with the [app RPC models](plugin/src/apollo_plugin/rpc/wire_models.py) and [method and event bindings](plugin/src/apollo_plugin/rpc/contract.py), or the [relay control models](plugin/src/apollo_plugin/relay/wire_models.py).
+
+Before building or testing, run these commands in order from the repository root. The first exports both schemas and the Rust types. The second reads the app schema and generates the Dart models, serializers and RPC bindings.
 
 ```bash
 uv run --project plugin apollo-export-schema
 (cd app && dart run tool/generate_wire_types.dart)
 ```
 
-Both commands accept `--check` to report stale files without rewriting them. The Dart generator uses the Dart SDK supplied by Flutter.
+Commit any changes to `schema/wire_schema.json`, `schema/relay_schema.json`, `relay/src/mailbox/wire.rs` and `app/lib/rpc/data/wire_types.g.dart` with the source changes. Always regenerate these files instead of editing them by hand.
+
+To check for stale files without rewriting them, run both commands with `--check`. If either check fails, rerun the commands above without `--check` and review the generated changes.
 
 ### Local Docker stack
 
@@ -284,6 +288,8 @@ Paste the code into Apollo Dev. On Android you can skip `adb reverse` by using `
 
 ### Rebuild and clean up
 
+If you changed the plugin ↔ relay protocol, [regenerate the protocol files](#protocol-generation) before rebuilding the relay image.
+
 Restart the Hermes container after editing the mounted Python source. Run `stack up` again after changing dependencies, the relay or `fake-llm`. It runs `docker compose up --build`.
 
 ```bash
@@ -305,6 +311,8 @@ uv run --project dev apollo-dev stack down my-task
 ```
 
 ### Mobile builds
+
+If you changed the app RPC protocol, [regenerate the protocol files](#protocol-generation) before running or building the app.
 
 `dev` is the default flavor. Apollo Dev (`io.jeph.apollo.dev`) and Apollo (`io.jeph.apollo`) can be installed side by side. Only non-release `dev` builds accept `ws://`. The local stack sets `APOLLO_ALLOW_INSECURE_WS=1` for Hermes.
 
