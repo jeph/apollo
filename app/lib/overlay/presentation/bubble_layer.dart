@@ -219,9 +219,10 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(
-          offstage: _visible,
-          child: ExcludeFocus(excluding: _visible, child: widget.child),
+        Visibility(
+          visible: !_visible,
+          maintainState: true,
+          child: widget.child,
         ),
         NoticeHost(
           key: ValueKey((_chat, _visible)),

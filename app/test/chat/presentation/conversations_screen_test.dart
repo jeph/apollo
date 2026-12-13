@@ -260,6 +260,50 @@ void main() {
       expect(client.visibleConversation, 'row-0');
     });
 
+    testWidgets('should animate a cached working row only while in view', (
+      tester,
+    ) async {
+      final now = stack.clock.now();
+      stack.gatewayClient.syncedConversations = [
+        for (var i = 0; i < 24; i++)
+          ChatConversationSummary(
+            conversationId: 'thread-$i',
+            title: 'Chat $i',
+            latestMessageId: i + 1,
+            createdAt: now,
+            updatedAt: now.add(Duration(minutes: i)),
+          ),
+      ];
+      await launch(tester, const Size(1000, 600));
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'thread-23',
+          status: ChatTurnStatus.started,
+          timestamp: now,
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      final spinner = find.byType(
+        CircularProgressIndicator,
+        skipOffstage: false,
+      );
+      expect(spinner.hitTestable(), findsOneWidget);
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      final scroll = Scrollable.of(tester.element(spinner)).position
+        ..jumpTo(160);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(spinner, findsOneWidget);
+      expect(spinner.hitTestable(), findsNothing);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      scroll.jumpTo(0);
+      await tester.pump();
+      await tester.pump();
+      expect(find.bySemanticsLabel(RegExp('Working')), findsOneWidget);
+      expect(tester.binding.hasScheduledFrame, isTrue);
+    });
+
     testWidgets('should replace the unread dot while a chat is working', (
       tester,
     ) async {

@@ -3,6 +3,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
@@ -163,6 +164,125 @@ void main() {
         expect(stack.controller.activeConversationId, isNull);
       },
     );
+    testWidgets('should stop hidden activity frames and resume on collapse', (
+      tester,
+    ) async {
+      await launch(tester);
+      stack.controller.openConversation('trip');
+      await settleLiveStreams(tester);
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'trip',
+          status: ChatTurnStatus.started,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Thinking'), findsOneWidget);
+      expect(tester.binding.hasScheduledFrame, isTrue);
+
+      await event(tester, 'visibility', true);
+      await event(tester, 'select', 'other');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.text('Thinking'), findsNothing);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      await event(tester, 'visibility', false);
+      expect(find.text('Thinking'), findsOneWidget);
+      expect(tester.binding.hasScheduledFrame, isTrue);
+    });
+
+    testWidgets(
+      'should show live bubble replies without rebuilding the hidden reply '
+      'and catch up on collapse',
+      (tester) async {
+        await launch(tester);
+        stack.controller.openConversation('trip');
+        await settleLiveStreams(tester);
+        final now = stack.clock.now();
+        void append(String delta) {
+          stack.gatewayClient.emitEvent(
+            ChatDeltaEvent(
+              conversationId: 'trip',
+              delta: delta,
+              timestamp: now,
+            ),
+          );
+        }
+
+        stack.gatewayClient.emitEvent(
+          ChatTurnEvent(
+            conversationId: 'trip',
+            status: ChatTurnStatus.started,
+            timestamp: now,
+          ),
+        );
+        append('Tokyo');
+        await settleLiveStreams(tester);
+        await tester.enterText(input, '旅 · draft');
+        await tester.pump();
+        final reply = find.byKey(const ValueKey('streaming-reply'));
+        final mainReply = tester.element(reply);
+        final mainChat = tester.element(find.byType(ConversationScreen));
+        await event(tester, 'visibility', true);
+        await event(tester, 'select', 'other');
+        await event(tester, 'select', 'trip');
+        await settleLiveStreams(tester);
+        final bubbleReply = tester.element(reply);
+        var hiddenBuilds = 0;
+        var visibleBuilds = 0;
+        final previous = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (element, builtOnce) {
+          if (element == mainChat || element == mainReply) hiddenBuilds++;
+          if (element == bubbleReply) visibleBuilds++;
+        };
+        try {
+          for (var i = 1; i <= 12; i++) {
+            append(' $i');
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+        } finally {
+          debugOnRebuildDirtyWidget = previous;
+        }
+        expect(visibleBuilds, 12);
+        expect(hiddenBuilds, 0);
+        expect(find.textContaining('11 12'), findsOneWidget);
+        await event(tester, 'visibility', false);
+        expect(tester.element(reply), mainReply);
+        expect(find.textContaining('11 12'), findsOneWidget);
+        expect(find.text('旅 · draft'), findsOneWidget);
+      },
+    );
+
+    testWidgets('should restore a prompt received behind another bubble', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await launch(tester);
+      stack.controller.openConversation('trip');
+      await settleLiveStreams(tester);
+      await event(tester, 'visibility', true);
+      await event(tester, 'select', 'other');
+      stack.gatewayClient.emitEvent(
+        ChatPromptEvent(
+          ChatActivePrompt(
+            promptId: 'clarify:city',
+            conversationId: 'trip',
+            kind: ChatPromptKind.question,
+            timestamp: stack.clock.now(),
+            question: ChatQuestionPrompt(question: 'Which city?'),
+          ),
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Which city?', skipOffstage: false), findsNothing);
+      expect(stack.controller.isConversationUnread('trip'), isTrue);
+      await event(tester, 'visibility', false);
+      expect(find.text('Which city?'), findsOneWidget);
+      expect(stack.controller.isConversationUnread('trip'), isFalse);
+    });
     testWidgets('should keep bubble drafts when the relay is down', (
       tester,
     ) async {

@@ -7,83 +7,30 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
+import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:material_ui/material_ui.dart';
 
-class LiveActivityLine extends StatefulWidget {
+class LiveActivityLine extends StatelessWidget {
   const new({required this.steps, this.activePrompt, super.key});
 
   final List<ActivityStep> steps;
   final ChatActivePrompt? activePrompt;
 
   @override
-  State<LiveActivityLine> createState() => _LiveActivityLineState();
-}
-
-class _LiveActivityLineState extends State<LiveActivityLine>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _breatheController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1800),
-  );
-  late final Animation<double> _breatheOpacity = TweenSequence<double>([
-    TweenSequenceItem<double>(
-      tween: Tween<double>(
-        begin: 1,
-        end: 0.55,
-      ).chain(CurveTween(curve: Curves.easeInOut)),
-      weight: 50,
-    ),
-    TweenSequenceItem<double>(
-      tween: Tween<double>(
-        begin: 0.55,
-        end: 1,
-      ).chain(CurveTween(curve: Curves.easeInOut)),
-      weight: 50,
-    ),
-  ]).animate(_breatheController);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncBreatheAnimation();
-  }
-
-  @override
-  void dispose() {
-    _breatheController.dispose();
-    super.dispose();
-  }
-
-  void _syncBreatheAnimation() {
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _breatheController
-        ..stop()
-        ..value = 0;
-      return;
-    }
-    if (!_breatheController.isAnimating) {
-      _breatheController.repeat();
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final activePrompt = widget.activePrompt;
-    final currentStep = resolveCurrentLiveActivityStep(widget.steps);
+    final currentStep = resolveCurrentLiveActivityStep(steps);
     final IconData icon;
     final Color iconColor;
     final String label;
     final Key switcherKey;
 
-    if (activePrompt != null) {
-      icon = activityStepIconDataForKind(
-        resolveActivePromptIconKind(activePrompt),
-      );
+    if (activePrompt case final prompt?) {
+      icon = activityStepIconDataForKind(resolveActivePromptIconKind(prompt));
       iconColor = colors.accent;
-      label = formatActivePromptLiveLabel(activePrompt);
+      label = formatActivePromptLiveLabel(prompt);
       switcherKey = ValueKey<String>(
-        'live-prompt:${activePrompt.promptId}:${activePrompt.kind.name}',
+        'live-prompt:${prompt.promptId}:${prompt.kind.name}',
       );
     } else {
       icon = activityStepIconDataFor(currentStep);
@@ -102,33 +49,63 @@ class _LiveActivityLineState extends State<LiveActivityLine>
 
     return _ExpandableActivitySection(
       key: const ValueKey<String>('live-activity-line'),
-      steps: widget.steps,
+      steps: steps,
       expandHeader: true,
-      header: _LiveActivityLabel(
-        switcherKey: switcherKey,
-        icon: icon,
-        iconColor: iconColor,
-        label: label,
-        breatheOpacity: _breatheOpacity,
+      header: ViewportTickerMode(
+        child: _LiveActivityLabel(
+          switcherKey: switcherKey,
+          icon: icon,
+          iconColor: iconColor,
+          label: label,
+        ),
       ),
     );
   }
 }
 
-class _LiveActivityLabel extends StatelessWidget {
+class _LiveActivityLabel extends StatefulWidget {
   const new({
     required this.switcherKey,
     required this.icon,
     required this.iconColor,
     required this.label,
-    required this.breatheOpacity,
   });
 
   final Key switcherKey;
   final IconData icon;
   final Color iconColor;
   final String label;
-  final Animation<double> breatheOpacity;
+
+  @override
+  State<_LiveActivityLabel> createState() => _LiveActivityLabelState();
+}
+
+class _LiveActivityLabelState extends State<_LiveActivityLabel>
+    with SingleTickerProviderStateMixin {
+  late final _breathe = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+  late final Animation<double> _opacity = Tween<double>(
+    begin: 1,
+    end: 0.55,
+  ).chain(CurveTween(curve: Curves.easeInOut)).animate(_breathe);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _breathe.reset();
+    } else if (!_breathe.isAnimating) {
+      _breathe.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _breathe.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -154,15 +131,15 @@ class _LiveActivityLabel extends StatelessWidget {
         );
       },
       child: Row(
-        key: switcherKey,
+        key: widget.switcherKey,
         children: [
-          Icon(icon, size: 16, color: iconColor),
+          Icon(widget.icon, size: 16, color: widget.iconColor),
           const SizedBox(width: 10),
           Expanded(
             child: FadeTransition(
-              opacity: breatheOpacity,
+              opacity: _opacity,
               child: Text(
-                label,
+                widget.label,
                 style: ApolloTypography.rowValue(colors)
                     .copyWith(fontSize: 15, height: 20 / 15, color: colors.ink),
                 maxLines: 1,
