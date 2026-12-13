@@ -1714,7 +1714,7 @@
           "items": {
             "$ref": "#/$defs/UploadWire"
           },
-          "maxItems": 8,
+          "maxItems": 25,
           "title": "Attachments",
           "type": "array"
         },

@@ -11,6 +11,14 @@ typedef AttachmentInput = ({
   Future<Uint8List> Function() readAsBytes,
 });
 
+int remainingAttachmentBytes(List<OutgoingAttachment> files) {
+  var remaining = maxAttachmentBytes;
+  for (final file in files) {
+    remaining -= file.bytes.length;
+  }
+  return remaining;
+}
+
 Future<List<OutgoingAttachment>> readAttachments(
   Iterable<AttachmentInput> files,
   List<OutgoingAttachment> existing,
@@ -18,10 +26,7 @@ Future<List<OutgoingAttachment>> readAttachments(
   if (files.length + existing.length > maxAttachmentCount) {
     throw const AttachmentSelectionException(tooManyAttachments);
   }
-  var remaining = maxAttachmentBytes;
-  for (final file in existing) {
-    remaining -= file.bytes.length;
-  }
+  var remaining = remainingAttachmentBytes(existing);
   const tooLarge = AttachmentSelectionException(attachmentsTooLarge);
   final result = <OutgoingAttachment>[];
   for (final file in files) {

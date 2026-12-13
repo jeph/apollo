@@ -103,5 +103,6 @@ class TestOutboundMedia:
         small = attachments.Attachment("tiny", "small.txt", "text/plain", 1)
         assert attachments.fits_message((last,), (existing,))
         assert not attachments.fits_message((last, last), (existing,))
-        assert attachments.fits_message((last,), (small,) * 7)
-        assert not attachments.fits_message((last,), (small,) * 8)
+        full = (small,) * attachments.MAX_COUNT
+        assert attachments.fits_message((last,), full[:-1])
+        assert not attachments.fits_message((last,), full)

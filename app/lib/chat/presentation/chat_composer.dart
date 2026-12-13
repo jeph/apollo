@@ -92,6 +92,10 @@ class _ChatComposerState extends State<ChatComposer> {
   String? _editingId;
   bool get _editing => _editingId != null || (_page?.editingQueued ?? false);
   bool get _busy => _isSubmitting || _picking || _editing;
+  bool get _canAttach =>
+      !_busy &&
+      _attachments.length < maxAttachmentCount &&
+      remainingAttachmentBytes(_attachments) > 0;
   bool get _canEdit =>
       !_busy &&
       !widget.isStopping &&
@@ -202,7 +206,7 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 
   Future<void> _attach(AttachmentLoader load) async {
-    if (_busy) return;
+    if (!_canAttach) return;
     setState(() {
       _localError = null;
       _picking = true;
@@ -412,7 +416,7 @@ class _ChatComposerState extends State<ChatComposer> {
                   padding: EdgeInsets.all(10),
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : AttachmentButton(enabled: !_busy, onSelected: _pick),
+              : AttachmentButton(enabled: _canAttach, onSelected: _pick),
         ),
         const SizedBox(width: 6),
         Expanded(
@@ -492,7 +496,7 @@ class _ChatComposerState extends State<ChatComposer> {
       canRequestFocus: false,
       onKeyEvent: _handleKey,
       child: AttachmentDropTarget(
-        canDrop: () => !_busy && _focusNode.canRequestFocus,
+        canDrop: () => _canAttach && _focusNode.canRequestFocus,
         onDrop: _attach,
         child: ListenableBuilder(
           listenable: _focusNode,

@@ -6,7 +6,7 @@ import unicodedata
 from typing import Protocol
 
 MAX_BYTES = 8 * 1024 * 1024
-MAX_COUNT = 8
+MAX_COUNT = 25
 MAX_NAME_BYTES = 255
 MAX_MIME_LENGTH = 255
 MIME_PATTERN = r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$"

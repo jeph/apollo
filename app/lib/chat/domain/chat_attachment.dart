@@ -4,14 +4,13 @@ import 'dart:typed_data';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
-const maxAttachmentCount = 8;
+const maxAttachmentCount = 25;
 const tooManyAttachments =
     'Attach up to $maxAttachmentCount files per message.';
 const int _bytesPerMiB = 1024 * 1024;
 const int maxAttachmentBytes = 8 * _bytesPerMiB;
-const attachmentSizeLimit = '${maxAttachmentBytes ~/ _bytesPerMiB} MiB';
 const attachmentsTooLarge =
-    'Attachments must total $attachmentSizeLimit or less.';
+    'Attachments must total ${maxAttachmentBytes ~/ _bytesPerMiB} MiB or less.';
 const _maxMetadataLength = 255;
 
 const voiceMemoMimeType = 'audio/mp4';

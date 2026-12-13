@@ -237,7 +237,7 @@ void main() {
       );
     });
 
-    test('should accept an eight-file message exactly at the byte limit and '
+    test('should accept the maximum file count at the byte limit and '
         'reject one extra byte before creating a thread', () async {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);

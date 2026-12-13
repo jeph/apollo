@@ -384,6 +384,53 @@ void main() {
       variant: desktop,
     );
 
+    testWidgets('should allow more photos after removing a file at the count '
+        'limit', (tester) async {
+      files.documents.addAll(List.filled(maxAttachmentCount - 1, skill));
+      files.photos.add(photo);
+      await launch(tester);
+      await pick(tester, 'Files');
+      await pick(tester, 'Photos');
+      await tester.tap(attach);
+      await tester.pumpAndSettle();
+      expect(find.text('Photos'), findsNothing);
+      await tester.tap(find.byTooltip('Remove SKILL.md').first);
+      await tester.pumpAndSettle();
+      await pick(tester, 'Photos');
+      expect(find.byTooltip('Remove sunrise.png'), findsNWidgets(2));
+    });
+
+    testWidgets(
+      'should block picking and dropping at the combined byte limit',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 720);
+        files.photos.add(photo);
+        files.documents.add(
+          OutgoingAttachment(
+            name: 'archive.zip',
+            mimeType: 'application/zip',
+            bytes: Uint8List(maxAttachmentBytes - photo.bytes.length),
+          ),
+        );
+        await launch(tester);
+        await pick(tester, 'Photos');
+        await pick(tester, 'Files');
+        await tester.tap(attach);
+        await tester.pumpAndSettle();
+        expect(find.text('Files'), findsNothing);
+        final center = tester.getCenter(input);
+        await drag(tester, 'entered', [center.dx, center.dy]);
+        expect(find.text('Drop files to attach'), findsNothing);
+        await drag(tester, 'performOperation', ['/extra.txt']);
+        expect(find.text(attachmentsTooLarge), findsNothing);
+        await tester.tap(find.byTooltip('Remove archive.zip'));
+        await tester.pumpAndSettle();
+        await pick(tester, 'Files');
+        expect(find.byTooltip('Remove archive.zip'), findsOneWidget);
+      },
+      variant: desktop,
+    );
+
     testWidgets(
       'should ignore outside drops and preserve the draft on overflow',
       (tester) async {
