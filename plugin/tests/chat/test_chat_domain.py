@@ -640,7 +640,7 @@ class TestChatServiceStreamingAndStop:
                     ),
                     is_update=True,
                 )
-                assert await service.download_attachment("b" * 32) == b"22"
+                assert await service.download_attachment("b" * 32, offset=0) == b"22"
             finally:
                 service.close()
                 engine.dispose()

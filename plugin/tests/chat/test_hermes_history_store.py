@@ -318,7 +318,7 @@ class TestHermesHistoryStore:
                     3, chat_domain.MessageRole.ASSISTANT, "Blocked", 1700000001000
                 ),
             )
-            assert asyncio.run(media.read("c" * 32)) == b"22"
+            assert asyncio.run(media.read("c" * 32, offset=0)) == b"22"
             reversed_order = dataclasses.replace(
                 messages[1], attachments=messages[1].attachments[::-1]
             )

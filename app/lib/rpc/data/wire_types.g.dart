@@ -55,6 +55,8 @@ class ApolloWireSchema {
   final Map<String, dynamic> syncParams;
   final SyncResult syncResult;
   final TurnEventParams turnEventParams;
+  final UploadChunkParams uploadChunkParams;
+  final UploadChunkResult uploadChunkResult;
 
   ApolloWireSchema({
     required this.ackParams,
@@ -101,6 +103,8 @@ class ApolloWireSchema {
     required this.syncParams,
     required this.syncResult,
     required this.turnEventParams,
+    required this.uploadChunkParams,
+    required this.uploadChunkResult,
   });
 
   factory ApolloWireSchema.fromJson(
@@ -170,6 +174,8 @@ class ApolloWireSchema {
         .map((k, v) => MapEntry<String, dynamic>(k, v)),
     syncResult: SyncResult.fromJson(json["sync_result"]),
     turnEventParams: TurnEventParams.fromJson(json["turn_event_params"]),
+    uploadChunkParams: UploadChunkParams.fromJson(json["upload_chunk_params"]),
+    uploadChunkResult: UploadChunkResult.fromJson(json["upload_chunk_result"]),
   );
 
   Map<String, dynamic> toJson() => {
@@ -221,6 +227,8 @@ class ApolloWireSchema {
         .map((k, v) => MapEntry<String, dynamic>(k, v)),
     "sync_result": syncResult.toJson(),
     "turn_event_params": turnEventParams.toJson(),
+    "upload_chunk_params": uploadChunkParams.toJson(),
+    "upload_chunk_result": uploadChunkResult.toJson(),
   };
 }
 
@@ -508,13 +516,14 @@ class DeltaEventParams {
 
 class GetAttachmentParams {
   final String id;
+  final int offset;
 
-  GetAttachmentParams({required this.id});
+  GetAttachmentParams({required this.id, required this.offset});
 
   factory GetAttachmentParams.fromJson(Map<String, dynamic> json) =>
-      GetAttachmentParams(id: json["id"]);
+      GetAttachmentParams(id: json["id"], offset: json["offset"]);
 
-  Map<String, dynamic> toJson() => {"id": id};
+  Map<String, dynamic> toJson() => {"id": id, "offset": offset};
 }
 
 class GetAttachmentResult {
@@ -1639,26 +1648,30 @@ class SendParams {
 }
 
 class UploadWire {
-  final String dataBase64;
+  final String? dataBase64;
   final String mimeType;
   final String name;
+  final int? sizeBytes;
 
   UploadWire({
-    required this.dataBase64,
+    this.dataBase64,
     required this.mimeType,
     required this.name,
+    this.sizeBytes,
   });
 
   factory UploadWire.fromJson(Map<String, dynamic> json) => UploadWire(
     dataBase64: json["data_base64"],
     mimeType: json["mime_type"],
     name: json["name"],
+    sizeBytes: json["size_bytes"],
   );
 
   Map<String, dynamic> toJson() => {
     "data_base64": dataBase64,
     "mime_type": mimeType,
     "name": name,
+    "size_bytes": sizeBytes,
   };
 }
 
@@ -1901,6 +1914,42 @@ final wireTurnStatusValues = EnumValues({
   "started": WireTurnStatus.STARTED,
   "stopped": WireTurnStatus.STOPPED,
 });
+
+class UploadChunkParams {
+  final String clientMessageId;
+  final String dataBase64;
+  final int offset;
+
+  UploadChunkParams({
+    required this.clientMessageId,
+    required this.dataBase64,
+    required this.offset,
+  });
+
+  factory UploadChunkParams.fromJson(Map<String, dynamic> json) =>
+      UploadChunkParams(
+        clientMessageId: json["client_message_id"],
+        dataBase64: json["data_base64"],
+        offset: json["offset"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "client_message_id": clientMessageId,
+    "data_base64": dataBase64,
+    "offset": offset,
+  };
+}
+
+class UploadChunkResult {
+  final int nextOffset;
+
+  UploadChunkResult({required this.nextOffset});
+
+  factory UploadChunkResult.fromJson(Map<String, dynamic> json) =>
+      UploadChunkResult(nextOffset: json["next_offset"]);
+
+  Map<String, dynamic> toJson() => {"next_offset": nextOffset};
+}
 
 class EnumValues<T> {
   Map<String, T> map;

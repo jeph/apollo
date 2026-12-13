@@ -352,7 +352,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
             ),
         )
         return jsonrpc_adapter.JsonRpcNoiseServer(
-            jsonrpc_adapter.build_rpc_methods(rpc_service),
+            rpc_service,
             event_observer=observer,
         )
 
@@ -384,6 +384,17 @@ async def _recv_json(
     assert raw is not None
     parsed: dict[str, Any] = json.loads(raw.decode("utf-8"))
     return parsed
+
+
+async def _request(
+    channel: noise_domain.NoiseEncryptedChannel,
+    method: str,
+    data: dict[str, Any],
+) -> dict[str, Any]:
+    await channel.send_message(
+        jsonrpcclient.request_json(method, params=data, id=1).encode()
+    )
+    return await _recv_json(channel)
 
 
 async def _connect_client(
@@ -631,6 +642,97 @@ class TestChatRpcOverNoise:
                 await _close_sessions(harness, [(None, task)])
 
         asyncio.run(run())
+
+    def test_should_only_dispatch_an_ordered_complete_upload_in_its_own_session(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
+            )
+            peer = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="peer"
+            )
+            unpaired = await _connect_client(
+                harness, psk=harness.pairing_psk, device_id=None, session_id="pairing"
+            )
+            chunk = {"client_message_id": "upload", "offset": 0, "data_base64": "YWJj"}
+            params = {
+                "conversation_id": "thread",
+                "client_message_id": "upload",
+                "text": "",
+                "attachments": [
+                    {"name": "file.txt", "mime_type": "text/plain", "size_bytes": 4}
+                ],
+            }
+
+            try:
+                refused = await _request(unpaired[0], "upload_chunk", chunk)
+                assert refused["error"]["data"]["reason"] == "unauthorized"
+                first = await _request(phone[0], "upload_chunk", chunk)
+                assert first["result"] == {"next_offset": 3}
+                for invalid in (
+                    dict(chunk, offset=1),
+                    dict(chunk, offset=4),
+                    dict(chunk, offset=3, client_message_id="other"),
+                    dict(chunk, offset=3, data_base64="!!!!"),
+                    dict(chunk, offset=attachments.MAX_BYTES - 1),
+                ):
+                    bad = await _request(phone[0], "upload_chunk", invalid)
+                    assert bad["error"]["data"]["reason"] == "invalid_params"
+                incomplete = await _request(phone[0], "send", params)
+                assert incomplete["error"]["data"]["reason"] == "invalid_params"
+                tail = dict(chunk, offset=3, data_base64="ZA==")
+                last = await _request(phone[0], "upload_chunk", tail)
+                assert last["result"] == {"next_offset": 4}
+                stolen = await _request(peer[0], "send", params)
+                assert stolen["error"]["data"]["reason"] == "invalid_params"
+                assert harness.dispatcher.messages == []
+                event = await _request(phone[0], "send", params)
+                assert event["method"] == "message"
+                assert (await _recv_json(phone[0]))["result"]["deduplicated"] is False
+                assert harness.dispatcher.messages[0].attachments == (
+                    attachments.Upload("file.txt", "text/plain", b"abcd"),
+                )
+                part = await _request(
+                    phone[0], "get_attachment", {"id": "1" * 32, "offset": 2}
+                )
+                assert part["result"] == {"data_base64": "Y2Q="}
+                replay = await _request(phone[0], "send", params)
+                assert replay["error"]["data"]["reason"] == "invalid_params"
+            finally:
+                await _close_sessions(harness, [phone, peer, unpaired])
+
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
+
+    def test_should_restart_an_interrupted_upload_from_zero_on_reconnect(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone, task = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
+            )
+            chunk = {"client_message_id": "upload", "offset": 0, "data_base64": "YWJj"}
+            first = await _request(phone, "upload_chunk", chunk)
+            assert first["result"] == {"next_offset": 3}
+            await phone.close()
+            await task
+            reconnect = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="second"
+            )
+            channel = reconnect[0]
+            try:
+                resumed = await _request(channel, "upload_chunk", dict(chunk, offset=3))
+                assert resumed["error"]["data"]["reason"] == "invalid_params"
+                restarted = await _request(channel, "upload_chunk", chunk)
+                assert restarted["result"] == {"next_offset": 3}
+                assert harness.dispatcher.messages == []
+            finally:
+                await _close_sessions(harness, [reconnect])
+
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
 
     def test_should_share_files_only_with_paired_devices_until_deletion(
         self,

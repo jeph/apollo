@@ -5,7 +5,8 @@ import re
 import unicodedata
 from typing import Protocol
 
-MAX_BYTES = 8 * 1024 * 1024
+CHUNK_BYTES = 1024 * 1024
+MAX_BYTES = 128 * 1024 * 1024
 MAX_COUNT = 25
 MAX_NAME_BYTES = 255
 MAX_MIME_LENGTH = 255
@@ -48,7 +49,7 @@ class Store(Protocol):
 
     def list_messages(self, conversation_id: str) -> dict[str, Message]: ...
 
-    async def read(self, attachment_id: str) -> bytes | None: ...
+    async def read(self, attachment_id: str, offset: int) -> bytes | None: ...
 
     def delete(self, conversation_id: str, key: str | None = None) -> None: ...
 

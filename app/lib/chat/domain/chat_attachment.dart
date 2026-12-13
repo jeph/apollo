@@ -8,7 +8,7 @@ const maxAttachmentCount = 25;
 const tooManyAttachments =
     'Attach up to $maxAttachmentCount files per message.';
 const int _bytesPerMiB = 1024 * 1024;
-const int maxAttachmentBytes = 8 * _bytesPerMiB;
+const int maxAttachmentBytes = 128 * _bytesPerMiB;
 const attachmentsTooLarge =
     'Attachments must total ${maxAttachmentBytes ~/ _bytesPerMiB} MiB or less.';
 const _maxMetadataLength = 255;

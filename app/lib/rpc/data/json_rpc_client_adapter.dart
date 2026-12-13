@@ -15,6 +15,8 @@ import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 import 'package:stream_channel/stream_channel.dart';
 
+const _sendAttachmentsFailure = 'Could not send attachments.';
+
 final class JsonRpcClientAdapter implements ApolloRpcClient {
   new(StreamChannel<String> channel) : _peer = json_rpc_2.Peer(channel) {
     _eventsController = StreamController<RpcServerEvent>.broadcast(
@@ -34,6 +36,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   final List<RpcServerEvent> _pendingEvents = <RpcServerEvent>[];
   bool _hasHadListener = false;
   late final Future<void> _listenFuture;
+  Future<void> _stagedSends = Future<void>.value();
 
   @override
   Stream<RpcServerEvent> get events => _eventsController.stream;
@@ -107,29 +110,97 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }) async {
     final error = outgoingAttachmentValidationError(attachments);
     if (error != null) throw InvalidRpcParamsException(error);
-    final params = SendParams(
-      attachments: attachments.isEmpty
-          ? null
-          : await _encodeUploads(attachments),
-      conversationId: conversationId,
-      clientMessageId: clientMessageId,
-      text: text,
-      inboxCardId: inboxCardId,
-    ).toJson();
-    if (inboxCardId == null) {
-      params.remove('inbox_card_id');
+
+    Future<SendReceipt> submit(List<UploadWire>? uploads) {
+      final params = SendParams(
+        attachments: uploads,
+        conversationId: conversationId,
+        clientMessageId: clientMessageId,
+        text: text,
+        inboxCardId: inboxCardId,
+      ).toJson();
+      if (inboxCardId == null) params.remove('inbox_card_id');
+      if (uploads == null) {
+        params.remove('attachments');
+      } else {
+        final files = params['attachments'] as List<Object?>;
+        for (final file in files) {
+          (file! as Map<String, Object?>).removeWhere(
+            (_, value) => value == null,
+          );
+        }
+      }
+      return _callTyped(
+        method: rpcMethodSend,
+        failureMessage: uploads == null ? null : _sendAttachmentsFailure,
+        params: params,
+        parse: (json) => sendReceiptFromWire(SendResult.fromJson(json)),
+      );
     }
-    if (attachments.isEmpty) {
-      params.remove('attachments');
-    }
-    return await _callTyped(
-      method: rpcMethodSend,
-      failureMessage: attachments.isEmpty
-          ? null
-          : 'Could not send attachments.',
-      params: params,
-      parse: (json) => sendReceiptFromWire(SendResult.fromJson(json)),
+
+    if (attachments.isEmpty) return await submit(null);
+    final total = attachments.fold<int>(
+      0,
+      (sum, file) => sum + file.bytes.length,
     );
+    if (total <= rpcAttachmentChunkBytes) {
+      return await submit(await _encodeUploads(attachments));
+    }
+
+    final files = attachments.toList(growable: false);
+    final previous = _stagedSends;
+    final done = Completer<void>();
+    _stagedSends = done.future;
+    try {
+      await previous;
+      final uploads = await _stageUploads(clientMessageId, files);
+      return await submit(uploads);
+    } finally {
+      done.complete();
+    }
+  }
+
+  Future<List<UploadWire>> _stageUploads(
+    String clientMessageId,
+    List<OutgoingAttachment> files,
+  ) async {
+    var offset = 0;
+    final uploads = <UploadWire>[];
+    for (final file in files) {
+      final bytes = file.bytes;
+      for (
+        var start = 0;
+        start < bytes.length;
+        start += rpcAttachmentChunkBytes
+      ) {
+        final end = (start + rpcAttachmentChunkBytes).clamp(0, bytes.length);
+        final chunk = Uint8List.sublistView(bytes, start, end);
+        final result = await _callTyped(
+          method: rpcMethodUploadChunk,
+          params: UploadChunkParams(
+            clientMessageId: clientMessageId,
+            offset: offset,
+            dataBase64: await _encodeChunk(chunk),
+          ).toJson(),
+          parse: UploadChunkResult.fromJson,
+          failureMessage: _sendAttachmentsFailure,
+        );
+        offset += chunk.length;
+        if (result.nextOffset != offset) {
+          throw const RpcTransportException(
+            'Invalid attachment upload offset.',
+          );
+        }
+      }
+      uploads.add(
+        UploadWire(
+          name: file.name,
+          mimeType: file.mimeType,
+          sizeBytes: bytes.length,
+        ),
+      );
+    }
+    return uploads;
   }
 
   @override
@@ -137,13 +208,33 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     if (!attachment.isValid) {
       throw const InvalidRpcParamsException('Invalid attachment.');
     }
+    final first = await _downloadChunk(attachment, 0);
+    if (first.length == attachment.sizeBytes) return first;
+    final bytes = Uint8List(attachment.sizeBytes)..setAll(0, first);
+    var offset = first.length;
+    while (offset < bytes.length) {
+      final chunk = await _downloadChunk(attachment, offset);
+      bytes.setAll(offset, chunk);
+      offset += chunk.length;
+    }
+    return bytes;
+  }
+
+  Future<Uint8List> _downloadChunk(
+    ChatAttachment attachment,
+    int offset,
+  ) async {
     final result = await _callTyped(
       method: rpcMethodGetAttachment,
-      params: GetAttachmentParams(id: attachment.id).toJson(),
+      params: GetAttachmentParams(id: attachment.id, offset: offset).toJson(),
       parse: GetAttachmentResult.fromJson,
       failureMessage: 'Could not retrieve the attachment.',
     );
-    return await _decodeDownload(result.dataBase64, attachment.sizeBytes);
+    final size = (attachment.sizeBytes - offset).clamp(
+      0,
+      rpcAttachmentChunkBytes,
+    );
+    return await _decodeDownload(result.dataBase64, size);
   }
 
   @override
@@ -384,17 +475,31 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 }
 
-Future<List<UploadWire>> _encodeUploads(List<OutgoingAttachment> files) =>
-    Isolate.run(
-      () => [
-        for (final file in files)
-          UploadWire(
-            name: file.name,
-            mimeType: file.mimeType,
-            dataBase64: base64Encode(file.bytes),
-          ),
-      ],
-    );
+Future<List<UploadWire>> _encodeUploads(List<OutgoingAttachment> files) {
+  final uploads = [
+    for (final file in files)
+      (
+        name: file.name,
+        mimeType: file.mimeType,
+        data: TransferableTypedData.fromList([file.bytes]),
+      ),
+  ];
+  return Isolate.run(
+    () => [
+      for (final upload in uploads)
+        UploadWire(
+          name: upload.name,
+          mimeType: upload.mimeType,
+          dataBase64: base64Encode(upload.data.materialize().asUint8List()),
+        ),
+    ],
+  );
+}
+
+Future<String> _encodeChunk(Uint8List chunk) {
+  final data = TransferableTypedData.fromList([chunk]);
+  return Isolate.run(() => base64Encode(data.materialize().asUint8List()));
+}
 
 Future<Uint8List> _decodeDownload(String encoded, int expectedSize) =>
     Isolate.run(() {

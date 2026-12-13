@@ -7,6 +7,7 @@ from typing import Annotated, TypeAlias
 import pydantic
 
 from apollo_plugin.chat import attachments as media
+from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.rpc import domain as rpc_domain
 
 REASON_UNSUPPORTED_PROTOCOL_VERSION = "unsupported_protocol_version"
@@ -146,7 +147,23 @@ class AckResult(ApolloWireModel):
 
 
 _AttachmentId: TypeAlias = Annotated[str, pydantic.Field(pattern="^[0-9a-f]{32}$")]
-_MAX_BASE64_LENGTH = 4 * ((media.MAX_BYTES + 2) // 3)
+_MAX_BASE64_LENGTH = 4 * ((media.CHUNK_BYTES + 2) // 3)
+_Offset: TypeAlias = Annotated[int, pydantic.Field(ge=0, lt=media.MAX_BYTES)]
+
+
+class UploadChunkParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
+    client_message_id: str = pydantic.Field(
+        min_length=1, max_length=chat_domain.MAX_IDENTIFIER_LENGTH
+    )
+    offset: _Offset
+    data_base64: str = pydantic.Field(
+        min_length=4, max_length=_MAX_BASE64_LENGTH, repr=False
+    )
+
+
+class UploadChunkResult(ApolloWireModel):
+    next_offset: int = pydantic.Field(gt=0, le=media.MAX_BYTES)
 
 
 class UploadWire(ApolloWireModel):
@@ -155,8 +172,15 @@ class UploadWire(ApolloWireModel):
     mime_type: str = pydantic.Field(
         pattern=media.MIME_PATTERN, max_length=media.MAX_MIME_LENGTH
     )
-    data_base64: str = pydantic.Field(
-        min_length=4, max_length=_MAX_BASE64_LENGTH, repr=False
+    data_base64: str | None = pydantic.Field(
+        default=None,
+        min_length=4,
+        max_length=_MAX_BASE64_LENGTH,
+        repr=False,
+        exclude_if=lambda value: value is None,
+    )
+    size_bytes: int | None = pydantic.Field(
+        default=None, gt=0, le=media.MAX_BYTES, exclude_if=lambda value: value is None
     )
 
 
@@ -173,10 +197,11 @@ class AttachmentWire(ApolloWireModel):
 class GetAttachmentParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
     id: _AttachmentId
+    offset: _Offset = 0
 
 
 class GetAttachmentResult(ApolloWireModel):
-    data_base64: str = pydantic.Field(repr=False)
+    data_base64: str = pydantic.Field(max_length=_MAX_BASE64_LENGTH, repr=False)
 
 
 class SendParams(ApolloWireModel):
@@ -552,6 +577,8 @@ class ApolloWireSchema(ApolloWireModel):
     ack_result: AckResult
     send_params: SendParams
     send_result: SendResult
+    upload_chunk_params: UploadChunkParams
+    upload_chunk_result: UploadChunkResult
     get_attachment_params: GetAttachmentParams
     get_attachment_result: GetAttachmentResult
     stop_params: StopParams
@@ -667,7 +694,7 @@ def attachment_from_domain(attachment: media.Attachment) -> AttachmentWire:
 def get_attachment_params_to_domain(
     params: GetAttachmentParams,
 ) -> rpc_domain.GetAttachmentRequest:
-    return rpc_domain.GetAttachmentRequest(id=params.id)
+    return rpc_domain.GetAttachmentRequest(id=params.id, offset=params.offset)
 
 
 def get_attachment_result_from_domain(
@@ -678,22 +705,48 @@ def get_attachment_result_from_domain(
     )
 
 
-def _decode_upload(upload: UploadWire) -> media.Upload:
+def decode_chunk(encoded: str) -> bytes:
     try:
-        data = base64.b64decode(upload.data_base64, validate=True)
+        data = base64.b64decode(encoded, validate=True)
     except ValueError as exc:
         msg = "invalid attachment encoding"
         raise rpc_domain.InvalidParamsError(msg) from exc
-    return media.Upload(name=upload.name, mime_type=upload.mime_type, data=data)
+    if not 0 < len(data) <= media.CHUNK_BYTES:
+        msg = "invalid chunk size"
+        raise rpc_domain.InvalidParamsError(msg)
+    return data
 
 
-def send_params_to_domain(params: SendParams) -> rpc_domain.SendRequest:
+def staged_sizes(items: list[UploadWire]) -> list[int]:
+    sizes: list[int] = []
+    for item in items:
+        if item.size_bytes is None or item.data_base64 is not None:
+            msg = "invalid staged attachment"
+            raise rpc_domain.InvalidParamsError(msg)
+        sizes.append(item.size_bytes)
+    return sizes
+
+
+def _inline_bytes(item: UploadWire) -> bytes:
+    if item.data_base64 is None or item.size_bytes is not None:
+        msg = "invalid inline attachment"
+        raise rpc_domain.InvalidParamsError(msg)
+    return decode_chunk(item.data_base64)
+
+
+def send_params_to_domain(
+    params: SendParams, staged: tuple[bytes, ...] = ()
+) -> rpc_domain.SendRequest:
+    data = staged or tuple(_inline_bytes(item) for item in params.attachments)
     return rpc_domain.SendRequest(
         conversation_id=params.conversation_id,
         client_message_id=params.client_message_id,
         text=params.text,
         inbox_card_id=params.inbox_card_id,
-        attachments=tuple(_decode_upload(item) for item in params.attachments),
+        attachments=tuple(
+            media.Upload(item.name, item.mime_type, payload)
+            for item, payload in zip(params.attachments, data, strict=True)
+        ),
     )
 
 

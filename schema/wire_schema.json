@@ -230,7 +230,7 @@
         },
         "size_bytes": {
           "exclusiveMinimum": 0,
-          "maximum": 8388608,
+          "maximum": 134217728,
           "title": "Size Bytes",
           "type": "integer"
         }
@@ -683,10 +683,18 @@
           "pattern": "^[0-9a-f]{32}$",
           "title": "Id",
           "type": "string"
+        },
+        "offset": {
+          "default": 0,
+          "exclusiveMaximum": 134217728,
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
         }
       },
       "required": [
-        "id"
+        "id",
+        "offset"
       ],
       "title": "GetAttachmentParams",
       "type": "object"
@@ -694,6 +702,7 @@
     "GetAttachmentResult": {
       "properties": {
         "data_base64": {
+          "maxLength": 1398104,
           "title": "Data Base64",
           "type": "string"
         }
@@ -2149,14 +2158,67 @@
       "title": "TurnEventParams",
       "type": "object"
     },
+    "UploadChunkParams": {
+      "additionalProperties": false,
+      "properties": {
+        "client_message_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Client Message Id",
+          "type": "string"
+        },
+        "data_base64": {
+          "maxLength": 1398104,
+          "minLength": 4,
+          "title": "Data Base64",
+          "type": "string"
+        },
+        "offset": {
+          "exclusiveMaximum": 134217728,
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "client_message_id",
+        "offset",
+        "data_base64"
+      ],
+      "title": "UploadChunkParams",
+      "type": "object"
+    },
+    "UploadChunkResult": {
+      "properties": {
+        "next_offset": {
+          "exclusiveMinimum": 0,
+          "maximum": 134217728,
+          "title": "Next Offset",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "next_offset"
+      ],
+      "title": "UploadChunkResult",
+      "type": "object"
+    },
     "UploadWire": {
       "additionalProperties": false,
       "properties": {
         "data_base64": {
-          "maxLength": 11184812,
-          "minLength": 4,
-          "title": "Data Base64",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 1398104,
+              "minLength": 4,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data Base64"
         },
         "mime_type": {
           "maxLength": 255,
@@ -2169,12 +2231,25 @@
           "minLength": 1,
           "title": "Name",
           "type": "string"
+        },
+        "size_bytes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 134217728,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size Bytes"
         }
       },
       "required": [
         "name",
-        "mime_type",
-        "data_base64"
+        "mime_type"
       ],
       "title": "UploadWire",
       "type": "object"
@@ -2395,6 +2470,12 @@
     },
     "turn_event_params": {
       "$ref": "#/$defs/TurnEventParams"
+    },
+    "upload_chunk_params": {
+      "$ref": "#/$defs/UploadChunkParams"
+    },
+    "upload_chunk_result": {
+      "$ref": "#/$defs/UploadChunkResult"
     }
   },
   "required": [
@@ -2412,6 +2493,8 @@
     "ack_result",
     "send_params",
     "send_result",
+    "upload_chunk_params",
+    "upload_chunk_result",
     "get_attachment_params",
     "get_attachment_result",
     "stop_params",

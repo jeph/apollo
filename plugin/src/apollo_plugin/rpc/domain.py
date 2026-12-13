@@ -22,6 +22,7 @@ METHOD_CONFIRM_PUSH = "confirm_push"
 METHOD_CLEAR_PUSH = "clear_push"
 METHOD_ACK = "ack"
 METHOD_SEND = "send"
+METHOD_UPLOAD_CHUNK = "upload_chunk"
 METHOD_GET_ATTACHMENT = "get_attachment"
 METHOD_STOP = "stop"
 METHOD_CANCEL_QUEUED = "cancel_queued"
@@ -185,6 +186,7 @@ class CancelQueuedResponse:
 @dataclasses.dataclass(frozen=True)
 class GetAttachmentRequest:
     id: str
+    offset: int = 0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -737,10 +739,10 @@ class CoreRpcService:
     async def handle_ack(self, request: AckRequest) -> AckResponse:
         return await self._require_push_handler().handle_ack(request)
 
-    async def handle_send(self, request: SendRequest) -> SendResponse:
+    def require_send_handler(self) -> SendHandler:
         if self._send_handler is None:
             raise UnauthorizedError
-        return await self._send_handler.handle_send(request)
+        return self._send_handler
 
     async def handle_get_attachment(
         self, request: GetAttachmentRequest

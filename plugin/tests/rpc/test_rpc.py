@@ -196,7 +196,7 @@ async def _push_rpc(
     )
     server = jsonrpc_adapter.JsonRpcNoiseSession(
         resp_ch,
-        jsonrpc_adapter.build_rpc_methods(service),
+        service,
     )
     server_task = asyncio.create_task(server.serve())
     try:
@@ -234,7 +234,7 @@ def _make_session_handler(
             ),
         )
         return jsonrpc_adapter.JsonRpcNoiseServer(
-            jsonrpc_adapter.build_rpc_methods(rpc_service),
+            rpc_service,
             event_observer=observer,
         )
 
@@ -357,6 +357,8 @@ class TestWireSchemaExport:
             "AttachmentWire",
             "BeginPushParams",
             "BeginPushResult",
+            "CancelQueuedParams",
+            "CancelQueuedResult",
             "ChoicePickerOptionWire",
             "ChoicePickerPromptWire",
             "ClearPushParams",
@@ -384,6 +386,7 @@ class TestWireSchemaExport:
             "ModelPickerProviderWire",
             "PairParams",
             "PairResult",
+            "PendingMessageParams",
             "PromptChoiceWire",
             "PromptClosedEventParams",
             "PromptEventParams",
@@ -406,6 +409,8 @@ class TestWireSchemaExport:
             "SyncParams",
             "SyncResult",
             "TurnEventParams",
+            "UploadChunkParams",
+            "UploadChunkResult",
             "UploadWire",
             "WireConversationAction",
             "WireMessageRole",
@@ -571,7 +576,7 @@ class TestJsonRpcNoiseSession:
             service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                jsonrpc_adapter.build_rpc_methods(service),
+                service,
             )
             server_task = asyncio.create_task(server.serve())
 
@@ -613,7 +618,7 @@ class TestJsonRpcNoiseSession:
             )
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                jsonrpc_adapter.build_rpc_methods(service),
+                service,
             )
             server_task = asyncio.create_task(server.serve())
 
@@ -646,7 +651,7 @@ class TestJsonRpcNoiseSession:
             service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                jsonrpc_adapter.build_rpc_methods(service),
+                service,
             )
             server_task = asyncio.create_task(server.serve())
 
@@ -732,7 +737,7 @@ class TestJsonRpcNoiseSession:
             service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                jsonrpc_adapter.build_rpc_methods(service),
+                service,
             )
             server_task = asyncio.create_task(server.serve())
 
@@ -791,9 +796,7 @@ class TestJsonRpcNoiseSession:
                     read_inbox_handler=_ReadInboxHandler(),
                 ),
             )
-            session = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch, jsonrpc_adapter.build_rpc_methods(service)
-            )
+            session = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
             server_task = asyncio.create_task(session.serve())
             try:
                 async with asyncio.timeout(1):
@@ -896,7 +899,7 @@ class TestJsonRpcNoiseSession:
             )
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                jsonrpc_adapter.build_rpc_methods(service),
+                service,
             )
             server_task = asyncio.create_task(server.serve())
 
@@ -915,7 +918,7 @@ class TestJsonRpcNoiseSession:
             service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                jsonrpc_adapter.build_rpc_methods(service),
+                service,
             )
             server_task = asyncio.create_task(server.serve())
 
@@ -939,7 +942,7 @@ class TestJsonRpcNoiseSession:
             service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                jsonrpc_adapter.build_rpc_methods(service),
+                service,
             )
             server_task = asyncio.create_task(server.serve())
 
@@ -974,7 +977,7 @@ class TestJsonRpcNoiseSession:
             service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                jsonrpc_adapter.build_rpc_methods(service),
+                service,
             )
             server_task = asyncio.create_task(server.serve())
 
@@ -1005,7 +1008,7 @@ class TestJsonRpcNoiseSession:
             service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                jsonrpc_adapter.build_rpc_methods(service),
+                service,
             )
 
             large_text = "🚀 Apollo notification — 日本語 & café\n" * 4000

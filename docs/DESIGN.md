@@ -651,7 +651,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 ### Attachments
 
-A chat message can include photos and files with an optional caption. Hermes can also send files to the conversation. The phone requests a file when the user opens its card. Downloads and uploads share the encrypted chat connection. A message can carry up to 25 attachments totaling 8 MiB.
+A chat message can include photos and files with an optional caption. Hermes can also send files to the conversation. The phone requests a file when the user opens its card. Downloads and uploads share the encrypted chat connection. A message can carry up to 25 attachments totaling 128 MiB. Apollo transfers large attachments in chunks. If the connection drops before a message is sent, the app retries the upload from the beginning.
 
 ## Deferred
 - Push on Android without Google Play services (UnifiedPush).

@@ -495,10 +495,12 @@ class ChatService:
             inbound.attachments,
         )
 
-    async def download_attachment(self, attachment_id: str) -> bytes | None:
+    async def download_attachment(
+        self, attachment_id: str, offset: int
+    ) -> bytes | None:
         if self._attachments is None:
             raise GatewayUnavailableError
-        return await self._attachments.read(attachment_id)
+        return await self._attachments.read(attachment_id, offset)
 
     async def _dispatch(
         self, inbound: InboundChatMessage, card_id: int | None

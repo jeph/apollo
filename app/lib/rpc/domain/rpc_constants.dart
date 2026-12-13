@@ -1,10 +1,12 @@
 const apolloProtocolVersion = 1;
+const int rpcAttachmentChunkBytes = 1024 * 1024;
 
 const rpcMethodHello = 'hello';
 const rpcMethodPair = 'pair';
 const rpcMethodBeginPush = 'begin_push';
 const rpcMethodConfirmPush = 'confirm_push';
 const rpcMethodClearPush = 'clear_push';
+const rpcMethodUploadChunk = 'upload_chunk';
 const rpcMethodSend = 'send';
 const rpcMethodGetAttachment = 'get_attachment';
 const rpcMethodStop = 'stop';

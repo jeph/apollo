@@ -393,7 +393,7 @@ class _Harness:
                 ),
             )
             return jsonrpc_adapter.JsonRpcNoiseServer(
-                jsonrpc_adapter.build_rpc_methods(rpc_svc),
+                rpc_svc,
                 event_observer=self.event_hub if is_authed else None,
             )
 
@@ -707,7 +707,7 @@ class TestPlatformPromptHooksAndRpc:
             dummy_channel: Any = object()
             session = jsonrpc_adapter.JsonRpcNoiseSession(
                 dummy_channel,
-                jsonrpc_adapter.build_rpc_methods(service),
+                service,
             )
             req = jsonrpcclient.request_json(
                 rpc_domain.METHOD_RESPOND,

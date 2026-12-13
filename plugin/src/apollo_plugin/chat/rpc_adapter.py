@@ -62,7 +62,9 @@ class ChatRpcAdapter:
         request: rpc_domain.GetAttachmentRequest,
     ) -> rpc_domain.GetAttachmentResponse:
         try:
-            data = await self._chat_service.download_attachment(request.id)
+            data = await self._chat_service.download_attachment(
+                request.id, request.offset
+            )
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
         if data is None:

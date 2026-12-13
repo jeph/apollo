@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import sqlite3
 from typing import TYPE_CHECKING, cast
 
 import sqlalchemy.exc
@@ -76,7 +77,7 @@ class SqlAlchemyAttachmentStore:
         try:
             with self._sessions.begin() as session:
                 yield session
-        except sqlalchemy.exc.SQLAlchemyError as exc:
+        except (sqlalchemy.exc.SQLAlchemyError, sqlite3.Error) as exc:
             msg = "Attachment storage unavailable"
             raise chat_domain.GatewayUnavailableError(msg) from exc
 
@@ -152,16 +153,29 @@ class SqlAlchemyAttachmentStore:
         with self._transaction() as session:
             return _load_messages(session, conversation_id)
 
-    async def read(self, attachment_id: str) -> bytes | None:
-        return await asyncio.to_thread(self._read, attachment_id)
+    async def read(self, attachment_id: str, offset: int) -> bytes | None:
+        return await asyncio.to_thread(self._read, attachment_id, offset)
 
-    def _read(self, attachment_id: str) -> bytes | None:
+    def _read(self, attachment_id: str, offset: int) -> bytes | None:
         with self._transaction() as session:
-            return session.scalar(
-                sqlalchemy.select(AttachmentRow.data).where(
+            session.execute(sqlalchemy.text("BEGIN"))
+            row_id = session.scalar(
+                sqlalchemy.select(AttachmentRow.row_id).where(
                     AttachmentRow.attachment_id == attachment_id
                 )
             )
+            if row_id is None:
+                return None
+            connection = cast(
+                "sqlite3.Connection", session.connection().connection.driver_connection
+            )
+            with connection.blobopen(
+                AttachmentRow.__tablename__, "data", row_id, readonly=True
+            ) as blob:
+                if offset >= len(blob):
+                    return b""
+                blob.seek(offset)
+                return blob.read(attachments.CHUNK_BYTES)
 
     def delete(self, conversation_id: str, key: str | None = None) -> None:
         statement = sqlalchemy.delete(AttachmentRow).where(

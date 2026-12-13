@@ -339,7 +339,7 @@ def _build_platform_runtime(
             handlers=handlers,
         )
         return jsonrpc_adapter.JsonRpcNoiseServer(
-            jsonrpc_adapter.build_rpc_methods(rpc_service),
+            rpc_service,
             event_observer=observer,
             max_pending_pushes=ctx.runtime_config.limits.max_pending_pushes,
         )

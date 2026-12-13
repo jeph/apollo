@@ -255,7 +255,7 @@ void main() {
           [0, 255, 128],
         );
         expect(downloads, [
-          {'id': file.id},
+          {'id': file.id, 'offset': 0},
         ]);
       },
     );
@@ -276,9 +276,9 @@ void main() {
     }
 
     test(
-      'should preserve binary data across multiple encrypted frames',
+      'should keep a full chunk inline across multiple encrypted frames',
       () async {
-        final bytes = Uint8List(noiseMaxChunkPayloadBytes + 1)
+        final bytes = Uint8List(rpcAttachmentChunkBytes)
           ..first = 254
           ..last = 192;
         final gateway = await _connectChat((peer) {
@@ -318,6 +318,223 @@ void main() {
         expect(retrieved, bytes);
       },
     );
+
+    test('should round-trip a large file with a partial last chunk', () async {
+      final bytes = Uint8List(rpcAttachmentChunkBytes + 3)
+        ..first = 254
+        ..[rpcAttachmentChunkBytes - 1] = 71
+        ..[rpcAttachmentChunkBytes] = 128
+        ..last = 255;
+      final chunks = <int, String>{};
+      final uploads = <Object?>[];
+      final downloads = <Object?>[];
+      final gateway = await _connectChat((peer) {
+        peer
+          ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
+            final offset = params['offset'].asInt;
+            final data = params['data_base64'].asString;
+            chunks[offset] = data;
+            final size = base64Decode(data).length;
+            uploads.add((params['client_message_id'].asString, offset, size));
+            return {'next_offset': offset + size};
+          })
+          ..registerMethod('send', (json_rpc_2.Parameters params) {
+            uploads.add(params.asMap);
+            return {
+              'conversation_id': 'thread',
+              'client_message_id': 'post',
+              'deduplicated': false,
+              'attachments': [
+                {...metadata, 'size_bytes': bytes.length},
+              ],
+            };
+          })
+          ..registerMethod('get_attachment', (json_rpc_2.Parameters params) {
+            downloads.add(params.asMap);
+            return {'data_base64': chunks[params['offset'].asInt]};
+          });
+      });
+
+      final receipt = await gateway.client.sendMessage(
+        conversationId: 'thread',
+        clientMessageId: 'post',
+        text: 'caption',
+        inboxCardId: 7,
+        attachments: [
+          OutgoingAttachment(
+            name: file.name,
+            mimeType: file.mimeType,
+            bytes: bytes,
+          ),
+        ],
+      );
+      final retrieved = await gateway.client.downloadAttachment(
+        receipt.attachments.single,
+      );
+
+      expect(uploads, [
+        ('post', 0, rpcAttachmentChunkBytes),
+        ('post', rpcAttachmentChunkBytes, 3),
+        {
+          'conversation_id': 'thread',
+          'client_message_id': 'post',
+          'text': 'caption',
+          'inbox_card_id': 7,
+          'attachments': [
+            {
+              'name': file.name,
+              'mime_type': file.mimeType,
+              'size_bytes': bytes.length,
+            },
+          ],
+        },
+      ]);
+      expect(downloads, [
+        {'id': file.id, 'offset': 0},
+        {'id': file.id, 'offset': rpcAttachmentChunkBytes},
+      ]);
+      expect(retrieved, bytes);
+    });
+
+    test(
+      'should serialize staged sends even after a chunk is rejected',
+      () async {
+        final requests = <Object?>[];
+        final gateway = await _connectChat((peer) {
+          peer
+            ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
+              final offset = params['offset'].asInt;
+              final data = base64Decode(params['data_base64'].asString);
+              final id = params['client_message_id'].asString;
+              requests.add((id, offset, data.length, data.first));
+              if (id == 'rejected') {
+                throw json_rpc_2.RpcException(-32602, 'Bad upload');
+              }
+              return {'next_offset': offset + data.length};
+            })
+            ..registerMethod('send', (json_rpc_2.Parameters params) {
+              final id = params['client_message_id'].asString;
+              requests.add({id: params['attachments'].asList});
+              return {
+                'conversation_id': 'thread',
+                'client_message_id': id,
+                'deduplicated': false,
+              };
+            });
+        });
+        final files = [
+          OutgoingAttachment(
+            name: 'a.txt',
+            mimeType: 'text/plain',
+            bytes: Uint8List.fromList([65, 66]),
+          ),
+          OutgoingAttachment(
+            name: file.name,
+            mimeType: file.mimeType,
+            bytes: Uint8List(rpcAttachmentChunkBytes)..first = 99,
+          ),
+        ];
+        Future<ChatSendReceipt> send(String id) => gateway.client.sendMessage(
+          conversationId: 'thread',
+          clientMessageId: id,
+          text: '',
+          attachments: files,
+        );
+
+        const manifest = [
+          {'name': 'a.txt', 'mime_type': 'text/plain', 'size_bytes': 2},
+          {
+            'name': 'café.png',
+            'mime_type': 'image/png',
+            'size_bytes': rpcAttachmentChunkBytes,
+          },
+        ];
+
+        await Future.wait<void>([
+          expectLater(
+            send('rejected'),
+            throwsA(isA<ChatSendRejectedException>()),
+          ),
+          send('one'),
+          send('two'),
+        ]);
+
+        expect(requests, [
+          ('rejected', 0, 2, 65),
+          ('one', 0, 2, 65),
+          ('one', 2, rpcAttachmentChunkBytes, 99),
+          {'one': manifest},
+          ('two', 0, 2, 65),
+          ('two', 2, rpcAttachmentChunkBytes, 99),
+          {'two': manifest},
+        ]);
+      },
+    );
+
+    test('should abandon the upload on an unexpected next offset', () async {
+      final requests = <String>[];
+      final gateway = await _connectChat((peer) {
+        peer
+          ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
+            requests.add('chunk at ${params['offset'].asInt}');
+            return {'next_offset': 0};
+          })
+          ..registerMethod('send', (json_rpc_2.Parameters _) {
+            requests.add('send');
+            return <String, Object?>{};
+          });
+      });
+
+      await expectLater(
+        gateway.client.sendMessage(
+          conversationId: 'thread',
+          clientMessageId: 'post',
+          text: '',
+          attachments: [
+            OutgoingAttachment(
+              name: 'a.txt',
+              mimeType: 'text/plain',
+              bytes: Uint8List.fromList([65]),
+            ),
+            OutgoingAttachment(
+              name: file.name,
+              mimeType: file.mimeType,
+              bytes: Uint8List(rpcAttachmentChunkBytes),
+            ),
+          ],
+        ),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+      expect(requests, ['chunk at 0']);
+    });
+
+    test(
+      'should reject a truncated final chunk with valid base64 padding',
+      () async {
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod('get_attachment', (json_rpc_2.Parameters params) {
+            return {
+              'data_base64': params['offset'].asInt == 0
+                  ? base64Encode(Uint8List(rpcAttachmentChunkBytes))
+                  : 'AQI=',
+            };
+          });
+        });
+
+        await expectLater(
+          gateway.client.downloadAttachment(
+            ChatAttachment(
+              id: file.id,
+              name: file.name,
+              mimeType: file.mimeType,
+              sizeBytes: rpcAttachmentChunkBytes + 3,
+            ),
+          ),
+          throwsA(isA<ChatAttachmentUnavailableException>()),
+        );
+      },
+    );
+
     test('should leave the gateway connected after a missing file', () async {
       final gateway = await _connectChat((peer) {
         peer.registerMethod('get_attachment', (json_rpc_2.Parameters _) {
