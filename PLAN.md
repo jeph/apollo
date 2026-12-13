@@ -167,8 +167,8 @@ This file is a **general guideline** for building Apollo incrementally in small,
   Check whether Hermes reports recall as a tool or thinking step and group only structured activity.
 - [x] **50. `app` — New conversation icon**
   Use a recognizable new chat action across conversation surfaces.
-- [x] **51. `app` — Hold to send voice messages**
-  Record in an empty composer, discard short taps and send on release through Hermes voice input. Text and attachments restore the Send action.
+- [x] **51. `app` — Record voice messages**
+  On mobile, hold to record and release to send. On desktop, click to record and click again to stop and send. Text and attachments restore the Send action.
 - [x] **52. `app` — Inline voice messages**
   Play and pause recordings in a compact pill with a seekable waveform and a time display.
 - [x] **53. `app` — 14-point chat text**

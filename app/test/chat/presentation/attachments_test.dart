@@ -13,6 +13,7 @@ import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -221,36 +222,73 @@ void main() {
       expect(find.text('0:06'), findsOneWidget);
     });
 
-    testWidgets('should send on release after removing text and files', (
-      tester,
-    ) async {
-      files.documents.add(skill);
-      await launch(tester);
-      final mic = find.bySemanticsLabel('Hold to record a voice message');
-      await tester.enterText(find.byType(TextField), 'Caption');
-      await tester.pump();
-      expect(mic, findsNothing);
-      await pick(tester, 'Files');
-      await tester.enterText(find.byType(TextField), '');
-      await tester.pump();
-      expect(find.byTooltip('Send message'), findsOneWidget);
-      await tester.tap(find.byTooltip('Remove SKILL.md'));
-      await tester.pumpAndSettle();
-      final hold = await tester.startGesture(tester.getCenter(mic));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      expect(stack.gatewayClient.sentMessages, isEmpty);
-      await hold.up();
-      await settleLiveStreams(tester);
-      expect(stack.gatewayClient.sentMessages, [
-        RecordedChatSend(
-          conversationId: 'conv-1',
-          clientMessageId: 'msg-1',
-          text: '',
-          attachments: [microphone.clip],
-        ),
-      ]);
-    });
+    testWidgets(
+      'should record between desktop clicks and send on the second click',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 720);
+        await launch(tester);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        final mic = tester.getCenter(
+          find.bySemanticsLabel('Click to record a voice message'),
+        );
+        await mouse.down(mic);
+        await mouse.up();
+        await tester.pump(const Duration(seconds: 1));
+        expect(stack.gatewayClient.sentMessages, isEmpty);
+        final stop = find.bySemanticsLabel('Stop and send voice message');
+        await mouse.down(tester.getCenter(stop));
+        await mouse.up();
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.sentMessages, [
+          RecordedChatSend(
+            conversationId: 'conv-1',
+            clientMessageId: 'msg-1',
+            text: '',
+            attachments: [microphone.clip],
+          ),
+        ]);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+      }),
+    );
+
+    testWidgets(
+      'should send on release after removing text and files',
+      (tester) async {
+        files.documents.add(skill);
+        await launch(tester);
+        final mic = find.bySemanticsLabel('Hold to record a voice message');
+        await tester.enterText(find.byType(TextField), 'Caption');
+        await tester.pump();
+        expect(mic, findsNothing);
+        await pick(tester, 'Files');
+        await tester.enterText(find.byType(TextField), '');
+        await tester.pump();
+        expect(find.byTooltip('Send message'), findsOneWidget);
+        await tester.tap(find.byTooltip('Remove SKILL.md'));
+        await tester.pumpAndSettle();
+        final hold = await tester.startGesture(tester.getCenter(mic));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(stack.gatewayClient.sentMessages, isEmpty);
+        await hold.up();
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.sentMessages, [
+          RecordedChatSend(
+            conversationId: 'conv-1',
+            clientMessageId: 'msg-1',
+            text: '',
+            attachments: [microphone.clip],
+          ),
+        ]);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.android,
+      }),
+    );
 
     testWidgets('should send only remaining files without a caption', (
       tester,

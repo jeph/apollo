@@ -21,7 +21,9 @@ On Windows, enable Developer Mode for plugin symlinks. The first build needs int
 2. In Apollo, type or paste the code and press Enter. Each computer needs a fresh code. Desktop pairing never needs a camera. Phones can still scan a QR code.
 3. Send with Enter. Use Shift+Enter for a new line. Press ⌘K to search, ⌘N for a new conversation and ⌘, for Settings. On Windows use Ctrl in place of ⌘. Resize the window below 800 logical pixels to switch to an overlay conversation list.
 
-Desktop uses in-app notices and syncs when you return. There are no push alerts after you quit. The microphone is for voice messages. Use the system file picker to attach or save files.
+With the message field empty, click the microphone to start recording. Click the stop button in the same spot to send the voice message. Use the system file picker to attach or save files.
+
+Desktop uses in-app notices and syncs when you return. There are no push alerts after you quit.
 
 [Explore the design mockups](mockups/desktop.html) locally in a browser. These offline samples do not connect to Hermes.
 

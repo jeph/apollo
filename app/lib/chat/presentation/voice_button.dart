@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
 class VoiceButton extends StatefulWidget {
@@ -23,6 +24,8 @@ class VoiceButton extends StatefulWidget {
   State<VoiceButton> createState() => _VoiceButtonState();
 }
 
+enum _CaptureState { idle, active, stopping }
+
 class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
   static const _minimum = Duration(milliseconds: 500);
   static const _maximum = Duration(minutes: 10);
@@ -30,7 +33,7 @@ class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
   final _tooltip = GlobalKey<TooltipState>();
   int? _pointer;
   double _origin = 0;
-  bool _busy = false;
+  _CaptureState _state = _CaptureState.idle;
   VoiceRecording? _recording;
   Timer? _limit;
   Timer? _minimumHold;
@@ -60,17 +63,24 @@ class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void _cancel() {
-    if (_pointer == null) return;
-    unawaited(_release(send: false));
+  void _cancel() => unawaited(_stop(send: false));
+
+  void _toggle() {
+    if (_state == _CaptureState.active) {
+      unawaited(_stop(send: true));
+    } else {
+      unawaited(_start());
+    }
   }
 
-  Future<void> _start(PointerDownEvent event) async {
-    if (_busy || !widget.enabled) return;
+  Future<void> _start([PointerDownEvent? event]) async {
+    if (_state != _CaptureState.idle || !widget.enabled) return;
     widget.onError(null);
-    _pointer = event.pointer;
-    _origin = event.position.dx;
-    setState(() => _busy = true);
+    if (event != null) {
+      _pointer = event.pointer;
+      _origin = event.position.dx;
+    }
+    setState(() => _state = _CaptureState.active);
     try {
       final result = await widget.recorder().start();
       final take = result.recording;
@@ -86,13 +96,15 @@ class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
         }
         return;
       }
-      if (!mounted || _pointer == null) {
+      if (_state == _CaptureState.stopping) {
         await take.cancel();
         _reset();
         return;
       }
       setState(() => _recording = take);
-      _minimumHold = Timer(_minimum, () => setState(() => _armed = true));
+      if (event != null) {
+        _minimumHold = Timer(_minimum, () => setState(() => _armed = true));
+      }
       _limit = Timer(_maximum, () {
         _cancel();
         widget.onError(
@@ -107,21 +119,23 @@ class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
   }
 
   void _reset() {
-    _busy = false;
+    _state = _CaptureState.idle;
     _armed = false;
     _pointer = null;
     _recording = null;
     if (mounted) setState(() {});
   }
 
-  Future<void> _release({required bool send}) async {
+  Future<void> _stop({required bool send}) async {
+    if (_state != _CaptureState.active) return;
+    _state = _CaptureState.stopping;
     _pointer = null;
     _minimumHold?.cancel();
     _limit?.cancel();
     final recording = _recording;
     if (recording == null) return;
     try {
-      if (!send || !_armed) {
+      if (!send) {
         await recording.cancel();
         return;
       }
@@ -137,6 +151,36 @@ class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    if (isDesktop) {
+      final active = _state == _CaptureState.active;
+      final enabled = widget.enabled && _state != _CaptureState.stopping;
+      final label = active
+          ? 'Stop and send voice message'
+          : 'Click to record a voice message';
+      return Tooltip(
+        key: _tooltip,
+        message: label,
+        excludeFromSemantics: true,
+        preferBelow: false,
+        child: SizedBox.square(
+          dimension: 40,
+          child: IconButton.filled(
+            onPressed: enabled ? _toggle : null,
+            style: IconButton.styleFrom(
+              backgroundColor: active ? colors.alert : colors.accent,
+              foregroundColor: colors.accentInk,
+              disabledBackgroundColor: colors.line2,
+              disabledForegroundColor: colors.ink3,
+            ),
+            icon: Icon(
+              active ? Icons.stop_rounded : Icons.mic_rounded,
+              size: 22,
+              semanticLabel: label,
+            ),
+          ),
+        ),
+      );
+    }
     final active = _recording != null;
     const label = 'Hold to record a voice message';
     return Semantics(
@@ -156,7 +200,7 @@ class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
           if (event.pointer == _pointer) _cancel();
         },
         onPointerUp: (event) {
-          if (event.pointer == _pointer) unawaited(_release(send: true));
+          if (event.pointer == _pointer) unawaited(_stop(send: _armed));
         },
         child: Tooltip(
           key: _tooltip,

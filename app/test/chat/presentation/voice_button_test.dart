@@ -34,7 +34,7 @@ class _Recorder implements VoiceRecorder, VoiceRecording {
   @override
   Future<void> cancel() async => discarded = true;
 
-  Future<TestGesture> hold(WidgetTester tester) async {
+  Future<void> show(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: ApolloTheme.dark(),
@@ -52,6 +52,10 @@ class _Recorder implements VoiceRecorder, VoiceRecording {
         ),
       ),
     );
+  }
+
+  Future<TestGesture> hold(WidgetTester tester) async {
+    await show(tester);
     final gesture = await tester.startGesture(
       tester.getCenter(find.byType(VoiceButton)),
     );
@@ -62,6 +66,40 @@ class _Recorder implements VoiceRecorder, VoiceRecording {
 
 void main() {
   group('Voice messages', () {
+    testWidgets(
+      'should discard a late startup when the second click stops recording',
+      (tester) async {
+        final recorder = _Recorder()..pending = Completer<void>();
+        await recorder.show(tester);
+        await tester.tap(find.byType(VoiceButton));
+        await tester.pump();
+        await tester.tap(find.byType(VoiceButton));
+        recorder.pending!.complete();
+        await tester.pumpAndSettle();
+        expect(recorder.discarded, isTrue);
+        expect(recorder.sent, isEmpty);
+        expect(
+          find.bySemanticsLabel('Click to record a voice message'),
+          findsOneWidget,
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets('should cancel desktop recording when the app loses focus', (
+      tester,
+    ) async {
+      final recorder = _Recorder();
+      await recorder.show(tester);
+      await tester.tap(find.byType(VoiceButton));
+      await tester.pump(const Duration(seconds: 1));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(recorder.discarded, isTrue);
+      expect(recorder.sent, isEmpty);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
     testWidgets('should send one recording on release after half a second', (
       tester,
     ) async {
