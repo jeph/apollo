@@ -85,6 +85,11 @@ void main() {
         expect(panel, const Rect.fromLTRB(0, 80, 1000, 800));
         await event(tester, 'select', 'trip');
         expect(tester.getRect(find.byType(ConversationScreen)), panel);
+        final history = find.descendant(
+          of: find.byType(ConversationScreen),
+          matching: find.byType(CustomScrollView),
+        );
+        expect(tester.getTopLeft(history).dy, greaterThan(panel.top));
         await tester.tapAt(const Offset(500, 40));
         await tester.pumpAndSettle();
         expect(bubbles.expanded, isFalse);

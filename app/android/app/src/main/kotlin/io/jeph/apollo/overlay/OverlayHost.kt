@@ -192,7 +192,9 @@ class OverlayHost(
             onSelect = { channel.invokeMethod("select", it) },
             onClose = { id ->
                 if (id.isEmpty()) {
-                    disable()
+                    BubbleService.stop(activity)
+                    preferences.refreshBubble = null
+                    hide(background = activity.moveTaskToBack(true))
                 } else {
                     channel.invokeMethod("close", id)
                 }
@@ -280,7 +282,7 @@ class OverlayHost(
         val to = if (opening) 1f else 0f
         val from = progress
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = if (opening) 340L else (280 * progress).toLong()
+            duration = if (opening) 170L else (140 * progress).toLong()
             interpolator = PathInterpolator(0.32f, 0f, 0.2f, 1f)
             addUpdateListener {
                 progress = from + (to - from) * it.animatedFraction

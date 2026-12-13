@@ -91,10 +91,7 @@ class BubbleService : Service() {
         } else {
             this
         }
-        return CollapsedBubble(context, type, preferences) {
-            preferences.disable()
-            stopSelf()
-        }.apply {
+        return CollapsedBubble(context, type, preferences) { stopSelf() }.apply {
             setOnClickListener { openOverlay(this@BubbleService) }
         }
     }

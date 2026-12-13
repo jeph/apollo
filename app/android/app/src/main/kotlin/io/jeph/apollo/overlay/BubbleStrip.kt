@@ -21,6 +21,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.jeph.apollo.R
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -182,7 +183,7 @@ class BubbleStrip(
 
     private fun addBubble(id: String?, description: String, glyph: String) {
         val fill = when (id) {
-            "" -> LAUNCHER_FILL
+            "" -> context.getColor(R.color.launcher_background)
             null -> if (dark) 0xff2b2c3f.toInt() else 0xffdce0e8.toInt()
             else -> if (dark) 0xff45475a.toInt() else 0xff4c4f69.toInt()
         }
@@ -194,13 +195,8 @@ class BubbleStrip(
         val rim = if (dark) 0x2ecdd6f4 else 0x2e4c4f69
         val disc = circle(fill, rim, dp(1))
         val face = if (id == "") {
-            val halo = circle(LAUNCHER_HALO)
-            LayerDrawable(arrayOf(disc, halo, circle(LAUNCHER_ACCENT))).apply {
-                setLayerGravity(1, Gravity.CENTER)
-                setLayerSize(1, dp(36), dp(36))
-                setLayerGravity(2, Gravity.CENTER)
-                setLayerSize(2, dp(24), dp(24))
-            }
+            val logo = requireNotNull(context.getDrawable(R.drawable.ic_launcher_foreground))
+            LayerDrawable(arrayOf(disc, logo))
         } else {
             disc
         }

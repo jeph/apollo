@@ -128,7 +128,7 @@ internal class CollapsedBubble(
                 if (event.actionMasked == MotionEvent.ACTION_UP) {
                     tracking = false
                     if (!dragging) return performClick()
-                    rightEdge = dockOnRight(
+                    val right = dockOnRight(
                         (startX + dx) / density,
                         screenWidth / density,
                         dx / density,
@@ -136,8 +136,8 @@ internal class CollapsedBubble(
                         velocity.yVelocity / density,
                     )
                     val travel = (screenHeight - 2 * inset).coerceAtLeast(1f)
-                    verticalPosition = ((startY + dy - inset) / travel).coerceIn(0f, 1f)
-                    dock(event)
+                    val position = ((startY + dy - inset) / travel).coerceIn(0f, 1f)
+                    dock(event, right, position)
                 }
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
@@ -159,10 +159,22 @@ internal class CollapsedBubble(
         begin(screenWidth, screenHeight)
     }
 
-    private fun dock(event: MotionEvent) {
-        finish(event, dockX, dockY, rightEdge) { remove ->
+    private fun dock(
+        event: MotionEvent,
+        right: Boolean = rightEdge,
+        position: Float = verticalPosition,
+    ) {
+        val x = dockX(screenWidth, inset, right)
+        val y = dockY(screenHeight, inset, position)
+        finish(event, x, y, right) { remove ->
             dragging = false
-            if (remove) dismiss() else show()
+            if (remove) {
+                dismiss()
+                return@finish
+            }
+            rightEdge = right
+            verticalPosition = position
+            show()
         }
     }
 }

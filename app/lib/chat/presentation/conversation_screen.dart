@@ -412,7 +412,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
 
     final onOpenMenu = widget.onOpenMenu;
-    if (onOpenMenu == null) return _buildThread(rows);
+    if (onOpenMenu == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: _buildThread(rows),
+      );
+    }
 
     final name = widget.conversation?.title?.trim() ?? '';
     final card = widget.inboxCard;
@@ -474,7 +479,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       slivers: [
         SliverPadding(
           key: _paddingKey,
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+          padding: EdgeInsets.fromLTRB(20, _inOverlay ? 0 : 10, 20, 16),
           sliver: _HistoryList(
             key: key,
             rows: rows,

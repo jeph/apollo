@@ -83,7 +83,7 @@ class BubblePanel extends StatelessWidget {
     }
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 210),
+      duration: const Duration(milliseconds: 105),
       curve: Curves.easeOutCubic,
       builder: (_, progress, child) => Align(
         alignment: Alignment.topCenter,

@@ -15,16 +15,17 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.animation.LinearInterpolator
+import io.jeph.apollo.R
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 
-internal val LAUNCHER_FILL = 0xff1e1e2e.toInt()
-internal val LAUNCHER_HALO = 0xff26273a.toInt()
-internal val LAUNCHER_ACCENT = 0xffcba6f7.toInt()
-
 internal open class BubbleTrail(context: Context) : View(context) {
     protected val density get() = resources.displayMetrics.density
+    private val launcherFill = context.getColor(R.color.launcher_background)
+    private val logo = requireNotNull(context.getDrawable(R.drawable.ic_launcher_foreground)).apply {
+        setBounds(-28, -28, 28, 28)
+    }
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = RadialGradient(
             0f, 2f, 36f,
@@ -154,7 +155,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         val dy = toY - fromY
         val distance = hypot(dx, dy)
         val initialDim = dim
-        val millis = if (remove) 180L else (155L + (distance * 0.24f).toLong()).coerceAtMost(360L)
+        val millis = if (remove) 90L else (77.5f + distance * 0.12f).toLong().coerceAtMost(180L)
         val speed = if (event.actionMasked == MotionEvent.ACTION_UP && distance > 0f) {
             (velocity.xVelocity * dx + velocity.yVelocity * dy) / (density * distance)
         } else {
@@ -228,14 +229,11 @@ internal open class BubbleTrail(context: Context) : View(context) {
         canvas.translate(x, y)
         canvas.scale(scale, scale)
         canvas.drawCircle(0f, 2f, 36f, shadow)
-        disc.color = if (glyph == null) LAUNCHER_FILL else 0xff45475a.toInt()
+        disc.color = if (glyph == null) launcherFill else 0xff45475a.toInt()
         canvas.drawCircle(0f, 0f, 28f, disc)
         canvas.drawCircle(0f, 0f, 28f, rim)
         if (glyph == null) {
-            fill.color = LAUNCHER_HALO
-            canvas.drawCircle(0f, 0f, 18f, fill)
-            fill.color = LAUNCHER_ACCENT
-            canvas.drawCircle(0f, 0f, 12f, fill)
+            logo.draw(canvas)
             if (badge.isNotEmpty()) drawBadge(canvas)
         } else {
             text.color = 0xffcdd6f4.toInt()
@@ -246,6 +244,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
     }
 
     private fun drawBadge(canvas: Canvas) {
+        fill.color = 0xffcba6f7.toInt()
         text.color = 0xff11111b.toInt()
         text.textSize = 12.5f
         val width = maxOf(24f, text.measureText(badge) + 14f)
