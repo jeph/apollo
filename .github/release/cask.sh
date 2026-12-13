@@ -24,6 +24,7 @@ cask "apollo" do
   desc "Encrypted chat client for Hermes Agent"
   homepage "https://github.com/$GITHUB_REPOSITORY"
 
+  auto_updates true
   depends_on macos: :monterey
 
   app "Apollo.app"

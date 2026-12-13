@@ -248,17 +248,20 @@ class _Release extends StatelessWidget {
                   'Apollo $version$sizeLabel',
                   style: ApolloTypography.rowValue(colors),
                 ),
-              if (isDesktop && status.version != null) ...[
+              if (mac && ready) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Apollo will install this update when you quit.',
+                  style: ApolloTypography.rowValue(colors),
+                ),
+              ],
+              if (defaultTargetPlatform == TargetPlatform.windows &&
+                  status.version != null) ...[
                 const SizedBox(height: 8),
                 SelectableText(
-                  mac
-                      ? 'Open the disk image, quit Apollo, then drag '
-                            'Apollo to Applications to replace it.\n'
-                            'For Homebrew installs, run\n'
-                            'brew upgrade --cask jeph/tap/apollo'
-                      : 'Open the ZIP, quit Apollo, then extract the entire '
-                            'Apollo folder to a new location and run '
-                            'apollo.exe. The Windows build is unsigned.',
+                  'Open the ZIP, quit Apollo, then extract the entire '
+                  'Apollo folder to a new location and run '
+                  'apollo.exe. The Windows build is unsigned.',
                   style: ApolloTypography.rowValue(colors),
                 ),
               ],
@@ -286,7 +289,9 @@ class _Release extends StatelessWidget {
         ),
         if (idle || ready) ...[
           const SizedBox(height: 14),
-          if (permission)
+          if (mac && status.version != null)
+            _button('Update now', UpdateAction.install)
+          else if (permission)
             _button('Open settings', UpdateAction.permission)
           else if (ready && isDesktop)
             _button('Open ZIP', UpdateAction.install)
@@ -294,11 +299,11 @@ class _Release extends StatelessWidget {
             _button('Install', UpdateAction.install)
           else if (status.version != null)
             _button(switch (defaultTargetPlatform) {
-              TargetPlatform.macOS => 'Download DMG in browser',
               TargetPlatform.windows => 'Download update',
               _ => 'Update now',
             }, UpdateAction.download),
-          _CheckButton(view: view, status: status),
+          if (!mac || status.version == null)
+            _CheckButton(view: view, status: status),
         ],
       ],
     );
@@ -394,6 +399,7 @@ class _Preferences extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
     Widget toggle(
       String label, {
       required bool value,
@@ -422,9 +428,13 @@ class _Preferences extends StatelessWidget {
                 downloads: status.downloads,
               ),
             ),
-            if (status.checks && defaultTargetPlatform != TargetPlatform.macOS)
+            if (status.checks)
               toggle(
-                isDesktop ? 'Download automatically' : 'Auto-download on Wi-Fi',
+                switch (defaultTargetPlatform) {
+                  TargetPlatform.macOS => 'Install automatically',
+                  TargetPlatform.windows => 'Download automatically',
+                  _ => 'Auto-download on Wi-Fi',
+                },
                 value: status.downloads,
                 onTap: () => view.preferences(
                   checks: status.checks,
@@ -439,8 +449,11 @@ class _Preferences extends StatelessWidget {
             liveRegion: view.error != null,
             child: Text(
               view.error ??
-                  'Apollo checks GitHub for new releases. You choose when to '
-                      'install each update.',
+                  (mac && status.checks && status.downloads
+                      ? 'Apollo downloads updates in the background and '
+                            'installs them when you quit.'
+                      : 'Apollo checks GitHub for new releases. You choose '
+                            'when to install each update.'),
               style: ApolloTypography.caption(colors).copyWith(
                 color: view.error == null ? colors.ink2 : colors.alert,
               ),

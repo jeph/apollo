@@ -1,7 +1,7 @@
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:flutter/services.dart';
 
-final class AndroidUpdates implements UpdatePlatform {
+final class NativeUpdates implements UpdatePlatform {
   const new(this._channel);
 
   final MethodChannel _channel;
@@ -74,7 +74,7 @@ final class AndroidUpdates implements UpdatePlatform {
         error.message ?? 'Updates are unavailable. Try again.',
       );
     } on MissingPluginException {
-      throw const UpdateFailure('Updates are unavailable on this phone.');
+      throw const UpdateFailure('Updates are unavailable on this device.');
     }
   }
 }

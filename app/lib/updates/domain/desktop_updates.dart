@@ -71,9 +71,9 @@ final class DesktopUpdates implements UpdatePlatform {
     final saved = await store.load();
     if (saved == null) return;
     _checks = saved.checks;
-    _downloads = saved.downloads && !packages.browserDownload;
+    _downloads = saved.downloads;
     if (saved.installed != _installed) {
-      if (!packages.browserDownload) await packages.discard();
+      await packages.discard();
       return;
     }
     _checked = saved.checked;
@@ -83,9 +83,7 @@ final class DesktopUpdates implements UpdatePlatform {
     final release = saved.release;
     if (release == null || !isNewerRelease(release.version, _installed)) return;
     _release = release;
-    if (!packages.browserDownload && await packages.ready(release)) {
-      _phase = UpdatePhase.ready;
-    }
+    if (await packages.ready(release)) _phase = UpdatePhase.ready;
     _announced = await store.lastAnnouncement();
   }
 
@@ -172,7 +170,7 @@ final class DesktopUpdates implements UpdatePlatform {
     required bool downloads,
   }) async {
     _checks = checks;
-    _downloads = downloads && !packages.browserDownload;
+    _downloads = downloads;
     try {
       await _save();
     } on Exception {
@@ -212,9 +210,7 @@ final class DesktopUpdates implements UpdatePlatform {
     _changed?.call();
     try {
       final latest = await latestRelease(_installed);
-      if (!packages.browserDownload &&
-          _release != null &&
-          _release?.digest != latest?.digest) {
+      if (_release != null && _release?.digest != latest?.digest) {
         await packages.discard();
         _phase = UpdatePhase.idle;
       }
@@ -242,7 +238,7 @@ final class DesktopUpdates implements UpdatePlatform {
     final release = _release;
     if (release == null || _phase != UpdatePhase.idle) return;
     _timer?.cancel();
-    if (!packages.browserDownload) _phase = UpdatePhase.downloading;
+    _phase = UpdatePhase.downloading;
     _error = null;
     _changed?.call();
     try {
@@ -251,7 +247,7 @@ final class DesktopUpdates implements UpdatePlatform {
         _progress = percent;
         _changed?.call();
       });
-      if (!packages.browserDownload) _phase = UpdatePhase.ready;
+      _phase = UpdatePhase.ready;
     } on UpdateFailure catch (failure) {
       _error = failure.message;
     } on Exception {

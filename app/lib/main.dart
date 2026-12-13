@@ -50,8 +50,8 @@ import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
-import 'package:apollo/updates/data/android_updates.dart';
 import 'package:apollo/updates/data/github_desktop_releases.dart';
+import 'package:apollo/updates/data/native_updates.dart';
 import 'package:apollo/updates/data/shared_preferences_update_store.dart';
 import 'package:apollo/updates/domain/desktop_updates.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
@@ -248,13 +248,11 @@ Future<void> main() async {
   Future<bool> launch(Uri uri) =>
       launchUrl(uri, mode: LaunchMode.externalApplication);
   UpdatePlatform? updates;
-  if (config.isProd && android) {
-    updates = const AndroidUpdates(MethodChannel('apollo/updates'));
-  } else if (config.isProd && isDesktop) {
+  if (config.isProd &&
+      (android || defaultTargetPlatform == TargetPlatform.macOS)) {
+    updates = const NativeUpdates(MethodChannel('apollo/updates'));
+  } else if (config.isProd && defaultTargetPlatform == TargetPlatform.windows) {
     final releases = GitHubDesktopReleases(
-      package: defaultTargetPlatform == TargetPlatform.macOS
-          ? DesktopPackage.macOS
-          : DesktopPackage.windows,
       createClient: http.Client.new,
       cacheDirectory: getApplicationCacheDirectory,
       launch: launch,

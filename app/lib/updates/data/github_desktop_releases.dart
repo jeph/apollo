@@ -7,13 +7,7 @@ import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
-enum DesktopPackage {
-  macOS('macos-universal.dmg'),
-  windows('windows-x64.zip');
-
-  new(this.suffix);
-  final String suffix;
-}
+const _suffix = 'windows-x64.zip';
 
 const _corrupt = UpdateFailure(
   'Update verification failed. Download it again.',
@@ -42,21 +36,16 @@ String _notes(Object? body) {
 
 final class GitHubDesktopReleases implements DesktopPackages {
   const new({
-    required this.package,
     required this.createClient,
     required this.cacheDirectory,
     required this.launch,
   });
 
-  final DesktopPackage package;
   final http.Client Function() createClient;
   final Future<Directory> Function() cacheDirectory;
   final Future<bool> Function(Uri) launch;
 
-  String _name(String version) => 'apollo-v$version-${package.suffix}';
-
-  @override
-  bool get browserDownload => package == DesktopPackage.macOS;
+  String _name(String version) => 'apollo-v$version-$_suffix';
 
   Uri _downloadUri(String version) => Uri.https(
     'github.com',
@@ -159,7 +148,7 @@ final class GitHubDesktopReleases implements DesktopPackages {
 
   Future<File> _file() async {
     final cache = await cacheDirectory();
-    return File.fromUri(cache.uri.resolve('apollo-update-${package.suffix}'));
+    return File.fromUri(cache.uri.resolve('apollo-update-$_suffix'));
   }
 
   @override
@@ -187,10 +176,6 @@ final class GitHubDesktopReleases implements DesktopPackages {
     DesktopRelease release,
     void Function(int) progress,
   ) async {
-    if (browserDownload) {
-      if (await launch(_downloadUri(release.version))) return;
-      throw const UpdateFailure('Couldn’t open the download in your browser.');
-    }
     final file = await _file();
     await file.parent.create(recursive: true);
     final staging = await file.parent.createTemp('apollo-update-');

@@ -57,16 +57,14 @@ On macOS, install Apollo with [Homebrew](https://brew.sh/).
 brew install --cask jeph/tap/apollo
 ```
 
-If you installed with Homebrew, update with `brew upgrade --cask jeph/tap/apollo`.
-
 You can also download Apollo from the [latest release](https://github.com/jeph/apollo/releases/latest).
 
 - **macOS** — Open `apollo-v<version>-macos-universal.dmg` and drag Apollo to Applications. The app is signed and notarized for Apple silicon and Intel Macs.
 - **Windows x64** — Extract the entire `apollo-v<version>-windows-x64.zip` archive and open `Apollo\apollo.exe`. Keep the DLLs and `data` folder beside it. Windows may show a SmartScreen warning because the executable is unsigned.
 
-Apollo checks GitHub daily while the desktop app is running. Open **Settings → Updates** or choose **Updates** on the pairing screen to read release notes and check manually once a minute.
+Apollo checks GitHub daily while the desktop app is running. Open **Settings → Updates** or choose **Updates** on the pairing screen to check manually or change update settings.
 
-- **macOS** — Choose **Download DMG in browser**, open the downloaded disk image, quit Apollo and replace the app in Applications.
+- **macOS** — Apollo downloads signed updates in the background and installs them when you quit, including for Homebrew installs. Choose **Update now** to install sooner, or turn off **Install automatically** to review each update first. If an older copy still opens a browser, replace it once using the latest DMG or `brew upgrade --cask jeph/tap/apollo`.
 - **Windows** — Choose **Download update** or turn on automatic downloads. Apollo verifies the ZIP before opening it. Quit Apollo and extract the complete folder to a new location before starting the new copy.
 
 Run `hermes apollo pair` on the Hermes machine, then type or paste the full `apollo://pair` link in the desktop app and press Enter. Each computer needs its own one-time code. See the [desktop guide](docs/DESKTOP.md) for shortcuts and source builds.

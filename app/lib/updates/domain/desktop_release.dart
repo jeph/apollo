@@ -17,7 +17,6 @@ bool isNewerRelease(String version, String installed) {
 }
 
 abstract interface class DesktopPackages {
-  bool get browserDownload;
   Future<bool> ready(DesktopRelease release);
   Future<void> discard();
   Future<void> download(DesktopRelease release, void Function(int) progress);

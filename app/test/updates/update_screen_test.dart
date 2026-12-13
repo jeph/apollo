@@ -4,7 +4,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_error_screens.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
-import 'package:apollo/updates/data/android_updates.dart';
+import 'package:apollo/updates/data/native_updates.dart';
 import 'package:apollo/updates/presentation/update_scope.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:flutter/services.dart';
@@ -60,7 +60,7 @@ void main() {
     Widget withUpdates(Widget home) {
       final navigator = GlobalKey<NavigatorState>();
       return UpdateScope(
-        updates: const AndroidUpdates(channel),
+        updates: const NativeUpdates(channel),
         onOpen: () => unawaited(openUpdates(navigator.currentState!)),
         now: binding.clock.now,
         child: MaterialApp(navigatorKey: navigator, home: home),
@@ -74,6 +74,40 @@ void main() {
       await tester.tap(find.text('Updates'));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('should offer an in-place Mac update and let users opt out of '
+        'installation on quit', (tester) async {
+      status.addAll({'allowed': true, 'downloads': true});
+      final actions = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'status') return status;
+        if (call.method == 'preferences') {
+          final values = call.arguments as Map<Object?, Object?>;
+          status['checks'] = values['checks'];
+          status['downloads'] = values['downloads'];
+        } else {
+          actions.add(call.method);
+        }
+        return null;
+      });
+      await tester.pumpWidget(
+        withUpdates(const Scaffold(body: UpdatesEntry())),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Updates'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Install automatically'));
+      await tester.pumpAndSettle();
+      expect(status['downloads'], isFalse);
+      expect(status['checks'], isTrue);
+      await tester.tap(find.text('Check now'));
+      status['version'] = '1.1.0';
+      await changed(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Update now'));
+      await tester.pumpAndSettle();
+      expect(actions, ['check', 'install']);
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
     testWidgets('should keep the controls still and skip loading feedback for '
         'a quick check', (tester) async {

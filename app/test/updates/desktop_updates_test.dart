@@ -8,7 +8,6 @@ import 'package:apollo/updates/domain/desktop_updates.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:apollo/updates/presentation/update_scope.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -17,11 +16,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
-const _mac = 'apollo-v0.1.10-macos-universal.dmg';
 const _windows = 'apollo-v0.1.10-windows-x64.zip';
 const _digest =
     'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
-const Map<String, Object> _asset = {'name': _mac, 'size': 3, 'digest': _digest};
+const Map<String, Object> _asset = {
+  'name': _windows,
+  'size': 3,
+  'digest': _digest,
+};
 
 Map<String, Object?> _release() => {
   'draft': false,
@@ -31,7 +33,6 @@ Map<String, Object?> _release() => {
   'assets': [
     {'name': 'apollo-v0.1.10.apk'},
     _asset,
-    {..._asset, 'name': _windows},
   ],
 };
 
@@ -63,12 +64,10 @@ void main() {
     });
 
     DesktopUpdates app({
-      DesktopPackage package = DesktopPackage.windows,
       String installed = '0.1.9+45',
       Future<DesktopRelease?> Function(String)? latest,
     }) {
       final releases = GitHubDesktopReleases(
-        package: package,
         createClient: () => MockClient((request) async {
           requests.add(request.url);
           if (request.url.host == 'api.github.com') {
@@ -114,10 +113,8 @@ void main() {
         addTearDown(tester.view.reset);
         final navigator = GlobalKey<NavigatorState>();
         final announcements = <String>[];
-        final mac = defaultTargetPlatform == TargetPlatform.macOS;
         var checks = 0;
         final updates = app(
-          package: mac ? DesktopPackage.macOS : DesktopPackage.windows,
           latest: (_) async {
             checks++;
             return DesktopRelease(
@@ -143,14 +140,8 @@ void main() {
         await tester.tap(find.text('Updates'));
         await tester.pumpAndSettle();
         expect(find.byType(Dialog), findsOneWidget);
-        expect(
-          find.text(mac ? 'Download DMG in browser' : 'Download update'),
-          findsOneWidget,
-        );
-        expect(
-          find.text('Download automatically'),
-          mac ? findsNothing : findsOneWidget,
-        );
+        expect(find.text('Download update'), findsOneWidget);
+        expect(find.text('Download automatically'), findsOneWidget);
         expect(find.text('Auto-download on Wi-Fi'), findsNothing);
         expect(find.text('Olá 世界'), findsOneWidget);
         expect(announcements, ['0.1.10']);
@@ -167,28 +158,7 @@ void main() {
         expect(checks, 2);
         await tester.pumpWidget(const SizedBox());
       },
-      variant: const TargetPlatformVariant({
-        TargetPlatform.windows,
-        TargetPlatform.macOS,
-      }),
-    );
-
-    test(
-      'should leave Mac downloads to the browser after a user action',
-      () async {
-        final updates = app(package: DesktopPackage.macOS);
-        await updates.status();
-        await updates.preferences(checks: true, downloads: true);
-        await updates.run(UpdateAction.check);
-        expect(opened, isEmpty);
-        await updates.run(UpdateAction.download);
-        expect(
-          opened.single.toString(),
-          'https://github.com/jeph/apollo/releases/download/v0.1.10/$_mac',
-        );
-        expect((await updates.status()).status.phase, UpdatePhase.idle);
-        expect(cache.listSync(), isEmpty);
-      },
+      variant: const TargetPlatformVariant({TargetPlatform.windows}),
     );
 
     test('should open only the verified ZIP after explicit consent', () async {
@@ -300,16 +270,9 @@ void main() {
     for (final (description, changes) in <(String, Map<String, Object?>)>[
       ('prerelease', {'prerelease': true}),
       ('malformed version', {'tag_name': 'v0.1.10/other'}),
+      ('missing ZIP', {'assets': <Object?>[]}),
       (
-        'missing DMG',
-        {
-          'assets': [
-            {'name': _windows},
-          ],
-        },
-      ),
-      (
-        'ambiguous DMG',
+        'ambiguous ZIP',
         {
           'assets': [_asset, _asset],
         },
@@ -318,14 +281,14 @@ void main() {
         'missing checksum',
         {
           'assets': [
-            {'name': _mac, 'size': 3},
+            {'name': _windows, 'size': 3},
           ],
         },
       ),
     ]) {
       test('should reject a $description without offering an update', () async {
         metadata.addAll(changes);
-        final updates = app(package: DesktopPackage.macOS);
+        final updates = app();
         await updates.status();
         await updates.run(UpdateAction.check);
         final status = (await updates.status()).status;

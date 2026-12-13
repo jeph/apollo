@@ -10,7 +10,7 @@ import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
-import 'package:apollo/updates/data/android_updates.dart';
+import 'package:apollo/updates/data/native_updates.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,7 +104,7 @@ void main() {
             service: buildTestPairingService(),
           ),
           chatStack: chatStack,
-          updates: const AndroidUpdates(channel),
+          updates: const NativeUpdates(channel),
         ),
       );
       await tester.pumpAndSettle();

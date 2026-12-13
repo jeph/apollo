@@ -4,6 +4,8 @@ import Foundation
 import IOKit.hidsystem
 
 class MainFlutterWindow: NSWindow {
+  private var updates: MacUpdates?
+
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     // Flutter tracks left and right Command separately. Dictation apps can send only .command.
     let flags = event.modifierFlags
@@ -28,6 +30,11 @@ class MainFlutterWindow: NSWindow {
     setFrameAutosaveName("Apollo")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    updates = MacUpdates(
+      messenger: flutterViewController.engine.binaryMessenger,
+      defaults: .standard,
+      bundle: .main
+    )
     titlebarAppearsTransparent = true
     titlebarSeparatorStyle = .none
     let channel = FlutterMethodChannel(
@@ -35,10 +42,6 @@ class MainFlutterWindow: NSWindow {
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
     channel.setMethodCallHandler { [weak self] call, result in
-      if call.method == "appVersion" {
-        result(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
-        return
-      }
       guard call.method == "setTitleBar" else {
         result(FlutterMethodNotImplemented)
         return

@@ -238,6 +238,7 @@ jobs:
           test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION"
           test "$(plutil -extract CFBundleVersion raw "$plist")" = "$GITHUB_RUN_NUMBER"
           lipo "$app/Contents/MacOS/Apollo" -verify_arch x86_64 arm64
+          sed "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/io.jeph.apollo/g" macos/Runner/Release.entitlements > Release.entitlements
           ditto -c -k --keepParent "$app" ../Apollo.zip
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -245,14 +246,14 @@ jobs:
           name: macos-${{ github.run_attempt }}
           path: |
             Apollo.zip
-            app/macos/Runner/Release.entitlements
+            app/Release.entitlements
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
   sign-macos:
     name: Sign and notarize Apollo and its disk image
-    needs: macos
+    needs: [version, macos]
     runs-on: macos-26
     environment: release
     timeout-minutes: 75
@@ -268,8 +269,9 @@ jobs:
       - name: Prepare the app and validate production entitlements
         run: |
           ditto -x -k unsigned/Apollo.zip "$RUNNER_TEMP/unpacked"
-          plutil -convert json -o - unsigned/app/macos/Runner/Release.entitlements | jq -e '. == {
+          plutil -convert json -o - unsigned/app/Release.entitlements | jq -e '. == {
             "com.apple.security.app-sandbox": true,
+            "com.apple.security.temporary-exception.mach-lookup.global-name": ["io.jeph.apollo-spks", "io.jeph.apollo-spki"],
             "com.apple.security.network.client": true,
             "com.apple.security.files.user-selected.read-write": true,
             "com.apple.security.device.audio-input": true
@@ -322,7 +324,12 @@ jobs:
           }
 
           app="$RUNNER_TEMP/unpacked/Apollo.app"
-          entitlements=unsigned/app/macos/Runner/Release.entitlements
+          entitlements=unsigned/app/Release.entitlements
+          sparkle="$app/Contents/Frameworks/Sparkle.framework/Versions/B"
+          sign --options runtime "$sparkle/XPCServices/Installer.xpc"
+          sign --options runtime --preserve-metadata=entitlements "$sparkle/XPCServices/Downloader.xpc"
+          sign --options runtime "$sparkle/Autoupdate"
+          sign --options runtime "$sparkle/Updater.app"
           find "$app/Contents/Frameworks" -depth \( -name '*.dylib' -o -name '*.framework' \) -print0 |
             while IFS= read -r -d '' component; do
               sign --options runtime "$component"
@@ -342,11 +349,34 @@ jobs:
           sign Apollo.dmg
           notarize Apollo.dmg Apollo.dmg
           spctl --assess --type open --context context:primary-signature --verbose=2 Apollo.dmg
+      - name: Sign the notarized update and feed
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          : "${SPARKLE_ED_PRIVATE_KEY:?missing Sparkle key}"
+          framework="$RUNNER_TEMP/unpacked/Apollo.app/Contents/Frameworks/Sparkle.framework"
+          version=$(plutil -extract CFBundleShortVersionString raw "$framework/Resources/Info.plist")
+          archive="$RUNNER_TEMP/sparkle.tar.xz"
+          curl --fail --silent --show-error --location --output "$archive" \
+            "https://github.com/sparkle-project/Sparkle/releases/download/$version/Sparkle-$version.tar.xz"
+          echo "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27  $archive" | shasum -a 256 --check
+          mkdir "$RUNNER_TEMP/sparkle" "$RUNNER_TEMP/updates"
+          tar -xf "$archive" -C "$RUNNER_TEMP/sparkle"
+          asset="$RUNNER_TEMP/updates/apollo-v$VERSION-macos-universal"
+          cp Apollo.dmg "$asset.dmg"
+          printf '<a href="https://github.com/%s/releases/tag/v%s">View release notes on GitHub</a>' \
+            "$GITHUB_REPOSITORY" "$VERSION" > "$asset.html"
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$RUNNER_TEMP/sparkle/bin/generate_appcast" --ed-key-file - \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/" \
+            -o "$GITHUB_WORKSPACE/appcast.xml" "$RUNNER_TEMP/updates"
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notarized-${{ github.run_attempt }}
-          path: Apollo.dmg
+          path: |
+            Apollo.dmg
+            appcast.xml
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
@@ -466,6 +496,7 @@ jobs:
         run: |
           mkdir dist
           mv artifacts/notarized-*/Apollo.dmg "dist/apollo-v$VERSION-macos-universal.dmg"
+          mv artifacts/notarized-*/appcast.xml dist/appcast.xml
           mv artifacts/windows-*/Apollo.zip "dist/apollo-v$VERSION-windows-x64.zip"
           mv artifacts/signed-*/signed.apk "dist/apollo-v$VERSION.apk"
           mv artifacts/signed-*/mapping.txt.gz "dist/apollo-v$VERSION-mapping.txt.gz"
