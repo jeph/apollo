@@ -55,6 +55,55 @@ void main() {
       await stack.dispose();
     });
 
+    testWidgets('should never warn for a one-second disconnect', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildShell(stack: stack));
+      await settleLiveStreams(tester);
+      stack.gatewayClient.emitConnectionState(
+        ChatGatewayConnectionState.disconnected,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Connecting…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Hermes is out of reach'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Connecting…'), findsOneWidget);
+      expect(stack.delayScheduler.fireNext(), isTrue);
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Connecting…'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('Hermes is out of reach'), findsNothing);
+    });
+
+    testWidgets(
+      'should count a slow first connection and retries as one outage',
+      (tester) async {
+        final attempt = Completer<void>();
+        stack.gatewayClient
+          ..pendingConnect = attempt
+          ..connectError = const ChatGatewayUnavailableException(
+            'relay offline',
+            reason: ChatUnreachableReason.relay,
+          );
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(find.text('Connecting…'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 3));
+        attempt.complete();
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(find.text('Connecting…'), findsOneWidget);
+        expect(find.text("Can't reach the relay"), findsNothing);
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text("Can't reach the relay"), findsOneWidget);
+        expect(find.text('Connecting…'), findsNothing);
+      },
+    );
+
     testWidgets(
       'should retry on resume without waiting for a background timer',
       (tester) async {
@@ -1131,13 +1180,12 @@ void main() {
         final input = find.byType(TextField);
         expect(banner, findsOneWidget);
         expect(
-          find.descendant(of: find.byType(ChatTopBar), matching: banner),
-          findsNothing,
+          tester.getTopLeft(banner).dy,
+          greaterThanOrEqualTo(
+            tester.getBottomLeft(find.byType(ChatTopBar).first).dy,
+          ),
         );
-        expect(
-          tester.getBottomLeft(banner).dy,
-          lessThan(tester.getTopLeft(input).dy),
-        );
+        expect(tester.getBottomLeft(banner).dy, lessThan(120));
         const draft = 'Compare São Paulo and 東京\n帰りは金曜日';
         await tester.enterText(input, draft);
         await tester.pump();
@@ -1212,8 +1260,9 @@ void main() {
 
         expect(find.text('Hermes is out of reach'), findsOneWidget);
 
+        offlineStack.clock.advance(const Duration(seconds: 6));
         offlineStack.controller.openConversation('conv-lisbon');
-        await settleLiveStreams(tester);
+        await settleLiveStreams(tester, settleAnimations: false);
 
         expect(find.text('Lisbon in March'), findsOneWidget);
         expect(find.text('Hermes is out of reach'), findsOneWidget);

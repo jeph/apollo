@@ -6,7 +6,6 @@ import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
-import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/prompts/approval_prompt_panel.dart';
 import 'package:apollo/chat/presentation/prompts/choice_picker_panel.dart';
 import 'package:apollo/chat/presentation/prompts/model_picker_panel.dart';
@@ -122,17 +121,7 @@ class PromptPanel extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (connectionSnapshot.isUnreachable) ...[
-                    ChatConnectionBanner(snapshot: connectionSnapshot),
-                    const SizedBox(height: 12),
-                  ],
-                  content,
-                ],
-              ),
+              child: SizedBox(width: double.infinity, child: content),
             ),
           ),
         ),

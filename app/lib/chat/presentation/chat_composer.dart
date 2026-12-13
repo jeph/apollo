@@ -12,7 +12,6 @@ import 'package:apollo/chat/presentation/attachments/attachment_button.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_drop_target.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
-import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
 import 'package:apollo/chat/presentation/voice_button.dart';
@@ -333,16 +332,6 @@ class _ChatComposerState extends State<ChatComposer> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (widget.connectionSnapshot.isUnreachable)
-                  Flexible(
-                    child: SingleChildScrollView(
-                      primary: false,
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: ChatConnectionBanner(
-                        snapshot: widget.connectionSnapshot,
-                      ),
-                    ),
-                  ),
                 if (showSuggestions)
                   Flexible(
                     child: Padding(

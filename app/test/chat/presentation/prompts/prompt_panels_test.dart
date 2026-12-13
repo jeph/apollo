@@ -185,7 +185,13 @@ void main() {
           unreachableReason: ChatUnreachableReason.relay,
         ),
       );
-      expect(find.text("Can't reach the relay"), findsOneWidget);
+      expect(find.text('Connecting…'), findsOneWidget);
+      expect(find.text("Can't reach the relay"), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      expect(
+        tester.getBottomLeft(find.text("Can't reach the relay")).dy,
+        lessThan(tester.getTopLeft(find.text('Hermes asks')).dy),
+      );
       await tester.tap(choice);
       await tester.pump();
       expect(submitted, isEmpty);

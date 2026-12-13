@@ -6,6 +6,7 @@ import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
+import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:material_ui/material_ui.dart';
@@ -48,6 +49,7 @@ class NewConversationScreen extends StatelessWidget {
               Column(
                 children: [
                   ChatTopBar(onOpenMenu: onOpenMenu),
+                  ChatConnectionBanner(snapshot: connectionSnapshot, now: now),
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, constraints) =>

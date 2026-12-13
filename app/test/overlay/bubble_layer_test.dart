@@ -293,6 +293,7 @@ void main() {
       );
       await launch(tester);
       await event(tester, 'visibility', true);
+      stack.clock.advance(const Duration(seconds: 6));
       await event(tester, 'select', null);
       expect(find.text("Can't reach the relay"), findsOneWidget);
       await tester.enterText(input, 'Tokyo train');

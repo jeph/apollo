@@ -12,6 +12,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
+import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
@@ -421,7 +422,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (onOpenMenu == null) {
       return Padding(
         padding: const EdgeInsets.only(top: 16),
-        child: _buildThread(rows),
+        child: _buildBody(rows),
       );
     }
 
@@ -443,13 +444,25 @@ class _ConversationScreenState extends State<ConversationScreen> {
               title: title,
               onStartNewConversation: widget.onStartNewConversation,
             ),
-          Expanded(child: _buildThread(rows, compactInput: compactInput)),
+          Expanded(child: _buildBody(rows, compactInput: compactInput)),
         ],
       ),
     );
   }
 
-  Widget _buildThread(_ConversationRows rows, {bool compactInput = false}) {
+  Widget _buildBody(_ConversationRows rows, {bool compactInput = false}) {
+    return Column(
+      children: [
+        ChatConnectionBanner(
+          snapshot: widget.connectionSnapshot,
+          now: widget.now,
+        ),
+        Expanded(child: _buildThread(rows, compactInput: compactInput)),
+      ],
+    );
+  }
+
+  Widget _buildThread(_ConversationRows rows, {required bool compactInput}) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
