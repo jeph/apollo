@@ -1,11 +1,71 @@
 import 'dart:convert';
 
+import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('Attachment selection', () {
+    test(
+      'should keep file order and recognize an image without a suffix',
+      () async {
+        final text = utf8.encode('Agenda');
+        final image = base64Decode('iVBORw0KGgo=');
+        final result = await readAttachments([
+          (
+            name: 'café notes.txt',
+            length: () async => text.length,
+            readAsBytes: () async => text,
+          ),
+          (
+            name: 'image',
+            length: () async => null,
+            readAsBytes: () async => image,
+          ),
+        ], const []);
+        expect(result, [
+          OutgoingAttachment(
+            name: 'café notes.txt',
+            mimeType: 'text/plain',
+            bytes: text,
+          ),
+          OutgoingAttachment(
+            name: 'image',
+            mimeType: 'image/png',
+            bytes: image,
+          ),
+        ]);
+      },
+    );
+
+    test(
+      'should include the draft in the size limit before reading bytes',
+      () async {
+        final existing = OutgoingAttachment(
+          name: 'notes.txt',
+          mimeType: 'text/plain',
+          bytes: utf8.encode('x'),
+        );
+        await expectLater(
+          readAttachments(
+            [
+              (
+                name: 'archive.zip',
+                length: () async => maxAttachmentBytes,
+                readAsBytes: () async =>
+                    fail('File exceeds remaining capacity'),
+              ),
+            ],
+            [existing],
+          ),
+          throwsA(const AttachmentSelectionException(attachmentsTooLarge)),
+        );
+      },
+    );
+  });
+
   group('Chat validation', () {
     test('should label only standalone voice recordings as voice messages', () {
       const memo = ChatAttachment(

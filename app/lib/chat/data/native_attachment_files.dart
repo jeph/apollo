@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:mime/mime.dart';
 
 final class NativeAttachmentFiles implements AttachmentFiles {
   const new(
@@ -41,40 +40,20 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     );
     if (files.isEmpty) return const [];
     try {
-      if (files.length + existing.length > maxAttachmentCount) {
-        throw const AttachmentSelectionException(tooManyAttachments);
-      }
-      var remaining = maxAttachmentBytes;
-      for (final file in existing) {
-        remaining -= file.bytes.length;
-      }
-      final result = <OutgoingAttachment>[];
-      for (final file in files) {
-        final size = await file.length();
-        if (size != null && size > remaining) throw _tooLarge;
-        final bytes = await file.readAsBytes();
-        if (bytes.length > remaining) throw _tooLarge;
-        remaining -= bytes.length;
-        final mime = lookupMimeType(file.name, headerBytes: bytes);
-        result.add(
-          OutgoingAttachment(
+      return await readAttachments(
+        files.map(
+          (file) => (
             name: file.name,
-            mimeType: mime != null && isValidAttachmentMimeType(mime)
-                ? mime
-                : 'application/octet-stream',
-            bytes: bytes,
+            length: file.length,
+            readAsBytes: file.readAsBytes,
           ),
-        );
-      }
-      final error = outgoingAttachmentValidationError([...existing, ...result]);
-      if (error != null) throw AttachmentSelectionException(error);
-      return result;
+        ),
+        existing,
+      );
     } finally {
       if (clearTemporaryFiles) await _picker.clearTemporaryFiles();
     }
   }
-
-  static const _tooLarge = AttachmentSelectionException(attachmentsTooLarge);
 
   @override
   Future<bool> save({

@@ -1,8 +1,50 @@
 import 'dart:typed_data';
 
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:mime/mime.dart';
 
 enum AttachmentSource { photos, files }
+
+typedef AttachmentInput = ({
+  String name,
+  Future<int?> Function() length,
+  Future<Uint8List> Function() readAsBytes,
+});
+
+Future<List<OutgoingAttachment>> readAttachments(
+  Iterable<AttachmentInput> files,
+  List<OutgoingAttachment> existing,
+) async {
+  if (files.length + existing.length > maxAttachmentCount) {
+    throw const AttachmentSelectionException(tooManyAttachments);
+  }
+  var remaining = maxAttachmentBytes;
+  for (final file in existing) {
+    remaining -= file.bytes.length;
+  }
+  const tooLarge = AttachmentSelectionException(attachmentsTooLarge);
+  final result = <OutgoingAttachment>[];
+  for (final file in files) {
+    final size = await file.length();
+    if (size != null && size > remaining) throw tooLarge;
+    final bytes = await file.readAsBytes();
+    if (bytes.length > remaining) throw tooLarge;
+    remaining -= bytes.length;
+    final mime = lookupMimeType(file.name, headerBytes: bytes);
+    result.add(
+      OutgoingAttachment(
+        name: file.name,
+        mimeType: mime != null && isValidAttachmentMimeType(mime)
+            ? mime
+            : 'application/octet-stream',
+        bytes: bytes,
+      ),
+    );
+  }
+  final error = outgoingAttachmentValidationError([...existing, ...result]);
+  if (error != null) throw AttachmentSelectionException(error);
+  return result;
+}
 
 abstract interface class AttachmentFiles {
   Future<List<OutgoingAttachment>> pick(

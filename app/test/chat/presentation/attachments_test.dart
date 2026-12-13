@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
@@ -14,6 +13,7 @@ import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -100,6 +100,12 @@ void main() {
     late TestChatStack stack;
     late _Files files;
     final microphone = _Microphone();
+    const desktop = TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    });
+    final input = find.byKey(const ValueKey('chat-composer-input'));
+    final attach = find.byTooltip('Attach photos or files');
     const skillText = '---\nname: calendar\n---\n# Find free time';
     final skill = OutgoingAttachment(
       name: 'SKILL.md',
@@ -156,8 +162,18 @@ void main() {
       await settleLiveStreams(tester);
     }
 
+    Future<void> drag(WidgetTester tester, String event, Object? data) async {
+      const channel = MethodChannel('desktop_drop');
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall(event, data)),
+        null,
+      );
+      await tester.pump();
+    }
+
     Future<void> pick(WidgetTester tester, String source) async {
-      await tester.tap(find.byTooltip('Attach photos or files'));
+      await tester.tap(attach);
       await tester.pumpAndSettle();
       await tester.tap(find.text(source));
       await tester.pumpAndSettle();
@@ -179,6 +195,81 @@ void main() {
       );
       await settleLiveStreams(tester);
     }
+
+    testWidgets('should offer both sources in a mobile sheet', (tester) async {
+      await launch(tester);
+      await tester.tap(attach);
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.text('Photos')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Files')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'should open above the desktop button and dismiss without picking',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 720);
+        await launch(tester);
+        await tester.enterText(input, 'Draft');
+        await tester.tap(attach);
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(find.text('Photos'), findsOneWidget);
+        expect(
+          tester.getBottomLeft(find.text('Files')).dy,
+          lessThan(tester.getTopLeft(attach).dy),
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('Files'), findsNothing);
+        expect(find.text('Draft'), findsOneWidget);
+      },
+      variant: desktop,
+    );
+
+    testWidgets(
+      'should ignore outside drops and preserve the draft on overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(1100, 720);
+        files.documents.add(skill);
+        await launch(tester);
+        await pick(tester, 'Files');
+        await tester.enterText(input, 'Review this');
+        final center = tester.getCenter(input);
+        final overInput = [center.dx, center.dy];
+        final hint = find.text('Drop files to attach');
+        final paths = List.generate(maxAttachmentCount, (i) => '/notes-$i.txt');
+        await drag(tester, 'entered', overInput);
+        expect(hint, findsOneWidget);
+        await drag(tester, 'updated', [center.dx, center.dy - 150]);
+        expect(hint, findsNothing);
+        await drag(tester, 'performOperation', paths);
+        expect(find.text(tooManyAttachments), findsNothing);
+
+        await drag(tester, 'entered', overInput);
+        await drag(tester, 'performOperation', paths);
+        await tester.pumpAndSettle();
+        expect(hint, findsNothing);
+        expect(find.text(tooManyAttachments), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.sentMessages, [
+          RecordedChatSend(
+            conversationId: 'conv-1',
+            clientMessageId: 'msg-1',
+            text: 'Review this',
+            attachments: [skill],
+          ),
+        ]);
+      },
+      variant: desktop,
+    );
 
     testWidgets('should retry an unavailable memo and play it inline', (
       tester,
@@ -248,10 +339,7 @@ void main() {
           ),
         ]);
       },
-      variant: const TargetPlatformVariant({
-        TargetPlatform.macOS,
-        TargetPlatform.windows,
-      }),
+      variant: desktop,
     );
 
     testWidgets(

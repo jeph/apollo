@@ -6,9 +6,10 @@ import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_button.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_drop_target.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
-import 'package:apollo/chat/presentation/attachments/attachment_source_sheet.dart';
 import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
@@ -149,17 +150,19 @@ class _ChatComposerState extends State<ChatComposer> {
     _focusNode.requestFocus();
   }
 
-  Future<void> _pick() async {
-    if (_busy) return;
-    final source = await chooseAttachmentSource(context);
-    if (!mounted || source == null) return;
+  void _pick(AttachmentSource source) {
     final files = AttachmentScope.of(context).files;
+    unawaited(_attach((existing) => files.pick(source, existing)));
+  }
+
+  Future<void> _attach(AttachmentLoader load) async {
+    if (_busy) return;
     setState(() {
       _localError = null;
       _picking = true;
     });
     try {
-      final picked = await files.pick(source, _attachments);
+      final picked = await load(_attachments);
       if (mounted && picked.isNotEmpty) {
         _attachments = [..._attachments, ...picked];
         _page?.draftAttachments = _attachments;
@@ -170,7 +173,10 @@ class _ChatComposerState extends State<ChatComposer> {
       _localError =
           'Couldn’t open the selection. Check file access and try again.';
     } finally {
-      if (mounted) setState(() => _picking = false);
+      if (mounted) {
+        setState(() => _picking = false);
+        if (isDesktop) _focusNode.requestFocus();
+      }
     }
   }
 
@@ -357,11 +363,7 @@ class _ChatComposerState extends State<ChatComposer> {
                   padding: EdgeInsets.all(10),
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : IconButton(
-                  tooltip: 'Attach photos or files',
-                  onPressed: _busy ? null : _pick,
-                  icon: Icon(Icons.add_rounded, color: colors.ink2),
-                ),
+              : AttachmentButton(enabled: !_busy, onSelected: _pick),
         ),
         const SizedBox(width: 6),
         Expanded(
@@ -439,10 +441,15 @@ class _ChatComposerState extends State<ChatComposer> {
     return Focus(
       canRequestFocus: false,
       onKeyEvent: _handleKey,
-      child: ListenableBuilder(
-        listenable: _focusNode,
-        builder: (context, child) => box(child!, focused: _focusNode.hasFocus),
-        child: input,
+      child: AttachmentDropTarget(
+        canDrop: () => !_busy && _focusNode.canRequestFocus,
+        onDrop: _attach,
+        child: ListenableBuilder(
+          listenable: _focusNode,
+          builder: (context, child) =>
+              box(child!, focused: _focusNode.hasFocus),
+          child: input,
+        ),
       ),
     );
   }
