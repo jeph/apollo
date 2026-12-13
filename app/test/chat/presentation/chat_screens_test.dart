@@ -56,6 +56,32 @@ void main() {
     });
 
     testWidgets(
+      'should retry on resume without waiting for a background timer',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        stack.gatewayClient.connectError =
+            const ChatGatewayUnavailableException('offline');
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester);
+        tester.binding
+          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        stack.gatewayClient.connectError = null;
+        tester.binding
+          ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await settleLiveStreams(tester);
+        expect(stack.controller.connectionSnapshot.isConnected, isTrue);
+        expect(stack.gatewayClient.connectedTargets, hasLength(2));
+        expect(stack.delayScheduler.pending, isEmpty);
+      },
+    );
+
+    testWidgets(
       'should open a card, seed its reply and return to the same thread',
       (tester) async {
         tester.binding.handleAppLifecycleStateChanged(

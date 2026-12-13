@@ -265,6 +265,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   ChatException? stopError;
   ChatException? respondError;
   ChatException? syncError;
+  Completer<void>? pendingConnect;
   Completer<ChatSyncSnapshot>? pendingSync;
   ChatException? commandsError;
   ChatException? renameError;
@@ -348,6 +349,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   @override
   Future<void> connect(ChatGatewayTarget target) async {
     connectedTargets.add(target);
+    if (pendingConnect case final pending?) await pending.future;
     if (connectError != null) {
       _setState(ChatGatewayConnectionState.disconnected);
       throw connectError!;
@@ -669,6 +671,7 @@ final class TestChatStack {
 
   factory create({
     DateTime? initialTime,
+    ChatConnectivity? connectivity,
     ChatException? sendError,
     ChatException? connectError,
     List<ChatActivePrompt>? syncedPrompts,
@@ -709,6 +712,7 @@ final class TestChatStack {
       idGenerator: idGenerator,
       clock: clock,
       sha256: CryptographySha256Digest(),
+      connectivity: connectivity,
       delayScheduler: delayScheduler,
       reconnectPolicy: reconnectPolicy,
       historyPageSize: historyPageSize,

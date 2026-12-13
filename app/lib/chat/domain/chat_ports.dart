@@ -14,6 +14,16 @@ enum ChatTurnStatus { started, finished, stopped, failed }
 
 enum ChatGatewayConnectionState { disconnected, connecting, connected }
 
+extension type const ChatNetwork(int interfaceMask) {
+  static const unknown = ChatNetwork(-1);
+  static const offline = ChatNetwork(0);
+}
+
+abstract interface class ChatConnectivity {
+  Future<ChatNetwork> check();
+  Stream<ChatNetwork> get changes;
+}
+
 enum ChatConversationTitleSource { derived, llm, user }
 
 enum ChatConversationAction { created, updated, deleted }
@@ -101,12 +111,13 @@ final class ChatReconnectPolicy {
   final Duration initialDelay;
   final Duration maxDelay;
 
-  Duration delayForAttempt(int attempt) {
+  Duration delayForAttempt(int attempt, {required bool foreground}) {
     if (attempt <= 1) {
       return initialDelay;
     }
     var delayMs = initialDelay.inMilliseconds;
-    final maxMs = maxDelay.inMilliseconds;
+    final maxMs =
+        (foreground ? maxDelay : backgroundMaxReconnectDelay).inMilliseconds;
     for (var i = 1; i < attempt && delayMs < maxMs; i++) {
       delayMs *= 2;
     }

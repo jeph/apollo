@@ -1,0 +1,329 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/chat_fakes.dart';
+import '../../support/pairing_fakes.dart';
+
+const _wifi = ChatNetwork(1);
+const _mobile = ChatNetwork(2);
+const _unavailable = ChatGatewayUnavailableException('Hermes offline (4404)');
+
+final class _Connectivity implements ChatConnectivity {
+  final events = StreamController<ChatNetwork>.broadcast(sync: true);
+  ChatNetwork current = _wifi;
+  Completer<ChatNetwork>? pending;
+
+  @override
+  Stream<ChatNetwork> get changes => events.stream;
+
+  @override
+  Future<ChatNetwork> check() => pending?.future ?? Future.syncValue(current);
+
+  void report(ChatNetwork network) {
+    current = network;
+    events.add(network);
+  }
+}
+
+ChatGatewayTarget _target() {
+  final gateway = buildTestPairedGateway();
+  return ChatGatewayTarget(
+    relayUri: gateway.relayUri,
+    mailboxId: gateway.mailboxId,
+    deviceId: gateway.deviceId,
+    deviceSecret: gateway.deviceSecret,
+    pluginPublicKey: gateway.pluginPublicKey,
+  );
+}
+
+Future<void> _settle() => Future<void>.delayed(Duration.zero);
+
+Future<int> _attemptsInOneHour(TestChatStack stack) async {
+  stack.gatewayClient.connectError = _unavailable;
+  await stack.service.connect(_target());
+  var remaining = const Duration(hours: 1);
+  final scheduler = stack.delayScheduler;
+  while (scheduler.pending.isNotEmpty) {
+    final delay = scheduler.pending.single.delay;
+    if (delay > remaining) break;
+    expect(delay, greaterThan(Duration.zero));
+    remaining -= delay;
+    stack.clock.advance(delay);
+    scheduler.fireNext();
+    await _settle();
+  }
+  return stack.gatewayClient.connectedTargets.length;
+}
+
+void main() {
+  group('Chat reconnection', () {
+    late _Connectivity network;
+    late TestChatStack stack;
+    late FakeChatGatewayClient client;
+    late ManualChatDelayScheduler scheduler;
+
+    setUp(() {
+      network = _Connectivity();
+      stack = TestChatStack.create(connectivity: network);
+      client = stack.gatewayClient;
+      scheduler = stack.delayScheduler;
+    });
+
+    tearDown(() async {
+      await stack.dispose();
+      await network.events.close();
+    });
+
+    test('should make no attempts in an hour without a network', () async {
+      network.current = ChatNetwork.offline;
+      expect(await _attemptsInOneHour(stack), 0);
+      expect(stack.service.connectionSnapshot.isRelayUnreachable, isTrue);
+      expect(scheduler.pending, isEmpty);
+    });
+
+    test(
+      'should retain foreground retries when connectivity is unknown',
+      () async {
+        network.current = ChatNetwork.unknown;
+        expect(await _attemptsInOneHour(stack), 244);
+        expect(
+          stack.service.connectionSnapshot.unreachableReason,
+          ChatUnreachableReason.hermes,
+        );
+      },
+    );
+
+    test(
+      'should limit background attempts and recover immediately on resume',
+      () async {
+        stack.service.setForeground(active: false);
+        expect(await _attemptsInOneHour(stack), 20);
+        expect(scheduler.pending.single.delay, const Duration(minutes: 5));
+        client.connectError = null;
+        stack.service.setForeground(active: true);
+        await _settle();
+        expect(
+          stack.service.connectionSnapshot,
+          const ChatConnectionSnapshot.connected(),
+        );
+        expect(scheduler.pending, isEmpty);
+      },
+    );
+
+    test(
+      'should coalesce flapping and ignore stale timers and duplicate reports',
+      () async {
+        client.connectError = _unavailable;
+        await stack.service.connect(_target());
+        final backoff = scheduler.pending.single;
+        network.report(ChatNetwork.offline);
+        expect(scheduler.pending, isEmpty);
+        network.report(_wifi);
+        final firstRestore = scheduler.pending.single;
+        network
+          ..report(ChatNetwork.offline)
+          ..report(_mobile)
+          ..report(_mobile);
+        backoff.callback();
+        firstRestore.callback();
+        expect(client.connectedTargets, hasLength(1));
+        expect(
+          scheduler.pending.single.delay,
+          lessThan(const Duration(seconds: 1)),
+        );
+        client.connectError = null;
+        scheduler.fireNext();
+        await _settle();
+        network
+          ..report(_wifi)
+          ..report(ChatNetwork.offline)
+          ..report(_mobile);
+        expect(client.connectedTargets, hasLength(2));
+        expect(client.disconnectCount, 0);
+        expect(scheduler.pending, isEmpty);
+        expect(stack.service.connectionSnapshot.isConnected, isTrue);
+      },
+    );
+
+    test(
+      'should expedite handoffs but keep backoff on duplicate reports',
+      () async {
+        client.connectError = _unavailable;
+        await stack.service.connect(_target());
+        network.report(_mobile);
+        expect(
+          scheduler.pending.single.delay,
+          lessThan(const Duration(seconds: 1)),
+        );
+        scheduler.fireNext();
+        await _settle();
+        network.report(_mobile);
+        expect(scheduler.pending.single.delay, const Duration(seconds: 2));
+      },
+    );
+
+    test('should recover from a missed network event on user retry', () async {
+      network.current = ChatNetwork.offline;
+      await stack.service.connect(_target());
+      await stack.service.reconnectNow();
+      expect(client.connectedTargets, isEmpty);
+      network.current = _wifi;
+      await stack.service.reconnectNow();
+      expect(stack.service.connectionSnapshot.isConnected, isTrue);
+      expect(client.connectedTargets, hasLength(1));
+    });
+
+    test('should ignore stale checks and retry if monitoring fails', () async {
+      client.connectError = _unavailable;
+      await stack.service.connect(_target());
+      final check = network.pending = Completer<ChatNetwork>();
+      final reconnect = stack.service.reconnectNow();
+      network.report(ChatNetwork.offline);
+      check.complete(_wifi);
+      await reconnect;
+      expect(client.connectedTargets, hasLength(1));
+      expect(scheduler.pending, isEmpty);
+      network.events.addError(Exception('monitor unavailable'));
+      client.connectError = null;
+      scheduler.fireNext();
+      await _settle();
+      expect(stack.service.connectionSnapshot.isConnected, isTrue);
+    });
+
+    test(
+      'should retry once after a network handoff during a failed connection',
+      () async {
+        client.connectError = _unavailable;
+        await stack.service.connect(_target());
+        final pending = client.pendingConnect = Completer<void>();
+        scheduler.fireNext();
+        network
+          ..report(ChatNetwork.offline)
+          ..report(_mobile);
+        stack.service
+          ..setForeground(active: false)
+          ..setForeground(active: true);
+        await stack.service.reconnectNow();
+        await stack.service.flushOutbox();
+        expect(client.connectedTargets, hasLength(2));
+        expect(scheduler.pending, isEmpty);
+        pending.complete();
+        await _settle();
+        expect(
+          scheduler.pending.single.delay,
+          lessThan(const Duration(seconds: 1)),
+        );
+        client.connectError = null;
+        scheduler.fireNext();
+        await _settle();
+        expect(client.connectedTargets, hasLength(3));
+        expect(scheduler.pending, isEmpty);
+      },
+    );
+
+    test(
+      'should cancel automatic recovery and release monitoring on detach',
+      () async {
+        client.connectError = _unavailable;
+        await stack.service.connect(_target());
+        network.report(_mobile);
+        final timer = scheduler.pending.single;
+        await stack.service.disconnect();
+        timer.callback();
+        network.report(_wifi);
+        expect(network.events.hasListener, isFalse);
+        expect(scheduler.pending, isEmpty);
+        expect(client.connectedTargets, hasLength(1));
+      },
+    );
+
+    test('should ignore an attempt finishing after disposal', () async {
+      client.connectError = _unavailable;
+      await stack.service.connect(_target());
+      final pending = client.pendingConnect = Completer<void>();
+      scheduler.fireNext();
+      await stack.service.dispose();
+      pending.complete();
+      await _settle();
+      expect(network.events.hasListener, isFalse);
+      expect(scheduler.pending, isEmpty);
+      expect(
+        stack.service.connectionSnapshot,
+        const ChatConnectionSnapshot.initial(),
+      );
+    });
+
+    test(
+      'should keep unauthorized sessions stopped until a new attachment',
+      () async {
+        client.connectError = const ChatUnauthorizedException('revoked');
+        await stack.service.connect(_target());
+        network
+          ..report(ChatNetwork.offline)
+          ..report(_mobile);
+        stack.service
+          ..setForeground(active: false)
+          ..setForeground(active: true);
+        await stack.service.flushOutbox();
+        expect(scheduler.pending, isEmpty);
+        expect(client.connectedTargets, hasLength(1));
+        expect(stack.service.connectionSnapshot.detail, 'revoked');
+        client.connectError = null;
+        await stack.service.connect(_target());
+        expect(stack.service.connectionSnapshot.isConnected, isTrue);
+      },
+    );
+
+    test(
+      'should expedite sends and preserve offline IDs, order and files',
+      () async {
+        client.connectError = _unavailable;
+        await stack.service.connect(_target());
+        final file = OutgoingAttachment(
+          name: 'café.bin',
+          mimeType: 'application/octet-stream',
+          bytes: Uint8List.fromList([0, 255, 64]),
+        );
+        expect(
+          await stack.controller.submitMessage('départ', attachments: [file]),
+          isTrue,
+        );
+        await _settle();
+        expect(client.connectedTargets, hasLength(2));
+        stack.clock.advance(const Duration(seconds: 1));
+        await stack.service.enqueueMessage(
+          conversationId: 'conv-1',
+          rawText: '東京',
+        );
+        network.report(ChatNetwork.offline);
+        await stack.service.flushOutbox();
+        expect(scheduler.pending, isEmpty);
+        expect(client.sentMessages, isEmpty);
+        client.connectError = null;
+        network.report(_wifi);
+        scheduler.fireNext();
+        await _settle();
+        await stack.service.waitForOutboxFlush();
+        expect(client.sentMessages, [
+          RecordedChatSend(
+            conversationId: 'conv-1',
+            clientMessageId: 'msg-1',
+            text: 'départ',
+            attachments: [file],
+          ),
+          const RecordedChatSend(
+            conversationId: 'conv-1',
+            clientMessageId: 'msg-2',
+            text: '東京',
+          ),
+        ]);
+      },
+    );
+  });
+}

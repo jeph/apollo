@@ -1353,7 +1353,8 @@ void main() {
           equals(OutboxMessageStatus.pending),
         );
 
-        await stack.service.reconnectNow();
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await Future<void>.delayed(Duration.zero);
         await stack.service.waitForOutboxFlush();
 
         expect(

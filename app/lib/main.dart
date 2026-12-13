@@ -10,6 +10,7 @@ import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
 import 'package:apollo/chat/data/native_attachment_files.dart';
+import 'package:apollo/chat/data/native_chat_connectivity.dart';
 import 'package:apollo/chat/data/native_voice_playback.dart';
 import 'package:apollo/chat/data/native_voice_recorder.dart';
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
@@ -56,6 +57,7 @@ import 'package:apollo/updates/domain/desktop_updates.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:audio_waveforms/audio_waveforms.dart' show PlayerController;
 import 'package:audioplayers/audioplayers.dart' show AudioPlayer;
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -212,6 +214,7 @@ Future<void> main() async {
     clock: const SystemChatClock(),
     sha256: sha256,
     delayScheduler: const DartChatDelayScheduler(),
+    connectivity: NativeChatConnectivity(Connectivity()),
   );
   final chatController = ChatController(service: chatService);
   const bubbleChannel = MethodChannel('apollo/bubbles');
