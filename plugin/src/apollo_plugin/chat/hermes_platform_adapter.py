@@ -495,6 +495,7 @@ class _ApolloAdapterCore:
         *,
         reply_to: str | None = None,
         metadata: Mapping[str, object] | None = None,
+        is_status: bool = False,
     ) -> object:
         if chat_id == inbox_domain.INBOX_CHAT_ID:
             return self._deliver_inbox(content, metadata)
@@ -515,15 +516,17 @@ class _ApolloAdapterCore:
             return self._symbols.send_result_cls(
                 success=True, message_id=f"follow-up-{reply_to}"
             )
-        is_interim = (
-            bool(metadata.get("_interim_send")) if metadata is not None else False
-        )
-        message_id = await self._runtime.chat_service.on_assistant_reply(
-            conversation_id,
-            hermes_media.without_media_directives(content),
-            reply_to_client_message_id=reply_to,
-            is_interim=is_interim,
-        )
+        text = hermes_media.without_media_directives(content)
+        chat = self._runtime.chat_service
+        if is_status:
+            message_id = await chat.on_status(conversation_id, text)
+        else:
+            message_id = await chat.on_assistant_reply(
+                conversation_id,
+                text,
+                reply_to_client_message_id=reply_to,
+                is_interim=metadata is not None and bool(metadata.get("_interim_send")),
+            )
         return self._symbols.send_result_cls(
             success=True,
             message_id=message_id,
@@ -1040,6 +1043,18 @@ class _ApolloAdapterMixin:
             content,
             reply_to=reply_to,
             metadata=metadata,
+        )
+
+    async def send_or_update_status(
+        self,
+        chat_id: str,
+        status_key: str,
+        content: str,
+        metadata: Mapping[str, object] | None = None,
+    ) -> object:
+        del status_key
+        return await self._apollo_core.send(
+            chat_id, content, metadata=metadata, is_status=True
         )
 
     async def send_document(

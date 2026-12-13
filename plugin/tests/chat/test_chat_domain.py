@@ -775,6 +775,42 @@ class TestChatService:
             ),
         ]
 
+    def test_should_keep_the_reply_id_after_notices_during_a_turn(self) -> None:
+        service, _, _, publisher, reader = _build_service()
+
+        async def run() -> str:
+            await service.on_turn_started("chat", client_message_id="thanks")
+            reader.by_conversation["chat"] = [
+                chat_domain.PersistedMessage(
+                    message_id=10,
+                    role=chat_domain.MessageRole.USER,
+                    content="Thank you",
+                    timestamp_ms=_FIXED_TIME_MS,
+                    platform_message_id="thanks",
+                ),
+            ]
+            await service.on_assistant_reply("chat", "Recalled relevant memory")
+            reader.by_conversation["chat"].append(
+                chat_domain.PersistedMessage(
+                    message_id=11,
+                    role=chat_domain.MessageRole.ASSISTANT,
+                    content="You're welcome",
+                    timestamp_ms=_FIXED_TIME_MS + 500,
+                )
+            )
+            await service.on_status("chat", "Memory updated")
+            return await service.on_assistant_reply(
+                "chat", "You're welcome", reply_to_client_message_id="thanks"
+            )
+
+        assert asyncio.run(run()) == "11"
+        assert [(event.content, event.message_id) for event in publisher.messages] == [
+            ("Recalled relevant memory", None),
+            ("Memory updated", None),
+            ("Thank you", 10),
+            ("You're welcome", 11),
+        ]
+
     def test_should_not_steal_previous_message_id_for_unpersisted_command_reply(
         self,
     ) -> None:

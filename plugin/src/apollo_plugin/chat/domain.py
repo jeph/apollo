@@ -1013,6 +1013,23 @@ class ChatService:
         if _failure_superseded_by_success(turn.pending_failure, api_call_count):
             turn.pending_failure = None
 
+    async def on_status(self, conversation_id: str, content: str) -> str:
+        turn = self._active_turns.get(conversation_id)
+        if turn is not None and (
+            (
+                self._has_active_prompt is not None
+                and self._has_active_prompt(conversation_id)
+            )
+            or any(step.status is activity.StepStatus.RUNNING for step in turn.steps)
+        ):
+            return f"progress-{self._now_ms()}"
+        return await self._publish_assistant_reply(
+            conversation_id,
+            content,
+            assistant_row=None,
+            is_failure=turn is not None and turn.pending_failure is not None,
+        )
+
     async def on_assistant_reply(
         self,
         conversation_id: str,
@@ -1040,19 +1057,10 @@ class ChatService:
             min_message_id=min_message_id,
             require_user_anchor=require_user_anchor,
         )
-        active_turn = self._active_turns.get(conversation_id)
-        if _is_mid_turn_progress_send(
-            active_turn,
-            assistant_row=assistant_row,
-            reply_to_client_message_id=reply_to_client_message_id,
-            has_active_prompt=(
-                self._has_active_prompt(conversation_id)
-                if self._has_active_prompt is not None
-                else False
-            ),
-        ):
-            return f"progress-{self._now_ms()}"
+        if assistant_row is None and reply_to_client_message_id is None:
+            return await self.on_status(conversation_id, content)
 
+        active_turn = self._active_turns.get(conversation_id)
         if active_turn is not None and _is_final_turn_reply(
             active_turn,
             assistant_row=assistant_row,
@@ -1623,24 +1631,6 @@ def _resolve_completion_outcome(
         return TurnStatus.FAILED, normalized_error or pending_error
 
     return status, normalized_error
-
-
-def _is_mid_turn_progress_send(
-    active_turn: _ActiveTurnState | None,
-    *,
-    assistant_row: PersistedMessage | None,
-    reply_to_client_message_id: str | None,
-    has_active_prompt: bool,
-) -> bool:
-    if (
-        active_turn is None
-        or assistant_row is not None
-        or reply_to_client_message_id is not None
-    ):
-        return False
-    if has_active_prompt:
-        return True
-    return any(step.status is activity.StepStatus.RUNNING for step in active_turn.steps)
 
 
 def _is_final_turn_reply(
