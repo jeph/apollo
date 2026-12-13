@@ -151,13 +151,14 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  BubbleStatus _status(String id) {
+  bool _isUnread(String id, String? reading) =>
+      id != reading && _chat.isConversationUnread(id);
+
+  BubbleStatus _status(String id, String? reading) {
     if (_chat.isConversationWorking(id) && _chat.activePromptFor(id) == null) {
       return BubbleStatus.working;
     }
-    return _chat.isConversationUnread(id)
-        ? BubbleStatus.unread
-        : BubbleStatus.idle;
+    return _isUnread(id, reading) ? BubbleStatus.unread : BubbleStatus.idle;
   }
 
   void _render() {
@@ -170,14 +171,17 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
         : null;
     final origin = box?.localToGlobal(Offset.zero);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final reading = foreground && !_covered && (!_visible || !_switcher);
+    final showingChat = foreground && !_covered && (!_visible || !_switcher);
+    final reading = showingChat && _chat.atBottom
+        ? _chat.activeConversationId
+        : null;
     final unread = (
       inbox: _chat.inboxCards.where((c) => !c.isRead).length,
       chats: [
         for (final c in _chat.conversations)
-          if (_chat.isConversationUnread(c.id)) c.id,
+          if (_isUnread(c.id, reading)) c.id,
       ],
-      reading: reading && _chat.atBottom ? _chat.activeConversationId : null,
+      reading: reading,
     );
     final titles = {
       for (final c in _chat.conversations)
@@ -189,7 +193,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
           for (final id in _threads)
             id: (
               title: titles[id] ?? resolveConversationDisplayTitle(null),
-              status: _status(id),
+              status: _status(id, reading),
             ),
         },
         selected: _selected,

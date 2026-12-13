@@ -27,12 +27,14 @@ void main() {
     late BubbleController bubbles;
     var expanded = false;
     String? selected;
-    var unread = <Object?>[];
+    final unreadFrames = <List<Object?>>[];
+    final unreadThreads = <Object?>{};
     setUp(usePhoneSize);
     setUp(() async {
       expanded = false;
       selected = null;
-      unread = [];
+      unreadFrames.clear();
+      unreadThreads.clear();
       stack = await TestChatStack.open();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
@@ -40,7 +42,12 @@ void main() {
             if (call.method == 'render') {
               final frame = call.arguments as Map<Object?, Object?>;
               selected = frame['selected'] as String?;
-              unread = frame['unreadChats']! as List<Object?>;
+              unreadFrames.add(frame['unreadChats']! as List<Object?>);
+              for (final thread in frame['threads']! as List<Object?>) {
+                if (thread case {'id': final id, 'status': 'unread'}) {
+                  unreadThreads.add(id);
+                }
+              }
             }
             return {'enabled': true, 'expanded': expanded};
           });
@@ -394,11 +401,11 @@ void main() {
       expect(find.text('Conversations'), findsOneWidget);
     });
 
-    void receiveReply(int id) {
+    void receiveReply(int id, {String conversationId = 'trip'}) {
       stack.gatewayClient.emitEvent(
         ChatIncomingMessageEvent(
           IncomingChatMessage(
-            conversationId: 'trip',
+            conversationId: conversationId,
             serverMessageId: id,
             role: ChatMessageRole.assistant,
             content: 'Arrived $id',
@@ -408,6 +415,45 @@ void main() {
         ),
       );
     }
+
+    testWidgets('should never badge a reply being read in a bubble', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      await event(tester, 'select', 'trip');
+
+      receiveReply(1);
+      await settleLiveStreams(tester);
+
+      expect(find.text('Arrived 1'), findsOneWidget);
+      expect(stack.gatewayClient.conversationReads, [
+        (conversationId: 'trip', throughId: 1),
+      ]);
+      expect(unreadFrames, everyElement(isEmpty));
+      expect(unreadThreads, isEmpty);
+    });
+
+    testWidgets('should keep the badge steady when another chat is unread', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      await event(tester, 'select', 'trip');
+      unreadFrames.clear();
+      receiveReply(1, conversationId: 'other');
+      await settleLiveStreams(tester);
+      expect(unreadFrames.last, ['other']);
+
+      receiveReply(2);
+      await settleLiveStreams(tester);
+
+      expect(find.text('Arrived 2'), findsOneWidget);
+      expect(unreadFrames, everyElement(equals(['other'])));
+      expect(unreadThreads, isNot(contains('trip')));
+    });
 
     testWidgets('should show banners only while bubbles are collapsed', (
       tester,
@@ -429,7 +475,7 @@ void main() {
       receiveReply(3);
       await settleLiveStreams(tester);
       expect(banner, findsNothing);
-      expect(unread, ['trip']);
+      expect(unreadFrames.last, ['trip']);
       expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
       expect(stack.gatewayClient.conversationReads, isEmpty);
 
@@ -454,7 +500,7 @@ void main() {
       await tester.idle();
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.idle();
-      expect(unread, ['trip']);
+      expect(unreadFrames.last, ['trip']);
       expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
     });
     testWidgets('should open the shared Inbox through the switcher', (
