@@ -45,7 +45,7 @@ Connect your iPhone, select the `prod` scheme and your phone in Xcode, then choo
 
 ### Desktop
 
-[Build Apollo from source](docs/DESKTOP.md) on macOS. Run `hermes apollo pair` on the Hermes machine, then type or paste the full `apollo://pair` link in the desktop app and press Enter. Each computer needs its own one-time code.
+[Build Apollo from source](docs/DESKTOP.md) on macOS or Windows. Run `hermes apollo pair` on the Hermes machine, then type or paste the full `apollo://pair` link in the desktop app and press Enter. Each computer needs its own one-time code.
 
 ### Pair your phone
 

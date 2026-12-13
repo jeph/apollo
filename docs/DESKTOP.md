@@ -7,14 +7,17 @@ Install Flutter and the native toolchain for your computer. Run `flutter doctor 
 | Host | Run locally | Build for production |
 | --- | --- | --- |
 | [macOS with Xcode](https://docs.flutter.dev/platform-integration/macos/setup) | `flutter run -d macos --flavor dev` | `flutter build macos --flavor prod --release` |
+| [Windows with Visual Studio and Desktop development with C++](https://docs.flutter.dev/platform-integration/windows/setup) | `flutter run -d windows --flavor dev` | `flutter build windows --flavor prod --release` |
 
 **Apollo Dev** and **Apollo** keep separate pairings, settings and chat history. Only non-release dev builds allow an unencrypted `ws://` connection to a local relay. Use `wss://` for production. On macOS, pairing credentials live in the login Keychain and history lives in the app’s sandbox under Application Support.
+
+On Windows, enable Developer Mode for plugin symlinks. The first build needs internet access to download native dependencies. Keep `apollo.exe` together with the DLLs and `data` folder in the build output. Windows protects credentials with DPAPI and stores chat history in your user profile under `%APPDATA%\io.jeph\Apollo` or `%APPDATA%\io.jeph\Apollo Dev`.
 
 ## Pair and chat
 
 1. On the Hermes machine, run `hermes apollo pair` and copy the complete `apollo://pair…` code. Keep it private.
 2. In Apollo, type or paste the code and press Enter. Each computer needs a fresh code. Desktop pairing never needs a camera. Phones can still scan a QR code.
-3. Send with Enter. Use Shift+Enter for a new line. Press ⌘K to search, ⌘N for a new conversation and ⌘, for Settings. Resize the window below 800 logical pixels to switch to an overlay conversation list.
+3. Send with Enter. Use Shift+Enter for a new line. Press ⌘K to search, ⌘N for a new conversation and ⌘, for Settings. On Windows use Ctrl in place of ⌘. Resize the window below 800 logical pixels to switch to an overlay conversation list.
 
 Desktop uses in-app notices and syncs when you return. There are no push alerts after you quit. The microphone is for voice messages. Use the system file picker to attach or save files.
 

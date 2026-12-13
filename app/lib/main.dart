@@ -15,6 +15,7 @@ import 'package:apollo/chat/data/random_chat_id_generator.dart';
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/data/system_chat_clock.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/config/data/developer_log_sink.dart';
@@ -48,6 +49,7 @@ import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:apollo/updates/data/android_updates.dart';
 import 'package:audio_waveforms/audio_waveforms.dart' show PlayerController;
+import 'package:audioplayers/audioplayers.dart' show AudioPlayer;
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -191,11 +193,17 @@ Future<void> main() async {
   final voiceDirectory = isDesktop
       ? getApplicationCacheDirectory
       : getTemporaryDirectory;
-  final playback = NativeVoicePlayback(
-    temporaryDirectory: await voiceDirectory(),
-    createPlayer: PlayerController.new,
-  );
-  await playback.clearInterruptedPlayback();
+  final VoicePlayback playback;
+  if (defaultTargetPlatform == TargetPlatform.windows) {
+    playback = WindowsVoicePlayback(createPlayer: AudioPlayer.new);
+  } else {
+    final native = NativeVoicePlayback(
+      temporaryDirectory: await voiceDirectory(),
+      createPlayer: PlayerController.new,
+    );
+    await native.clearInterruptedPlayback();
+    playback = native;
+  }
   final files = NativeAttachmentFiles(
     FilePickerPlatform.instance,
     clearTemporaryFiles: !isDesktop,

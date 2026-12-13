@@ -198,7 +198,7 @@ This file is a **general guideline** for building Apollo incrementally in small,
 
 - [x] **61. `app` — macOS desktop client**
   Run Apollo on macOS with code-only pairing, secure credentials, keyboard-driven chat and persistent history. Verify a Hermes round trip and relaunch.
-- [ ] **62. `app` — Windows desktop client**
+- [x] **62. `app` — Windows desktop client**
   Add the Windows runner and reuse code-only pairing, keyboard-driven chat and persistent history from Task 61. Cover the shared desktop flows with Windows widget tests.
 ---
 ## Ordering Notes

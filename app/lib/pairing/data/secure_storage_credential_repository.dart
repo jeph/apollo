@@ -4,6 +4,7 @@ import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/shared/base64url.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:win32/win32.dart' show WindowsException;
 
 const String secureStorageKeyRelayUrl = 'apollo.v1.relay_url';
 const String secureStorageKeyMailboxId = 'apollo.v1.mailbox_id';
@@ -136,6 +137,8 @@ final class SecureStorageCredentialRepository
     try {
       await _writeCredentials(gateway);
     } on PlatformException {
+      throw const CredentialStorageException();
+    } on WindowsException {
       throw const CredentialStorageException();
     }
   }

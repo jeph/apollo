@@ -7,6 +7,7 @@ analyzer:
     - android/**
     - ios/**
     - macos/**
+    - windows/**
   errors:
     avoid_dynamic_calls: error
     cancel_subscriptions: error
