@@ -266,18 +266,26 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     required List<ConversationDateSection> sections,
     required DateTime now,
   }) {
-    if (allConversations.isEmpty) {
-      return SliverFillRemaining(
-        hasScrollBody: false,
-        child: _EmptyConversationsMessage(
-          onStartNewConversation: widget.onStartNewConversation,
-        ),
-      );
-    }
     if (sections.isEmpty) {
-      return SliverFillRemaining(
-        hasScrollBody: false,
-        child: _NoSearchMatchesView(query: _searchQuery.trim()),
+      final message = allConversations.isEmpty
+          ? _EmptyConversationsMessage(
+              onStartNewConversation: widget.onStartNewConversation,
+            )
+          : _NoSearchMatchesView(query: _searchQuery.trim());
+      return SliverLayoutBuilder(
+        builder: (_, constraints) {
+          final remaining =
+              constraints.viewportMainAxisExtent -
+              constraints.precedingScrollExtent;
+          return SliverToBoxAdapter(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: remaining > 0 ? remaining : 0,
+              ),
+              child: message,
+            ),
+          );
+        },
       );
     }
 

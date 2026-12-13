@@ -16,6 +16,7 @@ void main() {
 
   group('BubbleController', () {
     const channel = MethodChannel('apollo/bubbles');
+    const anchor = {'right': true, 'fraction': 0.25};
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     late BubbleController controller;
@@ -59,7 +60,10 @@ void main() {
           case 'render':
             renders.add(call.arguments as Map<Object?, Object?>);
         }
-        return {'enabled': enabled && permitted, 'expanded': expanded};
+        return {
+          'enabled': enabled && permitted,
+          'anchor': expanded ? anchor : null,
+        };
       });
       controller = BubbleController(const AndroidBubbles(channel));
     });
@@ -74,7 +78,8 @@ void main() {
 
       await controller.initialize();
 
-      expect((controller.enabled, controller.expanded), (true, true));
+      expect(controller.enabled, isTrue);
+      expect(controller.anchor, (right: true, fraction: 0.25));
     });
 
     testWidgets('should stay off if Android overlay access is denied', (
@@ -154,7 +159,7 @@ void main() {
       addTearDown(selections.cancel);
       addTearDown(closures.cancel);
 
-      await event('visibility', true);
+      await event('visibility', anchor);
       await event('select', '');
       await event('select', null);
       await event('select', 'chat-7');
@@ -177,6 +182,7 @@ void main() {
           selected: 'chat-7',
           unread: unread,
           dark: true,
+          scrim: 0x6B4C4F69,
           bounds: null,
         );
 
@@ -219,7 +225,8 @@ void main() {
         selected: '',
         unread: 0,
         dark: false,
-        bounds: (left: 16, top: 640, width: 1440),
+        scrim: 0x6B4C4F69,
+        bounds: (left: 16, top: 640, width: 1440, height: 900),
       );
 
       await render();
@@ -242,7 +249,8 @@ void main() {
         selected: 'chat-2',
         unread: 3,
         dark: true,
-        bounds: (left: 24, top: 1054, width: 1032),
+        scrim: 0xA811111B,
+        bounds: (left: 24, top: 1054, width: 1032, height: 840),
       );
       const frame = {
         'threads': [
@@ -255,6 +263,8 @@ void main() {
         'panelLeft': 24,
         'panelTop': 1054,
         'panelWidth': 1032,
+        'panelHeight': 840,
+        'scrim': 0xA811111B,
       };
 
       await render();
@@ -262,7 +272,7 @@ void main() {
       await controller.dismiss();
       expect((controller.enabled, controller.expanded), (true, false));
       expanded = true;
-      await event('visibility', true);
+      await event('visibility', anchor);
       await render();
 
       expect(renders, [frame, frame]);

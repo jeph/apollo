@@ -26,6 +26,7 @@ import kotlin.math.roundToInt
 
 class BubbleStrip(
     context: Context,
+    private val rightEdge: Boolean,
     private val onSelect: (String?) -> Unit,
     private val onClose: (String) -> Unit,
     private val onDrag: (Boolean) -> Unit,
@@ -37,11 +38,15 @@ class BubbleStrip(
     private val pointerHeight = dp(8)
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val row = LinearLayout(context).apply {
+        isBaselineAligned = false
+        layoutDirection = LAYOUT_DIRECTION_LTR
+        gravity = if (rightEdge) Gravity.RIGHT else Gravity.LEFT
         clipChildren = false
         clipToPadding = false
         setPadding(edge, 0, edge, 0)
     }
     private val scroll = HorizontalScrollView(context).apply {
+        isFillViewport = true
         clipChildren = false
         isHorizontalScrollBarEnabled = false
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, diameter))
@@ -103,7 +108,7 @@ class BubbleStrip(
             this.unread = unread
             badge.visibility = if (trail.visibility != VISIBLE && unread > 0) VISIBLE else GONE
             badge.text = if (unread > 99) "99+" else unread.toString()
-            row.getChildAt(0).contentDescription = if (unread > 0) {
+            launcher.contentDescription = if (unread > 0) {
                 "Apollo, all conversations, $unread unread"
             } else {
                 "Apollo, all conversations"
@@ -116,7 +121,7 @@ class BubbleStrip(
             else -> threads.indexOfFirst { it.id == selected } + 1
         }
         this.selected?.isSelected = false
-        this.selected = row.getChildAt(index).apply { isSelected = true }
+        this.selected = bubbleAtIndex(index).apply { isSelected = true }
         revealSelection = true
         requestLayout()
     }
@@ -147,6 +152,13 @@ class BubbleStrip(
         alignIndicators()
     }
 
+    private fun bubbleAtIndex(index: Int): View =
+        row.getChildAt(if (rightEdge) row.childCount - 1 - index else index)
+
+    private val launcher get() = bubbleAtIndex(0)
+    val launcherX get() = bubbleCenterX(launcher)
+    val launcherY get() = scroll.y + diameter / 2f
+
     private fun alignIndicators() {
         val active = selected ?: return
         val start = scroll.left + row.left - scroll.scrollX
@@ -154,7 +166,7 @@ class BubbleStrip(
         val margin = edge + diameter / 2f
         pointer.x = center - pointerWidth / 2f
         pointer.alpha = if (center in (scroll.left + margin)..(scroll.right - margin)) 1f else 0f
-        badge.x = (start + row.getChildAt(0).right + dp(4) - badge.width).toFloat()
+        badge.x = (start + launcher.right + dp(4) - badge.width).toFloat()
         badge.alpha = if (badge.x >= scroll.left && badge.x + badge.width <= scroll.right) 1f else 0f
     }
 
@@ -200,9 +212,11 @@ class BubbleStrip(
                 enableDismissal(action) { onClose(id) }
             }
         }
-        row.addView(bubble, LinearLayout.LayoutParams(diameter, diameter).apply {
-            if (row.childCount > 0) marginStart = gap
-        })
+        val params = LinearLayout.LayoutParams(diameter, diameter)
+        if (row.childCount > 0) {
+            if (rightEdge) params.rightMargin = gap else params.leftMargin = gap
+        }
+        row.addView(bubble, if (rightEdge) 0 else -1, params)
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -247,14 +261,11 @@ class BubbleStrip(
         if (y < scroll.y || y >= scroll.y + diameter) return null
         if (x < scroll.left || x >= scroll.right) return null
         val local = x - scroll.left - row.left + scroll.scrollX
-        val slot = ((local - edge) / (diameter + gap)).toInt()
-        val index = if (row.layoutDirection == LAYOUT_DIRECTION_RTL) {
-            row.childCount - 1 - slot
-        } else {
-            slot
+        for (index in 0 until row.childCount) {
+            val bubble = row.getChildAt(index)
+            if (local >= bubble.left && local < bubble.right) return bubble
         }
-        val bubble = row.getChildAt(index) ?: return null
-        return bubble.takeIf { local >= it.left && local < it.right }
+        return null
     }
 
     private fun shouldDrag(event: MotionEvent): Boolean {

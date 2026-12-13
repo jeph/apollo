@@ -6,6 +6,7 @@ import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/inbox/presentation/inbox_screen.dart';
+import 'package:apollo/overlay/domain/bubble_platform.dart' show BubbleAnchor;
 import 'package:apollo/overlay/presentation/bubble_thread.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +14,7 @@ class BubblePanel extends StatefulWidget {
   const new({
     required this.controller,
     required this.panelKey,
+    required this.anchor,
     required this.switcher,
     required this.onSelect,
     required this.onOpenInbox,
@@ -22,6 +24,7 @@ class BubblePanel extends StatefulWidget {
   });
   final ChatController controller;
   final GlobalKey panelKey;
+  final BubbleAnchor anchor;
   final bool switcher;
   final ValueChanged<String?> onSelect;
   final VoidCallback onOpenInbox;
@@ -61,17 +64,26 @@ class _BubblePanelState extends State<BubblePanel> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final bottom = math.max(media.viewInsets.bottom, media.padding.bottom);
-    final space = media.size.height - bottom - media.padding.top;
+    final safe = media.viewPadding;
+    final bottom =
+        media.size.height - math.max(media.viewInsets.bottom, safe.bottom);
+    final space = bottom - safe.top;
     final strip = space < 180 ? 0.0 : 80.0;
     final available = math.max<double>(0, space - strip);
-    final limit = _full || available < 400
-        ? available
-        : math.min(
-            available,
-            media.size.height *
-                (widget.switcher || _chat.showingInbox ? 0.68 : 0.54),
-          );
+    final center =
+        safe.top + (media.size.height - safe.vertical) * widget.anchor.fraction;
+    final minTop = safe.top + strip;
+    final minHeight = math.min<double>(available, 340);
+    final top = _full
+        ? minTop
+        : (center + strip / 2)
+              .clamp(minTop, math.max(minTop, bottom - minHeight))
+              .toDouble();
+    final width = math.min<double>(
+      720,
+      media.size.width - safe.horizontal - 16,
+    );
+    final limit = math.max<double>(0, bottom - top);
     widget.onLayout();
     return PopScope<void>(
       canPop: false,
@@ -83,37 +95,38 @@ class _BubblePanelState extends State<BubblePanel> {
           Positioned.fill(
             child: GestureDetector(
               onTap: widget.onDismiss,
-              child: ColoredBox(color: context.apolloColors.scrim),
+              behavior: HitTestBehavior.opaque,
             ),
           ),
           Positioned(
-            left: media.padding.left + 8,
-            right: media.padding.right + 8,
-            bottom: bottom,
-            child: Align(
-              alignment: Alignment.bottomLeft,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 720, maxHeight: limit),
-                child: SizeChangedLayoutNotifier(
-                  key: widget.panelKey,
-                  child: MediaQuery(
-                    data: media.copyWith(
-                      size: Size(
-                        math.min(
-                          720,
-                          media.size.width - media.padding.horizontal - 16,
-                        ),
-                        limit,
+            left: widget.anchor.right ? null : safe.left + 8,
+            right: widget.anchor.right ? safe.right + 8 : null,
+            top: top,
+            width: width,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: limit),
+              child: MediaQuery(
+                data: media.copyWith(
+                  size: Size(width, limit),
+                  padding: EdgeInsets.zero,
+                  viewInsets: EdgeInsets.zero,
+                  viewPadding: EdgeInsets.zero,
+                ),
+                child: Material(
+                  color: context.apolloColors.bg,
+                  borderRadius: BorderRadius.circular(32),
+                  clipBehavior: Clip.antiAlias,
+                  child: _reveal(
+                    AnimatedSize(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 200),
+                      alignment: Alignment.topCenter,
+                      curve: Curves.easeOutCubic,
+                      child: SizeChangedLayoutNotifier(
+                        key: widget.panelKey,
+                        child: _content(limit),
                       ),
-                      padding: EdgeInsets.zero,
-                      viewInsets: EdgeInsets.zero,
-                      viewPadding: EdgeInsets.zero,
-                    ),
-                    child: Material(
-                      color: context.apolloColors.bg,
-                      borderRadius: BorderRadius.circular(32),
-                      clipBehavior: Clip.antiAlias,
-                      child: _content(limit),
                     ),
                   ),
                 ),
@@ -122,6 +135,23 @@ class _BubblePanelState extends State<BubblePanel> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _reveal(Widget child) {
+    if (widget.switcher || MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 210),
+      curve: Curves.easeOutCubic,
+      builder: (_, progress, child) => Align(
+        alignment: Alignment.topCenter,
+        heightFactor: progress,
+        child: child,
+      ),
+      child: child,
     );
   }
 

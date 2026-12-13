@@ -45,6 +45,8 @@ class OverlayPreferences(context: Context) {
         }
     var refreshBubble: (() -> Unit)? = null
     val anchor = PointF()
+    var rightEdge = true
+    var heightFraction = 0.5f
     var threads = emptyList<BubbleThread>()
     var onDisabled: (() -> Unit)? = null
 

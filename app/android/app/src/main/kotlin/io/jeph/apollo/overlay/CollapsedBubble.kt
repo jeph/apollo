@@ -105,6 +105,8 @@ internal class CollapsedBubble(
         val location = IntArray(2)
         getLocationOnScreen(location)
         preferences.anchor.set(location[0] + dockX - window.x, location[1] + inset)
+        preferences.rightEdge = rightEdge
+        preferences.heightFraction = dockY / screenHeight
         return super.performClick()
     }
 

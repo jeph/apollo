@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
@@ -148,12 +149,14 @@ class _BubbleLayerState extends State<BubbleLayer> {
             : _chat.activeConversationId,
         unread: unread,
         dark: Theme.of(context).brightness == Brightness.dark,
+        scrim: context.apolloColors.scrim.toARGB32(),
         bounds: origin == null || box == null
             ? null
             : (
                 left: (origin.dx * ratio).round(),
                 top: (origin.dy * ratio).round(),
                 width: (box.size.width * ratio).round(),
+                height: (box.size.height * ratio).round(),
               ),
       ),
     );
@@ -175,7 +178,7 @@ class _BubbleLayerState extends State<BubbleLayer> {
           controller: _chat,
           child: const SizedBox.shrink(),
         ),
-        if (_visible)
+        if (_host.anchor case final anchor?)
           NotificationListener<SizeChangedLayoutNotification>(
             onNotification: (_) {
               _scheduleRender();
@@ -184,6 +187,7 @@ class _BubbleLayerState extends State<BubbleLayer> {
             child: BubblePanel(
               key: ValueKey(_switcher ? '' : _chat.activeConversationId),
               controller: _chat,
+              anchor: anchor,
               panelKey: _panel,
               onLayout: _scheduleRender,
               switcher: _switcher,

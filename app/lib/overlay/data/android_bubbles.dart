@@ -9,7 +9,7 @@ final class AndroidBubbles implements BubblePlatform {
 
   @override
   void listen({
-    required void Function(bool) onVisibility,
+    required void Function(BubbleAnchor?) onVisibility,
     required void Function() onDisabled,
     required void Function(String?) onSelect,
     required void Function(String) onClose,
@@ -18,8 +18,8 @@ final class AndroidBubbles implements BubblePlatform {
       switch ((call.method, call.arguments)) {
         case ('disabled', null):
           onDisabled();
-        case ('visibility', final bool visible):
-          onVisibility(visible);
+        case ('visibility', final anchor):
+          onVisibility(_anchor(anchor));
         case ('select', null):
           onSelect(null);
         case ('select', final String id)
@@ -61,9 +61,20 @@ final class AndroidBubbles implements BubblePlatform {
         'panelLeft': panel.bounds.left,
         'panelTop': panel.bounds.top,
         'panelWidth': panel.bounds.width,
+        'panelHeight': panel.bounds.height,
+        'scrim': panel.scrim,
       },
     });
   }
+
+  BubbleAnchor? _anchor(Object? value) => switch (value) {
+    null => null,
+    {'right': final bool right, 'fraction': final double fraction} => (
+      right: right,
+      fraction: fraction,
+    ),
+    _ => throw BubbleFailure.failed,
+  };
 
   Future<BubbleState> _invoke(
     String method, [
@@ -71,11 +82,8 @@ final class AndroidBubbles implements BubblePlatform {
   ]) async {
     try {
       final result = await _channel.invokeMethod<Object?>(method, args);
-      if (result case {
-        'enabled': final bool enabled,
-        'expanded': final bool expanded,
-      }) {
-        return (enabled: enabled, expanded: enabled && expanded);
+      if (result case {'enabled': final bool enabled, 'anchor': final anchor}) {
+        return (enabled: enabled, anchor: enabled ? _anchor(anchor) : null);
       }
       throw BubbleFailure.failed;
     } on MissingPluginException {
