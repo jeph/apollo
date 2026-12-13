@@ -120,10 +120,16 @@ void main() {
     final photo = OutgoingAttachment(
       name: 'sunrise.png',
       mimeType: 'image/png',
+      inlineImage: true,
       bytes: base64Decode(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42m'
         'Nk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
       ),
+    );
+    final imageFile = OutgoingAttachment(
+      name: photo.name,
+      mimeType: photo.mimeType,
+      bytes: photo.bytes,
     );
     final received = ChatAttachment(
       id: 'd39bf9ce67dd4a5ca8a35c6ab346ea15',
@@ -283,7 +289,7 @@ void main() {
         expect(find.text(photo.name), findsOneWidget);
         await tester.tap(find.byTooltip('Save file'));
         await tester.pumpAndSettle();
-        expect(files.saved, [photo]);
+        expect(files.saved, [imageFile]);
       },
     );
 
@@ -302,7 +308,7 @@ void main() {
       expect(find.byType(InteractiveViewer), findsOneWidget);
       await tester.tap(find.byTooltip('Save file'));
       await tester.pumpAndSettle();
-      expect(files.saved, [photo]);
+      expect(files.saved, [imageFile]);
     }, variant: desktop);
 
     testWidgets('should retry an unavailable inline image from its card', (
@@ -321,10 +327,10 @@ void main() {
       expect(find.byType(InteractiveViewer), findsOneWidget);
       await tester.tap(find.byTooltip('Save file'));
       await tester.pumpAndSettle();
-      expect(files.saved, [photo]);
+      expect(files.saved, [imageFile]);
     });
 
-    testWidgets('should restore a queued file and caption for resending', (
+    testWidgets('should preserve a queued file and photo when resending', (
       tester,
     ) async {
       await launch(tester);
@@ -337,7 +343,7 @@ void main() {
             clientMessageId: 'calendar-file',
             text: 'Check my calendar',
             isQueued: true,
-            attachments: [received],
+            attachments: [received, inline],
           ),
         ),
       );
@@ -347,6 +353,7 @@ void main() {
       expect(stack.gatewayClient.cancelledMessageIds, isEmpty);
       expect(find.text('Attachment unavailable'), findsOneWidget);
       stack.gatewayClient.downloads[received.id] = skill.bytes;
+      stack.gatewayClient.downloads[inline.id] = photo.bytes;
       await tester.tap(find.byTooltip('Edit queued message'));
       await settleLiveStreams(tester);
       expect(find.byTooltip('Remove SKILL.md'), findsOneWidget);
@@ -357,10 +364,35 @@ void main() {
       await tester.enterText(input, 'Check tomorrow');
       await tester.pump();
       await tester.tap(find.byTooltip('Send message'));
-      await settleLiveStreams(tester);
+      await settleLiveStreams(tester, settleAnimations: false);
+      await waitForPreview(tester);
       final sent = stack.gatewayClient.sentMessages.single;
       expect(sent.text, 'Check tomorrow');
-      expect(sent.attachments, [skill]);
+      expect(sent.attachments, [skill, photo]);
+    });
+
+    testWidgets('should preview only the photo when sending the same image '
+        'through Photos and Files', (tester) async {
+      files.photos.add(photo);
+      files.documents.add(imageFile);
+      await launch(tester);
+      await pick(tester, 'Photos');
+      await pick(tester, 'Files');
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      await waitForPreview(tester);
+      expect(
+        find.descendant(
+          of: find.byType(AttachmentCard),
+          matching: find.text(photo.name),
+        ),
+        findsOneWidget,
+      );
+      expect(stack.gatewayClient.sentMessages.single.attachments, [
+        photo,
+        imageFile,
+      ]);
     });
 
     testWidgets('should offer camera, photos and files on mobile', (
@@ -396,7 +428,9 @@ void main() {
         expect(files.saved, isEmpty);
 
         await tester.tap(find.byTooltip('Send message'));
-        await settleLiveStreams(tester);
+        await settleLiveStreams(tester, settleAnimations: false);
+        await waitForPreview(tester);
+        expect(find.text(photo.name), findsNothing);
         expect(stack.gatewayClient.sentMessages, [
           RecordedChatSend(
             conversationId: 'conv-1',
@@ -664,7 +698,8 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Send message'));
-      await settleLiveStreams(tester);
+      await settleLiveStreams(tester, settleAnimations: false);
+      await waitForPreview(tester);
       expect(stack.gatewayClient.sentMessages, [
         RecordedChatSend(
           conversationId: 'conv-1',

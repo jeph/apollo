@@ -90,14 +90,19 @@ final class ChatAttachment implements AttachmentMetadata {
 
 @immutable
 final class OutgoingAttachment implements AttachmentMetadata {
-  new({required this.name, required this.mimeType, required Uint8List bytes})
-    : bytes = bytes.asUnmodifiableView();
+  new({
+    required this.name,
+    required this.mimeType,
+    required Uint8List bytes,
+    this.inlineImage = false,
+  }) : bytes = bytes.asUnmodifiableView();
 
   @override
   final String name;
   @override
   final String mimeType;
   final Uint8List bytes;
+  final bool inlineImage;
 
   @override
   bool operator ==(Object other) =>
@@ -105,10 +110,11 @@ final class OutgoingAttachment implements AttachmentMetadata {
       other is OutgoingAttachment &&
           name == other.name &&
           mimeType == other.mimeType &&
+          inlineImage == other.inlineImage &&
           listsEqual(bytes, other.bytes);
 
   @override
-  int get hashCode => Object.hash(name, mimeType, bytes.length);
+  int get hashCode => Object.hash(name, mimeType, bytes.length, inlineImage);
 }
 
 String? outgoingAttachmentValidationError(List<OutgoingAttachment> files) {

@@ -23,7 +23,7 @@ On Windows, enable Developer Mode for plugin symlinks. The first build needs int
 
 While Hermes is working, typing a message replaces **Stop** with **Send**. Press Enter to send it using the busy mode configured in Hermes. Clear the draft to bring back **Stop**. Queued messages appear above the composer. With an empty draft, select **Edit** to remove a queued message and restore its text and attachments. Steering messages move into the chat when Hermes adds them to its context. You can expand the activity before and after each steer separately, including when you reopen the conversation.
 
-Drag files onto the message field, or click **+** and choose **Photos** or **Files**. You can attach up to 25 files totaling 128 MiB per message. At either limit, remove a file to attach another. Add an optional caption and press Enter to send.
+Click **+** and choose **Photos** to show images inline in chat. Choose **Files** or drag files onto the message field to send them as file cards. You can attach up to 25 files totaling 128 MiB per message. At either limit, remove a file to attach another. Add an optional caption and press Enter to send.
 
 With the message field empty, click the microphone to start recording. Click the stop button in the same spot to send the voice message. Use the system file picker to save files.
 

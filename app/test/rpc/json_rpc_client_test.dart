@@ -295,6 +295,7 @@ void main() {
                 'name': 'café.png',
                 'mime_type': 'image/png',
                 'data_base64': 'AP+A',
+                'inline_image': false,
               },
             ],
           },
@@ -409,6 +410,7 @@ void main() {
     test(
       'should keep a full chunk inline across multiple encrypted frames',
       () async {
+        final uploads = <Object?>[];
         final bytes = Uint8List(rpcAttachmentChunkBytes)
           ..first = 254
           ..last = 192;
@@ -417,6 +419,7 @@ void main() {
           peer
             ..registerMethod('send', (json_rpc_2.Parameters params) {
               encoded = params['attachments'][0]['data_base64'].asString;
+              uploads.add(params['attachments'][0].asMap['inline_image']);
               return {
                 'conversation_id': 'thread',
                 'client_message_id': 'post',
@@ -440,9 +443,11 @@ void main() {
               name: file.name,
               mimeType: file.mimeType,
               bytes: bytes,
+              inlineImage: true,
             ),
           ],
         );
+        expect(uploads, [true]);
         final retrieved = await gateway.client.downloadAttachment(
           receipt.attachments.single,
         );
@@ -516,6 +521,7 @@ void main() {
               'name': file.name,
               'mime_type': file.mimeType,
               'size_bytes': bytes.length,
+              'inline_image': false,
             },
           ],
         },
@@ -563,6 +569,7 @@ void main() {
             name: file.name,
             mimeType: file.mimeType,
             bytes: Uint8List(rpcAttachmentChunkBytes)..first = 99,
+            inlineImage: true,
           ),
         ];
         Future<ChatSendReceipt> send(String id) => gateway.client.sendMessage(
@@ -573,11 +580,17 @@ void main() {
         );
 
         const manifest = [
-          {'name': 'a.txt', 'mime_type': 'text/plain', 'size_bytes': 2},
+          {
+            'name': 'a.txt',
+            'mime_type': 'text/plain',
+            'size_bytes': 2,
+            'inline_image': false,
+          },
           {
             'name': 'café.png',
             'mime_type': 'image/png',
             'size_bytes': rpcAttachmentChunkBytes,
+            'inline_image': true,
           },
         ];
 

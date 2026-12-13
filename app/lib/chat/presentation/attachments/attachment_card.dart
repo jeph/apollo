@@ -14,6 +14,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     : name = file.name,
       mimeType = file.mimeType,
       size = file.sizeBytes,
+      _inlineImage = file.inlineImage,
       _remote = file,
       _bytes = null,
       onRemove = null;
@@ -22,6 +23,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     : name = file.name,
       mimeType = file.mimeType,
       size = file.bytes.length,
+      _inlineImage = file.inlineImage,
       _remote = null,
       _bytes = file.bytes;
 
@@ -30,6 +32,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
   @override
   final String mimeType;
   final int size;
+  final bool _inlineImage;
   final ChatAttachment? _remote;
   final Uint8List? _bytes;
   final VoidCallback? onRemove;
@@ -69,16 +72,15 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
 
   @override
   Widget build(BuildContext context) {
-    final remote = _remote;
-    if (remote != null && remote.inlineImage && mimeType.startsWith('image/')) {
-      final scope = AttachmentScope.of(context);
-      return _InlineImage(
-        key: ValueKey(remote),
-        card: this,
-        load: () => scope.download(remote),
-      );
+    if (onRemove != null || !_inlineImage || !mimeType.startsWith('image/')) {
+      return _fileCard(context);
     }
-    return _fileCard(context);
+    final scope = AttachmentScope.of(context);
+    return _InlineImage(
+      key: ValueKey(_remote ?? _bytes!),
+      card: this,
+      load: () => _load(scope),
+    );
   }
 
   Widget _fileCard(BuildContext context) {
@@ -178,7 +180,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
         borderRadius: BorderRadius.circular(11),
       ),
       clipBehavior: Clip.antiAlias,
-      child: image && _bytes != null
+      child: image && _inlineImage && _bytes != null
           ? attachmentImage(
               _bytes,
               size: AttachmentImageSize.thumbnail,

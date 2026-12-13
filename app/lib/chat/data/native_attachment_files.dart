@@ -59,6 +59,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
           ),
         ),
         existing,
+        source: source,
       );
     } finally {
       if (clearTemporaryFiles) await _picker.clearTemporaryFiles();
@@ -85,13 +86,17 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     }
     if (photo == null) return const [];
     try {
-      return await readAttachments([
-        (
-          name: 'photo-${clock.now().millisecondsSinceEpoch}.jpg',
-          length: photo.length,
-          readAsBytes: photo.readAsBytes,
-        ),
-      ], existing);
+      return await readAttachments(
+        [
+          (
+            name: 'photo-${clock.now().millisecondsSinceEpoch}.jpg',
+            length: photo.length,
+            readAsBytes: photo.readAsBytes,
+          ),
+        ],
+        existing,
+        source: AttachmentSource.camera,
+      );
     } finally {
       await File(photo.path).delete();
     }

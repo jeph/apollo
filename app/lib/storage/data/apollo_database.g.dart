@@ -2524,6 +2524,20 @@ class $OutboxAttachmentsTableTable extends OutboxAttachmentsTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _inlineImageMeta = const VerificationMeta(
+    'inlineImage',
+  );
+  @override
+  late final GeneratedColumn<bool> inlineImage = GeneratedColumn<bool>(
+    'inline_image',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("inline_image" IN (0, 1))',
+    ),
+  );
   static const VerificationMeta _bytesMeta = const VerificationMeta('bytes');
   @override
   late final GeneratedColumn<Uint8List> bytes = GeneratedColumn<Uint8List>(
@@ -2539,6 +2553,7 @@ class $OutboxAttachmentsTableTable extends OutboxAttachmentsTable
     position,
     name,
     mimeType,
+    inlineImage,
     bytes,
   ];
   @override
@@ -2588,6 +2603,17 @@ class $OutboxAttachmentsTableTable extends OutboxAttachmentsTable
     } else if (isInserting) {
       context.missing(_mimeTypeMeta);
     }
+    if (data.containsKey('inline_image')) {
+      context.handle(
+        _inlineImageMeta,
+        inlineImage.isAcceptableOrUnknown(
+          data['inline_image']!,
+          _inlineImageMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inlineImageMeta);
+    }
     if (data.containsKey('bytes')) {
       context.handle(
         _bytesMeta,
@@ -2621,6 +2647,10 @@ class $OutboxAttachmentsTableTable extends OutboxAttachmentsTable
         DriftSqlType.string,
         data['${effectivePrefix}mime_type'],
       )!,
+      inlineImage: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}inline_image'],
+      )!,
       bytes: attachedDatabase.typeMapping.read(
         DriftSqlType.blob,
         data['${effectivePrefix}bytes'],
@@ -2640,12 +2670,14 @@ class OutboxAttachmentRow extends DataClass
   final int position;
   final String name;
   final String mimeType;
+  final bool inlineImage;
   final Uint8List bytes;
   const OutboxAttachmentRow({
     required this.clientMessageId,
     required this.position,
     required this.name,
     required this.mimeType,
+    required this.inlineImage,
     required this.bytes,
   });
   @override
@@ -2655,6 +2687,7 @@ class OutboxAttachmentRow extends DataClass
     map['position'] = Variable<int>(position);
     map['name'] = Variable<String>(name);
     map['mime_type'] = Variable<String>(mimeType);
+    map['inline_image'] = Variable<bool>(inlineImage);
     map['bytes'] = Variable<Uint8List>(bytes);
     return map;
   }
@@ -2665,6 +2698,7 @@ class OutboxAttachmentRow extends DataClass
       position: Value(position),
       name: Value(name),
       mimeType: Value(mimeType),
+      inlineImage: Value(inlineImage),
       bytes: Value(bytes),
     );
   }
@@ -2679,6 +2713,7 @@ class OutboxAttachmentRow extends DataClass
       position: serializer.fromJson<int>(json['position']),
       name: serializer.fromJson<String>(json['name']),
       mimeType: serializer.fromJson<String>(json['mimeType']),
+      inlineImage: serializer.fromJson<bool>(json['inlineImage']),
       bytes: serializer.fromJson<Uint8List>(json['bytes']),
     );
   }
@@ -2690,6 +2725,7 @@ class OutboxAttachmentRow extends DataClass
       'position': serializer.toJson<int>(position),
       'name': serializer.toJson<String>(name),
       'mimeType': serializer.toJson<String>(mimeType),
+      'inlineImage': serializer.toJson<bool>(inlineImage),
       'bytes': serializer.toJson<Uint8List>(bytes),
     };
   }
@@ -2699,12 +2735,14 @@ class OutboxAttachmentRow extends DataClass
     int? position,
     String? name,
     String? mimeType,
+    bool? inlineImage,
     Uint8List? bytes,
   }) => OutboxAttachmentRow(
     clientMessageId: clientMessageId ?? this.clientMessageId,
     position: position ?? this.position,
     name: name ?? this.name,
     mimeType: mimeType ?? this.mimeType,
+    inlineImage: inlineImage ?? this.inlineImage,
     bytes: bytes ?? this.bytes,
   );
   OutboxAttachmentRow copyWithCompanion(OutboxAttachmentsTableCompanion data) {
@@ -2715,6 +2753,9 @@ class OutboxAttachmentRow extends DataClass
       position: data.position.present ? data.position.value : this.position,
       name: data.name.present ? data.name.value : this.name,
       mimeType: data.mimeType.present ? data.mimeType.value : this.mimeType,
+      inlineImage: data.inlineImage.present
+          ? data.inlineImage.value
+          : this.inlineImage,
       bytes: data.bytes.present ? data.bytes.value : this.bytes,
     );
   }
@@ -2726,6 +2767,7 @@ class OutboxAttachmentRow extends DataClass
           ..write('position: $position, ')
           ..write('name: $name, ')
           ..write('mimeType: $mimeType, ')
+          ..write('inlineImage: $inlineImage, ')
           ..write('bytes: $bytes')
           ..write(')'))
         .toString();
@@ -2737,6 +2779,7 @@ class OutboxAttachmentRow extends DataClass
     position,
     name,
     mimeType,
+    inlineImage,
     $driftBlobEquality.hash(bytes),
   );
   @override
@@ -2747,6 +2790,7 @@ class OutboxAttachmentRow extends DataClass
           other.position == this.position &&
           other.name == this.name &&
           other.mimeType == this.mimeType &&
+          other.inlineImage == this.inlineImage &&
           $driftBlobEquality.equals(other.bytes, this.bytes));
 }
 
@@ -2756,6 +2800,7 @@ class OutboxAttachmentsTableCompanion
   final Value<int> position;
   final Value<String> name;
   final Value<String> mimeType;
+  final Value<bool> inlineImage;
   final Value<Uint8List> bytes;
   final Value<int> rowid;
   const OutboxAttachmentsTableCompanion({
@@ -2763,6 +2808,7 @@ class OutboxAttachmentsTableCompanion
     this.position = const Value.absent(),
     this.name = const Value.absent(),
     this.mimeType = const Value.absent(),
+    this.inlineImage = const Value.absent(),
     this.bytes = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -2771,18 +2817,21 @@ class OutboxAttachmentsTableCompanion
     required int position,
     required String name,
     required String mimeType,
+    required bool inlineImage,
     required Uint8List bytes,
     this.rowid = const Value.absent(),
   }) : clientMessageId = Value(clientMessageId),
        position = Value(position),
        name = Value(name),
        mimeType = Value(mimeType),
+       inlineImage = Value(inlineImage),
        bytes = Value(bytes);
   static Insertable<OutboxAttachmentRow> custom({
     Expression<String>? clientMessageId,
     Expression<int>? position,
     Expression<String>? name,
     Expression<String>? mimeType,
+    Expression<bool>? inlineImage,
     Expression<Uint8List>? bytes,
     Expression<int>? rowid,
   }) {
@@ -2791,6 +2840,7 @@ class OutboxAttachmentsTableCompanion
       if (position != null) 'position': position,
       if (name != null) 'name': name,
       if (mimeType != null) 'mime_type': mimeType,
+      if (inlineImage != null) 'inline_image': inlineImage,
       if (bytes != null) 'bytes': bytes,
       if (rowid != null) 'rowid': rowid,
     });
@@ -2801,6 +2851,7 @@ class OutboxAttachmentsTableCompanion
     Value<int>? position,
     Value<String>? name,
     Value<String>? mimeType,
+    Value<bool>? inlineImage,
     Value<Uint8List>? bytes,
     Value<int>? rowid,
   }) {
@@ -2809,6 +2860,7 @@ class OutboxAttachmentsTableCompanion
       position: position ?? this.position,
       name: name ?? this.name,
       mimeType: mimeType ?? this.mimeType,
+      inlineImage: inlineImage ?? this.inlineImage,
       bytes: bytes ?? this.bytes,
       rowid: rowid ?? this.rowid,
     );
@@ -2829,6 +2881,9 @@ class OutboxAttachmentsTableCompanion
     if (mimeType.present) {
       map['mime_type'] = Variable<String>(mimeType.value);
     }
+    if (inlineImage.present) {
+      map['inline_image'] = Variable<bool>(inlineImage.value);
+    }
     if (bytes.present) {
       map['bytes'] = Variable<Uint8List>(bytes.value);
     }
@@ -2845,6 +2900,7 @@ class OutboxAttachmentsTableCompanion
           ..write('position: $position, ')
           ..write('name: $name, ')
           ..write('mimeType: $mimeType, ')
+          ..write('inlineImage: $inlineImage, ')
           ..write('bytes: $bytes, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -5384,6 +5440,7 @@ typedef $$OutboxAttachmentsTableTableCreateCompanionBuilder =
       required int position,
       required String name,
       required String mimeType,
+      required bool inlineImage,
       required Uint8List bytes,
       Value<int> rowid,
     });
@@ -5393,6 +5450,7 @@ typedef $$OutboxAttachmentsTableTableUpdateCompanionBuilder =
       Value<int> position,
       Value<String> name,
       Value<String> mimeType,
+      Value<bool> inlineImage,
       Value<Uint8List> bytes,
       Value<int> rowid,
     });
@@ -5455,6 +5513,11 @@ class $$OutboxAttachmentsTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get inlineImage => $composableBuilder(
+    column: $table.inlineImage,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<Uint8List> get bytes => $composableBuilder(
     column: $table.bytes,
     builder: (column) => ColumnFilters(column),
@@ -5508,6 +5571,11 @@ class $$OutboxAttachmentsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get inlineImage => $composableBuilder(
+    column: $table.inlineImage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<Uint8List> get bytes => $composableBuilder(
     column: $table.bytes,
     builder: (column) => ColumnOrderings(column),
@@ -5555,6 +5623,11 @@ class $$OutboxAttachmentsTableTableAnnotationComposer
 
   GeneratedColumn<String> get mimeType =>
       $composableBuilder(column: $table.mimeType, builder: (column) => column);
+
+  GeneratedColumn<bool> get inlineImage => $composableBuilder(
+    column: $table.inlineImage,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<Uint8List> get bytes =>
       $composableBuilder(column: $table.bytes, builder: (column) => column);
@@ -5627,6 +5700,7 @@ class $$OutboxAttachmentsTableTableTableManager
                 Value<int> position = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String> mimeType = const Value.absent(),
+                Value<bool> inlineImage = const Value.absent(),
                 Value<Uint8List> bytes = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OutboxAttachmentsTableCompanion(
@@ -5634,6 +5708,7 @@ class $$OutboxAttachmentsTableTableTableManager
                 position: position,
                 name: name,
                 mimeType: mimeType,
+                inlineImage: inlineImage,
                 bytes: bytes,
                 rowid: rowid,
               ),
@@ -5643,6 +5718,7 @@ class $$OutboxAttachmentsTableTableTableManager
                 required int position,
                 required String name,
                 required String mimeType,
+                required bool inlineImage,
                 required Uint8List bytes,
                 Value<int> rowid = const Value.absent(),
               }) => OutboxAttachmentsTableCompanion.insert(
@@ -5650,6 +5726,7 @@ class $$OutboxAttachmentsTableTableTableManager
                 position: position,
                 name: name,
                 mimeType: mimeType,
+                inlineImage: inlineImage,
                 bytes: bytes,
                 rowid: rowid,
               ),

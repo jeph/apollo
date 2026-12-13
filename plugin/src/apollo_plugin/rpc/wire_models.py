@@ -208,6 +208,7 @@ class UploadWire(ApolloWireModel):
     size_bytes: int | None = pydantic.Field(
         default=None, gt=0, le=media.MAX_BYTES, exclude_if=lambda value: value is None
     )
+    inline_image: bool
 
 
 class AttachmentWire(ApolloWireModel):
@@ -812,7 +813,9 @@ def send_params_to_domain(
         text=params.text,
         inbox_card_id=params.inbox_card_id,
         attachments=tuple(
-            media.Upload(item.name, item.mime_type, payload)
+            media.Upload(
+                item.name, item.mime_type, payload, inline_image=item.inline_image
+            )
             for item, payload in zip(params.attachments, data, strict=True)
         ),
     )

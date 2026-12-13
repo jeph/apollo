@@ -154,6 +154,8 @@ class OutboxAttachmentsTable extends Table {
 
   TextColumn get mimeType => text()();
 
+  BoolColumn get inlineImage => boolean()();
+
   BlobColumn get bytes => blob()();
 
   @override

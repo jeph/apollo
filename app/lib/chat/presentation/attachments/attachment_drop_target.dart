@@ -96,6 +96,7 @@ Future<List<OutgoingAttachment>> _readDrop(
         ),
       ),
       existing,
+      source: AttachmentSource.files,
     );
   } finally {
     for (final bookmark in access) {

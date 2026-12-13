@@ -56,6 +56,7 @@ final class DriftOutboxRepository implements OutboxRepository {
           OutgoingAttachment(
             name: upload.name,
             mimeType: upload.mimeType,
+            inlineImage: upload.inlineImage,
             bytes: upload.bytes,
           ),
         );
@@ -114,6 +115,7 @@ final class DriftOutboxRepository implements OutboxRepository {
             position: position,
             name: file.name,
             mimeType: file.mimeType,
+            inlineImage: file.inlineImage,
             bytes: file.bytes,
           ),
         );

@@ -230,6 +230,7 @@ final class ChatService {
           name: file.name,
           mimeType: file.mimeType,
           bytes: await downloadAttachment(file),
+          inlineImage: file.inlineImage,
         ),
       );
     }

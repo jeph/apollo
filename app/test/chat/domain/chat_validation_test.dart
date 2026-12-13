@@ -13,18 +13,22 @@ void main() {
       () async {
         final text = utf8.encode('Agenda');
         final image = base64Decode('iVBORw0KGgo=');
-        final result = await readAttachments([
-          (
-            name: 'café notes.txt',
-            length: () async => text.length,
-            readAsBytes: () async => text,
-          ),
-          (
-            name: 'image',
-            length: () async => null,
-            readAsBytes: () async => image,
-          ),
-        ], const []);
+        final result = await readAttachments(
+          [
+            (
+              name: 'café notes.txt',
+              length: () async => text.length,
+              readAsBytes: () async => text,
+            ),
+            (
+              name: 'image',
+              length: () async => null,
+              readAsBytes: () async => image,
+            ),
+          ],
+          const [],
+          source: AttachmentSource.files,
+        );
         expect(result, [
           OutgoingAttachment(
             name: 'café notes.txt',
@@ -39,6 +43,32 @@ void main() {
         ]);
       },
     );
+
+    for (final source in [AttachmentSource.photos, AttachmentSource.camera]) {
+      test('should preview a JPEG from ${source.name} inline', () async {
+        final bytes = base64Decode('/9j/4AAQSkZJRgAB');
+        final result = await readAttachments(
+          [
+            (
+              name: '149760.jpg',
+              length: () async => bytes.length,
+              readAsBytes: () async => bytes,
+            ),
+          ],
+          const [],
+          source: source,
+        );
+
+        expect(result, [
+          OutgoingAttachment(
+            name: '149760.jpg',
+            mimeType: 'image/jpeg',
+            bytes: bytes,
+            inlineImage: true,
+          ),
+        ]);
+      });
+    }
 
     test(
       'should include the draft in the size limit before reading bytes',
@@ -59,6 +89,7 @@ void main() {
               ),
             ],
             [existing],
+            source: AttachmentSource.files,
           ),
           throwsA(const AttachmentSelectionException(attachmentsTooLarge)),
         );

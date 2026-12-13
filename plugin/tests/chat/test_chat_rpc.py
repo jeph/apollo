@@ -877,7 +877,12 @@ class TestChatRpcOverNoise:
                 "client_message_id": "upload",
                 "text": "",
                 "attachments": [
-                    {"name": "file.txt", "mime_type": "text/plain", "size_bytes": 4}
+                    {
+                        "name": "photo.jpg",
+                        "mime_type": "image/jpeg",
+                        "size_bytes": 4,
+                        "inline_image": True,
+                    }
                 ],
             }
 
@@ -905,9 +910,20 @@ class TestChatRpcOverNoise:
                 assert harness.dispatcher.messages == []
                 event = await _request(phone[0], "send", params)
                 assert event["method"] == "message"
+                assert event["params"]["attachments"] == [
+                    {
+                        "id": "1" * 32,
+                        "name": "photo.jpg",
+                        "mime_type": "image/jpeg",
+                        "size_bytes": 4,
+                        "inline_image": True,
+                    }
+                ]
                 assert (await _recv_json(phone[0]))["result"]["deduplicated"] is False
                 assert harness.dispatcher.messages[0].attachments == (
-                    attachments.Upload("file.txt", "text/plain", b"abcd"),
+                    attachments.Upload(
+                        "photo.jpg", "image/jpeg", b"abcd", inline_image=True
+                    ),
                 )
                 part = await _request(
                     phone[0], "get_attachment", {"id": "1" * 32, "offset": 2}
@@ -972,6 +988,7 @@ class TestChatRpcOverNoise:
                         "name": "東京.txt",
                         "mime_type": "text/plain",
                         "data_base64": "YWJj",
+                        "inline_image": False,
                     }
                 ],
             }
@@ -1068,6 +1085,7 @@ class TestChatRpcOverNoise:
                 "name": "private.txt",
                 "mime_type": "text/plain",
                 "data_base64": "c2VjcmV0",
+                "inline_image": False,
                 **invalid,
             }
             try:

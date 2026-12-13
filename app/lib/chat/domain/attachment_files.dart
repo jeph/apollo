@@ -21,8 +21,9 @@ int remainingAttachmentBytes(List<OutgoingAttachment> files) {
 
 Future<List<OutgoingAttachment>> readAttachments(
   Iterable<AttachmentInput> files,
-  List<OutgoingAttachment> existing,
-) async {
+  List<OutgoingAttachment> existing, {
+  required AttachmentSource source,
+}) async {
   if (files.length + existing.length > maxAttachmentCount) {
     throw const AttachmentSelectionException(tooManyAttachments);
   }
@@ -43,6 +44,9 @@ Future<List<OutgoingAttachment>> readAttachments(
             ? mime
             : 'application/octet-stream',
         bytes: bytes,
+        inlineImage:
+            source != AttachmentSource.files &&
+            (mime?.startsWith('image/') ?? false),
       ),
     );
   }

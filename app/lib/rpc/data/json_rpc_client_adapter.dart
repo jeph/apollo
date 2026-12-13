@@ -222,6 +222,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
           name: file.name,
           mimeType: file.mimeType,
           sizeBytes: bytes.length,
+          inlineImage: file.inlineImage,
         ),
       );
     }
@@ -536,6 +537,7 @@ Future<List<UploadWire>> _encodeUploads(List<OutgoingAttachment> files) {
         name: file.name,
         mimeType: file.mimeType,
         data: TransferableTypedData.fromList([file.bytes]),
+        inlineImage: file.inlineImage,
       ),
   ];
   return Isolate.run(
@@ -544,6 +546,7 @@ Future<List<UploadWire>> _encodeUploads(List<OutgoingAttachment> files) {
         UploadWire(
           name: upload.name,
           mimeType: upload.mimeType,
+          inlineImage: upload.inlineImage,
           dataBase64: base64Encode(upload.data.materialize().asUint8List()),
         ),
     ],

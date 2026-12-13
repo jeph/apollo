@@ -710,6 +710,7 @@ void main() {
             name: photo.name,
             mimeType: photo.mimeType,
             bytes: Uint8List.fromList([0, 255, 128]),
+            inlineImage: true,
           ),
           OutgoingAttachment(
             name: 'notes.txt',

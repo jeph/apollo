@@ -2369,6 +2369,10 @@
           "default": null,
           "title": "Data Base64"
         },
+        "inline_image": {
+          "title": "Inline Image",
+          "type": "boolean"
+        },
         "mime_type": {
           "maxLength": 255,
           "pattern": "^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$",
@@ -2398,7 +2402,8 @@
       },
       "required": [
         "name",
-        "mime_type"
+        "mime_type",
+        "inline_image"
       ],
       "title": "UploadWire",
       "type": "object"

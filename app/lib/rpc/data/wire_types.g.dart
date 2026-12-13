@@ -1869,12 +1869,14 @@ class SendParams {
 
 class UploadWire {
   final String? dataBase64;
+  final bool inlineImage;
   final String mimeType;
   final String name;
   final int? sizeBytes;
 
   UploadWire({
     this.dataBase64,
+    required this.inlineImage,
     required this.mimeType,
     required this.name,
     this.sizeBytes,
@@ -1882,6 +1884,7 @@ class UploadWire {
 
   factory UploadWire.fromJson(Map<String, dynamic> json) => UploadWire(
     dataBase64: json["data_base64"],
+    inlineImage: json["inline_image"],
     mimeType: json["mime_type"],
     name: json["name"],
     sizeBytes: json["size_bytes"],
@@ -1889,6 +1892,7 @@ class UploadWire {
 
   Map<String, dynamic> toJson() => {
     "data_base64": dataBase64,
+    "inline_image": inlineImage,
     "mime_type": mimeType,
     "name": name,
     "size_bytes": sizeBytes,
