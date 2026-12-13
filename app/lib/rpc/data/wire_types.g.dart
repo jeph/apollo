@@ -25,6 +25,7 @@ class ApolloWireSchema {
   final ConfirmPushParams confirmPushParams;
   final Map<String, dynamic> confirmPushResult;
   final ConversationEventParams conversationEventParams;
+  final ConversationReadEventParams conversationReadEventParams;
   final DeleteParams deleteParams;
   final DeleteResult deleteResult;
   final DeltaEventParams deltaEventParams;
@@ -41,6 +42,8 @@ class ApolloWireSchema {
   final PendingMessageParams pendingMessageParams;
   final PromptClosedEventParams promptClosedEventParams;
   final PromptEventParams promptEventParams;
+  final ReadConversationParams readConversationParams;
+  final ReadConversationResult readConversationResult;
   final ReadInboxParams readInboxParams;
   final ReadInboxResult readInboxResult;
   final RenameParams renameParams;
@@ -76,6 +79,7 @@ class ApolloWireSchema {
     required this.confirmPushParams,
     required this.confirmPushResult,
     required this.conversationEventParams,
+    required this.conversationReadEventParams,
     required this.deleteParams,
     required this.deleteResult,
     required this.deltaEventParams,
@@ -92,6 +96,8 @@ class ApolloWireSchema {
     required this.pendingMessageParams,
     required this.promptClosedEventParams,
     required this.promptEventParams,
+    required this.readConversationParams,
+    required this.readConversationResult,
     required this.readInboxParams,
     required this.readInboxResult,
     required this.renameParams,
@@ -141,6 +147,9 @@ class ApolloWireSchema {
     conversationEventParams: ConversationEventParams.fromJson(
       json["conversation_event_params"],
     ),
+    conversationReadEventParams: ConversationReadEventParams.fromJson(
+      json["conversation_read_event_params"],
+    ),
     deleteParams: DeleteParams.fromJson(json["delete_params"]),
     deleteResult: DeleteResult.fromJson(json["delete_result"]),
     deltaEventParams: DeltaEventParams.fromJson(json["delta_event_params"]),
@@ -167,6 +176,12 @@ class ApolloWireSchema {
       json["prompt_closed_event_params"],
     ),
     promptEventParams: PromptEventParams.fromJson(json["prompt_event_params"]),
+    readConversationParams: ReadConversationParams.fromJson(
+      json["read_conversation_params"],
+    ),
+    readConversationResult: ReadConversationResult.fromJson(
+      json["read_conversation_result"],
+    ),
     readInboxParams: ReadInboxParams.fromJson(json["read_inbox_params"]),
     readInboxResult: ReadInboxResult.fromJson(json["read_inbox_result"]),
     renameParams: RenameParams.fromJson(json["rename_params"]),
@@ -208,6 +223,7 @@ class ApolloWireSchema {
     "confirm_push_result": Map.from(confirmPushResult)
         .map((k, v) => MapEntry<String, dynamic>(k, v)),
     "conversation_event_params": conversationEventParams.toJson(),
+    "conversation_read_event_params": conversationReadEventParams.toJson(),
     "delete_params": deleteParams.toJson(),
     "delete_result": deleteResult.toJson(),
     "delta_event_params": deltaEventParams.toJson(),
@@ -224,6 +240,8 @@ class ApolloWireSchema {
     "pending_message_params": pendingMessageParams.toJson(),
     "prompt_closed_event_params": promptClosedEventParams.toJson(),
     "prompt_event_params": promptEventParams.toJson(),
+    "read_conversation_params": readConversationParams.toJson(),
+    "read_conversation_result": readConversationResult.toJson(),
     "read_inbox_params": readInboxParams.toJson(),
     "read_inbox_result": readInboxResult.toJson(),
     "rename_params": renameParams.toJson(),
@@ -561,6 +579,27 @@ final wireTitleSourceValues = EnumValues({
   "llm": WireTitleSource.LLM,
   "user": WireTitleSource.USER,
 });
+
+class ConversationReadEventParams {
+  final String conversationId;
+  final int throughId;
+
+  ConversationReadEventParams({
+    required this.conversationId,
+    required this.throughId,
+  });
+
+  factory ConversationReadEventParams.fromJson(Map<String, dynamic> json) =>
+      ConversationReadEventParams(
+        conversationId: json["conversation_id"],
+        throughId: json["through_id"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "through_id": throughId,
+  };
+}
 
 class DeleteParams {
   final String conversationId;
@@ -1581,6 +1620,48 @@ class SlashConfirmActionWire {
   };
 }
 
+class ReadConversationParams {
+  final String conversationId;
+  final int throughId;
+
+  ReadConversationParams({
+    required this.conversationId,
+    required this.throughId,
+  });
+
+  factory ReadConversationParams.fromJson(Map<String, dynamic> json) =>
+      ReadConversationParams(
+        conversationId: json["conversation_id"],
+        throughId: json["through_id"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "through_id": throughId,
+  };
+}
+
+class ReadConversationResult {
+  final String conversationId;
+  final int throughId;
+
+  ReadConversationResult({
+    required this.conversationId,
+    required this.throughId,
+  });
+
+  factory ReadConversationResult.fromJson(Map<String, dynamic> json) =>
+      ReadConversationResult(
+        conversationId: json["conversation_id"],
+        throughId: json["through_id"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "through_id": throughId,
+  };
+}
+
 class ReadInboxParams {
   final int throughId;
 
@@ -1913,6 +1994,7 @@ class SyncResult {
 class ConversationSummaryWire {
   final String conversationId;
   final int createdAtMs;
+  final int? lastReadMessageId;
   final int? latestMessageId;
   final String? latestMessagePreview;
   final String? title;
@@ -1922,6 +2004,7 @@ class ConversationSummaryWire {
   ConversationSummaryWire({
     required this.conversationId,
     required this.createdAtMs,
+    this.lastReadMessageId,
     required this.latestMessageId,
     required this.latestMessagePreview,
     required this.title,
@@ -1933,6 +2016,7 @@ class ConversationSummaryWire {
       ConversationSummaryWire(
         conversationId: json["conversation_id"],
         createdAtMs: json["created_at_ms"],
+        lastReadMessageId: json["last_read_message_id"],
         latestMessageId: json["latest_message_id"],
         latestMessagePreview: json["latest_message_preview"],
         title: json["title"],
@@ -1943,6 +2027,7 @@ class ConversationSummaryWire {
   Map<String, dynamic> toJson() => {
     "conversation_id": conversationId,
     "created_at_ms": createdAtMs,
+    "last_read_message_id": lastReadMessageId,
     "latest_message_id": latestMessageId,
     "latest_message_preview": latestMessagePreview,
     "title": title,

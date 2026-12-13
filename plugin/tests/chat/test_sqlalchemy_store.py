@@ -1,13 +1,74 @@
 from __future__ import annotations
 
+import concurrent.futures
 import datetime as dt
+import threading
 from typing import TYPE_CHECKING
 
-from apollo_plugin.chat import sqlalchemy_store
+from apollo_plugin.chat import conversations, sqlalchemy_store
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
+
+
+class TestSqlAlchemyConversationReadStore:
+    def test_should_keep_the_furthest_read_per_conversation_across_restarts(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "apollo.db"
+        engine = sqlalchemy_db.create_sqlite_engine(path)
+        try:
+            sqlalchemy_db.initialize_schema(engine)
+            store = sqlalchemy_store.SqlAlchemyConversationReadStore(engine)
+            store.advance("one", 12)
+            store.advance("two", 8)
+            store.advance("one", 2**34)
+        finally:
+            engine.dispose()
+
+        engine = sqlalchemy_db.create_sqlite_engine(path)
+        try:
+            sqlalchemy_db.initialize_schema(engine)
+            store = sqlalchemy_store.SqlAlchemyConversationReadStore(engine)
+            assert store.advance("one", 10) == conversations.ConversationRead(
+                "one", 2**34, advanced=False
+            )
+            assert store.list_reads() == {"one": 2**34, "two": 8}
+        finally:
+            engine.dispose()
+
+    def test_should_accept_the_highest_competing_read_exactly_once(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
+        barrier = threading.Barrier(4, timeout=3)
+        try:
+            sqlalchemy_db.initialize_schema(engine)
+            store = sqlalchemy_store.SqlAlchemyConversationReadStore(engine)
+
+            def submit(through_id: int) -> conversations.ConversationRead:
+                barrier.wait()
+                return store.advance("thread", through_id)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(submit, [5, 10, 7, 10]))
+
+            assert (
+                results.count(
+                    conversations.ConversationRead("thread", 10, advanced=True)
+                )
+                == 1
+            )
+            assert (
+                results.count(
+                    conversations.ConversationRead("thread", 10, advanced=False)
+                )
+                >= 1
+            )
+            assert store.list_reads() == {"thread": 10}
+        finally:
+            engine.dispose()
 
 
 class TestSqlAlchemyClientMessageDedupStore:

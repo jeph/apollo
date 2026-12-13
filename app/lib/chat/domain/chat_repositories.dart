@@ -97,6 +97,7 @@ typedef HistorySync = ({String conversationId, int cachedId, int? serverId});
 typedef ConversationSyncResult = ({
   Set<String> deletedIds,
   List<HistorySync> history,
+  Map<String, int> pendingReads,
 });
 
 abstract interface class ChatLocalStore {
@@ -130,6 +131,7 @@ abstract interface class ChatLocalStore {
   Future<ConversationSyncResult> reconcileSyncedConversations(
     List<ChatConversationSummary> summaries, {
     Set<String> updatedDuringSync = const {},
+    Map<String, int> readsDuringSync = const {},
   });
 
   Future<void> applyConversationEvent(ChatConversationEvent event);

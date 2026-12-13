@@ -13,6 +13,7 @@ final class Notice {
     this.kind,
     this.body, {
     this.promptId,
+    this.messageId,
   });
 
   final String eventId;
@@ -20,6 +21,7 @@ final class Notice {
   final NoticeKind kind;
   final String body;
   final String? promptId;
+  final int? messageId;
 
   static Notice? fromEvent(ChatGatewayEvent event) {
     final id = event.eventId;
@@ -32,6 +34,7 @@ final class Notice {
           message.conversationId,
           NoticeKind.reply,
           deriveMessagePreview(message.content),
+          messageId: message.serverMessageId,
         ),
       ChatPromptEvent(:final prompt) when prompt.kind.isTurnBound => Notice._(
         id,

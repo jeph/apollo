@@ -174,6 +174,10 @@ class SessionEventHub:
             return None
         return self._pushes.notify(notice, connected=bool(self._slots))
 
+    def acknowledge_replies(self, conversation_id: str, through_id: int) -> None:
+        if self._pushes is not None:
+            self._pushes.acknowledge_replies(conversation_id, through_id)
+
     def close_prompt(self, event: prompts_domain.PromptClosedEvent) -> None:
         if self._pushes is None:
             return
@@ -386,6 +390,7 @@ class RpcChatEventPublisher:
                     push_domain.Kind.REPLY,
                     event.content
                     or (event.attachments[0].name if event.attachments else ""),
+                    message_id=event.message_id,
                 )
             )
         wire_payload = wire_models.MessageEventParams(
@@ -439,6 +444,19 @@ class RpcChatEventPublisher:
         await self._hub.broadcast(
             rpc_domain.EVENT_CONVERSATION,
             wire_payload.model_dump(mode="json"),
+        )
+
+    async def publish_conversation_read(
+        self, event: conversations.ConversationRead
+    ) -> None:
+        self._hub.acknowledge_replies(event.conversation_id, event.through_id)
+        if not event.advanced:
+            return
+        wire_payload = wire_models.ConversationReadEventParams(
+            conversation_id=event.conversation_id, through_id=event.through_id
+        )
+        await self._hub.broadcast(
+            rpc_domain.EVENT_CONVERSATION_READ, wire_payload.model_dump(mode="json")
         )
 
     async def publish_prompt(self, prompt: prompts_domain.ActivePrompt) -> None:

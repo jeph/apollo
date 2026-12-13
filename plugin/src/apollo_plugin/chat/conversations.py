@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import datetime as dt
 import enum
 import re
 import unicodedata
+import weakref
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin.chat import domain as chat_domain
@@ -70,6 +72,7 @@ class ConversationSummary:
     created_at_ms: int
     updated_at_ms: int
     latest_message_preview: str | None = dataclasses.field(default=None, repr=False)
+    last_read_message_id: int | None = None
 
 
 def message_preview(content: str) -> str:
@@ -140,8 +143,25 @@ class ConversationStore(Protocol):
     async def delete_conversation(self, conversation_id: str) -> bool: ...
 
 
+@dataclasses.dataclass(frozen=True)
+class ConversationRead:
+    conversation_id: str
+    through_id: int
+    advanced: bool
+
+
+class ConversationReadStore(Protocol):
+    def list_reads(self) -> dict[str, int]: ...
+
+    def advance(self, conversation_id: str, through_id: int) -> ConversationRead: ...
+
+    def delete(self, conversation_id: str) -> None: ...
+
+
 class ConversationEventPublisher(Protocol):
     async def publish_conversation(self, event: ConversationEvent) -> None: ...
+
+    async def publish_conversation_read(self, event: ConversationRead) -> None: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -150,6 +170,7 @@ class ConversationDependencies:
     event_publisher: ConversationEventPublisher
     clock: Callable[[], dt.datetime]
     scheduler: chat_domain.DeltaFlushScheduler
+    reads: ConversationReadStore
     is_turn_active: Callable[[str], bool] | None = None
     on_conversation_deleted: Callable[[str], None] | None = None
 
@@ -188,6 +209,10 @@ class ConversationService:
         polling_config: TitlePollingConfig | None = None,
     ) -> None:
         self._store = deps.store
+        self._reads = deps.reads
+        self._mutations: weakref.WeakValueDictionary[str, asyncio.Lock] = (
+            weakref.WeakValueDictionary()
+        )
         self._event_publisher = deps.event_publisher
         self._clock = deps.clock
         self._scheduler = deps.scheduler
@@ -208,7 +233,37 @@ class ConversationService:
                 await self._handle_polled_summary(summary)
             else:
                 self._record_known_summary(summary)
-        return summaries
+        reads = self._reads.list_reads()
+        if not reads:
+            return summaries
+        return tuple(
+            dataclasses.replace(
+                summary, last_read_message_id=reads[summary.conversation_id]
+            )
+            if summary.conversation_id in reads
+            else summary
+            for summary in summaries
+        )
+
+    def _mutation_lock(self, conversation_id: str) -> asyncio.Lock:
+        return self._mutations.setdefault(conversation_id, asyncio.Lock())
+
+    async def read_conversation(
+        self, conversation_id: str, through_id: int
+    ) -> ConversationRead:
+        conversation_id = chat_domain.validate_conversation_id(conversation_id)
+        async with self._mutation_lock(conversation_id):
+            summary = await self._store.get_conversation(conversation_id)
+            if summary is None:
+                msg = f"conversation {conversation_id!r} not found"
+                raise ConversationNotFoundError(msg)
+            latest = summary.latest_message_id
+            if latest is None or not 0 < through_id <= latest:
+                msg = "through_id is outside the conversation history"
+                raise chat_domain.InvalidChatParamsError(msg)
+            result = self._reads.advance(conversation_id, through_id)
+        await self._event_publisher.publish_conversation_read(result)
+        return result
 
     async def rename_conversation(
         self,
@@ -248,17 +303,17 @@ class ConversationService:
         conversation_id = chat_domain.validate_conversation_id(
             request.conversation_id,
         )
-        if self._is_turn_active is not None and self._is_turn_active(conversation_id):
-            msg = "cannot delete a conversation while Hermes is responding"
-            raise ConversationConflictError(msg)
+        async with self._mutation_lock(conversation_id):
+            if self._is_turn_active is not None and self._is_turn_active(
+                conversation_id
+            ):
+                msg = "cannot delete a conversation while Hermes is responding"
+                raise ConversationConflictError(msg)
 
-        self._cancel_poller(conversation_id)
-        deleted = await self._store.delete_conversation(conversation_id)
-        if not deleted:
-            return DeleteConversationResult(
-                conversation_id=conversation_id,
-                deleted=False,
-            )
+            self._cancel_poller(conversation_id)
+            if not await self._store.delete_conversation(conversation_id):
+                return DeleteConversationResult(conversation_id, deleted=False)
+            self._reads.delete(conversation_id)
 
         self._known_titles.pop(conversation_id, None)
         self._settled_conversations.discard(conversation_id)

@@ -199,6 +199,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
   Future<ConversationSyncResult> reconcileSyncedConversations(
     List<ChatConversationSummary> summaries, {
     Set<String> updatedDuringSync = const {},
+    Map<String, int> readsDuringSync = const {},
   }) {
     return _db.transaction(() async {
       final conversations = _db.conversationsTable;
@@ -220,14 +221,32 @@ final class DriftChatLocalStore implements ChatLocalStore {
       };
       final changes = <ConversationsTableCompanion>[];
       final history = <HistorySync>[];
+      final pendingReads = <String, int>{};
       for (final summary in summaries) {
         final id = summary.conversationId;
         final row = existing.remove(id);
-        if (updatedDuringSync.contains(id)) continue;
         final previous = row?.readTable(conversations);
+        final local = previous?.lastReadMessageId;
+        final remote = _furthestRead(
+          readsDuringSync[id],
+          summary.lastReadMessageId,
+        );
+        final read = _furthestRead(local, remote);
+        if (read != null && read != remote) pendingReads[id] = read;
+        if (updatedDuringSync.contains(id)) {
+          if (previous != null && read != local) {
+            changes.add(
+              previous
+                  .copyWith(lastReadMessageId: Value(read))
+                  .toCompanion(false),
+            );
+          }
+          continue;
+        }
         final next = _syncedConversation(
           summary: summary,
           existing: previous,
+          lastReadMessageId: read,
           hasPendingOutbox: row?.read(pending) ?? false,
         );
         if (next != previous) changes.add(next.toCompanion(false));
@@ -258,13 +277,24 @@ final class DriftChatLocalStore implements ChatLocalStore {
         )..where((row) => row.id.equals(id))).go();
         deletedIds.add(id);
       }
-      return (deletedIds: deletedIds, history: history);
+      return (
+        deletedIds: deletedIds,
+        history: history,
+        pendingReads: pendingReads,
+      );
     });
+  }
+
+  int? _furthestRead(int? first, int? second) {
+    if (first == null) return second;
+    if (second == null) return first;
+    return math.max(first, second);
   }
 
   ConversationRow _syncedConversation({
     required ChatConversationSummary summary,
     required ConversationRow? existing,
+    required int? lastReadMessageId,
     required bool hasPendingOutbox,
   }) {
     final summaryUpdatedAtMs = toUtcEpochMs(summary.updatedAt);
@@ -280,7 +310,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
       id: summary.conversationId,
       title: summary.title,
       latestMessageId: summary.latestMessageId,
-      lastReadMessageId: existing?.lastReadMessageId,
+      lastReadMessageId: lastReadMessageId,
       latestMessagePreview: preview,
       createdAtMs: toUtcEpochMs(summary.createdAt),
       updatedAtMs: effectiveUpdatedAtMs,

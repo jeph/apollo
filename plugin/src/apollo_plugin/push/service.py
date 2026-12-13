@@ -52,6 +52,7 @@ class Notice:
     body: str
     title: str | None = None
     prompt_id: str | None = None
+    message_id: int | None = None
 
 
 @dataclasses.dataclass
@@ -65,7 +66,7 @@ class _Waiting:
 
 @dataclasses.dataclass(frozen=True)
 class _Pending:
-    conversation_id: str
+    notice: Notice
     timer: chat_domain.TimerHandle
 
 
@@ -85,13 +86,24 @@ class PushService:
             ACK_SECONDS if connected else 0,
             functools.partial(self._deliver, event_id, notice, waiting),
         )
-        self._pending[event_id] = _Pending(notice.conversation_id, timer)
+        self._pending[event_id] = _Pending(notice, timer)
         return event_id
 
     def acknowledge(self, event_id: str) -> None:
         entry = self._pending.pop(event_id, None)
         if entry is not None:
             entry.timer.cancel()
+
+    def acknowledge_replies(self, conversation_id: str, through_id: int) -> None:
+        for event_id, entry in tuple(self._pending.items()):
+            notice = entry.notice
+            if (
+                notice.conversation_id == conversation_id
+                and notice.kind == domain.Kind.REPLY
+                and notice.message_id is not None
+                and notice.message_id <= through_id
+            ):
+                self.acknowledge(event_id)
 
     def close_prompt(
         self, conversation_id: str, prompt_id: str, *, timeout: domain.Kind | None
@@ -109,7 +121,7 @@ class PushService:
 
     def forget(self, conversation_id: str) -> None:
         for event_id, entry in tuple(self._pending.items()):
-            if entry.conversation_id == conversation_id:
+            if entry.notice.conversation_id == conversation_id:
                 self.acknowledge(event_id)
         self._waiting.pop(conversation_id, None)
 

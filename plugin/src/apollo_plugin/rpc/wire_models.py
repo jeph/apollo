@@ -20,6 +20,7 @@ REASON_NOT_FOUND = "not_found"
 REASON_CONFLICT = "conflict"
 
 _InboxCardId: TypeAlias = Annotated[int, pydantic.Field(gt=0, le=2**63 - 1)]
+_MessageId: TypeAlias = Annotated[int, pydantic.Field(gt=0, le=2**63 - 1)]
 _EventId: TypeAlias = Annotated[str, pydantic.Field(min_length=1, max_length=128)]
 _PushNonce: TypeAlias = Annotated[
     str, pydantic.Field(pattern="^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$", repr=False)
@@ -286,6 +287,9 @@ class ConversationSummaryWire(ApolloWireModel):
     title_source: WireTitleSource | None = None
     latest_message_id: int | None = None
     latest_message_preview: str | None = None
+    last_read_message_id: _MessageId | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     created_at_ms: int
     updated_at_ms: int
 
@@ -456,6 +460,21 @@ class ReadInboxParams(ApolloWireModel):
 
 class ReadInboxResult(ApolloWireModel):
     through_id: _InboxCardId
+
+
+class ReadConversationParams(ApolloWireModel):
+    conversation_id: str
+    through_id: _MessageId
+
+
+class ReadConversationResult(ApolloWireModel):
+    conversation_id: str
+    through_id: _MessageId
+
+
+class ConversationReadEventParams(ApolloWireModel):
+    conversation_id: str
+    through_id: _MessageId
 
 
 class RenameParams(ApolloWireModel):
@@ -636,6 +655,8 @@ class ApolloWireSchema(ApolloWireModel):
     sync_result: SyncResult
     read_inbox_params: ReadInboxParams
     read_inbox_result: ReadInboxResult
+    read_conversation_params: ReadConversationParams
+    read_conversation_result: ReadConversationResult
     rename_params: RenameParams
     rename_result: RenameResult
     delete_params: DeleteParams
@@ -651,6 +672,7 @@ class ApolloWireSchema(ApolloWireModel):
     delta_event_params: DeltaEventParams
     step_event_params: StepEventParams
     conversation_event_params: ConversationEventParams
+    conversation_read_event_params: ConversationReadEventParams
     inbox_event_params: InboxCardWire
     prompt_event_params: PromptEventParams
     prompt_closed_event_params: PromptClosedEventParams
@@ -849,6 +871,7 @@ def _conversation_summary_from_domain(
         ),
         latest_message_id=summary.latest_message_id,
         latest_message_preview=summary.latest_message_preview,
+        last_read_message_id=summary.last_read_message_id,
         created_at_ms=summary.created_at_ms,
         updated_at_ms=summary.updated_at_ms,
     )
@@ -1008,6 +1031,20 @@ def read_inbox_result_from_domain(
     response: rpc_domain.ReadInboxResponse,
 ) -> ReadInboxResult:
     return ReadInboxResult(through_id=response.through_id)
+
+
+def read_conversation_params_to_domain(
+    params: ReadConversationParams,
+) -> rpc_domain.ReadConversationRequest:
+    return rpc_domain.ReadConversationRequest(params.conversation_id, params.through_id)
+
+
+def read_conversation_result_from_domain(
+    response: rpc_domain.ReadConversationResponse,
+) -> ReadConversationResult:
+    return ReadConversationResult(
+        conversation_id=response.conversation_id, through_id=response.through_id
+    )
 
 
 def respond_params_to_domain(params: RespondParams) -> rpc_domain.RespondRequest:

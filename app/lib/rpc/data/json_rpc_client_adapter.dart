@@ -12,6 +12,7 @@ import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
+import 'package:json_rpc_2/error_code.dart' as json_rpc_error_code;
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 import 'package:stream_channel/stream_channel.dart';
 
@@ -36,6 +37,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   final List<RpcServerEvent> _pendingEvents = <RpcServerEvent>[];
   bool _hasHadListener = false;
   bool _supportsVisibility = false;
+  bool _supportsReadSync = true;
   late final Future<void> _listenFuture;
   Future<void> _stagedSends = Future<void>.value();
 
@@ -258,6 +260,27 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       rpcAttachmentChunkBytes,
     );
     return await _decodeDownload(result.dataBase64, size);
+  }
+
+  @override
+  Future<void> readConversation({
+    required String conversationId,
+    required int throughId,
+  }) async {
+    if (!_supportsReadSync) return;
+    try {
+      await _callTyped(
+        method: rpcMethodReadConversation,
+        params: ReadConversationParams(
+          conversationId: conversationId,
+          throughId: throughId,
+        ).toJson(),
+        parse: ReadConversationResult.fromJson,
+      );
+    } on RpcTransportException catch (error) {
+      if (error.errorCode != json_rpc_error_code.METHOD_NOT_FOUND) rethrow;
+      _supportsReadSync = false;
+    }
   }
 
   @override

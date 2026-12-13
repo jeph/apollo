@@ -29,6 +29,7 @@ METHOD_STOP = "stop"
 METHOD_CANCEL_QUEUED = "cancel_queued"
 METHOD_SYNC = "sync"
 METHOD_READ_INBOX = "read_inbox"
+METHOD_READ_CONVERSATION = "read_conversation"
 METHOD_RENAME = "rename"
 METHOD_DELETE = "delete"
 METHOD_HISTORY = "history"
@@ -42,6 +43,7 @@ EVENT_DELTA = "delta"
 EVENT_STEP = "step"
 EVENT_ACTIVITY = "activity"
 EVENT_CONVERSATION = "conversation"
+EVENT_CONVERSATION_READ = "conversation_read"
 EVENT_INBOX = "inbox"
 EVENT_PROMPT = "prompt"
 EVENT_PROMPT_CLOSED = "prompt_closed"
@@ -216,6 +218,7 @@ class ConversationSummary:
     created_at_ms: int
     updated_at_ms: int
     latest_message_preview: str | None = dataclasses.field(repr=False)
+    last_read_message_id: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -350,6 +353,18 @@ class ReadInboxRequest:
 
 @dataclasses.dataclass(frozen=True)
 class ReadInboxResponse:
+    through_id: int
+
+
+@dataclasses.dataclass(frozen=True)
+class ReadConversationRequest:
+    conversation_id: str
+    through_id: int
+
+
+@dataclasses.dataclass(frozen=True)
+class ReadConversationResponse:
+    conversation_id: str
     through_id: int
 
 
@@ -600,6 +615,12 @@ class ReadInboxHandler(Protocol):
     ) -> ReadInboxResponse: ...
 
 
+class ReadConversationHandler(Protocol):
+    async def handle_read_conversation(
+        self, request: ReadConversationRequest
+    ) -> ReadConversationResponse: ...
+
+
 class RenameHandler(Protocol):
     async def handle_rename(self, request: RenameRequest) -> RenameResponse: ...
 
@@ -674,6 +695,7 @@ class RpcHandlers:
     respond_handler: RespondHandler | None = None
     commands_handler: CommandsHandler | None = None
     read_inbox_handler: ReadInboxHandler | None = None
+    read_conversation_handler: ReadConversationHandler | None = None
     push_handler: PushHandler | None = None
 
 
@@ -704,6 +726,7 @@ class CoreRpcService:
         self._cancel_queued_handler = resolved.cancel_queued_handler
         self._sync_handler = resolved.sync_handler
         self._read_inbox_handler = resolved.read_inbox_handler
+        self._read_conversation_handler = resolved.read_conversation_handler
         self._rename_handler = resolved.rename_handler
         self._delete_handler = resolved.delete_handler
         self._history_handler = resolved.history_handler
@@ -787,6 +810,13 @@ class CoreRpcService:
         if self._read_inbox_handler is None:
             raise UnauthorizedError
         return await self._read_inbox_handler.handle_read_inbox(request)
+
+    async def handle_read_conversation(
+        self, request: ReadConversationRequest
+    ) -> ReadConversationResponse:
+        if self._read_conversation_handler is None:
+            raise UnauthorizedError
+        return await self._read_conversation_handler.handle_read_conversation(request)
 
     async def handle_rename(self, request: RenameRequest) -> RenameResponse:
         if self._rename_handler is None:

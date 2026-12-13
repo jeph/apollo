@@ -129,6 +129,29 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
 }
 
 void main() {
+  group('Shared reads over Noise', () {
+    test(
+      'should keep chat connected when an older plugin lacks read sync',
+      () async {
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod(
+            'commands',
+            (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
+          );
+        });
+        await gateway.client.readConversation(
+          conversationId: 'trip',
+          throughId: 7,
+        );
+        expect(await gateway.client.fetchCommands(), isEmpty);
+        expect(
+          gateway.client.connectionState,
+          ChatGatewayConnectionState.connected,
+        );
+      },
+    );
+  });
+
   group('Session visibility over Noise', () {
     final completed = ChatStepEvent(
       conversationId: 'trip',
@@ -901,6 +924,88 @@ void main() {
       expect(calls, [
         {'event_id': 'evt:/雨+7'},
       ]);
+    });
+
+    test(
+      'should send the requested read boundary even if already ahead',
+      () async {
+        final calls = <Object?>[];
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod('read_conversation', (
+            json_rpc_2.Parameters params,
+          ) {
+            calls.add(params.asMap);
+            return {'conversation_id': 'trip', 'through_id': 57};
+          });
+        });
+        await gateway.client.readConversation(
+          conversationId: 'trip',
+          throughId: 42,
+        );
+        expect(calls, [
+          {'conversation_id': 'trip', 'through_id': 42},
+        ]);
+      },
+    );
+
+    test('should skip invalid reads and forward the next valid read', () async {
+      final gateway = await _connectChat((_) {});
+      final event = gateway.client.events.first;
+      gateway.peer
+        ..sendNotification('conversation_read', {'conversation_id': 'trip'})
+        ..sendNotification('conversation_read', {
+          'conversation_id': '',
+          'through_id': 5,
+        })
+        ..sendNotification('conversation_read', {
+          'conversation_id': 'trip',
+          'through_id': -1,
+        })
+        ..sendNotification('conversation_read', {
+          'conversation_id': 'trip',
+          'through_id': 42,
+        });
+      expect(
+        await event,
+        ChatConversationReadEvent(conversationId: 'trip', throughId: 42),
+      );
+    });
+
+    test('should preserve partial reads and accept legacy summaries', () async {
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod(
+          'sync',
+          (json_rpc_2.Parameters _) => {
+            'conversations': [
+              {
+                'conversation_id': 'trip',
+                'latest_message_id': 57,
+                'last_read_message_id': 42,
+                'created_at_ms': 1000,
+                'updated_at_ms': 2000,
+              },
+              {
+                'conversation_id': 'legacy',
+                'latest_message_id': 11,
+                'created_at_ms': 1000,
+                'updated_at_ms': 2000,
+              },
+            ],
+            'prompts': <Object>[],
+          },
+        );
+      });
+      final snapshot = await gateway.client.sync();
+      expect(
+        snapshot.conversations.map(
+          (item) => (
+            item.conversationId,
+            item.latestMessageId,
+            item.lastReadMessageId,
+          ),
+        ),
+        [('trip', 57, 42), ('legacy', 11, null)],
+      );
     });
 
     test('should acknowledge only through the requested card', () async {

@@ -559,14 +559,9 @@ final class DriftMessageRepository implements MessageRepository {
             .getSingleOrNull();
 
     final newLatestId = latestPersisted?.serverMessageId;
-    final clampedReadId = _clampReadWatermark(
-      currentReadId: conversation.lastReadMessageId,
-      latestMessageId: newLatestId,
-    );
 
     final preview = _preview(latestAny);
     if (conversation.latestMessageId == newLatestId &&
-        conversation.lastReadMessageId == clampedReadId &&
         conversation.latestMessagePreview == preview) {
       return;
     }
@@ -575,7 +570,6 @@ final class DriftMessageRepository implements MessageRepository {
     )..where((table) => table.id.equals(conversationId))).write(
       ConversationsTableCompanion(
         latestMessageId: Value(newLatestId),
-        lastReadMessageId: Value(clampedReadId),
         latestMessagePreview: Value(preview),
       ),
     );
@@ -800,14 +794,4 @@ void _validateRangeReplacement({
       );
     }
   }
-}
-
-int? _clampReadWatermark({
-  required int? currentReadId,
-  required int? latestMessageId,
-}) {
-  if (currentReadId == null || latestMessageId == null) {
-    return null;
-  }
-  return math.min(currentReadId, latestMessageId);
 }

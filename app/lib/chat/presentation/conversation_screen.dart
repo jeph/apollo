@@ -56,6 +56,7 @@ class ConversationScreen extends StatefulWidget {
     this.pendingMessages = const [],
     this.onTakeQueuedMessage,
     this.onTapLink,
+    this.onBottomChanged,
     super.key,
   });
 
@@ -64,12 +65,15 @@ class ConversationScreen extends StatefulWidget {
     required VoidCallback? onOpenMenu,
   }) {
     final card = controller.activeInboxCard;
+    final page = controller.page;
     return ConversationScreen(
       key: ValueKey<Object?>(controller.activeConversationId ?? card?.cardId),
       inboxCard: card,
       now: controller.now(),
       conversation: controller.activeConversation,
       timeline: controller.activeTimeline,
+      onBottomChanged: (atBottom) =>
+          controller.setAtBottom(page, atBottom: atBottom),
       connectionSnapshot: controller.connectionSnapshot,
       streamingText: controller.activeStreamingText,
       liveActivitySteps: controller.activeLiveActivitySteps,
@@ -99,6 +103,7 @@ class ConversationScreen extends StatefulWidget {
   }
 
   final Conversation? conversation;
+  final ValueChanged<bool>? onBottomChanged;
   final InboxCard? inboxCard;
   final DateTime? now;
   final List<ChatTimelineEntry> timeline;
@@ -155,6 +160,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void initState() {
     super.initState();
     widget.streamingText?.addListener(_keepReadingPosition);
+    _showJumpButton.addListener(_reportPosition);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _reportPosition();
+    });
   }
 
   @override
@@ -225,6 +234,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _scrollController.dispose();
     _showJumpButton.dispose();
     super.dispose();
+  }
+
+  void _reportPosition() {
+    if (!_scrollController.hasClients) return;
+    widget.onBottomChanged?.call(_isAtBottom());
   }
 
   bool _isAtBottom() {

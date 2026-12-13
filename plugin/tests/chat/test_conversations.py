@@ -6,6 +6,7 @@ import datetime as dt
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.chat import read_store
 
 from apollo_plugin.chat import conversations
 from apollo_plugin.chat import domain as chat_domain
@@ -161,6 +162,12 @@ class _FakeConversationStore:
 class _RecordingEventPublisher:
     def __init__(self) -> None:
         self.events: list[conversations.ConversationEvent] = []
+        self.reads: list[conversations.ConversationRead] = []
+
+    async def publish_conversation_read(
+        self, event: conversations.ConversationRead
+    ) -> None:
+        self.reads.append(event)
 
     async def publish_conversation(
         self,
@@ -217,6 +224,43 @@ class TestConversationTitleValidation:
 
 
 class TestConversationSyncRenameDelete:
+    def test_should_clear_only_the_deleted_chat_even_when_a_read_is_in_flight(
+        self,
+    ) -> None:
+        async def scenario() -> None:
+            original = _summary("trip", latest_message_id=8)
+            other = _summary("other", latest_message_id=12)
+            store = _FakeConversationStore({"trip": original, "other": other})
+            reads = read_store.MemoryReadStore()
+            reads.advance("other", 10)
+            service = conversations.ConversationService(
+                conversations.ConversationDependencies(
+                    store=store,
+                    reads=reads,
+                    event_publisher=_RecordingEventPublisher(),
+                    clock=_FakeClock(dt.datetime(2026, 12, 12, tzinfo=dt.UTC)),
+                    scheduler=_FakeScheduler(),
+                )
+            )
+            store.get_gate = asyncio.Event()
+            store.get_started = asyncio.Event()
+            reading = asyncio.create_task(service.read_conversation("trip", 8))
+            await store.get_started.wait()
+            deleting = asyncio.create_task(
+                service.delete_conversation(
+                    conversations.DeleteConversationRequest("trip")
+                )
+            )
+            store.get_gate.set()
+            await asyncio.gather(reading, deleting)
+            store.items["trip"] = original
+            assert await service.sync_conversations() == (
+                dataclasses.replace(other, last_read_message_id=10),
+                original,
+            )
+
+        asyncio.run(scenario())
+
     def test_should_sync_conversations_and_skip_polling_for_settled_titles(
         self,
     ) -> None:
@@ -244,6 +288,7 @@ class TestConversationSyncRenameDelete:
         service = conversations.ConversationService(
             conversations.ConversationDependencies(
                 store=store,
+                reads=read_store.MemoryReadStore(),
                 event_publisher=publisher,
                 clock=clock,
                 scheduler=scheduler,
@@ -292,6 +337,7 @@ class TestConversationSyncRenameDelete:
         service = conversations.ConversationService(
             conversations.ConversationDependencies(
                 store=store,
+                reads=read_store.MemoryReadStore(),
                 event_publisher=publisher,
                 clock=clock,
                 scheduler=scheduler,
@@ -350,6 +396,7 @@ class TestConversationSyncRenameDelete:
         service = conversations.ConversationService(
             conversations.ConversationDependencies(
                 store=store,
+                reads=read_store.MemoryReadStore(),
                 event_publisher=publisher,
                 clock=clock,
                 scheduler=scheduler,
@@ -398,6 +445,7 @@ class TestConversationSyncRenameDelete:
         service = conversations.ConversationService(
             conversations.ConversationDependencies(
                 store=store,
+                reads=read_store.MemoryReadStore(),
                 event_publisher=publisher,
                 clock=clock,
                 scheduler=scheduler,
@@ -430,6 +478,7 @@ class TestTitlePollingLifecycle:
             service = conversations.ConversationService(
                 conversations.ConversationDependencies(
                     store=store,
+                    reads=read_store.MemoryReadStore(),
                     event_publisher=publisher,
                     clock=clock,
                     scheduler=scheduler,
@@ -525,6 +574,7 @@ class TestTitlePollingLifecycle:
             service = conversations.ConversationService(
                 conversations.ConversationDependencies(
                     store=store,
+                    reads=read_store.MemoryReadStore(),
                     event_publisher=publisher,
                     clock=clock,
                     scheduler=scheduler,
@@ -580,7 +630,7 @@ class TestTitlePollingLifecycle:
             store = _FakeConversationStore({"conv-late": initial})
             service = conversations.ConversationService(
                 conversations.ConversationDependencies(
-                    store, publisher, clock, scheduler
+                    store, publisher, clock, scheduler, read_store.MemoryReadStore()
                 )
             )
             await service.sync_conversations()
@@ -622,7 +672,7 @@ class TestTitlePollingLifecycle:
             store = _FakeConversationStore()
             service = conversations.ConversationService(
                 conversations.ConversationDependencies(
-                    store, publisher, clock, scheduler
+                    store, publisher, clock, scheduler, read_store.MemoryReadStore()
                 )
             )
             service.on_turn_completed("conv-next")
@@ -662,7 +712,7 @@ class TestTitlePollingLifecycle:
             store.get_gate = asyncio.Event()
             service = conversations.ConversationService(
                 conversations.ConversationDependencies(
-                    store, publisher, clock, scheduler
+                    store, publisher, clock, scheduler, read_store.MemoryReadStore()
                 )
             )
             await service.sync_conversations()
@@ -709,7 +759,7 @@ class TestTitlePollingLifecycle:
             store.get_gate = asyncio.Event()
             service = conversations.ConversationService(
                 conversations.ConversationDependencies(
-                    store, publisher, clock, scheduler
+                    store, publisher, clock, scheduler, read_store.MemoryReadStore()
                 )
             )
             service.on_turn_started("conv-finishing")
@@ -761,6 +811,7 @@ class TestTitlePollingLifecycle:
             service = conversations.ConversationService(
                 conversations.ConversationDependencies(
                     store=store,
+                    reads=read_store.MemoryReadStore(),
                     event_publisher=publisher,
                     clock=clock,
                     scheduler=scheduler,

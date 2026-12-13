@@ -239,6 +239,7 @@ final class ChatController extends ChangeNotifier {
   final Set<String> _transientUnread;
   final Map<String, String> _seenPrompts;
   int? _lastVisibleMessage;
+  bool _atBottom = false;
   String? get _activeConversationId => _page.conversationId;
   Conversation? _activeConversation;
   List<ChatMessage> _activeMessages = const [];
@@ -286,8 +287,17 @@ final class ChatController extends ChangeNotifier {
   Stream<String> get deletedConversations =>
       _service.watchDeletedConversations();
 
-  void receiveNotice(Notice notice, {required bool foreground}) {
-    if (foreground) unawaited(_service.acknowledge(notice.eventId));
+  bool get atBottom => _atBottom;
+
+  void setAtBottom(ChatPage page, {required bool atBottom}) {
+    if (page != _page || _atBottom == atBottom) return;
+    _atBottom = atBottom;
+    _notify();
+  }
+
+  void receiveNotice(Notice notice, {required bool acknowledge}) {
+    if (notice.messageId != null) return;
+    if (acknowledge) unawaited(_service.acknowledge(notice.eventId));
     if (notice.kind == NoticeKind.failure || notice.kind == NoticeKind.reply) {
       if (_transientUnread.add(notice.conversationId)) _notify(list: true);
     }
@@ -305,13 +315,14 @@ final class ChatController extends ChangeNotifier {
   void markVisibleConversationRead() {
     final id = _activeConversationId;
     if (id == null) return;
-    _transientUnread.remove(id);
+    if (_atBottom) _transientUnread.remove(id);
     final prompt = _activePrompts[id];
     if (prompt != null && prompt.kind.isTurnBound) {
       _seenPrompts[id] = prompt.promptId;
     }
     final latest = _activeConversation?.latestMessageId;
-    if (latest == null ||
+    if (!_atBottom ||
+        latest == null ||
         latest == _lastVisibleMessage ||
         !_activeConversation!.hasUnread ||
         !_activeMessages.reversed.any((m) => m.serverMessageId == latest)) {
@@ -869,6 +880,7 @@ final class ChatController extends ChangeNotifier {
     _activeMessagesSub = null;
     _activeOutboxSub = null;
     _lastVisibleMessage = null;
+    _atBottom = false;
     _activeConversation = null;
     _activeMessages = const [];
     _pendingRecordedMessages = const [];

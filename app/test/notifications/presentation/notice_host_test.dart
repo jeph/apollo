@@ -58,7 +58,7 @@ void main() {
           eventId: live ? 'reply-$id' : null,
         );
 
-    testWidgets('should acknowledge silently until a route covers the thread', (
+    testWidgets('should only report reads until a route covers the thread', (
       tester,
     ) async {
       await launch(tester);
@@ -75,7 +75,10 @@ void main() {
       await settleLiveStreams(tester);
       stack.gatewayClient.emitEvent(reply(2));
       await settleLiveStreams(tester);
-      expect(stack.gatewayClient.acknowledgedEventIds, ['reply-1', 'reply-2']);
+      expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
+      expect(stack.gatewayClient.conversationReads, [
+        (conversationId: 'trip', throughId: 1),
+      ]);
       expect(stack.controller.isConversationUnread('trip'), isTrue);
       expect(
         (await stack.conversations.findById('trip'))?.lastReadMessageId,
@@ -118,7 +121,96 @@ void main() {
         await tester.pump(const Duration(seconds: 10));
         expect(banner, findsNothing);
         expect(stack.controller.isConversationUnread('trip'), isTrue);
-        expect(stack.gatewayClient.acknowledgedEventIds, ['reply-3']);
+        expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
+        expect(stack.gatewayClient.conversationReads, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'should check desktop focus when streaming finishes and read on return',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 800);
+        await launch(tester);
+        stack.controller.openConversation('trip');
+        await settleLiveStreams(tester);
+        stack.gatewayClient.emitEvent(
+          ChatDeltaEvent(conversationId: 'trip', delta: '東京', timestamp: now),
+        );
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(stack.gatewayClient.conversationReads, isEmpty);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        stack.gatewayClient.emitEvent(reply(4));
+        await settleLiveStreams(tester);
+        expect(stack.controller.isConversationUnread('trip'), isTrue);
+        expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
+        expect(stack.gatewayClient.conversationReads, isEmpty);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await settleLiveStreams(tester);
+        expect(stack.controller.isConversationUnread('trip'), isFalse);
+        expect(stack.gatewayClient.conversationReads, [
+          (conversationId: 'trip', throughId: 4),
+        ]);
+        stack.gatewayClient.emitEvent(reply(5));
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.conversationReads.last, (
+          conversationId: 'trip',
+          throughId: 5,
+        ));
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+      }),
+    );
+
+    testWidgets(
+      'should leave new replies unread until scrolling back to the bottom',
+      (tester) async {
+        await launch(tester);
+        stack.controller.openConversation('trip');
+        await settleLiveStreams(tester);
+        await tester.runAsync(
+          () => stack.localStore.recordHistoryBatch([
+            for (var i = 1; i <= 40; i++) reply(i, live: false).message,
+          ]),
+        );
+        await settleLiveStreams(tester);
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 650));
+        await tester.pumpAndSettle();
+        stack.gatewayClient.emitEvent(reply(41));
+        await settleLiveStreams(tester);
+        expect(stack.controller.isConversationUnread('trip'), isTrue);
+        expect(stack.gatewayClient.conversationReads.last.throughId, 40);
+        expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
+        await tester.tap(find.byTooltip('Jump to bottom'));
+        await settleLiveStreams(tester);
+        expect(stack.controller.isConversationUnread('trip'), isFalse);
+        expect(stack.gatewayClient.conversationReads.last.throughId, 41);
+      },
+    );
+
+    testWidgets(
+      'should clear the banner and dot when another device reads a reply',
+      (tester) async {
+        await launch(tester);
+        stack.controller.openConversation('elsewhere');
+        await settleLiveStreams(tester);
+        stack.gatewayClient.emitEvent(reply(9));
+        await settleLiveStreams(tester);
+        expect(banner, findsOneWidget);
+        expect(stack.controller.isConversationUnread('trip'), isTrue);
+        stack.gatewayClient.emitEvent(
+          ChatConversationReadEvent(conversationId: 'trip', throughId: 9),
+        );
+        await settleLiveStreams(tester);
+        expect(banner, findsNothing);
+        expect(stack.controller.isConversationUnread('trip'), isFalse);
+        expect(stack.gatewayClient.conversationReads, isEmpty);
+        expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
       },
     );
 

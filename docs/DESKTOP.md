@@ -27,7 +27,9 @@ Drag files onto the message field, or click **+** and choose **Photos** or **Fil
 
 With the message field empty, click the microphone to start recording. Click the stop button in the same spot to send the voice message. Use the system file picker to save files.
 
-Desktop uses in-app notices and syncs when you return. There are no push alerts after you quit.
+Reading a chat clears its unread dot on all devices paired to the same Hermes. Apollo marks a reply as read when it finishes if the chat is in the focused window and scrolled to the bottom. Switching apps, viewing another conversation or scrolling up leaves new replies unread and lets your phone notify you. If you read offline, the other devices catch up when you reconnect.
+
+Desktop uses in-app notices. There are no desktop push alerts after you quit.
 
 [Explore the design mockups](mockups/desktop.html) locally in a browser. These offline samples do not connect to Hermes.
 

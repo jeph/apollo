@@ -280,6 +280,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
         conversations.ConversationDependencies(
             store=conversation_store,
             event_publisher=publisher,
+            reads=sqlalchemy_store.SqlAlchemyConversationReadStore(engine),
             clock=lambda: _FIXED_TIME,
             scheduler=flush_scheduler,
             is_turn_active=lambda conv_id: (
@@ -355,6 +356,7 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
                 stop_handler=chat_handler,
                 cancel_queued_handler=chat_handler,
                 sync_handler=conv_handler,
+                read_conversation_handler=conv_handler,
                 rename_handler=conv_handler,
                 delete_handler=conv_handler,
                 history_handler=hist_handler,
@@ -502,6 +504,113 @@ class TestInboxReplies:
                 await _close_sessions(harness, [])
 
         asyncio.run(_scenario())
+
+
+class TestConversationReadsOverNoise:
+    def test_should_share_advances_and_ignore_stale_reads_across_devices(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            harness.conversation_store.items["trip"] = (
+                conversations.ConversationSummary("trip", "Trip", None, 15, 100, 200)
+            )
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            tablet = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="b"
+            )
+            try:
+                for source, other, through_id in (
+                    (phone, tablet, 9),
+                    (tablet, phone, 15),
+                ):
+                    params = {"conversation_id": "trip", "through_id": through_id}
+                    event = await _request(source[0], "read_conversation", params)
+                    assert event == {
+                        "jsonrpc": "2.0",
+                        "method": "conversation_read",
+                        "params": params,
+                    }
+                    assert await _recv_json(other[0]) == event
+                    assert (await _recv_json(source[0]))["result"] == params
+
+                for through_id in (9, 15):
+                    result = await _request(
+                        phone[0],
+                        "read_conversation",
+                        {"conversation_id": "trip", "through_id": through_id},
+                    )
+                    assert result["result"] == {
+                        "conversation_id": "trip",
+                        "through_id": 15,
+                    }
+                sync = await _request(tablet[0], "sync", {})
+                assert sync["result"]["conversations"] == [
+                    {
+                        "conversation_id": "trip",
+                        "title": "Trip",
+                        "title_source": None,
+                        "latest_message_id": 15,
+                        "latest_message_preview": None,
+                        "last_read_message_id": 15,
+                        "created_at_ms": 100,
+                        "updated_at_ms": 200,
+                    }
+                ]
+            finally:
+                harness.conversation_service.close()
+                await _close_sessions(harness, [phone, tablet])
+
+        asyncio.run(scenario())
+
+    def test_should_reject_unknown_chats_and_invalid_or_future_read_positions(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            harness.conversation_store.items.update(
+                {
+                    "trip": conversations.ConversationSummary(
+                        "trip", None, None, 7, 100, 200
+                    ),
+                    "empty": conversations.ConversationSummary(
+                        "empty", None, None, None, 100, 200
+                    ),
+                }
+            )
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            try:
+                invalid = jsonrpc_adapter.JSONRPC_INVALID_PARAMS_CODE
+                for name, position, code in (
+                    ("missing", 1, jsonrpc_adapter.ERROR_CODE_NOT_FOUND),
+                    ("bad/id", 1, invalid),
+                    ("empty", 1, invalid),
+                    ("trip", 0, invalid),
+                    ("trip", True, invalid),
+                    ("trip", "5", invalid),
+                    ("trip", 8, invalid),
+                    ("trip", 2**63, invalid),
+                ):
+                    reply = await _request(
+                        phone[0],
+                        "read_conversation",
+                        {"conversation_id": name, "through_id": position},
+                    )
+                    assert reply["error"]["code"] == code
+                sync = await _request(phone[0], "sync", {})
+                assert all(
+                    "last_read_message_id" not in item
+                    for item in sync["result"]["conversations"]
+                )
+            finally:
+                harness.conversation_service.close()
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(scenario())
 
 
 class TestChatRpcOverNoise:
@@ -1609,6 +1718,12 @@ class TestChatRpcOverNoise:
                 assert a_event["params"]["title_source"] == "user"
                 assert b_event == a_event
 
+                await harness.conversation_service.read_conversation("conv-1", 10)
+                await harness.conversation_service.read_conversation("conv-2", 19)
+                for channel in (ch_a, ch_b):
+                    assert (await _recv_json(channel))["params"]["through_id"] == 10
+                    assert (await _recv_json(channel))["params"]["through_id"] == 19
+                original = harness.conversation_store.items["conv-1"]
                 delete_req = jsonrpcclient.request_json(
                     rpc_domain.METHOD_DELETE,
                     params={"conversation_id": "conv-1"},
@@ -1627,6 +1742,13 @@ class TestChatRpcOverNoise:
                 assert del_event["params"]["action"] == "deleted"
                 assert del_event["params"]["conversation_id"] == "conv-1"
                 assert b_del_event == del_event
+
+                harness.conversation_store.items["conv-1"] = original
+                restored = await _request(ch_b, "sync", {})
+                assert {
+                    item["conversation_id"]: item.get("last_read_message_id")
+                    for item in restored["result"]["conversations"]
+                } == {"conv-1": None, "conv-2": 19}
             finally:
                 harness.conversation_service.close()
                 await _close_sessions(harness, [(ch_a, task_a), (ch_b, task_b)])
@@ -1718,6 +1840,11 @@ class TestChatRpcOverNoise:
             try:
                 requests = [
                     jsonrpcclient.request_json(rpc_domain.METHOD_SYNC, params={}, id=1),
+                    jsonrpcclient.request_json(
+                        rpc_domain.METHOD_READ_CONVERSATION,
+                        params={"conversation_id": "conv-1", "through_id": 10},
+                        id=5,
+                    ),
                     jsonrpcclient.request_json(
                         rpc_domain.METHOD_RENAME,
                         params={"conversation_id": "conv-1", "title": "X"},

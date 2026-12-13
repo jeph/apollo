@@ -99,6 +99,133 @@ void main() {
     });
   });
 
+  group('Shared conversation reads', () {
+    late TestChatStack stack;
+    setUp(() async {
+      stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+    });
+
+    ChatConversationSummary summary(int? read) => ChatConversationSummary(
+      conversationId: 'trip',
+      latestMessageId: 12,
+      lastReadMessageId: read,
+      createdAt: stack.clock.now(),
+      updatedAt: stack.clock.now(),
+    );
+
+    test(
+      'should send an offline read once and adopt a later remote read',
+      () async {
+        await stack.localStore.reconcileSyncedConversations([summary(null)]);
+        await stack.service.markRead('trip', 7);
+        expect(stack.gatewayClient.conversationReads, isEmpty);
+        stack.gatewayClient.syncedConversations = [summary(5)];
+        await stack.service.connect(_buildTarget());
+        expect(
+          (await stack.conversations.findById('trip'))!.lastReadMessageId,
+          7,
+        );
+        stack.gatewayClient.syncedConversations = [summary(12)];
+        await stack.service.syncConversations();
+        expect(
+          (await stack.conversations.findById('trip'))!.hasUnread,
+          isFalse,
+        );
+        expect(stack.gatewayClient.conversationReads, [
+          (conversationId: 'trip', throughId: 7),
+        ]);
+      },
+    );
+
+    test(
+      'should recover a failed read on sync without reading a newer reply',
+      () async {
+        stack.gatewayClient.syncedConversations = [summary(5)];
+        await stack.service.connect(_buildTarget());
+        stack.gatewayClient.readConversationError =
+            const ChatGatewayUnavailableException('offline');
+        await stack.service.markRead('trip', 8);
+        stack.gatewayClient.readConversationError = null;
+        await stack.service.syncConversations();
+        expect(
+          stack.gatewayClient.conversationReads.map((read) => read.throughId),
+          [8, 8],
+        );
+        expect((await stack.conversations.findById('trip'))!.hasUnread, isTrue);
+      },
+    );
+
+    test(
+      'should keep a live read that arrives before the first summary',
+      () async {
+        await stack.service.connect(_buildTarget());
+        final pending = stack.gatewayClient.pendingSync =
+            Completer<ChatSyncSnapshot>();
+        final syncing = stack.service.syncConversations();
+        final arrived = stack.service.watchRecordedMessages().first;
+        stack.gatewayClient
+          ..emitEvent(
+            ChatConversationReadEvent(conversationId: 'trip', throughId: 12),
+          )
+          ..emitEvent(
+            ChatConversationReadEvent(conversationId: 'trip', throughId: 6),
+          )
+          ..emitEvent(
+            ChatIncomingMessageEvent(
+              IncomingChatMessage(
+                conversationId: 'other',
+                serverMessageId: 13,
+                role: ChatMessageRole.assistant,
+                content: 'New reply',
+                createdAt: stack.clock.now(),
+              ),
+            ),
+          );
+        await arrived;
+        pending.complete(ChatSyncSnapshot(conversations: [summary(3)]));
+        await syncing;
+        expect(
+          (await stack.conversations.findById('trip'))!.lastReadMessageId,
+          12,
+        );
+        expect(
+          (await stack.conversations.findById('other'))!.hasUnread,
+          isTrue,
+        );
+        expect(stack.gatewayClient.conversationReads, isEmpty);
+      },
+    );
+  });
+
+  group('Chat reconnect', () {
+    test(
+      'should catch up on remote reads after an external reconnect',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        ChatConversationSummary summary(int? read) => ChatConversationSummary(
+          conversationId: 'train',
+          latestMessageId: 45,
+          lastReadMessageId: read,
+          createdAt: stack.clock.now(),
+          updatedAt: stack.clock.now(),
+        );
+        stack.gatewayClient.syncedConversations = [summary(null)];
+        await stack.service.connect(_buildTarget());
+        final next = stack.service
+            .watchConversation('train')
+            .firstWhere((c) => c?.hasUnread == false);
+        stack.gatewayClient
+          ..emitConnectionState(ChatGatewayConnectionState.disconnected)
+          ..syncedConversations = [summary(45)]
+          ..emitConnectionState(ChatGatewayConnectionState.connected);
+        expect((await next)!.lastReadMessageId, 45);
+        expect(stack.gatewayClient.conversationReads, isEmpty);
+      },
+    );
+  });
+
   group('Pending follow-ups', () {
     test(
       'should keep a retried steer out of history until Hermes injects it',

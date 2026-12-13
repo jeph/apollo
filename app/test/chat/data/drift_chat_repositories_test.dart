@@ -300,7 +300,7 @@ void main() {
     });
 
     test('should replace a server ID range and truncate after undo while '
-        'recalculating conversation watermarks', () async {
+        'preserving the shared read position', () async {
       await messages.upsertAll([
         for (var id = 1; id <= 4; id++)
           IncomingChatMessage(
@@ -341,7 +341,7 @@ void main() {
       expect(afterUndo.map((m) => m.serverMessageId), equals([1, 2]));
       final conv = await conversations.findById('conv-edit');
       expect(conv!.latestMessageId, equals(2));
-      expect(conv.lastReadMessageId, equals(2));
+      expect(conv.lastReadMessageId, equals(4));
       expect(conv.latestMessagePreview, equals('Compacted summary'));
     });
   });

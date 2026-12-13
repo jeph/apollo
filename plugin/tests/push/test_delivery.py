@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from apollo_plugin.chat import conversations, event_broadcaster
 from apollo_plugin.chat import domain as chat
-from apollo_plugin.chat import event_broadcaster
 from apollo_plugin.credentials import domain as credentials
 from apollo_plugin.inbox import domain as inbox
 from apollo_plugin.inbox import rpc_adapter as inbox_rpc
@@ -177,6 +177,93 @@ class TestNotifications:
                 ("tablet", domain.Kind.REPLY, "second"),
             ]
             assert app.sent[0].preview != app.sent[1].preview
+
+        asyncio.run(scenario())
+
+    def test_should_cancel_only_persisted_replies_through_the_read_message(
+        self,
+    ) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            await app.hub.register(_Screen())
+            app.devices.devices = (_device("phone", 1),)
+            await app.question()
+            for conversation_id, message_id in (
+                ("thread", 4),
+                ("thread", 7),
+                ("thread", 9),
+                ("other", 3),
+                ("thread", None),
+            ):
+                await app.publisher.publish_message(
+                    chat.ChatMessageEvent(
+                        conversation_id,
+                        chat.MessageRole.ASSISTANT,
+                        f"Reply {message_id}",
+                        101,
+                        message_id=message_id,
+                    )
+                )
+            await app.publisher.publish_conversation_read(
+                conversations.ConversationRead("thread", 7, advanced=True)
+            )
+            await app.scheduler.advance()
+
+            assert [(p.kind, p.conversation_id) for p in app.sent] == [
+                (domain.Kind.WAITING, "thread"),
+                (domain.Kind.REPLY, "thread"),
+                (domain.Kind.REPLY, "other"),
+                (domain.Kind.REPLY, "thread"),
+            ]
+
+        asyncio.run(scenario())
+
+    def test_should_keep_a_newer_reply_pending_when_an_older_read_is_retried(
+        self,
+    ) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            screen = _Screen()
+            await app.hub.register(screen)
+            await app.publisher.publish_message(
+                chat.ChatMessageEvent(
+                    "thread", chat.MessageRole.ASSISTANT, "New reply", 101, message_id=8
+                )
+            )
+            await app.publisher.publish_conversation_read(
+                conversations.ConversationRead("thread", 7, advanced=False)
+            )
+            await app.scheduler.advance()
+
+            assert [(p.grant, p.kind) for p in app.sent] == [
+                ("phone", domain.Kind.REPLY),
+                ("tablet", domain.Kind.REPLY),
+            ]
+
+        asyncio.run(scenario())
+
+    @pytest.mark.parametrize("message_id", [None, 12])
+    def test_should_still_accept_an_event_ack_for_a_reply(
+        self, message_id: int | None
+    ) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            screen = _Screen()
+            await app.hub.register(screen)
+            await app.publisher.publish_message(
+                chat.ChatMessageEvent(
+                    "thread",
+                    chat.MessageRole.ASSISTANT,
+                    "Ready",
+                    101,
+                    message_id=message_id,
+                )
+            )
+            event_id = screen.events[0]["event_id"]
+            assert isinstance(event_id, str)
+            app.pushes.acknowledge(event_id)
+            await app.scheduler.advance()
+            assert app.sent == []
 
         asyncio.run(scenario())
 

@@ -288,6 +288,8 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   ChatException? pushError;
   final acknowledgedEventIds = <String>[];
   final readInboxThroughIds = <int>[];
+  final conversationReads = <({String conversationId, int throughId})>[];
+  ChatException? readConversationError;
   ChatException? readInboxError;
   List<SlashCommand> availableCommands;
   Completer<ChatStopReceipt>? pendingStopCompleter;
@@ -521,6 +523,20 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   @override
   Future<void> acknowledge({required String eventId}) async {
     acknowledgedEventIds.add(eventId);
+  }
+
+  @override
+  Future<void> readConversation({
+    required String conversationId,
+    required int throughId,
+  }) async {
+    conversationReads.add((
+      conversationId: conversationId,
+      throughId: throughId,
+    ));
+    if (readConversationError case final error?) {
+      throw error;
+    }
   }
 
   @override

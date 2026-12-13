@@ -106,6 +106,7 @@ RpcConversationSummary conversationSummaryFromWire(
         ? null
         : _titleSourceFromWire(wire.titleSource!),
     latestMessageId: wire.latestMessageId,
+    lastReadMessageId: wire.lastReadMessageId,
     latestMessagePreview: wire.latestMessagePreview,
     createdAtMs: wire.createdAtMs,
     updatedAtMs: wire.updatedAtMs,
@@ -558,6 +559,13 @@ RpcServerEvent? tryParseServerEvent({
       parsed,
       (json) => stepServerEventFromWire(StepEventParams.fromJson(json)),
     ),
+    rpcEventConversationRead => _tryParseJson(parsed, (json) {
+      final wire = ConversationReadEventParams.fromJson(json);
+      return ConversationReadServerEvent(
+        conversationId: wire.conversationId,
+        throughId: wire.throughId,
+      );
+    }),
     rpcEventConversation => _tryParseJson(
       parsed,
       (json) => conversationServerEventFromWire(

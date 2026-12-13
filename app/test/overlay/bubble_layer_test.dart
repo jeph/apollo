@@ -430,11 +430,8 @@ void main() {
       await settleLiveStreams(tester);
       expect(banner, findsNothing);
       expect(unread, ['trip']);
-      expect(stack.gatewayClient.acknowledgedEventIds, [
-        'reply-1',
-        'reply-2',
-        'reply-3',
-      ]);
+      expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
+      expect(stack.gatewayClient.conversationReads, isEmpty);
 
       await event(tester, 'visibility', false);
       expect(banner, findsNothing);

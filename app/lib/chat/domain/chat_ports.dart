@@ -225,6 +225,7 @@ final class ChatConversationSummary {
     this.title,
     this.titleSource,
     this.latestMessageId,
+    this.lastReadMessageId,
     this.latestMessagePreview,
   }) : conversationId = validateConversationId(conversationId),
        createdAt = createdAt.toUtc(),
@@ -234,6 +235,7 @@ final class ChatConversationSummary {
   final String? title;
   final ChatConversationTitleSource? titleSource;
   final int? latestMessageId;
+  final int? lastReadMessageId;
   final String? latestMessagePreview;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -246,6 +248,7 @@ final class ChatConversationSummary {
             other.title == title &&
             other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
+            other.lastReadMessageId == lastReadMessageId &&
             other.latestMessagePreview == latestMessagePreview &&
             other.createdAt == createdAt &&
             other.updatedAt == updatedAt);
@@ -257,6 +260,7 @@ final class ChatConversationSummary {
     title,
     titleSource,
     latestMessageId,
+    lastReadMessageId,
     latestMessagePreview,
     createdAt,
     updatedAt,
@@ -553,6 +557,25 @@ final class ChatStepEvent extends ChatGatewayEvent {
 }
 
 @immutable
+final class ChatConversationReadEvent extends ChatGatewayEvent {
+  new({required String conversationId, required this.throughId})
+    : conversationId = validateConversationId(conversationId);
+
+  final String conversationId;
+  final int throughId;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ChatConversationReadEvent &&
+          other.conversationId == conversationId &&
+          other.throughId == throughId);
+
+  @override
+  int get hashCode => Object.hash(conversationId, throughId);
+}
+
+@immutable
 final class ChatConversationEvent extends ChatGatewayEvent {
   new({
     required String conversationId,
@@ -698,6 +721,11 @@ abstract interface class ChatGatewayClient {
   Future<Uint8List> downloadAttachment(ChatAttachment attachment);
 
   Future<void> readInbox({required int throughId});
+
+  Future<void> readConversation({
+    required String conversationId,
+    required int throughId,
+  });
 
   Future<void> acknowledge({required String eventId});
 

@@ -174,8 +174,8 @@ How it is routed:
 
 1. After opt-in the paired phone verifies its Firebase Installation ID (FID) through the encrypted channel and a silent push. Chat proceeds independently.
 2. The plugin sends the event to every connected phone.
-3. A phone acknowledges it only while the app is on its screen.
-4. With no acknowledgement from any phone within a few seconds, or with no connection at all, the plugin submits each authorized phone's grant and device ID to the relay.
+3. For a saved reply, a device reports that it has read through that message when the chat is in focus and scrolled to the bottom. For a temporary reply it acknowledges the event under the same conditions. Other alerts are acknowledged while the app is in the foreground.
+4. If no device reads the reply or acknowledges the alert within a few seconds, or there is no connection at all, the plugin submits each authorized phone's grant and device ID to the relay.
 5. The relay calls FCM, which delivers to Android directly and to iOS through APNs.
 6. The user taps the notification, the app reconnects and fetches what it is missing.
 
@@ -485,7 +485,8 @@ Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, n
 
 - Any number of phones and tablets can be paired. The plugin records each one's name, pairing date, last contact, secret, preview key and optional push grant.
 - **Messages.** Every event goes to every connected phone, so a message sent from one phone appears on the others. A phone that was offline catches up through the usual sync.
-- **Pushes.** A push goes to every authorized phone unless a foreground phone acknowledges the event within a few seconds.
+- **Unread marks.** The plugin remembers the last message read in each conversation across all paired devices. A device that reads offline shares its progress when it reconnects. The farthest read position wins.
+- **Pushes.** A reply goes to every authorized phone unless a paired device reads it within a few seconds. A background window, another chat or a preview in the list leaves the reply unread.
 - **Questions and approvals** can be answered from any phone. The first answer wins, and `prompt_closed` closes the panel on the others.
 - **Inbox.** Read and replied state lives in the plugin, so it is the same on every phone.
 - Each phone keeps its own cache and outbox.
@@ -664,7 +665,6 @@ A chat message can include photos and files with an optional caption. Hermes can
 
 ## Open questions
 
-- **Unread marks across phones:** whether a conversation read on one phone still shows as unread on another. Each phone tracking its own is simplest.
 - **Commands in the history:** whether a typed command and Hermes's answer to it stay in the conversation. Hermes may not store them, in which case they would vanish on the next sync unless Apollo keeps them.
 - **Which commands to list:** some are meant for other platforms, such as `/topic` and `/sethome`.
 - **A revoked phone's conversations:** whether they stay on the phone until the user erases them. The mockup offers a button.

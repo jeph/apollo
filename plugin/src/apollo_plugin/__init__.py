@@ -258,6 +258,7 @@ def _build_platform_runtime(
         conversations.ConversationDependencies(
             store=conversation_store,
             event_publisher=event_publisher,
+            reads=sqlalchemy_store.SqlAlchemyConversationReadStore(engine),
             clock=_utc_now,
             scheduler=flush_scheduler,
             is_turn_active=lambda conv_id: (
@@ -326,6 +327,7 @@ def _build_platform_runtime(
                 stop_handler=chat_handler,
                 cancel_queued_handler=chat_handler,
                 sync_handler=conversation_rpc_adapter,
+                read_conversation_handler=conversation_rpc_adapter,
                 rename_handler=conversation_rpc_adapter,
                 delete_handler=conversation_rpc_adapter,
                 history_handler=history_rpc_adapter,

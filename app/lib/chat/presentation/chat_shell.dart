@@ -493,6 +493,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     }
     final notices = NoticeHost(
       key: ObjectKey(widget.chatController),
+      showingChat: !isDesktop || !_sidebar || _defaultSplit,
       controller: widget.chatController,
       child: workspace,
     );

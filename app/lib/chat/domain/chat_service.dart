@@ -92,6 +92,7 @@ final class ChatService {
   final int _historyPageSize;
   Set<int>? _inboxUpdatesDuringSync;
   Set<String>? _conversationUpdatesDuringSync;
+  Map<String, int>? _readsDuringSync;
   final _pendingHistorySync = <String>{};
 
   final _pendingMessages = <String, Map<String, PendingChatMessage>>{};
@@ -325,8 +326,31 @@ final class ChatService {
     }
   }
 
-  Future<void> markRead(String conversationId, int messageId) =>
-      _conversations.markRead(conversationId, lastReadMessageId: messageId);
+  Future<void> markRead(String conversationId, int messageId) async {
+    final generation = _connectionGeneration;
+    await _conversations.markRead(conversationId, lastReadMessageId: messageId);
+    if (_isSyncGenerationCurrent(generation)) {
+      await _sendRead(conversationId, messageId);
+    }
+  }
+
+  Future<void> _sendRead(String conversationId, int throughId) async {
+    try {
+      await _gatewayClient.readConversation(
+        conversationId: conversationId,
+        throughId: throughId,
+      );
+    } on ChatException {
+      return;
+    }
+  }
+
+  Future<void> _flushReads(Map<String, int> reads, int generation) async {
+    for (final read in reads.entries) {
+      if (!_isSyncGenerationCurrent(generation)) return;
+      await _sendRead(read.key, read.value);
+    }
+  }
 
   Stream<ChatMessage> watchRecordedMessages() =>
       _recordedMessagesController.stream;
@@ -535,6 +559,7 @@ final class ChatService {
     final generation = _connectionGeneration;
     final updates = _inboxUpdatesDuringSync = <int>{};
     final changed = _conversationUpdatesDuringSync = <String>{};
+    final reads = _readsDuringSync = <String, int>{};
     bool isCurrent() =>
         !_disposed &&
         generation == _connectionGeneration &&
@@ -554,6 +579,7 @@ final class ChatService {
       final result = await _localStore.reconcileSyncedConversations(
         snapshot.conversations,
         updatedDuringSync: changed,
+        readsDuringSync: reads,
       );
       if (!isCurrent()) return;
       for (final conversationId in result.deletedIds) {
@@ -564,11 +590,13 @@ final class ChatService {
       }
       _reconcileSyncedPrompts(snapshot.prompts, deletedIds: result.deletedIds);
       _scheduleBackgroundDeltaSync(result.history);
+      unawaited(_flushReads(result.pendingReads, generation));
       await _flushInboxRead();
     } finally {
       if (identical(_inboxUpdatesDuringSync, updates)) {
         _inboxUpdatesDuringSync = null;
         _conversationUpdatesDuringSync = null;
+        _readsDuringSync = null;
       }
     }
   }
@@ -1497,7 +1525,11 @@ final class ChatService {
 
   Future<void> _flushAfterExternalReconnect() async {
     await _outbox.resetInFlightToPending(updatedAt: _clock.now());
-    await _flushInboxRead();
+    try {
+      await syncConversations();
+    } on ChatException {
+      if (!_isGatewayConnected) return;
+    }
     unawaited(refreshCommands());
     await flushOutbox();
   }
@@ -1605,6 +1637,15 @@ final class ChatService {
         (_pendingMessages[conversationId] ??= {})[clientId] = message;
         _pendingChanges.add(conversationId);
         await _outbox.remove(clientId);
+      case ChatConversationReadEvent(:final conversationId, :final throughId):
+        final reads = _readsDuringSync;
+        if (reads != null && throughId > (reads[conversationId] ?? 0)) {
+          reads[conversationId] = throughId;
+        }
+        await _conversations.markRead(
+          conversationId,
+          lastReadMessageId: throughId,
+        );
       case ChatInboxEvent(:final card):
         _inboxUpdatesDuringSync?.add(card.cardId);
         await _localStore.upsertInboxCards([card]);

@@ -148,6 +148,7 @@ class ConversationRpcAdapter:
                     ),
                     latest_message_id=item.latest_message_id,
                     latest_message_preview=item.latest_message_preview,
+                    last_read_message_id=item.last_read_message_id,
                     created_at_ms=item.created_at_ms,
                     updated_at_ms=item.updated_at_ms,
                 )
@@ -156,6 +157,23 @@ class ConversationRpcAdapter:
             prompts=tuple(
                 prompt_rpc_adapter.active_prompt_to_rpc(item) for item in active_prompts
             ),
+        )
+
+    async def handle_read_conversation(
+        self, request: rpc_domain.ReadConversationRequest
+    ) -> rpc_domain.ReadConversationResponse:
+        try:
+            result = await self._conversation_service.read_conversation(
+                request.conversation_id, request.through_id
+            )
+        except chat_domain.InvalidChatParamsError as exc:
+            raise rpc_domain.InvalidParamsError(exc.details) from exc
+        except conversations.ConversationNotFoundError as exc:
+            raise rpc_domain.NotFoundError(exc.details) from exc
+        except chat_domain.GatewayUnavailableError as exc:
+            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        return rpc_domain.ReadConversationResponse(
+            result.conversation_id, result.through_id
         )
 
     async def handle_rename(

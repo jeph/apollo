@@ -158,6 +158,7 @@ final class RpcConversationSummary {
     this.title,
     this.titleSource,
     this.latestMessageId,
+    this.lastReadMessageId,
     this.latestMessagePreview,
   });
 
@@ -165,6 +166,7 @@ final class RpcConversationSummary {
   final String? title;
   final RpcConversationTitleSource? titleSource;
   final int? latestMessageId;
+  final int? lastReadMessageId;
   final String? latestMessagePreview;
   final int createdAtMs;
   final int updatedAtMs;
@@ -177,6 +179,7 @@ final class RpcConversationSummary {
             other.title == title &&
             other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
+            other.lastReadMessageId == lastReadMessageId &&
             other.latestMessagePreview == latestMessagePreview &&
             other.createdAtMs == createdAtMs &&
             other.updatedAtMs == updatedAtMs);
@@ -188,6 +191,7 @@ final class RpcConversationSummary {
     title,
     titleSource,
     latestMessageId,
+    lastReadMessageId,
     latestMessagePreview,
     createdAtMs,
     updatedAtMs,
@@ -1262,6 +1266,32 @@ final class StepServerEvent extends RpcServerEvent {
   @override
   String toString() =>
       'StepServerEvent(conversationId: $conversationId, step: $step)';
+}
+
+@immutable
+final class ConversationReadServerEvent extends RpcServerEvent {
+  const new({required this.conversationId, required this.throughId});
+
+  final String conversationId;
+  final int throughId;
+
+  @override
+  String get method => rpcEventConversationRead;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ConversationReadServerEvent &&
+          other.conversationId == conversationId &&
+          other.throughId == throughId);
+
+  @override
+  int get hashCode => Object.hash(conversationId, throughId);
+
+  @override
+  String toString() =>
+      'ConversationReadServerEvent(conversationId: $conversationId, '
+      'throughId: $throughId)';
 }
 
 @immutable

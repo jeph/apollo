@@ -57,6 +57,12 @@ class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
   }
 
   @override
+  void didUpdateWidget(NoticeHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.showingChat && !oldWidget.showingChat) _scheduleRead();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       _dismiss();
@@ -71,11 +77,13 @@ class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
       _current &&
       (notice.kind == NoticeKind.inbox
           ? _controller.showingInbox
-          : _controller.activeConversationId == notice.conversationId);
+          : _controller.activeConversationId == notice.conversationId &&
+                (notice.kind != NoticeKind.reply || _controller.atBottom));
 
   void _scheduleRead() {
     if (_scheduled || !_foreground) return;
     _scheduled = true;
+    WidgetsBinding.instance.ensureVisualUpdate();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
       if (!mounted || !_foreground) return;
@@ -84,7 +92,7 @@ class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
       }
       final notice = _notice;
       if (notice == null) return;
-      if (_visible(notice)) {
+      if (_visible(notice) || _alreadyRead(notice)) {
         _dismiss();
         return;
       }
@@ -99,8 +107,21 @@ class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
     });
   }
 
+  bool _alreadyRead(Notice notice) {
+    final id = notice.messageId;
+    if (id == null) return false;
+    final thread = _controller.conversations
+        .where((c) => c.id == notice.conversationId)
+        .firstOrNull;
+    return (thread?.lastReadMessageId ?? 0) >= id;
+  }
+
   void _receive(Notice notice) {
-    _controller.receiveNotice(notice, foreground: _foreground);
+    _controller.receiveNotice(
+      notice,
+      acknowledge:
+          _foreground && (notice.kind != NoticeKind.reply || _visible(notice)),
+    );
     if (!widget.showBanners || !_foreground || _visible(notice)) return;
     _dismiss();
     _notice = notice;

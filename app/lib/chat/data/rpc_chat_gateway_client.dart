@@ -141,6 +141,17 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
+  Future<void> readConversation({
+    required String conversationId,
+    required int throughId,
+  }) => _runSessionCall(
+    (session) => session.client.readConversation(
+      conversationId: conversationId,
+      throughId: throughId,
+    ),
+  );
+
+  @override
   Future<void> readInbox({required int throughId}) => _runSessionCall(
     (session) => session.client.readInbox(throughId: throughId),
   );
@@ -207,6 +218,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
             titleSource: _mapTitleSource(item.titleSource),
             latestMessageId: item.latestMessageId,
             latestMessagePreview: item.latestMessagePreview,
+            lastReadMessageId: item.lastReadMessageId,
             createdAt: DateTime.fromMillisecondsSinceEpoch(
               item.createdAtMs,
               isUtc: true,
@@ -483,6 +495,13 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       DeltaServerEvent() => _mapDeltaEvent(event),
       StepServerEvent() => _mapStepEvent(event),
       ConversationServerEvent() => _mapConversationEvent(event),
+      ConversationReadServerEvent() =>
+        isValidConversationId(event.conversationId) && event.throughId > 0
+            ? ChatConversationReadEvent(
+                conversationId: event.conversationId,
+                throughId: event.throughId,
+              )
+            : null,
       PromptServerEvent() => _mapPromptEvent(event),
       PromptClosedServerEvent() => _mapPromptClosedEvent(event),
       UnknownServerEvent() => null,

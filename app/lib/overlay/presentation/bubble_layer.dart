@@ -177,7 +177,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
         for (final c in _chat.conversations)
           if (_chat.isConversationUnread(c.id)) c.id,
       ],
-      reading: reading ? _chat.activeConversationId : null,
+      reading: reading && _chat.atBottom ? _chat.activeConversationId : null,
     );
     final titles = {
       for (final c in _chat.conversations)

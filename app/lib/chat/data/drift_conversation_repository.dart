@@ -89,25 +89,17 @@ final class DriftConversationRepository implements ConversationRepository {
     required int lastReadMessageId,
   }) async {
     final validatedId = validateConversationId(conversationId);
-    await _db.transaction(() async {
-      final existing = await (_db.select(
-        _db.conversationsTable,
-      )..where((table) => table.id.equals(validatedId))).getSingleOrNull();
-      if (existing == null) {
-        return;
-      }
-      final currentReadId = existing.lastReadMessageId;
-      if (currentReadId != null && currentReadId >= lastReadMessageId) {
-        return;
-      }
-      await (_db.update(
-        _db.conversationsTable,
-      )..where((table) => table.id.equals(validatedId))).write(
-        ConversationsTableCompanion(
-          lastReadMessageId: Value(lastReadMessageId),
-        ),
-      );
-    });
+    await (_db.update(_db.conversationsTable)..where(
+          (row) =>
+              row.id.equals(validatedId) &
+              (row.lastReadMessageId.isNull() |
+                  row.lastReadMessageId.isSmallerThanValue(lastReadMessageId)),
+        ))
+        .write(
+          ConversationsTableCompanion(
+            lastReadMessageId: Value(lastReadMessageId),
+          ),
+        );
   }
 
   @override

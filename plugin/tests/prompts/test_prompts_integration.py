@@ -10,6 +10,7 @@ import types
 from typing import TYPE_CHECKING, Any
 
 import jsonrpcclient
+from tests.chat import read_store
 
 from apollo_plugin.chat import (
     conversations,
@@ -375,6 +376,7 @@ class _Harness:
         conv_svc = conversations.ConversationService(
             conversations.ConversationDependencies(
                 store=_StubConversationStore(),
+                reads=read_store.MemoryReadStore(),
                 event_publisher=self.event_publisher,
                 clock=lambda: _FIXED_TIME,
                 scheduler=self.flush_scheduler,

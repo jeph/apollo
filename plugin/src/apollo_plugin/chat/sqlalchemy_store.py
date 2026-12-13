@@ -1,16 +1,88 @@
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING, cast
 
-import sqlalchemy
+import sqlalchemy.exc
 from sqlalchemy import orm as sa_orm
 from sqlalchemy.dialects import sqlite as sa_sqlite
 
+from apollo_plugin.chat import conversations
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import datetime as dt
+    from collections.abc import Generator
+
+
+class ConversationReadRow(sqlalchemy_db.ApolloSqlBase):
+    __tablename__ = "conversation_reads"
+
+    conversation_id: sa_orm.Mapped[str] = cast(
+        "sa_orm.Mapped[str]",
+        sa_orm.mapped_column(
+            sqlalchemy.String(chat_domain.MAX_IDENTIFIER_LENGTH), primary_key=True
+        ),
+    )
+    through_id: sa_orm.Mapped[int] = cast(
+        "sa_orm.Mapped[int]", sa_orm.mapped_column(sqlalchemy.BigInteger)
+    )
+
+
+class SqlAlchemyConversationReadStore:
+    def __init__(self, engine: sqlalchemy.Engine) -> None:
+        self._engine = engine
+
+    @contextlib.contextmanager
+    def _transaction(self) -> Generator[sqlalchemy.Connection, None, None]:
+        try:
+            with self._engine.begin() as connection:
+                yield connection
+        except sqlalchemy.exc.OperationalError as exc:
+            msg = "Conversation read storage unavailable"
+            raise chat_domain.GatewayUnavailableError(msg) from exc
+
+    def list_reads(self) -> dict[str, int]:
+        statement = sqlalchemy.select(
+            ConversationReadRow.conversation_id, ConversationReadRow.through_id
+        )
+        with self._transaction() as connection:
+            return dict(iter(connection.execute(statement)))
+
+    def advance(
+        self, conversation_id: str, through_id: int
+    ) -> conversations.ConversationRead:
+        statement = (
+            sa_sqlite.insert(ConversationReadRow)
+            .values(conversation_id=conversation_id, through_id=through_id)
+            .on_conflict_do_update(
+                index_elements=[ConversationReadRow.conversation_id],
+                set_={"through_id": through_id},
+                where=ConversationReadRow.through_id < through_id,
+            )
+            .returning(ConversationReadRow.through_id)
+        )
+        with self._transaction() as connection:
+            if connection.scalar(statement) is not None:
+                return conversations.ConversationRead(
+                    conversation_id, through_id, advanced=True
+                )
+            current = connection.execute(
+                sqlalchemy.select(ConversationReadRow.through_id).where(
+                    ConversationReadRow.conversation_id == conversation_id
+                )
+            ).scalar_one()
+            return conversations.ConversationRead(
+                conversation_id, current, advanced=False
+            )
+
+    def delete(self, conversation_id: str) -> None:
+        statement = sqlalchemy.delete(ConversationReadRow).where(
+            ConversationReadRow.conversation_id == conversation_id
+        )
+        with self._transaction() as connection:
+            connection.execute(statement)
 
 
 class ClientMessageRow(sqlalchemy_db.ApolloSqlBase):
