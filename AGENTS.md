@@ -33,6 +33,7 @@
   - `uv run ty check`
 
 - Shell scripts and Homebrew cask (`uvx`, Ruby) — run `bash dev/check-scripts.sh` from the repository root for ShellCheck, shfmt and Ruby syntax checks.
+- PowerShell scripts — run `pwsh -NoProfile -File dev/check-powershell.ps1` from the repository root for PSScriptAnalyzer and Invoke-Formatter checks.
 
 # Language & Testing Best Practices
 

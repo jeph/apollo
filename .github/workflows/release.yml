@@ -175,6 +175,9 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - *checkout
+      - name: Lint and check PowerShell formatting
+        shell: pwsh
+        run: ./dev/check-powershell.ps1
       - *flutter
       - name: Build and launch the packaged Windows app
         shell: pwsh

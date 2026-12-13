@@ -312,10 +312,11 @@ Without a client config the app skips notification setup.
 
 ### Static checks and unit tests
 
-Run the script checks from the repository root. They use `uvx` for ShellCheck and shfmt and require Ruby to check the Homebrew cask template.
+Run the script checks from the repository root. They use `uvx` for ShellCheck and shfmt and require Ruby to check the Homebrew cask template. The PowerShell check requires PowerShell 7.4 or later and installs the pinned PSScriptAnalyzer module for the current user if needed.
 
 ```bash
 bash dev/check-scripts.sh
+pwsh -NoProfile -File dev/check-powershell.ps1
 (cd plugin && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 (cd relay && cargo fmt --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test)
 (cd app && dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && flutter test)

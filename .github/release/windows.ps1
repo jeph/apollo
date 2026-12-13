@@ -5,7 +5,8 @@ Push-Location app
 try {
     flutter pub get --enforce-lockfile
     flutter build windows --release --flavor prod --no-pub --build-name $env:VERSION --build-number $env:GITHUB_RUN_NUMBER
-} finally {
+}
+finally {
     Pop-Location
 }
 
@@ -38,11 +39,12 @@ try {
         if ($process.WaitForExit(500)) { throw "Apollo exited with code $($process.ExitCode)" }
         $process.Refresh()
         if ($process.MainWindowTitle -eq 'Apollo' -and $process.Responding) {
-            Write-Host "Opened Apollo $($info.ProductVersion) from the unpacked ZIP"
+            Write-Output "Opened Apollo $($info.ProductVersion) from the unpacked ZIP"
             return
         }
     } while ([DateTime]::UtcNow -lt $deadline)
     throw 'Apollo did not open its first window'
-} finally {
+}
+finally {
     if (!$process.HasExited) { Stop-Process -InputObject $process }
 }
