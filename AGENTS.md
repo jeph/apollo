@@ -5,6 +5,12 @@
 - Commit without signing (`git commit --no-gpg-sign` / `-c commit.gpgsign=false`).
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for all commit messages (e.g. `feat(relay): ...`, `fix(plugin): ...`, `docs: ...`, `chore: ...`, `refactor(app): ...`, `test: ...`).
 
+# Credentials
+
+- Before committing, check the changes and any new files for real credentials. Never commit passwords, access tokens, private keys, signing keystores, or other secrets, even if encoded. Use placeholders in examples and synthetic values in tests.
+- Store credentials in a secret manager such as 1Password or GitHub Actions environment secrets. Inject them at runtime and keep them out of logs. Use ordinary GitHub Actions variables only for non-secret configuration.
+- Proceed without asking about author email addresses, public identifiers, or references to secret names. If you find a real credential, exclude it from the commit and flag the location without quoting the value. Recommend revocation or rotation if it was exposed.
+
 # Project Layout & Checks
 
 - `plugin/` — Hermes platform plugin (Python, `uv`, `ruff`, `ty`):
