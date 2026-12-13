@@ -22,15 +22,20 @@ Future<void> receiveBackgroundPush(RemoteMessage message) async {
   const storage = FlutterSecureStorage();
   final sha256 = CryptographySha256Digest();
   final binding = PushBinding(sha256);
-  final consent = PushConsent(SharedPreferencesAsync(), binding);
-  final notifications = AndroidNotifications(FlutterLocalNotificationsPlugin());
+  final preferences = SharedPreferencesAsync();
+  final consent = PushConsent(preferences, binding);
+  final notifications = AndroidNotifications(
+    FlutterLocalNotificationsPlugin(),
+    preferences,
+  );
   final handler = AndroidPushHandler(
     decoder: PushPreviewDecoder(sha256: sha256),
     binding: binding,
     enabledPairing: () async => (await consent.load()).enabledPairing,
     read: (key) => storage.read(key: key),
+    dismissRead: notifications.dismissRead,
     post: (notice, pairing) async {
-      await notifications.show(notice, pairing);
+      if (!await notifications.show(notice, pairing)) return;
       if (message.data['kind'] == 'reply' ||
           message.data['kind'] == 'failure') {
         await recordBubbleNotification(notice.destination);
@@ -54,6 +59,7 @@ final class AndroidPushHandler {
     required this._enabledPairing,
     required this._read,
     required this._post,
+    required this._dismissRead,
   });
 
   final PushPreviewDecoder _decoder;
@@ -61,6 +67,7 @@ final class AndroidPushHandler {
   final Future<String?> Function() _enabledPairing;
   final Future<String?> Function(String) _read;
   final Future<void> Function(SystemNotice, String) _post;
+  final Future<void> Function(String, Map<String, int>) _dismissRead;
 
   Future<Uint8List?> _previewKey(Map<String, Object?> data) async {
     if (data['preview'] is! String) return null;
@@ -70,6 +77,12 @@ final class AndroidPushHandler {
   }
 
   Future<void> deliver(Map<String, Object?> data) async {
+    if (pushRead(data) case final read?) {
+      if (read.pairing == await _enabledPairing()) {
+        await _dismissRead(read.pairing, {read.conversationId: read.throughId});
+      }
+      return;
+    }
     final tap = pushTap(data);
     if (tap == null || tap.pairing != await _enabledPairing()) return;
     Uint8List? key;

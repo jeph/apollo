@@ -182,7 +182,7 @@ How it is routed:
 Choices inside that flow:
 
 - **Notifications show an encrypted preview.** Only the phone can read it; see Encrypted previews below.
-- **Visible alerts for messages.** Silent pushes are reserved for enrollment because iOS may throttle or drop them.
+- **Visible alerts for messages.** Silent pushes handle enrollment and help clear replies read on another device. Android may delay background delivery and iOS may skip it.
 - **Ack timeout, not relay presence.** A backgrounded iOS app's socket can look connected when it is not.
 - **FCM for both platforms.** One integration in the relay and one package (`firebase_messaging`) in the app.
 - **The plugin stores grants** in private pairing credentials with a keyed fingerprint for deduplicating confirmed destinations. A previous raw registration cannot authorize a send.
@@ -217,7 +217,8 @@ Push credentials:
 What a push carries:
 
 - The conversation's ID and the kind of notification, so a tap opens the right conversation, and the encrypted preview. The relay and Google or Apple see a random ID, the kind, and text they cannot read.
-- The same ID lets a newer notification for a conversation replace the older one.
+- Saved replies also carry the message number. A read update carries the last number read, without a preview. The relay and push providers can see these numbers.
+- A newer reply can replace an older one in the same conversation. Each saved reply has a distinct notification identifier so a delayed removal cannot cancel the next message or an approval.
 
 Encrypted previews:
 
@@ -475,8 +476,8 @@ Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, n
 - **Questions and approvals** can be answered from any phone. The first answer wins, and `prompt_closed` closes the panel on the others.
 - **Inbox.** Read and replied state lives in the plugin, so it is the same on every phone.
 - Each phone keeps its own cache and outbox.
-- The relay needs no change: the plugin already opens one connection per phone.
-- Not decided: clearing a notification on the other phones once one phone has dealt with it.
+- The plugin opens one connection per phone.
+- **Clearing delivered replies.** Reading a saved reply in the app or an expanded Android chat bubble clears notifications through that reply. Other phones clear them when they receive the read update. Each phone checks again at startup, on resume and after sync. Questions, approvals and temporary replies without message numbers are left alone.
 
 ### Setup on the Hermes machine
 

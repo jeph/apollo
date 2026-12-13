@@ -90,6 +90,8 @@ pub(super) enum Delivery {
 pub(super) enum Kind {
     #[serde(rename = "reply")]
     Reply,
+    #[serde(rename = "read")]
+    Read,
     #[serde(rename = "waiting")]
     Waiting,
     #[serde(rename = "inbox")]
@@ -115,6 +117,7 @@ pub(super) struct PushParams {
     pub(super) conversation_id: String,
     #[serde(deserialize_with = "string_enum")]
     pub(super) kind: Kind,
+    pub(super) message_id: Option<i64>,
     pub(super) preview: Option<String>,
 }
 

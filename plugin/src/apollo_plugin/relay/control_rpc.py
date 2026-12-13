@@ -29,6 +29,7 @@ def encode_push(request_id: int, push: push_domain.Request) -> str:
                 grant=push.grant,
                 conversation_id=push.conversation_id,
                 kind=push.kind,
+                message_id=push.message_id,
                 preview=push.preview,
             ),
         ).model_dump_json()

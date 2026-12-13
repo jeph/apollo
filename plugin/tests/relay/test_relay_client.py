@@ -574,6 +574,29 @@ _PUSH = push_domain.Push(
 
 
 class TestRelayPush:
+    def test_should_send_read_progress_without_preview_or_message_text(self) -> None:
+        read = push_domain.Push(
+            device_id=_FIRST_DEVICE,
+            grant="first-grant",
+            conversation_id="thread",
+            kind=push_domain.Kind.READ,
+            preview=None,
+            message_id=2**63 - 1,
+        )
+
+        assert json.loads(control_rpc.encode_push(8, read)) == {
+            "jsonrpc": "2.0",
+            "method": "push",
+            "id": 8,
+            "params": {
+                "device_id": "sample-device",
+                "grant": "first-grant",
+                "conversation_id": "thread",
+                "kind": "read",
+                "message_id": 2**63 - 1,
+            },
+        }
+
     @pytest.mark.parametrize("previous", [None, "previous-grant"])
     def test_should_correlate_authorization_and_delivery_on_one_control_channel(
         self, previous: str | None, caplog: pytest.LogCaptureFixture
@@ -677,6 +700,7 @@ class TestRelayPush:
             conversation_id="conv-b",
             kind=push_domain.Kind.REPLY,
             preview='réponse "你好"',
+            message_id=42,
         )
 
         async def run() -> None:
@@ -707,6 +731,7 @@ class TestRelayPush:
                         "conversation_id": "conv-b",
                         "kind": "reply",
                         "preview": 'réponse "你好"',
+                        "message_id": 42,
                     },
                 }
                 assert request["id"] < other["id"]

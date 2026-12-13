@@ -5,6 +5,7 @@ import pydantic
 
 from apollo_plugin.push import domain as push_domain
 from apollo_plugin.relay import domain
+from apollo_plugin.shared import schema
 
 
 class Version(enum.StrEnum):
@@ -94,6 +95,9 @@ class PushParams(_Payload):
     grant: _Secret
     conversation_id: str
     kind: push_domain.Kind
+    message_id: Annotated[int, schema.POSITIVE_ROW_ID] | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     preview: str | None = pydantic.Field(
         default=None, repr=False, exclude_if=lambda preview: preview is None
     )

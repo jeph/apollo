@@ -222,6 +222,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
       final changes = <ConversationsTableCompanion>[];
       final history = <HistorySync>[];
       final pendingReads = <String, int>{};
+      final readPositions = <String, int>{};
       for (final summary in summaries) {
         final id = summary.conversationId;
         final row = existing.remove(id);
@@ -232,7 +233,10 @@ final class DriftChatLocalStore implements ChatLocalStore {
           summary.lastReadMessageId,
         );
         final read = _furthestRead(local, remote);
-        if (read != null && read != remote) pendingReads[id] = read;
+        if (read != null) {
+          readPositions[id] = read;
+          if (read != remote) pendingReads[id] = read;
+        }
         if (updatedDuringSync.contains(id)) {
           if (previous != null && read != local) {
             changes.add(
@@ -281,6 +285,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
         deletedIds: deletedIds,
         history: history,
         pendingReads: pendingReads,
+        readPositions: readPositions,
       );
     });
   }

@@ -47,6 +47,7 @@ final class PushPreviewDecoder {
       title: preview?.title ?? 'Hermes',
       body: preview?.body ?? _fallbackBodies[kind]!,
       waiting: kind == 'waiting',
+      replyId: kind == 'reply' ? pushMessageId(data['message_id']) : null,
     );
   }
 

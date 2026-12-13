@@ -1992,6 +1992,7 @@ mod mailbox_ws {
                 pairing: pairing.clone(),
                 conversation_id: "thread-12".into(),
                 kind: Kind::ApprovalTimeout,
+                message_id: None,
                 preview: Some(preview.into())
             })
         );
@@ -2004,6 +2005,7 @@ mod mailbox_ws {
                 pairing,
                 conversation_id: "thread-41".into(),
                 kind: Kind::Reply,
+                message_id: None,
                 preview: None
             })
         );
@@ -2025,6 +2027,46 @@ mod mailbox_ws {
                 "jsonrpc": "2.0", "id": "old-device", "result": {"status": "dead_token"}
             })
         );
+        relay.stop().await
+    }
+
+    #[tokio::test]
+    async fn should_bind_numbered_replies_and_reads_to_the_authorized_installation()
+    -> Result<(), Box<dyn Error>> {
+        let (relay, mut attempts) = TestRelay::with_push().await?;
+        let mut control = relay.control().await?;
+        let grant = test_grant(&relay.mailbox, DEVICE, FID)?;
+        let pairing = URL_SAFE_NO_PAD.encode(Sha256::digest(format!(
+            "apollo-pairing-v1\n{}\n{DEVICE}",
+            relay.mailbox
+        )));
+        for (name, kind) in [("reply", Kind::Reply), ("read", Kind::Read)] {
+            let request = json!({
+                "jsonrpc": "2.0", "id": name, "method": "push",
+                "params": {
+                    "grant": grant, "device_id": DEVICE, "conversation_id": "thread",
+                    "kind": name, "message_id": i64::MAX
+                }
+            });
+            send_json(&mut control, &request).await?;
+            let (push, complete) = next_push(&mut attempts).await?;
+            assert_eq!(
+                push,
+                Push::Notification(Notification {
+                    fid: FID.into(),
+                    pairing: pairing.clone(),
+                    conversation_id: "thread".into(),
+                    kind,
+                    message_id: Some(i64::MAX),
+                    preview: None,
+                })
+            );
+            complete.send(Delivery::Sent).map_err(|_| "cancelled")?;
+            assert_eq!(
+                read_json_text(&mut control).await?,
+                json!({"jsonrpc":"2.0", "id":name, "result":{"status":"sent"}})
+            );
+        }
         relay.stop().await
     }
 
@@ -2085,6 +2127,12 @@ mod mailbox_ws {
             json!({"token":"private", "conversation_id":"thread", "kind":"reply"}),
             json!({"grant":"private","device_id":DEVICE,"token":"private", "conversation_id":"thread", "kind":"reply"}),
             json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":{"reply":null}}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"read"}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"read","message_id":0}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"read","message_id":"43"}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"read","message_id":43,"preview":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0"}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"reply","message_id":-1}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"waiting","message_id":43}),
             json!({"token":"private", "conversation_id":"thread", "kind":"Reply"}),
             json!({"token":"private", "conversation_id":"thread", "kind":"inbox"}),
             json!({"token":"private", "conversation_id":"thread", "kind":"reply", "extra":"hidden"}),

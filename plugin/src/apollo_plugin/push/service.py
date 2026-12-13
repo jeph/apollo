@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import collections
 import dataclasses
 import functools
 import logging
@@ -64,6 +65,15 @@ class _Waiting:
     lock: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)
 
 
+@dataclasses.dataclass
+class _Replies:
+    through_id: int = 0
+    delivered: dict[tuple[str, str], set[int]] = dataclasses.field(
+        default_factory=dict, repr=False
+    )
+    lock: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)
+
+
 @dataclasses.dataclass(frozen=True)
 class _Pending:
     notice: Notice
@@ -75,6 +85,7 @@ class PushService:
         self._deps = deps
         self._pending: dict[str, _Pending] = {}
         self._waiting: dict[str, _Waiting] = {}
+        self._replies: dict[str, _Replies] = collections.defaultdict(_Replies)
 
     def notify(self, notice: Notice, *, connected: bool) -> str:
         event_id = self._deps.next_id()
@@ -104,6 +115,21 @@ class PushService:
                 and notice.message_id <= through_id
             ):
                 self.acknowledge(event_id)
+        replies = self._replies[conversation_id]
+        if through_id <= replies.through_id:
+            return
+        replies.through_id = through_id
+        if replies.delivered or replies.lock.locked():
+            self._deps.scheduler.schedule_soon(
+                functools.partial(self._dismiss, conversation_id, replies)
+            )
+
+    def retry_dismissals(self) -> None:
+        for conversation_id, replies in self._replies.items():
+            if replies.delivered and replies.through_id > 0:
+                self._deps.scheduler.schedule_soon(
+                    functools.partial(self._dismiss, conversation_id, replies)
+                )
 
     def close_prompt(
         self, conversation_id: str, prompt_id: str, *, timeout: domain.Kind | None
@@ -124,17 +150,25 @@ class PushService:
             if entry.notice.conversation_id == conversation_id:
                 self.acknowledge(event_id)
         self._waiting.pop(conversation_id, None)
+        self._replies.pop(conversation_id, None)
 
     def close(self) -> None:
         for pending in self._pending.values():
             pending.timer.cancel()
         self._pending.clear()
         self._waiting.clear()
+        self._replies.clear()
 
     async def _deliver(
         self, event_id: str, notice: Notice, waiting: _Waiting | None
     ) -> None:
         if self._pending.pop(event_id, None) is None:
+            return
+        if notice.kind == domain.Kind.REPLY and notice.message_id is not None:
+            replies = self._replies[notice.conversation_id]
+            async with replies.lock:
+                if notice.message_id > replies.through_id:
+                    await self._send_all(notice, replies)
             return
         if waiting is None:
             await self._send_all(notice)
@@ -143,7 +177,9 @@ class PushService:
             if self._waiting.get(notice.conversation_id) is waiting:
                 await self._send_all(notice, waiting)
 
-    async def _send_all(self, notice: Notice, waiting: _Waiting | None = None) -> None:
+    async def _send_all(
+        self, notice: Notice, tracking: _Waiting | _Replies | None = None
+    ) -> None:
         devices = self._deps.devices.list_devices()
         if not any(device.push_grant is not None for device in devices):
             return
@@ -151,11 +187,11 @@ class PushService:
         if title is None:
             title = await self._deps.title(notice.conversation_id)
             devices = self._deps.devices.list_devices()
-        if waiting is not None and waiting.closed:
+        if isinstance(tracking, _Waiting) and tracking.closed:
             return
         await asyncio.gather(
             *(
-                self._send_preview(device, notice, title or "Hermes", waiting)
+                self._send_preview(device, notice, title or "Hermes", tracking)
                 for device in devices
                 if device.push_grant is not None
             )
@@ -166,10 +202,17 @@ class PushService:
         device: credentials_domain.PairedDevice,
         notice: Notice,
         title: str,
-        waiting: _Waiting | None,
+        tracking: _Waiting | _Replies | None,
     ) -> None:
         grant = device.push_grant
         if grant is None:
+            return
+        message_id = notice.message_id
+        if isinstance(tracking, _Replies) and (
+            self._replies.get(notice.conversation_id) is not tracking
+            or message_id is None
+            or message_id <= tracking.through_id
+        ):
             return
         preview = self._deps.cipher.encrypt(
             key=device.preview_key,
@@ -179,10 +222,69 @@ class PushService:
             body=notice.body,
         )
         push = domain.Push(
-            device.device_id, grant, notice.conversation_id, notice.kind, preview
+            device.device_id,
+            grant,
+            notice.conversation_id,
+            notice.kind,
+            preview,
+            message_id,
         )
-        if await self._send(device, push) and waiting is not None:
-            waiting.delivered.add((device.device_id, grant))
+        if await self._send(device, push) != domain.Delivery.SENT:
+            return
+        recipient = (device.device_id, grant)
+        if isinstance(tracking, _Waiting):
+            tracking.delivered.add(recipient)
+        elif isinstance(tracking, _Replies) and message_id is not None:
+            tracking.delivered.setdefault(recipient, set()).add(message_id)
+
+    async def _dismiss(self, conversation_id: str, replies: _Replies) -> None:
+        async with replies.lock:
+            if (
+                self._replies.get(conversation_id) is not replies
+                or not replies.delivered
+            ):
+                return
+            devices = {
+                (device.device_id, device.push_grant): device
+                for device in self._deps.devices.list_devices()
+                if device.push_grant is not None
+            }
+            for stale in replies.delivered.keys() - devices.keys():
+                del replies.delivered[stale]
+            through_id = replies.through_id
+            await asyncio.gather(
+                *(
+                    self._dismiss_device(
+                        devices[key], conversation_id, through_id, replies
+                    )
+                    for key, ids in replies.delivered.items()
+                    if min(ids) <= through_id
+                )
+            )
+
+    async def _dismiss_device(
+        self,
+        device: credentials_domain.PairedDevice,
+        conversation_id: str,
+        through_id: int,
+        replies: _Replies,
+    ) -> None:
+        grant = device.push_grant
+        if grant is None:
+            return
+        push = domain.Push(
+            device.device_id, grant, conversation_id, domain.Kind.READ, None, through_id
+        )
+        if await self._send(device, push) == domain.Delivery.FAILED:
+            return
+        key = (device.device_id, grant)
+        remaining = {
+            message_id
+            for message_id in replies.delivered.pop(key)
+            if message_id > through_id
+        }
+        if remaining:
+            replies.delivered[key] = remaining
 
     async def _replace(
         self, waiting: _Waiting, conversation_id: str, kind: domain.Kind
@@ -201,10 +303,10 @@ class PushService:
 
     async def _send(
         self, device: credentials_domain.PairedDevice, push: domain.Push
-    ) -> bool:
+    ) -> domain.Delivery:
         result = await self._deps.send(push)
         if result == domain.Delivery.UNREGISTERED:
             self._deps.devices.clear_push_grant(device)
         elif result == domain.Delivery.FAILED:
             _LOGGER.warning("Relay could not deliver a %s notification", push.kind)
-        return result == domain.Delivery.SENT
+        return result

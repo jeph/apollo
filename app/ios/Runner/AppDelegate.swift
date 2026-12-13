@@ -7,6 +7,15 @@ import firebase_messaging
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let readNotifications = ReadNotificationHandler(
+    dismiss: UNUserNotificationCenter.current().dismissReplies
+  )
+
+  override init() {
+    super.init()
+    add(readNotifications)
+  }
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -72,15 +81,22 @@ import firebase_messaging
       name: "apollo/notifications",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
-    notifications.setMethodCallHandler { call, result in
-      guard call.method == "clear" else {
+    notifications.setMethodCallHandler { [readNotifications] call, result in
+      switch call.method {
+      case "clear":
+        let center = UNUserNotificationCenter.current()
+        center.removeAllDeliveredNotifications()
+        center.removeAllPendingNotificationRequests()
+        result(nil)
+      case "dismissRead":
+        guard let dismissal = ReplyDismissal(arguments: call.arguments) else {
+          result(FlutterError(code: "invalid_arguments", message: "Invalid reads", details: nil))
+          return
+        }
+        readNotifications.dismiss(dismissal) { _ in result(nil) }
+      default:
         result(FlutterMethodNotImplemented)
-        return
       }
-      let center = UNUserNotificationCenter.current()
-      center.removeAllDeliveredNotifications()
-      center.removeAllPendingNotificationRequests()
-      result(nil)
     }
     let channel = FlutterMethodChannel(
       name: "apollo/preview-keychain",
@@ -93,5 +109,23 @@ import firebase_messaging
       }
       result(Bundle.main.object(forInfoDictionaryKey: "ApolloPreviewGroup"))
     }
+  }
+}
+
+final class ReadNotificationHandler: NSObject, FlutterApplicationLifeCycleDelegate {
+  let dismiss: ReplyDismissal.Handler
+
+  init(dismiss: @escaping ReplyDismissal.Handler) {
+    self.dismiss = dismiss
+  }
+
+  func application(
+    _ application: UIApplication,
+    didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) -> Bool {
+    guard let dismissal = ReplyDismissal(.read, userInfo: userInfo) else { return false }
+    dismiss(dismissal) { removed in completionHandler(removed ? .newData : .noData) }
+    return true
   }
 }

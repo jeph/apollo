@@ -10,6 +10,7 @@ from apollo_plugin.chat import activity
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.rpc import domain as rpc_domain
+from apollo_plugin.shared import schema
 
 REASON_UNSUPPORTED_PROTOCOL_VERSION = "unsupported_protocol_version"
 REASON_PAIRING_UNAVAILABLE = "pairing_unavailable"
@@ -19,8 +20,8 @@ REASON_INVALID_PARAMS = "invalid_params"
 REASON_NOT_FOUND = "not_found"
 REASON_CONFLICT = "conflict"
 
-_InboxCardId: TypeAlias = Annotated[int, pydantic.Field(gt=0, le=2**63 - 1)]
-_MessageId: TypeAlias = Annotated[int, pydantic.Field(gt=0, le=2**63 - 1)]
+_InboxCardId: TypeAlias = Annotated[int, schema.POSITIVE_ROW_ID]
+_MessageId: TypeAlias = Annotated[int, schema.POSITIVE_ROW_ID]
 _EventId: TypeAlias = Annotated[str, pydantic.Field(min_length=1, max_length=128)]
 _PushNonce: TypeAlias = Annotated[
     str, pydantic.Field(pattern="^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$", repr=False)

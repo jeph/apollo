@@ -111,6 +111,8 @@ def _rust_type(field: _Schema, *, borrowed: bool) -> str:
             msg = f"Expected a nullable field, got {field}"
             raise ValueError(msg)
         return f"Option<{_rust_type(inner, borrowed=borrowed)}>"
-    return {"string": "&'a str" if borrowed else "String", "boolean": "bool"}[
-        field["type"]
-    ]
+    return {
+        "string": "&'a str" if borrowed else "String",
+        "boolean": "bool",
+        "integer": "i64",
+    }[field["type"]]

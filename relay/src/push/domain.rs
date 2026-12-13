@@ -8,6 +8,7 @@ const MAX_PREVIEW_BYTES: usize = 2250;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Reply,
+    Read,
     Waiting,
     Inbox,
     Failure,
@@ -20,6 +21,7 @@ impl Kind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Reply => "reply",
+            Self::Read => "read",
             Self::Waiting => "waiting",
             Self::Inbox => "inbox",
             Self::Failure => "failure",
@@ -41,6 +43,7 @@ pub struct Notification {
     pub pairing: String,
     pub conversation_id: String,
     pub kind: Kind,
+    pub message_id: Option<i64>,
     pub preview: Option<String>,
 }
 
@@ -67,8 +70,20 @@ impl fmt::Debug for Challenge {
 }
 
 #[must_use]
-pub fn valid_content(conversation_id: &str, kind: Kind, preview: Option<&str>) -> bool {
-    valid_destination(conversation_id, kind) && preview.is_none_or(valid_preview)
+pub fn valid_content(
+    conversation_id: &str,
+    kind: Kind,
+    message_id: Option<i64>,
+    preview: Option<&str>,
+) -> bool {
+    if !valid_destination(conversation_id, kind) || message_id.is_some_and(|id| id <= 0) {
+        return false;
+    }
+    match kind {
+        Kind::Read => message_id.is_some() && preview.is_none(),
+        Kind::Reply => preview.is_none_or(valid_preview),
+        _ => message_id.is_none() && preview.is_none_or(valid_preview),
+    }
 }
 
 fn valid_destination(id: &str, kind: Kind) -> bool {
@@ -112,7 +127,7 @@ mod push_validation {
 
     #[test]
     fn should_accept_only_bounded_nonce_and_ciphertext_envelopes() {
-        let valid = |data: &str| valid_content("thread", Kind::Reply, Some(data));
+        let valid = |data: &str| valid_content("thread", Kind::Reply, None, Some(data));
         for size in [MIN_PREVIEW_BYTES, MAX_PREVIEW_BYTES] {
             assert!(valid(&URL_SAFE_NO_PAD.encode(vec![255; size])));
         }
@@ -124,10 +139,10 @@ mod push_validation {
 
     #[test]
     fn should_reject_ambiguous_deep_links_and_misrouted_inbox_pushes() {
-        assert!(valid_content("inbox", Kind::Inbox, None));
-        assert!(!valid_content("thread", Kind::Inbox, None));
+        assert!(valid_content("inbox", Kind::Inbox, None, None));
+        assert!(!valid_content("thread", Kind::Inbox, None, None));
         for id in ["inbox", "INBOX", "", "a..b", "a/b", "?", &"a".repeat(129)] {
-            assert!(!valid_content(id, Kind::Waiting, None));
+            assert!(!valid_content(id, Kind::Waiting, None, None));
         }
     }
 }

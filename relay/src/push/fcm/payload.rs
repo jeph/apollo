@@ -30,8 +30,11 @@ enum Data<'a> {
         conversation_id: &'a str,
         kind: &'static str,
         #[serde(skip_serializing_if = "Option::is_none")]
+        message_id: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         preview: Option<&'a str>,
-        tag: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tag: Option<&'a str>,
     },
     Challenge {
         push_request: &'a str,
@@ -96,23 +99,33 @@ pub(super) fn encode(push: &Push, now: SystemTime) -> Result<Bytes, serde_json::
 }
 
 fn encode_challenge(push: &Challenge) -> Result<Bytes, serde_json::Error> {
+    let data = Data::Challenge {
+        push_request: &push.push_request,
+        challenge: &push.challenge,
+        binding: &push.binding,
+    };
+    encode_background(&push.fid, data, "0s", "0")
+}
+
+fn encode_background(
+    fid: &str,
+    data: Data<'_>,
+    ttl: &str,
+    expiration: &str,
+) -> Result<Bytes, serde_json::Error> {
     let message = Message {
-        fid: &push.fid,
-        data: Data::Challenge {
-            push_request: &push.push_request,
-            challenge: &push.challenge,
-            binding: &push.binding,
-        },
+        fid,
+        data,
         android: Android {
             priority: "NORMAL",
-            ttl: "0s",
+            ttl,
         },
         apns: Apns {
             headers: Headers {
                 collapse_id: None,
                 priority: "5",
                 push_type: "background",
-                expiration: "0",
+                expiration,
             },
             payload: Payload {
                 aps: Aps::Background {
@@ -128,45 +141,61 @@ fn encode_notification(push: &Notification, now: SystemTime) -> Result<Bytes, se
     use base64::Engine;
     use sha2::Digest;
 
-    let tag = URL_SAFE_NO_PAD.encode(Sha256::digest(&push.conversation_id));
     let timestamp = now
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    let alert = Alert {
-        title: "Hermes",
-        body: match push.kind {
-            Kind::Reply => "New reply",
-            Kind::Waiting => "Waiting for your answer",
-            Kind::Inbox => "New in your Inbox",
-            Kind::Failure => "Something went wrong",
-            Kind::QuestionTimeout => "The question timed out",
-            Kind::ApprovalTimeout => "The approval timed out",
-        },
+    let expiration = (timestamp + NOTIFICATION_TTL_SECONDS).to_string();
+    let ttl = format!("{NOTIFICATION_TTL_SECONDS}s");
+    let message_id = push.message_id.map(|id| id.to_string());
+    let data = |tag, preview| Data::Notification {
+        pairing: &push.pairing,
+        conversation_id: &push.conversation_id,
+        kind: push.kind.as_str(),
+        message_id: message_id.as_deref(),
+        preview,
+        tag,
     };
+    let body = match push.kind {
+        Kind::Read => return encode_background(&push.fid, data(None, None), &ttl, &expiration),
+        Kind::Reply => "New reply",
+        Kind::Waiting => "Waiting for your answer",
+        Kind::Inbox => "New in your Inbox",
+        Kind::Failure => "Something went wrong",
+        Kind::QuestionTimeout => "The question timed out",
+        Kind::ApprovalTimeout => "The approval timed out",
+    };
+    let tag = URL_SAFE_NO_PAD.encode(Sha256::digest(&push.conversation_id));
+    let reply_tag = message_id.as_ref().map(|id| {
+        let digest = Sha256::new()
+            .chain_update(&push.pairing)
+            .chain_update(b"\n")
+            .chain_update(&push.conversation_id)
+            .chain_update(b"\n")
+            .chain_update(id)
+            .finalize();
+        URL_SAFE_NO_PAD.encode(digest)
+    });
     let message = Message {
         fid: &push.fid,
-        data: Data::Notification {
-            pairing: &push.pairing,
-            conversation_id: &push.conversation_id,
-            kind: push.kind.as_str(),
-            preview: push.preview.as_deref(),
-            tag: &tag,
-        },
+        data: data(Some(&tag), push.preview.as_deref()),
         android: Android {
             priority: "HIGH",
-            ttl: &format!("{NOTIFICATION_TTL_SECONDS}s"),
+            ttl: &ttl,
         },
         apns: Apns {
             headers: Headers {
-                collapse_id: Some(&tag),
+                collapse_id: Some(reply_tag.as_deref().unwrap_or(&tag)),
                 priority: "10",
                 push_type: "alert",
-                expiration: &(timestamp + NOTIFICATION_TTL_SECONDS).to_string(),
+                expiration: &expiration,
             },
             payload: Payload {
                 aps: Aps::Visible {
-                    alert,
+                    alert: Alert {
+                        title: "Hermes",
+                        body,
+                    },
                     mutable_content: 1,
                     sound: "default",
                 },
@@ -233,6 +262,7 @@ mod fcm_message {
             pairing: PAIRING.into(),
             conversation_id: "abc".into(),
             kind: Kind::Waiting,
+            message_id: None,
             preview: Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8".into()),
         });
         let expected = json!({
@@ -271,18 +301,93 @@ mod fcm_message {
     }
 
     #[test]
+    fn should_send_offline_read_progress_without_an_alert_or_preview() -> Result<(), Box<dyn Error>>
+    {
+        let push = Push::Notification(Notification {
+            fid: FID.into(),
+            pairing: PAIRING.into(),
+            conversation_id: "abc".into(),
+            kind: Kind::Read,
+            message_id: Some(i64::MAX),
+            preview: None,
+        });
+        let expected = json!({
+            "message": {
+                "fid": FID,
+                "data": {
+                    "pairing": PAIRING,
+                    "conversation_id": "abc",
+                    "kind": "read",
+                    "message_id": "9223372036854775807"
+                },
+                "android": { "priority": "NORMAL", "ttl": "300s" },
+                "apns": {
+                    "headers": {
+                        "apns-priority": "5",
+                        "apns-push-type": "background",
+                        "apns-expiration": "1700000300"
+                    },
+                    "payload": { "aps": { "content-available": 1 } }
+                }
+            }
+        });
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+
+        let actual: Value = serde_json::from_slice(&encode(&push, now)?)?;
+
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn should_scope_apple_reply_identifiers_to_the_pairing_conversation_and_message()
+    -> Result<(), Box<dyn Error>> {
+        let push = Push::Notification(Notification {
+            fid: FID.into(),
+            pairing: PAIRING.into(),
+            conversation_id: "abc".into(),
+            kind: Kind::Reply,
+            message_id: Some(i64::MAX),
+            preview: Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8".into()),
+        });
+        let expected = json!({
+            "pairing": PAIRING,
+            "conversation_id": "abc",
+            "kind": "reply",
+            "message_id": "9223372036854775807",
+            "preview": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "tag": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"
+        });
+
+        let actual: Value = serde_json::from_slice(&encode(&push, SystemTime::UNIX_EPOCH)?)?;
+
+        assert_eq!(actual.pointer("/message/data"), Some(&expected));
+        assert_eq!(
+            actual.pointer("/message/apns/headers/apns-collapse-id"),
+            Some(&json!("qbxt-QVJ76jcBxBZEYTywmn2gMga-fAW-m9lzkKqMwU"))
+        );
+        assert_eq!(
+            actual.pointer("/message/apns/payload/aps/alert/body"),
+            Some(&json!("New reply"))
+        );
+        Ok(())
+    }
+
+    #[test]
     fn should_fit_the_largest_preview_and_destination_within_four_kibibytes()
     -> Result<(), Box<dyn Error>> {
         let notification = Notification {
             fid: FID.into(),
             pairing: PAIRING.into(),
             conversation_id: "a".repeat(128),
-            kind: Kind::QuestionTimeout,
+            kind: Kind::Reply,
+            message_id: Some(i64::MAX),
             preview: Some("_".repeat(3000)),
         };
         assert!(valid_content(
             &notification.conversation_id,
             notification.kind,
+            notification.message_id,
             notification.preview.as_deref()
         ));
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
@@ -313,6 +418,7 @@ mod fcm_message {
                 pairing: PAIRING.into(),
                 conversation_id: "abc".into(),
                 kind,
+                message_id: None,
                 preview: None,
             });
             let expected = json!({

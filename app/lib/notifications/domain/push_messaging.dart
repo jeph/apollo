@@ -1,3 +1,4 @@
+typedef PushRead = ({String pairing, String conversationId, int throughId});
 typedef PushTap = ({String pairing, String destination});
 typedef PushChallenge = ({String requestId, String challenge, String binding});
 
@@ -7,6 +8,8 @@ abstract interface class PushMessaging {
   Stream<String> get unregistered;
   Stream<PushChallenge> get challenges;
   Stream<PushTap> get opened;
+  Stream<PushRead> get reads;
+  Future<void> dismissRead(String pairing, Map<String, int> reads);
   Future<PushTap?> initialDestination();
   Future<bool> requestPermission();
   Future<bool> isEnabled();
