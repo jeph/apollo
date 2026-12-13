@@ -236,27 +236,55 @@ int answer(int x) => x + 42;
   });
 
   group('ApolloMarkdownBody', () {
+    void captureClipboard(WidgetTester tester, ValueChanged<String> onCopy) {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            final args = call.arguments as Map<Object?, Object?>;
+            onCopy(args['text']! as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      });
+    }
+
+    testWidgets('should copy a long-pressed word from a formatted list', (
+      tester,
+    ) async {
+      String? copied;
+      captureClipboard(tester, (text) => copied = text);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ApolloTheme.dark(),
+          home: const Scaffold(
+            body: Center(child: ApolloMarkdownBody(data: '- **Spend** points')),
+          ),
+        ),
+      );
+
+      final item = find.text('Spend points', findRichText: true).first;
+      await tester.longPressAt(tester.getTopLeft(item) + const Offset(8, 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+
+      expect(copied, 'Spend');
+      expect(find.text('Copy'), findsNothing);
+    });
+
     testWidgets(
       'should render rich Markdown, syntax-highlighted code blocks with copy, '
       'and wide tables without overflow on a narrow phone',
       (tester) async {
         String? copiedClipboardText;
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          (call) async {
-            if (call.method == 'Clipboard.setData') {
-              final args = call.arguments as Map<Object?, Object?>;
-              copiedClipboardText = args['text'] as String?;
-            }
-            return null;
-          },
-        );
-        addTearDown(() {
-          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            SystemChannels.platform,
-            null,
-          );
-        });
+        captureClipboard(tester, (text) => copiedClipboardText = text);
 
         String? tappedHref;
         const markdown = '''

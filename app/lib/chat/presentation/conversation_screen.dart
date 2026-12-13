@@ -15,6 +15,7 @@ import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
+import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
@@ -213,6 +214,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _keepReadingPosition() {
     if (_inOverlay || _isAtBottom()) return;
+    if (!TickerMode.getValuesNotifier(context).value.enabled) return;
     _list?.keepReadingPosition();
   }
 
@@ -367,12 +369,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
         ),
       _StreamingTailRow(:final streamingText, :final isFirst) => Padding(
         padding: EdgeInsets.only(top: isFirst ? 0 : 12),
-        child: ValueListenableBuilder(
+        child: VisibleChatBuilder(
           key: ValueKey((widget.conversation?.id, streamingText)),
-          valueListenable: streamingText,
-          builder: (context, text, _) => ApolloMarkdownBody(
+          listenable: streamingText,
+          builder: (context) => ApolloMarkdownBody(
             key: const ValueKey<String>('streaming-reply'),
-            data: text,
+            data: streamingText.value,
             selectable: false,
             streaming: true,
             onTapLink: widget.onTapLink,
@@ -500,7 +502,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
     final list = NotificationListener<ScrollNotification>(
       onNotification: (event) => _handleScrollNotification(event, rows, key),
-      child: isDesktop ? SelectionArea(child: history) : history,
+      child: ScrollNotificationObserver(
+        child: isDesktop ? SelectionArea(child: history) : history,
+      ),
     );
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (event) {

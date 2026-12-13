@@ -10,7 +10,10 @@ final class DriftInboxStore {
 
   Stream<List<InboxCard>> watchInbox() {
     final query = _db.select(_db.inboxCardsTable)
-      ..orderBy([(table) => OrderingTerm.asc(table.cardId)]);
+      ..orderBy([
+        (table) => OrderingTerm.asc(table.createdAtMs),
+        (table) => OrderingTerm.asc(table.cardId),
+      ]);
     return query.watch().map(
       (rows) => [
         for (final row in rows)

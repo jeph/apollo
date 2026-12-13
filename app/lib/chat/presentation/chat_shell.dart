@@ -6,6 +6,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
+import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
@@ -432,9 +433,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       sidebar: _conversations(context, sidebar: true),
       showSidebar: _sidebar,
       onDismissSidebar: _dismissSidebar,
-      child: ListenableBuilder(
+      child: VisibleChatBuilder(
         listenable: widget.chatController,
-        builder: (context, _) {
+        builder: (context) {
           final controller = widget.chatController;
           final pane = ChatDraftScope(
             key: ObjectKey(controller.page),

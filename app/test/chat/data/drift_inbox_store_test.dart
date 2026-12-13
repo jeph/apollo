@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 InboxCard _card(
   int id, {
   String? title,
+  DateTime? createdAt,
   String content = 'Rendez-vous à 東京\n**Today**',
   bool isRead = false,
   String? conversationId,
@@ -19,7 +20,7 @@ InboxCard _card(
   cardId: id,
   title: title,
   content: content,
-  createdAt: DateTime.utc(2026, 12, 7, 12, 30, 15, 123),
+  createdAt: createdAt ?? DateTime.utc(2026, 12, 7, 12, 30, 15, 123),
   isRead: isRead,
   conversationId: conversationId,
 );
@@ -72,6 +73,23 @@ void main() {
         expect(await store.watchInbox().first, [first, updated, last]);
       },
     );
+
+    test('should order late arrivals by time and break ties by ID', () async {
+      final midnight = _card(3, createdAt: DateTime(2026, 12, 7, 0, 18));
+      final early = _card(1, createdAt: DateTime(2026, 12, 7, 2, 5));
+      final digest = _card(2, createdAt: DateTime(2026, 12, 7, 8, 30));
+      final reminder = _card(4, createdAt: digest.createdAt);
+      await store.upsertInboxCards([reminder, early, digest]);
+
+      await store.upsertInboxCards([midnight]);
+
+      expect(await store.watchInbox().first, [
+        midnight,
+        early,
+        digest,
+        reminder,
+      ]);
+    });
 
     test('should keep newer offline reads pending across stale sync and '
         'an older acknowledgement', () async {
