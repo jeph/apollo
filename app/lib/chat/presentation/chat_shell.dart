@@ -69,8 +69,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final controller = widget.chatController;
     controller.visibility.primary(
       _current ? controller.activeConversationId : null,
-      foreground:
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+      foreground: isChatVisible(WidgetsBinding.instance.lifecycleState),
     );
   }
 
@@ -124,11 +123,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   void _updateForeground() {
     final state = WidgetsBinding.instance.lifecycleState;
-    final active =
-        _bubbleOpen ||
-        state == null ||
-        state == AppLifecycleState.resumed ||
-        (isDesktop && state == AppLifecycleState.inactive);
+    final active = _bubbleOpen || state == null || isChatVisible(state);
     final suspendConnection =
         !isDesktop &&
         !_bubbleOpen &&

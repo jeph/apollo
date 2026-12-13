@@ -84,6 +84,16 @@ void main() {
       ];
     }
 
+    void startTurn(String id) {
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: id,
+          status: ChatTurnStatus.started,
+          timestamp: stack.clock.now(),
+        ),
+      );
+    }
+
     testWidgets('should show synced previews before opening either chat', (
       tester,
     ) async {
@@ -185,15 +195,8 @@ void main() {
         await launch(tester, const Size(390, 844));
         await tap(tester, find.text('Dinner plans'));
         final client = stack.gatewayClient;
-        for (final id in ['Dinner', 'Lease']) {
-          client.emitEvent(
-            ChatTurnEvent(
-              conversationId: id,
-              status: ChatTurnStatus.started,
-              timestamp: stack.clock.now(),
-            ),
-          );
-        }
+        startTurn('Dinner');
+        startTurn('Lease');
         await settleLiveStreams(tester, settleAnimations: false);
         expect(client.visibleConversation, 'Dinner');
         expect(client.previews, isEmpty);
@@ -205,8 +208,13 @@ void main() {
         await settleLiveStreams(tester, settleAnimations: false);
         expect(client.visibleConversation, 'Lease');
         expect(client.previews, isEmpty);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        expect(client.visibleConversation, isNull);
+        expect(client.previews, isEmpty);
         tester.binding
-          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
           ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
           ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
@@ -259,6 +267,100 @@ void main() {
       expect(client.previews, {'row-24'});
       expect(client.visibleConversation, 'row-0');
     });
+
+    const desktop = TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    });
+
+    Future<void> launchDesktop(WidgetTester tester) async {
+      void resume() {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+      }
+
+      resume();
+      addTearDown(resume);
+      seedThreads();
+      await launch(tester, const Size(1200, 800));
+    }
+
+    testWidgets(
+      'should keep the sidebar spinner moving when the window loses focus',
+      (tester) async {
+        await launchDesktop(tester);
+        final binding = tester.binding;
+        startTurn('Lease');
+        await settleLiveStreams(tester, settleAnimations: false);
+
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+
+        expect(
+          find.byType(CircularProgressIndicator).hitTestable(),
+          findsOneWidget,
+        );
+        expect(tester.binding.hasScheduledFrame, isTrue);
+      },
+      variant: desktop,
+    );
+
+    testWidgets(
+      'should stream the open chat and visible previews until the desktop '
+      'window is hidden',
+      (tester) async {
+        await launchDesktop(tester);
+        final binding = tester.binding;
+        await tap(
+          tester,
+          find.byKey(const ValueKey('conversation-row-Dinner')),
+        );
+        final client = stack.gatewayClient;
+        startTurn('Dinner');
+        startTurn('Lease');
+        await settleLiveStreams(tester, settleAnimations: false);
+
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        expect(client.visibleConversation, 'Dinner');
+        expect(client.previews, {'Lease'});
+        final opacity = tester
+            .element(find.text('Thinking').hitTestable())
+            .findAncestorWidgetOfExactType<FadeTransition>()!
+            .opacity;
+        final initial = opacity.value;
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(opacity.value, isNot(initial));
+
+        client.emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'Dinner',
+            delta: 'Table for two at seven',
+            timestamp: stack.clock.now(),
+          ),
+        );
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('streaming-reply')),
+            matching: find.text('Table for two at seven', findRichText: true),
+          ),
+          findsOneWidget,
+        );
+
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        await tester.pump();
+        expect(client.visibleConversation, isNull);
+        expect(client.previews, isEmpty);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        expect(client.visibleConversation, 'Dinner');
+        expect(client.previews, {'Lease'});
+      },
+      variant: desktop,
+    );
 
     testWidgets('should animate a cached working row only while in view', (
       tester,

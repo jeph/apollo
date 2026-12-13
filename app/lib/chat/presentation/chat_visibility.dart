@@ -1,8 +1,13 @@
 import 'dart:async';
 
+import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+
+bool isChatVisible(AppLifecycleState? state) =>
+    state == AppLifecycleState.resumed ||
+    (isDesktop && state == AppLifecycleState.inactive);
 
 final class ChatVisibility {
   new(this._send);
@@ -258,10 +263,9 @@ class AmbientTickerMode extends StatefulWidget {
 
 class _AmbientTickerModeState extends State<AmbientTickerMode>
     with WidgetsBindingObserver {
-  late bool _active = _isActive(WidgetsBinding.instance.lifecycleState);
-
-  static bool _isActive(AppLifecycleState? state) =>
-      state == null || state == AppLifecycleState.resumed;
+  late bool _active = isChatVisible(
+    WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed,
+  );
 
   @override
   void initState() {
@@ -271,7 +275,7 @@ class _AmbientTickerModeState extends State<AmbientTickerMode>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final active = _isActive(state);
+    final active = isChatVisible(state);
     if (active != _active) {
       setState(() => _active = active);
     }
