@@ -1,6 +1,8 @@
 # Apollo for macOS and Windows
 
-## Run Apollo
+[Install a prebuilt desktop release](../README.md#desktop) or build from source below.
+
+## Build from source
 
 Install Flutter and the native toolchain for your computer. Run `flutter doctor -v` and `flutter pub get` in `app/`, then choose a build.
 
@@ -37,4 +39,3 @@ uv run --project dev apollo-dev llm queue "$task" --content 'See you in Lisboa.'
 
 Pair the debug app on that host, send `Olá`, and check the reply and `uv run --project dev apollo-dev llm requests "$task"`. Generate a fresh code for each device. Check cold launch, sleep, network loss, revocation and concurrent answers. Always finish with `uv run --project dev apollo-dev stack down "$task"`.
 
-Desktop builds are for local use. The release workflow does not sign or distribute them.
