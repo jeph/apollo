@@ -12,6 +12,32 @@ class MainFlutterWindow: NSWindow {
     setFrameAutosaveName("Apollo")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    titlebarAppearsTransparent = true
+    titlebarSeparatorStyle = .none
+    let channel = FlutterMethodChannel(
+      name: "apollo/window",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "setTitleBar" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let style = call.arguments as? [String: Any],
+            let background = style["background"] as? Int,
+            let dark = style["dark"] as? Bool else {
+        result(FlutterError(code: "invalid_style", message: "Invalid title bar style", details: nil))
+        return
+      }
+      self?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      self?.backgroundColor = NSColor(
+        srgbRed: CGFloat((background >> 16) & 0xFF) / 255,
+        green: CGFloat((background >> 8) & 0xFF) / 255,
+        blue: CGFloat(background & 0xFF) / 255,
+        alpha: 1
+      )
+      result(nil)
+    }
 
     super.awakeFromNib()
   }

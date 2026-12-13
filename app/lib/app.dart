@@ -34,6 +34,7 @@ class ApolloApp extends StatefulWidget {
     this.push,
     this.bubbles,
     this.updates,
+    this.windowBuilder,
     this.scannerViewBuilder,
     super.key,
   });
@@ -46,6 +47,7 @@ class ApolloApp extends StatefulWidget {
   final PushService? push;
   final BubbleController? bubbles;
   final UpdatePlatform? updates;
+  final TransitionBuilder? windowBuilder;
   final PairingScannerViewBuilder? scannerViewBuilder;
 
   @override
@@ -257,6 +259,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
           theme: ApolloTheme.light(),
           darkTheme: ApolloTheme.dark(),
           themeMode: toFlutterThemeMode(widget.appearanceController.mode),
+          builder: widget.windowBuilder,
           home: _buildCurrentScreen(),
         );
       },
