@@ -35,6 +35,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   late final StreamController<RpcServerEvent> _eventsController;
   final List<RpcServerEvent> _pendingEvents = <RpcServerEvent>[];
   bool _hasHadListener = false;
+  bool _supportsVisibility = false;
   late final Future<void> _listenFuture;
   Future<void> _stagedSends = Future<void>.value();
 
@@ -45,8 +46,30 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   Future<HelloInfo> hello({int protocolVersion = apolloProtocolVersion}) {
     return _callTyped(
       method: rpcMethodHello,
-      params: HelloParams(protocolVersion: protocolVersion).toJson(),
-      parse: (json) => helloInfoFromWire(HelloResult.fromJson(json)),
+      params: HelloParams(
+        protocolVersion: protocolVersion,
+        sessionVisibility: true,
+      ).toJson(),
+      parse: (json) {
+        final result = HelloResult.fromJson(json);
+        _supportsVisibility = result.sessionVisibility ?? false;
+        return helloInfoFromWire(result);
+      },
+    );
+  }
+
+  @override
+  void setVisibility({
+    required String? conversationId,
+    required Set<String> previews,
+  }) {
+    if (!_supportsVisibility || _peer.isClosed) return;
+    _peer.sendNotification(
+      rpcMethodVisibility,
+      VisibilityParams(
+        conversationId: conversationId,
+        previews: previews.toList(growable: false),
+      ).toJson(),
     );
   }
 
@@ -435,6 +458,10 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     if (_eventsController.isClosed) {
       return;
     }
+    if (parameters.method == rpcEventActivity) {
+      activityEventsFromWire(parameters.value).forEach(_emitEvent);
+      return;
+    }
     final event = tryParseServerEvent(
       method: parameters.method,
       rawParams: parameters.value,
@@ -442,6 +469,10 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     if (event == null) {
       return;
     }
+    _emitEvent(event);
+  }
+
+  void _emitEvent(RpcServerEvent event) {
     if (_eventsController.hasListener) {
       _eventsController.add(event);
       return;

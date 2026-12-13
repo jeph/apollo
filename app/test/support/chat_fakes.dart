@@ -323,6 +323,18 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   @override
   ChatGatewayConnectionState get connectionState => _connectionState;
 
+  String? visibleConversation;
+  Set<String> previews = const {};
+
+  @override
+  void setVisibility({
+    required String? conversationId,
+    required Set<String> previews,
+  }) {
+    visibleConversation = conversationId;
+    this.previews = previews;
+  }
+
   void emitEvent(ChatGatewayEvent event) {
     if (!_eventsController.isClosed) {
       _eventsController.add(event);

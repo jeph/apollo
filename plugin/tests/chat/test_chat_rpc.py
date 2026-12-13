@@ -309,7 +309,8 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
         history_service=history_service,
     )
     hub.set_catchup_events_factory(
-        lambda: publisher.build_catchup_events(
+        stream_snapshot=chat_service.stream_snapshot,
+        factory=lambda: publisher.build_catchup_events(
             chat_service.snapshot_active_turns(),
             pending_messages=chat_service.pending_messages(),
             timestamp_ms=chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
@@ -493,6 +494,95 @@ class TestInboxReplies:
 
 
 class TestChatRpcOverNoise:
+    def test_should_restore_only_missed_activity_and_replace_text_on_promotion(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def run() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            legacy = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="legacy"
+            )
+            client = await _connect_client(
+                harness,
+                psk=_PHONE_B_PSK,
+                device_id="phone-b",
+                session_id="filtered",
+                negotiate_hello=False,
+            )
+            phone = client[0]
+            service = harness.chat_service
+            try:
+                await service.on_turn_started("trip", client_message_id="one")
+                started = await _recv_json(legacy[0])
+                service.on_tool_start(
+                    "trip",
+                    activity.ToolStartInput(
+                        "search", tool_call_id="call", arguments="Paris"
+                    ),
+                )
+                assert (await _recv_json(legacy[0]))["params"]["status"] == "running"
+                hello = await _request(
+                    phone, "hello", {"protocol_version": 1, "session_visibility": True}
+                )
+                assert hello["result"]["session_visibility"] is True
+                assert await _recv_json(phone) == started
+                service.on_tool_finish(
+                    "trip",
+                    activity.ToolFinishInput(
+                        "search", tool_call_id="call", result="café"
+                    ),
+                )
+                finished = await _recv_json(legacy[0])
+                service.on_stream_delta("trip", "朝 " * 100)
+                first = await _recv_json(legacy[0])
+                preview = await _request(
+                    phone, "visibility", {"conversation_id": None, "previews": ["trip"]}
+                )
+                assert preview["params"] == {
+                    **first["params"],
+                    "delta": "朝 " * 79 + "朝…",
+                    "reset": True,
+                }
+                assert (await _recv_json(phone))["result"] == {}
+                select = {"conversation_id": "trip", "previews": []}
+                history = await _request(phone, "visibility", select)
+                assert history == {
+                    "jsonrpc": "2.0",
+                    "method": "activity",
+                    "params": {"steps": [finished["params"]]},
+                }
+                assert (await _recv_json(phone))["params"] == {
+                    **first["params"],
+                    "reset": True,
+                }
+                assert (await _recv_json(phone))["result"] == {}
+                assert (await _request(phone, "visibility", select))["result"] == {}
+                service.on_stream_delta("trip", "End")
+                assert await _recv_json(phone) == await _recv_json(legacy[0])
+                assert (
+                    await _request(
+                        phone,
+                        "visibility",
+                        {"conversation_id": "other", "previews": []},
+                    )
+                )["result"] == {}
+                service.on_interim_message("trip", "Finding trains")
+                assert (await _recv_json(legacy[0]))["params"]["reset"] is True
+                thought = await _recv_json(legacy[0])
+                await service.on_assistant_reply(
+                    "trip", "Done", reply_to_client_message_id="one"
+                )
+                assert (await _recv_json(phone))["params"] == {
+                    "steps": [thought["params"]]
+                }
+                assert await _recv_json(phone) == await _recv_json(legacy[0])
+                await service.on_turn_completed("trip", chat_domain.TurnStatus.FINISHED)
+                assert await _recv_json(phone) == await _recv_json(legacy[0])
+            finally:
+                await _close_sessions(harness, [client, legacy])
+
+        asyncio.run(asyncio.wait_for(run(), timeout=5))
+
     def test_should_replay_queued_drafts_and_remove_only_cancelled_messages(
         self, tmp_path: pathlib.Path
     ) -> None:

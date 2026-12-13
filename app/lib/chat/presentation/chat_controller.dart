@@ -8,6 +8,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/domain/notice.dart';
 import 'package:flutter/foundation.dart';
@@ -35,10 +36,16 @@ final class ChatPage {
 }
 
 final class ChatController extends ChangeNotifier {
-  new({required ChatService service}) : this._(service, {}, {}, []);
+  new({required ChatService service})
+    : this._(service, {}, {}, [], ChatVisibility(service.setVisibility));
 
-  new _(this._service, this._transientUnread, this._seenPrompts, this._history)
-    : _connectionSnapshot = _service.connectionSnapshot,
+  new _(
+    this._service,
+    this._transientUnread,
+    this._seenPrompts,
+    this._history,
+    this.visibility,
+  ) : _connectionSnapshot = _service.connectionSnapshot,
       _activeTurnConversations = _service.activeTurnConversations,
       _stoppingConversations = _service.stoppingConversations,
       _liveActivitySteps = _service.liveActivitySteps,
@@ -134,6 +141,7 @@ final class ChatController extends ChangeNotifier {
   }
 
   final ChatService _service;
+  final ChatVisibility visibility;
 
   late final StreamSubscription<List<InboxCard>> _inboxSub;
   late final StreamSubscription<List<Conversation>> _conversationsSub;
@@ -203,8 +211,13 @@ final class ChatController extends ChangeNotifier {
 
   List<Conversation> get conversations => _conversations;
 
-  ChatController createView() =>
-      ChatController._(_service, _transientUnread, _seenPrompts, null);
+  ChatController createView() => ChatController._(
+    _service,
+    _transientUnread,
+    _seenPrompts,
+    null,
+    visibility,
+  );
 
   Stream<Notice> get notices => _service.watchNotices();
 

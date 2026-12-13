@@ -293,7 +293,8 @@ def _build_platform_runtime(
         history_service=history.HistoryService(store=history_store),
     )
     event_hub.set_catchup_events_factory(
-        lambda: event_publisher.build_catchup_events(
+        stream_snapshot=chat_service.stream_snapshot,
+        factory=lambda: event_publisher.build_catchup_events(
             chat_service.snapshot_active_turns(),
             pending_messages=chat_service.pending_messages(),
             active_prompts=prompt_service.list_active_prompts(),

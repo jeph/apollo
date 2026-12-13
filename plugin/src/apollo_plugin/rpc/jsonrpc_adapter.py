@@ -171,23 +171,21 @@ def _bind_async_method(
     return _make_typed_method(params_cls, _invoke)
 
 
-def _bind_sync_method(
-    params_cls: type[_ParamsT],
-    to_domain: Callable[[_ParamsT], _DomainReqT],
-    handler: Callable[[_DomainReqT], _DomainRespT],
-    from_domain: Callable[[_DomainRespT], _ResultT],
-) -> JsonRpcMethod:
-    async def _invoke(params: _ParamsT) -> _ResultT:
-        response = handler(to_domain(params))
-        return from_domain(response)
-
-    return _make_typed_method(params_cls, _invoke)
-
-
 def build_rpc_methods(
     service: rpc_domain.CoreRpcService,
     uploads: upload_buffer.UploadBuffer,
+    *,
+    on_hello: Callable[[wire_models.HelloParams], None] | None = None,
 ) -> dict[str, JsonRpcMethod]:
+    async def _hello(params: wire_models.HelloParams) -> wire_models.HelloResult:
+        response = service.handle_hello(wire_models.hello_params_to_domain(params))
+        result = wire_models.hello_result_from_domain(response)
+        if on_hello is not None:
+            on_hello(params)
+            if params.session_visibility:
+                result.session_visibility = True
+        return result
+
     async def _upload_chunk(
         params: wire_models.UploadChunkParams,
     ) -> wire_models.UploadChunkResult:
@@ -210,12 +208,7 @@ def build_rpc_methods(
         return wire_models.send_result_from_domain(await handler.handle_send(request))
 
     return {
-        rpc_domain.METHOD_HELLO: _bind_sync_method(
-            wire_models.HelloParams,
-            wire_models.hello_params_to_domain,
-            service.handle_hello,
-            wire_models.hello_result_from_domain,
-        ),
+        rpc_domain.METHOD_HELLO: _make_typed_method(wire_models.HelloParams, _hello),
         rpc_domain.METHOD_PAIR: _bind_async_method(
             wire_models.PairParams,
             wire_models.pair_params_to_domain,
@@ -313,13 +306,6 @@ def build_rpc_methods(
     }
 
 
-_SUCCESS_RESULT_TYPE: type[object] = type(_success_result(None))
-
-
-def _is_success_result(result: object) -> bool:
-    return isinstance(result, _SUCCESS_RESULT_TYPE)
-
-
 class JsonRpcNoiseSession:
     def __init__(
         self,
@@ -332,28 +318,35 @@ class JsonRpcNoiseSession:
         self._max_pending_pushes = max_pending_pushes
         self._channel = channel
         self._uploads = upload_buffer.UploadBuffer()
-        self._methods = build_rpc_methods(service, self._uploads)
         self._event_observer = event_observer
+        self._filtered = False
+        self._methods = build_rpc_methods(
+            service,
+            self._uploads,
+            on_hello=self._on_hello if event_observer is not None else None,
+        )
         self._send_lock = asyncio.Lock()
         self._push_tasks: set[asyncio.Task[None]] = set()
         self._pending_registration = False
         self._registered = False
-        if (
-            self._event_observer is not None
-            and rpc_domain.METHOD_HELLO in self._methods
-        ):
-            self._methods[rpc_domain.METHOD_HELLO] = self._wrap_hello(
-                self._methods[rpc_domain.METHOD_HELLO],
+        if event_observer is not None:
+            self._methods[rpc_domain.METHOD_VISIBILITY] = _make_typed_method(
+                wire_models.VisibilityParams, self._visibility
             )
 
-    def _wrap_hello(self, method: JsonRpcMethod) -> JsonRpcMethod:
-        async def _wrapped(**kwargs: object) -> object:
-            result = await method(**kwargs)
-            if _is_success_result(result) and not self._registered:
-                self._pending_registration = True
-            return result
+    def _on_hello(self, params: wire_models.HelloParams) -> None:
+        if not self._registered:
+            self._pending_registration = True
+            self._filtered = params.session_visibility
 
-        return _wrapped
+    async def _visibility(
+        self, params: wire_models.VisibilityParams
+    ) -> wire_models.VisibilityResult:
+        if not self._registered or not self._filtered or self._event_observer is None:
+            message = "Session visibility was not negotiated"
+            raise rpc_domain.UnauthorizedError(message)
+        await self._event_observer.set_visibility(self, params.to_domain())
+        return wire_models.VisibilityResult()
 
     async def handle_raw_message(
         self, raw_message: bytes, *, defer_push: bool = False
@@ -433,7 +426,7 @@ class JsonRpcNoiseSession:
             if self._pending_registration and self._event_observer is not None:
                 self._pending_registration = False
                 self._registered = True
-                await self._event_observer.register(self)
+                await self._event_observer.register(self, filtered=self._filtered)
 
     async def _send_bytes(self, payload: bytes) -> None:
         async with self._send_lock:

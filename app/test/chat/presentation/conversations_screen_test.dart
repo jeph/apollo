@@ -175,6 +175,91 @@ void main() {
       },
     );
 
+    testWidgets(
+      'should switch between chat, list and background without reconnecting',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        seedThreads();
+        await launch(tester, const Size(390, 844));
+        await tap(tester, find.text('Dinner plans'));
+        final client = stack.gatewayClient;
+        for (final id in ['Dinner', 'Lease']) {
+          client.emitEvent(
+            ChatTurnEvent(
+              conversationId: id,
+              status: ChatTurnStatus.started,
+              timestamp: stack.clock.now(),
+            ),
+          );
+        }
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(client.visibleConversation, 'Dinner');
+        expect(client.previews, isEmpty);
+        await tester.tap(find.byTooltip('Conversations'));
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(client.visibleConversation, isNull);
+        expect(client.previews, {'Dinner', 'Lease'});
+        await tester.tap(find.text('Lease renewal'));
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(client.visibleConversation, 'Lease');
+        expect(client.previews, isEmpty);
+        tester.binding
+          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        expect(client.visibleConversation, isNull);
+        expect(client.connectionState, ChatGatewayConnectionState.connected);
+        tester.binding
+          ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(client.visibleConversation, 'Lease');
+      },
+    );
+
+    testWidgets('should preview only working rows in the split viewport', (
+      tester,
+    ) async {
+      final client = stack.gatewayClient
+        ..syncedConversations = [
+          for (var i = 0; i < 25; i++)
+            ChatConversationSummary(
+              conversationId: 'row-$i',
+              title: 'Chat $i',
+              titleSource: ChatConversationTitleSource.user,
+              latestMessageId: 1,
+              createdAt: stack.clock.now(),
+              updatedAt: stack.clock.now().subtract(Duration(minutes: i)),
+            ),
+        ];
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await launch(tester, const Size(1200, 700));
+      await tap(tester, find.byKey(const ValueKey('conversation-row-row-0')));
+      for (final id in ['row-0', 'row-1', 'row-24']) {
+        client.emitEvent(
+          ChatTurnEvent(
+            conversationId: id,
+            status: ChatTurnStatus.started,
+            timestamp: stack.clock.now(),
+          ),
+        );
+      }
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(client.visibleConversation, 'row-0');
+      expect(client.previews, {'row-1'});
+      await tester.drag(
+        find.byKey(const ValueKey('conversation-row-row-1')),
+        const Offset(0, -1800),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(client.previews, {'row-24'});
+      expect(client.visibleConversation, 'row-0');
+    });
+
     testWidgets('should replace the unread dot while a chat is working', (
       tester,
     ) async {

@@ -13,6 +13,7 @@ String apolloWireSchemaToJson(ApolloWireSchema data) =>
 class ApolloWireSchema {
   final AckParams ackParams;
   final AckResult ackResult;
+  final ActivityEventParams activityEventParams;
   final BeginPushParams beginPushParams;
   final BeginPushResult beginPushResult;
   final CancelQueuedParams cancelQueuedParams;
@@ -57,10 +58,13 @@ class ApolloWireSchema {
   final TurnEventParams turnEventParams;
   final UploadChunkParams uploadChunkParams;
   final UploadChunkResult uploadChunkResult;
+  final VisibilityParams visibilityParams;
+  final Map<String, dynamic> visibilityResult;
 
   ApolloWireSchema({
     required this.ackParams,
     required this.ackResult,
+    required this.activityEventParams,
     required this.beginPushParams,
     required this.beginPushResult,
     required this.cancelQueuedParams,
@@ -105,6 +109,8 @@ class ApolloWireSchema {
     required this.turnEventParams,
     required this.uploadChunkParams,
     required this.uploadChunkResult,
+    required this.visibilityParams,
+    required this.visibilityResult,
   });
 
   factory ApolloWireSchema.fromJson(
@@ -112,6 +118,9 @@ class ApolloWireSchema {
   ) => ApolloWireSchema(
     ackParams: AckParams.fromJson(json["ack_params"]),
     ackResult: AckResult.fromJson(json["ack_result"]),
+    activityEventParams: ActivityEventParams.fromJson(
+      json["activity_event_params"],
+    ),
     beginPushParams: BeginPushParams.fromJson(json["begin_push_params"]),
     beginPushResult: BeginPushResult.fromJson(json["begin_push_result"]),
     cancelQueuedParams: CancelQueuedParams.fromJson(
@@ -176,11 +185,15 @@ class ApolloWireSchema {
     turnEventParams: TurnEventParams.fromJson(json["turn_event_params"]),
     uploadChunkParams: UploadChunkParams.fromJson(json["upload_chunk_params"]),
     uploadChunkResult: UploadChunkResult.fromJson(json["upload_chunk_result"]),
+    visibilityParams: VisibilityParams.fromJson(json["visibility_params"]),
+    visibilityResult: Map.from(json["visibility_result"])
+        .map((k, v) => MapEntry<String, dynamic>(k, v)),
   );
 
   Map<String, dynamic> toJson() => {
     "ack_params": ackParams.toJson(),
     "ack_result": ackResult.toJson(),
+    "activity_event_params": activityEventParams.toJson(),
     "begin_push_params": beginPushParams.toJson(),
     "begin_push_result": beginPushResult.toJson(),
     "cancel_queued_params": cancelQueuedParams.toJson(),
@@ -229,6 +242,9 @@ class ApolloWireSchema {
     "turn_event_params": turnEventParams.toJson(),
     "upload_chunk_params": uploadChunkParams.toJson(),
     "upload_chunk_result": uploadChunkResult.toJson(),
+    "visibility_params": visibilityParams.toJson(),
+    "visibility_result": Map.from(visibilityResult)
+        .map((k, v) => MapEntry<String, dynamic>(k, v)),
   };
 }
 
@@ -253,6 +269,95 @@ class AckResult {
 
   Map<String, dynamic> toJson() => {"ok": ok};
 }
+
+class ActivityEventParams {
+  final List<StepEventParams> steps;
+
+  ActivityEventParams({required this.steps});
+
+  factory ActivityEventParams.fromJson(Map<String, dynamic> json) =>
+      ActivityEventParams(
+        steps: List<StepEventParams>.from(
+          json["steps"].map((x) => StepEventParams.fromJson(x)),
+        ),
+      );
+
+  Map<String, dynamic> toJson() => {
+    "steps": List<dynamic>.from(steps.map((x) => x.toJson())),
+  };
+}
+
+class StepEventParams {
+  final String? arguments;
+  final String conversationId;
+  final int? durationMs;
+  final String? error;
+  final WireStepKind kind;
+  final String? result;
+  final WireStepStatus status;
+  final String stepId;
+  final String? text;
+  final int timestampMs;
+  final String? toolName;
+
+  StepEventParams({
+    required this.arguments,
+    required this.conversationId,
+    required this.durationMs,
+    required this.error,
+    required this.kind,
+    required this.result,
+    required this.status,
+    required this.stepId,
+    required this.text,
+    required this.timestampMs,
+    required this.toolName,
+  });
+
+  factory StepEventParams.fromJson(Map<String, dynamic> json) =>
+      StepEventParams(
+        arguments: json["arguments"],
+        conversationId: json["conversation_id"],
+        durationMs: json["duration_ms"],
+        error: json["error"],
+        kind: wireStepKindValues.map[json["kind"]]!,
+        result: json["result"],
+        status: wireStepStatusValues.map[json["status"]]!,
+        stepId: json["step_id"],
+        text: json["text"],
+        timestampMs: json["timestamp_ms"],
+        toolName: json["tool_name"],
+      );
+
+  Map<String, dynamic> toJson() => {
+    "arguments": arguments,
+    "conversation_id": conversationId,
+    "duration_ms": durationMs,
+    "error": error,
+    "kind": wireStepKindValues.reverse[kind],
+    "result": result,
+    "status": wireStepStatusValues.reverse[status],
+    "step_id": stepId,
+    "text": text,
+    "timestamp_ms": timestampMs,
+    "tool_name": toolName,
+  };
+}
+
+enum WireStepKind { THOUGHT, TOOL }
+
+final wireStepKindValues = EnumValues({
+  "thought": WireStepKind.THOUGHT,
+  "tool": WireStepKind.TOOL,
+});
+
+enum WireStepStatus { COMPLETED, FAILED, RUNNING }
+
+final wireStepStatusValues = EnumValues({
+  "completed": WireStepStatus.COMPLETED,
+  "failed": WireStepStatus.FAILED,
+  "running": WireStepStatus.RUNNING,
+});
 
 class BeginPushParams {
   final String fid;
@@ -539,13 +644,19 @@ class GetAttachmentResult {
 
 class HelloParams {
   final int protocolVersion;
+  final bool sessionVisibility;
 
-  HelloParams({required this.protocolVersion});
+  HelloParams({required this.protocolVersion, required this.sessionVisibility});
 
-  factory HelloParams.fromJson(Map<String, dynamic> json) =>
-      HelloParams(protocolVersion: json["protocol_version"]);
+  factory HelloParams.fromJson(Map<String, dynamic> json) => HelloParams(
+    protocolVersion: json["protocol_version"],
+    sessionVisibility: json["session_visibility"],
+  );
 
-  Map<String, dynamic> toJson() => {"protocol_version": protocolVersion};
+  Map<String, dynamic> toJson() => {
+    "protocol_version": protocolVersion,
+    "session_visibility": sessionVisibility,
+  };
 }
 
 class HelloResult {
@@ -553,12 +664,14 @@ class HelloResult {
   final int minProtocolVersion;
   final String pluginVersion;
   final int protocolVersion;
+  final bool? sessionVisibility;
 
   HelloResult({
     required this.maxProtocolVersion,
     required this.minProtocolVersion,
     required this.pluginVersion,
     required this.protocolVersion,
+    this.sessionVisibility,
   });
 
   factory HelloResult.fromJson(Map<String, dynamic> json) => HelloResult(
@@ -566,6 +679,7 @@ class HelloResult {
     minProtocolVersion: json["min_protocol_version"],
     pluginVersion: json["plugin_version"],
     protocolVersion: json["protocol_version"],
+    sessionVisibility: json["session_visibility"],
   );
 
   Map<String, dynamic> toJson() => {
@@ -573,6 +687,7 @@ class HelloResult {
     "min_protocol_version": minProtocolVersion,
     "plugin_version": pluginVersion,
     "protocol_version": protocolVersion,
+    "session_visibility": sessionVisibility,
   };
 }
 
@@ -792,21 +907,6 @@ class ActivityStepWire {
     "tool_name": toolName,
   };
 }
-
-enum WireStepKind { THOUGHT, TOOL }
-
-final wireStepKindValues = EnumValues({
-  "thought": WireStepKind.THOUGHT,
-  "tool": WireStepKind.TOOL,
-});
-
-enum WireStepStatus { COMPLETED, FAILED, RUNNING }
-
-final wireStepStatusValues = EnumValues({
-  "completed": WireStepStatus.COMPLETED,
-  "failed": WireStepStatus.FAILED,
-  "running": WireStepStatus.RUNNING,
-});
 
 class InboxCardWire {
   final int cardId;
@@ -1713,63 +1813,6 @@ class SendResult {
   };
 }
 
-class StepEventParams {
-  final String? arguments;
-  final String conversationId;
-  final int? durationMs;
-  final String? error;
-  final WireStepKind kind;
-  final String? result;
-  final WireStepStatus status;
-  final String stepId;
-  final String? text;
-  final int timestampMs;
-  final String? toolName;
-
-  StepEventParams({
-    required this.arguments,
-    required this.conversationId,
-    required this.durationMs,
-    required this.error,
-    required this.kind,
-    required this.result,
-    required this.status,
-    required this.stepId,
-    required this.text,
-    required this.timestampMs,
-    required this.toolName,
-  });
-
-  factory StepEventParams.fromJson(Map<String, dynamic> json) =>
-      StepEventParams(
-        arguments: json["arguments"],
-        conversationId: json["conversation_id"],
-        durationMs: json["duration_ms"],
-        error: json["error"],
-        kind: wireStepKindValues.map[json["kind"]]!,
-        result: json["result"],
-        status: wireStepStatusValues.map[json["status"]]!,
-        stepId: json["step_id"],
-        text: json["text"],
-        timestampMs: json["timestamp_ms"],
-        toolName: json["tool_name"],
-      );
-
-  Map<String, dynamic> toJson() => {
-    "arguments": arguments,
-    "conversation_id": conversationId,
-    "duration_ms": durationMs,
-    "error": error,
-    "kind": wireStepKindValues.reverse[kind],
-    "result": result,
-    "status": wireStepStatusValues.reverse[status],
-    "step_id": stepId,
-    "text": text,
-    "timestamp_ms": timestampMs,
-    "tool_name": toolName,
-  };
-}
-
 class StopParams {
   final String conversationId;
 
@@ -1949,6 +1992,24 @@ class UploadChunkResult {
       UploadChunkResult(nextOffset: json["next_offset"]);
 
   Map<String, dynamic> toJson() => {"next_offset": nextOffset};
+}
+
+class VisibilityParams {
+  final String? conversationId;
+  final List<String> previews;
+
+  VisibilityParams({required this.conversationId, required this.previews});
+
+  factory VisibilityParams.fromJson(Map<String, dynamic> json) =>
+      VisibilityParams(
+        conversationId: json["conversation_id"],
+        previews: List<String>.from(json["previews"].map((x) => x)),
+      );
+
+  Map<String, dynamic> toJson() => {
+    "conversation_id": conversationId,
+    "previews": List<dynamic>.from(previews.map((x) => x)),
+  };
 }
 
 class EnumValues<T> {
