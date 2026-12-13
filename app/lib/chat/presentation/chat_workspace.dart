@@ -36,7 +36,7 @@ class ChatWorkspace extends StatelessWidget {
   final VoidCallback onDismissSidebar;
   final Widget child;
 
-  static const sidebarDuration = Duration(milliseconds: 240);
+  static const sidebarDuration = Duration(milliseconds: 120);
   static const sidebarBreakpoint = 600.0;
   static const splitBreakpoint = 800.0;
   static const _columnWidth = 720.0;

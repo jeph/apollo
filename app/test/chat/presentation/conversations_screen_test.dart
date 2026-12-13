@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,7 @@ Widget _buildShell({
 void main() {
   group('Chat navigation and resizing', () {
     late TestChatStack stack;
+    final halfTransition = ChatWorkspace.sidebarDuration ~/ 2;
     final list = find.byType(ConversationsScreen);
     final input = find.byKey(const ValueKey('chat-composer-input'));
     setUp(() async {
@@ -216,7 +218,7 @@ void main() {
       await tester.enterText(input, 'Draft · 東京');
       await tester.tap(find.byTooltip('Conversations'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(halfTransition);
       expect(tester.getRect(list).left, inExclusiveRange(-390, 0));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'My search');
@@ -226,7 +228,7 @@ void main() {
       expect(find.text('My search'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(halfTransition);
       expect(tester.getRect(list).left, inExclusiveRange(-390, 0));
       await tester.pumpAndSettle();
       expect(find.text('Draft · 東京'), findsOneWidget);
@@ -254,7 +256,7 @@ void main() {
       await tap(tester, menu);
       await tester.tap(find.text('Dinner plans'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(halfTransition);
 
       final dinner = find.byKey(const ValueKey<Object?>('Dinner'));
       final lease = find.byKey(const ValueKey<Object?>('Lease'));
@@ -268,7 +270,7 @@ void main() {
 
       await tester.binding.handlePopRoute();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(halfTransition);
       expect(tester.getRect(dinner).left, inExclusiveRange(0, 390));
       expect(tester.getRect(lease).left, inExclusiveRange(-390, 0));
       expect(tester.getRect(menu), menuRect);
@@ -286,7 +288,7 @@ void main() {
       await tester.enterText(input, 'Draft · 東京');
       await tester.tap(find.text('Dinner plans'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(halfTransition);
       final dinner = find.byKey(const ValueKey<Object?>('Dinner'));
       final offset = tester.getRect(dinner).left;
       expect(offset, inExclusiveRange(0, 390));
@@ -294,7 +296,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pump();
       expect(tester.getRect(dinner).left, closeTo(offset, 1));
-      await tester.pump(const Duration(milliseconds: 40));
+      await tester.pump(halfTransition ~/ 2);
       expect(tester.getRect(dinner).left, greaterThan(offset));
       await settleLiveStreams(tester);
       expect(dinner, findsNothing);
@@ -442,7 +444,7 @@ void main() {
         await launch(tester, const Size(720, 900));
         await tester.tap(find.byTooltip('Expand sidebar'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(halfTransition);
         expect(tester.getRect(list).left, inExclusiveRange(-288, 0));
         await tester.pumpAndSettle();
         final dinner = find.byKey(const ValueKey('conversation-row-Dinner'));
@@ -459,7 +461,7 @@ void main() {
         expect(list, findsOneWidget);
         await tester.binding.handlePopRoute();
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(halfTransition);
         expect(tester.getRect(list).left, inExclusiveRange(-288, 0));
         await tester.pumpAndSettle();
         expect(list, findsNothing);
