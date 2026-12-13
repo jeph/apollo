@@ -66,9 +66,7 @@ class BubblePanel extends StatelessWidget {
               child: Material(
                 key: panelKey,
                 color: context.apolloColors.bg,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(32),
-                ),
+                borderRadius: const BorderRadius.all(Radius.circular(32)),
                 clipBehavior: Clip.antiAlias,
                 child: _reveal(context, _content()),
               ),
