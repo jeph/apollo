@@ -97,6 +97,14 @@ void main() {
         stream.value = 'First\n\nSecond\n\nThird';
         await tester.pumpAndSettle();
         expect(tester.getTopLeft(anchor), before);
+        final jump = find.byTooltip('Jump to bottom');
+        await tester.tap(jump);
+        await tester.pumpAndSettle();
+        expect(jump, findsNothing);
+        expect(
+          find.text('Third', findRichText: true).hitTestable(),
+          findsWidgets,
+        );
         expect(
           tester.widget<TextField>(field).controller!.text,
           'another question',

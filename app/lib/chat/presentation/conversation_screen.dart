@@ -124,36 +124,37 @@ class ConversationScreen extends StatefulWidget {
 }
 
 class _ConversationScreenState extends State<ConversationScreen> {
-  static const double _autoScrollThreshold = 180;
   static const double _loadOlderThreshold = 120;
 
-  final ScrollController _scrollController = ScrollController();
+  final _scrollController = ScrollController(keepScrollOffset: false);
+  final ValueNotifier<bool> _showJumpButton = ValueNotifier(false);
   bool _scrollScheduled = false;
-  bool _didInitialScrollToBottom = false;
   bool _olderLoadInFlight = false;
-  final GlobalKey _listKey = GlobalKey();
+  final GlobalKey<State<StatefulWidget>> _paddingKey = GlobalKey();
   double? _loadingOffset;
   ChatActivePrompt? _interruptedPrompt;
 
   bool get _inOverlay => widget.onOpenMenu == null;
 
+  _HistorySliver? get _list {
+    final padding = _paddingKey.currentContext?.findRenderObject();
+    return padding is RenderSliverPadding
+        ? padding.child as _HistorySliver?
+        : null;
+  }
+
   @override
   void initState() {
     super.initState();
-    widget.streamingText?.addListener(_onStreamingText);
-    if (widget.timeline.isNotEmpty || widget.streamingText != null) {
-      _scheduleScrollToBottom();
-    } else {
-      _didInitialScrollToBottom = true;
-    }
+    widget.streamingText?.addListener(_keepReadingPosition);
   }
 
   @override
   void didUpdateWidget(covariant ConversationScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.streamingText != oldWidget.streamingText) {
-      oldWidget.streamingText?.removeListener(_onStreamingText);
-      widget.streamingText?.addListener(_onStreamingText);
+      oldWidget.streamingText?.removeListener(_keepReadingPosition);
+      widget.streamingText?.addListener(_keepReadingPosition);
     }
     final switchedConversation =
         widget.conversation?.id != oldWidget.conversation?.id;
@@ -163,19 +164,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
       _interruptedPrompt ??= oldWidget.activePrompt;
     }
     if (switchedConversation) {
-      _didInitialScrollToBottom = false;
       _olderLoadInFlight = false;
       _loadingOffset = null;
-      _scheduleScrollToBottom();
       return;
     }
-
-    final initialPopulate =
-        oldWidget.timeline.isEmpty && widget.timeline.isNotEmpty;
-    if (initialPopulate) {
-      _scheduleScrollToBottom();
-      return;
-    }
+    if (oldWidget.timeline.isEmpty) return;
 
     if (oldWidget.isLoadingOlderHistory &&
         !widget.isLoadingOlderHistory &&
@@ -207,38 +200,29 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final started =
         widget.streamingText != null &&
         widget.streamingText != oldWidget.streamingText;
-    if ((grew || started) && _isNearBottom()) {
+    if ((grew || started) && _isAtBottom()) {
       _scheduleScrollToBottom();
-    }
-  }
-
-  void _onStreamingText() {
-    if (!_scrollController.hasClients || _scrollController.offset == 0) return;
-    if (_isNearBottom()) {
-      _scheduleScrollToBottom();
-    } else {
-      _keepReadingPosition();
     }
   }
 
   void _keepReadingPosition() {
-    if (_inOverlay || _isNearBottom()) return;
-    final list = _listKey.currentContext?.findRenderObject();
-    if (list is _HistorySliver) list.keepReadingPosition();
+    if (_inOverlay || _isAtBottom()) return;
+    _list?.keepReadingPosition();
   }
 
   @override
   void dispose() {
-    widget.streamingText?.removeListener(_onStreamingText);
+    widget.streamingText?.removeListener(_keepReadingPosition);
     _scrollController.dispose();
+    _showJumpButton.dispose();
     super.dispose();
   }
 
-  bool _isNearBottom() {
+  bool _isAtBottom() {
     if (!_scrollController.hasClients) {
       return true;
     }
-    return _scrollController.position.extentBefore < _autoScrollThreshold;
+    return _scrollController.position.extentBefore == 0;
   }
 
   void _scheduleScrollToBottom() {
@@ -255,18 +239,31 @@ class _ConversationScreenState extends State<ConversationScreen> {
       if (position.pixels != position.minScrollExtent) {
         _scrollController.jumpTo(position.minScrollExtent);
       }
-      _didInitialScrollToBottom = true;
     });
   }
 
-  bool _handleScrollNotification(ScrollNotification notification) {
+  bool _handleScrollNotification(
+    ScrollNotification notification,
+    _ConversationRows rows,
+    _HistoryKey? key,
+  ) {
+    if (notification.depth != 0) return false;
+    final metrics = notification.metrics;
+    _showJumpButton.value = metrics.extentBefore > 0;
+    if (notification is ScrollEndNotification && key != null) {
+      PageStorage.maybeOf(context)?.writeState(
+        context,
+        metrics.extentBefore > 0
+            ? _list?.bookmark(rows, metrics.extentBefore)
+            : null,
+        identifier: key,
+      );
+    }
     if (notification is ScrollStartNotification &&
         notification.dragDetails != null) {
       _loadingOffset = null;
     }
-    if (notification.depth != 0 ||
-        !_didInitialScrollToBottom ||
-        _olderLoadInFlight ||
+    if (_olderLoadInFlight ||
         widget.isLoadingOlderHistory ||
         !widget.canLoadOlderHistory ||
         widget.onLoadOlderHistory == null) {
@@ -456,15 +453,25 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   Widget _buildTimeline(_ConversationRows rows) {
+    final key = switch (widget.timeline.firstOrNull) {
+      PersistedMessageEntry(:final message) => _HistoryKey((
+        message.conversationId,
+        _inOverlay,
+      )),
+      _ => null,
+    };
     final history = CustomScrollView(
+      key: key,
       controller: _scrollController,
       reverse: true,
       shrinkWrap: true,
       slivers: [
         SliverPadding(
+          key: _paddingKey,
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
           sliver: _HistoryList(
-            key: _listKey,
+            key: key,
+            rows: rows,
             delegate: SliverChildBuilderDelegate(
               (context, index) {
                 final row = _buildRow(rows[rows.length - 1 - index]);
@@ -480,10 +487,32 @@ class _ConversationScreenState extends State<ConversationScreen> {
       ],
     );
     final list = NotificationListener<ScrollNotification>(
-      onNotification: _handleScrollNotification,
+      onNotification: (event) => _handleScrollNotification(event, rows, key),
       child: isDesktop ? SelectionArea(child: history) : history,
     );
-    return Align(alignment: Alignment.topCenter, child: list);
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (event) {
+        if (event.depth == 0) {
+          _showJumpButton.value = event.metrics.extentBefore > 0;
+        }
+        return false;
+      },
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          Align(alignment: Alignment.topCenter, child: list),
+          Positioned(
+            bottom: 10,
+            child: ValueListenableBuilder(
+              valueListenable: _showJumpButton,
+              builder: (context, visible, child) =>
+                  visible ? child! : const SizedBox.shrink(),
+              child: _JumpToBottomButton(controller: _scrollController),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildBottomPanel(double maxHeight) {
@@ -529,6 +558,28 @@ class _ConversationScreenState extends State<ConversationScreen> {
         isStopping: widget.isStopping,
         onStop: widget.onStopTurn,
         errorText: widget.composerError,
+      ),
+    );
+  }
+}
+
+class _JumpToBottomButton extends StatelessWidget {
+  const new({required this.controller});
+
+  final ScrollController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Material(
+      elevation: 3,
+      color: colors.raise,
+      shape: CircleBorder(side: BorderSide(color: colors.line2)),
+      child: ApolloRoundIconButton(
+        tooltip: 'Jump to bottom',
+        transparent: true,
+        onPressed: () => controller.jumpTo(controller.position.minScrollExtent),
+        icon: const Icon(Icons.arrow_downward_rounded),
       ),
     );
   }
@@ -604,12 +655,31 @@ class _MessageSelection extends StaticSelectionContainerDelegate {
   }
 }
 
+final class _HistoryKey extends ValueKey<(String, bool)> {
+  const new(super.value);
+}
+
+typedef _Bookmark = ({_MessageKey? message, double offset});
+
 class _HistoryList extends SliverList {
-  const new({required super.delegate, super.key});
+  const new({required super.delegate, required this.rows, super.key});
+
+  final _ConversationRows rows;
 
   @override
-  RenderSliverList createRenderObject(BuildContext context) =>
-      _HistorySliver(childManager: context as SliverMultiBoxAdaptorElement);
+  RenderSliverList createRenderObject(BuildContext context) {
+    final list = _HistorySliver(
+      childManager: context as SliverMultiBoxAdaptorElement,
+    );
+    if (key == null) return list;
+    final saved = PageStorage.maybeOf(context)
+        ?.readState(context, identifier: key);
+    if (saved is! _Bookmark) return list;
+    final message = saved.message;
+    final index = message == null ? null : rows.findIndex(message);
+    if (message == null || index != null) list.restore = (index, saved.offset);
+    return list;
+  }
 }
 
 class _HistorySliver extends RenderSliverList {
@@ -618,20 +688,68 @@ class _HistorySliver extends RenderSliverList {
   RenderBox? _anchor;
   double? _offset;
 
-  void keepReadingPosition() {
+  (int?, double)? restore;
+
+  double _end(RenderBox child) => childScrollOffset(child)! + child.size.height;
+
+  RenderBox? get _firstVisible {
     for (var child = firstChild; child != null; child = childAfter(child)) {
-      final end = childScrollOffset(child)! + child.size.height;
-      if (end > constraints.scrollOffset) {
-        _anchor = child;
-        _offset = end;
-        return;
+      if (_end(child) > constraints.scrollOffset) return child;
+    }
+    return null;
+  }
+
+  _Bookmark bookmark(_ConversationRows rows, double pixels) {
+    final child = _firstVisible;
+    if (child != null) {
+      final row = rows[rows.length - 1 - indexOf(child)];
+      if (row is _TimelineEntryRow) {
+        return (
+          message: _MessageKey(row.entry.stableKey, row.fromEnd),
+          offset: pixels - _end(child),
+        );
       }
     }
+    return (message: null, offset: pixels);
+  }
+
+  void keepReadingPosition() {
+    _anchor = _firstVisible;
+    if (_anchor case final anchor?) _offset = _end(anchor);
+  }
+
+  double _restoreCorrection(int? index, double offset) {
+    final last = lastChild;
+    final scrolled = constraints.scrollOffset;
+    if (index != null &&
+        last != null &&
+        indexOf(last) < index &&
+        _end(last) > scrolled) {
+      return _end(last) - scrolled;
+    }
+    restore = null;
+    if (index == null) return offset;
+    final pixels = scrolled == 0
+        ? 0.0
+        : scrolled + constraints.precedingScrollExtent;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      if (indexOf(child) == index) {
+        return math.max(0, _end(child) + offset) - pixels;
+      }
+    }
+    return 0;
   }
 
   @override
   void performLayout() {
     super.performLayout();
+    if (restore case (final index, final offset)) {
+      final correction = _restoreCorrection(index, offset);
+      if (correction != 0) {
+        geometry = SliverGeometry(scrollOffsetCorrection: correction);
+      }
+      return;
+    }
     final anchor = _anchor;
     final offset = _offset;
     _anchor = null;
@@ -642,7 +760,7 @@ class _HistorySliver extends RenderSliverList {
         geometry?.scrollOffsetCorrection != null) {
       return;
     }
-    final next = childScrollOffset(anchor)! + anchor.size.height;
+    final next = _end(anchor);
     if (next == offset) return;
     geometry = SliverGeometry(scrollOffsetCorrection: next - offset);
   }

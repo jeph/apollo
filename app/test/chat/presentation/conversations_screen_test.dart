@@ -112,6 +112,60 @@ void main() {
       expect(stack.gatewayClient.historyRequests, isEmpty);
     });
 
+    testWidgets(
+      'should remember each reading position across chats and new replies',
+      (tester) async {
+        final time = stack.clock.now();
+        IncomingChatMessage line(String chat, int id) => IncomingChatMessage(
+          conversationId: chat,
+          serverMessageId: id,
+          role: ChatMessageRole.user,
+          content: '$chat item $id',
+          createdAt: time.add(Duration(minutes: id)),
+        );
+        await tester.runAsync(
+          () => stack.localStore.recordHistoryBatch([
+            for (var id = 1; id <= 50; id++) line('Dinner', id),
+            for (var id = 51; id <= 100; id++) line('Lease', id),
+          ]),
+        );
+        seedThreads();
+        await launch(tester, const Size(390, 844));
+        final history = find.byType(CustomScrollView);
+        final jump = find.byTooltip('Jump to bottom');
+        await tap(tester, find.text('Dinner plans'));
+        expect(jump, findsNothing);
+        await tester.drag(history, const Offset(0, 1500));
+        await tester.pumpAndSettle();
+        final dinner = find.text('Dinner item 22').hitTestable();
+        final dinnerPosition = tester.getTopLeft(dinner);
+        await tap(tester, find.byTooltip('Conversations'));
+        await tap(tester, find.text('Lease renewal'));
+        expect(jump, findsNothing);
+        expect(find.text('Lease item 100').hitTestable(), findsOneWidget);
+        await tester.drag(history, const Offset(0, 260));
+        await tester.pumpAndSettle();
+        final lease = find.text('Lease item 92').hitTestable();
+        final leasePosition = tester.getTopLeft(lease);
+        await tester.runAsync(
+          () => stack.localStore.recordHistoryBatch([line('Dinner', 101)]),
+        );
+
+        await back(tester);
+        expect(tester.getTopLeft(dinner), dinnerPosition);
+        await tap(tester, jump);
+        expect(find.text('Dinner item 101').hitTestable(), findsOneWidget);
+        expect(jump, findsNothing);
+        await tap(tester, find.byTooltip('Conversations'));
+        await tap(tester, find.text('Lease renewal'));
+        expect(tester.getTopLeft(lease), leasePosition);
+        expect(jump, findsOneWidget);
+        await back(tester);
+        expect(find.text('Dinner item 101').hitTestable(), findsOneWidget);
+        expect(jump, findsNothing);
+      },
+    );
+
     testWidgets('should replace the unread dot while a chat is working', (
       tester,
     ) async {
