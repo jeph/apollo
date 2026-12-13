@@ -188,6 +188,100 @@ def _make_opener(
 
 
 class TestHermesHistoryStore:
+    def test_should_exclude_lcm_context_from_history_live_messages_and_previews(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        summary = (
+            "[Recent Summary (d0, node 74)]\n## Active Context\nEarlier chat\n"
+            "[Expand for details: ]"
+        )
+        rows = [
+            _FakeRow(1, "user", summary, platform_message_id="client"),
+            _FakeRow(2, "user", summary),
+            _FakeRow(3, "assistant", "Here is the answer"),
+            _FakeRow(
+                4,
+                "assistant",
+                "[Session Arc Summary (d1, node 75)]\nEarlier turns\n"
+                f"[Expand for details: notes]\n\n---\n\n{summary}",
+            ),
+        ]
+        handle = _FakePersistenceHandle(
+            _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="trip"))]),
+            _FakeMessageRepo({"id": rows}),
+        )
+        opener = _make_opener(handle)
+        store = hermes_history_store.HermesHistoryStore(tmp_path, reader_opener=opener)
+        reader = hermes_transcript_adapter.HermesTranscriptReader(
+            tmp_path,
+            persistence_opener=opener,
+            transcript_read_factory=_FakeTranscriptRead,
+        )
+        conversations = hermes_conversation_store.HermesConversationStore(
+            store, reader_opener=opener
+        )
+
+        restored = asyncio.run(store.read_conversation_history("trip"))
+        live = asyncio.run(reader.find_recent_messages("trip", after_id=1))
+        (preview,) = asyncio.run(conversations.list_conversations())
+
+        assert restored == (
+            history.HistoryMessage(
+                1, chat_domain.MessageRole.USER, summary, 1700000001000, "client"
+            ),
+            history.HistoryMessage(
+                3,
+                chat_domain.MessageRole.ASSISTANT,
+                "Here is the answer",
+                1700000001000,
+            ),
+        )
+        assert [(row.message_id, row.content) for row in live] == [
+            (3, "Here is the answer")
+        ]
+        assert preview.latest_message_id == 3
+        assert preview.latest_message_preview == "Here is the answer"
+
+    def test_should_keep_quotes_and_steering_when_filtering_compacted_context(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        summary = "[Durable Summary (d2, node 81)]\n東京\n[Expand for details: trip]"
+        quote = f"Why did I see this?\n{summary}"
+        question = f"{summary}\nWhat does this mean?"
+        rows = [
+            _FakeRow(1, "user", quote),
+            _FakeRow(2, "user", summary, display_kind="steer"),
+            _FakeRow(3, "user", question),
+            _FakeRow(4, "user", summary, visibility="compaction_archived"),
+            _FakeRow(
+                5,
+                "user",
+                "[Current user objective preserved from compacted history]\n"
+                f"Plan a trip\n\n---\n\n{summary}",
+            ),
+            _FakeRow(
+                6,
+                "user",
+                "[Depth-3 Summary (d3, node 90)]\nTrip\n[Expand for details: ]",
+            ),
+        ]
+        handle = _FakePersistenceHandle(
+            _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="trip"))]),
+            _FakeMessageRepo({"id": rows}),
+        )
+        store = hermes_history_store.HermesHistoryStore(
+            tmp_path, reader_opener=_make_opener(handle)
+        )
+
+        messages = asyncio.run(store.read_conversation_history("trip"))
+
+        assert messages is not None
+        assert [(row.content, row.is_steering) for row in messages] == [
+            (quote, False),
+            (summary, True),
+            (question, False),
+        ]
+
     def test_should_keep_the_turn_anchor_and_history_steps_across_49_rows(
         self, tmp_path: pathlib.Path
     ) -> None:

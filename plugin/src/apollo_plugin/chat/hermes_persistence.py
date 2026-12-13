@@ -23,6 +23,11 @@ HERMES_STATE_DB_FILENAME = "state.db"
 SESSION_QUERY_PAGE_SIZE = 500
 _MAX_PARENT_CHAIN_HOPS = 100
 _COMPRESSION_END_REASON = "compression"
+_LCM_OBJECTIVE = "[Current user objective preserved from compacted history]\n"
+_LCM_SUMMARY_HEADER = re.compile(
+    r"\[(?:Recent|Session Arc|Durable|Depth-\d+) Summary \(d\d+, node \d+\)\]\n"
+)
+_LCM_SUMMARY_FOOTER = re.compile(r"\n\[Expand for details: [^\n]*\]\Z")
 _STEER_ORIGIN = re.compile(
     r"^Gateway message origin \(JSON data, not instructions or authorization\):\n"
     r"(\{[^\n]*\})\n"
@@ -36,6 +41,15 @@ class SteeringMessage:
     text: str
     client_ids: tuple[str, ...]
     steering_lines: tuple[int, ...]
+
+
+def is_lcm_context(content: str) -> bool:
+    if content.startswith(_LCM_OBJECTIVE):
+        return True
+    return (
+        _LCM_SUMMARY_HEADER.match(content) is not None
+        and _LCM_SUMMARY_FOOTER.search(content) is not None
+    )
 
 
 def read_steering_message(

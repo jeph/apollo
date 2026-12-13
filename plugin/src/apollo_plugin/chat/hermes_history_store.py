@@ -235,6 +235,14 @@ def map_raw_transcript_row(
     )
     content = _extract_row_content(raw_role, raw_content)
     steer = hermes_persistence.read_steering_message(row, content, conversation_id)
+    if (
+        platform_message_id is None
+        and steer is None
+        and raw_role
+        in (chat_domain.MessageRole.USER, chat_domain.MessageRole.ASSISTANT)
+        and hermes_persistence.is_lcm_context(content)
+    ):
+        model_only = True
     if steer:
         content = steer.text
         if steer.client_ids:
