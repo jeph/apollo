@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
@@ -290,6 +291,120 @@ void main() {
         expect(find.text('dart'), findsOneWidget);
       },
     );
+
+    testWidgets('should send a follow-up only once on two taps', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildShell(stack: stack));
+      await settleLiveStreams(tester);
+      stack.controller.openConversation('travel');
+      await settleLiveStreams(tester);
+      final input = find.byType(TextField);
+      const question = "What's the weather this week?";
+      await tester.enterText(input, question);
+      await tester.pump();
+      final send = tester.getCenter(find.byTooltip('Send message'));
+
+      await tester.tapAt(send);
+      await tester.tapAt(send);
+      await settleLiveStreams(tester);
+
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+      expect(find.byTooltip('Send message'), findsNothing);
+      expect(stack.gatewayClient.sentMessages, const [
+        RecordedChatSend(
+          conversationId: 'travel',
+          clientMessageId: 'msg-1',
+          text: question,
+        ),
+      ]);
+    });
+
+    Widget composer(SubmitChatMessage submit) => MaterialApp(
+      theme: ApolloTheme.dark(),
+      home: Scaffold(
+        body: ChatDraftScope(
+          page: stack.controller.page,
+          child: ChatComposer(onSubmit: submit),
+        ),
+      ),
+    );
+
+    testWidgets('should discard a late keyboard commit of the pending draft', (
+      tester,
+    ) async {
+      final write = Completer<bool>();
+      final sent = <String>[];
+      await tester.pumpWidget(
+        composer((text, {required attachments}) {
+          sent.add(text);
+          return write.future;
+        }),
+      );
+      final input = find.byType(TextField);
+      await tester.enterText(input, 'Weather in 東京?');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send message'));
+      await tester.pump();
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+
+      await tester.enterText(input, 'Weather in 東京? ');
+      write.complete(true);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+      expect(find.byTooltip('Send message'), findsNothing);
+      expect(sent, ['Weather in 東京?']);
+    });
+
+    testWidgets(
+      'should keep the next draft when the composer reopens mid-send',
+      (tester) async {
+        final write = Completer<bool>();
+        final input = find.byType(TextField);
+        final screen = composer((_, {required attachments}) => write.future);
+        await tester.pumpWidget(screen);
+        await tester.enterText(input, 'First question');
+        await tester.pump();
+        await tester.tap(find.byTooltip('Send message'));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(screen);
+        expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+
+        await tester.enterText(input, 'And tomorrow?');
+        write.complete(true);
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<TextField>(input).controller!.text,
+          'And tomorrow?',
+        );
+      },
+    );
+
+    testWidgets('should restore the draft if the local write fails', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        composer(
+          (_, {required attachments}) async => throw Exception('Disk full'),
+        ),
+      );
+      final input = find.byType(TextField);
+      const draft = TextEditingValue(
+        text: 'Save this\nfor later',
+        selection: TextSelection.collapsed(offset: 9),
+      );
+      await tester.showKeyboard(input);
+      tester.testTextInput.updateEditingValue(draft);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send message'));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(input).controller!.value, draft);
+      expect(find.textContaining('Couldn’t queue'), findsOneWidget);
+      expect(find.byTooltip('Send message'), findsOneWidget);
+    });
 
     testWidgets('should show Queued outbox status when gateway is offline', (
       tester,

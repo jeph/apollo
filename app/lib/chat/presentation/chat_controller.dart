@@ -23,9 +23,13 @@ final class ChatPage {
   String draft = '';
   List<OutgoingAttachment> draftAttachments = const [];
 
+  final submittingText = ValueNotifier<String?>(null);
   bool editingQueued = false;
   bool get _hasDraft =>
-      editingQueued || draft.isNotEmpty || draftAttachments.isNotEmpty;
+      submittingText.value != null ||
+      editingQueued ||
+      draft.isNotEmpty ||
+      draftAttachments.isNotEmpty;
 
   void _restoreDraft(ChatPage previous) {
     draft = previous.draft;
@@ -689,10 +693,9 @@ final class ChatController extends ChangeNotifier {
       if (origin._isNew && history != null && history.isEmpty) {
         history.add(ChatPage._());
       }
-      _show(
-        ChatPage._(conversationId: enqueued.conversationId),
-        reconcileOnOpen: false,
-      );
+      final thread = ChatPage._(conversationId: enqueued.conversationId);
+      if (origin.submittingText.value != null) thread._restoreDraft(origin);
+      _show(thread, reconcileOnOpen: false);
     }
     return true;
   }

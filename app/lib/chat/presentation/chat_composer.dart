@@ -83,14 +83,14 @@ class _ChatComposerState extends State<ChatComposer> {
   FocusNode? _localFocus;
   String _previousText = '';
   bool _hasNonBlankText = false;
-  bool _isSubmitting = false;
+  late final ValueNotifier<String?> _submittingText;
   bool _picking = false;
   String? _localError;
   List<OutgoingAttachment> _attachments = const [];
 
   String? _editingId;
   bool get _editing => _editingId != null || (_page?.editingQueued ?? false);
-  bool get _busy => _isSubmitting || _picking || _editing;
+  bool get _busy => _submittingText.value != null || _picking || _editing;
   bool get _canAttach =>
       !_busy &&
       _attachments.length < maxAttachmentCount &&
@@ -115,6 +115,8 @@ class _ChatComposerState extends State<ChatComposer> {
     super.initState();
     final scope = context.getInheritedWidgetOfExactType<ChatDraftScope>();
     _page = scope?.page;
+    _submittingText = _page?.submittingText ?? ValueNotifier<String?>(null);
+    _submittingText.addListener(_submissionChanged);
     _focusNode = scope?.composerFocus ?? (_localFocus = FocusNode());
     _attachments = _page?.draftAttachments ?? const [];
     _textController = TextEditingController(text: _page?.draft);
@@ -125,13 +127,8 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void didUpdateWidget(covariant ChatComposer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final page = _page;
-    if (page != null &&
-        !_editing &&
-        !_hasDraft &&
-        _textController.text.isEmpty) {
-      _attachments = page.draftAttachments;
-      if (page.draft.isNotEmpty) _fillDraft(page.draft);
+    if (!_editing && !_hasDraft && _textController.text.isEmpty) {
+      _restorePageDraft();
     }
     if (oldWidget.slashCommands != widget.slashCommands ||
         oldWidget.isWorking != widget.isWorking) {
@@ -141,6 +138,7 @@ class _ChatComposerState extends State<ChatComposer> {
 
   @override
   void dispose() {
+    _submittingText.removeListener(_submissionChanged);
     _textController
       ..removeListener(_handleTextChanged)
       ..dispose();
@@ -155,6 +153,14 @@ class _ChatComposerState extends State<ChatComposer> {
   void _handleTextChanged() {
     final nextText = _textController.text;
     if (nextText == _previousText) {
+      return;
+    }
+    final pending = _submittingText.value;
+    if (pending != null &&
+        _previousText.isEmpty &&
+        pending.isNotEmpty &&
+        nextText.trim() == pending.trim()) {
+      _textController.clear();
       return;
     }
     final modeChanged =
@@ -290,25 +296,43 @@ class _ChatComposerState extends State<ChatComposer> {
     return KeyEventResult.handled;
   }
 
+  void _restorePageDraft() {
+    final page = _page;
+    if (page == null) return;
+    _attachments = page.draftAttachments;
+    if (_textController.text.isEmpty && page.draft.isNotEmpty) {
+      _fillDraft(page.draft);
+    }
+  }
+
+  void _submissionChanged() {
+    if (_submittingText.value == null) _restorePageDraft();
+    setState(() {});
+  }
+
   Future<void> _submit() async {
     if (!_canSend) return;
-    final text = _textController.text;
-    setState(() {
-      _isSubmitting = true;
-      _localError = null;
-    });
+    final value = _textController.value;
+    final files = _attachments;
+    _localError = null;
+    _submittingText.value = value.text;
+    _textController.clear();
+    _attachments = const [];
+    _page?.draftAttachments = const [];
+    var accepted = false;
     try {
-      final accepted = await widget.onSubmit(text, attachments: _attachments);
-      if (!accepted) return;
-      if (_page?.draft == text) _page?.draft = '';
-      _page?.draftAttachments = const [];
-      _attachments = const [];
-      if (mounted && _textController.text == text) _textController.clear();
+      accepted = await widget.onSubmit(value.text, attachments: files);
     } on Exception {
       _localError = 'Couldn’t queue this message. Check storage and try again.';
     } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
+      if (!accepted) {
+        _attachments = files;
+        _page?.draftAttachments = files;
+        if (!mounted && _page?.draft == '') _page?.draft = value.text;
+      }
+      _submittingText.value = null;
+      if (!accepted && mounted && _textController.text.isEmpty) {
+        _textController.value = value.copyWith(composing: TextRange.empty);
       }
     }
   }
