@@ -387,6 +387,117 @@ void main() {
       );
     }
 
+    testWidgets('should keep activity on each side of a confirmed steer', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildShell(stack: stack));
+      await settleLiveStreams(tester);
+      stack.controller.openConversation('travel');
+      final now = stack.clock.now();
+      final search = ActivityStep(
+        stepId: 'search',
+        kind: ActivityStepKind.tool,
+        status: ActivityStepStatus.completed,
+        timestamp: now,
+        toolName: 'web_search',
+      );
+      final calendar = ActivityStep(
+        stepId: 'calendar',
+        kind: ActivityStepKind.tool,
+        status: ActivityStepStatus.completed,
+        timestamp: now,
+        toolName: 'calendar_check',
+      );
+      void message(
+        String text, {
+        String? id,
+        int? serverId,
+        List<ActivityStep>? steps,
+      }) {
+        stack.gatewayClient.emitEvent(
+          ChatIncomingMessageEvent(
+            IncomingChatMessage(
+              conversationId: 'travel',
+              role: id == null
+                  ? ChatMessageRole.assistant
+                  : ChatMessageRole.user,
+              content: text,
+              clientMessageId: id,
+              serverMessageId: serverId,
+              createdAt: now,
+              steps: steps,
+            ),
+          ),
+        );
+      }
+
+      message('Find flights', id: 'original', serverId: 1);
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'travel',
+            status: ChatTurnStatus.started,
+            timestamp: now,
+          ),
+        )
+        ..emitEvent(ChatStepEvent(conversationId: 'travel', step: search));
+      pending('filter', 'Direct only', queued: false);
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Done · 1 step'), findsNothing);
+      message('Direct only', id: 'filter', steps: [search]);
+      stack.gatewayClient.emitEvent(
+        ChatStepEvent(conversationId: 'travel', step: calendar),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(stack.controller.activeLiveActivitySteps, [calendar]);
+      expect(find.text('Steering'), findsNothing);
+      final fold = find.text('Done · 1 step');
+      final steer = find.byWidgetPredicate(
+        (widget) => widget is SelectableText && widget.data == 'Direct only',
+      );
+      expect(
+        tester.getTopLeft(find.text('Find flights')).dy,
+        lessThan(tester.getTopLeft(fold).dy),
+      );
+      expect(tester.getTopLeft(fold).dy, lessThan(tester.getTopLeft(steer).dy));
+
+      message('Direct only', id: 'filter', serverId: 2, steps: [search]);
+      message('Booked', serverId: 3);
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'travel',
+          status: ChatTurnStatus.finished,
+          timestamp: now,
+        ),
+      );
+      await settleLiveStreams(tester);
+      final rows = await stack.messages.listByConversation('travel');
+      expect(rows.map((row) => row.steps), [
+        <ActivityStep>[],
+        [search],
+        [calendar],
+      ]);
+      expect(fold, findsNWidgets(2));
+      final ordered = [fold.first, fold.last]
+        ..sort(
+          (a, b) => tester.getTopLeft(a).dy.compareTo(tester.getTopLeft(b).dy),
+        );
+      await tester.tap(ordered.first);
+      await tester.pumpAndSettle();
+      expect(find.text('Checked your calendar'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Searched the web')).dy,
+        lessThan(tester.getTopLeft(steer).dy),
+      );
+      await tester.tap(ordered.last);
+      await tester.pumpAndSettle();
+      expect(find.text('Searched the web'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Checked your calendar')).dy,
+        greaterThan(tester.getTopLeft(steer).dy),
+      );
+    });
+
     testWidgets('should move only the steers added to context into chat', (
       tester,
     ) async {

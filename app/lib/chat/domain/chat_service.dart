@@ -1671,7 +1671,8 @@ final class ChatService {
         for (final id in message.mergedClientMessageIds) {
           _removePending(message.conversationId, id);
         }
-        if (message.role == ChatMessageRole.assistant) {
+        if (message.role == ChatMessageRole.assistant ||
+            (message.serverMessageId == null && message.steps != null)) {
           _clearStreamingDraft(message.conversationId);
           _clearLiveActivitySteps(message.conversationId);
         }

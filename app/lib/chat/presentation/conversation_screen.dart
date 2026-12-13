@@ -1154,24 +1154,10 @@ class _TimelineEntryWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (entry) {
-      PersistedMessageEntry(:final message) => switch (message.role) {
-        ChatMessageRole.user when message.steeringParts.isNotEmpty => Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: 16,
-          children: [
-            for (final part in message.steeringParts)
-              _UserMessageBubble(text: part, attachments: const []),
-          ],
-        ),
-        ChatMessageRole.user => _UserMessageBubble(
-          text: message.content,
-          attachments: message.attachments.map(AttachmentCard.remote),
-        ),
-        ChatMessageRole.assistant => _AssistantMessageBlock(
-          message: message,
-          onTapLink: onTapLink,
-        ),
-      },
+      PersistedMessageEntry(:final message) => _PersistedMessageBlock(
+        message: message,
+        onTapLink: onTapLink,
+      ),
       OutboxMessageEntry(:final outboxMessage) => _UserMessageBubble(
         text: outboxMessage.text,
         attachments: outboxMessage.attachments.map(AttachmentCard.local),
@@ -1183,6 +1169,56 @@ class _TimelineEntryWidget extends StatelessWidget {
                 onRetryOutboxMessage!(outboxMessage.clientMessageId),
               )
             : null,
+      ),
+    };
+  }
+}
+
+class _PersistedMessageBlock extends StatelessWidget {
+  const new({required this.message, this.onTapLink});
+
+  final ChatMessage message;
+  final ApolloMarkdownLinkHandler? onTapLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final activity = message.steps.isEmpty
+        ? null
+        : SelectionContainer.disabled(
+            child: CompletedActivityFold(
+              key: PageStorageKey((message.conversationId, message.localId)),
+              steps: message.steps,
+            ),
+          );
+    return switch (message.role) {
+      ChatMessageRole.user => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          ?activity,
+          if (message.steeringParts.isNotEmpty)
+            for (final part in message.steeringParts)
+              _UserMessageBubble(text: part, attachments: const [])
+          else
+            _UserMessageBubble(
+              text: message.content,
+              attachments: message.attachments.map(AttachmentCard.remote),
+            ),
+        ],
+      ),
+      ChatMessageRole.assistant => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          ?activity,
+          if (message.content.isNotEmpty)
+            ApolloMarkdownBody(data: message.content, onTapLink: onTapLink),
+          if (isVoiceMessage(message.content, message.attachments))
+            AttachmentCard.remote(message.attachments.single)
+                .voicePlayer(context)
+          else
+            for (final file in message.attachments) AttachmentCard.remote(file),
+        ],
       ),
     };
   }
@@ -1440,35 +1476,5 @@ class _DashedRRectBorderPainter extends CustomPainter {
   bool shouldRepaint(covariant _DashedRRectBorderPainter oldDelegate) {
     return oldDelegate.color != color ||
         oldDelegate.borderRadius != borderRadius;
-  }
-}
-
-class _AssistantMessageBlock extends StatelessWidget {
-  const new({required this.message, this.onTapLink});
-
-  final ChatMessage message;
-  final ApolloMarkdownLinkHandler? onTapLink;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        if (message.steps.isNotEmpty)
-          SelectionContainer.disabled(
-            child: CompletedActivityFold(
-              key: PageStorageKey((message.conversationId, message.localId)),
-              steps: message.steps,
-            ),
-          ),
-        if (message.content.isNotEmpty)
-          ApolloMarkdownBody(data: message.content, onTapLink: onTapLink),
-        if (isVoiceMessage(message.content, message.attachments))
-          AttachmentCard.remote(message.attachments.single).voicePlayer(context)
-        else
-          for (final file in message.attachments) AttachmentCard.remote(file),
-      ],
-    );
   }
 }

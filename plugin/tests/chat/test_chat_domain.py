@@ -422,6 +422,111 @@ class TestChatService:
         ]
         assert not service.has_active_turn("trip")
 
+    def test_should_split_undelivered_steps_at_each_confirmed_steer(self) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, dispatcher, publisher, reader = _build_service(scheduler=scheduler)
+        dispatcher.pending_kind = chat_domain.PendingKind.STEERING
+
+        async def run() -> None:
+            await service.on_turn_started("trip", client_message_id="original")
+            service.on_interim_message("trip", "Checking")
+            await service.send_message(
+                chat_domain.SendMessageRequest("trip", "a", "/steer Direct"),
+                sender=_DEFAULT_SENDER,
+            )
+            service.on_interim_message("trip", "Still checking")
+            service.on_guidance_injected("trip", ("a",))
+            service.on_interim_message("trip", "Filtering")
+            service.on_guidance_injected("trip", ("a",))
+            await service.send_message(
+                chat_domain.SendMessageRequest("trip", "b", "/steer 東京"),
+                sender=_DEFAULT_SENDER,
+            )
+            service.on_guidance_injected("trip", ("b",))
+            service.on_interim_message("trip", "Booking")
+            await scheduler.run_immediate()
+            first, second, third, fourth = (item.step for item in publisher.steps)
+            one, two = (
+                item for item in publisher.messages if item.pending_kind is None
+            )
+            assert [(one.content, one.steps), (two.content, two.steps)] == [
+                ("Direct", (first, second)),
+                ("東京", (third,)),
+            ]
+            (snapshot,) = service.snapshot_active_turns()
+            assert snapshot.guidance == (one, two)
+            assert snapshot.steps == (fourth,)
+            user = chat_domain.MessageRole.USER
+            reader.by_conversation["trip"] = [
+                chat_domain.PersistedMessage(
+                    1, user, "Flights", _FIXED_TIME_MS, "original"
+                ),
+                chat_domain.PersistedMessage(
+                    2,
+                    user,
+                    "Direct",
+                    _FIXED_TIME_MS,
+                    "a",
+                    is_steering=True,
+                    steps=(first, second),
+                ),
+                chat_domain.PersistedMessage(
+                    3,
+                    user,
+                    "東京",
+                    _FIXED_TIME_MS,
+                    "b",
+                    is_steering=True,
+                    steps=(third,),
+                ),
+                chat_domain.PersistedMessage(
+                    4,
+                    chat_domain.MessageRole.ASSISTANT,
+                    "Booked",
+                    _FIXED_TIME_MS,
+                    steps=(fourth,),
+                ),
+            ]
+            await service.on_assistant_reply(
+                "trip", "Booked", reply_to_client_message_id="original"
+            )
+            assert [(item.content, item.steps) for item in publisher.messages[-4:]] == [
+                ("Flights", None),
+                ("Direct", (first, second)),
+                ("東京", (third,)),
+                ("Booked", (fourth,)),
+            ]
+
+        asyncio.run(run())
+
+    def test_should_keep_confirmed_guidance_when_stopped_before_delivery(self) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, dispatcher, publisher, _ = _build_service(scheduler=scheduler)
+        dispatcher.pending_kind = chat_domain.PendingKind.STEERING
+
+        async def run() -> None:
+            await service.on_turn_started("trip", client_message_id="original")
+            service.on_interim_message("trip", "Checking")
+            await service.send_message(
+                chat_domain.SendMessageRequest("trip", "a", "/steer Direct"),
+                sender=_DEFAULT_SENDER,
+            )
+            service.on_guidance_injected("trip", ("a",))
+            await service.stop_turn(
+                chat_domain.StopTurnRequest("trip"), sender=_DEFAULT_SENDER
+            )
+            await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+            await scheduler.run_immediate()
+
+        asyncio.run(run())
+        (confirmed,) = (
+            event for event in publisher.messages if event.pending_kind is None
+        )
+        assert confirmed.content == "Direct"
+        assert confirmed.steps is not None
+        assert [step.text for step in confirmed.steps] == ["Checking"]
+        assert publisher.timeline[-2:] == [confirmed, publisher.turns[-1]]
+
     def test_should_report_unconfirmed_guidance_without_resending_it(self) -> None:
         service, _, dispatcher, publisher, _ = _build_service()
         dispatcher.pending_kind = chat_domain.PendingKind.STEERING

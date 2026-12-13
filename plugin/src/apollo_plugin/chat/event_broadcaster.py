@@ -216,9 +216,9 @@ class SessionEventHub:
             and params.get("action") == wire_models.WireConversationAction.DELETED
         ):
             slot.clear(key)
-        if (
-            method == rpc_domain.EVENT_MESSAGE
-            and params.get("role") == wire_models.WireMessageRole.ASSISTANT
+        if method == rpc_domain.EVENT_MESSAGE and (
+            params.get("role") == wire_models.WireMessageRole.ASSISTANT
+            or (params.get("message_id") is None and "activity" in params)
         ):
             history = [] if "activity" in params else slot.activity(key)
             slot.clear(key)
@@ -393,24 +393,9 @@ class RpcChatEventPublisher:
                     message_id=event.message_id,
                 )
             )
-        wire_payload = wire_models.MessageEventParams(
-            activity=wire_models.completed_activity(event.steps),
-            event_id=event_id,
-            conversation_id=event.conversation_id,
-            role=wire_models.WireMessageRole(event.role.value),
-            content=event.content,
-            timestamp_ms=event.timestamp_ms,
-            message_id=event.message_id,
-            merged_client_message_ids=list(event.merged_client_message_ids),
-            steering_lines=list(event.steering_lines),
-            attachments=[
-                wire_models.attachment_from_domain(item) for item in event.attachments
-            ],
-            client_message_id=event.client_message_id,
-        )
         await self._hub.broadcast(
             rpc_domain.EVENT_MESSAGE,
-            wire_payload.model_dump(mode="json"),
+            _message_payload(event, event_id).model_dump(mode="json"),
         )
 
     async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
@@ -516,6 +501,13 @@ class RpcChatEventPublisher:
             events.append(
                 (rpc_domain.EVENT_TURN, turn_payload.model_dump(mode="json")),
             )
+            events.extend(
+                (
+                    rpc_domain.EVENT_MESSAGE,
+                    _message_payload(message).model_dump(mode="json"),
+                )
+                for message in snapshot.guidance
+            )
             for step in snapshot.steps:
                 step_payload = _step_event_wire_payload(snapshot.conversation_id, step)
                 events.append(
@@ -544,6 +536,26 @@ class RpcChatEventPublisher:
                 (rpc_domain.EVENT_PROMPT, prompt_payload.model_dump(mode="json")),
             )
         return tuple(events)
+
+
+def _message_payload(
+    event: chat_domain.ChatMessageEvent, event_id: str | None = None
+) -> wire_models.MessageEventParams:
+    return wire_models.MessageEventParams(
+        activity=wire_models.completed_activity(event.steps),
+        event_id=event_id,
+        conversation_id=event.conversation_id,
+        role=wire_models.WireMessageRole(event.role.value),
+        content=event.content,
+        timestamp_ms=event.timestamp_ms,
+        message_id=event.message_id,
+        merged_client_message_ids=list(event.merged_client_message_ids),
+        steering_lines=list(event.steering_lines),
+        attachments=[
+            wire_models.attachment_from_domain(item) for item in event.attachments
+        ],
+        client_message_id=event.client_message_id,
+    )
 
 
 def _pending_payload(

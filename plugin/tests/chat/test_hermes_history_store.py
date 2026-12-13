@@ -333,7 +333,12 @@ class TestHermesHistoryStore:
             "Do not guess a reply destination when these fields are insufficient.\n\n"
         )
         rows = [
-            _FakeRow(1, "assistant", "Checking", tool_calls=[{"id": "lookup"}]),
+            _FakeRow(
+                1,
+                "assistant",
+                "Checking",
+                tool_calls=[{"id": "lookup", "name": "search"}],
+            ),
             _FakeRow(
                 2,
                 "user",
@@ -343,8 +348,15 @@ class TestHermesHistoryStore:
                 "[/OUT-OF-BAND USER MESSAGE]",
                 display_kind="steer",
             ),
-            _FakeRow(3, "assistant", "Booked"),
-            _FakeRow(4, "user", f"{origin.format(message_id='late')}Refund"),
+            _FakeRow(
+                3,
+                "assistant",
+                "Filtering",
+                tool_calls=[{"id": "filter", "name": "filter"}],
+            ),
+            _FakeRow(4, "tool", "direct flights", tool_call_id="filter"),
+            _FakeRow(5, "assistant", "Booked"),
+            _FakeRow(6, "user", f"{origin.format(message_id='late')}Refund"),
         ]
         handle = _FakePersistenceHandle(
             _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="trip"))]),
@@ -363,13 +375,32 @@ class TestHermesHistoryStore:
             "Direct\n東京\nAfter noon",
             1700000001000,
             "one",
+            steps=(
+                activity.ActivityStep(
+                    "row-1-interim",
+                    activity.StepKind.THOUGHT,
+                    activity.StepStatus.COMPLETED,
+                    1700000001000,
+                    text="Checking",
+                ),
+                activity.ActivityStep(
+                    "lookup",
+                    activity.StepKind.TOOL,
+                    activity.StepStatus.COMPLETED,
+                    1700000001000,
+                    tool_name="search",
+                ),
+            ),
             is_steering=True,
             merged_client_message_ids=("two",),
             steering_lines=(2,),
         )
-        assert messages[1].steps[0].text == "Checking"
+        assert [(step.text, step.result) for step in messages[1].steps] == [
+            ("Filtering", None),
+            (None, "direct flights"),
+        ]
         assert messages[2] == history.HistoryMessage(
-            4,
+            6,
             chat_domain.MessageRole.USER,
             "Refund",
             1700000001000,

@@ -351,6 +351,7 @@ def project_visible_history(
                     timestamp_ms=row.timestamp_ms,
                     client_message_id=row.client_message_id,
                     is_steering=row.is_steering,
+                    steps=accumulator.drain() if row.is_steering else (),
                     merged_client_message_ids=row.merged_client_message_ids,
                     steering_lines=row.steering_lines,
                 ),

@@ -96,6 +96,65 @@ class TestSessionEventHubAndPublisher:
 
         asyncio.run(run())
 
+    def test_should_only_replay_activity_after_the_steer_when_opening_a_chat(
+        self,
+    ) -> None:
+        async def run() -> None:
+            hub = event_broadcaster.SessionEventHub()
+            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            phone = _RecordingEventSender()
+            await hub.register(phone, filtered=True)
+            before = activity.ActivityStep(
+                "first",
+                activity.StepKind.THOUGHT,
+                activity.StepStatus.COMPLETED,
+                1,
+                text="Checking",
+            )
+            after = activity.ActivityStep(
+                "second",
+                activity.StepKind.THOUGHT,
+                activity.StepStatus.COMPLETED,
+                2,
+                text="Filtering",
+            )
+            await publisher.publish_step(activity.StepEvent("trip", before))
+            await publisher.publish_message(
+                chat_domain.ChatMessageEvent(
+                    "trip",
+                    chat_domain.MessageRole.USER,
+                    "Direct only",
+                    1,
+                    client_message_id="filter",
+                    steps=(before,),
+                )
+            )
+            await publisher.publish_step(activity.StepEvent("trip", after))
+            await hub.set_visibility(phone, rpc_domain.SessionVisibility("trip"))
+            assert [method for method, _ in phone.events] == [
+                rpc_domain.EVENT_MESSAGE,
+                rpc_domain.EVENT_ACTIVITY,
+            ]
+            assert phone.events[-1][1] == {
+                "steps": [
+                    {
+                        "conversation_id": "trip",
+                        "step_id": "second",
+                        "kind": "thought",
+                        "status": "completed",
+                        "timestamp_ms": 2,
+                        "duration_ms": None,
+                        "text": "Filtering",
+                        "tool_name": None,
+                        "arguments": None,
+                        "result": None,
+                        "error": None,
+                    }
+                ]
+            }
+
+        asyncio.run(run())
+
     def test_should_order_a_promotion_before_live_text_and_cancel_stale_previews(
         self,
     ) -> None:
