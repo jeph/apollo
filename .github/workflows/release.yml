@@ -163,7 +163,8 @@ jobs:
         with:
           version: 12.26.0
           cache: false
-      - name: Install verified Flutter SDK
+      - &flutter
+        name: Install verified Flutter SDK
         run: bash .github/release/flutter.sh
       - name: Check and build production APK
         env:
@@ -177,6 +178,172 @@ jobs:
           path: |
             built.apk
             mapping.txt.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Package Windows x64
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - *checkout
+      - *flutter
+      - name: Build and launch the packaged Windows app
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: .github/release/windows.ps1
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-${{ github.run_attempt }}
+          path: Apollo.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: Build universal macOS app
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - *checkout
+      - *flutter
+      - name: Build and check the production app
+        working-directory: app
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build macos --release --flavor prod --no-pub --build-name "$VERSION" --build-number "$GITHUB_RUN_NUMBER"
+          app=build/macos/Build/Products/Release-prod/Apollo.app
+          plist="$app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = io.jeph.apollo
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION"
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = "$GITHUB_RUN_NUMBER"
+          lipo "$app/Contents/MacOS/Apollo" -verify_arch x86_64 arm64
+          ditto -c -k --keepParent "$app" ../Apollo.zip
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-${{ github.run_attempt }}
+          path: |
+            Apollo.zip
+            app/macos/Runner/Release.entitlements
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  sign-macos:
+    name: Sign and notarize Apollo and its disk image
+    needs: macos
+    runs-on: macos-26
+    environment: release
+    timeout-minutes: 75
+    permissions: {}
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.macos.outputs.artifact }}
+          path: unsigned
+          merge-multiple: true
+      - name: Prepare the app and validate production entitlements
+        run: |
+          ditto -x -k unsigned/Apollo.zip "$RUNNER_TEMP/unpacked"
+          plutil -convert json -o - unsigned/app/macos/Runner/Release.entitlements | jq -e '. == {
+            "com.apple.security.app-sandbox": true,
+            "com.apple.security.network.client": true,
+            "com.apple.security.files.user-selected.read-write": true,
+            "com.apple.security.device.audio-input": true
+          }'
+      - name: Sign with Developer ID in a temporary keychain
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -u
+          work=$(mktemp -d)
+          keychain="$work/signing.keychain-db"
+          api_key="$work/AuthKey_${APPLE_API_KEY_ID:?}.p8"
+          password=$(openssl rand -hex 32)
+          cleanup() {
+            security list-keychains -d user -s "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1 || true
+            security delete-keychain "$keychain" >/dev/null 2>&1 || true
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+          (umask 077
+            printf '%s' "${MACOS_CERTIFICATE_P12_BASE64:?}" | base64 --decode > "$work/signing.p12"
+            printf '%s\n' "${APPLE_API_KEY_P8:?}" > "$api_key")
+          unset MACOS_CERTIFICATE_P12_BASE64 APPLE_API_KEY_P8
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 4500 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$work/signing.p12" -P "${MACOS_CERTIFICATE_PASSWORD:?}" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          unset MACOS_CERTIFICATE_PASSWORD
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain"
+
+          sign() {
+            codesign --force --keychain "$keychain" --sign "${MACOS_SIGNING_IDENTITY:?}" --timestamp "$@"
+          }
+          notarize() {
+            local result="$work/notary.json"
+            local auth=(--key "$api_key" --key-id "$APPLE_API_KEY_ID" --issuer "${APPLE_API_ISSUER_ID:?}")
+            xcrun notarytool submit "$1" "${auth[@]}" --wait --timeout 30m --no-progress --output-format json > "$result"
+            if [[ $(plutil -extract status raw "$result") != Accepted ]]; then
+              xcrun notarytool log "$(plutil -extract id raw "$result")" "${auth[@]}"
+              exit 1
+            fi
+            xcrun stapler staple "$2"
+            xcrun stapler validate "$2"
+          }
+
+          app="$RUNNER_TEMP/unpacked/Apollo.app"
+          entitlements=unsigned/app/macos/Runner/Release.entitlements
+          find "$app/Contents/Frameworks" -depth \( -name '*.dylib' -o -name '*.framework' \) -print0 |
+            while IFS= read -r -d '' component; do
+              sign --options runtime "$component"
+            done
+          sign --options runtime --entitlements "$entitlements" "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --display --entitlements - --xml "$app" | plutil -convert json -o - - | jq -S . > "$work/signed.json"
+          plutil -convert json -o - "$entitlements" | jq -S . | diff - "$work/signed.json"
+          ditto -c -k --keepParent "$app" "$work/Apollo.zip"
+          notarize "$work/Apollo.zip" "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+
+          mkdir "$work/disk"
+          ditto "$app" "$work/disk/Apollo.app"
+          ln -s /Applications "$work/disk/Applications"
+          hdiutil create -quiet -volname Apollo -srcfolder "$work/disk" -fs APFS -format ULMO Apollo.dmg
+          sign Apollo.dmg
+          notarize Apollo.dmg Apollo.dmg
+          spctl --assess --type open --context context:primary-signature --verbose=2 Apollo.dmg
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notarized-${{ github.run_attempt }}
+          path: Apollo.dmg
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
@@ -238,7 +405,7 @@ jobs:
 
   registry:
     name: Publish relay by digest
-    needs: [version, sign, relay-amd64, relay-arm64]
+    needs: [version, sign, sign-macos, windows, relay-amd64, relay-arm64]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -277,7 +444,7 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [version, sign, plugin, relay-amd64, relay-arm64, registry]
+    needs: [version, sign, sign-macos, windows, plugin, relay-amd64, relay-arm64, registry]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -290,11 +457,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.sign.outputs.artifact }},${{ needs.plugin.outputs.artifact }},${{ needs.relay-amd64.outputs.artifact }},${{ needs.relay-arm64.outputs.artifact }}
+          artifact-ids: ${{ needs.sign.outputs.artifact }},${{ needs.sign-macos.outputs.artifact }},${{ needs.windows.outputs.artifact }},${{ needs.plugin.outputs.artifact }},${{ needs.relay-amd64.outputs.artifact }},${{ needs.relay-arm64.outputs.artifact }}
           path: artifacts
       - name: Assemble the release and calculate checksums
         run: |
           mkdir dist
+          mv artifacts/notarized-*/Apollo.dmg "dist/apollo-v$VERSION-macos-universal.dmg"
+          mv artifacts/windows-*/Apollo.zip "dist/apollo-v$VERSION-windows-x64.zip"
           mv artifacts/signed-*/signed.apk "dist/apollo-v$VERSION.apk"
           mv artifacts/signed-*/mapping.txt.gz "dist/apollo-v$VERSION-mapping.txt.gz"
           mv artifacts/plugin-*/plugin.tar.gz "dist/apollo-plugin-v$VERSION.tar.gz"
@@ -319,6 +488,12 @@ jobs:
         run: |
           cat > notes.md <<EOF
           **Android** · Install the signed universal APK. The mapping file is for crash reports.
+
+          **macOS** · Open the signed and notarized universal DMG and drag Apollo to Applications. Supports Apple silicon and Intel.
+
+          **Windows x64** · Extract the entire ZIP and run \`apollo.exe\` inside the Apollo folder. The Windows executable is unsigned.
+
+          **Desktop pairing** · Run \`hermes apollo pair\` on your Hermes machine and paste the full one-time code in Apollo.
 
           **Hermes** · Install this exact plugin revision with
           \`hermes plugins install jeph/apollo#plugin --ref $GITHUB_SHA\`.

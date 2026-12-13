@@ -47,7 +47,12 @@ Connect your iPhone, select the `prod` scheme and your phone in Xcode, then choo
 
 ### Desktop
 
-[Build Apollo from source](docs/DESKTOP.md) on macOS or Windows. Run `hermes apollo pair` on the Hermes machine, then type or paste the full `apollo://pair` link in the desktop app and press Enter. Each computer needs its own one-time code.
+Download Apollo from the [latest release](https://github.com/jeph/apollo/releases/latest).
+
+- **macOS** — Open `apollo-v<version>-macos-universal.dmg` and drag Apollo to Applications. The app is signed and notarized for Apple silicon and Intel Macs.
+- **Windows x64** — Extract the entire `apollo-v<version>-windows-x64.zip` archive and open `Apollo\apollo.exe`. Keep the DLLs and `data` folder beside it. Windows may show a SmartScreen warning because the executable is unsigned.
+
+Run `hermes apollo pair` on the Hermes machine, then type or paste the full `apollo://pair` link in the desktop app and press Enter. Each computer needs its own one-time code. See the [desktop guide](docs/DESKTOP.md) for shortcuts and source builds.
 
 ### Pair your phone
 
