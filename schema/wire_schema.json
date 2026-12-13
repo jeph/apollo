@@ -29,6 +29,22 @@
       "title": "AckResult",
       "type": "object"
     },
+    "ActivityEventParams": {
+      "properties": {
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StepEventParams"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "title": "ActivityEventParams",
+      "type": "object"
+    },
     "ActivityStepWire": {
       "properties": {
         "arguments": {
@@ -718,10 +734,16 @@
         "protocol_version": {
           "title": "Protocol Version",
           "type": "integer"
+        },
+        "session_visibility": {
+          "default": false,
+          "title": "Session Visibility",
+          "type": "boolean"
         }
       },
       "required": [
-        "protocol_version"
+        "protocol_version",
+        "session_visibility"
       ],
       "title": "HelloParams",
       "type": "object"
@@ -743,6 +765,18 @@
         "protocol_version": {
           "title": "Protocol Version",
           "type": "integer"
+        },
+        "session_visibility": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Visibility"
         }
       },
       "required": [
@@ -2254,6 +2288,39 @@
       "title": "UploadWire",
       "type": "object"
     },
+    "VisibilityParams": {
+      "properties": {
+        "conversation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Conversation Id"
+        },
+        "previews": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Previews",
+          "type": "array"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "previews"
+      ],
+      "title": "VisibilityParams",
+      "type": "object"
+    },
+    "VisibilityResult": {
+      "properties": {},
+      "title": "VisibilityResult",
+      "type": "object"
+    },
     "WireConversationAction": {
       "enum": [
         "created",
@@ -2344,6 +2411,9 @@
     },
     "ack_result": {
       "$ref": "#/$defs/AckResult"
+    },
+    "activity_event_params": {
+      "$ref": "#/$defs/ActivityEventParams"
     },
     "begin_push_params": {
       "$ref": "#/$defs/BeginPushParams"
@@ -2476,10 +2546,19 @@
     },
     "upload_chunk_result": {
       "$ref": "#/$defs/UploadChunkResult"
+    },
+    "visibility_params": {
+      "$ref": "#/$defs/VisibilityParams"
+    },
+    "visibility_result": {
+      "$ref": "#/$defs/VisibilityResult"
     }
   },
   "required": [
     "hello_params",
+    "visibility_params",
+    "visibility_result",
+    "activity_event_params",
     "hello_result",
     "pair_params",
     "pair_result",

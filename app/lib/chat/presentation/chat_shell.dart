@@ -62,10 +62,22 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   LocalHistoryEntry? _sidebarEntry;
   final _entries = <ChatPage, LocalHistoryEntry>{};
   ChatPage? _currentPage;
+  bool _current = false;
+
+  void _syncVisibility() {
+    final controller = widget.chatController;
+    controller.visibility.primary(
+      _current ? controller.activeConversationId : null,
+      foreground:
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _current = ModalRoute.isCurrentOf(context) ?? true;
+    _syncVisibility();
     final media = MediaQuery.of(context);
     final phone = ChatWorkspace.usesPhoneMenu(media);
     final split =
@@ -104,6 +116,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _syncVisibility();
     if (state == AppLifecycleState.resumed &&
         !widget.chatController.connectionSnapshot.isConnected) {
       unawaited(widget.chatController.reconnectNow());
@@ -122,7 +135,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     }
     if (oldWidget.chatController != widget.chatController) {
       oldWidget.chatController.removeListener(_onChatChanged);
+      oldWidget.chatController.visibility.primary(null, foreground: false);
       widget.chatController.addListener(_onChatChanged);
+      _syncVisibility();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncHistory();
       });
@@ -146,6 +161,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.chatController.removeListener(_onChatChanged);
+    widget.chatController.visibility.primary(null, foreground: false);
     widget.bubbles?.removeListener(_syncBubbleNavigation);
     _removeBackEntries();
     _gatewaySnapshot.dispose();
@@ -161,6 +177,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   );
 
   void _onChatChanged() {
+    _syncVisibility();
     if (_gatewaySnapshot.value.connection !=
         widget.chatController.connectionSnapshot) {
       _gatewaySnapshot.value = _currentSnapshot();

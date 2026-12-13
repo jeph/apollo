@@ -35,6 +35,21 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   PushChannel? _pushChannel;
   StreamSubscription<RpcServerEvent>? _sessionEventsSub;
   Future<void>? _pendingConnect;
+  String? _conversationId;
+  Set<String> _previews = const {};
+
+  @override
+  void setVisibility({
+    required String? conversationId,
+    required Set<String> previews,
+  }) {
+    _conversationId = conversationId;
+    _previews = previews;
+    _session?.client.setVisibility(
+      conversationId: conversationId,
+      previews: previews,
+    );
+  }
 
   @override
   Stream<ChatGatewayEvent> get events => _eventsController.stream;
@@ -404,6 +419,12 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         onDone: () => unawaited(_handleSessionClosed(session)),
         onError: (_) => unawaited(_handleSessionClosed(session)),
       );
+      if (_conversationId != null || _previews.isNotEmpty) {
+        session.client.setVisibility(
+          conversationId: _conversationId,
+          previews: _previews,
+        );
+      }
       _setConnectionState(ChatGatewayConnectionState.connected);
     } on UnauthorizedRpcException catch (error) {
       _setConnectionState(ChatGatewayConnectionState.disconnected);

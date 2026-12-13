@@ -302,6 +302,7 @@ class _ActiveTurnState:
     flush_timer: TimerHandle | None = None
     flush_in_progress: bool = False
     stream_sealed: bool = False
+    reply_published: bool = False
     stop_requested: bool = False
     reset_next_delta: bool = False
     last_succeeded_api_call: int = 0
@@ -315,7 +316,10 @@ class _ActiveTurnState:
     pending_step_events: collections.deque[activity.StepEvent | DeltaEvent] = (
         dataclasses.field(default_factory=collections.deque)
     )
-    step_drain_in_progress: bool = False
+    step_drain: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)
+    published_steps: dict[str, activity.ActivityStep] = dataclasses.field(
+        default_factory=dict
+    )
 
 
 def _validate_identifier(raw: str, field_name: str) -> str:
@@ -613,6 +617,14 @@ class ChatService:
         turn = self._active_turns.get(conversation_id)
         return turn is not None and turn.stop_requested
 
+    def stream_snapshot(self, conversation_id: str) -> DeltaEvent | None:
+        turn = self._active_turns.get(conversation_id)
+        if turn is None or turn.stream_sealed:
+            return None
+        return DeltaEvent(
+            conversation_id, "".join(turn.emitted_chunks), self._now_ms(), reset=True
+        )
+
     def snapshot_active_turns(self) -> tuple[ActiveTurnSnapshot, ...]:
         return tuple(
             ActiveTurnSnapshot(
@@ -620,10 +632,10 @@ class ChatService:
                 started_timestamp_ms=turn.started_timestamp_ms,
                 client_message_id=turn.client_message_id,
                 accumulated_text="".join(turn.emitted_chunks),
-                steps=tuple(turn.steps),
+                steps=tuple(turn.published_steps.values()),
             )
             for turn in self._active_turns.values()
-            if not turn.stream_sealed
+            if not turn.reply_published and not turn.stop_requested
         )
 
     def clear_conversation_state(self, conversation_id: str) -> None:
@@ -939,6 +951,8 @@ class ChatService:
 
         if active_turn and assistant_row:
             active_turn.reply = dataclasses.replace(assistant_row, content=content)
+        if active_turn is not None and active_turn.stream_sealed:
+            active_turn.reply_published = True
         return await self._publish_assistant_reply(
             conversation_id,
             content,
@@ -1033,6 +1047,7 @@ class ChatService:
             turn.reply = reply
             self._seal_turn_stream(turn)
             await self._drain_pending_step_events(turn)
+            turn.reply_published = True
         self._advance_watermark(conversation_id, reply.message_id)
         await self._event_publisher.publish_message(
             ChatMessageEvent(
@@ -1142,6 +1157,9 @@ class ChatService:
         turn.flush_in_progress = True
         try:
             while self._has_drainable_deltas(conversation_id, turn):
+                if turn.pending_step_events or turn.step_drain.locked():
+                    await self._drain_pending_step_events(turn)
+                    continue
                 batch = "".join(turn.pending_chunks)
                 turn.pending_chunks.clear()
                 turn.pending_bytes = 0
@@ -1190,16 +1208,13 @@ class ChatService:
         item: activity.StepEvent | DeltaEvent,
     ) -> None:
         turn.pending_step_events.append(item)
-        if not turn.step_drain_in_progress:
+        if not turn.step_drain.locked() and len(turn.pending_step_events) == 1:
             self._flush_scheduler.schedule_soon(
                 lambda: self._drain_pending_step_events(turn),
             )
 
     async def _drain_pending_step_events(self, turn: _ActiveTurnState) -> None:
-        if turn.step_drain_in_progress:
-            return
-        turn.step_drain_in_progress = True
-        try:
+        async with turn.step_drain:
             while turn.pending_step_events:
                 item = turn.pending_step_events.popleft()
                 if turn.stop_requested:
@@ -1207,9 +1222,8 @@ class ChatService:
                 if isinstance(item, DeltaEvent):
                     await self._event_publisher.publish_delta(item)
                 else:
+                    turn.published_steps[item.step.step_id] = item.step
                     await self._event_publisher.publish_step(item)
-        finally:
-            turn.step_drain_in_progress = False
 
     def _arm_flush_timer(
         self,

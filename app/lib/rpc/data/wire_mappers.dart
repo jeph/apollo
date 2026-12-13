@@ -487,6 +487,14 @@ DeltaServerEvent deltaServerEventFromWire(DeltaEventParams wire) {
   );
 }
 
+Iterable<StepServerEvent> activityEventsFromWire(Object? params) {
+  final batch = _tryParseJson(
+    tryAsStringKeyedMap(params),
+    ActivityEventParams.fromJson,
+  );
+  return batch?.steps.map(stepServerEventFromWire) ?? const [];
+}
+
 StepServerEvent stepServerEventFromWire(StepEventParams wire) {
   return StepServerEvent(
     conversationId: wire.conversationId,

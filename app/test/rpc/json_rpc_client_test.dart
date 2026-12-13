@@ -27,6 +27,16 @@ import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 
 import '../support/memory_transport.dart';
 
+const Map<String, Object> _completedTool = {
+  'conversation_id': 'trip',
+  'step_id': 's',
+  'kind': 'tool',
+  'status': 'completed',
+  'timestamp_ms': 40,
+  'tool_name': 'search',
+  'result': 'café',
+};
+
 final class _FakeConnector implements WebSocketTransportConnector {
   new(this._channel);
 
@@ -72,8 +82,9 @@ Map<String, Object> _hello(json_rpc_2.Parameters _) => const {
 };
 
 Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
-  void Function(json_rpc_2.Peer peer) registerHandlers,
-) async {
+  void Function(json_rpc_2.Peer peer) registerHandlers, {
+  bool visibility = false,
+}) async {
   final keyPair = await generateX25519KeyPair();
   final psk = Uint8List(32);
   final (clientTransport, serverTransport) = makeChannelPair();
@@ -82,7 +93,14 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
     responderPrivateKey: keyPair.privateKey,
     psk: psk,
     registerHandlers: (peer) {
-      peer.registerMethod('hello', _hello);
+      peer.registerMethod(
+        'hello',
+        (json_rpc_2.Parameters params) => {
+          ..._hello(params),
+          if (visibility && params['session_visibility'].asBool)
+            'session_visibility': true,
+        },
+      );
       registerHandlers(peer);
     },
   );
@@ -111,6 +129,96 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
 }
 
 void main() {
+  group('Session visibility over Noise', () {
+    final completed = ChatStepEvent(
+      conversationId: 'trip',
+      step: ActivityStep(
+        stepId: 's',
+        kind: ActivityStepKind.tool,
+        status: ActivityStepStatus.completed,
+        timestamp: DateTime.fromMillisecondsSinceEpoch(40),
+        toolName: 'search',
+        result: 'café',
+      ),
+    );
+
+    test(
+      'should keep streaming without sending updates to a legacy peer',
+      () async {
+        final updates = <Object?>[];
+        final gateway = await _connectChat((peer) {
+          peer
+            ..registerMethod(
+              'visibility',
+              (json_rpc_2.Parameters params) => updates.add(params.value),
+            )
+            ..registerMethod(
+              'commands',
+              (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
+            );
+        });
+        gateway.client.setVisibility(conversationId: 'trip', previews: {});
+        await gateway.client.fetchCommands();
+        expect(updates, isEmpty);
+        final step = gateway.client.events.first;
+        gateway.peer.sendNotification('step', _completedTool);
+        expect(await step, completed);
+      },
+    );
+
+    test(
+      'should send ordered updates and deliver activity before replies',
+      () async {
+        final updates = <Object?>[];
+        final gateway = await _connectChat((peer) {
+          peer
+            ..registerMethod(
+              'visibility',
+              (json_rpc_2.Parameters params) => updates.add(params.value),
+            )
+            ..registerMethod(
+              'commands',
+              (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
+            );
+        }, visibility: true);
+        gateway.client
+          ..setVisibility(conversationId: 'trip', previews: {'train'})
+          ..setVisibility(conversationId: null, previews: {})
+          ..setVisibility(conversationId: 'train', previews: {});
+        await gateway.client.fetchCommands();
+        expect(updates, [
+          {
+            'conversation_id': 'trip',
+            'previews': ['train'],
+          },
+          {'conversation_id': null, 'previews': <String>[]},
+          {'conversation_id': 'train', 'previews': <String>[]},
+        ]);
+        final events = gateway.client.events.take(2).toList();
+        gateway.peer
+          ..sendNotification('activity', {
+            'steps': [_completedTool],
+          })
+          ..sendNotification('message', {
+            'conversation_id': 'trip',
+            'role': 'assistant',
+            'content': 'Done',
+            'timestamp_ms': 42,
+          });
+        expect(await events, [
+          completed,
+          ChatIncomingMessageEvent(
+            IncomingChatMessage(
+              conversationId: 'trip',
+              role: ChatMessageRole.assistant,
+              content: 'Done',
+              createdAt: DateTime.fromMillisecondsSinceEpoch(42),
+            ),
+          ),
+        ]);
+      },
+    );
+  });
   group('Attachments over Noise', () {
     const file = ChatAttachment(
       id: '0123456789abcdef0123456789abcdef',

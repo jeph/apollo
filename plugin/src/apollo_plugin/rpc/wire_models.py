@@ -88,8 +88,29 @@ class WirePromptCloseReason(enum.StrEnum):
     CANCELLED = "cancelled"
 
 
+class VisibilityParams(ApolloWireModel):
+    conversation_id: str | None
+    previews: list[str]
+
+    def to_domain(self) -> rpc_domain.SessionVisibility:
+        try:
+            if self.conversation_id is not None:
+                chat_domain.validate_conversation_id(self.conversation_id)
+            previews = frozenset(
+                chat_domain.validate_conversation_id(item) for item in self.previews
+            )
+        except chat_domain.InvalidChatParamsError as exc:
+            raise rpc_domain.InvalidParamsError(exc.details) from exc
+        return rpc_domain.SessionVisibility(self.conversation_id, previews)
+
+
+class VisibilityResult(ApolloWireModel):
+    pass
+
+
 class HelloParams(ApolloWireModel):
     protocol_version: int
+    session_visibility: bool = False
 
 
 class HelloResult(ApolloWireModel):
@@ -97,6 +118,9 @@ class HelloResult(ApolloWireModel):
     plugin_version: str
     min_protocol_version: int
     max_protocol_version: int
+    session_visibility: bool | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class PairParams(ApolloWireModel):
@@ -544,6 +568,10 @@ class StepEventParams(ApolloWireModel):
     error: str | None = None
 
 
+class ActivityEventParams(ApolloWireModel):
+    steps: list[StepEventParams]
+
+
 class ConversationEventParams(ApolloWireModel):
     conversation_id: str
     action: WireConversationAction
@@ -564,6 +592,9 @@ class RpcErrorData(ApolloWireModel):
 
 class ApolloWireSchema(ApolloWireModel):
     hello_params: HelloParams
+    visibility_params: VisibilityParams
+    visibility_result: VisibilityResult
+    activity_event_params: ActivityEventParams
     hello_result: HelloResult
     pair_params: PairParams
     pair_result: PairResult

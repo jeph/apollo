@@ -2,6 +2,7 @@ const apolloProtocolVersion = 1;
 const int rpcAttachmentChunkBytes = 1024 * 1024;
 
 const rpcMethodHello = 'hello';
+const rpcMethodVisibility = 'visibility';
 const rpcMethodPair = 'pair';
 const rpcMethodBeginPush = 'begin_push';
 const rpcMethodConfirmPush = 'confirm_push';
@@ -25,6 +26,7 @@ const rpcEventMessage = 'message';
 const rpcEventPendingMessage = 'pending_message';
 const rpcEventDelta = 'delta';
 const rpcEventStep = 'step';
+const rpcEventActivity = 'activity';
 const rpcEventConversation = 'conversation';
 const rpcEventInbox = 'inbox';
 const rpcEventPrompt = 'prompt';

@@ -111,6 +111,14 @@ final class ChatService {
   int _backgroundSyncGeneration = 0;
   bool _disposed = false;
 
+  void setVisibility({
+    required String? conversationId,
+    required Set<String> previews,
+  }) => _gatewayClient.setVisibility(
+    conversationId: conversationId,
+    previews: previews,
+  );
+
   Stream<List<InboxCard>> watchInbox() => _localStore.watchInbox();
 
   Future<void> markInboxRead(int throughId) async {

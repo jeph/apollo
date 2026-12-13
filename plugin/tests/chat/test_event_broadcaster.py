@@ -44,6 +44,102 @@ class _SlowEventSender:
 
 
 class TestSessionEventHubAndPublisher:
+    def test_should_order_a_promotion_before_live_text_and_cancel_stale_previews(
+        self,
+    ) -> None:
+        async def run() -> None:
+            hub = event_broadcaster.SessionEventHub()
+            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            gate = asyncio.Event()
+            phone = _SlowEventSender(gate)
+            hub.set_catchup_events_factory(
+                tuple,
+                stream_snapshot=lambda key: chat_domain.DeltaEvent(
+                    key, "A", 1, reset=True
+                ),
+            )
+            await hub.register(phone, filtered=True)
+            select = rpc_domain.SessionVisibility("trip")
+            preview = rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
+            promotion = asyncio.create_task(hub.set_visibility(phone, select))
+            await asyncio.sleep(0)
+            update = asyncio.create_task(
+                publisher.publish_delta(chat_domain.DeltaEvent("trip", "B", 2))
+            )
+            await asyncio.sleep(0)
+            gate.set()
+            await asyncio.gather(promotion, update)
+            await hub.set_visibility(phone, preview)
+            await publisher.publish_delta(chat_domain.DeltaEvent("trip", "hidden", 3))
+            await hub.set_visibility(phone, rpc_domain.SessionVisibility())
+            await hub.set_visibility(phone, select)
+            await publisher.publish_delta(chat_domain.DeltaEvent("trip", "C", 4))
+            assert [
+                (params["delta"], params["reset"]) for _, params in phone.events
+            ] == [
+                ("A", True),
+                ("B", False),
+                ("A", True),
+                ("A", True),
+                ("C", False),
+            ]
+
+        asyncio.run(run())
+
+    def test_should_bound_preview_bursts_and_keep_essential_events_for_every_session(
+        self,
+    ) -> None:
+        async def run() -> None:
+            hub = event_broadcaster.SessionEventHub()
+            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            full, preview, background = (_RecordingEventSender() for _ in range(3))
+            for phone in (full, preview, background):
+                await hub.register(phone, filtered=True)
+            await hub.set_visibility(full, rpc_domain.SessionVisibility("trip"))
+            await hub.set_visibility(
+                preview, rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
+            )
+            await publisher.publish_turn(
+                chat_domain.TurnEvent("trip", chat_domain.TurnStatus.STARTED, 1)
+            )
+            for index in range(100):
+                await publisher.publish_delta(
+                    chat_domain.DeltaEvent("trip", "é", index)
+                )
+            for method in ("prompt", "prompt_closed", "inbox", "pending_message"):
+                await hub.broadcast(method, {"conversation_id": "trip"})
+            await publisher.publish_message(
+                chat_domain.ChatMessageEvent(
+                    "trip", chat_domain.MessageRole.ASSISTANT, "é" * 100, 101
+                )
+            )
+            await publisher.publish_turn(
+                chat_domain.TurnEvent("trip", chat_domain.TurnStatus.FINISHED, 102)
+            )
+            assert [name for name, _ in background.events] == [
+                "turn",
+                "prompt",
+                "prompt_closed",
+                "inbox",
+                "pending_message",
+                "message",
+                "turn",
+            ]
+            assert [
+                event for event in full.events if event[0] != "delta"
+            ] == background.events
+            assert [
+                event for event in preview.events if event[0] != "delta"
+            ] == background.events
+            assert [
+                params["delta"] for name, params in full.events if name == "delta"
+            ] == ["é"] * 100
+            assert [
+                params["delta"] for name, params in preview.events if name == "delta"
+            ] == ["é"]
+
+        asyncio.run(run())
+
     def test_should_broadcast_turn_and_message_events_to_all_healthy_sessions(
         self,
     ) -> None:
@@ -142,7 +238,8 @@ class TestSessionEventHubAndPublisher:
                 ),
             ]
             hub.set_catchup_events_factory(
-                lambda: publisher.build_catchup_events(
+                stream_snapshot=lambda _: None,
+                factory=lambda: publisher.build_catchup_events(
                     snapshots,
                     timestamp_ms=1_700_000_000_500,
                 ),

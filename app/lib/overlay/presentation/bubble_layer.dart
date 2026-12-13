@@ -59,6 +59,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _host.removeListener(_visibilityChanged);
+    widget.primary.visibility.overlay(null, expanded: false);
     widget.primary.removeListener(_scheduleRender);
     unawaited(_selections.cancel());
     unawaited(_closures.cancel());
@@ -210,6 +211,10 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     _covered = ModalRoute.isCurrentOf(context) == false;
+    widget.primary.visibility.overlay(
+      _covered ? null : _overlay?.activeConversationId,
+      expanded: _visible,
+    );
     _scheduleRender();
     return Stack(
       fit: StackFit.expand,

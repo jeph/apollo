@@ -9,6 +9,11 @@ import 'package:apollo/rpc/domain/rpc_models.dart';
 abstract interface class ApolloRpcClient {
   Future<HelloInfo> hello({int protocolVersion = apolloProtocolVersion});
 
+  void setVisibility({
+    required String? conversationId,
+    required Set<String> previews,
+  });
+
   Future<PairCredentials> pair({required String deviceName});
 
   Future<bool> beginPush({required String fid, required String requestId});

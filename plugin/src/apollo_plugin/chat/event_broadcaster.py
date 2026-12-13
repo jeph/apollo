@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
-from typing import TYPE_CHECKING
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, TypeAlias
 
+from apollo_plugin.chat import conversations
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.prompts import domain as prompts_domain
@@ -15,9 +18,9 @@ from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import wire_models
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine, Mapping, Sequence
+    from collections.abc import Callable, Coroutine, Sequence
 
-    from apollo_plugin.chat import activity, conversations
+    from apollo_plugin.chat import activity
 
 _LOGGER = logging.getLogger(__name__)
 _BROADCAST_DELIVERY_ERRORS = (
@@ -28,46 +31,143 @@ _BROADCAST_DELIVERY_ERRORS = (
 )
 
 
+_Event: TypeAlias = tuple[str, Mapping[str, object]]
+_PREVIEW_INTERVAL = 0.5
+_ACTIVITY_BATCH_SIZE = 16
+
+
+@dataclasses.dataclass
+class _Preview:
+    text: str = ""
+    latest: Mapping[str, object] = dataclasses.field(default_factory=dict)
+    last_sent: str | None = None
+    next_update: float = 0
+    pending: asyncio.Task[None] | None = None
+
+    def event(self, now: float) -> _Event:
+        self.next_update = now + _PREVIEW_INTERVAL
+        self.last_sent = self.text
+        return (
+            rpc_domain.EVENT_DELTA,
+            {
+                **self.latest,
+                "delta": conversations.message_preview(self.text),
+                "reset": True,
+            },
+        )
+
+    def cancel(self) -> None:
+        if self.pending is not None:
+            self.pending.cancel()
+            self.pending = None
+
+
 class _SessionSlot:
-    def __init__(self, sender: rpc_domain.EventSender) -> None:
+    def __init__(self, sender: rpc_domain.EventSender, *, filtered: bool) -> None:
         self.sender = sender
         self.lock = asyncio.Lock()
+        self.visibility = rpc_domain.SessionVisibility() if filtered else None
+        self.previews: dict[str, _Preview] = {}
+        self.missed: dict[str, dict[str, Mapping[str, object]]] = {}
+
+    def clear(self, conversation_id: str) -> None:
+        self.missed.pop(conversation_id, None)
+        preview = self.previews.pop(conversation_id, None)
+        if preview is not None:
+            preview.cancel()
+
+    def activity(self, conversation_id: str) -> list[_Event]:
+        missed = self.missed.pop(conversation_id, None)
+        if missed is None:
+            return []
+        steps = list(missed.values())
+        return [
+            (
+                rpc_domain.EVENT_ACTIVITY,
+                {"steps": steps[index : index + _ACTIVITY_BATCH_SIZE]},
+            )
+            for index in range(0, len(steps), _ACTIVITY_BATCH_SIZE)
+        ]
 
 
 class SessionEventHub:
-    def __init__(
-        self,
-        *,
-        pushes: push_service.PushService | None = None,
-        catchup_events_factory: (
-            Callable[[], Sequence[tuple[str, Mapping[str, object]]]] | None
-        ) = None,
-    ) -> None:
+    def __init__(self, *, pushes: push_service.PushService | None = None) -> None:
         self._pushes = pushes
         self._slots: list[_SessionSlot] = []
-        self._catchup_events_factory = catchup_events_factory
+        self._catchup_events_factory: Callable[[], Sequence[_Event]] | None = None
+        self._stream_snapshot: Callable[[str], chat_domain.DeltaEvent | None] | None = (
+            None
+        )
 
     def set_catchup_events_factory(
         self,
-        factory: Callable[[], Sequence[tuple[str, Mapping[str, object]]]] | None,
+        factory: Callable[[], Sequence[_Event]],
+        *,
+        stream_snapshot: Callable[[str], chat_domain.DeltaEvent | None],
     ) -> None:
         self._catchup_events_factory = factory
+        self._stream_snapshot = stream_snapshot
 
     @property
     def active_session_count(self) -> int:
         return len(self._slots)
 
-    async def register(self, sender: rpc_domain.EventSender) -> None:
-        if any(slot.sender is sender for slot in self._slots):
+    async def register(
+        self, sender: rpc_domain.EventSender, *, filtered: bool = False
+    ) -> None:
+        if self._slot(sender) is not None:
             return
+        slot = _SessionSlot(sender, filtered=filtered)
+        self._slots.append(slot)
+        if self._catchup_events_factory is None:
+            return
+        events: list[_Event] = []
+        for method, params in self._catchup_events_factory():
+            events.extend(self._route(slot, method, params))
+        await self._deliver(slot, events)
 
-        slot = _SessionSlot(sender)
-        async with slot.lock:
-            self._slots.append(slot)
-            await self._send_catchup_events(slot)
+    def _slot(self, sender: rpc_domain.EventSender) -> _SessionSlot | None:
+        return next((item for item in self._slots if item.sender is sender), None)
 
     def unregister(self, sender: rpc_domain.EventSender) -> None:
-        self._slots = [slot for slot in self._slots if slot.sender is not sender]
+        slot = self._slot(sender)
+        if slot is None:
+            return
+        self._slots.remove(slot)
+        for preview in slot.previews.values():
+            preview.cancel()
+
+    async def set_visibility(
+        self, sender: rpc_domain.EventSender, visibility: rpc_domain.SessionVisibility
+    ) -> None:
+        slot = self._slot(sender)
+        if slot is None or slot.visibility is None or slot.visibility == visibility:
+            return
+        previous = slot.visibility
+        slot.visibility = visibility
+        for key in slot.previews.keys() - visibility.previews:
+            slot.previews.pop(key).cancel()
+        selected = visibility.conversation_id
+        if selected is not None and selected in slot.previews:
+            slot.previews.pop(selected).cancel()
+        events: list[_Event] = []
+        if selected is not None and selected != previous.conversation_id:
+            events.extend(slot.activity(selected))
+            if (
+                self._stream_snapshot is not None
+                and (delta := self._stream_snapshot(selected)) is not None
+            ):
+                events.append((rpc_domain.EVENT_DELTA, _delta_payload(delta)))
+        for key in visibility.previews - slot.previews.keys():
+            if key == selected or self._stream_snapshot is None:
+                continue
+            delta = self._stream_snapshot(key)
+            if delta is not None:
+                events.extend(
+                    self._route(slot, rpc_domain.EVENT_DELTA, _delta_payload(delta))
+                )
+        if events:
+            await asyncio.create_task(self._deliver(slot, events))
 
     def notify(self, notice: push_service.Notice) -> str | None:
         if self._pushes is None:
@@ -92,56 +192,99 @@ class SessionEventHub:
         method: str,
         params: Mapping[str, object],
     ) -> None:
-        slots = list(self._slots)
-        if not slots:
-            return
-        await asyncio.gather(
-            *(self._deliver_to_slot(slot, method, params) for slot in slots),
-        )
+        deliveries: list[Coroutine[object, object, None]] = []
+        for slot in self._slots:
+            events = self._route(slot, method, params)
+            if events:
+                deliveries.append(self._deliver(slot, events))
+        if deliveries:
+            await asyncio.gather(*deliveries)
 
-    async def _send_catchup_events(self, slot: _SessionSlot) -> None:
-        if self._catchup_events_factory is None:
-            return
-        for method, params in tuple(self._catchup_events_factory()):
-            delivered = await self._try_send_locked(
-                slot,
-                method,
-                params,
-                kind="catch-up",
-            )
-            if not delivered:
+    def _route(
+        self, slot: _SessionSlot, method: str, params: Mapping[str, object]
+    ) -> Sequence[_Event]:
+        visibility = slot.visibility
+        key = params.get("conversation_id")
+        if visibility is None or not isinstance(key, str):
+            return ((method, params),)
+        if method == rpc_domain.EVENT_TURN or (
+            method == rpc_domain.EVENT_CONVERSATION
+            and params.get("action") == wire_models.WireConversationAction.DELETED
+        ):
+            slot.clear(key)
+        if (
+            method == rpc_domain.EVENT_MESSAGE
+            and params.get("role") == wire_models.WireMessageRole.ASSISTANT
+        ):
+            history = slot.activity(key)
+            slot.clear(key)
+            history.append((method, params))
+            return history
+        if key == visibility.conversation_id or method not in (
+            rpc_domain.EVENT_STEP,
+            rpc_domain.EVENT_DELTA,
+        ):
+            return ((method, params),)
+        if method == rpc_domain.EVENT_STEP:
+            slot.missed.setdefault(key, {})[str(params["step_id"])] = params
+            return ()
+        if key not in visibility.previews:
+            return ()
+        return self._preview(slot, key, params)
+
+    def _preview(
+        self, slot: _SessionSlot, key: str, params: Mapping[str, object]
+    ) -> Sequence[_Event]:
+        preview = slot.previews.get(key)
+        if preview is None:
+            preview = slot.previews[key] = _Preview()
+        if params["reset"]:
+            preview.text = ""
+        remaining = conversations.MAX_PREVIEW_LENGTH + 1 - len(preview.text)
+        if remaining <= 0:
+            return ()
+        preview.text += str(params["delta"])[:remaining]
+        preview.latest = params
+        if preview.pending is not None or preview.text == preview.last_sent:
+            return ()
+        now = asyncio.get_running_loop().time()
+        if now < preview.next_update:
+            preview.pending = asyncio.create_task(self._flush_preview(slot, preview))
+            return ()
+        return (preview.event(now),)
+
+    async def _flush_preview(self, slot: _SessionSlot, preview: _Preview) -> None:
+        loop = asyncio.get_running_loop()
+        await asyncio.sleep(preview.next_update - loop.time())
+        async with slot.lock:
+            preview.pending = None
+            if preview.text != preview.last_sent:
+                await self._send(slot, [preview.event(loop.time())])
+
+    async def _deliver(self, slot: _SessionSlot, events: Sequence[_Event]) -> None:
+        async with slot.lock:
+            await self._send(slot, events)
+
+    async def _send(self, slot: _SessionSlot, events: Sequence[_Event]) -> None:
+        for method, params in events:
+            if slot not in self._slots:
+                return
+            try:
+                await slot.sender.send_event(method, params)
+            except _BROADCAST_DELIVERY_ERRORS as exc:
+                _LOGGER.warning(
+                    "failed to send %s event to a connected device: %s", method, exc
+                )
                 return
 
-    async def _deliver_to_slot(
-        self,
-        slot: _SessionSlot,
-        method: str,
-        params: Mapping[str, object],
-    ) -> None:
-        async with slot.lock:
-            await self._try_send_locked(slot, method, params, kind="broadcast")
 
-    async def _try_send_locked(
-        self,
-        slot: _SessionSlot,
-        method: str,
-        params: Mapping[str, object],
-        *,
-        kind: str,
-    ) -> bool:
-        if slot not in self._slots:
-            return False
-        try:
-            await slot.sender.send_event(method, params)
-        except _BROADCAST_DELIVERY_ERRORS as exc:
-            _LOGGER.warning(
-                "failed to send %s %s event to a connected device: %s",
-                kind,
-                method,
-                exc,
-            )
-            return False
-        return True
+def _delta_payload(event: chat_domain.DeltaEvent) -> Mapping[str, object]:
+    return wire_models.DeltaEventParams(
+        conversation_id=event.conversation_id,
+        delta=event.delta,
+        timestamp_ms=event.timestamp_ms,
+        reset=event.reset,
+    ).model_dump(mode="json")
 
 
 class _TaskTimerHandle:
@@ -264,16 +407,7 @@ class RpcChatEventPublisher:
         )
 
     async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
-        wire_payload = wire_models.DeltaEventParams(
-            conversation_id=event.conversation_id,
-            delta=event.delta,
-            timestamp_ms=event.timestamp_ms,
-            reset=event.reset,
-        )
-        await self._hub.broadcast(
-            rpc_domain.EVENT_DELTA,
-            wire_payload.model_dump(mode="json"),
-        )
+        await self._hub.broadcast(rpc_domain.EVENT_DELTA, _delta_payload(event))
 
     async def publish_step(self, event: activity.StepEvent) -> None:
         wire_payload = _step_event_wire_payload(event.conversation_id, event.step)

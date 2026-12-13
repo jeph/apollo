@@ -323,7 +323,8 @@ class _Harness:
         self.chat_service: chat_domain.ChatService = chat_service_holder[0]
         chat_svc = self.chat_service
         self.event_hub.set_catchup_events_factory(
-            lambda: self.event_publisher.build_catchup_events(
+            stream_snapshot=chat_svc.stream_snapshot,
+            factory=lambda: self.event_publisher.build_catchup_events(
                 chat_svc.snapshot_active_turns(),
                 active_prompts=self.prompt_service.list_active_prompts(),
                 timestamp_ms=_FIXED_TIME_MS,

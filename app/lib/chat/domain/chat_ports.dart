@@ -658,6 +658,11 @@ abstract interface class PushChannel {
 }
 
 abstract interface class ChatGatewayClient {
+  void setVisibility({
+    required String? conversationId,
+    required Set<String> previews,
+  });
+
   Stream<ChatGatewayEvent> get events;
 
   Stream<ChatGatewayConnectionState> get connectionStates;

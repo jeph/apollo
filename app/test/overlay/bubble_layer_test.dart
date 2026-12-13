@@ -190,6 +190,29 @@ void main() {
       await settleLiveStreams(tester, settleAnimations: false);
       expect(stack.gatewayClient.sentMessages.single.text, 'Tokyo train');
     });
+    testWidgets(
+      'should switch streaming between the expanded bubble and main chat',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await launch(tester);
+        stack.controller.openConversation('main');
+        await settleLiveStreams(tester);
+        expect(stack.gatewayClient.visibleConversation, 'main');
+        await event(tester, 'visibility', true);
+        expect(stack.gatewayClient.visibleConversation, isNull);
+        await event(tester, 'select', 'trip');
+        expect(stack.gatewayClient.visibleConversation, 'trip');
+        await event(tester, 'select', 'train');
+        expect(stack.gatewayClient.visibleConversation, 'train');
+        await event(tester, 'select', '');
+        expect(stack.gatewayClient.visibleConversation, isNull);
+        await event(tester, 'visibility', false);
+        expect(stack.gatewayClient.visibleConversation, 'main');
+      },
+    );
+
     testWidgets('should keep a reply draft until its bubble closes', (
       tester,
     ) async {

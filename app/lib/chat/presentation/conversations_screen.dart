@@ -13,6 +13,7 @@ import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dar
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
@@ -38,12 +39,14 @@ class ConversationsScreen extends StatefulWidget {
     this.onOpenSettings,
     this.onOpenInbox,
     this.searchFocus,
+    this.bubble = false,
     this.onCloseMenu,
     this.onCollapseSidebar,
     super.key,
   });
 
   final ChatController chatController;
+  final bool bubble;
   final ValueChanged<String> onSelectConversation;
   final VoidCallback? onOpenInbox;
   final FocusNode? searchFocus;
@@ -322,6 +325,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             for (final conversation in section.conversations)
               _ConversationListTile(
                 key: ValueKey<String>('conversation-row-${conversation.id}'),
+                visibility: widget.chatController.visibility,
+                bubble: widget.bubble,
                 conversation: conversation,
                 now: now,
                 selected: sidebar ? activeId == conversation.id : null,
@@ -787,6 +792,8 @@ class _InboxTile extends StatelessWidget {
 
 class _ConversationListTile extends StatelessWidget {
   const new({
+    required this.visibility,
+    required this.bubble,
     required this.conversation,
     required this.now,
     required this.selected,
@@ -802,6 +809,8 @@ class _ConversationListTile extends StatelessWidget {
     super.key,
   });
 
+  final ChatVisibility visibility;
+  final bool bubble;
   final Conversation conversation;
   final DateTime now;
   final bool? selected;
@@ -874,7 +883,7 @@ class _ConversationListTile extends StatelessWidget {
           ? 14
           : 18,
     );
-    return Semantics(
+    final tile = Semantics(
       button: true,
       selected: selected,
       customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
@@ -911,6 +920,13 @@ class _ConversationListTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!isWorking || prompt != null) return tile;
+    return PreviewVisibility(
+      visibility: visibility,
+      conversationId: conversation.id,
+      bubble: bubble,
+      child: tile,
     );
   }
 }

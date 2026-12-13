@@ -16,6 +16,7 @@ MAX_SUPPORTED_PROTOCOL_VERSION = 1
 MAX_DEVICE_NAME_LENGTH = 128
 
 METHOD_HELLO = "hello"
+METHOD_VISIBILITY = "visibility"
 METHOD_PAIR = "pair"
 METHOD_BEGIN_PUSH = "begin_push"
 METHOD_CONFIRM_PUSH = "confirm_push"
@@ -39,6 +40,7 @@ EVENT_MESSAGE = "message"
 EVENT_PENDING_MESSAGE = "pending_message"
 EVENT_DELTA = "delta"
 EVENT_STEP = "step"
+EVENT_ACTIVITY = "activity"
 EVENT_CONVERSATION = "conversation"
 EVENT_INBOX = "inbox"
 EVENT_PROMPT = "prompt"
@@ -635,8 +637,20 @@ class EventSender(Protocol):
     ) -> None: ...
 
 
+@dataclasses.dataclass(frozen=True)
+class SessionVisibility:
+    conversation_id: str | None = None
+    previews: frozenset[str] = frozenset()
+
+
 class SessionEventObserver(Protocol):
-    async def register(self, sender: EventSender) -> None: ...
+    async def register(
+        self, sender: EventSender, *, filtered: bool = False
+    ) -> None: ...
+
+    async def set_visibility(
+        self, sender: EventSender, visibility: SessionVisibility
+    ) -> None: ...
 
     def unregister(self, sender: EventSender) -> None: ...
 

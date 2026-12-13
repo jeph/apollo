@@ -110,6 +110,7 @@ class BubblePanel extends StatelessWidget {
   Widget _content() {
     if (switcher) {
       return ConversationsScreen(
+        bubble: true,
         chatController: controller,
         onSelectConversation: onSelect,
         onOpenInbox: onOpenInbox,

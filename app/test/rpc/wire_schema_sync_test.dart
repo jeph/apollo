@@ -45,6 +45,7 @@ void main() {
           'plugin_version': '0.1.0-🚀\n"quoted"',
           'min_protocol_version': 1,
           'max_protocol_version': 2,
+          'session_visibility': null,
         }),
       );
     });
