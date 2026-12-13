@@ -39,11 +39,11 @@ Play a voice message in the conversation. Tap or drag the waveform to seek, tap 
 
 ## Releases
 
-Each [GitHub release](https://github.com/jeph/apollo/releases) packages the mobile apps, Hermes plugin and relay from one commit. Download the signed universal APK for Android. The unsigned iOS IPA is for re-signing only. Installation requires provisioning and signing both `io.jeph.apollo` and `io.jeph.apollo.previews` with matching Keychain access. Push delivery also requires authorization for the app's APNs topic. No builds go to TestFlight, the App Store or Google Play.
+Each [GitHub release](https://github.com/jeph/apollo/releases) packages the signed universal Android APK, Hermes plugin and relay from one commit. Releases currently skip iOS and all app stores.
 
 Each release includes the R8 mapping for Android crash reports, the plugin source archive and a pinned Hermes install command. For the relay, use the image digest in the release notes or `ghcr.io/jeph/apollo-relay:<version>` without the `v` prefix. Alternatively, download the `linux-amd64` or `linux-arm64` archive and run `docker load -i <archive>`. The loaded tag ends in `-amd64` or `-arm64`. Supply any push credentials at runtime.
 
-Run `shasum -a 256 -c SHA256SUMS` in a directory containing all six downloads and the checksum file. For public releases, verify an individual download with `gh attestation verify <file> --repo jeph/apollo --signer-workflow jeph/apollo/.github/workflows/release.yml`.
+Run `shasum -a 256 -c SHA256SUMS` in a directory containing all files listed in `SHA256SUMS` and the checksum file itself. For public releases, verify an individual download with `gh attestation verify <file> --repo jeph/apollo --signer-workflow jeph/apollo/.github/workflows/release.yml`.
 
 ### Publishing a release
 
@@ -53,7 +53,7 @@ Before the first promotion, configure GitHub Actions as follows.
 
 1. Protect `main` against deletions, force pushes and unauthorized updates. Restrict release promotions to trusted maintainers. Review workflow, build script and dependency changes on `dev`. Keep fork write tokens and secrets disabled and require approval for outside contributors. Use read-only default workflow permissions.
 2. Create a `release` environment restricted to the `main` branch, with reviewer approval where available. Store the Android release PKCS12 keystore as the base64 secret `ANDROID_RELEASE_KEYSTORE_BASE64` and its shared key and store password as `ANDROID_RELEASE_KEYSTORE_PASSWORD`. Set environment variables `ANDROID_RELEASE_KEY_ALIAS` and `ANDROID_RELEASE_CERT_SHA256` to the signing alias and certificate SHA-256 fingerprint. Keep an offline backup of the key for updates. Use a GitHub plan or repository visibility that supports environment protection before adding secrets.
-3. Set repository Actions variables `ANDROID_GOOGLE_SERVICES_BASE64` and `IOS_GOOGLE_SERVICE_INFO_BASE64` to the single-line base64 contents of the production Firebase **client** files `google-services.json` and `GoogleService-Info.plist`. Both must match `io.jeph.apollo` and the relay's Firebase project. These values ship in the apps. Keep the Firebase service account, push grant key and APNs private key out of Actions.
+3. Set the repository Actions variable `ANDROID_GOOGLE_SERVICES_BASE64` to the single-line base64 contents of the production Firebase **client** file `google-services.json`. It must match `io.jeph.apollo` and the relay's Firebase project. These values ship in the APK. Keep the Firebase service account and push grant key out of Actions.
 4. Allow this repository to publish `ghcr.io/jeph/apollo-relay` with its workflow token. Check the package visibility after the first push if anonymous pulls are intended. Enable immutable releases where available.
 
 ## Install Apollo on the Hermes machine
