@@ -55,9 +55,15 @@ class BubbleService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (preferences.expanded && !preferences.restoring) {
+        preferences.refreshBubble = ::refreshBubble
+        refreshBubble()
+        return START_STICKY
+    }
+
+    private fun refreshBubble() {
+        if (preferences.activityVisible || preferences.expanded || !preferences.enabled) {
             bubble?.hide()
-            return START_STICKY
+            return
         }
 
         val stack = bubble ?: createBubble().also { bubble = it }
@@ -66,13 +72,10 @@ class BubbleService : Service() {
         } catch (error: WindowManager.BadTokenException) {
             Log.w(TAG, "Android rejected the bubble window", error)
             stopSelf()
-            return START_NOT_STICKY
         } catch (error: SecurityException) {
             Log.w(TAG, "Android denied overlay access", error)
             stopSelf()
-            return START_NOT_STICKY
         }
-        return START_STICKY
     }
 
     private fun createBubble(): CollapsedBubble {
@@ -97,6 +100,7 @@ class BubbleService : Service() {
     }
 
     override fun onDestroy() {
+        preferences.refreshBubble = null
         appOps.stopWatchingMode(permissionListener)
         handler.removeCallbacksAndMessages(null)
         bubble?.hide()

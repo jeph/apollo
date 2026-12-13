@@ -7,22 +7,29 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
-import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.min
+import kotlin.math.hypot
 
 internal open class BubbleTrail(context: Context) : View(context) {
     protected val density get() = resources.displayMetrics.density
-    private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        setShadowLayer(8f, 0f, 4f, 0x58000000)
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            0f, 2f, 36f,
+            intArrayOf(0x48000000, 0x40000000, Color.TRANSPARENT),
+            floatArrayOf(0f, 0.7f, 1f),
+            Shader.TileMode.CLAMP,
+        )
     }
+    private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.DEFAULT_BOLD
@@ -33,7 +40,8 @@ internal open class BubbleTrail(context: Context) : View(context) {
         strokeWidth = 1f
         color = 0x40CDD6F4
     }
-    private lateinit var velocity: VelocityTracker
+    protected lateinit var velocity: VelocityTracker
+        private set
     private var followers = emptyList<Follower>()
     private var leader: String? = null
     private var badge = ""
@@ -51,13 +59,11 @@ internal open class BubbleTrail(context: Context) : View(context) {
     private var startY = 0f
     private var hint = ""
 
-    init {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) setLayerType(LAYER_TYPE_SOFTWARE, null)
-    }
+    private var dim = 0f
 
     fun faces(glyph: String?, threads: List<BubbleThread>, unread: Int) {
         leader = glyph
-        followers = threads.map { Follower(it.glyph) }
+        followers = List(minOf(threads.size, 2)) { Follower(threads[it].glyph) }
         badge = when {
             unread <= 0 -> ""
             unread > 99 -> "99+"
@@ -74,7 +80,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun offset(index: Int) = direction * min(index + 1, 2) * 7f
+    private fun offset(index: Int) = direction * (index + 1) * 7f
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -96,6 +102,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         event.offsetLocation(dx, dy)
         velocity.addMovement(event)
         event.offsetLocation(-dx, -dy)
+        if (event.actionMasked == MotionEvent.ACTION_UP) velocity.computeCurrentVelocity(1000)
     }
 
     fun begin(width: Int, bottom: Int) {
@@ -130,7 +137,6 @@ internal open class BubbleTrail(context: Context) : View(context) {
         right: Boolean,
         done: (Boolean) -> Unit,
     ): Boolean {
-        velocity.computeCurrentVelocity(1000)
         val fling = event.rawY - startY > 48 * density &&
             velocity.yVelocity > 1200 * density && velocity.yVelocity > abs(velocity.xVelocity)
         val remove = event.actionMasked == MotionEvent.ACTION_UP && (hit || fling)
@@ -140,14 +146,28 @@ internal open class BubbleTrail(context: Context) : View(context) {
         val toY = if (remove) targetY else y / density
         direction = if (right) -1f else 1f
         dragging = false
+        val dx = toX - fromX
+        val dy = toY - fromY
+        val distance = hypot(dx, dy)
+        val initialDim = dim
+        val millis = if (remove) 180L else (155L + (distance * 0.24f).toLong()).coerceAtMost(360L)
+        val speed = if (event.actionMasked == MotionEvent.ACTION_UP && distance > 0f) {
+            (velocity.xVelocity * dx + velocity.yVelocity * dy) / (density * distance)
+        } else {
+            0f
+        }
+        val slope = (speed * millis / (1000f * distance.coerceAtLeast(1f))).coerceIn(0f, 3f)
         val animation = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = if (remove) 160 else 240
-            interpolator = DecelerateInterpolator(1.5f)
+            duration = millis
+            interpolator = LinearInterpolator()
             addUpdateListener {
                 val t = it.animatedFraction
-                gather = t * t * t
-                centerX = fromX + (toX - fromX) * t
-                centerY = fromY + (toY - fromY) * t
+                val rest = 1f - t
+                val progress = t * (t * (3f - 2f * t) + slope * rest * rest)
+                gather = t * t
+                centerX = fromX + dx * progress
+                centerY = fromY + dy * progress
+                dim = initialDim * rest
                 if (remove) size = 1f - t * t
                 invalidate()
             }
@@ -167,6 +187,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
 
     fun reset() {
         gather = 0f
+        dim = 0f
         release?.removeAllListeners()
         release?.cancel()
         release = null
@@ -178,12 +199,13 @@ internal open class BubbleTrail(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.scale(density, density)
-        if (dragging || release != null) canvas.drawColor(0x550a080e)
-        if (dragging) drawTarget(canvas)
         val now = drawingTime
         val dt = if (lastFrame == 0L) 0f else (now - lastFrame).coerceAtMost(64) / 1000f
         lastFrame = now
-        var moving = false
+        if (dragging) dim = (dim + dt * 8f).coerceAtMost(1f)
+        if (dim > 0f) canvas.drawColor(Color.argb((85 * dim).toInt(), 10, 8, 14))
+        if (dragging) drawTarget(canvas)
+        var moving = dragging && dim < 1f
         for (i in followers.indices.reversed()) {
             val face = followers[i]
             if (face.step(centerX + offset(i), centerY, dt, 37f / (1f + i * 0.55f))) {
@@ -194,13 +216,14 @@ internal open class BubbleTrail(context: Context) : View(context) {
             drawFace(canvas, x, y, face.glyph, size * if (i == 0) 0.94f else 0.88f)
         }
         drawFace(canvas, centerX, centerY, leader, size)
-        if (moving && (dragging || release != null)) postInvalidateOnAnimation()
+        if (moving && dragging) postInvalidateOnAnimation()
     }
 
     private fun drawFace(canvas: Canvas, x: Float, y: Float, glyph: String?, scale: Float) {
         canvas.save()
         canvas.translate(x, y)
         canvas.scale(scale, scale)
+        canvas.drawCircle(0f, 2f, 36f, shadow)
         disc.color = if (glyph == null) 0xff1e1e2e.toInt() else 0xff45475a.toInt()
         canvas.drawCircle(0f, 0f, 28f, disc)
         canvas.drawCircle(0f, 0f, 28f, rim)

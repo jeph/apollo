@@ -225,9 +225,10 @@ class _BubbleSection extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final description = controller.enabled
-            ? 'Tap the Apollo bubble to chat over other apps.'
+            ? 'Leave Apollo to see the bubble. Flick it left or right to '
+                  'switch sides.'
             : 'Turn on “Display over other apps” for Apollo in Android '
-                  'settings to keep the bubble on screen.';
+                  'settings to chat over other apps.';
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

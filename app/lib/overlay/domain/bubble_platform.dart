@@ -1,6 +1,7 @@
 typedef BubbleState = ({bool enabled, bool expanded});
 
-typedef BubblePanel = ({String? selected, bool dark, int top});
+typedef PanelBounds = ({int left, int top, int width});
+typedef BubblePanel = ({String? selected, bool dark, PanelBounds bounds});
 
 enum BubbleFailure implements Exception { unavailable, failed }
 

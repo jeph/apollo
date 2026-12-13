@@ -32,41 +32,8 @@ class BubblePanel extends StatefulWidget {
   State<BubblePanel> createState() => _BubblePanelState();
 }
 
-class _PanelSurface extends StatelessWidget {
-  const new({
-    required this.closing,
-    required this.transparent,
-    required this.child,
-  });
-
-  final bool closing;
-  final bool transparent;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : Duration(milliseconds: closing ? 180 : 220),
-    curve: Curves.easeOutCubic,
-    tween: Tween(begin: 0.86, end: closing ? 0.86 : 1),
-    builder: (_, scale, child) => Transform.scale(
-      scale: scale,
-      alignment: Alignment.topCenter,
-      child: child,
-    ),
-    child: Material(
-      color: transparent ? Colors.transparent : context.apolloColors.bg,
-      borderRadius: BorderRadius.circular(32),
-      clipBehavior: Clip.antiAlias,
-      child: child,
-    ),
-  );
-}
-
 class _BubblePanelState extends State<BubblePanel> {
   bool _full = false;
-  bool _closing = false;
   double _drag = 0;
   ChatController get _chat => widget.controller;
   bool get _thread =>
@@ -88,12 +55,6 @@ class _BubblePanelState extends State<BubblePanel> {
       setState(() => _full = false);
       return;
     }
-    _dismiss();
-  }
-
-  void _dismiss() {
-    if (_closing) return;
-    setState(() => _closing = true);
     widget.onDismiss();
   }
 
@@ -121,7 +82,7 @@ class _BubblePanelState extends State<BubblePanel> {
         children: [
           Positioned.fill(
             child: GestureDetector(
-              onTap: _dismiss,
+              onTap: widget.onDismiss,
               child: ColoredBox(color: context.apolloColors.scrim),
             ),
           ),
@@ -148,9 +109,10 @@ class _BubblePanelState extends State<BubblePanel> {
                       viewInsets: EdgeInsets.zero,
                       viewPadding: EdgeInsets.zero,
                     ),
-                    child: _PanelSurface(
-                      closing: _closing,
-                      transparent: _new,
+                    child: Material(
+                      color: context.apolloColors.bg,
+                      borderRadius: BorderRadius.circular(32),
+                      clipBehavior: Clip.antiAlias,
                       child: _content(limit),
                     ),
                   ),

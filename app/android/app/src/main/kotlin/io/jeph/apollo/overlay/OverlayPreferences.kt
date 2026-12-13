@@ -37,7 +37,13 @@ class OverlayPreferences(context: Context) {
         }
 
     var expanded = false
-    var restoring = false
+    var activityVisible = false
+        set(value) {
+            if (field == value) return
+            field = value
+            refreshBubble?.invoke()
+        }
+    var refreshBubble: (() -> Unit)? = null
     val anchor = PointF()
     var threads = emptyList<BubbleThread>()
     var onDisabled: (() -> Unit)? = null

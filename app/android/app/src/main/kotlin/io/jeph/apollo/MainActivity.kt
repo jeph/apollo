@@ -46,6 +46,11 @@ class MainActivity : FlutterActivity() {
         updates?.launch(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        overlay.start()
+    }
+
     override fun onResume() {
         super.onResume()
         overlay.resume()

@@ -3,11 +3,14 @@ package io.jeph.apollo.overlay
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.PathShape
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -30,6 +33,8 @@ class BubbleStrip(
     private val diameter = dp(56)
     private val gap = dp(12)
     private val edge = dp(16)
+    private val pointerWidth = dp(24)
+    private val pointerHeight = dp(8)
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val row = LinearLayout(context).apply {
         clipChildren = false
@@ -42,7 +47,15 @@ class BubbleStrip(
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, diameter))
         setOnScrollChangeListener { _, _, _, _, _ -> alignIndicators() }
     }
-    private val pointer = View(context).apply { rotation = 45f }
+    private val pointer = View(context).apply {
+        val path = Path().apply {
+            moveTo(0f, 8f)
+            cubicTo(5f, 8f, 8f, 0f, 12f, 0f)
+            cubicTo(16f, 0f, 19f, 8f, 24f, 8f)
+            close()
+        }
+        background = ShapeDrawable(PathShape(path, 24f, 8f))
+    }
     private val badge = label(12.5f).apply {
         setTypeface(null, Typeface.BOLD)
         minWidth = dp(24)
@@ -64,8 +77,8 @@ class BubbleStrip(
 
     init {
         clipChildren = false
-        addView(scroll, LayoutParams(LayoutParams.WRAP_CONTENT, diameter))
-        addView(pointer, edge, edge)
+        addView(scroll, LayoutParams(LayoutParams.WRAP_CONTENT, diameter, Gravity.LEFT))
+        addView(pointer, pointerWidth, pointerHeight)
         addView(badge, LayoutParams.WRAP_CONTENT, dp(24))
         addView(trail, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
     }
@@ -82,7 +95,7 @@ class BubbleStrip(
                 addBubble(thread.id, thread.title, thread.glyph)
             }
             addBubble(null, "New conversation", "+")
-            pointer.background = rounded(panelColor, dp(3))
+            pointer.background.setTint(panelColor)
             badge.background = rounded(accent, dp(12))
             badge.setTextColor(if (dark) 0xff11111b.toInt() else Color.WHITE)
         }
@@ -108,10 +121,18 @@ class BubbleStrip(
         requestLayout()
     }
 
-    fun position(panelTop: Int) {
+    fun position(panelLeft: Int, panelTop: Int, panelWidth: Int) {
+        val params = scroll.layoutParams as LayoutParams
+        if (params.leftMargin != panelLeft || params.width != panelWidth) {
+            params.leftMargin = panelLeft
+            params.width = panelWidth
+            scroll.layoutParams = params
+            scroll.clipBounds = Rect(0, -edge, panelWidth, diameter + edge)
+            revealSelection = true
+        }
         scroll.y = (panelTop - gap - diameter).toFloat()
         badge.y = scroll.y - dp(4)
-        pointer.y = panelTop - edge / 2f
+        pointer.y = (panelTop - pointerHeight).toFloat()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -129,8 +150,12 @@ class BubbleStrip(
     private fun alignIndicators() {
         val active = selected ?: return
         val start = scroll.left + row.left - scroll.scrollX
-        pointer.x = start + active.left + (diameter - edge) / 2f
+        val center = start + active.left + diameter / 2f
+        val margin = edge + diameter / 2f
+        pointer.x = center - pointerWidth / 2f
+        pointer.alpha = if (center in (scroll.left + margin)..(scroll.right - margin)) 1f else 0f
         badge.x = (start + row.getChildAt(0).right + dp(4) - badge.width).toFloat()
+        badge.alpha = if (badge.x >= scroll.left && badge.x + badge.width <= scroll.right) 1f else 0f
     }
 
     private fun addBubble(id: String?, description: String, glyph: String) {
@@ -220,6 +245,7 @@ class BubbleStrip(
 
     private fun bubbleAt(x: Float, y: Float): View? {
         if (y < scroll.y || y >= scroll.y + diameter) return null
+        if (x < scroll.left || x >= scroll.right) return null
         val local = x - scroll.left - row.left + scroll.scrollX
         val slot = ((local - edge) / (diameter + gap)).toInt()
         val index = if (row.layoutDirection == LAYOUT_DIRECTION_RTL) {

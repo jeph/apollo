@@ -51,12 +51,12 @@ final class BubbleController extends ChangeNotifier
     required String? selected,
     required int unread,
     required bool dark,
-    required int? panelTop,
+    required PanelBounds? bounds,
   }) async {
     if (!enabled) return;
     BubblePanel? panel;
-    if (expanded && panelTop != null) {
-      panel = (selected: selected, dark: dark, top: panelTop);
+    if (expanded && bounds != null) {
+      panel = (selected: selected, dark: dark, bounds: bounds);
     }
     final frame = (unread: unread, panel: panel, threads: _snapshot(threads));
     if (_lastRender == frame) return;

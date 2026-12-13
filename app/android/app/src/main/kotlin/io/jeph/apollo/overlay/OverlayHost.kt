@@ -22,17 +22,15 @@ class OverlayHost(
     private var strip: BubbleStrip? = null
     private var transition: ValueAnimator? = null
     private var closing = false
-    private var resumed = false
     private var openingSettings = false
     private var pickingFile = false
-    private var returnToApp = false
     private val permitted get() = Settings.canDrawOverlays(activity)
     private val surface get() = activity.findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)
 
     init {
         channel.setMethodCallHandler(::handle)
         preferences.onDisabled = {
-            val background = preferences.expanded && !returnToApp && activity.moveTaskToBack(true)
+            val background = preferences.expanded && activity.moveTaskToBack(true)
             hide(background)
             channel.invokeMethod("disabled", null)
         }
@@ -47,14 +45,17 @@ class OverlayHost(
             channel.invokeMethod("select", "")
             return
         }
-        returnToApp = resumed
         surface.alpha = 0f
         preferences.expanded = true
         channel.invokeMethod("visibility", true)
     }
 
+    fun start() {
+        preferences.activityVisible = true
+    }
+
     fun resume() {
-        resumed = true
+        preferences.activityVisible = true
         if (!preferences.expanded) surface.alpha = 1f
         if (openingSettings) {
             openingSettings = false
@@ -65,7 +66,7 @@ class OverlayHost(
             disable()
             return
         }
-        if (!preferences.expanded) BubbleService.start(activity)
+        if (preferences.refreshBubble == null) BubbleService.start(activity)
     }
 
     private fun hide(background: Boolean = false) {
@@ -76,15 +77,18 @@ class OverlayHost(
         closing = false
         strip?.let { (it.parent as? ViewGroup)?.removeView(it) }
         strip = null
-        surface.alpha = if (background) 0f else 1f
+        surface.apply {
+            alpha = if (background) 0f else 1f
+            scaleX = 1f
+            scaleY = 1f
+        }
         channel.invokeMethod("visibility", false)
-        if (!preferences.restoring && preferences.enabled && permitted) BubbleService.start(activity)
-        preferences.restoring = false
+        if (background) preferences.activityVisible = false
     }
 
     fun stop() {
-        resumed = false
         if (!pickingFile) hide()
+        preferences.activityVisible = false
     }
 
     fun dispose() {
@@ -150,8 +154,8 @@ class OverlayHost(
         if (changed) preferences.threads = threads
         val countChanged = unread != preferences.count
         if (countChanged) preferences.count = unread
-        if ((countChanged || changed) && resumed && !preferences.expanded) {
-            BubbleService.start(activity)
+        if ((countChanged || changed) && !preferences.activityVisible) {
+            preferences.refreshBubble?.invoke()
         }
         if (!preferences.expanded || closing) return
         val top = call.argument<Int>("panelTop")
@@ -159,7 +163,11 @@ class OverlayHost(
         if (top == null) return
         val row = strip ?: attachStrip()
         row.render(threads, call.argument("selected"), unread, call.argument<Boolean>("dark") == true)
-        row.position(top)
+        row.position(
+            requireNotNull(call.argument<Int>("panelLeft")),
+            top,
+            requireNotNull(call.argument<Int>("panelWidth")),
+        )
     }
 
     private fun attachStrip(): BubbleStrip {
@@ -183,7 +191,13 @@ class OverlayHost(
         row.alpha = 0f
         row.post {
             if (strip !== row || closing) return@post
-            BubbleService.start(activity)
+            val location = IntArray(2)
+            val panel = surface
+            panel.getLocationOnScreen(location)
+            row.pivotX = preferences.anchor.x - location[0]
+            row.pivotY = preferences.anchor.y - location[1]
+            panel.pivotX = row.pivotX
+            panel.pivotY = row.pivotY
             animate(row, opening = true)
         }
         return row
@@ -197,20 +211,16 @@ class OverlayHost(
     }
 
     private fun finishClosing() {
-        hide(background = !returnToApp && activity.moveTaskToBack(true))
+        hide(background = activity.moveTaskToBack(true))
     }
 
     private fun animate(row: BubbleStrip, opening: Boolean) {
         transition?.cancel()
-        val location = IntArray(2)
         val panel = surface
-        panel.getLocationOnScreen(location)
-        row.pivotX = preferences.anchor.x - location[0]
-        row.pivotY = preferences.anchor.y - location[1]
         val from = if (opening) 0f else row.alpha
         val to = if (opening) 1f else 0f
         val animator = ValueAnimator.ofFloat(from, to).apply {
-            duration = if (opening) 245 else 205
+            duration = if (opening) 220 else 170
             interpolator = if (opening) {
                 PathInterpolator(0.2f, 0f, 0.2f, 1f)
             } else {
@@ -218,14 +228,13 @@ class OverlayHost(
             }
             addUpdateListener {
                 val t = it.animatedValue as Float
-                panel.alpha = ((t - 0.75f) * 4f).coerceIn(0f, 1f)
+                val scale = 1f + 0.035f * (1f - t)
+                panel.alpha = t
                 row.alpha = t
-                row.scaleX = 0.12f + 0.88f * (t / 0.78f).coerceAtMost(1f)
-                row.scaleY = row.scaleX
-                if (!opening && !preferences.restoring && t < 0.3f) {
-                    preferences.restoring = true
-                    BubbleService.start(activity)
-                }
+                panel.scaleX = scale
+                panel.scaleY = scale
+                row.scaleX = scale
+                row.scaleY = scale
                 if (!opening && it.animatedFraction == 1f) finishClosing()
             }
         }

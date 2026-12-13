@@ -126,7 +126,8 @@ class _BubbleLayerState extends State<BubbleLayer> {
     _scheduled = false;
     if (!mounted || !_host.enabled) return;
     final box = _panel.currentContext?.findRenderObject() as RenderBox?;
-    final top = _covered ? null : box?.localToGlobal(Offset.zero).dy;
+    final origin = _covered ? null : box?.localToGlobal(Offset.zero);
+    final ratio = MediaQuery.devicePixelRatioOf(context);
     final unread =
         _chat.inboxCards.where((c) => !c.isRead).length +
         _chat.conversations
@@ -147,9 +148,13 @@ class _BubbleLayerState extends State<BubbleLayer> {
             : _chat.activeConversationId,
         unread: unread,
         dark: Theme.of(context).brightness == Brightness.dark,
-        panelTop: top == null
+        bounds: origin == null || box == null
             ? null
-            : (top * MediaQuery.devicePixelRatioOf(context)).round(),
+            : (
+                left: (origin.dx * ratio).round(),
+                top: (origin.dy * ratio).round(),
+                width: (box.size.width * ratio).round(),
+              ),
       ),
     );
   }

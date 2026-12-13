@@ -58,7 +58,9 @@ final class AndroidBubbles implements BubblePlatform {
       if (panel != null) ...{
         'selected': panel.selected,
         'dark': panel.dark,
-        'panelTop': panel.top,
+        'panelLeft': panel.bounds.left,
+        'panelTop': panel.bounds.top,
+        'panelWidth': panel.bounds.width,
       },
     });
   }

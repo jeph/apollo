@@ -177,7 +177,7 @@ void main() {
           selected: 'chat-7',
           unread: unread,
           dark: true,
-          panelTop: null,
+          bounds: null,
         );
 
         await badge(2, 'Plan');
@@ -219,7 +219,7 @@ void main() {
         selected: '',
         unread: 0,
         dark: false,
-        panelTop: 640,
+        bounds: (left: 16, top: 640, width: 1440),
       );
 
       await render();
@@ -242,7 +242,7 @@ void main() {
         selected: 'chat-2',
         unread: 3,
         dark: true,
-        panelTop: 1054,
+        bounds: (left: 24, top: 1054, width: 1032),
       );
       const frame = {
         'threads': [
@@ -252,7 +252,9 @@ void main() {
         'selected': 'chat-2',
         'unread': 3,
         'dark': true,
+        'panelLeft': 24,
         'panelTop': 1054,
+        'panelWidth': 1032,
       };
 
       await render();

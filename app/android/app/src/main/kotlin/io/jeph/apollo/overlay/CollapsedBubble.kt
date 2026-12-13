@@ -128,7 +128,13 @@ internal class CollapsedBubble(
                 if (event.actionMasked == MotionEvent.ACTION_UP) {
                     tracking = false
                     if (!dragging) return performClick()
-                    rightEdge = startX + dx >= screenWidth / 2
+                    rightEdge = dockOnRight(
+                        (startX + dx) / density,
+                        screenWidth / density,
+                        dx / density,
+                        velocity.xVelocity / density,
+                        velocity.yVelocity / density,
+                    )
                     val travel = (screenHeight - 2 * inset).coerceAtLeast(1f)
                     verticalPosition = ((startY + dy - inset) / travel).coerceIn(0f, 1f)
                     dock(event)
