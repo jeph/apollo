@@ -48,6 +48,12 @@ Future<void> syncConversationActivity(
     return;
   }
 
+  if (!advancesServerId &&
+      existing.latestMessagePreview == preview &&
+      existing.updatedAtMs >= activityMs) {
+    return;
+  }
+
   await (db.update(
     db.conversationsTable,
   )..where((table) => table.id.equals(existing.id))).write(

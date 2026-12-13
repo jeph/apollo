@@ -19,6 +19,12 @@ import 'package:apollo/shared/crypto/sha256_digest.dart';
 
 enum _OutboxDispatchOutcome { sent, rejected, unavailable }
 
+final class _HistoryQueue {
+  Completer<void>? tail;
+  final liveIds = <int>{};
+  bool deleted = false;
+}
+
 final class ChatService {
   new({
     required this._conversations,
@@ -46,6 +52,8 @@ final class ChatService {
   final ChatReconnectPolicy _reconnectPolicy;
   final int _historyPageSize;
   Set<int>? _inboxUpdatesDuringSync;
+  Set<String>? _conversationUpdatesDuringSync;
+  final _pendingHistorySync = <String>{};
 
   final _pendingMessages = <String, Map<String, PendingChatMessage>>{};
   final _pendingChanges = StreamController<String>.broadcast();
@@ -64,8 +72,7 @@ final class ChatService {
   final Map<String, FailedTurnState> _failedTurns = <String, FailedTurnState>{};
   final Map<String, ConversationHistoryState> _historyStates =
       <String, ConversationHistoryState>{};
-  final Map<String, Completer<void>> _inFlightHistoryOps =
-      <String, Completer<void>>{};
+  final _inFlightHistoryOps = <String, _HistoryQueue>{};
   final StreamController<Set<String>> _activeTurnsController =
       StreamController<Set<String>>.broadcast();
   final StreamController<Set<String>> _stoppingTurnsController =
@@ -313,39 +320,43 @@ final class ChatService {
   Future<void> syncConversations() async {
     final generation = _connectionGeneration;
     final updates = _inboxUpdatesDuringSync = <int>{};
-    final ChatSyncSnapshot snapshot;
+    final changed = _conversationUpdatesDuringSync = <String>{};
+    bool isCurrent() =>
+        !_disposed &&
+        generation == _connectionGeneration &&
+        identical(_inboxUpdatesDuringSync, updates);
     try {
-      snapshot = await _gatewayClient.sync();
-      if (_disposed ||
-          generation != _connectionGeneration ||
-          !identical(_inboxUpdatesDuringSync, updates)) {
-        return;
+      final snapshot = await _gatewayClient.sync();
+      if (!isCurrent()) return;
+      if (snapshot.inbox.isNotEmpty) {
+        final cards = updates.isEmpty
+            ? snapshot.inbox
+            : snapshot.inbox
+                  .where((card) => !updates.contains(card.cardId))
+                  .toList(growable: false);
+        await _localStore.upsertInboxCards(cards);
+        if (!isCurrent()) return;
       }
+      final result = await _localStore.reconcileSyncedConversations(
+        snapshot.conversations,
+        updatedDuringSync: changed,
+      );
+      if (!isCurrent()) return;
+      for (final conversationId in result.deletedIds) {
+        _clearConversationLiveState(conversationId);
+        _clearFailedTurn(conversationId);
+        _clearConversationHistoryState(conversationId);
+        _emitDeletedConversation(conversationId);
+      }
+      _reconcileSyncedPrompts(snapshot.prompts, deletedIds: result.deletedIds);
+      _scheduleBackgroundDeltaSync(result.history);
+      await _flushInboxRead();
     } finally {
       if (identical(_inboxUpdatesDuringSync, updates)) {
         _inboxUpdatesDuringSync = null;
+        _conversationUpdatesDuringSync = null;
       }
     }
-    if (snapshot.inbox.isNotEmpty) {
-      final cards = updates.isEmpty
-          ? snapshot.inbox
-          : snapshot.inbox
-                .where((card) => !updates.contains(card.cardId))
-                .toList(growable: false);
-      await _localStore.upsertInboxCards(cards);
-    }
-    final deletedIds = await _localStore.reconcileSyncedConversations(
-      snapshot.conversations,
-    );
-    for (final conversationId in deletedIds) {
-      _clearConversationLiveState(conversationId);
-      _clearFailedTurn(conversationId);
-      _clearConversationHistoryState(conversationId);
-      _emitDeletedConversation(conversationId);
-    }
-    _reconcileSyncedPrompts(snapshot.prompts, deletedIds: deletedIds);
-    _scheduleBackgroundDeltaSync(snapshot.conversations);
-    await _flushInboxRead();
   }
 
   Future<void> reconcileConversationOnOpen(String conversationId) async {
@@ -388,6 +399,7 @@ final class ChatService {
       conversationId: validatedId,
       title: normalizedTitle,
     );
+    _conversationUpdatesDuringSync?.add(validatedId);
     await _conversations.updateTitle(validatedId, title: receipt.title);
     return receipt;
   }
@@ -397,6 +409,7 @@ final class ChatService {
     final receipt = await _gatewayClient.deleteConversation(
       conversationId: validatedId,
     );
+    _invalidateConversationHistory(validatedId);
     await _localStore.deleteConversation(validatedId);
     _clearConversationLiveState(validatedId);
     _clearFailedTurn(validatedId);
@@ -763,12 +776,13 @@ final class ChatService {
     }
   }
 
-  void _scheduleBackgroundDeltaSync(List<ChatConversationSummary> summaries) {
-    if (_disposed || summaries.isEmpty) {
-      return;
-    }
-    final connectionGeneration = _connectionGeneration;
+  void _scheduleBackgroundDeltaSync(List<HistorySync> summaries) {
     final backgroundGeneration = ++_backgroundSyncGeneration;
+    _pendingHistorySync
+      ..clear()
+      ..addAll(summaries.map((item) => item.conversationId));
+    if (summaries.isEmpty) return;
+    final connectionGeneration = _connectionGeneration;
     late final Future<void> runFuture;
     runFuture =
         _runBackgroundDeltaSync(
@@ -777,6 +791,7 @@ final class ChatService {
           backgroundGeneration: backgroundGeneration,
         ).whenComplete(() {
           if (identical(_backgroundSyncFuture, runFuture)) {
+            _pendingHistorySync.clear();
             _backgroundSyncFuture = null;
           }
         });
@@ -785,7 +800,7 @@ final class ChatService {
   }
 
   Future<void> _runBackgroundDeltaSync(
-    List<ChatConversationSummary> summaries, {
+    List<HistorySync> summaries, {
     required int connectionGeneration,
     required int backgroundGeneration,
   }) async {
@@ -813,7 +828,7 @@ final class ChatService {
   }
 
   Future<void> _syncSingleSummaryInBackground(
-    ChatConversationSummary summary, {
+    HistorySync summary, {
     required int connectionGeneration,
     required int backgroundGeneration,
   }) async {
@@ -825,20 +840,9 @@ final class ChatService {
       )) {
         return;
       }
-      final cachedLatestId = await _messages.findLatestServerMessageId(
-        conversationId,
-      );
-      if (!_isBackgroundSyncCurrent(
-            connectionGeneration,
-            backgroundGeneration,
-          ) ||
-          cachedLatestId == null) {
-        return;
-      }
-      final serverLatestId = summary.latestMessageId;
-      if (serverLatestId == cachedLatestId) {
-        return;
-      }
+      if (!_pendingHistorySync.contains(conversationId)) return;
+      final cachedLatestId = summary.cachedId;
+      final serverLatestId = summary.serverId;
       if (serverLatestId != null && serverLatestId > cachedLatestId) {
         await _syncConversationDelta(
           conversationId,
@@ -851,6 +855,7 @@ final class ChatService {
       await _reconcileNewestPage(
         conversationId,
         generation: connectionGeneration,
+        backgroundGeneration: backgroundGeneration,
       );
     });
   }
@@ -877,10 +882,19 @@ final class ChatService {
       )) {
         return;
       }
-      if (page.messages.isEmpty) {
+      if (!_pendingHistorySync.contains(conversationId) ||
+          page.messages.isEmpty) {
         return;
       }
-      await _localStore.recordHistoryBatch(page.messages);
+      final liveIds = _inFlightHistoryOps[conversationId]!.liveIds;
+      await _localStore.recordHistoryBatch(
+        liveIds.isEmpty
+            ? page.messages
+            : [
+                for (final message in page.messages)
+                  if (!liveIds.contains(message.serverMessageId)) message,
+              ],
+      );
       final nextCursor = page.messages.last.serverMessageId;
       if (!page.hasMore || nextCursor == null || nextCursor <= cursor) {
         return;
@@ -892,6 +906,7 @@ final class ChatService {
   Future<void> _reconcileNewestPage(
     String conversationId, {
     required int generation,
+    int? backgroundGeneration,
   }) async {
     if (!_isSyncGenerationCurrent(generation)) {
       return;
@@ -914,7 +929,12 @@ final class ChatService {
       conversationId: conversationId,
       fingerprint: fingerprint,
     );
-    if (page == null || !_isSyncGenerationCurrent(generation)) {
+    final queue = _inFlightHistoryOps[conversationId]!;
+    if (page == null ||
+        !_isSyncGenerationCurrent(generation) ||
+        queue.deleted ||
+        (backgroundGeneration != null &&
+            backgroundGeneration != _backgroundSyncGeneration)) {
       return;
     }
 
@@ -924,9 +944,10 @@ final class ChatService {
         beforeServerMessageId: null,
         messages: page.messages,
         hasMore: page.hasMore,
+        liveServerIds: queue.liveIds,
       );
     }
-    if (!_isSyncGenerationCurrent(generation)) {
+    if (queue.deleted || !_isSyncGenerationCurrent(generation)) {
       return;
     }
 
@@ -990,7 +1011,10 @@ final class ChatService {
         beforeId: beforeId,
         fingerprint: fingerprint,
       );
-      if (page == null || !_isSyncGenerationCurrent(generation)) {
+      final queue = _inFlightHistoryOps[conversationId]!;
+      if (page == null ||
+          !_isSyncGenerationCurrent(generation) ||
+          queue.deleted) {
         return;
       }
 
@@ -1000,9 +1024,10 @@ final class ChatService {
           beforeServerMessageId: beforeId,
           messages: page.messages,
           hasMore: page.hasMore,
+          liveServerIds: queue.liveIds,
         );
       }
-      if (!_isSyncGenerationCurrent(generation)) {
+      if (queue.deleted || !_isSyncGenerationCurrent(generation)) {
         return;
       }
 
@@ -1099,20 +1124,28 @@ final class ChatService {
     String conversationId,
     Future<void> Function() action,
   ) async {
-    final previous = _inFlightHistoryOps[conversationId];
-    final gate = Completer<void>();
-    _inFlightHistoryOps[conversationId] = gate;
+    final queue = _inFlightHistoryOps[conversationId] ??= _HistoryQueue();
+    final previous = queue.tail;
+    final gate = queue.tail = Completer<void>();
     if (previous != null) {
       await previous.future;
     }
     try {
+      if (queue.deleted) return;
+      queue.liveIds.clear();
       await action();
     } finally {
-      if (identical(_inFlightHistoryOps[conversationId], gate)) {
+      if (identical(queue.tail, gate)) {
         _inFlightHistoryOps.remove(conversationId);
       }
       gate.complete();
     }
+  }
+
+  void _invalidateConversationHistory(String id) {
+    _conversationUpdatesDuringSync?.add(id);
+    _pendingHistorySync.remove(id);
+    _inFlightHistoryOps[id]?.deleted = true;
   }
 
   void _invalidateHistoryOperations() {
@@ -1312,6 +1345,10 @@ final class ChatService {
         _inboxUpdatesDuringSync?.add(card.cardId);
         await _localStore.upsertInboxCards([card]);
       case ChatIncomingMessageEvent(:final message):
+        _conversationUpdatesDuringSync?.add(message.conversationId);
+        if (message.serverMessageId case final id?) {
+          _inFlightHistoryOps[message.conversationId]?.liveIds.add(id);
+        }
         if (message.clientMessageId case final id?) {
           _removePending(message.conversationId, id);
         }
@@ -1350,6 +1387,10 @@ final class ChatService {
       case ChatStepEvent(:final conversationId, :final step):
         _applyActivityStep(conversationId: conversationId, step: step);
       case ChatConversationEvent():
+        _conversationUpdatesDuringSync?.add(event.conversationId);
+        if (event.action == ChatConversationAction.deleted) {
+          _invalidateConversationHistory(event.conversationId);
+        }
         await _localStore.applyConversationEvent(event);
         if (event.action == ChatConversationAction.deleted) {
           _clearConversationLiveState(
@@ -1891,6 +1932,7 @@ final class ChatService {
   }
 
   void _emitDeletedConversation(String conversationId) {
+    _invalidateConversationHistory(conversationId);
     if (_pendingMessages.remove(conversationId) != null) {
       _pendingChanges.add(conversationId);
     }

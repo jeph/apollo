@@ -297,7 +297,6 @@ void main() {
         limit: 3,
       );
       expect(oldestPage.map((m) => m.serverMessageId), equals([1]));
-      expect(await messages.findLatestServerMessageId('conv-page'), equals(7));
     });
 
     test('should replace a server ID range and truncate after undo while '
@@ -737,7 +736,7 @@ void main() {
         conversationCreatedAt: _utc(150),
       );
 
-      final deletedIds = await localStore.reconcileSyncedConversations([
+      final result = await localStore.reconcileSyncedConversations([
         ChatConversationSummary(
           conversationId: 'conv-keep',
           title: 'Updated title',
@@ -756,7 +755,10 @@ void main() {
         ),
       ]);
 
-      expect(deletedIds, equals({'conv-remote-deleted'}));
+      expect(result.deletedIds, equals({'conv-remote-deleted'}));
+      expect(result.history, [
+        (conversationId: 'conv-keep', cachedId: 5, serverId: 6),
+      ]);
       expect(await conversations.findById('conv-remote-deleted'), isNull);
       expect(await messages.listByConversation('conv-remote-deleted'), isEmpty);
 

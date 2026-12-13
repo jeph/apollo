@@ -67,6 +67,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
     required int? beforeServerMessageId,
     required List<IncomingChatMessage> messages,
     required bool hasMore,
+    Set<int> liveServerIds = const {},
   }) async {
     final validatedId = validateConversationId(conversationId);
     for (final message in messages) {
@@ -98,10 +99,11 @@ final class DriftChatLocalStore implements ChatLocalStore {
         conversationId: validatedId,
         beforeServerMessageId: beforeServerMessageId,
         firstFreshServerId: firstFreshServerId,
-        freshServerIds: freshServerIds,
+        freshServerIds: freshServerIds..addAll(liveServerIds),
         hasMore: hasMore,
       );
       for (final message in messages) {
+        if (liveServerIds.contains(message.serverMessageId)) continue;
         await _recordServerMessageInTransaction(message);
       }
       await _messages.recalculateConversationSummary(validatedId);
@@ -182,57 +184,73 @@ final class DriftChatLocalStore implements ChatLocalStore {
   }
 
   @override
-  Future<Set<String>> reconcileSyncedConversations(
-    List<ChatConversationSummary> summaries,
-  ) {
+  Future<ConversationSyncResult> reconcileSyncedConversations(
+    List<ChatConversationSummary> summaries, {
+    Set<String> updatedDuringSync = const {},
+  }) {
     return _db.transaction(() async {
-      final existingRows = await _db.select(_db.conversationsTable).get();
-      final existingById = <String, ConversationRow>{
-        for (final row in existingRows) row.id: row,
+      final conversations = _db.conversationsTable;
+      final messages = _db.messagesTable;
+      final outbox = _db.outboxMessagesTable;
+      final cachedId = subqueryExpression<int>(
+        _db.selectOnly(messages)
+          ..addColumns([messages.serverMessageId.max()])
+          ..where(messages.conversationId.equalsExp(conversations.id)),
+      );
+      final pending = existsQuery(
+        _db.select(outbox)
+          ..where((row) => row.conversationId.equalsExp(conversations.id)),
+      );
+      final query = _db.select(conversations).addColumns([cachedId, pending]);
+      final existing = {
+        for (final row in await query.get())
+          row.readTable(conversations).id: row,
       };
-      final outboxRows = await _db.select(_db.outboxMessagesTable).get();
-      final outboxConversationIds = <String>{
-        for (final row in outboxRows) row.conversationId,
-      };
-
-      final syncedIds = {
-        for (final summary in summaries) summary.conversationId,
-      };
-      final companions = [
-        for (final summary in summaries)
-          _syncedConversationCompanion(
-            summary: summary,
-            existing: existingById[summary.conversationId],
-            hasPendingOutbox: outboxConversationIds.contains(
-              summary.conversationId,
-            ),
-          ),
-      ];
-
-      if (companions.isNotEmpty) {
+      final changes = <ConversationsTableCompanion>[];
+      final history = <HistorySync>[];
+      for (final summary in summaries) {
+        final id = summary.conversationId;
+        final row = existing.remove(id);
+        if (updatedDuringSync.contains(id)) continue;
+        final previous = row?.readTable(conversations);
+        final next = _syncedConversation(
+          summary: summary,
+          existing: previous,
+          hasPendingOutbox: row?.read(pending) ?? false,
+        );
+        if (next != previous) changes.add(next.toCompanion(false));
+        final latest = row?.read(cachedId);
+        if (latest != null && latest != summary.latestMessageId) {
+          history.add((
+            conversationId: id,
+            cachedId: latest,
+            serverId: summary.latestMessageId,
+          ));
+        }
+      }
+      if (changes.isNotEmpty) {
         await _db.batch((batch) {
-          batch.insertAllOnConflictUpdate(_db.conversationsTable, companions);
+          batch.insertAllOnConflictUpdate(conversations, changes);
         });
       }
 
       final deletedIds = <String>{};
-      for (final existingId in existingById.keys) {
-        if (syncedIds.contains(existingId) ||
-            outboxConversationIds.contains(existingId)) {
+      for (final entry in existing.entries) {
+        final id = entry.key;
+        if (updatedDuringSync.contains(id) || entry.value.read(pending)!) {
           continue;
         }
-        await _inbox.unlinkConversation(existingId);
+        await _inbox.unlinkConversation(id);
         await (_db.delete(
-          _db.conversationsTable,
-        )..where((table) => table.id.equals(existingId))).go();
-        deletedIds.add(existingId);
+          conversations,
+        )..where((row) => row.id.equals(id))).go();
+        deletedIds.add(id);
       }
-
-      return deletedIds;
+      return (deletedIds: deletedIds, history: history);
     });
   }
 
-  ConversationsTableCompanion _syncedConversationCompanion({
+  ConversationRow _syncedConversation({
     required ChatConversationSummary summary,
     required ConversationRow? existing,
     required bool hasPendingOutbox,
@@ -246,12 +264,12 @@ final class DriftChatLocalStore implements ChatLocalStore {
       null => null,
       _ => summary.latestMessagePreview ?? existing?.latestMessagePreview,
     };
-    return ConversationsTableCompanion.insert(
+    return ConversationRow(
       id: summary.conversationId,
-      title: Value(summary.title),
-      latestMessageId: Value(summary.latestMessageId),
-      lastReadMessageId: Value(existing?.lastReadMessageId),
-      latestMessagePreview: Value(preview),
+      title: summary.title,
+      latestMessageId: summary.latestMessageId,
+      lastReadMessageId: existing?.lastReadMessageId,
+      latestMessagePreview: preview,
       createdAtMs: toUtcEpochMs(summary.createdAt),
       updatedAtMs: effectiveUpdatedAtMs,
     );
@@ -288,6 +306,12 @@ final class DriftChatLocalStore implements ChatLocalStore {
       final nextUpdatedAtMs = eventUpdatedAt == null
           ? null
           : math.max(existing.updatedAtMs, toUtcEpochMs(eventUpdatedAt));
+      if ((event.title ?? existing.title) == existing.title &&
+          (event.latestMessageId ?? existing.latestMessageId) ==
+              existing.latestMessageId &&
+          (nextUpdatedAtMs ?? existing.updatedAtMs) == existing.updatedAtMs) {
+        return;
+      }
       await (_db.update(
         _db.conversationsTable,
       )..where((table) => table.id.equals(event.conversationId))).write(
