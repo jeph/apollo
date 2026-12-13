@@ -49,7 +49,7 @@ flutter:
   default-flavor: dev
   uses-material-design: true
   assets:
-    - path: macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_128.png
+    - path: assets/branding/
       platforms: [macos, windows]
   fonts:
     - family: Plus Jakarta Sans
