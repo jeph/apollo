@@ -499,11 +499,6 @@ class _DesktopFooter extends StatelessWidget {
             connected: connection == ChatGatewayConnectionState.connected,
           ),
           const SizedBox(width: 9),
-          Text(
-            'Hermes',
-            style: ApolloTypography.barTitle(colors).copyWith(fontSize: 13),
-          ),
-          const SizedBox(width: 9),
           Expanded(
             child: Text(
               status,
