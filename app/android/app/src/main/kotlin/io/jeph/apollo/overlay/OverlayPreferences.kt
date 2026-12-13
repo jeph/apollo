@@ -5,11 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PointF
 import android.icu.text.BreakIterator
-import io.jeph.apollo.MainActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.jeph.apollo.BubbleActivity
 import io.jeph.apollo.updates.createUpdater
 
 class ApolloApplication : Application() {
     internal val updater by lazy { createUpdater(this) }
+    internal var chatEngine: FlutterEngine? = null
+    internal var chatHosts = 0
+    internal var frameworkHandlesBack = false
     val overlayPreferences by lazy { OverlayPreferences(this) }
 }
 
@@ -58,12 +62,9 @@ class OverlayPreferences(context: Context) {
     }
 }
 
-internal const val SHOW_BUBBLES = "io.jeph.apollo.SHOW_BUBBLES"
-
 fun openOverlay(context: Context) {
     context.startActivity(
-        Intent(context, MainActivity::class.java)
-            .setAction(SHOW_BUBBLES)
+        Intent(context, BubbleActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
                     Intent.FLAG_ACTIVITY_NO_ANIMATION,

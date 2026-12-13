@@ -14,7 +14,7 @@ import android.view.ViewGroup.LayoutParams
 import android.view.WindowInsets
 import android.view.animation.PathInterpolator
 import androidx.core.view.doOnLayout
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
@@ -33,28 +33,26 @@ class OverlayHost(
     private var openingSettings = false
     private var pickingFile = false
     private val permitted get() = Settings.canDrawOverlays(activity)
-    private val surface get() = activity.findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)
+    private val surface by lazy {
+        requireNotNull(activity.findViewById<View>(FlutterFragment.FLUTTER_VIEW_ID))
+    }
 
     init {
         channel.setMethodCallHandler(::handle)
         preferences.onDisabled = {
-            val background = preferences.expanded && activity.moveTaskToBack(true)
-            hide(background)
+            if (preferences.expanded) background()
             channel.invokeMethod("disabled", null)
         }
     }
 
-    fun launch(intent: Intent) {
+    fun expand() {
         pendingBackground = false
-        if (intent.action != SHOW_BUBBLES || !preferences.enabled || !permitted) {
-            hide()
-            return
-        }
-        if (preferences.expanded) {
-            channel.invokeMethod("select", "")
-            return
-        }
+        if (preferences.expanded) return
         surface.alpha = 0f
+        if (!preferences.enabled || !permitted) {
+            activity.finish()
+            return
+        }
         preferences.expanded = true
         channel.invokeMethod("visibility", true)
     }
@@ -65,7 +63,6 @@ class OverlayHost(
 
     fun resume() {
         start()
-        if (!preferences.expanded) surface.alpha = 1f
         if (openingSettings) {
             openingSettings = false
             if (permitted) preferences.enabled = true
@@ -78,7 +75,7 @@ class OverlayHost(
         if (preferences.refreshBubble == null) BubbleService.start(activity)
     }
 
-    private fun hide(background: Boolean = false) {
+    private fun hide() {
         if (!preferences.expanded) return
         preferences.expanded = false
         transition?.cancel()
@@ -92,16 +89,17 @@ class OverlayHost(
             clipBounds = null
             translationX = 0f
             translationY = 0f
-            alpha = if (background) 0f else 1f
+            alpha = 0f
             scaleX = 1f
         }
         channel.invokeMethod("visibility", false)
-        preferences.activityVisible = !background
+        preferences.activityVisible = false
     }
 
     fun stop() {
         pendingBackground = false
-        if (!pickingFile) hide()
+        if (pickingFile && preferences.expanded) return
+        hide()
         preferences.activityVisible = false
     }
 
@@ -194,7 +192,7 @@ class OverlayHost(
                 if (id.isEmpty()) {
                     BubbleService.stop(activity)
                     preferences.refreshBubble = null
-                    hide(background = activity.moveTaskToBack(true))
+                    background()
                 } else {
                     channel.invokeMethod("close", id)
                 }
@@ -237,7 +235,7 @@ class OverlayHost(
     private fun finishClosing() {
         val panel = surface
         pendingBackground = true
-        hide(background = true)
+        hide()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && panel.isHardwareAccelerated) {
             panel.viewTreeObserver.registerFrameCommitCallback {
                 panel.postOnAnimation { backgroundAfterDraw() }
@@ -251,9 +249,12 @@ class OverlayHost(
     private fun backgroundAfterDraw() {
         if (!pendingBackground) return
         pendingBackground = false
-        if (activity.moveTaskToBack(true)) return
-        preferences.activityVisible = true
-        surface.alpha = 1f
+        background()
+    }
+
+    private fun background() {
+        hide()
+        if (!activity.moveTaskToBack(true)) activity.finish()
     }
 
     private fun updateDock(row: BubbleStrip, location: IntArray) {
