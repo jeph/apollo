@@ -242,10 +242,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   bool _isAtBottom() {
-    if (!_scrollController.hasClients) {
-      return true;
-    }
-    return _scrollController.position.extentBefore == 0;
+    return !_scrollController.hasClients ||
+        _scrollController.position.extentBefore == 0;
   }
 
   void _scheduleScrollToBottom() {

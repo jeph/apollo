@@ -99,7 +99,7 @@ ActivityStep? resolveCurrentLiveActivityStep(List<ActivityStep> steps) {
       return steps[i];
     }
   }
-  return steps.isEmpty ? null : steps.last;
+  return steps.lastOrNull;
 }
 
 ActivityStepIconKind resolveActivityStepIconKind(ActivityStep step) {

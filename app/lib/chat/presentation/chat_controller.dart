@@ -800,10 +800,8 @@ final class ChatController extends ChangeNotifier {
   }
 
   void _handleRecordedMessage(ChatMessage recorded) {
-    if (recorded.conversationId != _activeConversationId) {
-      return;
-    }
-    if (_activeMessages.any((message) => message.localId == recorded.localId)) {
+    if (recorded.conversationId != _activeConversationId ||
+        _activeMessages.any((message) => message.localId == recorded.localId)) {
       return;
     }
     _pendingRecordedMessages = [

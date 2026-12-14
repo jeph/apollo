@@ -99,17 +99,27 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
         return invalid_request();
     }
 
-    let reply = match method.as_str() {
-        wire::METHOD_PING => encode_success(id, wire::PingResult { ok: true }),
-        wire::METHOD_PUSH | wire::METHOD_BEGIN_PUSH | wire::METHOD_CONFIRM_PUSH => {
-            if let Some(request) = decode_push(&method, object.remove("params")) {
-                return Some(ControlAction::Push { id, request });
-            }
-            encode_error(id, wire::ERROR_CODE_INVALID_PARAMS, "invalid params")
+    let decode: fn(Value) -> Option<Request> = match method.as_str() {
+        wire::METHOD_PING => {
+            return encode_success(id, wire::PingResult { ok: true }).map(ControlAction::Reply);
         }
-        _ => encode_error(id, wire::ERROR_CODE_METHOD_NOT_FOUND, "method not found"),
+        wire::METHOD_BEGIN_PUSH => decode_begin_push,
+        wire::METHOD_CONFIRM_PUSH => decode_confirm_push,
+        wire::METHOD_PUSH => decode_push,
+        _ => {
+            return encode_error(id, wire::ERROR_CODE_METHOD_NOT_FOUND, "method not found")
+                .map(ControlAction::Reply);
+        }
     };
-    reply.map(ControlAction::Reply)
+    let Some(request) = object
+        .remove("params")
+        .filter(Value::is_object)
+        .and_then(decode)
+    else {
+        return encode_error(id, wire::ERROR_CODE_INVALID_PARAMS, "invalid params")
+            .map(ControlAction::Reply);
+    };
+    Some(ControlAction::Push { id, request })
 }
 
 fn invalid_request() -> Option<ControlAction> {
@@ -137,51 +147,46 @@ fn decode_notification(method: &str, params: Option<Value>) -> Option<ControlAct
     })
 }
 
-fn decode_push(method: &str, value: Option<Value>) -> Option<Request> {
-    let value = value.filter(Value::is_object)?;
-    match method {
-        wire::METHOD_BEGIN_PUSH => {
-            let p: wire::BeginPushParams = serde_json::from_value(value).ok()?;
-            let enrollment = Enrollment::new(p.device_id, p.fid, p.request_id)?;
-            Some(Request::Begin {
-                enrollment,
-                grant: p.grant,
-            })
-        }
-        wire::METHOD_CONFIRM_PUSH => {
-            let p: wire::ConfirmPushParams = serde_json::from_value(value).ok()?;
-            let enrollment = Enrollment::new(p.device_id, p.fid, p.request_id)?;
-            Some(Request::Confirm {
-                enrollment,
-                challenge: p.challenge,
-            })
-        }
-        wire::METHOD_PUSH => {
-            let p: wire::PushParams = serde_json::from_value(value).ok()?;
-            let kind = match p.kind {
-                wire::Kind::Reply => Kind::Reply,
-                wire::Kind::Read => Kind::Read,
-                wire::Kind::Waiting => Kind::Waiting,
-                wire::Kind::Inbox => Kind::Inbox,
-                wire::Kind::Failure => Kind::Failure,
-                wire::Kind::QuestionTimeout => Kind::QuestionTimeout,
-                wire::Kind::ApprovalTimeout => Kind::ApprovalTimeout,
-            };
-            if !domain::valid_content(&p.conversation_id, kind, p.message_id, p.preview.as_deref())
-            {
-                return None;
-            }
-            Some(Request::Notify {
-                device: DeviceId::new(p.device_id).ok()?,
-                grant: p.grant,
-                conversation_id: p.conversation_id,
-                kind,
-                message_id: p.message_id,
-                preview: p.preview,
-            })
-        }
-        _ => None,
+fn decode_begin_push(value: Value) -> Option<Request> {
+    let p: wire::BeginPushParams = serde_json::from_value(value).ok()?;
+    let enrollment = Enrollment::new(p.device_id, p.fid, p.request_id)?;
+    Some(Request::Begin {
+        enrollment,
+        grant: p.grant,
+    })
+}
+
+fn decode_confirm_push(value: Value) -> Option<Request> {
+    let p: wire::ConfirmPushParams = serde_json::from_value(value).ok()?;
+    let enrollment = Enrollment::new(p.device_id, p.fid, p.request_id)?;
+    Some(Request::Confirm {
+        enrollment,
+        challenge: p.challenge,
+    })
+}
+
+fn decode_push(value: Value) -> Option<Request> {
+    let p: wire::PushParams = serde_json::from_value(value).ok()?;
+    let kind = match p.kind {
+        wire::Kind::Reply => Kind::Reply,
+        wire::Kind::Read => Kind::Read,
+        wire::Kind::Waiting => Kind::Waiting,
+        wire::Kind::Inbox => Kind::Inbox,
+        wire::Kind::Failure => Kind::Failure,
+        wire::Kind::QuestionTimeout => Kind::QuestionTimeout,
+        wire::Kind::ApprovalTimeout => Kind::ApprovalTimeout,
+    };
+    if !domain::valid_content(&p.conversation_id, kind, p.message_id, p.preview.as_deref()) {
+        return None;
     }
+    Some(Request::Notify {
+        device: DeviceId::new(p.device_id).ok()?,
+        grant: p.grant,
+        conversation_id: p.conversation_id,
+        kind,
+        message_id: p.message_id,
+        preview: p.preview,
+    })
 }
 
 pub(super) fn encode_push_response(

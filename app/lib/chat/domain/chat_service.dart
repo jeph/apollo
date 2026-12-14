@@ -689,31 +689,27 @@ final class ChatService {
 
   Future<void> reconcileConversationOnOpen(String conversationId) async {
     final validatedId = validateConversationId(conversationId);
-    if (_disposed ||
-        _gatewayClient.connectionState !=
-            ChatGatewayConnectionState.connected) {
-      return;
-    }
+    if (_disposed || !_isGatewayConnected) return;
     final generation = _connectionGeneration;
     await _runSerializedHistoryOp(validatedId, () async {
-      await _reconcileNewestPage(validatedId, generation: generation);
+      await _reconcileHistoryPage(validatedId, generation: generation);
     });
   }
 
   Future<void> loadOlderHistory(String conversationId) async {
     final validatedId = validateConversationId(conversationId);
-    if (_disposed ||
-        _gatewayClient.connectionState !=
-            ChatGatewayConnectionState.connected) {
-      return;
-    }
+    if (_disposed || !_isGatewayConnected) return;
     final current = _historyStates[validatedId];
     if (current != null && current.isLoadingOlder) {
       return;
     }
     final generation = _connectionGeneration;
     await _runSerializedHistoryOp(validatedId, () async {
-      await _loadOrReconcileOlderPage(validatedId, generation: generation);
+      await _reconcileHistoryPage(
+        validatedId,
+        generation: generation,
+        loadOlder: true,
+      );
     });
   }
 
@@ -888,10 +884,7 @@ final class ChatService {
   }) async {
     final validatedId = validateConversationId(conversationId);
     final prompt = _activePrompts[validatedId];
-    if (prompt == null) {
-      return null;
-    }
-    if (!_respondingPromptIds.add(prompt.promptId)) {
+    if (prompt == null || !_respondingPromptIds.add(prompt.promptId)) {
       return null;
     }
     _emitRespondingPromptIds();
@@ -1240,7 +1233,7 @@ final class ChatService {
         );
         return;
       }
-      await _reconcileNewestPage(
+      await _reconcileHistoryPage(
         conversationId,
         generation: connectionGeneration,
         backgroundGeneration: backgroundGeneration,
@@ -1291,106 +1284,38 @@ final class ChatService {
     }
   }
 
-  Future<void> _reconcileNewestPage(
+  Future<void> _reconcileHistoryPage(
     String conversationId, {
     required int generation,
     int? backgroundGeneration,
+    bool loadOlder = false,
   }) async {
-    if (!_isSyncGenerationCurrent(generation)) {
-      return;
-    }
-    final cachedPage = await _messages.listPage(
-      conversationId,
-      limit: _historyPageSize,
-    );
-    if (!_isSyncGenerationCurrent(generation)) {
-      return;
-    }
-    final fingerprint = cachedPage.isEmpty
-        ? null
-        : await computeHistoryPageFingerprint(cachedPage, sha256: _sha256);
-    if (!_isSyncGenerationCurrent(generation)) {
-      return;
-    }
-
-    final page = await _fetchHistoryPageOrNull(
-      conversationId: conversationId,
-      fingerprint: fingerprint,
-    );
-    final queue = _inFlightHistoryOps[conversationId]!;
-    if (page == null ||
-        !_isSyncGenerationCurrent(generation) ||
-        queue.deleted ||
-        (backgroundGeneration != null &&
-            backgroundGeneration != _backgroundSyncGeneration)) {
-      return;
-    }
-
-    if (!page.unchanged) {
-      await _localStore.reconcileHistoryPage(
-        conversationId: conversationId,
-        beforeServerMessageId: null,
-        messages: page.messages,
-        hasMore: page.hasMore,
-        liveServerIds: queue.liveIds,
-      );
-    }
-    if (queue.deleted || !_isSyncGenerationCurrent(generation)) {
-      return;
-    }
-
-    final oldestId = _oldestVerifiedId(page, cachedPage);
-    _setConversationHistoryState(
-      conversationId,
-      ConversationHistoryState(
-        oldestVerifiedServerMessageId: oldestId,
-        hasMoreOlder: page.hasMore,
-        hasVerifiedNewestPage: true,
-      ),
-    );
-  }
-
-  Future<void> _loadOrReconcileOlderPage(
-    String conversationId, {
-    required int generation,
-  }) async {
-    if (!_isSyncGenerationCurrent(generation)) {
-      return;
-    }
+    if (!_isSyncGenerationCurrent(generation)) return;
     final current =
         _historyStates[conversationId] ?? const ConversationHistoryState();
-    final beforeId = await _resolveOlderPageCursor(conversationId, current);
-    if (!_isSyncGenerationCurrent(generation)) {
-      return;
+    int? beforeId;
+    if (loadOlder) {
+      beforeId = await _resolveOlderPageCursor(conversationId, current);
+      if (!_isSyncGenerationCurrent(generation)) return;
     }
-    if (beforeId == null) {
-      await _reconcileNewestPage(conversationId, generation: generation);
-      return;
-    }
-
-    final cachedOlder = await _messages.listPage(
+    final cached = await _messages.listPage(
       conversationId,
       beforeServerMessageId: beforeId,
       limit: _historyPageSize,
     );
-    if (!_isSyncGenerationCurrent(generation)) {
-      return;
+    if (!_isSyncGenerationCurrent(generation)) return;
+    if (beforeId != null) {
+      if (!current.hasMoreOlder && cached.isEmpty) return;
+      _setConversationHistoryState(
+        conversationId,
+        current.copyWith(isLoadingOlder: true),
+      );
     }
-    if (!current.hasMoreOlder && cachedOlder.isEmpty) {
-      return;
-    }
-
-    _setConversationHistoryState(
-      conversationId,
-      current.copyWith(isLoadingOlder: true),
-    );
     try {
-      final fingerprint = cachedOlder.isEmpty
+      final fingerprint = cached.isEmpty
           ? null
-          : await computeHistoryPageFingerprint(cachedOlder, sha256: _sha256);
-      if (!_isSyncGenerationCurrent(generation)) {
-        return;
-      }
+          : await computeHistoryPageFingerprint(cached, sha256: _sha256);
+      if (!_isSyncGenerationCurrent(generation)) return;
 
       final page = await _fetchHistoryPageOrNull(
         conversationId: conversationId,
@@ -1400,7 +1325,9 @@ final class ChatService {
       final queue = _inFlightHistoryOps[conversationId]!;
       if (page == null ||
           !_isSyncGenerationCurrent(generation) ||
-          queue.deleted) {
+          queue.deleted ||
+          (backgroundGeneration != null &&
+              backgroundGeneration != _backgroundSyncGeneration)) {
         return;
       }
 
@@ -1412,22 +1339,21 @@ final class ChatService {
           hasMore: page.hasMore,
           liveServerIds: queue.liveIds,
         );
+        if (queue.deleted || !_isSyncGenerationCurrent(generation)) return;
       }
-      if (queue.deleted || !_isSyncGenerationCurrent(generation)) {
-        return;
-      }
-
-      final nextOldestId = _oldestVerifiedId(page, cachedOlder) ?? beforeId;
       _setConversationHistoryState(
         conversationId,
         ConversationHistoryState(
-          oldestVerifiedServerMessageId: nextOldestId,
+          oldestVerifiedServerMessageId:
+              _oldestVerifiedId(page, cached) ?? beforeId,
           hasMoreOlder: page.hasMore,
           hasVerifiedNewestPage: true,
         ),
       );
     } finally {
-      _clearLoadingOlderFlag(conversationId, generation: generation);
+      if (beforeId != null) {
+        _clearLoadingOlderFlag(conversationId, generation: generation);
+      }
     }
   }
 
@@ -1526,7 +1452,7 @@ final class ChatService {
   bool _isSyncGenerationCurrent(int generation) {
     return !_disposed &&
         _connectionGeneration == generation &&
-        _gatewayClient.connectionState == ChatGatewayConnectionState.connected;
+        _isGatewayConnected;
   }
 
   bool _isBackgroundSyncCurrent(

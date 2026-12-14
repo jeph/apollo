@@ -36,17 +36,13 @@ Future<void> syncConversationActivity(
   }
 
   final currentLatestId = existing.latestMessageId;
-  final advancesServerId =
-      serverMessageId != null &&
-      (currentLatestId == null || serverMessageId > currentLatestId);
-  final updatesCurrentLatest =
-      serverMessageId != null && currentLatestId == serverMessageId;
-  final newerWithoutServerId =
-      serverMessageId == null && activityMs >= existing.updatedAtMs;
+  final updatesLatest = serverMessageId == null
+      ? activityMs >= existing.updatedAtMs
+      : currentLatestId == null || serverMessageId >= currentLatestId;
+  if (!updatesLatest) return;
 
-  if (!advancesServerId && !updatesCurrentLatest && !newerWithoutServerId) {
-    return;
-  }
+  final advancesServerId =
+      serverMessageId != null && serverMessageId != currentLatestId;
 
   if (!advancesServerId &&
       existing.latestMessagePreview == preview &&
