@@ -271,55 +271,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _require_str(namespace: argparse.Namespace, attr: str) -> str:
-    value = _optional_str(namespace, attr)
-    if value is None:
-        msg = f"Expected string value for CLI argument {attr!r}."
-        raise UsageError(msg)
-    return value
-
-
-def _optional_str(namespace: argparse.Namespace, attr: str) -> str | None:
-    value: object = getattr(namespace, attr, None)
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        msg = f"Expected string value for CLI argument {attr!r}."
-        raise UsageError(msg)
-    return value
-
-
-def _optional_int(namespace: argparse.Namespace, attr: str) -> int | None:
-    value: object = getattr(namespace, attr, None)
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, int):
-        msg = f"Expected integer value for CLI argument {attr!r}."
-        raise UsageError(msg)
-    return value
-
-
-def _optional_path(namespace: argparse.Namespace, attr: str) -> pathlib.Path | None:
-    value: object = getattr(namespace, attr, None)
-    if value is None:
-        return None
-    if not isinstance(value, pathlib.Path):
-        msg = f"Expected path value for CLI argument {attr!r}."
-        raise UsageError(msg)
-    return value
-
-
-def _string_list(namespace: argparse.Namespace, attr: str) -> list[str]:
-    value: object = getattr(namespace, attr, None)
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        msg = f"Expected string list for CLI argument {attr!r}."
-        raise UsageError(msg)
-    return list(value)
-
-
 def _extract_llm_target(namespace: argparse.Namespace) -> LlmTarget:
-    task_id = _optional_str(namespace, "task_id")
-    url = _optional_str(namespace, "url")
+    task_id = namespace.task_id
+    url = namespace.url
     if task_id is None and url is None:
         msg = "Provide either <task-id> or --url."
         raise UsageError(msg)
@@ -329,12 +283,10 @@ def _extract_llm_target(namespace: argparse.Namespace) -> LlmTarget:
     return LlmTarget(task_id=task_id, url=url)
 
 
-def _parse_stack_command(
-    namespace: argparse.Namespace,
-    compose_file: pathlib.Path | None,
-) -> ParsedCommand:
-    action = _require_str(namespace, "stack_action")
-    task_id = _require_str(namespace, "task_id")
+def _parse_stack_command(namespace: argparse.Namespace) -> StackCommand:
+    action = namespace.stack_action
+    compose_file = namespace.compose_file
+    task_id = namespace.task_id
 
     if action == "up":
         return StackUpCommand(
@@ -358,7 +310,7 @@ def _parse_stack_command(
             tail=namespace.tail,
         )
     if action == "exec-hermes":
-        raw_command = _string_list(namespace, "command")
+        raw_command = namespace.command
         if raw_command and raw_command[0] == "--":
             raw_command = raw_command[1:]
         return StackExecHermesCommand(
@@ -372,11 +324,9 @@ def _parse_stack_command(
     raise UsageError(msg)
 
 
-def _parse_llm_command(
-    namespace: argparse.Namespace,
-    compose_file: pathlib.Path | None,
-) -> ParsedCommand:
-    action = _require_str(namespace, "llm_action")
+def _parse_llm_command(namespace: argparse.Namespace) -> LlmCommand:
+    action = namespace.llm_action
+    compose_file = namespace.compose_file
     target = _extract_llm_target(namespace)
 
     if action == "health":
@@ -388,16 +338,16 @@ def _parse_llm_command(
             compose_file=compose_file,
             target=target,
             options=LlmQueueOptions(
-                raw_json=_optional_str(namespace, "raw_json"),
-                file_path=_optional_str(namespace, "file_path"),
-                content=_optional_str(namespace, "content"),
-                reasoning=_optional_str(namespace, "reasoning"),
-                tool_calls=tuple(_string_list(namespace, "tool_calls")),
-                finish_reason=_optional_str(namespace, "finish_reason"),
-                status_code=_optional_int(namespace, "status_code"),
-                error_message=_optional_str(namespace, "error_message"),
-                chunk_size=_optional_int(namespace, "chunk_size"),
-                chunk_delay_ms=_optional_int(namespace, "chunk_delay_ms"),
+                raw_json=namespace.raw_json,
+                file_path=namespace.file_path,
+                content=namespace.content,
+                reasoning=namespace.reasoning,
+                tool_calls=tuple(namespace.tool_calls),
+                finish_reason=namespace.finish_reason,
+                status_code=namespace.status_code,
+                error_message=namespace.error_message,
+                chunk_size=namespace.chunk_size,
+                chunk_delay_ms=namespace.chunk_delay_ms,
             ),
         )
     if action == "requests":
@@ -409,13 +359,7 @@ def _parse_llm_command(
 
 
 def parse_args(argv: Sequence[str] | None = None) -> ParsedCommand:
-    parser = build_parser()
-    namespace = parser.parse_args(argv)
-    compose_file = _optional_path(namespace, "compose_file")
-    group = _require_str(namespace, "group")
-    if group == "stack":
-        return _parse_stack_command(namespace, compose_file)
-    if group == "llm":
-        return _parse_llm_command(namespace, compose_file)
-    msg = f"Unknown command group: {group!r}."
-    raise UsageError(msg)
+    namespace = build_parser().parse_args(argv)
+    if namespace.group == "stack":
+        return _parse_stack_command(namespace)
+    return _parse_llm_command(namespace)
