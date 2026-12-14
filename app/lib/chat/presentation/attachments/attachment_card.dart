@@ -87,9 +87,8 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     final colors = context.apolloColors;
     final draft = onRemove != null;
     final description = _fileSize(size);
-    final width = draft ? MediaQuery.sizeOf(context).width - 28 : 340.0;
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: width.clamp(0, 340)),
+      constraints: const BoxConstraints(maxWidth: 340),
       child: Material(
         color: colors.raise,
         shape: RoundedRectangleBorder(

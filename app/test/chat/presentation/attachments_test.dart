@@ -717,6 +717,35 @@ void main() {
       }),
     );
 
+    testWidgets('should reveal the next photo beside a long filename', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      final document = OutgoingAttachment(
+        name: 'Calendar notes for the international planning meeting.md',
+        mimeType: skill.mimeType,
+        bytes: skill.bytes,
+      );
+      files.documents.add(document);
+      files.photos.add(photo);
+      await launch(tester);
+      await pick(tester, 'Files');
+      final cards = find.byType(AttachmentCard);
+      final single = tester.getRect(cards);
+
+      await pick(tester, 'Photos');
+      await waitForPreview(tester);
+
+      final thumbnail = tester.getRect(preview);
+      expect(thumbnail.left, greaterThan(tester.getRect(cards.first).right));
+      expect(thumbnail.right, lessThanOrEqualTo(single.right));
+      await tester.drag(cards.first, const Offset(-250, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Remove sunrise.png'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(cards), single);
+    });
+
     testWidgets('should send only remaining files without a caption', (
       tester,
     ) async {

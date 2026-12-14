@@ -389,6 +389,7 @@ class _ChatComposerState extends State<ChatComposer> {
                   Flexible(
                     flex: 2,
                     child: _AttachmentTray(
+                      width: constraints.maxWidth,
                       files: _attachments,
                       onRemove: _remove,
                     ),
@@ -714,27 +715,39 @@ class _EditQueuedButton extends StatelessWidget {
 }
 
 class _AttachmentTray extends StatelessWidget {
-  const new({required this.files, required this.onRemove});
+  const new({required this.width, required this.files, required this.onRemove});
 
+  final double width;
   final List<OutgoingAttachment> files;
   final ValueChanged<int> onRemove;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    primary: false,
-    child: SingleChildScrollView(
+  Widget build(BuildContext context) {
+    final cardConstraints = BoxConstraints(
+      maxWidth: files.length > 1 ? width * 0.75 : width,
+    );
+    return SingleChildScrollView(
       primary: false,
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        spacing: 8,
-        children: [
-          for (var i = 0; i < files.length; i++)
-            AttachmentCard.local(files[i], onRemove: () => onRemove(i)),
-        ],
+      child: SingleChildScrollView(
+        primary: false,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          spacing: 8,
+          children: [
+            for (var i = 0; i < files.length; i++)
+              ConstrainedBox(
+                constraints: cardConstraints,
+                child: AttachmentCard.local(
+                  files[i],
+                  onRemove: () => onRemove(i),
+                ),
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _StopButton extends StatelessWidget {
