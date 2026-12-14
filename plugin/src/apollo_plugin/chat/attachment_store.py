@@ -84,7 +84,7 @@ class SqlAlchemyAttachmentStore:
     async def append(
         self,
         conversation_id: str,
-        key: str,
+        key: str | None,
         text: str,
         uploads: tuple[attachments.Upload, ...],
     ) -> attachments.Message:
@@ -107,13 +107,17 @@ class SqlAlchemyAttachmentStore:
     def _append(
         self,
         conversation_id: str,
-        key: str,
+        key: str | None,
         text: str,
         uploads: tuple[attachments.Upload, ...],
     ) -> attachments.Message:
         with self._transaction() as session:
             session.execute(sqlalchemy.text("BEGIN IMMEDIATE"))
-            previous = _load_messages(session, conversation_id, key).get(key)
+            previous = (
+                _load_messages(session, conversation_id, key).get(key)
+                if key is not None
+                else None
+            )
             existing = previous.attachments if previous else ()
             if not attachments.fits_message(uploads, existing):
                 msg = "Invalid attachment or message attachment limit exceeded"
@@ -127,6 +131,8 @@ class SqlAlchemyAttachmentStore:
                     len(upload.data),
                     inline_image=upload.inline_image,
                 )
+                if key is None:
+                    key = attachments.assistant_key(item.id)
                 session.add(
                     AttachmentRow(
                         attachment_id=item.id,
@@ -148,10 +154,6 @@ class SqlAlchemyAttachmentStore:
     def lookup(self, conversation_id: str, key: str) -> attachments.Message | None:
         with self._transaction() as session:
             return _load_messages(session, conversation_id, key).get(key)
-
-    def list_messages(self, conversation_id: str) -> dict[str, attachments.Message]:
-        with self._transaction() as session:
-            return _load_messages(session, conversation_id)
 
     async def read(self, attachment_id: str, offset: int) -> bytes | None:
         return await asyncio.to_thread(self._read, attachment_id, offset)

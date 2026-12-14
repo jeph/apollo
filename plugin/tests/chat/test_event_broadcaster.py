@@ -125,6 +125,7 @@ class TestSessionEventHubAndPublisher:
                     chat_domain.MessageRole.USER,
                     "Direct only",
                     1,
+                    message_id=2,
                     client_message_id="filter",
                     steps=(before,),
                 )

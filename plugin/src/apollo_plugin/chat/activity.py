@@ -42,14 +42,6 @@ class StepEvent:
 
 
 @dataclasses.dataclass(frozen=True)
-class ToolCallRecord:
-    tool_name: str
-    call_id: str | None = None
-    call_uid: str | None = None
-    arguments: str | None = None
-
-
-@dataclasses.dataclass(frozen=True)
 class ToolStartInput:
     tool_name: str
     tool_call_id: str | None = None

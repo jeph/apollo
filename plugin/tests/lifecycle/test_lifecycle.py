@@ -178,16 +178,6 @@ def hermes_modules(monkeypatch: pytest.MonkeyPatch) -> dict[str, types.ModuleTyp
         SessionListEntry=hermes_store.Entry,
         SessionRecencyEntry=hermes_store.Entry,
     )
-    install(
-        "persistence.conversation.messages",
-        MessageRepository=types.SimpleNamespace(
-            read_snapshot=unexpected, read_transcript=unexpected, append=unexpected
-        ),
-        TranscriptRow=hermes_store.Row,
-        TranscriptRead=hermes_store.TranscriptRead,
-        TranscriptView=types.SimpleNamespace(ALL="all"),
-        NewMessage=unexpected,
-    )
     install("gateway.session_ingress_media", native_inputs_root=unexpected)
     return modules
 
@@ -212,7 +202,7 @@ class TestRegister:
     @pytest.mark.parametrize(
         ("module", "capability"),
         [
-            ("persistence.conversation.messages", "MessageRepository.read_snapshot"),
+            ("persistence.conversation.sessions", "SessionRepository.set_title"),
             ("persistence.conversation.sessions", "SessionQuery"),
             ("gateway.session_ingress_media", "native_inputs_root"),
             ("hermes_cli.commands", "CommandDef.describe"),

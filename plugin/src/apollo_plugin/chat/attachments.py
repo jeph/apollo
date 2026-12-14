@@ -40,14 +40,12 @@ class Store(Protocol):
     async def append(
         self,
         conversation_id: str,
-        key: str,
+        key: str | None,
         text: str,
         uploads: tuple[Upload, ...],
     ) -> Message: ...
 
     def lookup(self, conversation_id: str, key: str) -> Message | None: ...
-
-    def list_messages(self, conversation_id: str) -> dict[str, Message]: ...
 
     async def read(self, attachment_id: str, offset: int) -> bytes | None: ...
 
@@ -58,8 +56,8 @@ def user_key(client_message_id: str) -> str:
     return f"user:{client_message_id}"
 
 
-def assistant_key(message_id: int) -> str:
-    return f"assistant:{message_id}"
+def assistant_key(first_attachment_id: str) -> str:
+    return f"assistant:{first_attachment_id}"
 
 
 def fits_message(

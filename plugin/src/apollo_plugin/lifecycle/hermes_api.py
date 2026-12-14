@@ -72,7 +72,6 @@ def _load_persistence() -> hermes_persistence.Persistence:
     open_writer = _method(assembly, "open_persistence")
     scope = _method(assembly, "profile_scope")
     sessions = _module("persistence.conversation.sessions")
-    messages = _module("persistence.conversation.messages")
     for method in (
         "list_sessions",
         "list_gateway_sessions",
@@ -81,17 +80,10 @@ def _load_persistence() -> hermes_persistence.Persistence:
         "delete",
     ):
         _method(sessions, f"SessionRepository.{method}")
-    for method in ("read_snapshot", "read_transcript", "append"):
-        _method(messages, f"MessageRepository.{method}")
-    for record, field in (
-        (messages.TranscriptRow, "visibility"),
-        (sessions.SessionRecencyEntry, "session"),
-        (sessions.SessionListEntry, "session"),
-    ):
-        if not any(item.name == field for item in dataclasses.fields(record)):
-            reason = f"Missing {record.__name__}.{field}"
+    for record in (sessions.SessionRecencyEntry, sessions.SessionListEntry):
+        if not any(item.name == "session" for item in dataclasses.fields(record)):
+            reason = f"Missing {record.__name__}.session"
             raise UnsupportedHermesError(reason)
-    transcript = _method(messages, "TranscriptRead")
 
     def require_database(home: pathlib.Path) -> None:
         path = home / "state.db"
@@ -120,15 +112,12 @@ def _load_persistence() -> hermes_persistence.Persistence:
         reader=reader,
         writer=writer,
         queries=hermes_persistence.Queries(
-            transcript=transcript,
-            all_rows=transcript(view=messages.TranscriptView.ALL),
             session_query=_method(sessions, "SessionQuery"),
             session_window=_method(sessions, "SessionWindow"),
         ),
         media_root=_method(
             _module("gateway.session_ingress_media"), "native_inputs_root"
         ),
-        new_message=_method(messages, "NewMessage"),
     )
 
 

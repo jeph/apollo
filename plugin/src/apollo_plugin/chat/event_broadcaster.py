@@ -216,7 +216,7 @@ class SessionEventHub:
             slot.clear(key)
         if method == rpc_domain.EVENT_MESSAGE and (
             params.get("role") == wire_models.WireMessageRole.ASSISTANT
-            or (params.get("message_id") is None and "activity" in params)
+            or "activity" in params
         ):
             history = [] if "activity" in params else slot.activity(key)
             slot.clear(key)

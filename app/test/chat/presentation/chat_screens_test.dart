@@ -560,7 +560,7 @@ void main() {
       pending('filter', 'Direct only', queued: false);
       await settleLiveStreams(tester, settleAnimations: false);
       expect(find.text('Done · 1 step'), findsNothing);
-      message('Direct only', id: 'filter', steps: [search]);
+      message('Direct only', id: 'filter', serverId: 2, steps: [search]);
       stack.gatewayClient.emitEvent(
         ChatStepEvent(conversationId: 'travel', step: calendar),
       );
@@ -577,8 +577,7 @@ void main() {
       );
       expect(tester.getTopLeft(fold).dy, lessThan(tester.getTopLeft(steer).dy));
 
-      message('Direct only', id: 'filter', serverId: 2, steps: [search]);
-      message('Booked', serverId: 3);
+      message('Booked', serverId: 3, steps: [calendar]);
       stack.gatewayClient.emitEvent(
         ChatTurnEvent(
           conversationId: 'travel',

@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin import config as plugin_config
-from apollo_plugin.chat import activity, hermes_persistence, history
+from apollo_plugin.chat import activity, hermes_persistence
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
@@ -215,7 +215,7 @@ class HermesTurnHookBridge:
             steer = hermes_persistence.steering_from_content(
                 content,
                 conversation_id,
-                marked=row.get("display_kind") == history.STEER_DISPLAY_KIND,
+                marked=row.get("display_kind") == hermes_persistence.STEER_DISPLAY_KIND,
             )
             self._dispatch(
                 _dispatch_guidance,

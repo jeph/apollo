@@ -10,7 +10,7 @@ import types
 from typing import TYPE_CHECKING, Any
 
 import jsonrpcclient
-from tests.chat import read_store
+from tests.chat import messages, read_store
 
 from apollo_plugin.chat import (
     conversations,
@@ -156,21 +156,6 @@ class _InMemoryDedupStore:
         return 0
 
 
-class _EmptyTranscriptReader:
-    async def latest_message_id(self, conversation_id: str) -> int:
-        del conversation_id
-        return 0
-
-    async def find_recent_messages(
-        self,
-        conversation_id: str,
-        *,
-        after_id: int = 0,
-    ) -> tuple[chat_domain.PersistedMessage, ...]:
-        del conversation_id, after_id
-        return ()
-
-
 class _StubConversationStore:
     async def list_conversations(self) -> tuple[conversations.ConversationSummary, ...]:
         return (
@@ -299,7 +284,7 @@ class _Harness:
                     dedup_store=_InMemoryDedupStore(),
                     dispatcher=dispatcher,
                     event_publisher=self.event_publisher,
-                    transcript_reader=_EmptyTranscriptReader(),
+                    messages=messages.MemoryMessages(),
                     clock=lambda: _FIXED_TIME,
                     flush_scheduler=self.flush_scheduler,
                     has_active_prompt=self.prompt_service.has_active_prompt,

@@ -7,16 +7,25 @@ import itertools
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.chat import hermes_store
 
-from apollo_plugin.chat import conversations, event_broadcaster
+from apollo_plugin.chat import (
+    conversations,
+    event_broadcaster,
+    hermes_conversation_store,
+    message_store,
+    sqlalchemy_store,
+)
 from apollo_plugin.chat import domain as chat
 from apollo_plugin.credentials import domain as credentials
 from apollo_plugin.inbox import domain as inbox
 from apollo_plugin.inbox import rpc_adapter as inbox_rpc
 from apollo_plugin.prompts import domain as prompts
 from apollo_plugin.push import domain, preview, service
+from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
+    import pathlib
     from collections.abc import Awaitable, Callable, Coroutine, Mapping
 
 
@@ -180,6 +189,69 @@ class _SlowRelay(_Harness):
 
 
 class TestReplyDismissals:
+    def test_should_dismiss_only_delivered_history_ids_read_on_another_device(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "chat.db")
+        sqlalchemy_db.initialize_schema(engine)
+        app = _Harness()
+        messages = message_store.SqlAlchemyMessageStore(engine)
+        threads = hermes_conversation_store.HermesConversationStore(
+            tmp_path,
+            messages=messages,
+            persistence=hermes_store.persistence(hermes_store.Sessions([])),
+        )
+        service = conversations.ConversationService(
+            conversations.ConversationDependencies(
+                store=threads,
+                event_publisher=app.publisher,
+                reads=sqlalchemy_store.SqlAlchemyConversationReadStore(engine),
+                clock=lambda: dt.datetime(2026, 1, 1, tzinfo=dt.UTC),
+                scheduler=app.scheduler,
+            )
+        )
+
+        async def scenario() -> None:
+            for role, text in (
+                (chat.MessageRole.USER, "Question"),
+                (chat.MessageRole.ASSISTANT, "First"),
+                (chat.MessageRole.ASSISTANT, "Second"),
+            ):
+                saved = messages.save(chat.ChatMessageEvent("thread", role, text, 100))
+                await app.publisher.publish_message(saved)
+            updated = messages.save(
+                dataclasses.replace(saved, content="Second with file", is_update=True)
+            )
+            await app.publisher.publish_message(updated)
+            await app.scheduler.advance()
+            assert [(item.grant, item.message_id) for item in app.sent] == [
+                ("phone", 2),
+                ("tablet", 2),
+                ("phone", 3),
+                ("tablet", 3),
+            ]
+            app.sent.clear()
+            await service.read_conversation("thread", 2)
+            await app.scheduler.advance()
+            (summary,) = await service.sync_conversations()
+            assert (summary.last_read_message_id, summary.latest_message_id) == (2, 3)
+            assert [(item.grant, item.kind, item.message_id) for item in app.sent] == [
+                ("phone", domain.Kind.READ, 2),
+                ("tablet", domain.Kind.READ, 2),
+            ]
+            await service.read_conversation("thread", 3)
+            await service.read_conversation("thread", 1)
+            await app.scheduler.advance()
+            (summary,) = await service.sync_conversations()
+            assert (summary.last_read_message_id, summary.latest_message_id) == (3, 3)
+            assert [item.message_id for item in app.sent] == [2, 2, 3, 3]
+
+        try:
+            asyncio.run(scenario())
+        finally:
+            service.close()
+            engine.dispose()
+
     def test_should_clear_only_covered_replies_once_per_device(self) -> None:
         async def scenario() -> None:
             app = _Harness()

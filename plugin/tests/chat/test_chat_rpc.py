@@ -16,6 +16,7 @@ from apollo_plugin.chat import (
     conversations,
     event_broadcaster,
     history,
+    message_store,
     rpc_adapter,
     sqlalchemy_store,
     sync_adapter,
@@ -123,21 +124,6 @@ class _StubDispatcher:
         return True
 
 
-class _EmptyTranscriptReader:
-    async def latest_message_id(self, conversation_id: str) -> int:
-        del conversation_id
-        return 0
-
-    async def find_recent_messages(
-        self,
-        conversation_id: str,
-        *,
-        after_id: int = 0,
-    ) -> tuple[chat_domain.PersistedMessage, ...]:
-        del conversation_id, after_id
-        return ()
-
-
 class _InMemoryConversationStore:
     def __init__(self) -> None:
         self.items: dict[str, conversations.ConversationSummary] = {}
@@ -192,17 +178,6 @@ class _InMemoryConversationStore:
         return self.items.pop(conversation_id, None) is not None
 
 
-class _InMemoryHistoryStore:
-    def __init__(self) -> None:
-        self.threads: dict[str, tuple[history.HistoryMessage, ...]] = {}
-
-    async def read_conversation_history(
-        self,
-        conversation_id: str,
-    ) -> tuple[history.HistoryMessage, ...] | None:
-        return self.threads.get(conversation_id)
-
-
 @dataclasses.dataclass
 class _RpcHarness:
     keypair: credentials_domain.KeyPair
@@ -212,7 +187,7 @@ class _RpcHarness:
     dispatcher: _StubDispatcher
     conversation_store: _InMemoryConversationStore
     conversation_service: conversations.ConversationService
-    history_store: _InMemoryHistoryStore
+    history_store: message_store.SqlAlchemyMessageStore
     chat_service: chat_domain.ChatService
     flush_scheduler: event_broadcaster.AsyncioDeltaFlushScheduler
     dedup_store: sqlalchemy_store.SqlAlchemyClientMessageDedupStore
@@ -306,6 +281,7 @@ def _build_rpc_harness(
             ),
         ),
     )
+    history_store = message_store.SqlAlchemyMessageStore(engine)
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
             dedup_store=dedup_store,
@@ -314,7 +290,7 @@ def _build_rpc_harness(
             ),
             dispatcher=dispatcher,
             event_publisher=publisher,
-            transcript_reader=_EmptyTranscriptReader(),
+            messages=history_store,
             clock=lambda: _FIXED_TIME,
             flush_scheduler=flush_scheduler,
             turn_lifecycle_listener=conversation_service,
@@ -330,7 +306,6 @@ def _build_rpc_harness(
         conversation_service=conversation_service,
         inbox=inbox,
     )
-    history_store = _InMemoryHistoryStore()
     history_service = history.HistoryService(store=history_store)
     history_adapter = rpc_adapter.HistoryRpcAdapter(
         history_service=history_service,
@@ -691,7 +666,17 @@ class TestIncrementalSync:
                 history.HistoryMessage(key, chat_domain.MessageRole.USER, text, 100)
                 for key in (2, 3)
             )
-            harness.history_store.threads["trip"] = messages
+            harness.history_store.save(
+                chat_domain.ChatMessageEvent(
+                    "other", chat_domain.MessageRole.USER, "first", 99
+                )
+            )
+            for item in messages:
+                harness.history_store.save(
+                    chat_domain.ChatMessageEvent(
+                        "trip", item.role, item.content, item.timestamp_ms
+                    )
+                )
             phone = await _connect_client(
                 harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
             )
@@ -988,10 +973,11 @@ class TestChatRpcOverNoise:
                 await service.on_assistant_reply(
                     "trip", "Done", reply_to_client_message_id="one"
                 )
-                assert (await _recv_json(phone))["params"] == {
-                    "steps": [thought["params"]]
-                }
-                assert await _recv_json(phone) == await _recv_json(tablet[0])
+                reply = await _recv_json(phone)
+                assert reply == await _recv_json(tablet[0])
+                assert [
+                    step["step_id"] for step in reply["params"]["activity"]["steps"]
+                ] == ["call", thought["params"]["step_id"]]
                 await service.on_turn_completed("trip", chat_domain.TurnStatus.FINISHED)
                 assert await _recv_json(phone) == await _recv_json(tablet[0])
             finally:
@@ -1321,7 +1307,7 @@ class TestChatRpcOverNoise:
                         content="",
                         role="user",
                         timestamp_ms=_FIXED_TIME_MS,
-                        message_id=None,
+                        message_id=1,
                     ),
                 }
                 assert await _recv_json(phone[0]) == event
@@ -1841,7 +1827,8 @@ class TestChatRpcOverNoise:
                             "⚠️ Upstream model failed. Your request was not processed."
                         ),
                         "timestamp_ms": chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
-                        "message_id": None,
+                        "message_id": 1,
+                        "activity": {"steps": []},
                         "client_message_id": None,
                     },
                 }
@@ -2230,7 +2217,16 @@ class TestChatRpcOverNoise:
                     client_message_id="c2",
                 ),
             )
-            harness.history_store.threads["conv-hist"] = messages
+            for item in messages:
+                harness.history_store.save(
+                    chat_domain.ChatMessageEvent(
+                        "conv-hist",
+                        item.role,
+                        item.content,
+                        item.timestamp_ms,
+                        client_message_id=item.client_message_id,
+                    )
+                )
             ch_a, task_a = await _connect_client(
                 harness,
                 psk=_PHONE_A_PSK,
@@ -2459,25 +2455,13 @@ class TestChatRpcOverNoise:
                 assert finish_a["params"]["duration_ms"] == 1200
                 assert finish_a["params"]["result"] == '{"results": ["Via Tessa"]}'
 
-                step = activity.ActivityStep(
-                    step_id="call-1",
-                    kind=activity.StepKind.TOOL,
-                    status=activity.StepStatus.COMPLETED,
-                    timestamp_ms=_FIXED_TIME_MS,
-                    duration_ms=1200,
-                    tool_name="web_search",
-                    arguments='{"query": "pasta"}',
-                    result='{"results": ["Via Tessa"]}',
+                await harness.chat_service.on_assistant_reply(
+                    "conv-act",
+                    "Via Tessa has a table.",
+                    reply_to_client_message_id="c-1",
                 )
-                harness.history_store.threads["conv-act"] = (
-                    history.HistoryMessage(
-                        message_id=2,
-                        role=chat_domain.MessageRole.ASSISTANT,
-                        content="Via Tessa has a table.",
-                        timestamp_ms=_FIXED_TIME_MS + 1500,
-                        steps=(step,),
-                    ),
-                )
+                delivered = await _recv_json(ch_a)
+                assert delivered == await _recv_json(ch_b)
                 hist_req = jsonrpcclient.request_json(
                     rpc_domain.METHOD_HISTORY,
                     params={"conversation_id": "conv-act"},
@@ -2485,7 +2469,10 @@ class TestChatRpcOverNoise:
                 )
                 await ch_a.send_message(hist_req.encode("utf-8"))
                 hist_reply = await _recv_json(ch_a)
-                assert hist_reply["result"]["messages"][0]["steps"] == [
+                (reply,) = hist_reply["result"]["messages"]
+                assert reply["message_id"] == delivered["params"]["message_id"]
+                assert [step["kind"] for step in reply["steps"]] == ["thought", "tool"]
+                assert reply["steps"][1:] == [
                     {
                         "step_id": "call-1",
                         "kind": "tool",

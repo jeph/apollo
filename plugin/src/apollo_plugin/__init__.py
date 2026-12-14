@@ -17,12 +17,12 @@ from apollo_plugin.chat import (
     event_broadcaster,
     hermes_conversation_store,
     hermes_emoji,
-    hermes_history_store,
     hermes_media,
+    hermes_persistence,
     hermes_platform_adapter,
-    hermes_transcript_adapter,
     hermes_turn_hooks,
     history,
+    message_store,
     rpc_adapter,
     sqlalchemy_store,
     sync_adapter,
@@ -185,26 +185,6 @@ def _build_session(
     )
 
 
-def _build_history_stores(
-    ctx: _CompositionContext, engine: sqlalchemy.Engine
-) -> tuple[
-    hermes_history_store.HermesHistoryStore,
-    inbox_storage.SqlAlchemyInboxStore,
-    attachment_store.SqlAlchemyAttachmentStore,
-]:
-    attachments = attachment_store.SqlAlchemyAttachmentStore(
-        engine, id_factory=lambda: uuid.uuid4().hex
-    )
-    inbox_store = inbox_storage.SqlAlchemyInboxStore(engine)
-    history_store = hermes_history_store.HermesHistoryStore(
-        ctx.hermes_home,
-        persistence=ctx.api.persistence,
-        lookup_card=inbox_store.get_by_conversation,
-        attachment_store=attachments,
-    )
-    return history_store, inbox_store, attachments
-
-
 def _build_platform_runtime(
     ctx: _CompositionContext,
     dispatcher: chat_domain.ChatTurnDispatcher,
@@ -212,9 +192,12 @@ def _build_platform_runtime(
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     engine = sqlalchemy_db.create_sqlite_engine(ctx.runtime_config.database_path)
     dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
-    history_store, inbox_store, attachments = _build_history_stores(ctx, engine)
+    history_store = message_store.SqlAlchemyMessageStore(engine)
+    inbox_store = inbox_storage.SqlAlchemyInboxStore(engine)
     conversation_store = hermes_conversation_store.HermesConversationStore(
-        history_store,
+        ctx.hermes_home,
+        persistence=ctx.api.persistence,
+        messages=history_store,
         route_cleaner=dispatcher.remove_session_routes
         if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
         else None,
@@ -282,19 +265,15 @@ def _build_platform_runtime(
             on_conversation_deleted=_on_conversation_deleted,
         ),
     )
-    transcript = hermes_transcript_adapter.HermesTranscriptReader(
-        ctx.hermes_home,
-        persistence=ctx.api.persistence,
-        lookup_card=inbox.for_conversation,
-    )
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
             dedup_store=dedup_store,
             dispatcher=dispatcher,
             event_publisher=event_publisher,
-            transcript_reader=transcript,
-            attachment_store=attachments,
-            append_media_reply=transcript.append_media_reply,
+            messages=history_store,
+            attachment_store=attachment_store.SqlAlchemyAttachmentStore(
+                engine, id_factory=lambda: uuid.uuid4().hex
+            ),
             create_delta_filter=hermes_media.MediaDeltaFilter,
             clock=_utc_now,
             flush_scheduler=flush_scheduler,
@@ -445,11 +424,10 @@ def _compose_surfaces(
         random_bytes=random_bytes,
         relay_url_resolver=_resolve_relay_url,
     )
-    transcript_reader = hermes_transcript_adapter.HermesTranscriptReader(
-        hermes_home, persistence=api.persistence
-    )
     turn_hook_bridge = hermes_turn_hooks.HermesTurnHookBridge(
-        session_resolver=transcript_reader,
+        session_resolver=hermes_persistence.SessionResolver(
+            hermes_home, persistence=api.persistence
+        ),
     )
     composition_ctx = _CompositionContext(
         hermes_home=hermes_home,

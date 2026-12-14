@@ -3,29 +3,28 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import pathlib
-import types
 from typing import TYPE_CHECKING
 
-from apollo_plugin.chat import hermes_persistence, history
+from apollo_plugin.chat import hermes_persistence
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Sequence
 
 
 @dataclasses.dataclass
 class Query:
-    sources: tuple[str, ...] = ()
-    session_key: str | None = None
-    include_archived: bool = False
-    include_hidden: bool = False
-    include_children: bool = False
-    project_compression_tips: bool = True
+    sources: tuple[str, ...]
+    session_key: str
+    include_archived: bool
+    include_hidden: bool
+    include_children: bool
+    project_compression_tips: bool
 
 
 @dataclasses.dataclass
 class Window:
-    limit: int = 100
-    offset: int = 0
+    limit: int
+    offset: int
 
 
 @dataclasses.dataclass
@@ -50,158 +49,85 @@ class Entry:
     last_active: float | None = None
 
 
-@dataclasses.dataclass
-class Row:
-    id: int
-    role: str
-    content: object
-    timestamp: float = 1_700_000_001.0
-    visibility: history.RowVisibility = history.RowVisibility.ACTIVE
-    message_uid: str | None = None
-    platform_message_id: str | None = None
-    compressed_summary: bool = False
-    display_kind: str | None = None
-    display_metadata: dict[str, object] | None = None
-    tool_calls: object = None
-    tool_call_id: str | None = None
-    tool_call_uid: str | None = None
-    tool_call_uids: object = None
-    tool_name: str | None = None
-    reasoning: str | None = None
-    reasoning_content: str | None = None
-    reasoning_details: object = None
-    codex_reasoning_items: object = None
-
-
-@dataclasses.dataclass(frozen=True)
-class TranscriptRead:
-    view: object = None
-    after_id: int | None = None
-    limit: int | None = None
-    latest: bool = False
-
-
 class Sessions:
     def __init__(
-        self,
-        entries: Sequence[Entry],
-        *,
-        by_key: dict[str, Sequence[Session]] | None = None,
-        by_id: dict[str, Session] | None = None,
+        self, entries: Sequence[Entry], *, related: Sequence[Session] = ()
     ) -> None:
         self._entries = tuple(entries)
-        self._by_key = dict(by_key) if by_key is not None else {}
-        self._by_id = dict(by_id) if by_id is not None else {}
+        self._records = {entry.session.session_id: entry.session for entry in entries}
+        self._records.update((row.session_id, row) for row in related)
+        self.rename_error: Exception | None = None
+        self.delete_error: Exception | None = None
+        self.delete_calls: list[tuple[str, bool, bool, str]] = []
 
     def list_gateway_sessions(
-        self,
-        *,
-        platform: str | None = None,
-        active_only: bool = True,
+        self, *, platform: str, active_only: bool
     ) -> Sequence[Entry]:
         del active_only
-        if platform is None:
-            return self._entries
         return tuple(
             entry
             for entry in self._entries
-            if entry.session.source.lower() == platform.lower()
+            if entry.session.source.lower() == platform
+            and entry.session.session_id in self._records
         )
 
     def list_sessions(
-        self,
-        query: object,
-        *,
-        window: object = None,
-        include_preview: bool = True,
+        self, query: object, *, window: object, include_preview: bool
     ) -> Sequence[Entry]:
         del include_preview
-        session_key = getattr(query, "session_key", None)
-        if not isinstance(session_key, str):
-            return ()
-        all_rows = list(self._by_key.get(session_key, ()))
-        offset = int(getattr(window, "offset", 0) or 0)
-        limit = int(getattr(window, "limit", len(all_rows)) or len(all_rows))
-        return tuple(Entry(row) for row in all_rows[offset : offset + limit])
+        assert isinstance(query, Query)
+        assert isinstance(window, Window)
+        rows = [
+            Entry(record)
+            for record in self._records.values()
+            if record.session_key == query.session_key
+            and record.source in query.sources
+        ]
+        return rows[window.offset : window.offset + window.limit]
 
     def get(self, session_id: str) -> Session | None:
-        return self._by_id.get(session_id)
+        return self._records.get(session_id)
 
+    def set_title(self, session_id: str, title: str) -> None:
+        if self.rename_error is not None:
+            raise self.rename_error
+        session = self._records[session_id]
+        session.title = title
+        session.title_source = "user"
 
-class Messages:
-    def __init__(self, rows_by_session: dict[str, Sequence[Row]]) -> None:
-        self._rows_by_session = dict(rows_by_session)
-        self.read_calls: list[tuple[object, tuple[object, ...]]] = []
-        self.snapshot_entered = 0
-
-    @contextlib.contextmanager
-    def read_snapshot(self) -> Generator[object, None, None]:
-        self.snapshot_entered += 1
-        yield object()
-
-    def read_transcript(
+    def delete(
         self,
-        session_id: object,
-        *args: object,
-    ) -> Sequence[Row]:
-        self.read_calls.append((session_id, args))
-        if not isinstance(session_id, str):
-            return ()
-        rows = self._rows_by_session.get(session_id, ())
-        if args and isinstance(args[0], TranscriptRead):
-            query = args[0]
-            if query.after_id is not None:
-                return tuple(row for row in rows if row.id > query.after_id)
-            if query.latest and query.limit is not None:
-                return rows[-query.limit :]
-        return rows
+        session_id: str,
+        *,
+        refuse_guarded: bool,
+        include_compression_chain: bool,
+        media_root: str,
+    ) -> tuple[str, ...]:
+        if self.delete_error is not None:
+            raise self.delete_error
+        self.delete_calls.append(
+            (session_id, refuse_guarded, include_compression_chain, media_root)
+        )
+        del self._records[session_id]
+        return (session_id,)
 
 
-class Handle:
-    def __init__(
-        self,
-        sessions_repo: Sessions,
-        messages_repo: Messages,
-    ) -> None:
-        self._sessions = sessions_repo
-        self._messages = messages_repo
-
-    @property
-    def sessions(self) -> Sessions:
-        return self._sessions
-
-    @property
-    def messages(self) -> Messages:
-        return self._messages
-
-
-def opener(
-    handle: Handle,
-) -> hermes_persistence.PersistenceOpener:
-    @contextlib.contextmanager
-    def _open(
-        path: pathlib.Path,
-    ) -> Generator[hermes_persistence.PersistenceHandle, None, None]:
-        del path
-        yield handle
-
-    return _open
+@dataclasses.dataclass(frozen=True)
+class _Handle:
+    sessions: Sessions
 
 
 def persistence(
-    open_store: hermes_persistence.PersistenceOpener,
-    *,
-    media: pathlib.Path | None = None,
+    sessions: Sessions, *, media: pathlib.Path | None = None
 ) -> hermes_persistence.Persistence:
+    def open_store(
+        _path: pathlib.Path,
+    ) -> contextlib.AbstractContextManager[hermes_persistence.PersistenceHandle]:
+        return contextlib.nullcontext(_Handle(sessions))
+
     return hermes_persistence.Persistence(
         reader=open_store,
         writer=open_store,
-        queries=hermes_persistence.Queries(
-            transcript=TranscriptRead,
-            all_rows=TranscriptRead(view="all"),
-            session_query=Query,
-            session_window=Window,
-        ),
+        queries=hermes_persistence.Queries(session_query=Query, session_window=Window),
         media_root=lambda: media if media is not None else pathlib.Path("media"),
-        new_message=types.SimpleNamespace,
     )

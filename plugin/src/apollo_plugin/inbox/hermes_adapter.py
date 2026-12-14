@@ -43,12 +43,6 @@ class StandaloneInboxSender:
         return {"success": True, "message_id": str(card.card_id)}
 
 
-def without_card_quote(content: str, card: domain.InboxCard) -> str:
-    reply_context = importlib.import_module("gateway.inbound_reply_context")
-    pointer = reply_context.reply_pointer(card.raw_content or card.content)
-    return content.removeprefix(f"{pointer}\n\n")
-
-
 def _cron_job_id(metadata: Mapping[str, object] | None) -> str | None:
     job_id = metadata.get("job_id") if metadata is not None else None
     return job_id if isinstance(job_id, str) and job_id.strip() else None

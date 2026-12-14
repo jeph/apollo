@@ -5,6 +5,7 @@ import datetime as dt
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.chat import messages
 
 from apollo_plugin.chat import activity, attachment_store, attachments, hermes_media
 from apollo_plugin.chat import domain as chat_domain
@@ -175,34 +176,10 @@ class _ManualFlushScheduler:
                 await callback()
 
 
-class _FakeTranscriptReader:
-    def __init__(
-        self,
-        by_conversation: dict[str, list[chat_domain.PersistedMessage]] | None = None,
-    ) -> None:
-        self.by_conversation: dict[str, list[chat_domain.PersistedMessage]] = (
-            by_conversation if by_conversation is not None else {}
-        )
-
-    async def latest_message_id(self, conversation_id: str) -> int:
-        rows = self.by_conversation.get(conversation_id, [])
-        return rows[-1].message_id if rows else 0
-
-    async def find_recent_messages(
-        self,
-        conversation_id: str,
-        *,
-        after_id: int = 0,
-    ) -> tuple[chat_domain.PersistedMessage, ...]:
-        rows = self.by_conversation.get(conversation_id, [])
-        return tuple(row for row in rows if row.message_id > after_id)
-
-
 def _build_service(
     *,
     dedup_store: _InMemoryDedupStore | None = None,
     dispatcher: _RecordingDispatcher | None = None,
-    transcript_reader: _FakeTranscriptReader | None = None,
     scheduler: _ManualFlushScheduler | None = None,
     delta_batch_config: chat_domain.DeltaBatchConfig | None = None,
 ) -> tuple[
@@ -210,28 +187,26 @@ def _build_service(
     _InMemoryDedupStore,
     _RecordingDispatcher,
     _RecordingPublisher,
-    _FakeTranscriptReader,
+    messages.MemoryMessages,
 ]:
     store = dedup_store if dedup_store is not None else _InMemoryDedupStore()
     disp = dispatcher if dispatcher is not None else _RecordingDispatcher()
     pub = _RecordingPublisher()
-    reader = (
-        transcript_reader if transcript_reader is not None else _FakeTranscriptReader()
-    )
+    log = messages.MemoryMessages()
     flush_scheduler = scheduler if scheduler is not None else _ManualFlushScheduler()
     service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
             dedup_store=store,
             dispatcher=disp,
             event_publisher=pub,
-            transcript_reader=reader,
+            messages=log,
             clock=lambda: flush_scheduler.now,
             flush_scheduler=flush_scheduler,
             create_delta_filter=hermes_media.MediaDeltaFilter,
         ),
         delta_batch_config=delta_batch_config,
     )
-    return service, store, disp, pub, reader
+    return service, store, disp, pub, log
 
 
 class TestChatValidation:
@@ -424,7 +399,7 @@ class TestChatService:
 
     def test_should_split_undelivered_steps_at_each_confirmed_steer(self) -> None:
         scheduler = _ManualFlushScheduler()
-        service, _, dispatcher, publisher, reader = _build_service(scheduler=scheduler)
+        service, _, dispatcher, publisher, log = _build_service(scheduler=scheduler)
         dispatcher.pending_kind = chat_domain.PendingKind.STEERING
 
         async def run() -> None:
@@ -456,42 +431,10 @@ class TestChatService:
             (snapshot,) = service.snapshot_active_turns()
             assert snapshot.guidance == (one, two)
             assert snapshot.steps == (fourth,)
-            user = chat_domain.MessageRole.USER
-            reader.by_conversation["trip"] = [
-                chat_domain.PersistedMessage(
-                    1, user, "Flights", _FIXED_TIME_MS, "original"
-                ),
-                chat_domain.PersistedMessage(
-                    2,
-                    user,
-                    "Direct",
-                    _FIXED_TIME_MS,
-                    "a",
-                    is_steering=True,
-                    steps=(first, second),
-                ),
-                chat_domain.PersistedMessage(
-                    3,
-                    user,
-                    "東京",
-                    _FIXED_TIME_MS,
-                    "b",
-                    is_steering=True,
-                    steps=(third,),
-                ),
-                chat_domain.PersistedMessage(
-                    4,
-                    chat_domain.MessageRole.ASSISTANT,
-                    "Booked",
-                    _FIXED_TIME_MS,
-                    steps=(fourth,),
-                ),
-            ]
             await service.on_assistant_reply(
                 "trip", "Booked", reply_to_client_message_id="original"
             )
-            assert [(item.content, item.steps) for item in publisher.messages[-4:]] == [
-                ("Flights", None),
+            assert [(item.content, item.steps) for item in log.events.values()] == [
                 ("Direct", (first, second)),
                 ("東京", (third,)),
                 ("Booked", (fourth,)),
@@ -615,7 +558,7 @@ class TestChatService:
                 role=chat_domain.MessageRole.USER,
                 content="Hello Hermes! 🚀",
                 timestamp_ms=_FIXED_TIME_MS,
-                message_id=None,
+                message_id=1,
                 client_message_id="msg-01",
             ),
         ]
@@ -704,28 +647,14 @@ class TestChatService:
     def test_should_emit_persisted_user_and_assistant_message_ids_for_turn(
         self,
     ) -> None:
-        reader = _FakeTranscriptReader(by_conversation={"conv-01": []})
-        service, _, _, publisher, _ = _build_service(transcript_reader=reader)
+        service, _, _, publisher, log = _build_service()
 
         async def _run_turn() -> str:
-            await service.on_turn_started("conv-01", client_message_id="msg-1")
-            reader.by_conversation["conv-01"].extend(
-                [
-                    chat_domain.PersistedMessage(
-                        message_id=10,
-                        role=chat_domain.MessageRole.USER,
-                        content="What is 2+2?",
-                        timestamp_ms=1_700_000_001_000,
-                        platform_message_id="msg-1",
-                    ),
-                    chat_domain.PersistedMessage(
-                        message_id=11,
-                        role=chat_domain.MessageRole.ASSISTANT,
-                        content="4",
-                        timestamp_ms=1_700_000_002_000,
-                    ),
-                ],
+            await service.send_message(
+                chat_domain.SendMessageRequest("conv-01", "msg-1", "What is 2+2?"),
+                sender=_DEFAULT_SENDER,
             )
+            await service.on_turn_started("conv-01", client_message_id="msg-1")
             sent_id = await service.on_assistant_reply(
                 "conv-01",
                 "4",
@@ -740,7 +669,8 @@ class TestChatService:
 
         returned_id = asyncio.run(_run_turn())
 
-        assert returned_id == "11"
+        assert returned_id == "2"
+        assert list(log.events.values()) == publisher.messages
         assert publisher.turns == [
             chat_domain.TurnEvent(
                 conversation_id="conv-01",
@@ -760,102 +690,69 @@ class TestChatService:
                 conversation_id="conv-01",
                 role=chat_domain.MessageRole.USER,
                 content="What is 2+2?",
-                timestamp_ms=1_700_000_001_000,
-                message_id=10,
+                timestamp_ms=_FIXED_TIME_MS,
+                message_id=1,
                 client_message_id="msg-1",
             ),
             chat_domain.ChatMessageEvent(
                 conversation_id="conv-01",
                 role=chat_domain.MessageRole.ASSISTANT,
                 content="4",
-                timestamp_ms=1_700_000_002_000,
-                message_id=11,
+                timestamp_ms=_FIXED_TIME_MS,
+                message_id=2,
                 client_message_id=None,
                 steps=(),
             ),
         ]
 
-    def test_should_keep_the_reply_id_after_notices_during_a_turn(self) -> None:
-        service, _, _, publisher, reader = _build_service()
+    def test_should_keep_status_updates_out_of_history_and_save_direct_sends(
+        self,
+    ) -> None:
+        service, _, _, publisher, log = _build_service()
 
-        async def run() -> str:
+        async def run() -> None:
             await service.on_turn_started("chat", client_message_id="thanks")
-            reader.by_conversation["chat"] = [
-                chat_domain.PersistedMessage(
-                    message_id=10,
-                    role=chat_domain.MessageRole.USER,
-                    content="Thank you",
-                    timestamp_ms=_FIXED_TIME_MS,
-                    platform_message_id="thanks",
-                ),
-            ]
             await service.on_assistant_reply("chat", "Recalled relevant memory")
-            reader.by_conversation["chat"].append(
-                chat_domain.PersistedMessage(
-                    message_id=11,
-                    role=chat_domain.MessageRole.ASSISTANT,
-                    content="You're welcome",
-                    timestamp_ms=_FIXED_TIME_MS + 500,
-                )
-            )
             await service.on_status("chat", "Memory updated")
-            return await service.on_assistant_reply(
+            await service.on_assistant_reply(
                 "chat", "You're welcome", reply_to_client_message_id="thanks"
             )
 
-        assert asyncio.run(run()) == "11"
+        asyncio.run(run())
         assert [(event.content, event.message_id) for event in publisher.messages] == [
-            ("Recalled relevant memory", None),
+            ("Recalled relevant memory", 1),
             ("Memory updated", None),
-            ("Thank you", 10),
-            ("You're welcome", 11),
+            ("You're welcome", 2),
+        ]
+        assert list(log.events.values()) == [
+            publisher.messages[0],
+            publisher.messages[2],
         ]
 
-    def test_should_not_steal_previous_message_id_for_unpersisted_command_reply(
-        self,
-    ) -> None:
-        reader = _FakeTranscriptReader(
-            by_conversation={
-                "conv-01": [
-                    chat_domain.PersistedMessage(
-                        message_id=10,
-                        role=chat_domain.MessageRole.USER,
-                        content="hi",
-                        timestamp_ms=1_700_000_001_000,
-                        platform_message_id="msg-1",
-                    ),
-                    chat_domain.PersistedMessage(
-                        message_id=11,
-                        role=chat_domain.MessageRole.ASSISTANT,
-                        content="Available commands: /help",
-                        timestamp_ms=1_700_000_002_000,
-                    ),
-                ],
-            },
-        )
-        service, _, _, publisher, _ = _build_service(transcript_reader=reader)
+    def test_should_save_an_immediate_command_reply_after_its_submission(self) -> None:
+        class CommandDispatcher(_RecordingDispatcher):
+            async def dispatch_message(
+                self, message: chat_domain.InboundChatMessage
+            ) -> chat_domain.PendingKind | None:
+                await service.on_assistant_reply(
+                    message.conversation_id,
+                    "Available commands",
+                    reply_to_client_message_id=message.client_message_id,
+                )
+                return None
 
-        async def _run_slash_command() -> str:
-            await service.on_turn_started("conv-01", client_message_id="msg-cmd")
-            return await service.on_assistant_reply(
-                "conv-01",
-                "Available commands: /help",
-                reply_to_client_message_id="msg-cmd",
+        service, _, _, publisher, log = _build_service(dispatcher=CommandDispatcher())
+        asyncio.run(
+            service.send_message(
+                chat_domain.SendMessageRequest("trip", "id", "/help"),
+                sender=_DEFAULT_SENDER,
             )
-
-        returned_id = asyncio.run(_run_slash_command())
-
-        assert returned_id == f"ephemeral-{_FIXED_TIME_MS}"
-        assert publisher.messages == [
-            chat_domain.ChatMessageEvent(
-                conversation_id="conv-01",
-                role=chat_domain.MessageRole.ASSISTANT,
-                content="Available commands: /help",
-                timestamp_ms=_FIXED_TIME_MS,
-                message_id=None,
-                client_message_id=None,
-            ),
+        )
+        assert [(event.content, event.message_id) for event in publisher.messages] == [
+            ("/help", 1),
+            ("Available commands", 2),
         ]
+        assert list(log.events.values()) == publisher.messages
 
 
 class TestChatServiceStreamingAndStop:
@@ -888,13 +785,13 @@ class TestChatServiceStreamingAndStop:
             sqlalchemy_db.initialize_schema(engine)
             ids = iter(["a" * 32, "b" * 32])
             publisher = _RecordingPublisher()
-            reader = _FakeTranscriptReader()
+            log = messages.MemoryMessages()
             service = chat_domain.ChatService(
                 chat_domain.ChatDependencies(
                     dedup_store=_InMemoryDedupStore(),
                     dispatcher=_RecordingDispatcher(),
                     event_publisher=publisher,
-                    transcript_reader=reader,
+                    messages=log,
                     clock=lambda: _FIXED_TIME,
                     flush_scheduler=_ManualFlushScheduler(),
                     attachment_store=attachment_store.SqlAlchemyAttachmentStore(
@@ -904,17 +801,6 @@ class TestChatServiceStreamingAndStop:
             )
             try:
                 await service.on_turn_started("thread", client_message_id="question")
-                reader.by_conversation["thread"] = [
-                    chat_domain.PersistedMessage(
-                        10, chat_domain.MessageRole.USER, "show me", 42, "question"
-                    ),
-                    chat_domain.PersistedMessage(
-                        11,
-                        chat_domain.MessageRole.ASSISTANT,
-                        "Ready\nMEDIA:/private/a.txt\nMEDIA:/private/b.txt",
-                        43,
-                    ),
-                ]
                 await service.on_assistant_reply(
                     "thread", "Ready", reply_to_client_message_id="question"
                 )
@@ -932,8 +818,9 @@ class TestChatServiceStreamingAndStop:
                     conversation_id="thread",
                     role=chat_domain.MessageRole.ASSISTANT,
                     content="Ready",
-                    timestamp_ms=43,
-                    message_id=11,
+                    timestamp_ms=_FIXED_TIME_MS,
+                    message_id=1,
+                    steps=(),
                     attachments=(
                         attachments.Attachment("a" * 32, "a.txt", "text/plain", 1),
                         attachments.Attachment("b" * 32, "b.txt", "text/plain", 2),
@@ -1194,14 +1081,17 @@ class TestChatServiceTurnFailure:
     def test_should_emit_failed_turn_alongside_hermes_failure_text_on_api_error(
         self,
     ) -> None:
-        reader = _FakeTranscriptReader()
-        service, _, _, publisher, _ = _build_service(transcript_reader=reader)
+        service, _, _, publisher, _ = _build_service()
         failure_text = (
             "⚠️ The model call failed (HTTP 500). Your request was not processed. "
             "Send it again if you still want me to carry it out."
         )
 
         async def _scenario() -> None:
+            await service.send_message(
+                chat_domain.SendMessageRequest("conv-fail", "msg-1", "hello"),
+                sender=_DEFAULT_SENDER,
+            )
             await service.on_turn_started("conv-fail", client_message_id="msg-1")
             service.on_api_request_error(
                 "conv-fail",
@@ -1215,24 +1105,6 @@ class TestChatServiceTurnFailure:
                     api_call_count=1,
                 ),
             )
-            reader.by_conversation["conv-fail"] = [
-                chat_domain.PersistedMessage(
-                    message_id=10,
-                    role=chat_domain.MessageRole.USER,
-                    content="hello",
-                    timestamp_ms=1_700_000_001_000,
-                    platform_message_id="msg-1",
-                ),
-                chat_domain.PersistedMessage(
-                    message_id=11,
-                    role=chat_domain.MessageRole.ASSISTANT,
-                    content=(
-                        "Your request was not processed. "
-                        "Send it again if you still want me to carry it out."
-                    ),
-                    timestamp_ms=1_700_000_002_000,
-                ),
-            ]
             await service.on_assistant_reply(
                 "conv-fail",
                 failure_text,
@@ -1251,16 +1123,16 @@ class TestChatServiceTurnFailure:
                 conversation_id="conv-fail",
                 role=chat_domain.MessageRole.USER,
                 content="hello",
-                timestamp_ms=1_700_000_001_000,
-                message_id=10,
+                timestamp_ms=_FIXED_TIME_MS,
+                message_id=1,
                 client_message_id="msg-1",
             ),
             chat_domain.ChatMessageEvent(
                 conversation_id="conv-fail",
                 role=chat_domain.MessageRole.ASSISTANT,
                 content=failure_text,
-                timestamp_ms=1_700_000_002_000,
-                message_id=11,
+                timestamp_ms=_FIXED_TIME_MS,
+                message_id=2,
                 client_message_id=None,
                 steps=(),
                 is_failure=True,
@@ -1606,7 +1478,7 @@ class TestChatServiceTurnFailure:
             return dt.datetime.fromtimestamp(clock_ms[0] / 1000, tz=dt.UTC)
 
         scheduler = _ManualFlushScheduler()
-        reader = _FakeTranscriptReader()
+        log = messages.MemoryMessages()
         dedup = _InMemoryDedupStore()
         dispatcher = _RecordingDispatcher()
         publisher = _RecordingPublisher()
@@ -1615,7 +1487,7 @@ class TestChatServiceTurnFailure:
                 dedup_store=dedup,
                 dispatcher=dispatcher,
                 event_publisher=publisher,
-                transcript_reader=reader,
+                messages=log,
                 clock=_clock,
                 flush_scheduler=scheduler,
             ),
@@ -1623,22 +1495,11 @@ class TestChatServiceTurnFailure:
         mid_turn_snapshot: list[chat_domain.ActiveTurnSnapshot] = []
 
         async def _scenario() -> None:
+            await service.send_message(
+                chat_domain.SendMessageRequest("conv-steps", "msg-1", "Find pasta"),
+                sender=_DEFAULT_SENDER,
+            )
             await service.on_turn_started("conv-steps", client_message_id="msg-1")
-            reader.by_conversation["conv-steps"] = [
-                chat_domain.PersistedMessage(
-                    message_id=10,
-                    role=chat_domain.MessageRole.USER,
-                    content="Find pasta",
-                    timestamp_ms=_FIXED_TIME_MS,
-                    platform_message_id="msg-1",
-                ),
-                chat_domain.PersistedMessage(
-                    message_id=11,
-                    role=chat_domain.MessageRole.ASSISTANT,
-                    content="Try Via Tessa.",
-                    timestamp_ms=_FIXED_TIME_MS + 2_500,
-                ),
-            ]
             service.on_stream_delta("conv-steps", "Checking places...", turn_id="t-1")
             await scheduler.run_delayed()
 
@@ -1773,6 +1634,10 @@ class TestChatServiceTurnFailure:
             "Find pasta",
             "Try Via Tessa.",
         ]
+        assert log.events[2].steps == (
+            publisher.steps[0].step,
+            publisher.steps[-1].step,
+        )
         final_step_idx = publisher.timeline.index(publisher.steps[-1])
         final_msg_idx = publisher.timeline.index(publisher.messages[-1])
         assert final_step_idx < final_msg_idx

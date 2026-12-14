@@ -5,6 +5,8 @@ import datetime as dt
 import types
 from typing import TYPE_CHECKING, Any
 
+from tests.chat import messages
+
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.chat import event_broadcaster, hermes_platform_adapter
 from apollo_plugin.prompts import domain as prompts_domain
@@ -71,21 +73,6 @@ class _FakeDedupStore:
 
     def close(self) -> None:
         return
-
-
-class _FakeTranscriptReader:
-    async def latest_message_id(self, conversation_id: str) -> int:
-        del conversation_id
-        return 0
-
-    async def find_recent_messages(
-        self,
-        conversation_id: str,
-        *,
-        after_id: int = 0,
-    ) -> tuple[chat_domain.PersistedMessage, ...]:
-        del conversation_id, after_id
-        return ()
 
 
 class _RecordingEventSender:
@@ -334,7 +321,7 @@ async def _build_menu_harness() -> tuple[
                 dedup_store=_FakeDedupStore(),
                 dispatcher=dispatcher,
                 event_publisher=publisher,
-                transcript_reader=_FakeTranscriptReader(),
+                messages=messages.MemoryMessages(),
                 clock=lambda: dt.datetime(2026, 12, 12, 12, 0, tzinfo=dt.UTC),
                 flush_scheduler=scheduler,
                 has_active_prompt=prompt_service.has_active_prompt,

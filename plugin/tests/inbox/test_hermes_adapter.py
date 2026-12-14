@@ -88,34 +88,6 @@ class TestStandaloneInboxSender:
         assert result == {"error": "Could not save the Apollo inbox message"}
 
 
-class TestReplyHistory:
-    def test_should_remove_only_the_matching_hermes_quote_from_the_start(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        module = types.ModuleType("gateway.inbound_reply_context")
-        monkeypatch.setattr(
-            module,
-            "reply_pointer",
-            lambda text: f'[Replying to: "{text}"]',
-            raising=False,
-        )
-        monkeypatch.setitem(sys.modules, "gateway.inbound_reply_context", module)
-        card = domain.InboxCard(
-            card_id=1,
-            title="Backup",
-            content="Failed",
-            created_at_ms=1,
-            raw_content="Report\nFailed",
-        )
-        reply = 'Why?\n\n[Replying to: "Report\nFailed"]'
-        quoted = f'[Replying to: "Report\nFailed"]\n\n{reply}'
-        other = f'[Replying to: "Another message"]\n\n{reply}'
-
-        assert hermes_adapter.without_card_quote(quoted, card) == reply
-        assert hermes_adapter.without_card_quote(other, card) == other
-
-
 class TestCronTitle:
     @pytest.mark.parametrize(
         ("metadata", "expected"),

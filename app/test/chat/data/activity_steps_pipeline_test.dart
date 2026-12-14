@@ -300,10 +300,9 @@ void main() {
   });
 
   group('ChatService live and persisted activity steps lifecycle', () {
-    Future<ChatMessage> cacheDuplicate(TestChatStack stack) async {
-      final db = stack.db;
+    Future<ChatMessage> cacheReply(TestChatStack stack) {
       final time = stack.clock.now();
-      final saved = await stack.localStore.recordServerMessage(
+      return stack.localStore.recordServerMessage(
         IncomingChatMessage(
           conversationId: 'cached',
           serverMessageId: 42,
@@ -321,35 +320,12 @@ void main() {
           ],
         ),
       );
-      final live = await db
-          .into(db.messagesTable)
-          .insert(
-            MessagesTableCompanion.insert(
-              conversationId: 'cached',
-              role: 'assistant',
-              content: 'Updated report',
-              createdAtMs: time.millisecondsSinceEpoch + 210,
-            ),
-          );
-      await db
-          .into(db.activityStepsTable)
-          .insert(
-            ActivityStepsTableCompanion.insert(
-              messageLocalId: live,
-              stepOrder: 0,
-              stepId: 'live',
-              kind: 'tool',
-              status: 'completed',
-              timestampMs: time.millisecondsSinceEpoch,
-            ),
-          );
-      return saved;
     }
 
     test('should keep the server row when repairing an edited page', () async {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
-      final saved = await cacheDuplicate(stack);
+      final saved = await cacheReply(stack);
 
       await stack.localStore.reconcileHistoryPage(
         conversationId: 'cached',
@@ -381,12 +357,12 @@ void main() {
     });
 
     test(
-      'should repair duplicates even when the history fingerprint matches',
+      'should keep cached activity when the history fingerprint matches',
       () async {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
         final db = stack.db;
-        final saved = await cacheDuplicate(stack);
+        final saved = await cacheReply(stack);
         final time = stack.clock.now();
         stack.gatewayClient
           ..syncedConversations = [

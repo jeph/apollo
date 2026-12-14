@@ -40,24 +40,18 @@ App  <-- Noise, end to end -->  Hermes plugin
 
 - Runs inside Hermes as a gateway platform plugin, so there is no separate gateway binary.
 - Registers as a real gateway platform so cron `deliver:` and `hermes send` can target it.
-- Holds the plugin's end of the encrypted channel, serves history out of Hermes's session store, and holds each phone's opaque push grant.
+- Holds the plugin's end of the encrypted channel, stores the chat history, and holds each phone's opaque push grant.
 - Maps app conversations to Hermes sessions.
 
 ## Decisions
 
-### Hermes is the source of truth
+### Apollo owns chat history
 
-- Conversations, messages, tool calls and titles live in Hermes's own session store. The plugin reads them from there and keeps no copy. The app only caches; the relay stores nothing.
-- The app fetches only what it is missing; see Syncing below. The same mechanism restores history after a reinstall or on a new device.
-- The plugin keeps a small store of its own only for what Hermes does not hold; see Storage in the plugin below:
-  - its identity key pair and each paired phone's name, secret, preview key and push authorization
-  - Inbox cards, with their read and replied state;
-  - the IDs of messages the app sent recently, so a retried send is not delivered twice.
-- What the phone has acknowledged is kept in memory only. It decides on a push within a few seconds and is not worth storing.
-- Accepted: if the Hermes machine is off when the app opens, messages it produced earlier cannot be fetched until it is back.
-- Read from the Hermes plugin guide (fetched 2026-12-11) and the source at commit `5c4ff01`, not run:
-  - Plugins have a documented storage interface: `open_persistence_reader`, then `store.sessions.list_gateway_sessions(platform=...)` and `store.messages.read_transcript(session_id)`.
-  - A stored row has an ID, a role, content, a timestamp, tool calls and reasoning. A read can start after a given ID or page back from the newest row.
+- The Apollo plugin records messages accepted from the app and replies delivered through the gateway, including slash commands and their responses. It assigns each message a permanent ID before broadcasting it. New devices and reinstalls fetch this same history.
+- Hermes manages model context, routing and session titles. Its internal prompts, summaries and tool transcripts never become chat messages. Changing model context with `/undo` or `/retry` leaves delivered messages in chat.
+- The app caches history and queues unsent messages. The relay stores no history. Devices can fetch missed messages when the plugin is online.
+- Pending guidance stays separate until Hermes applies it. Typing progress and status notices are transient. Read positions and reply notifications use the same message IDs as chat history.
+
 
 ### Conversations and Hermes sessions
 
@@ -67,7 +61,7 @@ App  <-- Noise, end to end -->  Hermes plugin
   - when it compacts a long conversation, which may continue it in a child session linked to the first;
   - when a conversation has run out of room and cannot be compacted, or was stopped and suspended; Hermes then starts it afresh;
   - when the user types `/new` or `/reset`.
-- A conversation's history is every session Hermes has kept for its thread, oldest first.
+- Each conversation keeps its history across session changes, including compaction and resets.
 - Hermes's old habit of starting a fresh session after an idle period or once a day is no longer in its core; it is an optional plugin. A conversation picked up after weeks continues where it left off.
 - Read from the Hermes source at commit `5c4ff01`, not run: `build_session_key` in `gateway/session.py` (platform, chat type, chat ID, thread ID); session rotation in `agent/conversation_compression.py`; the retired `session_reset` notice in `gateway/run_startup.py`.
 
@@ -75,7 +69,7 @@ App  <-- Noise, end to end -->  Hermes plugin
 
 The app and plugin negotiate RPC protocol 2 before syncing. Upgrade them together. During alpha, the schema change recreates Apollo's local tables on both ends. Save any Inbox reports you need and send queued messages before upgrading.
 
-Each stored message has an ID from Hermes that only goes up. Sync uses these IDs, not timestamps: two messages can share a timestamp, and clocks can change.
+Apollo assigns increasing message IDs. Sync uses these IDs because timestamps can repeat or move backwards.
 
 1. On connect, the app sends its saved conversation cursor and Inbox revision along with the IDs of prompts it still holds. The plugin returns pages of changed summaries, deleted conversation IDs, changed cards, new prompts and closed prompt IDs. A page can contain only part of a large report.
 2. The app saves each complete Inbox page and its revision together. Changes to read status and reply links also advance that revision. The app applies conversation changes only after the last page. On first sync, after a plugin restart or when the cursor is too old, it reconciles the full list of conversations. The Inbox checkpoint survives plugin restarts.
@@ -86,16 +80,9 @@ Each stored message has an ID from Hermes that only goes up. Sync uses these IDs
 Changes to older messages. Asking for "everything after" misses a change to a message the app already holds, so two more things cover it:
 
 - While connected, the plugin sends the changed message again under its ID, and the app replaces its copy.
-- When a conversation is opened, the app sends a fingerprint of the page it has cached, made from the message IDs and their content. The plugin computes the same fingerprint from Hermes's store. On a match it answers "nothing changed"; otherwise it sends that page fresh. Older pages are checked the same way when scrolled to.
+- When a conversation is opened, the app sends a fingerprint of its cached page. The plugin compares it with the same page in Apollo's database and sends a fresh copy if anything changed. Older pages are checked as the user scrolls.
 
-What can change an older message:
-
-- Hermes compacts a long conversation, replacing old messages with a summary.
-- A message is undone or retried, which removes the end of a conversation. Hermes keeps the removed messages in its store, marked as removed.
-- A conversation is deleted. The app receives a live event or the deletion on its next sync.
-- Not checked: whether Hermes ever rewrites a stored message's text in place. The fingerprint covers it either way.
-
-Read from the Hermes source at commit `5c4ff01`, not run: row IDs are the store's ordering key, and a message's first ID survives compaction (`TranscriptCursor`).
+Files delivered with an existing reply update that message under its original ID. Deleting a conversation removes its history and linked Hermes sessions.
 
 ### Messages from the app
 
@@ -130,7 +117,8 @@ None of these packages has been tried.
 
 | Data | Where |
 |---|---|
-| Inbox cards, with read and replied state | SQLite, in the plugin's data folder |
+| Chat messages, activity, files, read positions and conversation emoji | SQLite, in the plugin's data folder |
+| Inbox cards, with read and replied state | The same database |
 | Each phone's push registration | The private credentials file alongside its pairing |
 | IDs of messages the app sent recently | The same database |
 | Key pair, and each paired phone's ID, name, secret and preview key | Hermes's secrets file if a plugin can write there, otherwise a file only the user can read. To verify |
@@ -510,7 +498,7 @@ The plugin declares the relay setting in `plugin.yaml`. Paired phones authentica
 - When Hermes finishes, the line becomes a summary such as "Done · 5 steps".
 - Tapping the line lists every step under it. Tapping a step pops up its full details: a tool call's arguments and result, or a thought's text.
 - Same idea as Pipkin's step fold, except the running step replaces the line instead of showing under it.
-- The plugin therefore forwards thinking and tool-call events as they happen. In history they are rebuilt from the tool calls and reasoning Hermes stores with each conversation.
+- The plugin forwards activity as it happens and saves each group of steps with the confirmed guidance or reply that follows it.
 
 ### Rendering
 
@@ -656,11 +644,10 @@ Apollo keeps up to 500 MB of downloaded attachments on this device so you can re
 - Relay admission control and rate limiting.
 - Connecting directly over the local network or Tailscale, without the relay. The Noise layer would protect it unchanged. It needs the plugin to listen on a port, a rule for choosing between the direct route and the relay, and a check of the phones' rules on unencrypted connections. Pushes would still go through the relay.
 - Generative UI: answers that show more than Markdown can, such as cards. Not in the first version.
-- Editing an earlier message and regenerating an answer, as buttons. Typed as commands they already work: `/undo N` steps back N of the user's messages and removes what follows, and `/retry` sends the last message again. Undo asks for confirmation first; see Commands and menus.
+- Buttons for editing earlier messages and regenerating answers. The existing `/undo N` command changes the model context after confirmation. The `/retry` command requests another answer. Both leave the chat history intact.
 
 ## Open questions
 
-- **Commands in the history:** whether a typed command and Hermes's answer to it stay in the conversation. Hermes may not store them, in which case they would vanish on the next sync unless Apollo keeps them.
 - **Which commands to list:** some are meant for other platforms, such as `/topic` and `/sethome`.
 - **A revoked phone's conversations:** whether they stay on the phone until the user erases them. The mockup offers a button.
 - **Existing work:** Mercury (`unsupportedpastels/mercury`), Android and iOS apps for Hermes. Its README describes an optional relay with QR pairing and Noise encryption, close to this design. It connects as an attached client over Hermes's own protocol, which this design ruled out because attached clients cannot trigger a push. Its source has not been inspected; worth a look as a reference.

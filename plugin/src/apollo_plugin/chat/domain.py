@@ -13,7 +13,7 @@ from apollo_plugin.chat import attachments as media
 from apollo_plugin.inbox import domain as inbox_domain
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Coroutine
+    from collections.abc import Callable, Coroutine
 
 MAX_IDENTIFIER_LENGTH = 128
 MAX_MESSAGE_TEXT_BYTES = 512 * 1024
@@ -180,17 +180,10 @@ class ActiveTurnSnapshot:
     guidance: tuple[ChatMessageEvent, ...] = ()
 
 
-@dataclasses.dataclass(frozen=True)
-class PersistedMessage:
-    message_id: int
-    role: MessageRole
-    content: str
-    timestamp_ms: int
-    platform_message_id: str | None = None
-    is_steering: bool = False
-    steps: tuple[activity.ActivityStep, ...] = ()
-    merged_client_message_ids: tuple[str, ...] = ()
-    steering_lines: tuple[int, ...] = ()
+class MessageStore(Protocol):
+    def save(self, event: ChatMessageEvent) -> ChatMessageEvent: ...
+
+    def contains_client(self, client_message_id: str) -> bool: ...
 
 
 class ClientMessageDedupStore(Protocol):
@@ -225,17 +218,6 @@ class ChatTurnDispatcher(Protocol):
         *,
         sender: AuthenticatedSender,
     ) -> bool: ...
-
-
-class ConversationTranscriptReader(Protocol):
-    async def latest_message_id(self, conversation_id: str) -> int: ...
-
-    async def find_recent_messages(
-        self,
-        conversation_id: str,
-        *,
-        after_id: int = 0,
-    ) -> tuple[PersistedMessage, ...]: ...
 
 
 class ChatEventPublisher(Protocol):
@@ -282,7 +264,7 @@ class ChatDependencies:
     dedup_store: ClientMessageDedupStore
     dispatcher: ChatTurnDispatcher
     event_publisher: ChatEventPublisher
-    transcript_reader: ConversationTranscriptReader
+    messages: MessageStore
     clock: Callable[[], dt.datetime]
     flush_scheduler: DeltaFlushScheduler
     turn_lifecycle_listener: TurnLifecycleListener | None = None
@@ -290,9 +272,6 @@ class ChatDependencies:
     inbox: inbox_domain.InboxService | None = None
     attachment_store: media.Store | None = None
     create_delta_filter: Callable[[], Callable[[str], str]] | None = None
-    append_media_reply: (
-        Callable[[str, str, int], Awaitable[PersistedMessage]] | None
-    ) = None
 
 
 @dataclasses.dataclass
@@ -307,7 +286,7 @@ class _ActiveTurnState:
     )
     published_guidance: list[ChatMessageEvent] = dataclasses.field(default_factory=list)
     awaiting_guidance: bool = False
-    reply: PersistedMessage | None = None
+    reply: ChatMessageEvent | None = None
     filter_delta: Callable[[str], str] | None = None
     emitted_chunks: list[str] = dataclasses.field(default_factory=list)
     pending_chunks: list[str] = dataclasses.field(default_factory=list)
@@ -386,21 +365,20 @@ class ChatService:
         self._dedup_store = deps.dedup_store
         self._dispatcher = deps.dispatcher
         self._event_publisher = deps.event_publisher
-        self._transcript_reader = deps.transcript_reader
+        self._messages = deps.messages
         self._clock = deps.clock
         self._flush_scheduler = deps.flush_scheduler
         self._turn_lifecycle_listener = deps.turn_lifecycle_listener
         self._has_active_prompt = deps.has_active_prompt
         self._inbox = deps.inbox
         self._attachments = deps.attachment_store
-        self._append_media_reply = deps.append_media_reply
         self._create_delta_filter = deps.create_delta_filter
         self._delta_batch_config = (
             delta_batch_config if delta_batch_config is not None else DeltaBatchConfig()
         )
         self._dispatches: dict[str, asyncio.Event] = {}
         self._pending_messages: dict[str, ChatMessageEvent] = {}
-        self._watermarks: dict[str, int] = {}
+        self._submitting: dict[str, ChatMessageEvent] = {}
         self._active_turns: dict[str, _ActiveTurnState] = {}
         self._completed_turn_ids: collections.deque[str] = collections.deque(
             maxlen=_COMPLETED_TURN_ID_HISTORY_SIZE,
@@ -437,7 +415,11 @@ class ChatService:
             conversation_id=conversation_id,
             created_at=now,
         )
-        if not inserted or previous is not None:
+        if (
+            not inserted
+            or previous is not None
+            or self._messages.contains_client(client_message_id)
+        ):
             return SendMessageResult(
                 conversation_id=conversation_id,
                 client_message_id=client_message_id,
@@ -492,16 +474,20 @@ class ChatService:
                 client_message_id=client_id,
                 attachments=saved.attachments if saved else (),
             )
+            self._submitting[client_id] = event
             turn = self._active_turns.get(inbound.conversation_id)
             if turn is not None:
                 turn.inline_messages[client_id] = event
             kind = await self._dispatch(inbound, card_id)
-            if turn is not None and client_id not in turn.inline_messages:
+            if client_id not in self._submitting:
                 return saved, None
             if kind is None:
-                return saved, event
+                accepted = self._messages.save(event)
+                if turn is not None:
+                    turn.inline_messages[client_id] = accepted
+                return saved, accepted
             if turn is not None:
-                del turn.inline_messages[client_id]
+                turn.inline_messages.pop(client_id, None)
             return saved, dataclasses.replace(
                 event,
                 content=inbound.text if payload is None else payload,
@@ -510,12 +496,26 @@ class ChatService:
         except BaseException:
             if turn is not None:
                 turn.inline_messages.pop(client_id, None)
+            if self._messages.contains_client(client_id):
+                raise
             self._dedup_store.delete(client_id)
             if saved and self._attachments:
                 self._attachments.delete(inbound.conversation_id, key)
             raise
         finally:
+            self._submitting.pop(client_id, None)
             self._dispatches.pop(client_id).set()
+
+    async def _accept_submission(self, conversation_id: str, client_id: str) -> None:
+        event = self._submitting.get(client_id)
+        if event is None or event.conversation_id != conversation_id:
+            return
+        saved = self._messages.save(event)
+        turn = self._active_turns.get(conversation_id)
+        if turn is not None:
+            turn.inline_messages.pop(client_id, None)
+        del self._submitting[client_id]
+        await self._event_publisher.publish_message(saved)
 
     async def _save_uploads(
         self, inbound: InboundChatMessage, key: str
@@ -624,13 +624,21 @@ class ChatService:
                 inline = previous.inline_messages.pop(client_id, None)
                 if inline is None:
                     continue
-                if client_id in self._dispatches or not previous.stream_sealed:
-                    event = dataclasses.replace(inline, timestamp_ms=self._now_ms())
+                event = self._inline_guidance(previous, inline, client_id)
             if turn.stream_sealed:
                 turn = self._start_guidance_turn(turn, client_id, turn_id)
             if event is not None:
                 injected.append(event)
         self._enqueue_guidance(turn, injected)
+
+    def _inline_guidance(
+        self, turn: _ActiveTurnState, event: ChatMessageEvent, client_id: str
+    ) -> ChatMessageEvent | None:
+        if self._submitting.pop(client_id, None) is not None:
+            return dataclasses.replace(event, timestamp_ms=self._now_ms())
+        if turn.stream_sealed:
+            return None
+        return dataclasses.replace(event, is_update=True)
 
     def _enqueue_guidance(
         self, turn: _ActiveTurnState, messages: list[ChatMessageEvent]
@@ -641,9 +649,11 @@ class ChatService:
         turn.steps.clear()
         turn.step_index_by_id.clear()
         turn.pending_tool_ids_by_name.clear()
-        if len(messages) <= 1 or any(item.attachments for item in messages):
+        if len(messages) <= 1 or any(
+            item.attachments or item.is_update for item in messages
+        ):
             for item in messages:
-                self._enqueue_step_stream_item(turn, item)
+                self._enqueue_step_stream_item(turn, self._messages.save(item))
             return
         merged = dataclasses.replace(
             messages[0],
@@ -657,7 +667,7 @@ class ChatService:
                 item.content.count("\n") + 1 for item in messages[:-1]
             ),
         )
-        self._enqueue_step_stream_item(turn, merged)
+        self._enqueue_step_stream_item(turn, self._messages.save(merged))
 
     def _start_guidance_turn(
         self, previous: _ActiveTurnState, client_id: str, turn_id: str | None
@@ -748,7 +758,6 @@ class ChatService:
         for client_id, event in tuple(self._pending_messages.items()):
             if event.conversation_id == conversation_id:
                 del self._pending_messages[client_id]
-        self._watermarks.pop(conversation_id, None)
         if self._attachments:
             self._attachments.delete(conversation_id)
 
@@ -764,11 +773,6 @@ class ChatService:
         *,
         client_message_id: str | None = None,
     ) -> None:
-        if conversation_id not in self._watermarks:
-            self._watermarks[
-                conversation_id
-            ] = await self._transcript_reader.latest_message_id(conversation_id)
-
         previous = self._active_turns.get(conversation_id)
         if previous is not None:
             self._seal_turn_stream(previous)
@@ -789,6 +793,7 @@ class ChatService:
     async def _admit_turn_message(
         self, turn: _ActiveTurnState, client_message_id: str
     ) -> None:
+        await self._accept_submission(turn.conversation_id, client_message_id)
         waiting = self._pending_messages.get(client_message_id)
         if waiting is None or waiting.conversation_id != turn.conversation_id:
             return
@@ -800,7 +805,7 @@ class ChatService:
             return
         pending = self._take_pending(turn.conversation_id, client_message_id)
         if pending is not None:
-            await self._event_publisher.publish_message(pending)
+            await self._event_publisher.publish_message(self._messages.save(pending))
 
     async def _publish_start(self, turn: _ActiveTurnState) -> None:
         if self._active_turns.get(turn.conversation_id) is not turn:
@@ -1014,22 +1019,28 @@ class ChatService:
         if _failure_superseded_by_success(turn.pending_failure, api_call_count):
             turn.pending_failure = None
 
+    def _showing_progress(self, turn: _ActiveTurnState) -> bool:
+        conversation_id = turn.conversation_id
+        return (
+            self._has_active_prompt is not None
+            and self._has_active_prompt(conversation_id)
+        ) or any(step.status is activity.StepStatus.RUNNING for step in turn.steps)
+
     async def on_status(self, conversation_id: str, content: str) -> str:
         turn = self._active_turns.get(conversation_id)
-        if turn is not None and (
-            (
-                self._has_active_prompt is not None
-                and self._has_active_prompt(conversation_id)
-            )
-            or any(step.status is activity.StepStatus.RUNNING for step in turn.steps)
-        ):
+        if turn is not None and self._showing_progress(turn):
             return f"progress-{self._now_ms()}"
-        return await self._publish_assistant_reply(
-            conversation_id,
-            content,
-            assistant_row=None,
-            is_failure=turn is not None and turn.pending_failure is not None,
+        timestamp = self._now_ms()
+        await self._event_publisher.publish_message(
+            ChatMessageEvent(
+                conversation_id,
+                MessageRole.ASSISTANT,
+                content,
+                timestamp,
+                is_failure=turn is not None and turn.pending_failure is not None,
+            )
         )
+        return f"ephemeral-{timestamp}"
 
     async def on_assistant_reply(
         self,
@@ -1042,121 +1053,46 @@ class ChatService:
         if is_interim:
             return f"interim-{self._now_ms()}"
 
-        baseline_id = self._watermarks.get(conversation_id, 0)
-        new_rows = await self._transcript_reader.find_recent_messages(
-            conversation_id, after_id=baseline_id
-        )
-
-        user_row = _match_user_row(new_rows, reply_to_client_message_id)
-        min_message_id = user_row.message_id if user_row is not None else baseline_id
-        require_user_anchor = (
-            reply_to_client_message_id is not None and user_row is None
-        )
-        assistant_row = _match_assistant_row(
-            new_rows,
-            content=content,
-            min_message_id=min_message_id,
-            require_user_anchor=require_user_anchor,
-        )
-        if assistant_row is None and reply_to_client_message_id is None:
-            return await self.on_status(conversation_id, content)
-
-        active_turn = self._active_turns.get(conversation_id)
-        if active_turn is not None and (
-            assistant_row is not None
-            or active_turn.client_message_id == reply_to_client_message_id
+        if reply_to_client_message_id is not None:
+            await self._accept_submission(conversation_id, reply_to_client_message_id)
+        turn = self._active_turns.get(conversation_id)
+        if turn and reply_to_client_message_id is None and self._showing_progress(turn):
+            return f"progress-{self._now_ms()}"
+        if turn and reply_to_client_message_id not in (
+            turn.client_message_id,
+            turn.processing_client_id,
         ):
-            self._seal_turn_stream(active_turn)
-            await self._drain_pending_step_events(active_turn)
-
-        for row in new_rows:
-            if row is user_row or (
-                row.is_steering
-                and assistant_row is not None
-                and row.message_id < assistant_row.message_id
-            ):
-                await self._publish_persisted_user_row(
-                    conversation_id,
-                    row,
-                    reply_to_client_message_id=reply_to_client_message_id,
-                )
-
-        if active_turn and assistant_row:
-            active_turn.reply = dataclasses.replace(assistant_row, content=content)
-        if active_turn is not None and active_turn.stream_sealed:
-            active_turn.reply_published = True
-        return await self._publish_assistant_reply(
-            conversation_id,
-            content,
-            assistant_row=assistant_row,
-            is_failure=active_turn is not None
-            and active_turn.pending_failure is not None,
-        )
-
-    async def _publish_persisted_user_row(
-        self,
-        conversation_id: str,
-        user_row: PersistedMessage,
-        *,
-        reply_to_client_message_id: str | None,
-    ) -> None:
-        client_id = user_row.platform_message_id
-        if not user_row.is_steering and client_id is None:
-            client_id = reply_to_client_message_id
-        if client_id is not None:
-            self._pending_messages.pop(client_id, None)
-        for merged_id in user_row.merged_client_message_ids:
-            self._pending_messages.pop(merged_id, None)
-        original = (
-            self._attachments.lookup(conversation_id, media.user_key(client_id))
-            if self._attachments and client_id is not None
-            else None
-        )
-        await self._event_publisher.publish_message(
+            turn = None
+        steps = await self._finish_activity(turn)
+        reply = self._messages.save(
             ChatMessageEvent(
-                conversation_id=conversation_id,
-                role=MessageRole.USER,
-                content=original.text if original else user_row.content,
-                attachments=original.attachments if original else (),
-                timestamp_ms=user_row.timestamp_ms,
-                message_id=user_row.message_id,
-                client_message_id=client_id,
-                merged_client_message_ids=user_row.merged_client_message_ids,
-                steering_lines=user_row.steering_lines,
-                steps=user_row.steps if user_row.is_steering else None,
-            ),
-        )
-        self._advance_watermark(conversation_id, user_row.message_id)
-
-    async def _publish_assistant_reply(
-        self,
-        conversation_id: str,
-        content: str,
-        *,
-        assistant_row: PersistedMessage | None,
-        is_failure: bool,
-    ) -> str:
-        if assistant_row is None:
-            timestamp = self._now_ms()
-            message_id = None
-            steps = None
-        else:
-            message_id = assistant_row.message_id
-            self._advance_watermark(conversation_id, message_id)
-            timestamp = assistant_row.timestamp_ms
-            steps = assistant_row.steps
-        await self._event_publisher.publish_message(
-            ChatMessageEvent(
-                conversation_id=conversation_id,
-                role=MessageRole.ASSISTANT,
-                content=content,
-                timestamp_ms=timestamp,
-                message_id=message_id,
-                is_failure=is_failure,
+                conversation_id,
+                MessageRole.ASSISTANT,
+                content,
+                self._now_ms(),
+                is_failure=turn is not None and turn.pending_failure is not None,
                 steps=steps,
-            ),
+            )
         )
-        return str(message_id) if message_id is not None else f"ephemeral-{timestamp}"
+        return await self._deliver_reply(turn, reply)
+
+    async def _finish_activity(
+        self, turn: _ActiveTurnState | None
+    ) -> tuple[activity.ActivityStep, ...]:
+        if turn is None or turn.reply_published:
+            return ()
+        self._seal_turn_stream(turn)
+        await self._drain_pending_step_events(turn)
+        return tuple(turn.steps)
+
+    async def _deliver_reply(
+        self, turn: _ActiveTurnState | None, reply: ChatMessageEvent
+    ) -> str:
+        if turn is not None:
+            turn.reply = reply
+            turn.reply_published = True
+        await self._event_publisher.publish_message(reply)
+        return str(reply.message_id)
 
     async def on_assistant_attachment(
         self, conversation_id: str, upload: media.Upload, *, caption: str
@@ -1167,63 +1103,28 @@ class ChatService:
             raise GatewayUnavailableError
         turn = self._active_turns.get(conversation_id)
         reply = turn.reply if turn else None
-        is_update = reply is not None
         if reply is None:
-            reply = await self._resolve_media_reply(
-                conversation_id, turn, caption, upload.name
+            reply = ChatMessageEvent(
+                conversation_id,
+                MessageRole.ASSISTANT,
+                caption,
+                self._now_ms(),
+                steps=await self._finish_activity(turn),
             )
+        key = (
+            media.assistant_key(reply.attachments[0].id) if reply.attachments else None
+        )
         saved = await self._attachments.append(
-            conversation_id,
-            media.assistant_key(reply.message_id),
-            reply.content,
-            (upload,),
+            conversation_id, key, reply.content, (upload,)
         )
-        if turn:
-            turn.reply = reply
-            self._seal_turn_stream(turn)
-            await self._drain_pending_step_events(turn)
-            turn.reply_published = True
-        self._advance_watermark(conversation_id, reply.message_id)
-        await self._event_publisher.publish_message(
-            ChatMessageEvent(
-                conversation_id=conversation_id,
-                role=MessageRole.ASSISTANT,
-                content=saved.text,
-                timestamp_ms=reply.timestamp_ms,
-                message_id=reply.message_id,
+        updated = self._messages.save(
+            dataclasses.replace(
+                reply,
                 attachments=saved.attachments,
-                is_update=is_update,
-                steps=None if is_update else reply.steps,
+                is_update=reply.message_id is not None,
             )
         )
-        return str(reply.message_id)
-
-    async def _resolve_media_reply(
-        self,
-        conversation_id: str,
-        turn: _ActiveTurnState | None,
-        caption: str,
-        name: str,
-    ) -> PersistedMessage:
-        if turn:
-            fresh = await self._transcript_reader.find_recent_messages(
-                conversation_id, after_id=self._watermarks.get(conversation_id, 0)
-            )
-            user = _match_user_row(fresh, turn.client_message_id)
-            if user:
-                await self._publish_persisted_user_row(
-                    conversation_id,
-                    user,
-                    reply_to_client_message_id=turn.client_message_id,
-                )
-            if fresh and fresh[-1].role is MessageRole.ASSISTANT:
-                return dataclasses.replace(fresh[-1], content=caption)
-        if self._append_media_reply is None:
-            raise GatewayUnavailableError
-        row = await self._append_media_reply(
-            conversation_id, caption or name, self._now_ms()
-        )
-        return dataclasses.replace(row, content=caption)
+        return await self._deliver_reply(turn, updated)
 
     async def on_turn_completed(
         self,
@@ -1478,11 +1379,6 @@ class ChatService:
             turn.flush_timer.cancel()
             turn.flush_timer = None
 
-    def _advance_watermark(self, conversation_id: str, message_id: int) -> None:
-        current = self._watermarks.get(conversation_id, 0)
-        if message_id > current:
-            self._watermarks[conversation_id] = message_id
-
     def _now_ms(self) -> int:
         return datetime_to_epoch_ms(self._clock())
 
@@ -1626,44 +1522,3 @@ def _resolve_completion_outcome(
         return TurnStatus.FAILED, normalized_error or pending_error
 
     return status, normalized_error
-
-
-def _match_user_row(
-    rows: tuple[PersistedMessage, ...],
-    reply_to_client_message_id: str | None,
-) -> PersistedMessage | None:
-    if reply_to_client_message_id is not None:
-        for row in reversed(rows):
-            if (
-                row.role is MessageRole.USER
-                and row.platform_message_id == reply_to_client_message_id
-            ):
-                return row
-    for row in reversed(rows):
-        if row.role is MessageRole.USER:
-            return row
-    return None
-
-
-def _match_assistant_row(
-    rows: tuple[PersistedMessage, ...],
-    *,
-    content: str,
-    min_message_id: int,
-    require_user_anchor: bool,
-) -> PersistedMessage | None:
-    if require_user_anchor:
-        return None
-
-    candidates = [
-        row
-        for row in rows
-        if row.role is MessageRole.ASSISTANT and row.message_id > min_message_id
-    ]
-    for row in reversed(candidates):
-        if row.content == content:
-            return row
-    for row in reversed(candidates):
-        if row.content.strip():
-            return row
-    return None

@@ -1,395 +1,274 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import dataclasses
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never
 
 import pytest
 from tests.chat import hermes_store
 
 from apollo_plugin.chat import (
+    attachments,
     conversations,
     hermes_conversation_store,
-    hermes_history_store,
+    message_store,
 )
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Generator, Sequence
+    from collections.abc import Iterator
 
 
 _FAKE_TITLE_CONFLICT_CLS = type("TitleConflict", (Exception,), {})
 _FAKE_SESSION_WRITE_GUARDED_CLS = type("SessionWriteGuarded", (Exception,), {})
 
 
-@dataclasses.dataclass
-class _FakeSessionRecord:
-    session_id: str
-    source: str = "apollo"
-    chat_id: str | None = None
-    thread_id: str | None = None
-    session_key: str | None = None
-    parent_session_id: str | None = None
-    title: str | None = None
-    title_source: str | None = None
-    started_at: float = 1_700_000_000.0
-    last_activity_at: float | None = None
-    hidden: bool = False
-    archived: bool = False
+@pytest.fixture
+def messages(tmp_path: pathlib.Path) -> Iterator[message_store.SqlAlchemyMessageStore]:
+    engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
+    try:
+        sqlalchemy_db.initialize_schema(engine)
+        yield message_store.SqlAlchemyMessageStore(engine)
+    finally:
+        engine.dispose()
 
 
-@dataclasses.dataclass
-class _FakeRecencyEntry:
-    session: _FakeSessionRecord
-    last_active: float | None = None
+def _missing_database(home: pathlib.Path) -> Never:
+    raise FileNotFoundError(home / "state.db")
 
 
-@dataclasses.dataclass
-class _FakeRevision:
-    max_active_id: int
-
-
-@dataclasses.dataclass
-class _FakeWatermark:
-    last_active: int | None
-
-
-class _FakeSessionRepo:
-    def __init__(self, entries: list[_FakeRecencyEntry]) -> None:
-        self.entries = entries
-        self.extra_by_key: dict[str, list[_FakeSessionRecord]] = {}
-        self.set_title_calls: list[tuple[str, str]] = []
-        self.delete_calls: list[tuple[str, bool, bool, str]] = []
-        self.rename_error: Exception | None = None
-        self.delete_error: Exception | None = None
-
-    def list_gateway_sessions(
-        self,
-        *,
-        platform: str | None = None,
-        active_only: bool = True,
-    ) -> Sequence[_FakeRecencyEntry]:
-        del active_only
-        if platform is None:
-            return tuple(self.entries)
-        return tuple(
-            entry
-            for entry in self.entries
-            if entry.session.source.lower() == platform.lower()
-        )
-
-    def list_sessions(
-        self,
-        query: object,
-        *,
-        window: object = None,
-        include_preview: bool = True,
-    ) -> Sequence[_FakeRecencyEntry]:
-        del window, include_preview
-        session_key = getattr(query, "session_key", None)
-        if not isinstance(session_key, str):
-            return ()
-        return tuple(
-            _FakeRecencyEntry(row) for row in self.extra_by_key.get(session_key, ())
-        )
-
-    def get(self, session_id: str) -> _FakeSessionRecord | None:
-        return next(
-            (
-                item.session
-                for item in self.entries
-                if item.session.session_id == session_id
-            ),
-            None,
-        )
-
-    def set_title(self, session_id: str, title: str | None) -> bool:
-        if self.rename_error is not None:
-            raise self.rename_error
-        self.set_title_calls.append((session_id, title or ""))
-        for entry in self.entries:
-            if entry.session.session_id == session_id:
-                entry.session.title = title
-                entry.session.title_source = "user"
-                return True
-        return False
-
-    def delete(
-        self,
-        session_id: str,
-        *,
-        refuse_guarded: bool = False,
-        include_compression_chain: bool = False,
-        media_root: str,
-    ) -> tuple[str, ...]:
-        if self.delete_error is not None:
-            raise self.delete_error
-        self.delete_calls.append(
-            (session_id, refuse_guarded, include_compression_chain, media_root),
-        )
-        removed: list[str] = []
-        remaining: list[_FakeRecencyEntry] = []
-        for entry in self.entries:
-            if entry.session.session_id == session_id:
-                removed.append(session_id)
-            else:
-                remaining.append(entry)
-        self.entries = remaining
-        for key, rows in list(self.extra_by_key.items()):
-            kept = [row for row in rows if row.session_id != session_id]
-            if len(kept) != len(rows):
-                if session_id not in removed:
-                    removed.append(session_id)
-                self.extra_by_key[key] = kept
-        return tuple(removed)
-
-
-class _FakeMessageRepo:
-    def __init__(
-        self,
-        *,
-        revisions: dict[str, int] | None = None,
-        watermarks: dict[str, int | None] | None = None,
-    ) -> None:
-        self._revisions = revisions if revisions is not None else {}
-        self._watermarks = watermarks if watermarks is not None else {}
-        self.rows: tuple[hermes_store.Row, ...] = ()
-        self.transcript_reads = 0
-
-    def read_snapshot(self) -> contextlib.AbstractContextManager[object]:
-        return contextlib.nullcontext()
-
-    def read_transcript(
-        self,
-        session_id: object,
-        *args: object,
-    ) -> Sequence[hermes_store.Row]:
-        del session_id, args
-        self.transcript_reads += 1
-        return self.rows
-
-    def conversation_revision(
-        self,
-        session_id: str,
-        *,
-        include_lineage: bool = False,
-    ) -> _FakeRevision:
-        del include_lineage
-        return _FakeRevision(max_active_id=self._revisions.get(session_id, 0))
-
-    def active_watermark(self, session_id: str) -> _FakeWatermark:
-        return _FakeWatermark(last_active=self._watermarks.get(session_id))
-
-
-class _FakePersistenceStore:
-    def __init__(
-        self,
-        sessions: _FakeSessionRepo,
-        messages: _FakeMessageRepo,
-    ) -> None:
-        self.sessions = sessions
-        self.messages = messages
-
-
-def _make_opener(
-    store: _FakePersistenceStore,
-) -> hermes_conversation_store.hermes_persistence.PersistenceOpener:
-    @contextlib.contextmanager
-    def _open(
-        path: pathlib.Path,
-    ) -> Generator[_FakePersistenceStore, None, None]:
-        del path
-        yield store
-
-    return _open
+def _reply(
+    conversation_id: str, text: str, timestamp_ms: int = 1_700_000_100_000
+) -> chat_domain.ChatMessageEvent:
+    return chat_domain.ChatMessageEvent(
+        conversation_id=conversation_id,
+        role=chat_domain.MessageRole.ASSISTANT,
+        content=text,
+        timestamp_ms=timestamp_ms,
+    )
 
 
 class TestHermesConversationStore:
-    def test_should_list_only_visible_apollo_conversations_ordered_by_activity(
-        self,
-        tmp_path: pathlib.Path,
+    def test_should_order_apollo_chats_by_message_activity_and_use_visible_titles(
+        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
     ) -> None:
-        sessions = _FakeSessionRepo(
+        sessions = hermes_store.Sessions(
             [
-                _FakeRecencyEntry(
-                    session=_FakeSessionRecord(
-                        session_id="sess-old",
-                        chat_id="conv-old",
-                        title="Older chat",
-                        title_source="llm",
-                        started_at=1_700_000_000.0,
-                    ),
-                    last_active=1_700_000_100.0,
+                hermes_store.Entry(hermes_store.Session("unused", chat_id="ghost")),
+                hermes_store.Entry(
+                    hermes_store.Session(
+                        "hidden", chat_id="new", title="Hidden", hidden=True
+                    )
                 ),
-                _FakeRecencyEntry(
-                    session=_FakeSessionRecord(
-                        session_id="sess-new",
-                        chat_id="conv-new",
-                        title="Newest chat 🚀",
-                        title_source="derived",
-                        started_at=1_700_000_050.0,
-                    ),
-                    last_active=1_700_000_500.0,
+                hermes_store.Entry(
+                    hermes_store.Session(
+                        "archived", chat_id="new", title="Archived", archived=True
+                    )
                 ),
-                _FakeRecencyEntry(
-                    session=_FakeSessionRecord(
-                        session_id="sess-inbox",
-                        chat_id="inbox",
-                        title="Inbox",
+                hermes_store.Entry(
+                    hermes_store.Session(
+                        "new-tip", thread_id="new", title="Café", title_source="derived"
+                    )
+                ),
+                hermes_store.Entry(
+                    hermes_store.Session("prior", chat_id="new", title="Prior title")
+                ),
+                hermes_store.Entry(
+                    hermes_store.Session(
+                        "old-tip", chat_id="old", title="Older chat", title_source="llm"
                     ),
                     last_active=1_700_000_900.0,
                 ),
-                _FakeRecencyEntry(
-                    session=_FakeSessionRecord(
-                        session_id="sess-hidden",
-                        chat_id="conv-hidden",
-                        hidden=True,
-                    ),
-                    last_active=1_700_000_900.0,
-                ),
-                _FakeRecencyEntry(
-                    session=_FakeSessionRecord(
-                        session_id="sess-archived",
-                        chat_id="conv-archived",
-                        archived=True,
-                    ),
-                    last_active=1_700_000_900.0,
-                ),
-                _FakeRecencyEntry(
-                    session=_FakeSessionRecord(
-                        session_id="sess-discord",
-                        source="discord",
-                        chat_id="conv-discord",
-                    ),
-                    last_active=1_700_000_900.0,
-                ),
-            ],
-        )
-        messages = _FakeMessageRepo(
-            revisions={"sess-old": 14, "sess-new": 0},
-            watermarks={"sess-new": 27},
+            ]
         )
         adapter = hermes_conversation_store.HermesConversationStore(
-            hermes_history_store.HermesHistoryStore(
-                tmp_path,
-                persistence=hermes_store.persistence(
-                    _make_opener(_FakePersistenceStore(sessions, messages))
-                ),
-            ),
+            tmp_path, persistence=hermes_store.persistence(sessions), messages=messages
         )
+        messages.save(_reply("new", "Superseded"))
+        new = messages.save(_reply("new", "  First\n second  ", 1_700_000_500_000))
+        old = messages.save(_reply("old", "Older message"))
 
-        result = asyncio.run(adapter.list_conversations())
+        summaries = asyncio.run(adapter.list_conversations())
 
-        assert result == (
+        assert summaries == (
             conversations.ConversationSummary(
-                conversation_id="conv-new",
-                title="Newest chat 🚀",
+                conversation_id="new",
+                title="Café",
                 title_source=conversations.TitleSource.DERIVED,
-                latest_message_id=27,
-                created_at_ms=1_700_000_050_000,
+                latest_message_id=new.message_id,
+                latest_message_preview="First second",
+                created_at_ms=1_700_000_000_000,
                 updated_at_ms=1_700_000_500_000,
             ),
             conversations.ConversationSummary(
-                conversation_id="conv-old",
+                conversation_id="old",
                 title="Older chat",
                 title_source=conversations.TitleSource.LLM,
-                latest_message_id=14,
+                latest_message_id=old.message_id,
+                latest_message_preview="Older message",
                 created_at_ms=1_700_000_000_000,
                 updated_at_ms=1_700_000_100_000,
             ),
         )
 
-    def test_should_read_title_metadata_without_history_or_a_raw_message_id(
-        self, tmp_path: pathlib.Path
+    def test_should_ignore_hermes_sessions_without_any_apollo_messages(
+        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
     ) -> None:
-        session = _FakeSessionRecord(
-            session_id="sess-1", chat_id="conv-1", title="Dinner", title_source="llm"
-        )
-        sessions = _FakeSessionRepo(
-            [_FakeRecencyEntry(session, last_active=1_700_000_500.0)]
-        )
-        messages = _FakeMessageRepo(revisions={"sess-1": 12}, watermarks={"sess-1": 12})
-        messages.rows = (
-            hermes_store.Row(id=11, role="assistant", content="Dinner is booked"),
-            hermes_store.Row(id=12, role="tool", content="Internal result"),
-        )
+        session = hermes_store.Session("sess", chat_id="ghost", title="Original")
+        sessions = hermes_store.Sessions([hermes_store.Entry(session)])
         adapter = hermes_conversation_store.HermesConversationStore(
-            hermes_history_store.HermesHistoryStore(
-                tmp_path,
-                persistence=hermes_store.persistence(
-                    _make_opener(_FakePersistenceStore(sessions, messages))
-                ),
-            ),
+            tmp_path, persistence=hermes_store.persistence(sessions), messages=messages
         )
-        expected = conversations.ConversationSummary(
-            conversation_id="conv-1",
-            title="Dinner",
-            title_source=conversations.TitleSource.LLM,
-            latest_message_id=None,
-            created_at_ms=1_700_000_000_000,
-            updated_at_ms=1_700_000_500_000,
+
+        assert asyncio.run(adapter.get_conversation("ghost")) is None
+        with pytest.raises(conversations.ConversationNotFoundError):
+            asyncio.run(adapter.rename_conversation("ghost", "Changed"))
+        assert not asyncio.run(adapter.delete_conversation("ghost"))
+        assert sessions.get("sess") == hermes_store.Session(
+            "sess", chat_id="ghost", title="Original"
         )
+
+    def test_should_omit_message_details_while_polling_titles(
+        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
+    ) -> None:
+        session = hermes_store.Session(
+            "sess-1", chat_id="conv-1", title="Dinner", title_source="llm"
+        )
+        sessions = hermes_store.Sessions([hermes_store.Entry(session)])
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path, persistence=hermes_store.persistence(sessions), messages=messages
+        )
+        messages.save(_reply("conv-1", "Dinner is booked"))
 
         metadata = asyncio.run(
             adapter.get_conversation("conv-1", include_history=False)
         )
 
-        assert metadata == expected
-        assert messages.transcript_reads == 0
-        assert asyncio.run(adapter.get_conversation("conv-1")) == dataclasses.replace(
-            expected, latest_message_id=11
-        )
-        assert asyncio.run(adapter.list_conversations()) == (
-            dataclasses.replace(
-                expected,
-                latest_message_id=11,
-                latest_message_preview="Dinner is booked",
-            ),
+        assert metadata == conversations.ConversationSummary(
+            conversation_id="conv-1",
+            title="Dinner",
+            title_source=conversations.TitleSource.LLM,
+            latest_message_id=None,
+            created_at_ms=1_700_000_000_000,
+            updated_at_ms=1_700_000_100_000,
         )
 
-    def test_should_rename_session_and_map_title_conflict_and_not_found(
+    @pytest.mark.parametrize(
+        ("name", "mime", "expected"),
+        [
+            ("voice-123.m4a", "audio/mp4", "Voice message"),
+            ("report.pdf", "application/pdf", "report.pdf"),
+        ],
+    )
+    def test_should_preview_attachments_without_a_hermes_session(
         self,
         tmp_path: pathlib.Path,
+        messages: message_store.SqlAlchemyMessageStore,
+        name: str,
+        mime: str,
+        expected: str,
     ) -> None:
-        sessions = _FakeSessionRepo(
-            [
-                _FakeRecencyEntry(
-                    session=_FakeSessionRecord(
-                        session_id="sess-1",
-                        chat_id="conv-1",
-                        title="Original",
-                        title_source="derived",
-                        started_at=1_700_000_000.0,
-                    ),
-                    last_active=1_700_000_200.0,
-                ),
-            ],
-        )
-        messages = _FakeMessageRepo(revisions={"sess-1": 9})
-        opener = _make_opener(_FakePersistenceStore(sessions, messages))
         adapter = hermes_conversation_store.HermesConversationStore(
-            hermes_history_store.HermesHistoryStore(
-                tmp_path, persistence=hermes_store.persistence(opener)
-            ),
+            tmp_path,
+            persistence=hermes_store.persistence(hermes_store.Sessions([])),
+            messages=messages,
+        )
+        saved = messages.save(
+            chat_domain.ChatMessageEvent(
+                conversation_id="files",
+                role=chat_domain.MessageRole.USER,
+                client_message_id="client-1",
+                content="",
+                timestamp_ms=1234,
+                attachments=(attachments.Attachment("file-1", name, mime, 512),),
+            )
         )
 
-        renamed = asyncio.run(
-            adapter.rename_conversation("conv-1", "Renamed Thread"),
+        summary = asyncio.run(adapter.get_conversation("files"))
+
+        assert summary == conversations.ConversationSummary(
+            conversation_id="files",
+            title=None,
+            title_source=None,
+            latest_message_id=saved.message_id,
+            latest_message_preview=expected,
+            created_at_ms=1234,
+            updated_at_ms=1234,
         )
+
+    @pytest.mark.parametrize("missing_database", [True, False])
+    def test_should_list_and_delete_a_chat_without_a_hermes_session(
+        self,
+        tmp_path: pathlib.Path,
+        messages: message_store.SqlAlchemyMessageStore,
+        *,
+        missing_database: bool,
+    ) -> None:
+        persistence = hermes_store.persistence(hermes_store.Sessions([]))
+        if missing_database:
+            persistence = dataclasses.replace(
+                persistence, reader=_missing_database, writer=_missing_database
+            )
+        cleaned_routes: list[tuple[str, ...]] = []
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path,
+            persistence=persistence,
+            messages=messages,
+            route_cleaner=lambda ids: cleaned_routes.append(tuple(ids)),
+        )
+        saved = messages.save(_reply("local", "Unsent to Hermes", 1234))
+        expected = conversations.ConversationSummary(
+            conversation_id="local",
+            title=None,
+            title_source=None,
+            latest_message_id=saved.message_id,
+            latest_message_preview="Unsent to Hermes",
+            created_at_ms=1234,
+            updated_at_ms=1234,
+        )
+
+        assert asyncio.run(adapter.list_conversations()) == (expected,)
+        assert asyncio.run(adapter.delete_conversation("local"))
+        assert asyncio.run(messages.read_conversation_history("local")) is None
+        assert cleaned_routes == []
+        assert not asyncio.run(adapter.delete_conversation("local"))
+
+    def test_should_rename_a_session_without_changing_its_apollo_preview(
+        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
+    ) -> None:
+        session = hermes_store.Session(
+            "sess-1", chat_id="conv-1", title="Original", title_source="derived"
+        )
+        sessions = hermes_store.Sessions([hermes_store.Entry(session)])
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path, persistence=hermes_store.persistence(sessions), messages=messages
+        )
+        saved = messages.save(_reply("conv-1", "Latest"))
+
+        renamed = asyncio.run(adapter.rename_conversation("conv-1", "Renamed Thread"))
+
         assert renamed == conversations.ConversationSummary(
             conversation_id="conv-1",
             title="Renamed Thread",
             title_source=conversations.TitleSource.USER,
-            latest_message_id=9,
+            latest_message_id=saved.message_id,
+            latest_message_preview="Latest",
             created_at_ms=1_700_000_000_000,
-            updated_at_ms=1_700_000_200_000,
+            updated_at_ms=1_700_000_100_000,
         )
-        assert sessions.set_title_calls == [("sess-1", "Renamed Thread")]
+        assert asyncio.run(adapter.get_conversation("conv-1")) == renamed
 
-        with pytest.raises(conversations.ConversationNotFoundError):
-            asyncio.run(adapter.rename_conversation("conv-missing", "Nope"))
+    def test_should_translate_title_conflicts_and_invalid_titles(
+        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
+    ) -> None:
+        session = hermes_store.Session("sess-1", chat_id="conv-1")
+        sessions = hermes_store.Sessions([hermes_store.Entry(session)])
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path, persistence=hermes_store.persistence(sessions), messages=messages
+        )
+        messages.save(_reply("conv-1", "Latest"))
 
         sessions.rename_error = _FAKE_TITLE_CONFLICT_CLS("already used")
         with pytest.raises(conversations.ConversationConflictError):
@@ -399,44 +278,47 @@ class TestHermesConversationStore:
         with pytest.raises(chat_domain.InvalidChatParamsError):
             asyncio.run(adapter.rename_conversation("conv-1", "Too Long"))
 
-    def test_should_delete_session_clean_routes_and_map_write_guard_conflict(
-        self,
-        tmp_path: pathlib.Path,
+    def test_should_preserve_messages_on_conflict_then_delete_sessions_and_routes(
+        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
     ) -> None:
-        sessions = _FakeSessionRepo(
-            [
-                _FakeRecencyEntry(
-                    session=_FakeSessionRecord(
-                        session_id="sess-tip",
-                        chat_id="conv-del",
-                        session_key="agent:main:apollo:dm:conv-del",
-                    ),
-                ),
-            ],
+        tip = hermes_store.Session(
+            "tip", chat_id="conv-del", session_key="key", parent_session_id="parent"
         )
-        messages = _FakeMessageRepo()
+        parent = hermes_store.Session("parent", end_reason="compression", started_at=1)
+        older = hermes_store.Session("older", session_key="key", started_at=2)
+        sessions = hermes_store.Sessions(
+            [hermes_store.Entry(tip)], related=[parent, older]
+        )
         cleaned_routes: list[tuple[str, ...]] = []
-        opener = _make_opener(_FakePersistenceStore(sessions, messages))
         adapter = hermes_conversation_store.HermesConversationStore(
-            hermes_history_store.HermesHistoryStore(
-                tmp_path,
-                persistence=hermes_store.persistence(opener, media=tmp_path / "media"),
-            ),
+            tmp_path,
+            persistence=hermes_store.persistence(sessions, media=tmp_path / "media"),
+            messages=messages,
             route_cleaner=lambda ids: cleaned_routes.append(tuple(ids)),
         )
+        messages.save(_reply("conv-del", "First"))
+        messages.save(_reply("conv-del", "Second"))
+        messages.save(_reply("other", "Keep"))
+        original = messages.latest()
 
         sessions.delete_error = _FAKE_SESSION_WRITE_GUARDED_CLS("active turn")
         with pytest.raises(conversations.ConversationConflictError):
             asyncio.run(adapter.delete_conversation("conv-del"))
+        assert messages.latest() == original
+        assert cleaned_routes == []
+
+        sessions.delete_error = FileNotFoundError("missing session resource")
+        with pytest.raises(chat_domain.GatewayUnavailableError):
+            asyncio.run(adapter.delete_conversation("conv-del"))
+        assert messages.latest() == original
         assert cleaned_routes == []
 
         sessions.delete_error = None
-        deleted = asyncio.run(adapter.delete_conversation("conv-del"))
-        assert deleted is True
+        assert asyncio.run(adapter.delete_conversation("conv-del"))
         assert sessions.delete_calls == [
-            ("sess-tip", True, True, str(tmp_path / "media")),
+            ("parent", True, True, str(tmp_path / "media")),
+            ("older", True, True, str(tmp_path / "media")),
+            ("tip", True, True, str(tmp_path / "media")),
         ]
-        assert cleaned_routes == [("sess-tip",)]
-
-        deleted_again = asyncio.run(adapter.delete_conversation("conv-del"))
-        assert deleted_again is False
+        assert cleaned_routes == [("parent", "older", "tip")]
+        assert messages.latest() == {"other": original["other"]}

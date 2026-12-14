@@ -568,10 +568,10 @@ void main() {
       );
 
       test(
-        'should promote the live reply and replace activity from history',
+        'should update activity and files by the gateway message ID',
         () async {
           final live = await localStore.recordServerMessage(
-            reply(lag: 210, steps: liveSteps, attachments: const [photo]),
+            reply(id: 2, steps: liveSteps),
           );
           await localStore.reconcileHistoryPage(
             conversationId: 'report',
@@ -598,20 +598,16 @@ void main() {
       );
 
       test(
-        'should keep steps and timestamp when history arrives first',
+        'should keep identical replies with different IDs in order',
         () async {
-          final saved = await localStore.recordServerMessage(
+          await localStore.recordServerMessage(reply(id: 3, steps: liveSteps));
+          await localStore.recordHistoryBatch([
             reply(id: 2, steps: historySteps),
-          );
-          final summary = await conversations.findById('report');
-
-          final live = await localStore.recordServerMessage(
-            reply(lag: 210, steps: liveSteps),
-          );
-
-          expect(live, saved);
-          expect(await messages.listByConversation('report'), [saved]);
-          expect(await conversations.findById('report'), summary);
+            reply(id: 3, steps: liveSteps),
+          ]);
+          final rows = await messages.listByConversation('report');
+          expect(rows.map((row) => row.serverMessageId), [2, 3]);
+          expect(rows.map((row) => row.steps), [historySteps, liveSteps]);
         },
       );
 

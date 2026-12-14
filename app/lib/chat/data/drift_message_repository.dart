@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:apollo/chat/data/drift_chat_mappers.dart';
 import 'package:apollo/chat/data/drift_conversation_summary.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -93,9 +91,6 @@ final class DriftMessageRepository implements MessageRepository {
       ..limit(limit);
     return await _db.transaction(() async {
       final descendingRows = await query.get();
-      if (descendingRows.isNotEmpty) {
-        await _repairCachedReplies(validatedId, descendingRows);
-      }
       return await _withSteps(descendingRows.reversed);
     });
   }
@@ -114,23 +109,8 @@ final class DriftMessageRepository implements MessageRepository {
   }
 
   Future<void> _upsertBatch(List<IncomingChatMessage> messages) async {
-    final pending = <String, List<MessageRow>>{};
-    for (final (index, message) in messages.indexed) {
-      final id = message.conversationId;
-      if (message.serverMessageId == null) {
-        pending.remove(id);
-      } else if (message.role == ChatMessageRole.assistant) {
-        pending[id] ??= await _pendingReplies(id);
-      }
-      final candidates = pending[id];
-      await _upsertSingle(
-        message,
-        pending: candidates,
-        remaining:
-            message.serverMessageId == null || (candidates?.isNotEmpty ?? false)
-            ? messages.skip(index + 1)
-            : const [],
-      );
+    for (final message in messages) {
+      await _upsertSingle(message);
     }
   }
 
@@ -179,19 +159,7 @@ final class DriftMessageRepository implements MessageRepository {
     });
   }
 
-  Future<ChatMessage> _upsertSingle(
-    IncomingChatMessage message, {
-    List<MessageRow>? pending,
-    Iterable<IncomingChatMessage> remaining = const [],
-  }) async {
-    if (message.serverMessageId == null &&
-        message.clientMessageId == null &&
-        message.role == ChatMessageRole.assistant &&
-        (message.steps?.isNotEmpty ?? false) &&
-        message.content.trimLeft().isNotEmpty) {
-      final match = await _durableReply(message, remaining);
-      if (match != null) return (await _withSteps([match])).single;
-    }
+  Future<ChatMessage> _upsertSingle(IncomingChatMessage message) async {
     await syncConversationActivity(
       _db,
       conversationId: message.conversationId,
@@ -200,7 +168,7 @@ final class DriftMessageRepository implements MessageRepository {
       serverMessageId: message.serverMessageId,
     );
 
-    final match = await _resolveExistingRow(message, pending, remaining);
+    final match = await _resolveExistingRow(message);
     if (match == null) {
       return await _insertNewRow(message);
     }
@@ -212,11 +180,7 @@ final class DriftMessageRepository implements MessageRepository {
     );
   }
 
-  Future<MessageRow?> _resolveExistingRow(
-    IncomingChatMessage message,
-    List<MessageRow>? pending,
-    Iterable<IncomingChatMessage> remaining,
-  ) async {
+  Future<MessageRow?> _resolveExistingRow(IncomingChatMessage message) async {
     final existingByServer = message.serverMessageId == null
         ? null
         : await _findByServerId(
@@ -232,204 +196,7 @@ final class DriftMessageRepository implements MessageRepository {
         existingByClient.localId != existingByServer.localId) {
       await _deleteRowByLocalId(existingByClient.localId);
     }
-    final identified = existingByServer ?? existingByClient;
-    final serverId = message.serverMessageId;
-    if (serverId == null || message.role != ChatMessageRole.assistant) {
-      return identified;
-    }
-    final time = toUtcEpochMs(message.createdAt);
-
-    final candidates =
-        pending ??
-        await _pendingReplies(
-          message.conversationId,
-          from: time,
-          through: time + _deliveryLagMs,
-        );
-    if (candidates.isEmpty) return identified;
-    final live = await _takePendingReply(
-      candidates,
-      serverId: serverId,
-      serverTime: time,
-      content: message.content,
-      attachments: encodeMessageAttachments(message.attachments),
-      remaining: remaining,
-    );
-    if (live == null) return identified;
-    if (identified == null) return live;
-    await _deleteRowByLocalId(live.localId);
-    return identified;
-  }
-
-  static const int _deliveryLagMs = Duration.millisecondsPerSecond;
-
-  Future<List<MessageRow>> _pendingReplies(
-    String id, {
-    int? from,
-    int? through,
-  }) {
-    final messages = _db.messagesTable;
-    final steps = _db.activityStepsTable;
-    final activity = existsQuery(
-      _db.select(steps)
-        ..where((row) => row.messageLocalId.equalsExp(messages.localId)),
-    );
-    return (_db.select(messages)..where((row) {
-          var predicate =
-              row.conversationId.equals(id) &
-              row.serverMessageId.isNull() &
-              row.clientMessageId.isNull() &
-              row.role.equals(storedAssistantRole) &
-              activity;
-          if (from != null) {
-            predicate = predicate & row.createdAtMs.isBiggerOrEqualValue(from);
-          }
-          if (through != null) {
-            predicate =
-                predicate & row.createdAtMs.isSmallerOrEqualValue(through);
-          }
-          return predicate;
-        }))
-        .get();
-  }
-
-  Future<MessageRow?> _takePendingReply(
-    List<MessageRow> candidates, {
-    required int serverId,
-    required int serverTime,
-    required String content,
-    required String? attachments,
-    Iterable<IncomingChatMessage> remaining = const [],
-  }) async {
-    if (content.trimLeft().isEmpty) return null;
-    final live = candidates
-        .where(
-          (row) =>
-              row.createdAtMs >= serverTime &&
-              row.createdAtMs <= serverTime + _deliveryLagMs &&
-              row.content == content &&
-              row.attachmentsJson == attachments,
-        )
-        .singleOrNull;
-    if (live == null) return null;
-    if (await _hasConflict(
-      live,
-      serverId: serverId,
-      serverTime: serverTime,
-      liveTime: live.createdAtMs,
-      remaining: remaining,
-    )) {
-      return null;
-    }
-    candidates.remove(live);
-    return live;
-  }
-
-  Future<MessageRow?> _durableReply(
-    IncomingChatMessage message,
-    Iterable<IncomingChatMessage> remaining,
-  ) async {
-    final time = toUtcEpochMs(message.createdAt);
-    final attachments = encodeMessageAttachments(message.attachments);
-    final matches =
-        await (_db.select(_db.messagesTable)
-              ..where(
-                (row) =>
-                    row.conversationId.equals(message.conversationId) &
-                    row.serverMessageId.isNotNull() &
-                    row.role.equals(storedAssistantRole) &
-                    row.createdAtMs.isBetweenValues(
-                      time - _deliveryLagMs,
-                      time,
-                    ) &
-                    row.content.equals(message.content) &
-                    (attachments == null
-                        ? row.attachmentsJson.isNull()
-                        : row.attachmentsJson.equals(attachments)),
-              )
-              ..limit(2))
-            .get();
-    final match = matches.singleOrNull;
-    if (match == null) return null;
-    if (await _hasConflict(
-      match,
-      serverId: match.serverMessageId!,
-      serverTime: match.createdAtMs,
-      liveTime: time,
-      remaining: remaining,
-    )) {
-      return null;
-    }
-    return match;
-  }
-
-  Future<bool> _hasConflict(
-    MessageRow cached, {
-    required int serverId,
-    required int serverTime,
-    required int liveTime,
-    required Iterable<IncomingChatMessage> remaining,
-  }) async {
-    final lower = liveTime - _deliveryLagMs;
-    final upper = serverTime + _deliveryLagMs;
-    bool conflicts(int? id, int time, ChatMessageRole role, String text) {
-      if (id == serverId || time < lower || time > upper) return false;
-      if (time >= serverTime && time <= liveTime) return true;
-      if (role != ChatMessageRole.assistant || text != cached.content) {
-        return false;
-      }
-      return id == null ? time >= serverTime : time <= liveTime;
-    }
-
-    for (final message in remaining) {
-      if (message.conversationId != cached.conversationId) continue;
-      if (conflicts(
-        message.serverMessageId,
-        toUtcEpochMs(message.createdAt),
-        message.role,
-        message.content,
-      )) {
-        return true;
-      }
-    }
-    final nearby =
-        await (_db.select(_db.messagesTable)..where(
-              (row) =>
-                  row.conversationId.equals(cached.conversationId) &
-                  row.createdAtMs.isBetweenValues(lower, upper),
-            ))
-            .get();
-    return nearby.any(
-      (row) =>
-          row.localId != cached.localId &&
-          conflicts(
-            row.serverMessageId,
-            row.createdAtMs,
-            chatMessageRoleFromStorage(row.role),
-            row.content,
-          ),
-    );
-  }
-
-  Future<void> _repairCachedReplies(String id, List<MessageRow> rows) async {
-    final pending = await _pendingReplies(
-      id,
-      from: rows.map((row) => row.createdAtMs).reduce(math.min),
-      through:
-          rows.map((row) => row.createdAtMs).reduce(math.max) + _deliveryLagMs,
-    );
-    for (final row in rows) {
-      if (pending.isEmpty) return;
-      if (row.role != storedAssistantRole) continue;
-      final live = await _takePendingReply(
-        pending,
-        serverId: row.serverMessageId!,
-        serverTime: row.createdAtMs,
-        content: row.content,
-        attachments: row.attachmentsJson,
-      );
-      if (live != null) await _deleteRowByLocalId(live.localId);
-    }
+    return existingByServer ?? existingByClient;
   }
 
   Future<ChatMessage> _insertNewRow(IncomingChatMessage message) async {

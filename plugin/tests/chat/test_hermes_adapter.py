@@ -10,17 +10,16 @@ import types
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from tests.chat import hermes_store
+from tests.chat import hermes_store, messages
 
 from apollo_plugin.chat import (
     activity,
     attachments,
     event_broadcaster,
+    hermes_persistence,
     hermes_platform_adapter,
-    hermes_transcript_adapter,
 )
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.inbox import domain as inbox_domain
 
 if TYPE_CHECKING:
     import pathlib
@@ -264,21 +263,6 @@ class _RecordingPublisher:
         self.steps.append(event)
 
 
-class _EmptyTranscriptReader:
-    async def latest_message_id(self, conversation_id: str) -> int:
-        del conversation_id
-        return 0
-
-    async def find_recent_messages(
-        self,
-        conversation_id: str,
-        *,
-        after_id: int = 0,
-    ) -> tuple[chat_domain.PersistedMessage, ...]:
-        del conversation_id, after_id
-        return ()
-
-
 def _create_test_adapter(
     *,
     relay_url: str | None = "wss://r.example",
@@ -296,7 +280,7 @@ def _create_test_adapter(
                 dedup_store=_InMemoryDedupStore(),
                 dispatcher=dispatcher,
                 event_publisher=publisher,
-                transcript_reader=_EmptyTranscriptReader(),
+                messages=messages.MemoryMessages(),
                 clock=lambda: _FIXED_TIME,
                 flush_scheduler=scheduler,
             ),
@@ -924,94 +908,7 @@ class TestHermesBusyInput:
         assert queue.status == "started"
 
 
-class TestHermesTranscriptReader:
-    def test_should_strip_the_linked_inbox_quote_from_the_live_user_message(
-        self,
-        tmp_path: pathlib.Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        module = types.ModuleType("gateway.inbound_reply_context")
-        monkeypatch.setattr(
-            module,
-            "reply_pointer",
-            lambda text: f"[Replying to: {text}]",
-            raising=False,
-        )
-        monkeypatch.setitem(sys.modules, "gateway.inbound_reply_context", module)
-        card = inbox_domain.InboxCard(
-            card_id=1, title=None, content="Report", created_at_ms=1
-        )
-        reader = self._reader(tmp_path, "[Replying to: Report]\n\nHello", card)
-        messages = asyncio.run(reader.find_recent_messages("conv-abc"))
-        assert messages[0].content == "Hello"
-
-    @staticmethod
-    def _reader(
-        tmp_path: pathlib.Path,
-        user_text: str,
-        card: inbox_domain.InboxCard | None = None,
-    ) -> hermes_transcript_adapter.HermesTranscriptReader:
-        fake_rows = [
-            hermes_store.Row(
-                id=1,
-                role="user",
-                content=user_text,
-                timestamp=1_700_000_001.25,
-                platform_message_id="client-1",
-            ),
-            hermes_store.Row(
-                id=2,
-                role="tool",
-                content="tool output",
-                timestamp=1_700_000_001.5,
-                platform_message_id=None,
-            ),
-            hermes_store.Row(
-                id=3,
-                role="assistant",
-                content=[
-                    {"type": "text", "text": "Hi "},
-                    {"type": "text", "text": "there!"},
-                ],
-                timestamp=1_700_000_002.0,
-                platform_message_id=None,
-            ),
-        ]
-        session = hermes_store.Session("sess-1", chat_id="conv-abc")
-        store = hermes_store.Handle(
-            hermes_store.Sessions([hermes_store.Entry(session)]),
-            hermes_store.Messages({"sess-1": fake_rows}),
-        )
-        return hermes_transcript_adapter.HermesTranscriptReader(
-            tmp_path,
-            persistence=hermes_store.persistence(hermes_store.opener(store)),
-            lookup_card=lambda conv: card if conv == "conv-abc" else None,
-        )
-
-    def test_should_map_user_and_assistant_rows_from_hermes_persistence_store(
-        self,
-        tmp_path: pathlib.Path,
-    ) -> None:
-        reader = self._reader(tmp_path, "Hello")
-        actual = asyncio.run(reader.find_recent_messages("conv-abc"))
-
-        assert actual == (
-            chat_domain.PersistedMessage(
-                message_id=1,
-                role=chat_domain.MessageRole.USER,
-                content="Hello",
-                timestamp_ms=1_700_000_001_250,
-                platform_message_id="client-1",
-            ),
-            chat_domain.PersistedMessage(
-                message_id=3,
-                role=chat_domain.MessageRole.ASSISTANT,
-                content="Hi there!",
-                timestamp_ms=1_700_000_002_000,
-                platform_message_id=None,
-            ),
-        )
-
+class TestSessionResolver:
     def test_should_resolve_apollo_conversation_id_from_session_id(
         self,
         tmp_path: pathlib.Path,
@@ -1031,11 +928,11 @@ class TestHermesTranscriptReader:
             ),
         }
 
-        store = hermes_store.Handle(
-            hermes_store.Sessions([], by_id=records), hermes_store.Messages({})
+        sessions = hermes_store.Sessions(
+            [hermes_store.Entry(session) for session in records.values()]
         )
-        reader = hermes_transcript_adapter.HermesTranscriptReader(
-            tmp_path, persistence=hermes_store.persistence(hermes_store.opener(store))
+        reader = hermes_persistence.SessionResolver(
+            tmp_path, persistence=hermes_store.persistence(sessions)
         )
 
         assert reader.resolve_conversation_id("sess-apollo") == "conv-stream"
