@@ -783,24 +783,18 @@ async fn bridge_binary_sockets(
     plugin_socket: WebSocket,
     config: MailboxConfig,
 ) {
-    enum EndedSide {
-        App(DirectionEnd),
-        Plugin(DirectionEnd),
-    }
-
     let (mut app_tx, mut app_rx) = app_socket.split();
     let (mut plugin_tx, mut plugin_rx) = plugin_socket.split();
 
     let app = DataHeartbeat::new(config);
     let plugin = DataHeartbeat::new(config);
-    let ended = tokio::select! {
-        end = forward_binary_direction(&mut app_rx, &app, &mut plugin_tx, &plugin) => EndedSide::App(end),
-        end = forward_binary_direction(&mut plugin_rx, &plugin, &mut app_tx, &app) => EndedSide::Plugin(end),
-    };
-
-    let close = match ended {
-        EndedSide::App(end) => finalize_bridge_close(&mut app_tx, &mut plugin_tx, end),
-        EndedSide::Plugin(end) => finalize_bridge_close(&mut plugin_tx, &mut app_tx, end),
+    let close = tokio::select! {
+        end = forward_binary_direction(&mut app_rx, &app, &mut plugin_tx, &plugin) => {
+            finalize_bridge_close(&mut app_tx, &mut plugin_tx, end)
+        }
+        end = forward_binary_direction(&mut plugin_rx, &plugin, &mut app_tx, &app) => {
+            finalize_bridge_close(&mut plugin_tx, &mut app_tx, end)
+        }
     };
     let _ = time::timeout(CLOSE_TIMEOUT, close).await;
 }
@@ -877,11 +871,7 @@ async fn finalize_bridge_close(
 }
 
 fn sanitize_close_frame(frame: Option<CloseFrame>) -> Option<CloseFrame> {
-    let frame = frame?;
-    if !is_sendable_close_code(frame.code) {
-        return None;
-    }
-    Some(frame)
+    frame.filter(|frame| is_sendable_close_code(frame.code))
 }
 
 const fn is_sendable_close_code(code: u16) -> bool {

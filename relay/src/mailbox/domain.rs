@@ -339,21 +339,19 @@ impl<P> RegistryState<P> {
     }
 
     fn insert_pending(&mut self, session_id: SessionId, entry: PendingEntry<P>) {
-        let count = self
+        *self
             .pending_counts
             .entry(entry.mailbox_id.clone())
-            .or_insert(0);
-        *count = count.saturating_add(1);
+            .or_default() += 1;
         self.pending.insert(session_id, entry);
     }
 
     fn remove_pending(&mut self, session_id: &SessionId) -> Option<PendingEntry<P>> {
         let entry = self.pending.remove(session_id)?;
         if let Some(count) = self.pending_counts.get_mut(&entry.mailbox_id) {
-            if *count <= 1 {
+            *count -= 1;
+            if *count == 0 {
                 self.pending_counts.remove(&entry.mailbox_id);
-            } else {
-                *count -= 1;
             }
         }
         Some(entry)
@@ -599,10 +597,10 @@ impl<P> MailboxRegistry<P> {
             return Err((SessionAttachError::SessionNotFound, peer));
         };
 
-        match entry.peer_tx.send(Ok(peer)) {
-            Ok(()) | Err(Err(_)) => Ok(()),
-            Err(Ok(returned_peer)) => Err((SessionAttachError::SessionNotFound, returned_peer)),
+        if let Err(Ok(returned_peer)) = entry.peer_tx.send(Ok(peer)) {
+            return Err((SessionAttachError::SessionNotFound, returned_peer));
         }
+        Ok(())
     }
 
     fn allocate_unique_session_id(&self, state: &RegistryState<P>) -> Option<SessionId> {

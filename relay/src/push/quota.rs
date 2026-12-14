@@ -22,14 +22,11 @@ impl<K> Default for Window<K> {
 
 impl<K: Copy + Hash + Eq> Window<K> {
     fn available(&mut self, now: Instant, duration: Duration, key: K, max: usize) -> bool {
-        while self
+        while let Some((_, expired)) = self
             .hits
-            .front()
-            .is_some_and(|(at, _)| now.duration_since(*at) >= duration)
+            .pop_front_if(|(at, _)| now.duration_since(*at) >= duration)
         {
-            if let Some((_, expired)) = self.hits.pop_front()
-                && let Some(count) = self.counts.get_mut(&expired)
-            {
+            if let Some(count) = self.counts.get_mut(&expired) {
                 *count -= 1;
                 if *count == 0 {
                     self.counts.remove(&expired);

@@ -62,16 +62,10 @@ impl BuildProfile {
 
 #[must_use]
 pub fn resolve_log_filter(raw: Option<&str>, profile: BuildProfile) -> String {
-    let Some(value) = raw else {
-        return profile.default_log_filter().to_owned();
-    };
-
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return profile.default_log_filter().to_owned();
-    }
-
-    trimmed.to_owned()
+    raw.map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| profile.default_log_filter())
+        .to_owned()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -206,10 +200,7 @@ impl MailboxConfig {
 }
 
 fn parse_connect_timeout(raw: Option<&str>) -> Result<Option<Duration>, ConfigError> {
-    let Some(raw_timeout) = raw else {
-        return Ok(None);
-    };
-
+    let raw_timeout = raw.unwrap_or_default();
     let trimmed = raw_timeout.trim();
     if trimmed.is_empty() {
         return Ok(None);

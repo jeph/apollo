@@ -131,7 +131,7 @@ pub(super) struct Pool {
 }
 
 fn network(ip: IpAddr) -> IpAddr {
-    match ip.to_canonical() {
+    match ip {
         ip @ IpAddr::V4(_) => ip,
         IpAddr::V6(ip) => IpAddr::V6(Ipv6Addr::from_bits(ip.to_bits() & (u128::MAX << 64))),
     }

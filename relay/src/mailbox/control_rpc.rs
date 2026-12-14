@@ -48,36 +48,30 @@ struct JsonRpcErrorResponse<'a> {
 }
 
 pub fn encode_control_command(command: &PluginControlCommand) -> Result<String, serde_json::Error> {
-    match command {
-        PluginControlCommand::AppConnect {
+    let PluginControlCommand::AppConnect {
+        session_id,
+        mailbox_id,
+        identity,
+    } = command;
+    let session_id = session_id.as_str();
+    let mailbox_id = mailbox_id.as_str();
+    let params = match identity {
+        AppIdentity::Device(device) => wire::AppConnectParams::DeviceConnect {
             session_id,
             mailbox_id,
-            identity,
-        } => {
-            let session_id = session_id.as_str();
-            let mailbox_id = mailbox_id.as_str();
-            let params = match identity {
-                AppIdentity::Device(device) => wire::AppConnectParams::DeviceConnect {
-                    session_id,
-                    mailbox_id,
-                    device_id: device.as_str(),
-                },
-                AppIdentity::PairingChallenge(challenge) => {
-                    wire::AppConnectParams::ChallengeConnect {
-                        session_id,
-                        mailbox_id,
-                        challenge_id: challenge.as_str(),
-                    }
-                }
-            };
-            let notification = JsonRpcNotification {
-                jsonrpc: wire::JSONRPC_VERSION,
-                method: wire::METHOD_APP_CONNECT,
-                params,
-            };
-            serde_json::to_string(&notification)
-        }
-    }
+            device_id: device.as_str(),
+        },
+        AppIdentity::PairingChallenge(challenge) => wire::AppConnectParams::ChallengeConnect {
+            session_id,
+            mailbox_id,
+            challenge_id: challenge.as_str(),
+        },
+    };
+    serde_json::to_string(&JsonRpcNotification {
+        jsonrpc: wire::JSONRPC_VERSION,
+        method: wire::METHOD_APP_CONNECT,
+        params,
+    })
 }
 
 #[must_use]
