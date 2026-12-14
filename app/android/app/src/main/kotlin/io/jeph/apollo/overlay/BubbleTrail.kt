@@ -128,7 +128,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
     private fun scheduleHold(event: MotionEvent, hold: Runnable) {
         holdX = event.rawX
         holdY = event.rawY
-        postDelayed(hold, 180L)
+        postDelayed(hold, 90L)
     }
 
     private fun cancelHold() {
