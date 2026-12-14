@@ -171,10 +171,7 @@ class HermesTurnHookBridge:
         self._dispatch(_dispatch_stream_end, event)
 
     def handle_api_request_error(self, **payload: object) -> None:
-        if not self._is_apollo_platform(payload.get("platform")):
-            return
-
-        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        conversation_id = self._api_conversation_id(payload)
         if conversation_id is None:
             return
 
@@ -206,11 +203,9 @@ class HermesTurnHookBridge:
 
     def handle_pre_api_request(self, **payload: object) -> None:
         rows = payload.get("conversation_history")
-        if not isinstance(rows, list) or not self._is_apollo_platform(
-            payload.get("platform")
-        ):
+        if not isinstance(rows, list):
             return
-        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        conversation_id = self._api_conversation_id(payload)
         if conversation_id is None:
             return
         for row in reversed(rows):
@@ -231,10 +226,7 @@ class HermesTurnHookBridge:
             return
 
     def handle_post_api_request(self, **payload: object) -> None:
-        if not self._is_apollo_platform(payload.get("platform")):
-            return
-
-        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        conversation_id = self._api_conversation_id(payload)
         if conversation_id is None:
             return
 
@@ -323,11 +315,13 @@ class HermesTurnHookBridge:
         except RuntimeError:
             return
 
-    def _is_apollo_platform(self, raw_platform: object) -> bool:
-        platform = _extract_non_empty_str(raw_platform)
+    def _api_conversation_id(self, payload: Mapping[str, object]) -> str | None:
+        platform = _extract_non_empty_str(payload.get("platform"))
         if platform is None:
             platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
-        return platform is not None and platform.lower() == plugin_config.PLUGIN_NAME
+        if platform is None or platform.lower() != plugin_config.PLUGIN_NAME:
+            return None
+        return self._resolve_conversation_id(payload.get("session_id"))
 
     def _resolve_tool_conversation_id(self, raw_session_id: object) -> str | None:
         env_platform = self._session_env_reader("HERMES_SESSION_PLATFORM")

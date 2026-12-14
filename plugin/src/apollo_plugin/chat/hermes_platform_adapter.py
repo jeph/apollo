@@ -579,20 +579,26 @@ class _ApolloAdapterCore:
         )
         return self._symbols.send_result_cls(success=True, message_id=str(card.card_id))
 
-    async def send_clarify(self, call: _ClarifyHookCall) -> object:
-        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
+    def _prompt_target(
+        self, chat_id: str, metadata: Mapping[str, object] | None
+    ) -> (
+        tuple[str, prompts_domain.PromptService, prompts_hermes.HermesPromptBridge]
+        | str
+    ):
+        conversation_id = _resolve_send_conversation_id(chat_id, metadata)
         if conversation_id is None:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="missing Apollo conversation_id",
-            )
-        prompt_service = self._runtime.prompt_service
-        prompt_bridge = self._runtime.prompt_bridge
-        if prompt_service is None or prompt_bridge is None:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="Apollo prompt service unavailable",
-            )
+            return "missing Apollo conversation_id"
+        service = self._runtime.prompt_service
+        bridge = self._runtime.prompt_bridge
+        if service is None or bridge is None:
+            return "Apollo prompt service unavailable"
+        return conversation_id, service, bridge
+
+    async def send_clarify(self, call: _ClarifyHookCall) -> object:
+        target = self._prompt_target(call.chat_id, call.metadata)
+        if isinstance(target, str):
+            return self._symbols.send_result_cls(success=False, error=target)
+        conversation_id, prompt_service, prompt_bridge = target
         flattened_choices = prompts_hermes.flatten_clarify_choices(call.choices)
         prompt = await prompt_service.open_question(
             prompts_domain.OpenQuestionInput(
@@ -636,19 +642,10 @@ class _ApolloAdapterCore:
         chat_id = str(getattr(prompt, "chat_id", "") or "")
         raw_metadata = getattr(prompt, "metadata", None)
         metadata = raw_metadata if isinstance(raw_metadata, dict) else None
-        conversation_id = _resolve_send_conversation_id(chat_id, metadata)
-        if conversation_id is None:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="missing Apollo conversation_id",
-            )
-        prompt_service = self._runtime.prompt_service
-        prompt_bridge = self._runtime.prompt_bridge
-        if prompt_service is None or prompt_bridge is None:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="Apollo prompt service unavailable",
-            )
+        target = self._prompt_target(chat_id, metadata)
+        if isinstance(target, str):
+            return self._symbols.send_result_cls(success=False, error=target)
+        conversation_id, prompt_service, prompt_bridge = target
         session_key = str(getattr(prompt, "session_key", "") or "")
         command = str(getattr(prompt, "command", "") or "")
         raw_description = getattr(prompt, "description", None)
@@ -754,19 +751,10 @@ class _ApolloAdapterCore:
         self._background_tasks.clear()
 
     async def send_model_picker(self, call: _ModelPickerHookCall) -> object:
-        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
-        if conversation_id is None:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="missing Apollo conversation_id",
-            )
-        prompt_service = self._runtime.prompt_service
-        prompt_bridge = self._runtime.prompt_bridge
-        if prompt_service is None or prompt_bridge is None:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="Apollo prompt service unavailable",
-            )
+        target = self._prompt_target(call.chat_id, call.metadata)
+        if isinstance(target, str):
+            return self._symbols.send_result_cls(success=False, error=target)
+        conversation_id, prompt_service, prompt_bridge = target
         raw_providers = _extract_raw_model_picker_providers(
             call.providers,
             prompt_bridge=prompt_bridge,
@@ -804,19 +792,10 @@ class _ApolloAdapterCore:
         )
 
     async def send_choice_picker(self, call: _ChoicePickerHookCall) -> object:
-        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
-        if conversation_id is None:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="missing Apollo conversation_id",
-            )
-        prompt_service = self._runtime.prompt_service
-        prompt_bridge = self._runtime.prompt_bridge
-        if prompt_service is None or prompt_bridge is None:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="Apollo prompt service unavailable",
-            )
+        target = self._prompt_target(call.chat_id, call.metadata)
+        if isinstance(target, str):
+            return self._symbols.send_result_cls(success=False, error=target)
+        conversation_id, prompt_service, prompt_bridge = target
         raw_choices = _extract_raw_choice_picker_options(call.choices)
         if not raw_choices:
             return self._symbols.send_result_cls(
@@ -846,19 +825,10 @@ class _ApolloAdapterCore:
         )
 
     async def send_slash_confirm(self, call: _SlashConfirmHookCall) -> object:
-        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
-        if conversation_id is None:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="missing Apollo conversation_id",
-            )
-        prompt_service = self._runtime.prompt_service
-        prompt_bridge = self._runtime.prompt_bridge
-        if prompt_service is None or prompt_bridge is None:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="Apollo prompt service unavailable",
-            )
+        target = self._prompt_target(call.chat_id, call.metadata)
+        if isinstance(target, str):
+            return self._symbols.send_result_cls(success=False, error=target)
+        conversation_id, prompt_service, prompt_bridge = target
         approve_once_label, always_approve_label, cancel_label = (
             prompt_bridge.slash_confirm_action_labels()
         )

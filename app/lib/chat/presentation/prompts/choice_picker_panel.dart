@@ -197,17 +197,7 @@ class ChoicePickerPanel extends StatelessWidget {
             ),
           ),
         ],
-        if (errorText != null) ...[
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              errorText!,
-              style: ApolloTypography.caption(colors)
-                  .copyWith(color: colors.alert),
-            ),
-          ),
-        ],
+        ?promptErrorText(context, errorText),
         for (final option in picker.choices) ...[
           const SizedBox(height: 10),
           _ChoiceOptionRow(

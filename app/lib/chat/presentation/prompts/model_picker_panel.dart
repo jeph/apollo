@@ -190,17 +190,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
             enabled: !widget.isSubmitting,
           ),
         ],
-        if (widget.errorText != null) ...[
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              widget.errorText!,
-              style: ApolloTypography.caption(context.apolloColors)
-                  .copyWith(color: context.apolloColors.alert),
-            ),
-          ),
-        ],
+        ?promptErrorText(context, widget.errorText),
         if (!isProvidersStep)
           ..._buildProviderModelsBody(context, selectedProvider)
         else if (hasSearch)

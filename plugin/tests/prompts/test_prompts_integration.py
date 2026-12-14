@@ -475,6 +475,24 @@ async def _recv_notification(
 
 
 class TestPlatformPromptHooksAndRpc:
+    def test_should_reject_a_question_without_a_conversation_or_thread(self) -> None:
+        harness = _Harness()
+        try:
+            result = asyncio.run(
+                harness.adapter.send_clarify(
+                    chat_id="",
+                    question="Which day?",
+                    choices=["Friday", "Sunday"],
+                    clarify_id="day",
+                    session_key="apollo:dm:missing",
+                ),
+            )
+            assert result == _FakeSendResult(
+                success=False, error="missing Apollo conversation_id"
+            )
+        finally:
+            harness.flush_scheduler.close()
+
     def test_should_expose_exec_approval_button_support_and_delivery_limits(
         self,
     ) -> None:

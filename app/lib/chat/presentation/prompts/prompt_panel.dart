@@ -130,6 +130,18 @@ class PromptPanel extends StatelessWidget {
   }
 }
 
+Widget? promptErrorText(BuildContext context, String? message) {
+  if (message == null) return null;
+  final colors = context.apolloColors;
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+    child: Text(
+      message,
+      style: ApolloTypography.caption(colors).copyWith(color: colors.alert),
+    ),
+  );
+}
+
 class PromptOptionRow extends StatelessWidget {
   const new({
     required this.selected,

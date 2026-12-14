@@ -181,17 +181,7 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
                       unawaited(_submitSingleChoice(question.choices[i].label)),
           ),
         ],
-        if (widget.errorText != null) ...[
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              widget.errorText!,
-              style: ApolloTypography.caption(colors)
-                  .copyWith(color: colors.alert),
-            ),
-          ),
-        ],
+        ?promptErrorText(context, widget.errorText),
         if (isMultiSelect) ...[
           const SizedBox(height: 10),
           PromptActionButton(

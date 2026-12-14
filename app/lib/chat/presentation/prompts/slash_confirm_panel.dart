@@ -67,7 +67,6 @@ class SlashConfirmPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.apolloColors;
     final displayTitle = formatSlashConfirmTitle(confirm.title);
     final isCommand = _isCommandConfirmTitle(confirm.title);
     final bodyMessage = formatSlashConfirmMessageBody(confirm.message);
@@ -88,17 +87,7 @@ class SlashConfirmPanel extends StatelessWidget {
             child: ApolloMarkdownBody(data: bodyMessage, selectable: false),
           ),
         ],
-        if (errorText != null) ...[
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              errorText!,
-              style: ApolloTypography.caption(colors)
-                  .copyWith(color: colors.alert),
-            ),
-          ),
-        ],
+        ?promptErrorText(context, errorText),
         for (final action in confirm.actions) ...[
           const SizedBox(height: 10),
           PromptActionButton(
