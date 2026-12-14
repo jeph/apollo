@@ -118,8 +118,8 @@ def _domain_error_result(
         data = wire_models.RpcErrorData(
             reason=wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
             details=details,
-            min_protocol_version=error.min_version,
-            max_protocol_version=error.max_version,
+            min_protocol_version=rpc_domain.PROTOCOL_VERSION,
+            max_protocol_version=rpc_domain.PROTOCOL_VERSION,
         )
         return _error_result(
             ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION,

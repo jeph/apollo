@@ -1,6 +1,5 @@
 import Flutter
 import Foundation
-import Security
 import UIKit
 import UserNotifications
 import firebase_messaging
@@ -21,16 +20,6 @@ import firebase_messaging
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     excludeAppDataFromBackup(using: .default)
-    if application.isProtectedDataAvailable {
-      Self.makeCredentialsDeviceOnly()
-    } else {
-      NotificationCenter.default.addObserver(
-        self,
-        selector: #selector(protectedDataAvailable(_:)),
-        name: UIApplication.protectedDataDidBecomeAvailableNotification,
-        object: application
-      )
-    }
     FLTFirebaseMessagingPlugin.configureNotificationCenterDelegate()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
@@ -50,28 +39,6 @@ import firebase_messaging
       } catch {
         NSLog("Could not exclude \(directory) from backup: \(error)")
       }
-    }
-  }
-
-  @objc private func protectedDataAvailable(_ notification: Notification) {
-    NotificationCenter.default.removeObserver(
-      self,
-      name: notification.name,
-      object: notification.object
-    )
-    Self.makeCredentialsDeviceOnly()
-  }
-
-  static func makeCredentialsDeviceOnly(service: String = "flutter_secure_storage_service") {
-    let query: [CFString: Any] = [
-      kSecClass: kSecClassGenericPassword,
-      kSecAttrService: service,
-      kSecAttrAccessible: kSecAttrAccessibleWhenUnlocked,
-    ]
-    let attributes = [kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
-    let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-    if status != errSecSuccess && status != errSecItemNotFound {
-      NSLog("Could not restrict existing credentials to this device: \(status)")
     }
   }
 

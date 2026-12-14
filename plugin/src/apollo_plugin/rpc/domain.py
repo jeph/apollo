@@ -11,8 +11,6 @@ if TYPE_CHECKING:
     from apollo_plugin.chat import attachments as media
 
 PROTOCOL_VERSION = 2
-MIN_SUPPORTED_PROTOCOL_VERSION = PROTOCOL_VERSION
-MAX_SUPPORTED_PROTOCOL_VERSION = PROTOCOL_VERSION
 MAX_DEVICE_NAME_LENGTH = 128
 
 METHOD_HELLO = "hello"
@@ -101,8 +99,6 @@ class HelloRequest:
 class HelloResponse:
     protocol_version: int
     plugin_version: str
-    min_protocol_version: int
-    max_protocol_version: int
 
 
 @dataclasses.dataclass(frozen=True)
@@ -508,21 +504,12 @@ class RpcDomainError(Exception):
 
 
 class UnsupportedProtocolVersionError(RpcDomainError):
-    def __init__(
-        self,
-        *,
-        requested_version: int,
-        min_version: int,
-        max_version: int,
-    ) -> None:
-        details = (
-            f"protocol version {requested_version} is not supported; "
-            f"supported range is {min_version}..{max_version}"
+    def __init__(self, requested_version: int) -> None:
+        super().__init__(
+            f"Requested protocol version {requested_version}. "
+            f"This plugin supports version {PROTOCOL_VERSION}."
         )
-        super().__init__(details)
         self.requested_version = requested_version
-        self.min_version = min_version
-        self.max_version = max_version
 
 
 class PairingUnavailableError(RpcDomainError):
@@ -714,20 +701,10 @@ class CoreRpcService:
         self,
         *,
         plugin_version: str,
-        min_protocol_version: int = MIN_SUPPORTED_PROTOCOL_VERSION,
-        max_protocol_version: int = MAX_SUPPORTED_PROTOCOL_VERSION,
         handlers: RpcHandlers | None = None,
     ) -> None:
-        if min_protocol_version < 1 or max_protocol_version < min_protocol_version:
-            msg = (
-                "invalid supported protocol version range: "
-                f"{min_protocol_version}..{max_protocol_version}"
-            )
-            raise ValueError(msg)
         resolved = handlers if handlers is not None else RpcHandlers()
         self._plugin_version = plugin_version
-        self._min_protocol_version = min_protocol_version
-        self._max_protocol_version = max_protocol_version
         self._pair_handler = resolved.pair_handler
         self._push_handler = resolved.push_handler
         self._send_handler = resolved.send_handler
@@ -744,20 +721,11 @@ class CoreRpcService:
         self._commands_handler = resolved.commands_handler
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
-        if (
-            request.protocol_version < self._min_protocol_version
-            or request.protocol_version > self._max_protocol_version
-        ):
-            raise UnsupportedProtocolVersionError(
-                requested_version=request.protocol_version,
-                min_version=self._min_protocol_version,
-                max_version=self._max_protocol_version,
-            )
+        if request.protocol_version != PROTOCOL_VERSION:
+            raise UnsupportedProtocolVersionError(request.protocol_version)
         return HelloResponse(
-            protocol_version=request.protocol_version,
+            protocol_version=PROTOCOL_VERSION,
             plugin_version=self._plugin_version,
-            min_protocol_version=self._min_protocol_version,
-            max_protocol_version=self._max_protocol_version,
         )
 
     async def handle_pair(self, request: PairRequest) -> PairResponse:

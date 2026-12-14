@@ -859,7 +859,7 @@ void main() {
   });
 
   group('Conversation emoji over Noise', () {
-    test('should sync emoji alongside legacy and unassigned chats', () async {
+    test('should sync chats with set, null and omitted emoji', () async {
       const timestamps = {'created_at_ms': 1000, 'updated_at_ms': 2000};
       final gateway = await _connectChat((peer) {
         peer.registerMethod(
@@ -868,7 +868,7 @@ void main() {
             'conversations': [
               {'conversation_id': 'trip', 'emoji': '🇵🇹', ...timestamps},
               {'conversation_id': 'new', 'emoji': null, ...timestamps},
-              {'conversation_id': 'legacy', ...timestamps},
+              {'conversation_id': 'no-emoji', ...timestamps},
             ],
             'prompts': <Object>[],
             ..._syncMetadata,
@@ -889,7 +889,7 @@ void main() {
       expect(snapshot.conversations, [
         summary('trip', emoji: '🇵🇹'),
         summary('new'),
-        summary('legacy'),
+        summary('no-emoji'),
       ]);
     });
 
@@ -1057,7 +1057,7 @@ void main() {
       );
     });
 
-    test('should preserve partial reads and accept legacy summaries', () async {
+    test('should preserve partial and missing read positions', () async {
       final gateway = await _connectChat((peer) {
         peer.registerMethod(
           'sync',
@@ -1071,7 +1071,7 @@ void main() {
                 'updated_at_ms': 2000,
               },
               {
-                'conversation_id': 'legacy',
+                'conversation_id': 'unread',
                 'latest_message_id': 11,
                 'created_at_ms': 1000,
                 'updated_at_ms': 2000,
@@ -1092,7 +1092,7 @@ void main() {
             item.lastReadMessageId,
           ),
         ),
-        [('trip', 57, 42), ('legacy', 11, null)],
+        [('trip', 57, 42), ('unread', 11, null)],
       );
     });
 

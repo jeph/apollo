@@ -255,45 +255,28 @@ def _admitted(
 
 
 class TestCoreRpcService:
-    def test_should_accept_supported_protocol_version_and_return_negotiated_info(
-        self,
-    ) -> None:
-        service = rpc_domain.CoreRpcService(
-            plugin_version="0.1.0",
-            min_protocol_version=1,
-            max_protocol_version=2,
-        )
+    def test_should_return_plugin_info_for_the_supported_protocol(self) -> None:
+        service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
 
-        actual = service.handle_hello(rpc_domain.HelloRequest(protocol_version=2))
+        actual = service.handle_hello(
+            rpc_domain.HelloRequest(protocol_version=rpc_domain.PROTOCOL_VERSION)
+        )
 
         assert actual == rpc_domain.HelloResponse(
-            protocol_version=2,
+            protocol_version=rpc_domain.PROTOCOL_VERSION,
             plugin_version="0.1.0",
-            min_protocol_version=1,
-            max_protocol_version=2,
         )
 
-    def test_should_reject_protocol_version_outside_supported_range(self) -> None:
-        service = rpc_domain.CoreRpcService(
-            plugin_version="0.1.0",
-            min_protocol_version=1,
-            max_protocol_version=1,
-        )
+    @pytest.mark.parametrize(
+        "version", [rpc_domain.PROTOCOL_VERSION - 1, rpc_domain.PROTOCOL_VERSION + 1]
+    )
+    def test_should_reject_older_and_newer_protocols(self, version: int) -> None:
+        service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
 
         with pytest.raises(rpc_domain.UnsupportedProtocolVersionError) as exc_info:
-            service.handle_hello(rpc_domain.HelloRequest(protocol_version=2))
+            service.handle_hello(rpc_domain.HelloRequest(protocol_version=version))
 
-        assert exc_info.value.requested_version == 2
-        assert exc_info.value.min_version == 1
-        assert exc_info.value.max_version == 1
-
-    def test_should_reject_invalid_supported_protocol_version_range(self) -> None:
-        with pytest.raises(ValueError, match="invalid supported protocol version"):
-            rpc_domain.CoreRpcService(
-                plugin_version="0.1.0",
-                min_protocol_version=2,
-                max_protocol_version=1,
-            )
+        assert exc_info.value.requested_version == version
 
     def test_should_reject_pair_when_no_pair_handler_is_configured(self) -> None:
         service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
@@ -614,8 +597,8 @@ class TestJsonRpcNoiseSession:
                 "result": {
                     "protocol_version": rpc_domain.PROTOCOL_VERSION,
                     "plugin_version": "0.1.0",
-                    "min_protocol_version": rpc_domain.MIN_SUPPORTED_PROTOCOL_VERSION,
-                    "max_protocol_version": rpc_domain.MAX_SUPPORTED_PROTOCOL_VERSION,
+                    "min_protocol_version": rpc_domain.PROTOCOL_VERSION,
+                    "max_protocol_version": rpc_domain.PROTOCOL_VERSION,
                 },
             }
 
@@ -683,8 +666,7 @@ class TestJsonRpcNoiseSession:
                 {"protocol_version": 99},
                 request_id=7,
             )
-            minimum = rpc_domain.MIN_SUPPORTED_PROTOCOL_VERSION
-            maximum = rpc_domain.MAX_SUPPORTED_PROTOCOL_VERSION
+            supported = rpc_domain.PROTOCOL_VERSION
             assert reply == {
                 "jsonrpc": "2.0",
                 "id": 7,
@@ -694,11 +676,11 @@ class TestJsonRpcNoiseSession:
                     "data": {
                         "reason": wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
                         "details": (
-                            "protocol version 99 is not supported; "
-                            f"supported range is {minimum}..{maximum}"
+                            "Requested protocol version 99. "
+                            f"This plugin supports version {supported}."
                         ),
-                        "min_protocol_version": minimum,
-                        "max_protocol_version": maximum,
+                        "min_protocol_version": supported,
+                        "max_protocol_version": supported,
                     },
                 },
             }

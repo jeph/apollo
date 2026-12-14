@@ -657,8 +657,8 @@ def hello_result_from_domain(response: rpc_domain.HelloResponse) -> HelloResult:
     return HelloResult(
         protocol_version=response.protocol_version,
         plugin_version=response.plugin_version,
-        min_protocol_version=response.min_protocol_version,
-        max_protocol_version=response.max_protocol_version,
+        min_protocol_version=response.protocol_version,
+        max_protocol_version=response.protocol_version,
     )
 
 
