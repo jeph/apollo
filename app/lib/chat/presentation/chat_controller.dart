@@ -89,10 +89,15 @@ final class ChatController extends ChangeNotifier {
     });
     _conversationsSub = _service.watchConversations().listen((items) {
       _conversations = items;
-      _unread = {
-        for (final item in items)
-          if (item.hasUnread) item.id,
-      };
+      final unread = <String>{};
+      for (final item in items) {
+        if (item.hasUnread) unread.add(item.id);
+        final notice = _transientUnread[item.id];
+        if (notice != null && notice.isReadThrough(item.lastReadMessageId)) {
+          _transientUnread.remove(item.id);
+        }
+      }
+      _unread = unread;
       _notify(list: true, pane: _page._isNew);
     });
     _pendingSub = _service.pendingChanges.listen((id) {
@@ -242,7 +247,7 @@ final class ChatController extends ChangeNotifier {
   ChatPage _page = ChatPage._();
   List<Conversation> _conversations = const [];
   Set<String> _unread = const {};
-  final Set<String> _transientUnread;
+  final Map<String, Notice> _transientUnread;
   final Map<String, String> _seenPrompts;
   int? _lastVisibleMessage;
   bool _atBottom = false;
@@ -308,15 +313,16 @@ final class ChatController extends ChangeNotifier {
   void receiveNotice(Notice notice, {required bool acknowledge}) {
     if (notice.messageId != null) return;
     if (acknowledge) unawaited(_service.acknowledge(notice.eventId));
-    if (notice.kind == NoticeKind.failure || notice.kind == NoticeKind.reply) {
-      if (_transientUnread.add(notice.conversationId)) _notify(list: true);
+    if (notice.isTransient) {
+      _transientUnread[notice.conversationId] = notice;
+      _notify(list: true);
     }
   }
 
   bool isConversationUnread(String id) {
     final prompt = _activePrompts[id];
     return _unread.contains(id) ||
-        _transientUnread.contains(id) ||
+        _transientUnread.containsKey(id) ||
         (prompt != null &&
             prompt.kind.isTurnBound &&
             _seenPrompts[id] != prompt.promptId);
@@ -325,7 +331,7 @@ final class ChatController extends ChangeNotifier {
   void markVisibleConversationRead() {
     final id = _activeConversationId;
     if (id == null) return;
-    if (_atBottom) _transientUnread.remove(id);
+    if (_atBottom && _transientUnread.remove(id) != null) _notify(list: true);
     final prompt = _activePrompts[id];
     if (prompt != null && prompt.kind.isTurnBound) {
       _seenPrompts[id] = prompt.promptId;

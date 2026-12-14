@@ -22,6 +22,14 @@ enum _OutboxDispatchOutcome { sent, rejected, unavailable }
 
 enum _ConnectTrigger { attach, replace, immediate, automatic }
 
+final class _ReadDelivery {
+  new(this.throughId);
+
+  final int throughId;
+  int attempts = 0;
+  ChatTimerHandle? retry;
+}
+
 final class _HistoryQueue {
   Completer<void>? tail;
   final liveIds = <int>{};
@@ -102,6 +110,7 @@ final class ChatService {
   final _pendingHistorySync = <String>{};
   final _conversationSyncChanges = StreamController<void>.broadcast();
   final _readPositions = StreamController<Map<String, int>>.broadcast();
+  final _readDeliveries = <String, _ReadDelivery>{};
   bool _conversationsSynced = false;
 
   final _pendingMessages = <String, Map<String, PendingChatMessage>>{};
@@ -359,13 +368,42 @@ final class ChatService {
   }
 
   Future<void> _sendRead(String conversationId, int throughId) async {
+    final current = _readDeliveries[conversationId];
+    if (current != null) {
+      if (current.throughId > throughId ||
+          (current.throughId == throughId && current.retry == null)) {
+        return;
+      }
+      current.retry?.cancel();
+    }
+    final delivery = _readDeliveries[conversationId] = _ReadDelivery(throughId);
+    await _deliverRead(conversationId, delivery);
+  }
+
+  Future<void> _deliverRead(String id, _ReadDelivery delivery) async {
+    if (_readDeliveries[id] != delivery || !_isGatewayConnected) return;
+    delivery.retry = null;
     try {
       await _gatewayClient.readConversation(
-        conversationId: conversationId,
-        throughId: throughId,
+        conversationId: id,
+        throughId: delivery.throughId,
+      );
+    } on ChatGatewayUnavailableException {
+      if (_readDeliveries[id] != delivery || !_isGatewayConnected) return;
+      final delay = _reconnectPolicy.delayForAttempt(
+        ++delivery.attempts,
+        foreground: _foreground,
+      );
+      delivery.retry = _delayScheduler.schedule(
+        delay,
+        () => unawaited(_deliverRead(id, delivery)),
       );
     } on ChatException {
       return;
+    } finally {
+      if (delivery.retry == null && _readDeliveries[id] == delivery) {
+        _readDeliveries.remove(id);
+      }
     }
   }
 
@@ -611,6 +649,14 @@ final class ChatService {
       _reconcileSyncedPrompts(prompts.values, deletedIds: result.deletedIds);
       _setConversationsSynced(synced: true);
       _readPositions.add(result.readPositions);
+      _readDeliveries.removeWhere((id, delivery) {
+        if (result.pendingReads.containsKey(id) ||
+            (result.readPositions[id] ?? 0) < delivery.throughId) {
+          return false;
+        }
+        delivery.retry?.cancel();
+        return true;
+      });
       _scheduleBackgroundDeltaSync(result.history);
       unawaited(_flushReads(result.pendingReads, generation));
       await _flushInboxRead();
@@ -1444,6 +1490,10 @@ final class ChatService {
   }
 
   void _invalidateHistoryOperations() {
+    for (final delivery in _readDeliveries.values) {
+      delivery.retry?.cancel();
+    }
+    _readDeliveries.clear();
     _setConversationsSynced(synced: false);
     _connectionGeneration += 1;
     _backgroundSyncGeneration += 1;
@@ -1634,9 +1684,6 @@ final class ChatService {
   }
 
   void _enqueueEvent(ChatGatewayEvent event) {
-    if (Notice.fromEvent(event) case final notice?) {
-      _notices.add(notice);
-    }
     final previous = _pendingEventQueue ?? Future<void>.value();
     late final Future<void> current;
     current = previous.then((_) => _handleGatewayEvent(event)).whenComplete(() {
@@ -1648,6 +1695,15 @@ final class ChatService {
   }
 
   Future<void> _handleGatewayEvent(ChatGatewayEvent event) async {
+    final notice = Notice.fromEvent(event);
+    if (notice != null && notice.isTransient) {
+      final thread = await _conversations.findById(notice.conversationId);
+      final latest = thread?.latestMessageId ?? 0;
+      final read = thread?.lastReadMessageId ?? 0;
+      _notices.add(notice.afterMessage(latest > read ? latest : read));
+    } else if (notice != null) {
+      _notices.add(notice);
+    }
     switch (event) {
       case ChatPendingMessageEvent(:final message, :final removed):
         final conversationId = message.conversationId;
@@ -1660,6 +1716,10 @@ final class ChatService {
         _pendingChanges.add(conversationId);
         await _outbox.remove(clientId);
       case ChatConversationReadEvent(:final conversationId, :final throughId):
+        final delivery = _readDeliveries[conversationId];
+        if (delivery != null && delivery.throughId <= throughId) {
+          _readDeliveries.remove(conversationId)?.retry?.cancel();
+        }
         final reads = _readsDuringSync;
         if (reads != null && throughId > (reads[conversationId] ?? 0)) {
           reads[conversationId] = throughId;
@@ -2279,6 +2339,7 @@ final class ChatService {
   }
 
   void _emitDeletedConversation(String conversationId) {
+    _readDeliveries.remove(conversationId)?.retry?.cancel();
     _invalidateConversationHistory(conversationId);
     if (_pendingMessages.remove(conversationId) != null) {
       _pendingChanges.add(conversationId);

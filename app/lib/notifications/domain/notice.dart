@@ -14,6 +14,7 @@ final class Notice {
     this.body, {
     this.promptId,
     this.messageId,
+    this.afterMessageId,
   });
 
   final String eventId;
@@ -22,6 +23,20 @@ final class Notice {
   final String body;
   final String? promptId;
   final int? messageId;
+  final int? afterMessageId;
+
+  bool get isTransient =>
+      messageId == null &&
+      (kind == NoticeKind.failure || kind == NoticeKind.reply);
+
+  Notice afterMessage(int id) =>
+      Notice._(eventId, conversationId, kind, body, afterMessageId: id);
+
+  bool isReadThrough(int? throughId) {
+    if (throughId == null) return false;
+    if (messageId case final id?) return throughId >= id;
+    return afterMessageId != null && throughId > afterMessageId!;
+  }
 
   static Notice? fromEvent(ChatGatewayEvent event) {
     final id = event.eventId;

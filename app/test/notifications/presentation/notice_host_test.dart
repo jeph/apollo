@@ -214,6 +214,52 @@ void main() {
       },
     );
 
+    testWidgets(
+      'should clear a desktop failure dot only after a later reply is read',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 800);
+        await launch(tester);
+        stack.controller.openConversation('elsewhere');
+        stack.gatewayClient
+          ..emitEvent(reply(7))
+          ..emitEvent(
+            ChatTurnEvent(
+              conversationId: 'trip',
+              status: ChatTurnStatus.failed,
+              timestamp: now,
+              eventId: 'failure',
+            ),
+          )
+          ..emitEvent(
+            ChatConversationReadEvent(conversationId: 'trip', throughId: 7),
+          );
+        await settleLiveStreams(tester);
+        final row = find.byKey(const ValueKey('conversation-row-trip'));
+        final unread = find.descendant(
+          of: row,
+          matching: find.byIcon(Icons.circle),
+        );
+        expect(row, findsOneWidget);
+        expect(unread, findsOneWidget);
+        expect(find.text('Something went wrong'), findsOneWidget);
+
+        stack.gatewayClient
+          ..emitEvent(reply(9))
+          ..emitEvent(
+            ChatConversationReadEvent(conversationId: 'trip', throughId: 9),
+          );
+        await settleLiveStreams(tester);
+        expect(row, findsOneWidget);
+        expect(unread, findsNothing);
+        expect(banner, findsNothing);
+        expect(stack.gatewayClient.conversationReads, isEmpty);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+      }),
+    );
+
     testWidgets('should clear the waiting alert when another phone answers', (
       tester,
     ) async {

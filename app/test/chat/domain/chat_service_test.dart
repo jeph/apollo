@@ -156,6 +156,70 @@ void main() {
       },
     );
 
+    test('should retry only the furthest read while still connected', () async {
+      stack.gatewayClient.syncedConversations = [summary(5)];
+      await stack.service.connect(_buildTarget());
+      stack.gatewayClient.readConversationError =
+          const ChatGatewayUnavailableException('busy');
+      await stack.service.markRead('trip', 7);
+      await stack.service.markRead('trip', 9);
+      stack.gatewayClient.readConversationError = null;
+      stack.delayScheduler.fireNext();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(stack.gatewayClient.conversationReads, [
+        (conversationId: 'trip', throughId: 7),
+        (conversationId: 'trip', throughId: 9),
+        (conversationId: 'trip', throughId: 9),
+      ]);
+      expect((await stack.conversations.findById('trip'))!.hasUnread, isTrue);
+      expect(stack.delayScheduler.pending, isEmpty);
+    });
+
+    test('should stop retrying when another device reads further', () async {
+      stack.gatewayClient.syncedConversations = [summary(5)];
+      await stack.service.connect(_buildTarget());
+      stack.gatewayClient.readConversationError =
+          const ChatGatewayUnavailableException('busy');
+      await stack.service.markRead('trip', 7);
+      final retry = stack.delayScheduler.pending.single;
+      final read = stack.service.readPositions.firstWhere(
+        (p) => p['trip'] == 12,
+      );
+      stack.gatewayClient.emitEvent(
+        ChatConversationReadEvent(conversationId: 'trip', throughId: 12),
+      );
+      await read;
+      retry.callback();
+
+      expect(stack.gatewayClient.conversationReads, [
+        (conversationId: 'trip', throughId: 7),
+      ]);
+      expect(stack.delayScheduler.pending, isEmpty);
+      expect((await stack.conversations.findById('trip'))!.hasUnread, isFalse);
+    });
+
+    test('should never send a pending read to a replacement gateway', () async {
+      stack.gatewayClient.syncedConversations = [summary(5)];
+      await stack.service.connect(_buildTarget());
+      stack.gatewayClient.readConversationError =
+          const ChatGatewayUnavailableException('busy');
+      await stack.service.markRead('trip', 8);
+      final retry = stack.delayScheduler.pending.single;
+      await stack.service.disconnect();
+      await stack.service.clearAllLocalData();
+      stack.gatewayClient
+        ..readConversationError = null
+        ..syncedConversations = [summary(null)];
+      await stack.service.connect(_buildTarget());
+      retry.callback();
+
+      expect(stack.gatewayClient.conversationReads, [
+        (conversationId: 'trip', throughId: 8),
+      ]);
+      expect((await stack.conversations.findById('trip'))!.hasUnread, isTrue);
+    });
+
     test(
       'should keep a live read that arrives before the first summary',
       () async {

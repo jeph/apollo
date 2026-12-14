@@ -108,12 +108,10 @@ class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
   }
 
   bool _alreadyRead(Notice notice) {
-    final id = notice.messageId;
-    if (id == null) return false;
     final thread = _controller.conversations
         .where((c) => c.id == notice.conversationId)
         .firstOrNull;
-    return (thread?.lastReadMessageId ?? 0) >= id;
+    return notice.isReadThrough(thread?.lastReadMessageId);
   }
 
   void _receive(Notice notice) {
