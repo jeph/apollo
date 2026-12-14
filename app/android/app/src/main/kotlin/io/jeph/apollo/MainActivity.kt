@@ -12,7 +12,6 @@ import io.flutter.embedding.android.FlutterEngineProvider
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.systemchannels.PlatformChannel
-import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformPlugin
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.OverlayHost
@@ -54,10 +53,11 @@ class ApolloFragment : FlutterFragment() {
     }
 }
 
-class MainActivity : FragmentActivity(), FlutterEngineProvider, FlutterEngineConfigurator {
+class MainActivity :
+    ChatFragmentActivity(),
+    FlutterEngineProvider,
+    FlutterEngineConfigurator {
     private val app get() = application as ApolloApplication
-    private val fragment get() =
-        supportFragmentManager.findFragmentByTag(CHAT_FRAGMENT) as ApolloFragment?
     private var overlay: OverlayHost? = null
     private var updates: UpdateHost? = null
     private var pendingIntent: Intent? = null
@@ -73,9 +73,7 @@ class MainActivity : FragmentActivity(), FlutterEngineProvider, FlutterEngineCon
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         app.detachChat = { fragment?.detachFromFlutterEngine() }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        if (BuildConfig.FLAVOR == "prod") {
-            updates = UpdateHost(this, app.updater, MethodChannel(messenger, "apollo/updates"))
-        }
+        updates = (app as? UpdateHost.Factory)?.attachUpdates(this, messenger)
         overlay = OverlayHost(this, app.overlayPreferences, messenger)
     }
 
@@ -124,11 +122,6 @@ class MainActivity : FragmentActivity(), FlutterEngineProvider, FlutterEngineCon
         if (!isFinishing) overlay?.resume()
     }
 
-    override fun onPostResume() {
-        super.onPostResume()
-        fragment?.onPostResume()
-    }
-
     override fun onStop() {
         overlay?.stop()
         super.onStop()
@@ -137,6 +130,16 @@ class MainActivity : FragmentActivity(), FlutterEngineProvider, FlutterEngineCon
     override fun onDestroy() {
         super.onDestroy()
         if (!isChangingConfigurations) app.releaseEngine()
+    }
+}
+
+abstract class ChatFragmentActivity : FragmentActivity() {
+    protected val fragment get() =
+        supportFragmentManager.findFragmentByTag(CHAT_FRAGMENT) as ApolloFragment?
+
+    override fun onPostResume() {
+        super.onPostResume()
+        fragment?.onPostResume()
     }
 
     override fun onUserLeaveHint() {
@@ -152,7 +155,7 @@ class MainActivity : FragmentActivity(), FlutterEngineProvider, FlutterEngineCon
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
-        grantResults: IntArray,
+        grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         fragment?.onRequestPermissionsResult(requestCode, permissions, grantResults)

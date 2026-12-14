@@ -21,6 +21,7 @@ import android.util.Log
 import android.view.Display
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import androidx.core.app.NotificationCompat
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.R
 
@@ -45,7 +46,7 @@ class BubbleService : Service() {
         appOps.startWatchingMode(
             AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW,
             packageName,
-            permissionListener,
+            permissionListener
         )
     }
 
@@ -68,23 +69,26 @@ class BubbleService : Service() {
         }
 
         val stack = bubble ?: createBubble().also { bubble = it }
-        try {
+        return try {
             stack.show()
-            return stack
+            stack
         } catch (error: WindowManager.BadTokenException) {
             Log.w(TAG, "Android rejected the bubble window", error)
             stopSelf()
+            null
         } catch (error: SecurityException) {
             Log.w(TAG, "Android denied overlay access", error)
             stopSelf()
+            null
         }
-        return null
     }
 
     private fun createBubble(): CollapsedBubble {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
+            // Lint's InlinedApi bars TYPE_APPLICATION_OVERLAY on API 24–25, which need TYPE_PHONE.
+            @Suppress("DEPRECATION")
             LayoutParams.TYPE_PHONE
         }
         val context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -126,7 +130,7 @@ class BubbleService : Service() {
                 startForeground(
                     NOTIFICATION_ID,
                     notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 )
             } else {
                 startForeground(NOTIFICATION_ID, notification)
@@ -136,23 +140,19 @@ class BubbleService : Service() {
     }
 
     private fun notification(): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel =
                 NotificationChannel(CHANNEL_ID, "Bubbles", NotificationManager.IMPORTANCE_LOW)
             channel.setShowBadge(false)
             requireNotNull(getSystemService(NotificationManager::class.java))
                 .createNotificationChannel(channel)
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }
         val launcher = Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         val openApp = PendingIntent.getActivity(this, 0, launcher, PendingIntent.FLAG_IMMUTABLE)
-        return builder
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setSmallIcon(R.drawable.ic_apollo_bubble)
             .setContentTitle("Apollo bubbles are on")
             .setContentText("Open Apollo to manage bubbles in Settings.")

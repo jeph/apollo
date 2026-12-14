@@ -347,9 +347,12 @@ pwsh -NoProfile -File dev/check-powershell.ps1
 (cd plugin && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 (cd relay && cargo fmt --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test)
 (cd app && dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && flutter test)
+(cd app && flutter build apk --config-only --flavor prod --release && cd android && ./gradlew androidQuality)
 (cd dev && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 (cd dev/fake-llm && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 ```
+
+The Android checks require JDK 21 and the Android SDK. They run ktlint, Detekt, Android Lint for `devDebug` and `prodRelease`, and the native JUnit tests for both flavors. To format Kotlin and Gradle scripts, run `./gradlew ktlintFormat` from `app/android` after Flutter generates the wrapper.
 
 ## Licensing
 

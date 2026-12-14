@@ -5,14 +5,13 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams
 import android.view.WindowInsets
 import android.view.animation.PathInterpolator
+import androidx.core.net.toUri
 import androidx.core.view.doOnLayout
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -22,40 +21,23 @@ internal class OverlayHost(
     private val context: Context,
     private val preferences: OverlayPreferences,
     messenger: BinaryMessenger,
-    private val window: BubbleWindow? = null,
+    window: BubbleWindow? = null
 ) {
     private val channel = MethodChannel(messenger, "apollo/bubbles")
-    private var strip: BubbleStrip? = null
-    private val scrim by lazy { View(context).apply { setOnClickListener { dismiss() } } }
-    private val bounds = Rect()
-    private var transition: ValueAnimator? = null
-    private var panelReveal: ValueAnimator? = null
-    private var progress = 0f
-    private var expansion = 0f
-    private val clip = Rect()
-    private var closing = false
+    private val panel = window?.let { OverlayPanel(it, preferences, channel) }
     private var openingSettings = false
     private val permitted get() = Settings.canDrawOverlays(context)
-    private val surface get() = requireNotNull(window).surface
 
     init {
         channel.setMethodCallHandler(::handle)
         preferences.onDisabled = {
-            if (preferences.expanded) background()
+            if (preferences.expanded) panel?.background()
             channel.invokeMethod("disabled", null)
         }
     }
 
     fun start() {
-        if (window == null) {
-            preferences.updateActivityVisibility(true)
-            return
-        }
-        if (preferences.expanded) return
-        surface.alpha = 0f
-        preferences.expanded = true
-        channel.invokeMethod("visibility", true)
-        attachStrip()
+        if (panel == null) preferences.updateActivityVisibility(true) else panel.show()
     }
 
     fun resume() {
@@ -72,35 +54,13 @@ internal class OverlayHost(
         if (preferences.refreshBubble == null) BubbleService.start(context)
     }
 
-    private fun hide() {
-        if (!preferences.expanded) return
-        preferences.expanded = false
-        val row = strip
-        strip = null
-        transition?.cancel()
-        transition = null
-        panelReveal?.cancel()
-        panelReveal = null
-        bounds.setEmpty()
-        progress = 0f
-        expansion = 0f
-        closing = false
-        row?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        (scrim.parent as? ViewGroup)?.removeView(scrim)
-        surface.apply {
-            clipBounds = null
-            translationX = 0f
-            translationY = 0f
-            alpha = 0f
-            scaleX = 1f
-        }
-        channel.invokeMethod("visibility", false)
+    fun stop() {
+        panel?.hide()
         preferences.updateActivityVisibility(false)
     }
 
-    fun stop() {
-        hide()
-        preferences.updateActivityVisibility(false)
+    fun dismiss() {
+        panel?.dismiss()
     }
 
     fun dispose() {
@@ -124,7 +84,7 @@ internal class OverlayHost(
         }
         val intent = Intent(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:${context.packageName}"),
+            "package:${context.packageName}".toUri()
         )
         context.startActivity(intent)
         openingSettings = true
@@ -132,20 +92,24 @@ internal class OverlayHost(
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "state" -> Unit
             "openLink" -> {
-                val uri = Uri.parse(call.arguments as String)
-                result.success(window?.launch(uri))
-                return
+                val uri = (call.arguments as String).toUri()
+                result.success(panel?.window?.launch(uri))
             }
             SCREENSHOT, "filePicker", MICROPHONE -> {
-                if (window == null || !preferences.expanded || closing) {
-                    result.success(null)
+                if (panel != null && panel.active) {
+                    panel.window.action(call, result)
                 } else {
-                    window.action(call, result)
+                    result.success(null)
                 }
-                return
             }
+            else -> handleState(call, result)
+        }
+    }
+
+    private fun handleState(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "state" -> Unit
             "enable" -> try {
                 enable()
             } catch (_: ActivityNotFoundException) {
@@ -157,10 +121,12 @@ internal class OverlayHost(
             "render" -> render(call)
             else -> return result.notImplemented()
         }
-        result.success(mapOf(
-            "enabled" to (preferences.enabled && permitted),
-            "expanded" to preferences.expanded,
-        ))
+        result.success(
+            mapOf(
+                "enabled" to (preferences.enabled && permitted),
+                "expanded" to preferences.expanded
+            )
+        )
     }
 
     private fun render(call: MethodCall) {
@@ -170,35 +136,16 @@ internal class OverlayHost(
             call.argument<List<String>>("unreadChats").orEmpty().toSet(),
             call.argument<Int>("inboxUnread") ?: 0,
             call.argument("reading"),
-            synced = call.argument<Boolean>("synced") == true,
+            synced = call.argument<Boolean>("synced") == true
         )
         val unread = preferences.count
-        val threads = call.argument<List<Map<String, Any>>>("threads").orEmpty().map {
-            val title = (it.getValue("title") as String).trim().ifEmpty { "Conversation" }
-            val id = it.getValue("id") as String
-            val status = when {
-                preferences.pendingReply(id) -> BubbleStatus.UNREAD
-                it["status"] == "working" -> BubbleStatus.WORKING
-                it["status"] == "unread" -> BubbleStatus.UNREAD
-                else -> BubbleStatus.IDLE
-            }
-            BubbleFace(
-                id = id,
-                title = title,
-                glyph = it.getValue("emoji") as String,
-                color = (it.getValue("color") as Number).toInt(),
-                status = status,
-            )
-        }
-        val selected = call.argument<String>("selected")
-        val front = when (selected) {
-            null -> BubbleFace.NEW_CHAT
-            "" -> BubbleFace.LAUNCHER
-            else -> threads.firstOrNull { it.id == selected } ?: BubbleFace.LAUNCHER
-        }
+        val threads = call.argument<List<Map<String, Any>>>("threads").orEmpty().map(::bubbleFace)
+        val front = threads.selectedFace(call.argument("selected"))
         val dark = call.argument<Boolean>("dark") == true
-        val changed = preferences.threads != threads || preferences.front != front ||
-            preferences.dark != dark || previousCount != unread
+        val changed = preferences.threads != threads ||
+            preferences.front != front ||
+            preferences.dark != dark ||
+            previousCount != unread
         preferences.threads = threads
         preferences.front = front
         preferences.dark = dark
@@ -206,7 +153,78 @@ internal class OverlayHost(
         if (changed && !preferences.activityVisible && !preferences.expanded) {
             preferences.refreshBubble?.invoke()
         }
-        if (!preferences.expanded || closing) return
+        if (panel != null && panel.active) panel.render(call, unread)
+    }
+
+    private fun bubbleFace(thread: Map<String, Any>): BubbleFace {
+        val id = thread.getValue("id") as String
+        val status = when {
+            preferences.pendingReply(id) -> BubbleStatus.UNREAD
+            thread["status"] == "working" -> BubbleStatus.WORKING
+            thread["status"] == "unread" -> BubbleStatus.UNREAD
+            else -> BubbleStatus.IDLE
+        }
+        return BubbleFace(
+            id = id,
+            title = (thread.getValue("title") as String).trim().ifEmpty { "Conversation" },
+            glyph = thread.getValue("emoji") as String,
+            color = (thread.getValue("color") as Number).toInt(),
+            status = status
+        )
+    }
+}
+
+private fun List<BubbleFace>.selectedFace(selected: String?) = when (selected) {
+    null -> BubbleFace.NEW_CHAT
+    "" -> BubbleFace.LAUNCHER
+    else -> firstOrNull { it.id == selected } ?: BubbleFace.LAUNCHER
+}
+
+private class OverlayPanel(
+    val window: BubbleWindow,
+    private val preferences: OverlayPreferences,
+    private val channel: MethodChannel
+) {
+    private val container = window.container
+    private val surface = window.surface
+    private val scrim = View(container.context).apply { setOnClickListener { dismiss() } }
+    private var strip: BubbleStrip? = null
+    private val bounds = Rect()
+    private var transition: ValueAnimator? = null
+    private var panelReveal: ValueAnimator? = null
+    private var progress = 0f
+    private var expansion = 0f
+    private val clip = Rect()
+    private var closing = false
+    val active get() = preferences.expanded && !closing
+
+    fun hide() {
+        if (!preferences.expanded) return
+        preferences.expanded = false
+        val row = strip
+        strip = null
+        transition?.cancel()
+        transition = null
+        panelReveal?.cancel()
+        panelReveal = null
+        bounds.setEmpty()
+        progress = 0f
+        expansion = 0f
+        closing = false
+        if (row != null) container.removeView(row)
+        container.removeView(scrim)
+        surface.apply {
+            clipBounds = null
+            translationX = 0f
+            translationY = 0f
+            alpha = 0f
+            scaleX = 1f
+        }
+        channel.invokeMethod("visibility", false)
+        preferences.updateActivityVisibility(false)
+    }
+
+    fun render(call: MethodCall, unread: Int) {
         val row = strip ?: return
         val top = call.argument<Int>("panelTop")
         if (top == null) {
@@ -214,7 +232,7 @@ internal class OverlayHost(
             return
         }
         row.visibility = View.VISIBLE
-        row.render(threads, front.id, unread, dark)
+        row.render(preferences.threads, preferences.front.id, unread, preferences.dark)
         val left = requireNotNull(call.argument<Int>("panelLeft"))
         val width = requireNotNull(call.argument<Int>("panelWidth"))
         val height = requireNotNull(call.argument<Int>("panelHeight"))
@@ -224,14 +242,18 @@ internal class OverlayHost(
         if (panelReveal == null) revealPanel()
     }
 
-    private fun attachStrip() {
+    fun show() {
+        if (preferences.expanded) return
+        surface.alpha = 0f
+        preferences.expanded = true
+        channel.invokeMethod("visibility", true)
         val row = BubbleStrip(
-            context,
+            container.context,
             rightEdge = preferences.rightEdge,
             onSelect = { channel.invokeMethod("select", it) },
             onClose = { id ->
                 if (id.isEmpty()) {
-                    BubbleService.stop(context)
+                    BubbleService.stop(container.context)
                     preferences.refreshBubble = null
                     background()
                 } else {
@@ -242,38 +264,34 @@ internal class OverlayHost(
                 val opacity = if (dragging) 0f else 1f
                 surface.alpha = opacity
                 scrim.alpha = opacity
-            },
+            }
         )
         row.render(preferences.threads, preferences.front.id, preferences.count, preferences.dark)
-        val panel = surface
-        val parent = panel.parent as ViewGroup
         scrim.setBackgroundColor(preferences.scrim)
         scrim.alpha = 0f
-        parent.addView(scrim, parent.indexOfChild(panel), LayoutParams(
-            LayoutParams.MATCH_PARENT,
-            LayoutParams.MATCH_PARENT,
-        ))
+        container.addView(
+            scrim,
+            container.indexOfChild(surface),
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        )
         strip = row
         row.doOnLayout {
             if (strip !== row || closing) return@doOnLayout
             animate(row, opening = true)
         }
-        parent.addView(row, LayoutParams(
-            LayoutParams.MATCH_PARENT,
-            LayoutParams.MATCH_PARENT,
-        ))
+        container.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     fun dismiss() {
-        if (!preferences.expanded || closing || window?.busy == true) return
+        if (!active || window.busy) return
         closing = true
         val row = strip
         if (row == null || !row.isLaidOut) background() else animate(row, opening = false)
     }
 
-    private fun background() {
+    fun background() {
         hide()
-        window?.hide()
+        window.hide()
     }
 
     private fun updateDock(row: BubbleStrip, location: IntArray) {
@@ -290,20 +308,19 @@ internal class OverlayHost(
 
     private fun animate(row: BubbleStrip, opening: Boolean) {
         transition?.cancel()
-        val panel = surface
         val location = IntArray(2)
-        (panel.parent as View).getLocationOnScreen(location)
+        container.getLocationOnScreen(location)
         if (!opening) updateDock(row, location)
         val anchor = preferences.anchor
         val dx = anchor.x - location[0] - row.selectedX
         val dy = anchor.y - location[1] - row.selectedY
-        panel.pivotX = row.selectedX
+        surface.pivotX = row.selectedX
         if (!opening) panelReveal?.cancel()
         val from = progress
         val fromExpansion = expansion
         val animator = ValueAnimator.ofFloat(from, if (opening) 1f else 0f).apply {
             duration = if (opening) 170L else (140 * progress).toLong()
-            interpolator = if (opening) OPENING_CURVE else PathInterpolator(0.32f, 0f, 0.2f, 1f)
+            interpolator = if (opening) OPENING_CURVE else CLOSING_CURVE
             addUpdateListener {
                 progress = it.animatedValue as Float
                 val remaining = 1f - progress
@@ -311,8 +328,8 @@ internal class OverlayHost(
                 row.translationY = dy * remaining
                 row.spread(progress)
                 scrim.alpha = progress
-                panel.translationX = row.translationX
-                panel.translationY = row.translationY
+                surface.translationX = row.translationX
+                surface.translationY = row.translationY
                 if (opening) return@addUpdateListener
                 setExpansion(fromExpansion * (1f - it.animatedFraction))
                 if (it.animatedFraction == 1f) finishCollapse(row)
@@ -361,11 +378,14 @@ internal class OverlayHost(
     private fun setExpansion(value: Float) {
         expansion = value
         surface.alpha = (value * 2f).coerceAtMost(1f)
-        surface.scaleX = 0.86f + 0.14f * value
+        surface.scaleX = INITIAL_PANEL_SCALE + PANEL_SCALE_RANGE * value
         clip.set(bounds)
         clip.bottom = bounds.top + (bounds.height() * value).toInt()
         surface.clipBounds = if (value == 1f) null else clip
     }
 }
 
+private const val PANEL_SCALE_RANGE = 0.14f
+private const val INITIAL_PANEL_SCALE = 1f - PANEL_SCALE_RANGE
 private val OPENING_CURVE = PathInterpolator(0.22f, 0.32f, 0.32f, 1f)
+private val CLOSING_CURVE = PathInterpolator(0.32f, 0f, 0.2f, 1f)

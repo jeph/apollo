@@ -4,18 +4,18 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.PointF
+import androidx.core.content.edit
 import io.flutter.embedding.engine.FlutterEngine
-import io.jeph.apollo.updates.createUpdater
 
-class ApolloApplication : Application() {
-    internal val updater by lazy { createUpdater(this) }
+open class ApolloApplication : Application() {
     internal var chatEngine: FlutterEngine? = null
     internal var detachChat: (() -> Unit)? = null
     internal var bubbleWindow: BubbleWindow? = null
     internal var frameworkHandlesBack = false
     val overlayPreferences by lazy { OverlayPreferences(this) }
 
-    internal fun engine(): FlutterEngine = chatEngine ?: FlutterEngine(this).also { chatEngine = it }
+    internal fun engine(): FlutterEngine =
+        chatEngine ?: FlutterEngine(this).also { chatEngine = it }
 
     internal fun releaseEngine() {
         if (detachChat != null || bubbleWindow != null) return
@@ -32,7 +32,7 @@ internal data class BubbleFace(
     val title: String,
     val glyph: String,
     val color: Int? = null,
-    val status: BubbleStatus = BubbleStatus.IDLE,
+    val status: BubbleStatus = BubbleStatus.IDLE
 ) {
     val textSize get() = if (id == null) 34f else 32f
 
@@ -70,7 +70,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     var enabled: Boolean
         get() = preferences.getBoolean("enabled", false)
         set(value) {
-            preferences.edit().putBoolean("enabled", value).apply()
+            preferences.edit { putBoolean("enabled", value) }
         }
 
     internal var synced = false
@@ -80,7 +80,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
         if (key == null || !key.startsWith(REPLY_PREFIX) || !prefs.contains(key)) return
         val id = key.removePrefix(REPLY_PREFIX)
         if (!enabled || synced || id in unread) {
-            prefs.edit().remove(key).apply()
+            prefs.edit { remove(key) }
             return
         }
         if (pending.add(id)) refreshBubble?.invoke()
@@ -92,21 +92,21 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
         chats: Set<String>,
         inboxCount: Int,
         reading: String?,
-        synced: Boolean,
+        synced: Boolean
     ) {
         this.synced = synced
         if (unread == chats && inbox == inboxCount && pending.isEmpty()) return
-        val edit = preferences.edit()
-        if (unread != chats) edit.putStringSet("chats", chats)
-        if (inbox != inboxCount) edit.putInt("inbox", inboxCount)
-        unread = chats
-        inbox = inboxCount
-        pending.removeAll { id ->
-            val acknowledged = synced || id == reading || id in chats
-            if (acknowledged) edit.remove(REPLY_PREFIX + id)
-            acknowledged
+        preferences.edit {
+            if (unread != chats) putStringSet("chats", chats)
+            if (inbox != inboxCount) putInt("inbox", inboxCount)
+            unread = chats
+            inbox = inboxCount
+            pending.removeAll { id ->
+                val acknowledged = synced || id == reading || id in chats
+                if (acknowledged) remove(REPLY_PREFIX + id)
+                acknowledged
+            }
         }
-        edit.apply()
     }
 
     var expanded = false
@@ -129,7 +129,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     }
 
     fun disable() {
-        preferences.edit().clear().apply()
+        preferences.edit { clear() }
         pending.clear()
         synced = false
         unread = emptySet()

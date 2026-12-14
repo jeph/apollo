@@ -10,7 +10,6 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
-import io.jeph.apollo.overlay.ApolloApplication
 import java.util.concurrent.TimeUnit
 
 private const val CHECK = 8041
@@ -30,38 +29,42 @@ internal class UpdateSchedule(context: Context) {
                     .setPeriodic(TimeUnit.DAYS.toMillis(1))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPersisted(true)
-                    .build(),
+                    .build()
             )
         }
         if (!checks || !download) {
             scheduler.cancel(DOWNLOAD)
-            return
+        } else if (scheduler.getPendingJob(DOWNLOAD) == null) {
+            val job = JobInfo.Builder(DOWNLOAD, component).setPersisted(true)
+            requireWifi(job)
+            scheduler.schedule(job.build())
         }
-        if (scheduler.getPendingJob(DOWNLOAD) != null) return
-        val job = JobInfo.Builder(DOWNLOAD, component).setPersisted(true)
+    }
+
+    private fun requireWifi(job: JobInfo.Builder) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             job.setRequiredNetwork(
                 NetworkRequest.Builder()
                     .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .build(),
+                    .build()
             )
         } else {
             job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
         }
-        scheduler.schedule(job.build())
     }
 
     fun onWifi(): Boolean {
-        val network = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
+        val network =
+            connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
         return network.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
             network.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 }
 
 class UpdateJob : JobService() {
-    private val updater get() = (application as ApolloApplication).updater
+    private val updater get() = (application as ProductionApplication).updater
 
     override fun onStartJob(params: JobParameters): Boolean {
         val download = params.jobId == DOWNLOAD

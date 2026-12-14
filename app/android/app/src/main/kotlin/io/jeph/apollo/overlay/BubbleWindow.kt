@@ -16,6 +16,7 @@ import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.SoundEffectConstants
+import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams as WindowParams
 import android.widget.FrameLayout
@@ -29,16 +30,15 @@ import io.flutter.plugin.common.MethodChannel
 
 internal class BubbleWindow(
     private val app: ApolloApplication,
-    context: Context,
-    type: Int,
-) : FrameLayout(context) {
+    private val context: Context,
+    type: Int
+) {
     private val windows = requireNotNull(context.getSystemService(WindowManager::class.java))
     private val params = WindowParams(
         type,
         WindowParams.FLAG_HARDWARE_ACCELERATED or WindowParams.FLAG_LAYOUT_IN_SCREEN,
-        PixelFormat.TRANSLUCENT,
+        PixelFormat.TRANSLUCENT
     ).apply {
-        softInputMode = WindowParams.SOFT_INPUT_ADJUST_RESIZE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             setFitInsetsTypes(0)
             layoutInDisplayCutoutMode = WindowParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -55,6 +55,29 @@ internal class BubbleWindow(
             if (!busy) collapse()
         }
     }
+    val container: FrameLayout = object : FrameLayout(context) {
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    ::back
+                )
+            }
+        }
+
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) back()
+            return true
+        }
+
+        override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+            super.onWindowFocusChanged(hasWindowFocus)
+            val lifecycle = engine.lifecycleChannel
+            if (hasWindowFocus) lifecycle.aWindowIsFocused() else lifecycle.noWindowsAreFocused()
+        }
+    }
     val surface = FlutterView(context, FlutterTextureView(context).apply { isOpaque = false })
     private val host: OverlayHost
     var pendingAction: BubbleAction? = null
@@ -63,32 +86,24 @@ internal class BubbleWindow(
 
     init {
         app.detachChat?.invoke()
-        addView(surface)
+        surface.isScrollContainer = true
+        container.addView(surface)
         host = OverlayHost(
             context,
             app.overlayPreferences,
             engine.dartExecutor.binaryMessenger,
-            this,
+            this
         )
         engine.platformChannel.channel.setMethodCallHandler(::platform)
     }
 
     fun show() {
-        if (parent != null) return
-        try {
-            windows.addView(this, params)
-        } catch (error: WindowManager.BadTokenException) {
-            Log.w("BubbleWindow", "Android rejected the panel window", error)
-            return
-        } catch (error: SecurityException) {
-            Log.w("BubbleWindow", "Android denied overlay access", error)
-            return
-        }
+        if (container.parent != null || !windows.addPanel(container, params)) return
         ContextCompat.registerReceiver(
             context,
             systemDialogs,
-            IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
+            IntentFilter(SYSTEM_DIALOGS_CLOSED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
         )
         surface.attachToFlutterEngine(engine)
         surface.requestFocus()
@@ -99,30 +114,8 @@ internal class BubbleWindow(
         engine.lifecycleChannel.appIsResumed()
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                ::back,
-            )
-        }
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
-        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) back()
-        return true
-    }
-
     private fun back() {
         if (!busy) engine.navigationChannel.popRoute()
-    }
-
-    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
-        super.onWindowFocusChanged(hasWindowFocus)
-        val lifecycle = engine.lifecycleChannel
-        if (hasWindowFocus) lifecycle.aWindowIsFocused() else lifecycle.noWindowsAreFocused()
     }
 
     private fun collapse() {
@@ -131,12 +124,12 @@ internal class BubbleWindow(
     }
 
     fun hide() {
-        if (parent == null) return
+        if (container.parent == null) return
         context.unregisterReceiver(systemDialogs)
         pendingAction?.close()
         engine.lifecycleChannel.appIsPaused()
         surface.detachFromFlutterEngine()
-        windows.removeViewImmediate(this)
+        windows.removeViewImmediate(container)
     }
 
     fun dispose() {
@@ -152,20 +145,20 @@ internal class BubbleWindow(
             reply.success(null)
             return
         }
-        if (busy || !hasWindowFocus()) {
+        if (busy || !container.hasWindowFocus()) {
             reply.error("busy", "Bubble is unavailable", null)
             return
         }
         val request = BubbleAction(call.method, reply, engine) {
             pendingAction = null
-            visibility = VISIBLE
+            container.visibility = View.VISIBLE
         }
         pendingAction = request
         val recording = call.method == MICROPHONE &&
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         request.start(context, recording)
-        if (!recording) visibility = INVISIBLE
+        if (!recording) container.visibility = View.INVISIBLE
     }
 
     fun launch(uri: Uri): Boolean {
@@ -180,31 +173,46 @@ internal class BubbleWindow(
     }
 
     private fun platform(call: MethodCall, reply: MethodChannel.Result) {
+        var response: Map<String, Any>? = null
         when (call.method) {
             "Clipboard.getData" -> {
                 val text = clipboard.primaryClip?.getItemAt(0)?.text
-                reply.success(text?.let { mapOf("text" to it.toString()) })
-                return
+                response = text?.let { mapOf("text" to it.toString()) }
             }
             "Clipboard.hasStrings" -> {
                 val text = clipboard.primaryClipDescription?.hasMimeType("text/*") == true
-                reply.success(mapOf("value" to text))
-                return
+                response = mapOf("value" to text)
             }
             "Clipboard.setData" -> clipboard.setPrimaryClip(
-                ClipData.newPlainText("text", call.argument<String>("text")),
+                ClipData.newPlainText("text", call.argument<String>("text"))
             )
             "SystemNavigator.setFrameworkHandlesBack" -> {
                 app.frameworkHandlesBack = call.arguments == true
             }
             "SystemNavigator.pop" -> host.dismiss()
-            "SystemSound.play" -> playSoundEffect(SoundEffectConstants.CLICK)
-            "HapticFeedback.vibrate" -> performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            "SystemSound.play" -> container.playSoundEffect(SoundEffectConstants.CLICK)
+            "HapticFeedback.vibrate" -> {
+                container.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            }
             else -> {
                 // The underlying app owns system bar styling while the panel is open.
                 if (!call.method.startsWith("SystemChrome.")) return reply.notImplemented()
             }
         }
-        reply.success(null)
+        reply.success(response)
     }
+}
+
+// Android 12 restricts sending this broadcast. Overlays still receive it for Home and Recents.
+private const val SYSTEM_DIALOGS_CLOSED = "android.intent.action.CLOSE_SYSTEM_DIALOGS"
+
+private fun WindowManager.addPanel(panel: FrameLayout, params: WindowParams): Boolean = try {
+    addView(panel, params)
+    true
+} catch (error: WindowManager.BadTokenException) {
+    Log.w("BubbleWindow", "Android rejected the panel window", error)
+    false
+} catch (error: SecurityException) {
+    Log.w("BubbleWindow", "Android denied overlay access", error)
+    false
 }

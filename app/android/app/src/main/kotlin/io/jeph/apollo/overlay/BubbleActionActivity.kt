@@ -14,12 +14,13 @@ import io.flutter.plugin.common.MethodChannel
 
 internal const val MICROPHONE = "microphone"
 internal const val SCREENSHOT = "screenshot"
+internal const val BUBBLE_ACTION_TIMEOUT_MS = 5_000L
 
 internal class BubbleAction(
     val method: String,
     private var reply: MethodChannel.Result?,
     val engine: FlutterEngine,
-    private val finished: () -> Unit,
+    private val finished: () -> Unit
 ) {
     private var activity: BubbleActionActivity? = null
     private var closed = false
@@ -27,11 +28,11 @@ internal class BubbleAction(
     private val handler = Handler(Looper.getMainLooper())
 
     fun start(context: Context, recording: Boolean) {
-        handler.postDelayed(timeout, 5000L)
+        handler.postDelayed(timeout, BUBBLE_ACTION_TIMEOUT_MS)
         context.startActivity(
             Intent(context, BubbleActionActivity::class.java)
                 .putExtra("recording", recording)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         )
     }
 
@@ -78,7 +79,9 @@ internal class BubbleAction(
     }
 }
 
-class BubbleActionActivity : FragmentActivity(), ExclusiveAppComponent<Activity> {
+class BubbleActionActivity :
+    FragmentActivity(),
+    ExclusiveAppComponent<Activity> {
     internal val screenshot = ScreenshotRequest(this)
     private var action: BubbleAction? = null
     private var attached = false
@@ -146,13 +149,13 @@ class BubbleActionActivity : FragmentActivity(), ExclusiveAppComponent<Activity>
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
-        grantResults: IntArray,
+        grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         action?.engine?.activityControlSurface?.onRequestPermissionsResult(
             requestCode,
             permissions,
-            grantResults,
+            grantResults
         )
     }
 }

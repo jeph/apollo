@@ -21,10 +21,13 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
+import androidx.core.graphics.createBitmap
 import io.jeph.apollo.R
 import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
+
+private const val CAPTURE_NOTIFICATION_ID = 0x41504F53
+private const val TAG = "ScreenshotService"
 
 class ScreenshotService : Service() {
     private val main = Handler(Looper.getMainLooper())
@@ -42,7 +45,7 @@ class ScreenshotService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = requireNotNull(getSystemService(NotificationManager::class.java))
             manager.createNotificationChannel(
-                NotificationChannel(channel, "Screenshots", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(channel, "Screenshots", NotificationManager.IMPORTANCE_LOW)
             )
         }
         val notification = NotificationCompat.Builder(this, channel)
@@ -50,12 +53,15 @@ class ScreenshotService : Service() {
             .setContentTitle("Taking a screenshot")
             .setOngoing(true)
             .build()
-        ServiceCompat.startForeground(
-            this,
-            0x41504F53,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
-        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                CAPTURE_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
+        } else {
+            startForeground(CAPTURE_NOTIFICATION_ID, notification)
+        }
     }
 
     inner class Capture : Binder() {
@@ -78,8 +84,14 @@ class ScreenshotService : Service() {
                 projection = token
                 token.registerCallback(callback, main)
                 startDisplay(token, bounds)
-            } catch (error: RuntimeException) {
-                Log.w("ScreenshotService", "Cannot start screen capture", error)
+            } catch (error: SecurityException) {
+                Log.w(TAG, "Capture permission denied", error)
+                result(null)
+            } catch (error: IllegalStateException) {
+                Log.w(TAG, "Cannot start screen capture", error)
+                result(null)
+            } catch (error: IllegalArgumentException) {
+                Log.w(TAG, "Invalid capture configuration", error)
                 result(null)
             }
         }
@@ -91,16 +103,18 @@ class ScreenshotService : Service() {
             val images = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             reader = images
             images.setOnImageAvailableListener(::readFrame, main)
-            display = checkNotNull(token.createVirtualDisplay(
-                "Apollo screenshot",
-                width,
-                height,
-                metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                images.surface,
-                null,
-                main,
-            ))
+            display = checkNotNull(
+                token.createVirtualDisplay(
+                    "Apollo screenshot",
+                    width,
+                    height,
+                    metrics.densityDpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    images.surface,
+                    null,
+                    main
+                )
+            )
         }
 
         private fun readFrame(images: ImageReader) {
@@ -112,8 +126,11 @@ class ScreenshotService : Service() {
             thread(name = "Apollo screenshot") {
                 val bytes = try {
                     image.use { encode(it) }
-                } catch (error: RuntimeException) {
-                    Log.w("ScreenshotService", "Cannot encode screenshot", error)
+                } catch (error: IllegalStateException) {
+                    Log.w(TAG, "Capture image unavailable", error)
+                    null
+                } catch (error: IllegalArgumentException) {
+                    Log.w(TAG, "Invalid capture image", error)
                     null
                 } finally {
                     images.close()
@@ -123,10 +140,12 @@ class ScreenshotService : Service() {
         }
 
         private fun encode(image: Image): ByteArray? {
-            val plane = image.planes.single()
+            val plane = requireNotNull(image.planes.singleOrNull())
             val stride = plane.rowStride / plane.pixelStride
-            val bitmap = Bitmap.createBitmap(stride, image.height, Bitmap.Config.ARGB_8888)
-            bitmap.copyPixelsFromBuffer(plane.buffer)
+            val buffer = plane.buffer
+            if (buffer.remaining() < plane.rowStride * image.height) return null
+            val bitmap = createBitmap(stride, image.height)
+            bitmap.copyPixelsFromBuffer(buffer)
             val frame = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
             if (frame !== bitmap) bitmap.recycle()
             val output = ByteArrayOutputStream()

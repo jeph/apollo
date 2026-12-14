@@ -10,7 +10,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
         android:label="${appName}"
-        android:name=".overlay.ApolloApplication"
+        android:name="${apolloApplication}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:fullBackupContent="false"
@@ -34,7 +34,6 @@
             android:name=".overlay.BubbleActionActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:resizeableActivity="false"
             android:taskAffinity=""
             android:theme="@style/BubbleTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

@@ -38,7 +38,7 @@ class GitHubReleasesTest {
     @Test
     fun shouldOfferTheExactApkAcrossADigitBoundaryAndExtractChanges() {
         metadata(
-            body = "**Android** · Install\\n## What's Changed\\n* Faster sync\\n**Full Changelog**",
+            body = """**Android** · Install\n## What's Changed\n* Faster sync\n**Full Changelog**"""
         )
 
         assertEquals(release.copy(notes = "* Faster sync"), releases.latest("0.1.9"))
@@ -68,6 +68,13 @@ class GitHubReleasesTest {
     @Test
     fun shouldRejectAnApkForAnotherVersion() {
         metadata(name = "apollo-v0.1.11.apk")
+
+        assertThrows(SecurityException::class.java) { releases.latest("0.1.9") }
+    }
+
+    @Test
+    fun shouldRejectFractionalApkSizesInsteadOfRoundingToTheExpectedSize() {
+        metadata(size = 3.5)
 
         assertThrows(SecurityException::class.java) { releases.latest("0.1.9") }
     }
@@ -137,6 +144,25 @@ class GitHubReleasesTest {
     }
 
     @Test
+    fun shouldRejectAnApiRedirectEvenToATrustedAssetHost() {
+        responses[LATEST_PATH] = MockResponse.Builder()
+            .code(302)
+            .addHeader("Location", "https://github.com/asset")
+            .build()
+
+        assertThrows(SecurityException::class.java) { releases.latest("0.1.9") }
+    }
+
+    @Test
+    fun shouldTreatMalformedAssetRedirectsAsVerificationFailures() {
+        redirect("https://github.com/%zz")
+
+        assertThrows(SecurityException::class.java) {
+            releases.download(release, temporary.newFile()) {}
+        }
+    }
+
+    @Test
     fun shouldRejectRedirectsWithADeceptiveDomain() {
         redirect("https://github.com.example.org/asset")
         respond("/asset", byteArrayOf(1, 2, 3))
@@ -192,19 +218,21 @@ class GitHubReleasesTest {
     private fun metadata(
         tag: String = "v0.1.10",
         name: String = "apollo-v0.1.10.apk",
+        size: Number = 3,
         digest: String = "sha256:$HASH",
-        body: String = "",
+        body: String = ""
     ) {
         val json = """
             {"tag_name":"$tag","draft":false,"prerelease":false,"body":"$body",
              "assets":[{"name":"apollo-v0.1.10-mapping.txt.gz"},
-                       {"name":"$name","size":3,"digest":"$digest"}]}
+                       {"name":"$name","size":$size,"digest":"$digest"}]}
         """.trimIndent()
         respond(LATEST_PATH, json.toByteArray())
     }
 
     private fun redirect(location: String) {
-        responses[APK_PATH] = MockResponse.Builder().code(302).addHeader("Location", location).build()
+        responses[APK_PATH] =
+            MockResponse.Builder().code(302).addHeader("Location", location).build()
     }
 
     private fun respondWithError(path: String, status: Int) {

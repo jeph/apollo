@@ -15,31 +15,32 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.withTranslation
 import io.jeph.apollo.R
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 
+private const val HOLD_DELAY_MS = 100L
+private const val MILLIS_PER_SECOND = 1_000
+private const val MAX_FRAME_MS = 64L
+private const val MAX_FOLLOWERS = 2
+private const val TARGET_REVEAL_MS = 150L
+private const val TARGET_ACTIVE_FRACTION = 0.9f
+private const val TARGET_BOTTOM_INSET = 100f
+private const val TARGET_CAPTURE_RADIUS = 54f
+private const val TARGET_RELEASE_RADIUS = 68f
+private const val MIN_FLING_DISTANCE = 48
+private const val MIN_FLING_SPEED = 1_200
+
 internal open class BubbleTrail(context: Context) : View(context) {
     protected val density get() = resources.displayMetrics.density
-    private val launcherFill = context.getColor(R.color.launcher_background)
-    private val logo = requireNotNull(context.getDrawable(R.drawable.ic_launcher_foreground)).apply {
-        setBounds(-BUBBLE_RADIUS, -BUBBLE_RADIUS, BUBBLE_RADIUS, BUBBLE_RADIUS)
-    }
-    private val radius = BUBBLE_RADIUS.toFloat()
-    private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.DEFAULT_BOLD
-        textAlign = Paint.Align.CENTER
-    }
-    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1f
-        color = 0x40CDD6F4
-    }
     protected lateinit var velocity: VelocityTracker
         private set
+    private val painter = TrailPainter()
+    private val hold = DragHold()
     private var followers = emptyList<Follower>()
     private var leader = BubbleFace.LAUNCHER
     private var dark = false
@@ -56,15 +57,11 @@ internal open class BubbleTrail(context: Context) : View(context) {
     private var size = 1f
     private var gather = 0f
     private var release: ValueAnimator? = null
-    private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private var holdX = 0f
-    private var holdY = 0f
-    private var pendingHold: Runnable? = null
     private var hint = ""
     private var reveal = 0f
-    private val targetActive get() = reveal >= 0.9f
+    private val targetActive get() = reveal >= TARGET_ACTIVE_FRACTION
     private val slide = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 150L
+        duration = TARGET_REVEAL_MS
         interpolator = DecelerateInterpolator()
         addUpdateListener {
             reveal = it.animatedFraction
@@ -76,21 +73,17 @@ internal open class BubbleTrail(context: Context) : View(context) {
         front: BubbleFace,
         dark: Boolean,
         threads: List<BubbleFace>? = null,
-        unread: Int = 0,
+        unread: Int = 0
     ) {
         leader = front
         this.dark = dark
         wholeStack = threads != null
         followers = threads.orEmpty().asSequence()
             .filter { it.id != front.id }
-            .take(2)
-            .map(::Follower)
+            .take(MAX_FOLLOWERS)
+            .mapIndexed(::Follower)
             .toList()
-        badge = when {
-            unread <= 0 -> ""
-            unread > 99 -> "99+"
-            else -> unread.toString()
-        }
+        badge = if (unread > 0) badgeText(unread) else ""
         invalidate()
     }
 
@@ -98,11 +91,11 @@ internal open class BubbleTrail(context: Context) : View(context) {
         onRight = right
         centerX = x / density
         centerY = y / density
-        followers.forEachIndexed { i, face -> face.reset(centerX + offset(i), centerY) }
+        followers.forEachIndexed { i, face ->
+            face.reset(centerX + stackOffset(i, onRight), centerY)
+        }
         invalidate()
     }
-
-    private fun offset(index: Int) = stackOffset(index, onRight)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -115,52 +108,25 @@ internal open class BubbleTrail(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
-    fun awaitHold(event: MotionEvent, startDrag: () -> Unit) {
-        val hold = Runnable {
-            pendingHold = null
-            startDrag()
-            slide.start()
-        }
-        pendingHold = hold
-        scheduleHold(event, hold)
-    }
-
-    private fun scheduleHold(event: MotionEvent, hold: Runnable) {
-        holdX = event.rawX
-        holdY = event.rawY
-        postDelayed(hold, 100L)
-    }
-
-    private fun cancelHold() {
-        pendingHold?.let { removeCallbacks(it) }
-        pendingHold = null
-    }
+    fun awaitHold(event: MotionEvent, startDrag: () -> Unit) = hold.await(event, startDrag)
 
     fun track(event: MotionEvent) {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) velocity.clear()
-        updateHold(event)
+        hold.update(event)
         val dx = event.rawX - event.x
         val dy = event.rawY - event.y
         event.offsetLocation(dx, dy)
         velocity.addMovement(event)
         event.offsetLocation(-dx, -dy)
-        if (event.actionMasked == MotionEvent.ACTION_UP) velocity.computeCurrentVelocity(1000)
-    }
-
-    private fun updateHold(event: MotionEvent) {
-        val hold = pendingHold ?: return
-        if (event.actionMasked != MotionEvent.ACTION_MOVE) return cancelHold()
-        val dx = event.rawX - holdX
-        val dy = event.rawY - holdY
-        if (dx * dx + dy * dy <= slop * slop) return
-        removeCallbacks(hold)
-        scheduleHold(event, hold)
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            velocity.computeCurrentVelocity(MILLIS_PER_SECOND)
+        }
     }
 
     fun begin(width: Int, bottom: Int) {
         dragging = true
         targetX = width / (2 * density)
-        targetY = bottom / density - 100f
+        targetY = bottom / density - TARGET_BOTTOM_INSET
         hint = if (wholeStack) {
             "Drop here or flick down to remove all bubbles"
         } else {
@@ -173,7 +139,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
     fun follow(x: Float, y: Float) {
         val dx = x / density - targetX
         val dy = y / density - targetY
-        val radius = if (hit) 68f else 54f
+        val radius = if (hit) TARGET_RELEASE_RADIUS else TARGET_CAPTURE_RADIUS
         val inside = targetActive && dx * dx + dy * dy <= radius * radius
         if (inside && !hit) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         hit = inside
@@ -187,11 +153,12 @@ internal open class BubbleTrail(context: Context) : View(context) {
         x: Float,
         y: Float,
         right: Boolean,
-        done: (Boolean) -> Unit,
+        done: (Boolean) -> Unit
     ): Boolean {
         slide.cancel()
-        val fling = event.rawY - holdY > 48 * density &&
-            velocity.yVelocity > 1200 * density && velocity.yVelocity > abs(velocity.xVelocity)
+        val fling = event.rawY - hold.y > MIN_FLING_DISTANCE * density &&
+            velocity.yVelocity > MIN_FLING_SPEED * density &&
+            velocity.yVelocity > abs(velocity.xVelocity)
         val remove = event.actionMasked == MotionEvent.ACTION_UP && targetActive && (hit || fling)
         val fromX = centerX
         val fromY = centerY
@@ -237,7 +204,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
     }
 
     fun reset() {
-        cancelHold()
+        hold.cancel()
         slide.cancel()
         gather = 0f
         reveal = 0f
@@ -253,87 +220,186 @@ internal open class BubbleTrail(context: Context) : View(context) {
         super.onDraw(canvas)
         canvas.scale(density, density)
         val now = drawingTime
-        val dt = if (lastFrame == 0L) 0f else (now - lastFrame).coerceAtMost(64) / 1000f
-        lastFrame = now
-        if (reveal > 0f) {
-            canvas.drawColor(Color.argb((85 * reveal).toInt(), 10, 8, 14))
-            drawTarget(canvas)
+        val dt = if (lastFrame == 0L) {
+            0f
+        } else {
+            (now - lastFrame).coerceAtMost(MAX_FRAME_MS) / MILLIS_PER_SECOND.toFloat()
         }
+        lastFrame = now
+        if (reveal > 0f) painter.drawTarget(canvas)
         var moving = false
         for (i in followers.indices.reversed()) {
             val face = followers[i]
-            if (face.step(centerX + offset(i), centerY, dt, 37f / (1f + i * 0.55f))) {
-                moving = true
-            }
-            val x = face.x + gather * (centerX + offset(i) - face.x)
+            val destinationX = centerX + stackOffset(i, onRight)
+            if (face.step(destinationX, centerY, dt)) moving = true
+            val x = face.x + gather * (destinationX - face.x)
             val y = face.y + gather * (centerY - face.y)
-            drawFace(canvas, x, y, face.model)
+            painter.drawFace(canvas, x, y, face.model)
         }
-        drawFace(canvas, centerX, centerY, leader)
+        painter.drawFace(canvas, centerX, centerY, leader)
         if (moving && dragging) postInvalidateOnAnimation()
     }
 
-    private fun drawFace(canvas: Canvas, x: Float, y: Float, face: BubbleFace) {
-        canvas.save()
-        canvas.translate(x, y)
-        canvas.scale(size, size)
-        disc.color = face.fill(dark, launcherFill)
-        canvas.drawCircle(0f, 0f, radius, disc)
-        canvas.drawCircle(0f, 0f, radius, rim)
-        if (face == BubbleFace.LAUNCHER) {
-            logo.draw(canvas)
-        } else {
-            text.color = face.ink(dark)
-            text.typeface = Typeface.DEFAULT
-            text.textSize = face.textSize
-            canvas.drawText(face.glyph, 0f, -(text.ascent() + text.descent()) / 2, text)
+    private inner class DragHold {
+        private val slop = ViewConfiguration.get(context).scaledTouchSlop
+        private var pending: Runnable? = null
+        private var x = 0f
+        var y = 0f
+            private set
+
+        fun await(event: MotionEvent, startDrag: () -> Unit) {
+            val callback = Runnable {
+                pending = null
+                startDrag()
+                slide.start()
+            }
+            pending = callback
+            schedule(event, callback)
         }
-        if (face === leader && badge.isNotEmpty()) drawBadge(canvas)
-        canvas.restore()
+
+        fun update(event: MotionEvent) {
+            val callback = pending ?: return
+            if (event.actionMasked != MotionEvent.ACTION_MOVE) return cancel()
+            val dx = event.rawX - x
+            val dy = event.rawY - y
+            if (dx * dx + dy * dy > slop * slop) {
+                removeCallbacks(callback)
+                schedule(event, callback)
+            }
+        }
+
+        fun cancel() {
+            pending?.let { removeCallbacks(it) }
+            pending = null
+        }
+
+        private fun schedule(event: MotionEvent, callback: Runnable) {
+            x = event.rawX
+            y = event.rawY
+            postDelayed(callback, HOLD_DELAY_MS)
+        }
     }
 
-    private fun drawBadge(canvas: Canvas) {
-        fill.color = badgeFill(dark)
-        text.color = badgeInk(dark)
-        text.typeface = Typeface.DEFAULT_BOLD
-        text.textSize = 12.5f
-        val width = maxOf(24f, text.measureText(badge) + 14f)
-        val top = -radius - 4f
-        val left = if (onRight) top else -top - width
-        canvas.drawRoundRect(left, top, left + width, top + 24f, 12f, 12f, fill)
-        val baseline = top + 12f - (text.ascent() + text.descent()) / 2
-        canvas.drawText(badge, left + width / 2, baseline, text)
-    }
+    private inner class TrailPainter {
+        private val launcherFill = context.getColor(R.color.launcher_background)
+        private val logo = requireNotNull(
+            AppCompatResources.getDrawable(context, R.drawable.ic_launcher_foreground)
+        ).apply {
+            setBounds(-BUBBLE_RADIUS, -BUBBLE_RADIUS, BUBBLE_RADIUS, BUBBLE_RADIUS)
+        }
+        private val radius = BUBBLE_RADIUS.toFloat()
+        private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+            color = 0x40CDD6F4
+        }
 
-    private fun drawTarget(canvas: Canvas) {
-        canvas.save()
-        val hiddenY = height / density + radius + 5f
-        canvas.translate(targetX, targetY + (hiddenY - targetY) * (1f - reveal))
-        val targetRadius = if (hit) radius + 4f else radius
-        fill.color = if (hit) 0xfff38ba8.toInt() else 0xdd1e1e2e.toInt()
-        canvas.drawCircle(0f, 0f, targetRadius, fill)
-        fill.color = Color.WHITE
-        fill.style = Paint.Style.STROKE
-        fill.strokeWidth = 2f
-        canvas.drawCircle(0f, 0f, targetRadius, fill)
-        fill.strokeWidth = 3f
-        canvas.drawLine(-10f, -10f, 10f, 10f, fill)
-        canvas.drawLine(-10f, 10f, 10f, -10f, fill)
-        fill.style = Paint.Style.FILL
-        fill.color = 0xee1e1e2e.toInt()
-        text.color = Color.WHITE
-        text.typeface = Typeface.DEFAULT_BOLD
-        text.textSize = 13f
-        val label = if (hit) "Release to remove" else hint
-        if (text.measureText(label) + 32f > targetX * 2) text.textSize = 11f
-        val half = text.measureText(label) / 2 + 12f
-        canvas.drawRoundRect(-half, 55f, half, 85f, 15f, 15f, fill)
-        canvas.drawText(label, 0f, 70f - (text.ascent() + text.descent()) / 2, text)
-        canvas.restore()
+        fun drawFace(canvas: Canvas, x: Float, y: Float, face: BubbleFace) {
+            canvas.withTranslation(x, y) {
+                scale(size, size)
+                disc.color = face.fill(dark, launcherFill)
+                drawCircle(0f, 0f, radius, disc)
+                drawCircle(0f, 0f, radius, rim)
+                if (face == BubbleFace.LAUNCHER) {
+                    logo.draw(this)
+                } else {
+                    text.color = face.ink(dark)
+                    text.typeface = Typeface.DEFAULT
+                    text.textSize = face.textSize
+                    drawText(face.glyph, 0f, -(text.ascent() + text.descent()) / 2, text)
+                }
+                if (face === leader && badge.isNotEmpty()) drawBadge(this)
+            }
+        }
+
+        private fun drawBadge(canvas: Canvas) {
+            fill.color = badgeFill(dark)
+            text.color = badgeInk(dark)
+            text.typeface = Typeface.DEFAULT_BOLD
+            text.textSize = BADGE_TEXT_SIZE
+            val width = maxOf(BADGE_HEIGHT.toFloat(), text.measureText(badge) + 2 * BADGE_PADDING)
+            val top = -radius - BADGE_OVERHANG
+            val left = if (onRight) top else -top - width
+            val corner = BADGE_RADIUS.toFloat()
+            canvas.drawRoundRect(left, top, left + width, top + BADGE_HEIGHT, corner, corner, fill)
+            val baseline = top + corner - (text.ascent() + text.descent()) / 2
+            canvas.drawText(badge, left + width / 2, baseline, text)
+        }
+
+        fun drawTarget(canvas: Canvas) {
+            val alpha = (Color.alpha(SCRIM_COLOR) * reveal).toInt()
+            canvas.drawColor(ColorUtils.setAlphaComponent(SCRIM_COLOR, alpha))
+            val hiddenY = height / density + radius + TARGET_HIDDEN_MARGIN
+            canvas.withTranslation(targetX, targetY + (hiddenY - targetY) * (1f - reveal)) {
+                val targetRadius = if (hit) radius + TARGET_GROWTH else radius
+                fill.color = if (hit) TARGET_HIT_COLOR else TARGET_COLOR
+                drawCircle(0f, 0f, targetRadius, fill)
+                fill.color = Color.WHITE
+                fill.style = Paint.Style.STROKE
+                fill.strokeWidth = 2f
+                drawCircle(0f, 0f, targetRadius, fill)
+                fill.strokeWidth = CROSS_STROKE_WIDTH
+                val arm = CROSS_HALF_SIZE
+                drawLine(-arm, -arm, arm, arm, fill)
+                drawLine(-arm, arm, arm, -arm, fill)
+                fill.style = Paint.Style.FILL
+                drawHint(this)
+            }
+        }
+
+        private fun drawHint(canvas: Canvas) {
+            fill.color = HINT_COLOR
+            text.color = Color.WHITE
+            text.typeface = Typeface.DEFAULT_BOLD
+            text.textSize = HINT_TEXT_SIZE
+            val label = if (hit) "Release to remove" else hint
+            if (text.measureText(label) + HINT_WIDTH_ALLOWANCE > targetX * 2) {
+                text.textSize = COMPACT_HINT_TEXT_SIZE
+            }
+            val half = text.measureText(label) / 2 + HINT_PADDING
+            canvas.drawRoundRect(
+                -half,
+                HINT_CENTER_Y - HINT_RADIUS,
+                half,
+                HINT_CENTER_Y + HINT_RADIUS,
+                HINT_RADIUS,
+                HINT_RADIUS,
+                fill
+            )
+            val baseline = HINT_CENTER_Y - (text.ascent() + text.descent()) / 2
+            canvas.drawText(label, 0f, baseline, text)
+        }
     }
 }
 
-private class Follower(val model: BubbleFace) {
+private const val SCRIM_COLOR = 0x550A080E
+private const val TARGET_HIDDEN_MARGIN = 5f
+private const val TARGET_GROWTH = 4f
+private const val TARGET_HIT_COLOR = 0xfff38ba8.toInt()
+private const val TARGET_COLOR = 0xdd1e1e2e.toInt()
+private const val CROSS_STROKE_WIDTH = 3f
+private const val CROSS_HALF_SIZE = 10f
+private const val HINT_COLOR = 0xee1e1e2e.toInt()
+private const val HINT_TEXT_SIZE = 13f
+private const val COMPACT_HINT_TEXT_SIZE = 11f
+private const val HINT_WIDTH_ALLOWANCE = 32f
+private const val HINT_PADDING = 12f
+private const val HINT_CENTER_Y = 70f
+private const val HINT_RADIUS = 15f
+
+private const val FOLLOWER_FREQUENCY = 37f
+private const val FOLLOWER_LAG = 0.55f
+private const val SETTLE_DISTANCE = 0.2f
+private const val SETTLE_SPEED = 2f
+
+private class Follower(index: Int, val model: BubbleFace) {
+    private val frequency = FOLLOWER_FREQUENCY / (1f + index * FOLLOWER_LAG)
     var x = 0f
     var y = 0f
     private var vx = 0f
@@ -346,10 +412,10 @@ private class Follower(val model: BubbleFace) {
         vy = 0f
     }
 
-    fun step(targetX: Float, targetY: Float, dt: Float, frequency: Float): Boolean {
+    fun step(targetX: Float, targetY: Float, dt: Float): Boolean {
         val dx = x - targetX
         val dy = y - targetY
-        if (abs(dx) + abs(dy) < 0.2f && abs(vx) + abs(vy) < 2f) {
+        if (abs(dx) + abs(dy) < SETTLE_DISTANCE && abs(vx) + abs(vy) < SETTLE_SPEED) {
             reset(targetX, targetY)
             return false
         }

@@ -18,20 +18,22 @@ internal class UpdateNotice(private val context: Context) {
 
     fun cancel() = manager.cancel(CHANNEL, 1)
 
+    private fun channelEnabled(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_LOW)
+        )
+        val channel = manager.getNotificationChannel(CHANNEL)
+        return channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
     fun show(version: String): Boolean {
-        if (!manager.areNotificationsEnabled()) return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_LOW),
-            )
-            val channel = manager.getNotificationChannel(CHANNEL)
-            if (channel.importance == NotificationManager.IMPORTANCE_NONE) return false
-        }
+        if (!manager.areNotificationsEnabled() || !channelEnabled()) return false
         val open = PendingIntent.getActivity(
             context,
             0,
             Intent(context, MainActivity::class.java).setAction(OPEN_UPDATES),
-            PendingIntent.FLAG_IMMUTABLE,
+            PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_apollo_notification)

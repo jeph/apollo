@@ -32,7 +32,7 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
     val pending get() = response != null
 
     private val permission = activity.registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
+        ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (!asking) return@registerForActivityResult
         asking = false
@@ -92,7 +92,7 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
         val scale = Settings.Global.getFloat(
             activity.contentResolver,
             Settings.Global.TRANSITION_ANIMATION_SCALE,
-            1f,
+            1f
         )
         val delay = (400 * scale.coerceIn(1f, 10f)).toLong()
         handler.postDelayed({
@@ -107,7 +107,7 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
     fun cancel() = finish()
 
     private fun armTimeout() {
-        handler.postDelayed({ finish(failed = true) }, 5000L)
+        handler.postDelayed({ finish(failed = true) }, BUBBLE_ACTION_TIMEOUT_MS)
     }
 
     private fun finish(bytes: ByteArray? = null, failed: Boolean = false) {

@@ -9,7 +9,7 @@ internal data class Release(
     val version: String,
     val size: Long,
     val sha256: String,
-    val notes: String,
+    val notes: String
 ) {
     init {
         if (!VERSION.matches(version)) throw SecurityException("Invalid Apollo release version")
@@ -27,7 +27,7 @@ internal data class Release(
                 ?: throw SecurityException("Invalid Apollo release version")
             val installed = VERSION.matchEntire(installedVersion)?.groupValues
                 ?: throw SecurityException("Invalid installed Apollo version")
-            for (index in 1..3) {
+            for (index in 1..candidate.lastIndex) {
                 val difference = candidate[index].toInt() - installed[index].toInt()
                 if (difference != 0) return difference > 0
             }

@@ -8,6 +8,11 @@ plugins {
     id("com.android.application")
     id("com.google.gms.google-services")
     id("dev.flutter.flutter-gradle-plugin")
+    id("org.jlleitschuh.gradle.ktlint")
+}
+
+tasks.named("check") {
+    dependsOn(":detekt")
 }
 
 googleServices {
@@ -54,10 +59,13 @@ abstract class CollectAndroidLicenses : DefaultTask() {
 
     private val licensePath = Regex(
         "(?:META-INF/(?:.*/)?)?(?:LICENSE|NOTICE)(?:[.-].*)?",
-        RegexOption.IGNORE_CASE,
+        RegexOption.IGNORE_CASE
     )
 
-    private fun collectSdkNotices(archive: ZipFile, notices: MutableMap<String, MutableSet<String>>) {
+    private fun collectSdkNotices(
+        archive: ZipFile,
+        notices: MutableMap<String, MutableSet<String>>
+    ) {
         val index = archive.getEntry("third_party_licenses.json") ?: return
         val ranges = archive.getInputStream(index).use { JsonSlurper().parse(it) as Map<*, *> }
         val bundle = archive.getEntry("third_party_licenses.txt")
@@ -83,10 +91,14 @@ androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(collect, CollectAndroidLicenses::assets)
 }
 
-android {
+configure<com.android.build.api.dsl.ApplicationExtension> {
     namespace = "io.jeph.apollo"
     compileSdk = 37
     buildFeatures.buildConfig = true
+    lint {
+        warningsAsErrors = true
+        checkTestSources = true
+    }
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -111,10 +123,13 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             manifestPlaceholders["appName"] = "Apollo Dev"
+            manifestPlaceholders["apolloApplication"] = "io.jeph.apollo.overlay.ApolloApplication"
         }
         create("prod") {
             dimension = "environment"
             manifestPlaceholders["appName"] = "Apollo"
+            manifestPlaceholders["apolloApplication"] =
+                "io.jeph.apollo.updates.ProductionApplication"
         }
     }
 
@@ -134,15 +149,17 @@ android {
 }
 
 dependencies {
+    implementation("androidx.appcompat:appcompat-resources:1.8.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("com.squareup.okhttp3:mockwebserver3:5.3.2")
-    testImplementation("org.json:json:20250517")
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
+    testImplementation("org.json:json:20261213")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        allWarningsAsErrors = true
     }
 }
 

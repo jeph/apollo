@@ -15,6 +15,8 @@ flutter pub get --enforce-lockfile
 dart format --output=none --set-exit-if-changed lib test tool
 dart analyze --fatal-infos
 flutter test --no-pub
+flutter build apk --config-only --release --flavor prod --no-pub
+(cd android && ./gradlew androidQuality)
 flutter build apk --release --flavor prod --no-pub --build-name "$VERSION" --build-number "$GITHUB_RUN_NUMBER"
 cp build/app/outputs/flutter-apk/app-prod-release.apk ../built.apk
 mapping=build/app/outputs/mapping/prodRelease/mapping.txt

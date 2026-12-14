@@ -17,10 +17,12 @@ internal fun View.enableDismissal(label: String, dismiss: () -> Unit) {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
             info.isDismissable = true
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction(
-                AccessibilityNodeInfo.ACTION_DISMISS,
-                label,
-            ))
+            info.addAction(
+                AccessibilityNodeInfo.AccessibilityAction(
+                    AccessibilityNodeInfo.ACTION_DISMISS,
+                    label
+                )
+            )
         }
 
         override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {

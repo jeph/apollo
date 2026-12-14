@@ -23,6 +23,9 @@
 - `app/` — Mobile client (Flutter / Dart, `dart format`, `dart analyze`, `very_good_analysis`):
   - `dart format --output=none --set-exit-if-changed .`
   - `dart analyze --fatal-infos`
+- `app/android/` — Native Android (Kotlin, JDK 21). From `app/`, run `flutter pub get` and `flutter build apk --config-only --release --flavor prod --no-pub` to prepare the Gradle wrapper. Then from `app/android/` run
+  - `./gradlew androidQuality` for ktlint, Detekt, Android Lint on dev debug and prod release, and all native JUnit tests. Kotlin compiler, Detekt and Android Lint warnings fail the build.
+  - `./gradlew ktlintFormat` to format Kotlin sources and Gradle scripts.
 - `dev/` — Local test stack and fake-LLM CLI (`apollo-dev`, Python, `uv`, `ruff`, `ty`):
   - `uv run ruff format --check`
   - `uv run ruff check`
