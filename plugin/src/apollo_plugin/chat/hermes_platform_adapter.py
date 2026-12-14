@@ -306,6 +306,12 @@ class _ApolloAdapterCore:
         )
         if busy and (message.follow_up_text is not None or hermes_busy.is_plain(event)):
             return await self._deliver_busy(host, event, message, guarded=guarded)
+        if event.get_command() == "discard":
+            await hermes_busy.track_paused_messages(
+                host.gateway_runner,
+                event.source,
+                host.session_key_for_source(event.source),
+            )
         await host.handle_message(event)
         if message.attachments and getattr(event, "_gateway_accepted", True) is False:
             raise chat_domain.GatewayUnavailableError

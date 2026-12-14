@@ -5,6 +5,7 @@ import contextvars
 import dataclasses
 import importlib
 import json
+import types
 from typing import TYPE_CHECKING, Any, Protocol
 
 from apollo_plugin import config as plugin_config
@@ -187,14 +188,74 @@ def consume_notice(
     return True
 
 
-async def cancel_queued(runner: object, source: Source, session_key: str) -> bool:
+class _Authority(Protocol):
+    runner: Any
+    persistence: Any
+    native_waiters: set[str]
+    profile_id: str
+
+    def logical_owner(self, current: str | None) -> str | None: ...
+
+    async def cancel_queued(
+        self, actor: object, ref: object, admission_id: str
+    ) -> object: ...
+
+
+def _authority_for_source(runner: object, source: Source) -> _Authority | None:
     authorities = importlib.import_module("gateway.session_authorities")
     identity = importlib.import_module("gateway.session_identity").identity_of(source)
-    authority = (
+    authority: _Authority | None = (
         authorities.authority_for_home(runner, identity.runtime_home)
         if identity is not None
         else authorities.active_authority(runner)
     )
+    return authority
+
+
+def _session_owner(authority: _Authority, session_key: str) -> str | None:
+    current = authority.runner.session_store.peek_session_id(session_key)
+    return authority.logical_owner(current)
+
+
+async def track_paused_messages(
+    runner: object, source: Source, session_key: str
+) -> None:
+    authority = _authority_for_source(runner, source)
+    if authority is None or authority.persistence is None:
+        return
+
+    def paused_messages() -> list[str]:
+        owner = _session_owner(authority, session_key)
+        if owner is None:
+            return []
+        rows = authority.persistence.admissions.list(session_id=owner)
+        if not any(row.status == "unknown" for row in rows):
+            return []
+        return [
+            row.admission_id
+            for row in rows
+            if row.status == "queued"
+            and row.principal_id.startswith("messaging:")
+            and row.payload.get("native_text_v1", {}).get("route") == session_key
+        ]
+
+    # A pause releases the adapter waiters. Hermes must bracket these turns
+    # itself when /discard wakes the queue, just as it does for busy follow-ups.
+    queued = await asyncio.to_thread(paused_messages)
+    if not queued:
+        return
+    lifecycle = importlib.import_module("gateway.session_producer_lifecycle")
+    delivery = types.SimpleNamespace(_producer_delivery=True)
+    for admission_id in queued:
+        if admission_id in authority.native_waiters:
+            continue
+        lifecycle.mark_producer_admission(
+            authority, delivery, {"admission_id": admission_id, "status": "queued"}
+        )
+
+
+async def cancel_queued(runner: object, source: Source, session_key: str) -> bool:
+    authority = _authority_for_source(runner, source)
     if authority is None or authority.persistence is None:
         raise chat_domain.GatewayUnavailableError
     contract = importlib.import_module("gateway.session_contract")
@@ -211,9 +272,8 @@ async def cancel_queued(runner: object, source: Source, session_key: str) -> boo
     )
 
     def find_admission() -> object | None:
-        current = authority.runner.session_store.peek_session_id(session_key)
-        session_id = authority.logical_owner(current)
-        if not session_id:
+        session_id = _session_owner(authority, session_key)
+        if session_id is None:
             return None
         return authority.persistence.admissions.find(
             principal_id=principal, session_id=session_id, request_id=source.message_id
@@ -230,7 +290,7 @@ async def cancel_queued(runner: object, source: Source, session_key: str) -> boo
             plugin_config.PLUGIN_NAME,
         )
         ref = contract.SessionRef(authority.profile_id, row.target_session_id)
-        receipt = await authority.cancel_queued(actor, ref, row.admission_id)
+        receipt: Any = await authority.cancel_queued(actor, ref, row.admission_id)
     except errors.AuthorityRefusal as exc:
         if exc.reason in {"stale_generation", "unknown_execution", "not_found"}:
             return False

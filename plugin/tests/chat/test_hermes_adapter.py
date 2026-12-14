@@ -145,6 +145,9 @@ class _NativeQueue:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.status = "queued"
         self.claim_on_cancel = False
+        self.native_waiters: set[str] = set()
+        self.pending: list[types.SimpleNamespace] = []
+        self.producers: set[str] = set()
         self.runner = types.SimpleNamespace(
             session_store=types.SimpleNamespace(
                 peek_session_id={"apollo:dm:conv-1": "compressed"}.get
@@ -173,6 +176,15 @@ class _NativeQueue:
             "persistence.core.errors",
             AuthorityRefusal=_AdmissionRefusedError,
         )
+
+        _install_module(
+            monkeypatch,
+            "gateway.session_producer_lifecycle",
+            mark_producer_admission=_track_producer,
+        )
+
+    def list(self, *, session_id: str) -> tuple[types.SimpleNamespace, ...]:
+        return tuple(self.pending) if session_id == "root" else ()
 
     def logical_owner(self, current: str | None) -> str | None:
         return "root" if current == "compressed" else current
@@ -204,6 +216,24 @@ class _NativeQueue:
             raise _AdmissionRefusedError
         self.status = "terminal"
         return types.SimpleNamespace(status=self.status, outcome="cancelled")
+
+
+def _track_producer(
+    authority: _NativeQueue, delivery: object, row: dict[str, str]
+) -> None:
+    if getattr(delivery, "_producer_delivery", False) and row["status"] == "queued":
+        authority.producers.add(row["admission_id"])
+
+
+def _saved_message(
+    name: str, *, status: str = "queued", route: str = "apollo:dm:conv-1"
+) -> types.SimpleNamespace:
+    return types.SimpleNamespace(
+        admission_id=name,
+        status=status,
+        principal_id="messaging:device",
+        payload={"native_text_v1": {"route": route}},
+    )
 
 
 class _FakeGatewaySession:
@@ -542,6 +572,51 @@ class TestHermesPlatformAdapter:
 
 
 class TestHermesBusyInput:
+    def test_should_show_saved_turns_after_discard_and_allow_stopping_them(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        adapter, _, publisher, _ = _create_test_adapter()
+        queue = _NativeQueue(monkeypatch)
+        adapter.gateway_runner = queue.runner
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+        queue.pending = [
+            _saved_message("lost", status="unknown"),
+            _saved_message("first"),
+            _saved_message("second"),
+            _saved_message("live"),
+            _saved_message("other", route="apollo:dm:conv-2"),
+        ]
+        queue.native_waiters.add("live")
+
+        async def run() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage("conv-1", "command", "/discard", sender)
+            )
+            for row in queue.pending:
+                if row.admission_id not in queue.producers:
+                    continue
+                source = adapter.build_inbound_source(
+                    "conv-1", row.admission_id, sender
+                )
+                event = types.SimpleNamespace(
+                    source=source, message_id=row.admission_id
+                )
+                await adapter.on_processing_start(event)
+                assert await adapter.stop_conversation("conv-1", sender=sender)
+                await adapter.on_processing_complete(event, _FakeOutcome.CANCELLED)
+            assert not await adapter.stop_conversation("conv-1", sender=sender)
+            await adapter.disconnect()
+
+        asyncio.run(run())
+        assert [(turn.client_message_id, turn.status) for turn in publisher.turns] == [
+            ("first", chat_domain.TurnStatus.STARTED),
+            ("first", chat_domain.TurnStatus.STOPPED),
+            ("second", chat_domain.TurnStatus.STARTED),
+            ("second", chat_domain.TurnStatus.STOPPED),
+        ]
+
     @pytest.mark.parametrize(
         ("outcome", "consumed", "expected"),
         [
