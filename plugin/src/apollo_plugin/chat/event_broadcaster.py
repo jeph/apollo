@@ -63,10 +63,10 @@ class _Preview:
 
 
 class _SessionSlot:
-    def __init__(self, sender: rpc_domain.EventSender, *, filtered: bool) -> None:
+    def __init__(self, sender: rpc_domain.EventSender) -> None:
         self.sender = sender
         self.lock = asyncio.Lock()
-        self.visibility = rpc_domain.SessionVisibility() if filtered else None
+        self.visibility = rpc_domain.SessionVisibility()
         self.previews: dict[str, _Preview] = {}
         self.missed: dict[str, dict[str, Mapping[str, object]]] = {}
 
@@ -112,12 +112,10 @@ class SessionEventHub:
     def active_session_count(self) -> int:
         return len(self._slots)
 
-    async def register(
-        self, sender: rpc_domain.EventSender, *, filtered: bool = False
-    ) -> None:
+    async def register(self, sender: rpc_domain.EventSender) -> None:
         if self._slot(sender) is not None:
             return
-        slot = _SessionSlot(sender, filtered=filtered)
+        slot = _SessionSlot(sender)
         self._slots.append(slot)
         if self._catchup_events_factory is None:
             return
@@ -141,7 +139,7 @@ class SessionEventHub:
         self, sender: rpc_domain.EventSender, visibility: rpc_domain.SessionVisibility
     ) -> None:
         slot = self._slot(sender)
-        if slot is None or slot.visibility is None or slot.visibility == visibility:
+        if slot is None or slot.visibility == visibility:
             return
         previous = slot.visibility
         slot.visibility = visibility
@@ -209,7 +207,7 @@ class SessionEventHub:
     ) -> Sequence[_Event]:
         visibility = slot.visibility
         key = params.get("conversation_id")
-        if visibility is None or not isinstance(key, str):
+        if not isinstance(key, str):
             return ((method, params),)
         if method == rpc_domain.EVENT_TURN or (
             method == rpc_domain.EVENT_CONVERSATION

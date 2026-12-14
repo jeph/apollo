@@ -679,22 +679,15 @@ final class GetAttachmentResult {
 }
 
 final class HelloParams {
-  HelloParams({required this.protocolVersion, required this.sessionVisibility});
+  HelloParams({required this.protocolVersion});
 
   final int protocolVersion;
-  final bool sessionVisibility;
 
   factory HelloParams.fromJson(Map<String, dynamic> json) {
-    return HelloParams(
-      protocolVersion: json['protocol_version'] as int,
-      sessionVisibility: json['session_visibility'] as bool,
-    );
+    return HelloParams(protocolVersion: json['protocol_version'] as int);
   }
 
-  Map<String, dynamic> toJson() => {
-    'protocol_version': protocolVersion,
-    'session_visibility': sessionVisibility,
-  };
+  Map<String, dynamic> toJson() => {'protocol_version': protocolVersion};
 }
 
 final class HelloResult {
@@ -703,14 +696,12 @@ final class HelloResult {
     required this.minProtocolVersion,
     required this.pluginVersion,
     required this.protocolVersion,
-    this.sessionVisibility,
   });
 
   final int maxProtocolVersion;
   final int minProtocolVersion;
   final String pluginVersion;
   final int protocolVersion;
-  final bool? sessionVisibility;
 
   factory HelloResult.fromJson(Map<String, dynamic> json) {
     return HelloResult(
@@ -718,9 +709,6 @@ final class HelloResult {
       minProtocolVersion: json['min_protocol_version'] as int,
       pluginVersion: json['plugin_version'] as String,
       protocolVersion: json['protocol_version'] as int,
-      sessionVisibility: json['session_visibility'] == null
-          ? null
-          : json['session_visibility'] as bool,
     );
   }
 
@@ -729,7 +717,6 @@ final class HelloResult {
     'min_protocol_version': minProtocolVersion,
     'plugin_version': pluginVersion,
     'protocol_version': protocolVersion,
-    if (sessionVisibility != null) 'session_visibility': sessionVisibility,
   };
 }
 
@@ -2262,7 +2249,6 @@ const rpcReasonNotFound = 'not_found';
 const rpcReasonPairingUnavailable = 'pairing_unavailable';
 const rpcReasonUnauthorized = 'unauthorized';
 const rpcReasonUnsupportedProtocolVersion = 'unsupported_protocol_version';
-const rpcReasonPairingExpired = 'pairing_expired';
 
 const rpcErrorConflict = -32006;
 const rpcErrorGatewayUnavailable = -32004;

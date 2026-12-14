@@ -550,7 +550,6 @@ ApolloRpcException mapRpcErrorToDomain({
       maxProtocolVersion: errorData.maxProtocolVersion,
     ),
     rpcReasonPairingUnavailable => PairingUnavailableException(details),
-    rpcReasonPairingExpired => PairingExpiredException(details),
     rpcReasonUnauthorized => UnauthorizedRpcException(details),
     rpcReasonGatewayUnavailable => GatewayUnavailableRpcException(details),
     rpcReasonNotFound => NotFoundRpcException(details),

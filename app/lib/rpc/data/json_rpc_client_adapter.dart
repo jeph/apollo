@@ -35,8 +35,6 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   late final StreamController<RpcServerEvent> _eventsController;
   final List<RpcServerEvent> _pendingEvents = <RpcServerEvent>[];
   bool _hasHadListener = false;
-  bool _supportsVisibility = false;
-  bool _supportsReadSync = true;
   late final Future<void> _listenFuture;
   Future<void> _stagedSends = Future<void>.value();
 
@@ -44,22 +42,18 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   Stream<RpcServerEvent> get events => _eventsController.stream;
 
   @override
-  Future<HelloInfo> hello({int protocolVersion = apolloProtocolVersion}) async {
-    final result = await _callTyped(
-      WireRequest.hello(
-        HelloParams(protocolVersion: protocolVersion, sessionVisibility: true),
-      ),
-    );
-    _supportsVisibility = result.sessionVisibility ?? false;
-    return helloInfoFromWire(result);
-  }
+  Future<HelloInfo> hello({int protocolVersion = apolloProtocolVersion}) =>
+      _callTyped(
+        WireRequest.hello(HelloParams(protocolVersion: protocolVersion))
+            .map(helloInfoFromWire),
+      );
 
   @override
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
   }) {
-    if (!_supportsVisibility || _peer.isClosed) return;
+    if (_peer.isClosed) return;
     final notification = WireNotification.visibility(
       VisibilityParams(
         conversationId: conversationId,
@@ -236,20 +230,14 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String conversationId,
     required int throughId,
   }) async {
-    if (!_supportsReadSync) return;
-    try {
-      await _callTyped(
-        WireRequest.readConversation(
-          ReadConversationParams(
-            conversationId: conversationId,
-            throughId: throughId,
-          ),
+    await _callTyped(
+      WireRequest.readConversation(
+        ReadConversationParams(
+          conversationId: conversationId,
+          throughId: throughId,
         ),
-      );
-    } on RpcTransportException catch (error) {
-      if (error.errorCode != rpcErrorMethodNotFound) rethrow;
-      _supportsReadSync = false;
-    }
+      ),
+    );
   }
 
   @override

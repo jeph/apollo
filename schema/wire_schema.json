@@ -811,16 +811,10 @@
         "protocol_version": {
           "title": "Protocol Version",
           "type": "integer"
-        },
-        "session_visibility": {
-          "default": false,
-          "title": "Session Visibility",
-          "type": "boolean"
         }
       },
       "required": [
-        "protocol_version",
-        "session_visibility"
+        "protocol_version"
       ],
       "title": "HelloParams",
       "type": "object"
@@ -842,18 +836,6 @@
         "protocol_version": {
           "title": "Protocol Version",
           "type": "integer"
-        },
-        "session_visibility": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Session Visibility"
         }
       },
       "required": [
@@ -2796,9 +2778,6 @@
       "step": "StepEventParams",
       "turn": "TurnEventParams"
     },
-    "legacy_reasons": [
-      "pairing_expired"
-    ],
     "methods": {
       "ack": {
         "params": "AckParams",

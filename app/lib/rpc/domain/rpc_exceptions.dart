@@ -7,7 +7,6 @@ sealed class ApolloRpcException implements Exception {
     UnsupportedProtocolVersionException() =>
       'UnsupportedProtocolVersionException',
     PairingUnavailableException() => 'PairingUnavailableException',
-    PairingExpiredException() => 'PairingExpiredException',
     UnauthorizedRpcException() => 'UnauthorizedRpcException',
     GatewayUnavailableRpcException() => 'GatewayUnavailableRpcException',
     NotFoundRpcException() => 'NotFoundRpcException',
@@ -28,10 +27,6 @@ final class UnsupportedProtocolVersionException extends ApolloRpcException {
 }
 
 final class PairingUnavailableException extends ApolloRpcException {
-  const new(super.message);
-}
-
-final class PairingExpiredException extends ApolloRpcException {
   const new(super.message);
 }
 

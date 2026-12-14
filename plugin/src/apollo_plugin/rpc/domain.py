@@ -668,9 +668,7 @@ class SessionVisibility:
 
 
 class SessionEventObserver(Protocol):
-    async def register(
-        self, sender: EventSender, *, filtered: bool = False
-    ) -> None: ...
+    async def register(self, sender: EventSender) -> None: ...
 
     async def set_visibility(
         self, sender: EventSender, visibility: SessionVisibility

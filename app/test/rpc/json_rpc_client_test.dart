@@ -83,9 +83,8 @@ Map<String, Object> _hello(json_rpc_2.Parameters _) => const {
 };
 
 Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
-  void Function(json_rpc_2.Peer peer) registerHandlers, {
-  bool visibility = false,
-}) async {
+  void Function(json_rpc_2.Peer peer) registerHandlers,
+) async {
   final keyPair = await generateX25519KeyPair();
   final psk = Uint8List(32);
   final (clientTransport, serverTransport) = makeChannelPair();
@@ -94,14 +93,7 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
     responderPrivateKey: keyPair.privateKey,
     psk: psk,
     registerHandlers: (peer) {
-      peer.registerMethod(
-        'hello',
-        (json_rpc_2.Parameters params) => {
-          ..._hello(params),
-          if (visibility && params['session_visibility'].asBool)
-            'session_visibility': true,
-        },
-      );
+      peer.registerMethod('hello', _hello);
       registerHandlers(peer);
     },
   );
@@ -131,26 +123,13 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
 
 void main() {
   group('Shared reads over Noise', () {
-    test(
-      'should keep chat connected when an older plugin lacks read sync',
-      () async {
-        final gateway = await _connectChat((peer) {
-          peer.registerMethod(
-            'commands',
-            (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
-          );
-        });
-        await gateway.client.readConversation(
-          conversationId: 'trip',
-          throughId: 7,
-        );
-        expect(await gateway.client.fetchCommands(), isEmpty);
-        expect(
-          gateway.client.connectionState,
-          ChatGatewayConnectionState.connected,
-        );
-      },
-    );
+    test('should report a failed read when the method is missing', () async {
+      final gateway = await _connectChat((_) {});
+      await expectLater(
+        gateway.client.readConversation(conversationId: 'trip', throughId: 7),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+    });
   });
 
   group('Session visibility over Noise', () {
@@ -167,30 +146,6 @@ void main() {
     );
 
     test(
-      'should keep streaming without sending updates to a legacy peer',
-      () async {
-        final updates = <Object?>[];
-        final gateway = await _connectChat((peer) {
-          peer
-            ..registerMethod(
-              'visibility',
-              (json_rpc_2.Parameters params) => updates.add(params.value),
-            )
-            ..registerMethod(
-              'commands',
-              (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
-            );
-        });
-        gateway.client.setVisibility(conversationId: 'trip', previews: {});
-        await gateway.client.fetchCommands();
-        expect(updates, isEmpty);
-        final step = gateway.client.events.first;
-        gateway.peer.sendNotification('step', _completedTool);
-        expect(await step, completed);
-      },
-    );
-
-    test(
       'should send ordered updates and deliver activity before replies',
       () async {
         final updates = <Object?>[];
@@ -204,7 +159,7 @@ void main() {
               'commands',
               (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
             );
-        }, visibility: true);
+        });
         gateway.client
           ..setVisibility(conversationId: 'trip', previews: {'train'})
           ..setVisibility(conversationId: null, previews: {})

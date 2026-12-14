@@ -97,7 +97,6 @@ String _bindings(_Json schema) {
   final events = rpc['events']! as _Json;
   final errors = rpc['errors']! as _Json;
   final standardErrors = rpc['standard_errors']! as _Json;
-  final legacyReasons = rpc['legacy_reasons']! as List<Object?>;
   final output = StringBuffer()..writeln();
 
   void constants(String prefix, Iterable<String> names) {
@@ -109,10 +108,7 @@ String _bindings(_Json schema) {
 
   constants('rpcMethod', [...methods.keys, ...notifications.keys]);
   constants('rpcEvent', events.keys);
-  constants('rpcReason', [
-    ...errors.keys,
-    ...legacyReasons.whereType<String>(),
-  ]);
+  constants('rpcReason', errors.keys);
   for (final entry in [...errors.entries, ...standardErrors.entries]) {
     output.writeln(
       'const rpcError${_pascalCase(entry.key)} = ${entry.value! as int};',

@@ -91,8 +91,6 @@ final class PairingService {
           pluginMaxProtocolVersion: error.maxProtocolVersion,
         ),
       );
-    } on PairingExpiredException {
-      return const PairingCodeExpired();
     } on PairingUnavailableException {
       return const PairingCodeExpired();
     } on NoiseHandshakeFailedException {

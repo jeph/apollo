@@ -49,7 +49,7 @@ class TestSessionEventHubAndPublisher:
             hub = event_broadcaster.SessionEventHub()
             publisher = event_broadcaster.RpcChatEventPublisher(hub)
             phone = _RecordingEventSender()
-            await hub.register(phone, filtered=True)
+            await hub.register(phone)
             nested = activity.ActivityStep(
                 "nested",
                 activity.StepKind.TOOL,
@@ -103,7 +103,7 @@ class TestSessionEventHubAndPublisher:
             hub = event_broadcaster.SessionEventHub()
             publisher = event_broadcaster.RpcChatEventPublisher(hub)
             phone = _RecordingEventSender()
-            await hub.register(phone, filtered=True)
+            await hub.register(phone)
             before = activity.ActivityStep(
                 "first",
                 activity.StepKind.THOUGHT,
@@ -169,7 +169,7 @@ class TestSessionEventHubAndPublisher:
                     key, "A", 1, reset=True
                 ),
             )
-            await hub.register(phone, filtered=True)
+            await hub.register(phone)
             select = rpc_domain.SessionVisibility("trip")
             preview = rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
             promotion = asyncio.create_task(hub.set_visibility(phone, select))
@@ -205,7 +205,7 @@ class TestSessionEventHubAndPublisher:
             publisher = event_broadcaster.RpcChatEventPublisher(hub)
             full, preview, background = (_RecordingEventSender() for _ in range(3))
             for phone in (full, preview, background):
-                await hub.register(phone, filtered=True)
+                await hub.register(phone)
             await hub.set_visibility(full, rpc_domain.SessionVisibility("trip"))
             await hub.set_visibility(
                 preview, rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
@@ -334,7 +334,7 @@ class TestSessionEventHubAndPublisher:
         ]
         assert hub.active_session_count == 2
 
-    def test_should_deliver_catchup_before_subsequent_live_deltas_on_register(
+    def test_should_deliver_catchup_before_live_deltas_when_reopening_a_chat(
         self,
     ) -> None:
         async def _scenario() -> list[tuple[str, dict[str, object]]]:
@@ -349,7 +349,9 @@ class TestSessionEventHubAndPublisher:
                 ),
             ]
             hub.set_catchup_events_factory(
-                stream_snapshot=lambda _: None,
+                stream_snapshot=lambda key: chat_domain.DeltaEvent(
+                    key, "Partial answer ", 1_700_000_000_500, reset=True
+                ),
                 factory=lambda: publisher.build_catchup_events(
                     snapshots,
                     timestamp_ms=1_700_000_000_500,
@@ -359,6 +361,12 @@ class TestSessionEventHubAndPublisher:
             gate = asyncio.Event()
             reconnecting = _SlowEventSender(gate)
             register_task = asyncio.create_task(hub.register(reconnecting))
+            await asyncio.sleep(0)
+            selection = asyncio.create_task(
+                hub.set_visibility(
+                    reconnecting, rpc_domain.SessionVisibility("conv-stream")
+                )
+            )
             await asyncio.sleep(0)
 
             broadcast_task = asyncio.create_task(
@@ -373,7 +381,7 @@ class TestSessionEventHubAndPublisher:
             )
             await asyncio.sleep(0)
             gate.set()
-            await asyncio.gather(register_task, broadcast_task)
+            await asyncio.gather(register_task, selection, broadcast_task)
             return reconnecting.events
 
         events = asyncio.run(_scenario())

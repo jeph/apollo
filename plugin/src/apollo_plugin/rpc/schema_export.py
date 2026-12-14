@@ -41,7 +41,6 @@ def build_wire_schema() -> dict[str, Any]:
         },
         "events": {name: model.__name__ for name, model in contract.EVENTS.items()},
         "errors": jsonrpc_adapter.error_codes(),
-        "legacy_reasons": ["pairing_expired"],
         "standard_errors": {
             "parse_error": jsonrpc_adapter.JSONRPC_PARSE_ERROR_CODE,
             "method_not_found": jsonrpc_adapter.JSONRPC_METHOD_NOT_FOUND_CODE,

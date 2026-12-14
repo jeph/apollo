@@ -186,16 +186,13 @@ def build_rpc_methods(
     service: rpc_domain.CoreRpcService,
     uploads: upload_buffer.UploadBuffer,
     *,
-    on_hello: Callable[[wire_models.HelloParams], None] | None = None,
+    on_hello: Callable[[], None] | None = None,
 ) -> dict[str, JsonRpcMethod]:
     async def _hello(params: wire_models.HelloParams) -> wire_models.HelloResult:
         response = service.handle_hello(wire_models.hello_params_to_domain(params))
-        result = wire_models.hello_result_from_domain(response)
         if on_hello is not None:
-            on_hello(params)
-            if params.session_visibility:
-                result.session_visibility = True
-        return result
+            on_hello()
+        return wire_models.hello_result_from_domain(response)
 
     async def _upload_chunk(
         params: wire_models.UploadChunkParams,
@@ -336,7 +333,6 @@ class JsonRpcNoiseSession:
         self._channel = channel
         self._uploads = upload_buffer.UploadBuffer()
         self._event_observer = event_observer
-        self._filtered = False
         self._methods = build_rpc_methods(
             service,
             self._uploads,
@@ -350,16 +346,14 @@ class JsonRpcNoiseSession:
             name, handler = _make_typed_method(contract.VISIBILITY, self._visibility)
             self._methods[name] = handler
 
-    def _on_hello(self, params: wire_models.HelloParams) -> None:
-        if not self._registered:
-            self._pending_registration = True
-            self._filtered = params.session_visibility
+    def _on_hello(self) -> None:
+        self._pending_registration = not self._registered
 
     async def _visibility(
         self, params: wire_models.VisibilityParams
     ) -> wire_models.VisibilityResult:
-        if not self._registered or not self._filtered or self._event_observer is None:
-            message = "Session visibility was not negotiated"
+        if not self._registered or self._event_observer is None:
+            message = "Session is not registered"
             raise rpc_domain.UnauthorizedError(message)
         await self._event_observer.set_visibility(self, params.to_domain())
         return wire_models.VisibilityResult()
@@ -442,7 +436,7 @@ class JsonRpcNoiseSession:
             if self._pending_registration and self._event_observer is not None:
                 self._pending_registration = False
                 self._registered = True
-                await self._event_observer.register(self, filtered=self._filtered)
+                await self._event_observer.register(self)
 
     async def _send_bytes(self, payload: bytes) -> None:
         async with self._send_lock:

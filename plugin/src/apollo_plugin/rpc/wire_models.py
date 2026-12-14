@@ -113,7 +113,6 @@ class VisibilityResult(ApolloWireModel):
 
 class HelloParams(ApolloWireModel):
     protocol_version: int
-    session_visibility: bool = False
 
 
 class HelloResult(ApolloWireModel):
@@ -121,9 +120,6 @@ class HelloResult(ApolloWireModel):
     plugin_version: str
     min_protocol_version: int
     max_protocol_version: int
-    session_visibility: bool | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
 
 
 class PairParams(ApolloWireModel):

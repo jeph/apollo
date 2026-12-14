@@ -423,6 +423,14 @@ async def _request(
     return await _recv_json(channel)
 
 
+async def _select_conversation(
+    channel: noise_domain.NoiseEncryptedChannel, conversation_id: str
+) -> dict[str, Any]:
+    return await _request(
+        channel, "visibility", {"conversation_id": conversation_id, "previews": []}
+    )
+
+
 async def _connect_client(
     harness: _RpcHarness,
     *,
@@ -679,8 +687,8 @@ class TestChatRpcOverNoise:
     ) -> None:
         async def run() -> None:
             harness = _build_rpc_harness(tmp_path)
-            legacy = await _connect_client(
-                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="legacy"
+            tablet = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="tablet"
             )
             client = await _connect_client(
                 harness,
@@ -692,19 +700,19 @@ class TestChatRpcOverNoise:
             phone = client[0]
             service = harness.chat_service
             try:
+                assert (await _select_conversation(tablet[0], "trip"))["result"] == {}
                 await service.on_turn_started("trip", client_message_id="one")
-                started = await _recv_json(legacy[0])
+                started = await _recv_json(tablet[0])
                 service.on_tool_start(
                     "trip",
                     activity.ToolStartInput(
                         "search", tool_call_id="call", arguments="Paris"
                     ),
                 )
-                assert (await _recv_json(legacy[0]))["params"]["status"] == "running"
-                hello = await _request(
-                    phone, "hello", {"protocol_version": 1, "session_visibility": True}
+                assert (await _recv_json(tablet[0]))["params"]["status"] == "running"
+                await _request(
+                    phone, "hello", {"protocol_version": rpc_domain.PROTOCOL_VERSION}
                 )
-                assert hello["result"]["session_visibility"] is True
                 assert await _recv_json(phone) == started
                 service.on_tool_finish(
                     "trip",
@@ -712,9 +720,9 @@ class TestChatRpcOverNoise:
                         "search", tool_call_id="call", result="café"
                     ),
                 )
-                finished = await _recv_json(legacy[0])
+                finished = await _recv_json(tablet[0])
                 service.on_stream_delta("trip", "朝 " * 100)
-                first = await _recv_json(legacy[0])
+                first = await _recv_json(tablet[0])
                 preview = await _request(
                     phone, "visibility", {"conversation_id": None, "previews": ["trip"]}
                 )
@@ -738,7 +746,7 @@ class TestChatRpcOverNoise:
                 assert (await _recv_json(phone))["result"] == {}
                 assert (await _request(phone, "visibility", select))["result"] == {}
                 service.on_stream_delta("trip", "End")
-                assert await _recv_json(phone) == await _recv_json(legacy[0])
+                assert await _recv_json(phone) == await _recv_json(tablet[0])
                 assert (
                     await _request(
                         phone,
@@ -747,19 +755,19 @@ class TestChatRpcOverNoise:
                     )
                 )["result"] == {}
                 service.on_interim_message("trip", "Finding trains")
-                assert (await _recv_json(legacy[0]))["params"]["reset"] is True
-                thought = await _recv_json(legacy[0])
+                assert (await _recv_json(tablet[0]))["params"]["reset"] is True
+                thought = await _recv_json(tablet[0])
                 await service.on_assistant_reply(
                     "trip", "Done", reply_to_client_message_id="one"
                 )
                 assert (await _recv_json(phone))["params"] == {
                     "steps": [thought["params"]]
                 }
-                assert await _recv_json(phone) == await _recv_json(legacy[0])
+                assert await _recv_json(phone) == await _recv_json(tablet[0])
                 await service.on_turn_completed("trip", chat_domain.TurnStatus.FINISHED)
-                assert await _recv_json(phone) == await _recv_json(legacy[0])
+                assert await _recv_json(phone) == await _recv_json(tablet[0])
             finally:
-                await _close_sessions(harness, [client, legacy])
+                await _close_sessions(harness, [client, tablet])
 
         asyncio.run(asyncio.wait_for(run(), timeout=5))
 
@@ -1407,7 +1415,7 @@ class TestChatRpcOverNoise:
 
         asyncio.run(_scenario())
 
-    def test_should_catch_up_mid_turn_deltas_after_hello_and_skip_unsupported_hello(
+    def test_should_catch_up_deltas_on_selection_and_skip_unsupported_hello(
         self,
         tmp_path: pathlib.Path,
     ) -> None:
@@ -1424,6 +1432,7 @@ class TestChatRpcOverNoise:
             ch_bad_ver: noise_domain.NoiseEncryptedChannel | None = None
             task_bad_ver: asyncio.Task[None] | None = None
             try:
+                assert (await _select_conversation(ch_a, "conv-stream"))["result"] == {}
                 await harness.chat_service.on_turn_started(
                     "conv-stream",
                     client_message_id="msg-1",
@@ -1479,7 +1488,7 @@ class TestChatRpcOverNoise:
                     session_id="sess-b",
                 )
                 catchup_turn = await _recv_json(ch_b)
-                catchup_delta = await _recv_json(ch_b)
+                catchup_delta = await _select_conversation(ch_b, "conv-stream")
                 assert catchup_turn["params"]["status"] == "started"
                 assert catchup_delta == {
                     "jsonrpc": "2.0",
@@ -1492,6 +1501,7 @@ class TestChatRpcOverNoise:
                     },
                 }
 
+                assert (await _recv_json(ch_b))["result"] == {}
                 harness.chat_service.on_stream_delta(
                     "conv-stream",
                     "!",
@@ -2115,6 +2125,7 @@ class TestChatRpcOverNoise:
             ch_b = None
             task_b = None
             try:
+                assert (await _select_conversation(ch_a, "conv-act"))["result"] == {}
                 await harness.chat_service.on_turn_started(
                     "conv-act",
                     client_message_id="c-1",
@@ -2174,11 +2185,25 @@ class TestChatRpcOverNoise:
                     session_id="sess-step-b",
                 )
                 catchup_turn = await _recv_json(ch_b)
-                catchup_thought = await _recv_json(ch_b)
-                catchup_tool = await _recv_json(ch_b)
                 assert catchup_turn["method"] == rpc_domain.EVENT_TURN
-                assert catchup_thought["params"] == thought_evt["params"]
-                assert catchup_tool["params"] == tool_start_evt["params"]
+                assert await _select_conversation(ch_b, "conv-act") == {
+                    "jsonrpc": "2.0",
+                    "method": rpc_domain.EVENT_ACTIVITY,
+                    "params": {
+                        "steps": [thought_evt["params"], tool_start_evt["params"]]
+                    },
+                }
+                assert await _recv_json(ch_b) == {
+                    "jsonrpc": "2.0",
+                    "method": rpc_domain.EVENT_DELTA,
+                    "params": {
+                        "conversation_id": "conv-act",
+                        "delta": "",
+                        "timestamp_ms": _FIXED_TIME_MS,
+                        "reset": True,
+                    },
+                }
+                assert (await _recv_json(ch_b))["result"] == {}
 
                 harness.chat_service.on_tool_finish(
                     "conv-act",
