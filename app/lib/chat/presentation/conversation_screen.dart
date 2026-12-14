@@ -159,7 +159,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   void initState() {
     super.initState();
-    widget.streamingText?.addListener(_keepReadingPosition);
     _showJumpButton.addListener(_reportPosition);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _reportPosition();
@@ -169,10 +168,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   void didUpdateWidget(covariant ConversationScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.streamingText != oldWidget.streamingText) {
-      oldWidget.streamingText?.removeListener(_keepReadingPosition);
-      widget.streamingText?.addListener(_keepReadingPosition);
-    }
     final switchedConversation =
         widget.conversation?.id != oldWidget.conversation?.id;
     if (switchedConversation || widget.activePrompt != null) {
@@ -206,31 +201,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
       }
       return;
     }
-    _keepReadingPosition();
-
-    final grew =
-        widget.timeline.length > oldWidget.timeline.length ||
-        widget.liveActivitySteps.length > oldWidget.liveActivitySteps.length ||
-        widget.activePrompt?.promptId != oldWidget.activePrompt?.promptId ||
-        (widget.isWorking && !oldWidget.isWorking) ||
-        (widget.failedTurn != null && oldWidget.failedTurn == null);
-    final started =
-        widget.streamingText != null &&
-        widget.streamingText != oldWidget.streamingText;
-    if ((grew || started) && _isAtBottom()) {
-      _scheduleScrollToBottom();
-    }
+    if (!_isAtBottom()) _list?.keepReadingPosition();
   }
 
-  void _keepReadingPosition() {
-    if (_inOverlay || _isAtBottom()) return;
-    if (!TickerMode.getValuesNotifier(context).value.enabled) return;
-    _list?.keepReadingPosition();
+  double _streamingOffset() {
+    if (widget.streamingText == null || !_scrollController.hasClients) return 0;
+    return _scrollController.position.extentBefore;
   }
 
   @override
   void dispose() {
-    widget.streamingText?.removeListener(_keepReadingPosition);
     _scrollController.dispose();
     _showJumpButton.dispose();
     super.dispose();
@@ -514,6 +494,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             sliver: _HistoryList(
               key: key,
               rows: rows,
+              streamingOffset: _streamingOffset,
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
                   final row = _buildRow(rows[rows.length - 1 - index]);
@@ -766,14 +747,21 @@ class _RenderTopAlignedSliver extends RenderProxySliver {
 }
 
 class _HistoryList extends SliverList {
-  const new({required super.delegate, required this.rows, super.key});
+  const new({
+    required super.delegate,
+    required this.rows,
+    required this.streamingOffset,
+    super.key,
+  });
 
   final _ConversationRows rows;
+  final ValueGetter<double> streamingOffset;
 
   @override
   RenderSliverList createRenderObject(BuildContext context) {
     final list = _HistorySliver(
       childManager: context as SliverMultiBoxAdaptorElement,
+      streamingOffset: streamingOffset,
     );
     if (key == null) return list;
     final saved = PageStorage.maybeOf(context)
@@ -787,7 +775,9 @@ class _HistoryList extends SliverList {
 }
 
 class _HistorySliver extends RenderSliverList {
-  new({required super.childManager});
+  new({required super.childManager, required this.streamingOffset});
+
+  final ValueGetter<double> streamingOffset;
 
   RenderBox? _anchor;
   double? _offset;
@@ -844,8 +834,29 @@ class _HistorySliver extends RenderSliverList {
     return 0;
   }
 
+  double _replyCorrection() {
+    if (restore != null) return 0;
+    final reply = firstChild;
+    if (reply == null || indexOf(reply) != 0 || !reply.hasSize) return 0;
+    final pixels = streamingOffset();
+    if (pixels == 0) return 0;
+
+    // A large chunk can evict the visible history before SliverList finishes
+    // layout. Measure the reply first so the cache follows the reader.
+    final height = reply.size.height;
+    reply.layout(constraints.asBoxConstraints(), parentUsesSize: true);
+    final delta = reply.size.height - height;
+    if (_offset case final offset?) _offset = offset + delta;
+    return math.max(-pixels, delta);
+  }
+
   @override
   void performLayout() {
+    final replyCorrection = _replyCorrection();
+    if (replyCorrection != 0) {
+      geometry = SliverGeometry(scrollOffsetCorrection: replyCorrection);
+      return;
+    }
     super.performLayout();
     if (restore case (final index, final offset)) {
       final correction = _restoreCorrection(index, offset);

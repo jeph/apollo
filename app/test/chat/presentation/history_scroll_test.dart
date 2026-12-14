@@ -97,6 +97,91 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isTrue);
     });
 
+    for (final overlay in [false, true]) {
+      testWidgets('should hold visible text on every streamed frame in the '
+          '${overlay ? 'bubble' : 'main chat'}', (tester) async {
+        final stream = ValueNotifier('Opening paragraph');
+        addTearDown(stream.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ApolloTheme.dark(),
+            home: Scaffold(
+              body: ConversationScreen(
+                conversation: null,
+                timeline: [
+                  for (var id = 1; id <= 30; id++)
+                    PersistedMessageEntry(
+                      ChatMessage(
+                        localId: id,
+                        conversationId: 'history',
+                        role: ChatMessageRole.user,
+                        content: 'Question $id',
+                        createdAt: DateTime.utc(2026),
+                      ),
+                    ),
+                ],
+                streamingText: stream,
+                isWorking: true,
+                onOpenMenu: overlay ? null : () {},
+                onStartNewConversation: () {},
+                onSubmitMessage: (_, {required attachments}) async => true,
+              ),
+            ),
+          ),
+        );
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 180));
+        await tester.pumpAndSettle();
+        final question = find.text('Question 25').hitTestable();
+        final before = tester.getTopLeft(question);
+
+        for (final chunk in ['One more line', 'Long paragraph\n\n' * 40]) {
+          stream.value += '\n\n$chunk';
+          await tester.pump();
+          expect(tester.getTopLeft(question), before);
+        }
+      });
+    }
+
+    testWidgets('should resume following a long reply on reaching the bottom', (
+      tester,
+    ) async {
+      final stream = ValueNotifier('${'Paragraph\n\n' * 30}Latest');
+      addTearDown(stream.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ApolloTheme.dark(),
+          home: ConversationScreen(
+            conversation: null,
+            timeline: const [],
+            streamingText: stream,
+            isWorking: true,
+            onOpenMenu: () {},
+            onStartNewConversation: () {},
+            onSubmitMessage: (_, {required attachments}) async => true,
+          ),
+        ),
+      );
+      final reply = find.byKey(const ValueKey('streaming-reply'));
+      final bottom = tester.getBottomLeft(reply);
+      stream.value += '\n\nNext';
+      await tester.pump();
+      expect(tester.getBottomLeft(reply), bottom);
+
+      final history = find.byType(CustomScrollView);
+      await tester.drag(history, const Offset(0, 300));
+      await tester.pumpAndSettle();
+      final top = tester.getTopLeft(reply);
+      stream.value += '\n\nMore text';
+      await tester.pump();
+      expect(tester.getTopLeft(reply), top);
+
+      stream.value += '\n\nEnd';
+      await tester.drag(history, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(reply), bottom);
+      expect(find.text('End', findRichText: true).hitTestable(), findsWidgets);
+    });
+
     testWidgets(
       'should keep the reading position and draft while a reply grows',
       (tester) async {
