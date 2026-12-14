@@ -27,8 +27,6 @@ import 'package:apollo/config/data/developer_log_sink.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
-import 'package:apollo/home/data/static_app_info_repository.dart';
-import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
 import 'package:apollo/notifications/data/android_push_handler.dart';
@@ -207,14 +205,14 @@ Future<void> main() async {
   if (messaging != null) {
     final random = Random.secure();
     final binding = PushBinding(sha256);
-    final consent = PushConsent(preferences, binding);
+    final consent = PushConsent(preferences);
     final gateway = pairingController.currentGateway;
     try {
       push = PushService(
         installation: PushInstallation(
           messaging: messaging,
           binding: binding,
-          state: await consent.load(gateway: gateway),
+          state: await consent.load(),
           save: consent.save,
         ),
         client: gatewayClient,
@@ -294,9 +292,6 @@ Future<void> main() async {
     );
   }
 
-  final repository = StaticAppInfoRepository(
-    appInfo: AppInfo(title: config.appName, message: 'Hello, Apollo!'),
-  );
   runApp(
     AttachmentScope(
       files: files,
@@ -315,7 +310,6 @@ Future<void> main() async {
         launch: launch,
         child: ApolloApp(
           config: config,
-          appInfoRepository: repository,
           appearanceController: appearanceController,
           windowBuilder: isDesktop ? desktopTitleBar(window) : null,
           pairingController: pairingController,

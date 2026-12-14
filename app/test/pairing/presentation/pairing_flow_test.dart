@@ -5,7 +5,6 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
-import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
@@ -31,16 +30,12 @@ Widget _buildApp({
     AppEnvironment.dev,
     isReleaseMode: false,
   );
-  const appInfoRepo = FakeAppInfoRepository(
-    AppInfo(title: 'Apollo Dev', message: 'Hello, Apollo!'),
-  );
   final appearanceController = AppearanceController(
     repository: MemoryAppearanceRepository(),
   );
 
   return ApolloApp(
     config: config,
-    appInfoRepository: appInfoRepo,
     appearanceController: appearanceController,
     pairingController: pairingController,
     chatController: chatStack.controller,

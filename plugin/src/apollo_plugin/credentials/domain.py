@@ -114,7 +114,6 @@ class PairedDevice:
 class SecretsBundle:
     keypair: KeyPair
     devices: tuple[PairedDevice, ...] = ()
-    needs_rewrite: bool = dataclasses.field(default=False, repr=False, compare=False)
 
 
 class KeyPairGenerator(Protocol):
@@ -157,13 +156,9 @@ class SecretsService:
 
     def _ensure_bundle_unlocked(self) -> SecretsBundle:
         existing = self._repository.load()
-        if existing is not None and not existing.needs_rewrite:
+        if existing is not None:
             return existing
-        bundle = (
-            SecretsBundle(keypair=self._key_generator.generate())
-            if existing is None
-            else dataclasses.replace(existing, needs_rewrite=False)
-        )
+        bundle = SecretsBundle(keypair=self._key_generator.generate())
         self._repository.save(bundle)
         return bundle
 

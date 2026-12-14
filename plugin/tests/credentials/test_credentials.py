@@ -204,7 +204,7 @@ class TestFileSecretsRepository:
         mode = stat.S_IMODE(secrets_path.stat().st_mode)
         assert mode == 0o600
 
-    def test_should_load_older_devices_and_allow_push_opt_out(
+    def test_should_preserve_pairing_when_opting_out_of_push(
         self,
         tmp_path: pathlib.Path,
     ) -> None:
@@ -214,19 +214,10 @@ class TestFileSecretsRepository:
         device = make_device()
         original = domain.SecretsBundle(keypair=generator.generate(), devices=(device,))
         repo.save(original)
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        del raw["devices"][0]["push_grant"]
-        del raw["devices"][0]["push_destination"]
-        raw["devices"][0]["push_token"] = _FID
-        path.write_text(json.dumps(raw), encoding="utf-8")
         service = domain.SecretsService(
             repo, generator, dt.datetime.now, lock=repo.lock
         )
 
-        assert service.ensure_bundle() == original
-        persisted = path.read_text(encoding="utf-8")
-        assert "push_token" not in persisted
-        assert _FID not in persisted
         assert service.set_push_grant(device, _GRANT, _FID)
         assert _FID not in path.read_text(encoding="utf-8")
         assert service.clear_push_grant(service.list_devices()[0])

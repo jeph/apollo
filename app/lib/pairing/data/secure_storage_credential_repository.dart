@@ -16,13 +16,12 @@ const String secureStorageKeyGatewayFingerprint =
     'apollo.v1.gateway_fingerprint';
 const String secureStorageKeyDeviceName = 'apollo.v1.device_name';
 
-const List<String> _allCredentialKeys = [
+const List<String> _defaultCredentialKeys = [
   secureStorageKeyRelayUrl,
   secureStorageKeyMailboxId,
   secureStorageKeyPluginPublicKey,
   secureStorageKeyDeviceId,
   secureStorageKeyDeviceSecret,
-  secureStorageKeyPreviewKey,
   secureStorageKeyGatewayFingerprint,
   secureStorageKeyDeviceName,
 ];
@@ -44,24 +43,6 @@ final class SecureStorageCredentialRepository
     );
   }
 
-  Future<String?> _readPreviewKey() async {
-    final options = _previewOptions;
-    final stored = await _storage.read(
-      key: secureStorageKeyPreviewKey,
-      iOptions: options,
-    );
-    if (stored != null || options == null) return stored;
-    final original = await _storage.read(key: secureStorageKeyPreviewKey);
-    if (original == null) return null;
-    await _storage.write(
-      key: secureStorageKeyPreviewKey,
-      value: original,
-      iOptions: options,
-    );
-    await _storage.delete(key: secureStorageKeyPreviewKey);
-    return original;
-  }
-
   @override
   Future<PairedGateway?> load() async {
     final values = await Future.wait([
@@ -70,7 +51,7 @@ final class SecureStorageCredentialRepository
       _storage.read(key: secureStorageKeyPluginPublicKey),
       _storage.read(key: secureStorageKeyDeviceId),
       _storage.read(key: secureStorageKeyDeviceSecret),
-      _readPreviewKey(),
+      _storage.read(key: secureStorageKeyPreviewKey, iOptions: _previewOptions),
       _storage.read(key: secureStorageKeyGatewayFingerprint),
       _storage.read(key: secureStorageKeyDeviceName),
     ]);
@@ -178,9 +159,11 @@ final class SecureStorageCredentialRepository
   @override
   Future<void> clear() async {
     await Future.wait([
-      for (final key in _allCredentialKeys) _storage.delete(key: key),
-      if (_previewOptions case final options?)
-        _storage.delete(key: secureStorageKeyPreviewKey, iOptions: options),
+      for (final key in _defaultCredentialKeys) _storage.delete(key: key),
+      _storage.delete(
+        key: secureStorageKeyPreviewKey,
+        iOptions: _previewOptions,
+      ),
     ]);
   }
 }

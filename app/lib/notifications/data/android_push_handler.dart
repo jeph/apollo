@@ -23,7 +23,7 @@ Future<void> receiveBackgroundPush(RemoteMessage message) async {
   final sha256 = CryptographySha256Digest();
   final binding = PushBinding(sha256);
   final preferences = SharedPreferencesAsync();
-  final consent = PushConsent(preferences, binding);
+  final consent = PushConsent(preferences);
   final notifications = AndroidNotifications(
     FlutterLocalNotificationsPlugin(),
     preferences,

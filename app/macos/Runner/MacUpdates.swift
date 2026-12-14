@@ -56,12 +56,6 @@ final class MacUpdates: NSObject, SPUUpdaterDelegate {
 
   private func startIfNeeded(_ updater: SPUUpdater) throws {
     guard observations.isEmpty else { return }
-    if defaults.object(forKey: "SUEnableAutomaticChecks") == nil,
-       let saved = defaults.string(forKey: "apollo.updates"),
-       let previous = try? JSONSerialization.jsonObject(with: Data(saved.utf8)) as? [String: Any],
-       previous["checks"] as? Bool == false {
-      updater.automaticallyChecksForUpdates = false
-    }
     try updater.start()
     observations = [
       \.automaticallyChecksForUpdates,

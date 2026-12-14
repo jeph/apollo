@@ -104,11 +104,7 @@ class FileSecretsRepository:
             msg = "devices must be a list"
             raise domain.CorruptedSecretsStoreError(msg)
         devices = tuple(_decode_device(item) for item in records)
-        return domain.SecretsBundle(
-            keypair=keypair,
-            devices=devices,
-            needs_rewrite=any("push_token" in item for item in records),
-        )
+        return domain.SecretsBundle(keypair=keypair, devices=devices)
 
     def _decode_keypair(self, raw_keypair: object) -> domain.KeyPair:
         keypair_dict = _require_dict(raw_keypair, "keypair")

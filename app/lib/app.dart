@@ -7,7 +7,6 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/config/domain/app_config.dart';
-import 'package:apollo/home/domain/app_info_repository.dart';
 import 'package:apollo/notifications/domain/push_service.dart';
 import 'package:apollo/notifications/presentation/notification_permission_screen.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
@@ -27,7 +26,6 @@ import 'package:material_ui/material_ui.dart';
 class ApolloApp extends StatefulWidget {
   const new({
     required this.config,
-    required this.appInfoRepository,
     required this.appearanceController,
     required this.pairingController,
     required this.chatController,
@@ -40,7 +38,6 @@ class ApolloApp extends StatefulWidget {
   });
 
   final AppConfig config;
-  final AppInfoRepository appInfoRepository;
   final AppearanceController appearanceController;
   final PairingController pairingController;
   final ChatController chatController;
@@ -247,8 +244,6 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final appInfo = widget.appInfoRepository.load();
-
     final app = ListenableBuilder(
       listenable: Listenable.merge([
         widget.appearanceController,
@@ -257,7 +252,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
       builder: (context, _) {
         return MaterialApp(
           navigatorKey: _navigatorKey,
-          title: appInfo.title,
+          title: widget.config.appName,
           debugShowCheckedModeBanner: widget.config.showDebugBanner,
           theme: ApolloTheme.light(),
           darkTheme: ApolloTheme.dark(),

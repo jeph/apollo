@@ -1,32 +1,20 @@
 import 'dart:convert';
 
-import 'package:apollo/notifications/domain/push_binding.dart';
 import 'package:apollo/notifications/domain/push_installation.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
-import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final class PushConsent {
-  const new(this._preferences, this._binding);
+  const new(this._preferences);
 
   static const _key = 'apollo.push_device';
   final SharedPreferencesAsync _preferences;
-  final PushBinding _binding;
 
-  Future<PushState> load({PairedGateway? gateway}) async {
+  Future<PushState> load() async {
     try {
       final value = await _preferences.getString(_key);
       if (value == null) return const PushState();
-      if (gateway != null && value == gateway.deviceId) {
-        final pairing = await _binding.pairing(
-          gateway.mailboxId,
-          gateway.deviceId,
-        );
-        final state = PushState(pairing: pairing);
-        await save(state);
-        return state;
-      }
       return switch (jsonDecode(value)) {
         {
           'pairing': final String? pairing,

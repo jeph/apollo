@@ -7,7 +7,6 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
-import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/notifications/data/push_consent.dart';
 import 'package:apollo/notifications/data/push_destination.dart';
 import 'package:apollo/notifications/domain/push_binding.dart';
@@ -184,7 +183,7 @@ void main() {
       messaging = _Messaging();
       SharedPreferencesAsyncPlatform.instance =
           InMemorySharedPreferencesAsync.empty();
-      consent = PushConsent(SharedPreferencesAsync(), binding);
+      consent = PushConsent(SharedPreferencesAsync());
       revoked = null;
     });
 
@@ -240,9 +239,6 @@ void main() {
             AppEnvironment.dev,
             isReleaseMode: false,
           ),
-          appInfoRepository: const FakeAppInfoRepository(
-            AppInfo(title: 'Apollo', message: 'Hello'),
-          ),
           appearanceController: appearance,
           pairingController: pairing,
           chatController: stack.controller,
@@ -263,21 +259,6 @@ void main() {
       await tester.tap(button);
       await settleLiveStreams(tester);
     }
-
-    testWidgets(
-      'should preserve opt-in for the same device after an app upgrade',
-      (tester) async {
-        await SharedPreferencesAsync().setString(
-          'apollo.push_device',
-          gateway.deviceId,
-        );
-        final state = await consent.load(gateway: gateway);
-        expect(state.pairing, _pairing);
-        push = await createService(tester);
-        await push.restore(gateway);
-        expect((await consent.load()).pairing, _pairing);
-      },
-    );
 
     ChatConversationSummary summary(int? read) => ChatConversationSummary(
       conversationId: 'trip',

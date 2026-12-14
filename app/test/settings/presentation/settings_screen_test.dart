@@ -6,7 +6,6 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
-import 'package:apollo/home/domain/app_info.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
@@ -67,9 +66,6 @@ void main() {
           config: AppConfig.forEnvironment(
             AppEnvironment.prod,
             isReleaseMode: true,
-          ),
-          appInfoRepository: const FakeAppInfoRepository(
-            AppInfo(title: 'Apollo', message: 'Ready'),
           ),
           appearanceController: AppearanceController(
             repository: MemoryAppearanceRepository(),
@@ -231,9 +227,6 @@ void main() {
             AppEnvironment.prod,
             isReleaseMode: true,
           ),
-          appInfoRepository: const FakeAppInfoRepository(
-            AppInfo(title: 'Apollo', message: 'Ready'),
-          ),
           appearanceController: controller,
           pairingController: pairing,
           chatController: chatStack.controller,
@@ -289,9 +282,6 @@ void main() {
           AppEnvironment.dev,
           isReleaseMode: false,
         );
-        const repository = FakeAppInfoRepository(
-          AppInfo(title: 'Apollo Dev', message: 'Ready'),
-        );
         final appearanceController = AppearanceController(
           repository: MemoryAppearanceRepository(),
         );
@@ -300,7 +290,6 @@ void main() {
         await tester.pumpWidget(
           ApolloApp(
             config: config,
-            appInfoRepository: repository,
             appearanceController: appearanceController,
             pairingController: pairingController,
             chatController: chatStack.controller,
@@ -335,9 +324,6 @@ void main() {
         AppEnvironment.prod,
         isReleaseMode: true,
       );
-      const repository = FakeAppInfoRepository(
-        AppInfo(title: 'Apollo', message: 'Ready'),
-      );
       final appearanceController = AppearanceController(
         repository: MemoryAppearanceRepository(),
       );
@@ -345,7 +331,6 @@ void main() {
       await tester.pumpWidget(
         ApolloApp(
           config: config,
-          appInfoRepository: repository,
           appearanceController: appearanceController,
           pairingController: _readyPairingController(),
           chatController: chatStack.controller,
@@ -367,14 +352,10 @@ void main() {
           AppEnvironment.dev,
           isReleaseMode: false,
         );
-        const appInfoRepo = FakeAppInfoRepository(
-          AppInfo(title: 'Apollo Dev', message: 'Hello, Apollo!'),
-        );
 
         await tester.pumpWidget(
           ApolloApp(
             config: config,
-            appInfoRepository: appInfoRepo,
             appearanceController: controller,
             pairingController: _readyPairingController(),
             chatController: chatStack.controller,
@@ -450,14 +431,10 @@ void main() {
           AppEnvironment.dev,
           isReleaseMode: false,
         );
-        const appInfoRepo = FakeAppInfoRepository(
-          AppInfo(title: 'Apollo Dev', message: 'Ready'),
-        );
 
         await tester.pumpWidget(
           ApolloApp(
             config: config,
-            appInfoRepository: appInfoRepo,
             appearanceController: AppearanceController(
               repository: MemoryAppearanceRepository(),
             ),
@@ -498,14 +475,10 @@ void main() {
           AppEnvironment.dev,
           isReleaseMode: false,
         );
-        const appInfoRepo = FakeAppInfoRepository(
-          AppInfo(title: 'Apollo Dev', message: 'Ready'),
-        );
 
         await tester.pumpWidget(
           ApolloApp(
             config: config,
-            appInfoRepository: appInfoRepo,
             appearanceController: AppearanceController(
               repository: MemoryAppearanceRepository(),
             ),
@@ -585,14 +558,10 @@ void main() {
           AppEnvironment.dev,
           isReleaseMode: false,
         );
-        const appInfoRepo = FakeAppInfoRepository(
-          AppInfo(title: 'Apollo Dev', message: 'Ready'),
-        );
 
         await tester.pumpWidget(
           ApolloApp(
             config: config,
-            appInfoRepository: appInfoRepo,
             appearanceController: AppearanceController(
               repository: MemoryAppearanceRepository(),
             ),
