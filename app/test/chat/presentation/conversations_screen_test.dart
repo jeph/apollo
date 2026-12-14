@@ -846,7 +846,7 @@ void main() {
       await tap(tester, find.byTooltip('Send message'));
       await back(tester);
       expect(find.text('Inbox'), findsOneWidget);
-      expect(find.text('Continued in a thread'), findsOneWidget);
+      expect(find.text('Continue thread'), findsOneWidget);
       await back(tester);
       expect(find.text('Dinner plans'), findsOneWidget);
       expect(find.text('Retry later'), findsNothing);

@@ -109,7 +109,7 @@ class _CardAction extends StatelessWidget {
     final colors = context.apolloColors;
     final continued = card.conversationId != null;
     final color = continued ? colors.ink2 : colors.accent;
-    final action = continued ? 'Continued in a thread' : 'Reply';
+    final action = continued ? 'Continue thread' : 'Reply';
     return Semantics(
       button: true,
       child: ApolloInkWell(

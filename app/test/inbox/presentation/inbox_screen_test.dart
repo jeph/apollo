@@ -78,7 +78,7 @@ void main() {
           lessThan(tester.getTopLeft(find.text('Today')).dy),
         );
         await tester.tap(find.text('Reply'));
-        await tester.tap(find.text('Continued in a thread'));
+        await tester.tap(find.text('Continue thread'));
         expect(opened, [first, last]);
       },
     );
@@ -219,7 +219,7 @@ void main() {
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('Write a reply'), findsOneWidget);
       expect(find.text('Reply'), findsNothing);
-      expect(find.text('Continued in a thread'), findsNothing);
+      expect(find.text('Continue thread'), findsNothing);
     });
 
     testWidgets(
@@ -262,7 +262,7 @@ void main() {
         expect(find.text('[Replying to maintenance]'), findsOneWidget);
         expect(find.text('Today'), findsOneWidget);
         expect(find.text('Saturday Dec 12'), findsNothing);
-        expect(find.text('Continued in a thread'), findsNothing);
+        expect(find.text('Continue thread'), findsNothing);
         expect(
           tester.getTopLeft(find.text('Backup check')).dy,
           lessThan(

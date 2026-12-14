@@ -175,7 +175,7 @@ void main() {
         expect(sent.text, 'Can you retry?');
         expect(seed, findsOneWidget);
         await openInbox();
-        expect(find.text('Continued in a thread'), findsOneWidget);
+        expect(find.text('Continue thread'), findsOneWidget);
         await tester.tap(action);
         await settleLiveStreams(tester);
         expect(stack.controller.activeConversationId, sent.conversationId);
