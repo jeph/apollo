@@ -31,11 +31,11 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".BubbleActivity"
+            android:name=".overlay.BubbleActionActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:taskAffinity="${applicationId}.bubbles"
+            android:resizeableActivity="false"
+            android:taskAffinity=""
             android:theme="@style/BubbleTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"

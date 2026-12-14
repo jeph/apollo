@@ -1,8 +1,8 @@
 package io.jeph.apollo.overlay
 
 import android.animation.ValueAnimator
-import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
@@ -14,18 +14,19 @@ import android.view.ViewGroup.LayoutParams
 import android.view.WindowInsets
 import android.view.animation.PathInterpolator
 import androidx.core.view.doOnLayout
-import io.flutter.embedding.android.FlutterFragment
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import io.jeph.apollo.BubbleActivity
 
-class OverlayHost(
-    private val activity: Activity,
+internal class OverlayHost(
+    private val context: Context,
     private val preferences: OverlayPreferences,
-    private val channel: MethodChannel,
+    messenger: BinaryMessenger,
+    private val window: BubbleWindow? = null,
 ) {
+    private val channel = MethodChannel(messenger, "apollo/bubbles")
     private var strip: BubbleStrip? = null
-    private val scrim = View(activity).apply { setOnClickListener { dismiss() } }
+    private val scrim by lazy { View(context).apply { setOnClickListener { dismiss() } } }
     private val bounds = Rect()
     private var transition: ValueAnimator? = null
     private var panelReveal: ValueAnimator? = null
@@ -34,12 +35,8 @@ class OverlayHost(
     private val clip = Rect()
     private var closing = false
     private var openingSettings = false
-    private var pickingFile = false
-    private val screenshot = (activity as? BubbleActivity)?.screenshot
-    private val permitted get() = Settings.canDrawOverlays(activity)
-    private val surface by lazy {
-        requireNotNull(activity.findViewById<View>(FlutterFragment.FLUTTER_VIEW_ID))
-    }
+    private val permitted get() = Settings.canDrawOverlays(context)
+    private val surface get() = requireNotNull(window).surface
 
     init {
         channel.setMethodCallHandler(::handle)
@@ -50,16 +47,12 @@ class OverlayHost(
     }
 
     fun start() {
-        if (activity !is BubbleActivity) {
+        if (window == null) {
             preferences.updateActivityVisibility(true)
             return
         }
         if (preferences.expanded) return
         surface.alpha = 0f
-        if (!preferences.enabled || !permitted) {
-            activity.finish()
-            return
-        }
         preferences.expanded = true
         channel.invokeMethod("visibility", true)
         attachStrip()
@@ -67,7 +60,6 @@ class OverlayHost(
 
     fun resume() {
         start()
-        if (activity.isFinishing) return
         if (openingSettings) {
             openingSettings = false
             if (permitted) preferences.enabled = true
@@ -77,12 +69,14 @@ class OverlayHost(
             disable()
             return
         }
-        if (preferences.refreshBubble == null) BubbleService.start(activity)
+        if (preferences.refreshBubble == null) BubbleService.start(context)
     }
 
     private fun hide() {
         if (!preferences.expanded) return
         preferences.expanded = false
+        val row = strip
+        strip = null
         transition?.cancel()
         transition = null
         panelReveal?.cancel()
@@ -91,8 +85,7 @@ class OverlayHost(
         progress = 0f
         expansion = 0f
         closing = false
-        strip?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        strip = null
+        row?.let { (it.parent as? ViewGroup)?.removeView(it) }
         (scrim.parent as? ViewGroup)?.removeView(scrim)
         surface.apply {
             clipBounds = null
@@ -106,8 +99,6 @@ class OverlayHost(
     }
 
     fun stop() {
-        screenshot?.cancel()
-        if (pickingFile && preferences.expanded) return
         hide()
         preferences.updateActivityVisibility(false)
     }
@@ -115,7 +106,6 @@ class OverlayHost(
     fun dispose() {
         channel.setMethodCallHandler(null)
         preferences.synced = false
-        pickingFile = false
         preferences.onDisabled = null
         stop()
     }
@@ -123,37 +113,37 @@ class OverlayHost(
     private fun disable() {
         openingSettings = false
         preferences.disable()
-        BubbleService.stop(activity)
+        BubbleService.stop(context)
     }
 
     private fun enable() {
         if (permitted) {
             preferences.enabled = true
-            BubbleService.start(activity)
+            BubbleService.start(context)
             return
         }
         val intent = Intent(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:${activity.packageName}"),
+            Uri.parse("package:${context.packageName}"),
         )
-        activity.startActivity(intent)
+        context.startActivity(intent)
         openingSettings = true
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "state" -> Unit
-            "screenshot" -> {
-                if (screenshot == null || !preferences.expanded || closing) {
-                    result.success(null)
-                    return
-                }
-                screenshot.request(result)
+            "openLink" -> {
+                val uri = Uri.parse(call.arguments as String)
+                result.success(window?.launch(uri))
                 return
             }
-            "filePicker" -> {
-                pickingFile = call.arguments == true
-                result.success(null)
+            SCREENSHOT, "filePicker", MICROPHONE -> {
+                if (window == null || !preferences.expanded || closing) {
+                    result.success(null)
+                } else {
+                    window.action(call, result)
+                }
                 return
             }
             "enable" -> try {
@@ -236,12 +226,12 @@ class OverlayHost(
 
     private fun attachStrip() {
         val row = BubbleStrip(
-            activity,
+            context,
             rightEdge = preferences.rightEdge,
             onSelect = { channel.invokeMethod("select", it) },
             onClose = { id ->
                 if (id.isEmpty()) {
-                    BubbleService.stop(activity)
+                    BubbleService.stop(context)
                     preferences.refreshBubble = null
                     background()
                 } else {
@@ -268,14 +258,14 @@ class OverlayHost(
             if (strip !== row || closing) return@doOnLayout
             animate(row, opening = true)
         }
-        activity.addContentView(row, LayoutParams(
+        parent.addView(row, LayoutParams(
             LayoutParams.MATCH_PARENT,
             LayoutParams.MATCH_PARENT,
         ))
     }
 
-    private fun dismiss() {
-        if (!preferences.expanded || closing || screenshot?.pending == true) return
+    fun dismiss() {
+        if (!preferences.expanded || closing || window?.busy == true) return
         closing = true
         val row = strip
         if (row == null || !row.isLaidOut) background() else animate(row, opening = false)
@@ -283,7 +273,7 @@ class OverlayHost(
 
     private fun background() {
         hide()
-        if (!activity.moveTaskToBack(true)) activity.finish()
+        window?.hide()
     }
 
     private fun updateDock(row: BubbleStrip, location: IntArray) {
@@ -352,7 +342,6 @@ class OverlayHost(
 
     private fun clearStrip(row: BubbleStrip) {
         if (strip !== row || !closing) return
-        // Let the transparent frame reach the display before Android snapshots the task.
         row.alpha = 0f
         row.afterFrame {
             if (strip === row && closing) background()

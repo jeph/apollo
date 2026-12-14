@@ -633,6 +633,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 - Android only. iOS has no equivalent.
 - With Android's “Display over other apps” permission, a foreground service keeps the Apollo bubble over other apps. Android can hide overlays on sensitive screens.
+- An open bubble floats over the whole screen, including both sides of a split view. Only the main Apollo app can occupy a split-screen pane.
 - Tap the Apollo bubble to open Conversations. Select a thread to give it a bubble, or tap + to start a new chat. Tap the current chat or Conversations bubble again to collapse the panel. The selected bubble stays in front. Tap it to resume where you left off and fan out the other bubbles.
 - A moving ring shows which chats Hermes is working on. A dot marks a chat with something unread. The collapsed bubble shows the total unread count.
 - Drag the collapsed stack or flick it toward either edge. It rebounds slightly as it settles. The bubbles behind the front one peek out toward that edge. Hold a bubble briefly until the X slides up, then drag it onto the X or flick down to dismiss a thread or the whole stack. A dismissed stack returns the next time you open Apollo and leave it. Turn off Chat bubbles in Settings to keep it hidden. Saved chats stay in Conversations.

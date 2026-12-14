@@ -45,12 +45,17 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     if (source == AttachmentSource.camera) {
       return await _withPicker(() => _takePhoto(existing));
     }
-    final files = await _withPicker(
-      () => _picker.pickFiles(
-        type: source == AttachmentSource.photos ? FileType.image : FileType.any,
-        darwinOptions: const DarwinOptions(
-          assetRepresentationMode: DarwinAssetRepresentationMode.compatible,
-        ),
+    return await _withPicker(() => _pickFiles(source, existing));
+  }
+
+  Future<List<OutgoingAttachment>> _pickFiles(
+    AttachmentSource source,
+    List<OutgoingAttachment> existing,
+  ) async {
+    final files = await _picker.pickFiles(
+      type: source == AttachmentSource.photos ? FileType.image : FileType.any,
+      darwinOptions: const DarwinOptions(
+        assetRepresentationMode: DarwinAssetRepresentationMode.compatible,
       ),
     );
     if (files.isEmpty) return const [];

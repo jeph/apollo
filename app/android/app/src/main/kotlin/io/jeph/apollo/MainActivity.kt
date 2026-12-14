@@ -1,47 +1,22 @@
 package io.jeph.apollo
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.FragmentActivity
 import io.flutter.embedding.android.FlutterEngineConfigurator
 import io.flutter.embedding.android.FlutterEngineProvider
 import io.flutter.embedding.android.FlutterFragment
-import io.flutter.embedding.android.RenderMode
-import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.systemchannels.PlatformChannel
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.platform.PlatformPlugin
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.OverlayHost
-import io.jeph.apollo.overlay.ScreenshotRequest
 import io.jeph.apollo.updates.UpdateHost
-
-class MainActivity : ApolloActivity(RenderMode.surface, TransparencyMode.opaque)
-
-class BubbleActivity : ApolloActivity(RenderMode.texture, TransparencyMode.transparent) {
-    internal val screenshot = ScreenshotRequest(this)
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
-        screenshot.pending || super.dispatchTouchEvent(event)
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) screenshot.onFocus()
-    }
-
-    override fun onPostResume() {
-        super.onPostResume()
-        if (hasWindowFocus()) screenshot.onFocus()
-    }
-
-    override fun onPause() {
-        screenshot.onPause()
-        super.onPause()
-    }
-}
 
 private const val CHAT_FRAGMENT = "apollo.chat"
 
@@ -51,6 +26,9 @@ class ApolloFragment : FlutterFragment() {
     override fun shouldDestroyEngineWithHost() = false
 
     override fun shouldRestoreAndSaveState() = false
+
+    override fun providePlatformPlugin(activity: Activity?, flutterEngine: FlutterEngine) =
+        PlatformPlugin(requireActivity(), PlatformChannel(flutterEngine.dartExecutor), this)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -72,16 +50,11 @@ class ApolloFragment : FlutterFragment() {
 
     override fun detachFromFlutterEngine() {
         // Handoffs normally happen after the outgoing activity saved its state.
-        val host = requireActivity()
         parentFragmentManager.beginTransaction().remove(this).commitNowAllowingStateLoss()
-        if (host is BubbleActivity) host.finishAndRemoveTask()
     }
 }
 
-abstract class ApolloActivity(
-    private val renderMode: RenderMode,
-    private val transparency: TransparencyMode,
-) : FragmentActivity(), FlutterEngineProvider, FlutterEngineConfigurator {
+class MainActivity : FragmentActivity(), FlutterEngineProvider, FlutterEngineConfigurator {
     private val app get() = application as ApolloApplication
     private val fragment get() =
         supportFragmentManager.findFragmentByTag(CHAT_FRAGMENT) as ApolloFragment?
@@ -90,27 +63,24 @@ abstract class ApolloActivity(
     private var pendingIntent: Intent? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        app.chatHosts++
+        app.bubbleWindow?.dispose()
         if (savedInstanceState == null) pendingIntent = intent
         super.onCreate(savedInstanceState)
     }
 
-    override fun provideFlutterEngine(context: Context): FlutterEngine =
-        app.chatEngine ?: FlutterEngine(app).also { app.chatEngine = it }
+    override fun provideFlutterEngine(context: Context) = app.engine()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        app.detachChat = { fragment?.detachFromFlutterEngine() }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         if (BuildConfig.FLAVOR == "prod") {
             updates = UpdateHost(this, app.updater, MethodChannel(messenger, "apollo/updates"))
         }
-        overlay = OverlayHost(
-            this,
-            app.overlayPreferences,
-            MethodChannel(messenger, "apollo/bubbles"),
-        )
+        overlay = OverlayHost(this, app.overlayPreferences, messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        app.detachChat = null
         overlay?.dispose()
         overlay = null
         updates?.dispose()
@@ -118,6 +88,7 @@ abstract class ApolloActivity(
     }
 
     override fun onStart() {
+        app.bubbleWindow?.dispose()
         super.onStart()
         val warm = app.chatEngine != null
         if (fragment == null) attachChat()
@@ -131,9 +102,7 @@ abstract class ApolloActivity(
 
     private fun attachChat() {
         val chat = FlutterFragment.NewEngineFragmentBuilder(ApolloFragment::class.java)
-            .renderMode(renderMode)
-            .transparencyMode(transparency)
-            .shouldDelayFirstAndroidViewDraw(renderMode == RenderMode.surface)
+            .shouldDelayFirstAndroidViewDraw(true)
             .shouldAutomaticallyHandleOnBackPressed(true)
             .build<ApolloFragment>()
         supportFragmentManager.beginTransaction().add(chat, CHAT_FRAGMENT).commitNow()
@@ -167,12 +136,7 @@ abstract class ApolloActivity(
 
     override fun onDestroy() {
         super.onDestroy()
-        app.chatHosts--
-        if (app.chatHosts == 0 && !isChangingConfigurations) {
-            app.chatEngine?.destroy()
-            app.chatEngine = null
-            app.frameworkHandlesBack = false
-        }
+        if (!isChangingConfigurations) app.releaseEngine()
     }
 
     override fun onUserLeaveHint() {

@@ -11,12 +11,14 @@ final class NativeVoiceRecorder implements VoiceRecorder {
     required this.temporaryDirectory,
     required this.createRecorder,
     required this.pausePlayback,
+    this.onMicrophoneUse,
   });
 
   final ChatClock clock;
   final Future<Directory> Function() temporaryDirectory;
   final AudioRecorder Function() createRecorder;
   final Future<void> Function() pausePlayback;
+  final Future<void> Function(bool)? onMicrophoneUse;
 
   @override
   Future<({VoiceRecording? recording, MicrophoneAccess access})> start() async {
@@ -24,6 +26,7 @@ final class NativeVoiceRecorder implements VoiceRecorder {
     Directory? folder;
     var started = false;
     try {
+      await onMicrophoneUse?.call(true);
       if (!await recorder.hasPermission(request: false)) {
         final allowed = await recorder.hasPermission();
         return (
@@ -41,18 +44,19 @@ final class NativeVoiceRecorder implements VoiceRecorder {
       );
       started = true;
       return (
-        recording: _NativeRecording(recorder, file, name),
+        recording: _NativeRecording(recorder, file, name, onMicrophoneUse),
         access: MicrophoneAccess.enabled,
       );
     } finally {
-      if (!started) await _discard(recorder, folder);
+      if (!started) await _discard(recorder, folder, onMicrophoneUse);
     }
   }
 }
 
 final class _NativeRecording implements VoiceRecording {
-  const new(this.recorder, this.file, this.name);
+  const new(this.recorder, this.file, this.name, this.onMicrophoneUse);
 
+  final Future<void> Function(bool)? onMicrophoneUse;
   final AudioRecorder recorder;
   final File file;
   final String name;
@@ -70,7 +74,7 @@ final class _NativeRecording implements VoiceRecording {
         bytes: await file.readAsBytes(),
       );
     } finally {
-      await _discard(recorder, file.parent);
+      await _discard(recorder, file.parent, onMicrophoneUse);
     }
   }
 
@@ -79,15 +83,23 @@ final class _NativeRecording implements VoiceRecording {
     try {
       await recorder.cancel();
     } finally {
-      await _discard(recorder, file.parent);
+      await _discard(recorder, file.parent, onMicrophoneUse);
     }
   }
 }
 
-Future<void> _discard(AudioRecorder recorder, Directory? folder) async {
+Future<void> _discard(
+  AudioRecorder recorder,
+  Directory? folder,
+  Future<void> Function(bool)? onMicrophoneUse,
+) async {
   try {
     await recorder.dispose();
   } finally {
-    await folder?.delete(recursive: true);
+    try {
+      await onMicrophoneUse?.call(false);
+    } finally {
+      await folder?.delete(recursive: true);
+    }
   }
 }

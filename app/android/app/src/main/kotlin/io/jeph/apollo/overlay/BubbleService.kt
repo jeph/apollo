@@ -25,7 +25,8 @@ import io.jeph.apollo.MainActivity
 import io.jeph.apollo.R
 
 class BubbleService : Service() {
-    private val preferences by lazy { (application as ApolloApplication).overlayPreferences }
+    private val app get() = application as ApolloApplication
+    private val preferences by lazy { app.overlayPreferences }
     private val appOps by lazy { requireNotNull(getSystemService(AppOpsManager::class.java)) }
     private val handler = Handler(Looper.getMainLooper())
     private val permissionListener = AppOpsManager.OnOpChangedListener { _, _ ->
@@ -94,12 +95,22 @@ class BubbleService : Service() {
             this
         }
         return CollapsedBubble(context, type, preferences) { stopSelf() }.apply {
-            setOnClickListener { openOverlay(this@BubbleService) }
+            setOnClickListener { expand(context, type) }
         }
+    }
+
+    private fun expand(context: Context, type: Int) {
+        if (preferences.activityVisible || !Settings.canDrawOverlays(context)) return
+        val panel = app.bubbleWindow ?: BubbleWindow(app, context, type).also {
+            app.bubbleWindow = it
+        }
+        panel.show()
     }
 
     override fun onDestroy() {
         preferences.refreshBubble = null
+        app.bubbleWindow?.dispose()
+        app.releaseEngine()
         appOps.stopWatchingMode(permissionListener)
         handler.removeCallbacksAndMessages(null)
         bubble?.hide()

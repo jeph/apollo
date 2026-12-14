@@ -1,0 +1,158 @@
+package io.jeph.apollo.overlay
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.WindowManager.LayoutParams
+import androidx.fragment.app.FragmentActivity
+import io.flutter.embedding.android.ExclusiveAppComponent
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+internal const val MICROPHONE = "microphone"
+internal const val SCREENSHOT = "screenshot"
+
+internal class BubbleAction(
+    val method: String,
+    private var reply: MethodChannel.Result?,
+    val engine: FlutterEngine,
+    private val finished: () -> Unit,
+) {
+    private var activity: BubbleActionActivity? = null
+    private var closed = false
+    private val timeout = Runnable { close() }
+    private val handler = Handler(Looper.getMainLooper())
+
+    fun start(context: Context, recording: Boolean) {
+        handler.postDelayed(timeout, 5000L)
+        context.startActivity(
+            Intent(context, BubbleActionActivity::class.java)
+                .putExtra("recording", recording)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+        )
+    }
+
+    fun attach(host: BubbleActionActivity) {
+        handler.removeCallbacks(timeout)
+        activity = host
+        val response = requireNotNull(reply)
+        reply = null
+        if (method != SCREENSHOT) {
+            engine.activityControlSurface.attachToActivity(host, host.lifecycle)
+            response.success(null)
+            return
+        }
+        host.screenshot.request(object : MethodChannel.Result by response {
+            override fun success(result: Any?) {
+                close()
+                response.success(result)
+            }
+
+            override fun error(code: String, message: String?, details: Any?) {
+                close()
+                response.error(code, message, details)
+            }
+        })
+    }
+
+    fun close() {
+        if (closed) return
+        closed = true
+        handler.removeCallbacks(timeout)
+        val host = activity
+        activity = null
+        if (host != null) {
+            host.detachFromFlutterEngine()
+            if (method == SCREENSHOT) {
+                host.screenshot.cancel()
+            } else {
+                engine.activityControlSurface.detachFromActivity()
+            }
+        }
+        reply?.error("unavailable", "Android could not open the requested action", null)
+        reply = null
+        finished()
+    }
+}
+
+class BubbleActionActivity : FragmentActivity(), ExclusiveAppComponent<Activity> {
+    internal val screenshot = ScreenshotRequest(this)
+    private var action: BubbleAction? = null
+    private var attached = false
+    private val recording get() = intent.getBooleanExtra("recording", false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        action = (application as ApolloApplication).bubbleWindow?.pendingAction
+        if (action == null) {
+            finishAndRemoveTask()
+            return
+        }
+        if (recording) {
+            window.addFlags(LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE)
+        }
+    }
+
+    override fun getAppComponent(): Activity = this
+
+    override fun detachFromFlutterEngine() {
+        action = null
+        finishAndRemoveTask()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) ready()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (recording || hasWindowFocus()) ready()
+    }
+
+    private fun ready() {
+        if (!attached) {
+            attached = true
+            action?.attach(this)
+        }
+        screenshot.onFocus()
+    }
+
+    override fun onPause() {
+        screenshot.onPause()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        screenshot.cancel()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        action?.close()
+        super.onDestroy()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val request = action ?: return
+        if (request.method == SCREENSHOT) return
+        request.engine.activityControlSurface.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        action?.engine?.activityControlSurface?.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults,
+        )
+    }
+}

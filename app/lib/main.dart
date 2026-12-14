@@ -264,8 +264,17 @@ Future<void> main() async {
   await bubbles?.initialize();
 
   const window = MethodChannel('apollo/window');
-  Future<bool> launch(Uri uri) =>
-      launchUrl(uri, mode: LaunchMode.externalApplication);
+  Future<bool> launch(Uri uri) async {
+    if (bubbles != null && bubbles.expanded) {
+      final opened = await bubbleChannel.invokeMethod<bool>(
+        'openLink',
+        uri.toString(),
+      );
+      if (opened != null) return opened;
+    }
+    return await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
   UpdatePlatform? updates;
   if (config.isProd &&
       (android || defaultTargetPlatform == TargetPlatform.macOS)) {
@@ -298,6 +307,9 @@ Future<void> main() async {
         clock: const SystemChatClock(),
         temporaryDirectory: voiceDirectory,
         createRecorder: AudioRecorder.new,
+        onMicrophoneUse: android
+            ? (active) => bubbleChannel.invokeMethod<void>('microphone', active)
+            : null,
       ),
       child: ExternalLinks(
         launch: launch,

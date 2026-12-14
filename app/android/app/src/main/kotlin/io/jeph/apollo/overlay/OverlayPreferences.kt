@@ -2,19 +2,27 @@ package io.jeph.apollo.overlay
 
 import android.app.Application
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.PointF
 import io.flutter.embedding.engine.FlutterEngine
-import io.jeph.apollo.BubbleActivity
 import io.jeph.apollo.updates.createUpdater
 
 class ApolloApplication : Application() {
     internal val updater by lazy { createUpdater(this) }
     internal var chatEngine: FlutterEngine? = null
-    internal var chatHosts = 0
+    internal var detachChat: (() -> Unit)? = null
+    internal var bubbleWindow: BubbleWindow? = null
     internal var frameworkHandlesBack = false
     val overlayPreferences by lazy { OverlayPreferences(this) }
+
+    internal fun engine(): FlutterEngine = chatEngine ?: FlutterEngine(this).also { chatEngine = it }
+
+    internal fun releaseEngine() {
+        if (detachChat != null || bubbleWindow != null) return
+        chatEngine?.destroy()
+        chatEngine = null
+        frameworkHandlesBack = false
+    }
 }
 
 internal enum class BubbleStatus { IDLE, WORKING, UNREAD }
@@ -130,14 +138,4 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
         front = BubbleFace.LAUNCHER
         onDisabled?.invoke()
     }
-}
-
-fun openOverlay(context: Context) {
-    context.startActivity(
-        Intent(context, BubbleActivity::class.java)
-            .addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_NO_ANIMATION,
-            ),
-    )
 }
