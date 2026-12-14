@@ -170,6 +170,7 @@ final class ChatService {
   Future<void>? _pendingEventQueue;
   Future<void>? _backgroundSyncFuture;
   Future<void>? _outboxFlushFuture;
+  ChatTimerHandle? _outboxRetryTimer;
   bool _outboxFlushPending = false;
   int _connectionGeneration = 0;
   int _backgroundSyncGeneration = 0;
@@ -411,6 +412,7 @@ final class ChatService {
     final replacing = _activeTarget != null;
     _activeTarget = target;
     _backgroundSuspended = false;
+    _cancelOutboxRetry();
     _cancelBackgroundDisconnectTimer();
     _cancelReconnectTimer();
     _reconnectAttempt = 0;
@@ -483,6 +485,7 @@ final class ChatService {
     }
     _backgroundSuspended = true;
     _cancelReconnectTimer();
+    _cancelOutboxRetry();
     _invalidateHistoryOperations();
     _clearAllLiveState();
     _clearAllHistoryStates();
@@ -689,6 +692,7 @@ final class ChatService {
   Future<void> disconnect() async {
     _activeTarget = null;
     _backgroundSuspended = false;
+    _cancelOutboxRetry();
     _cancelBackgroundDisconnectTimer();
     _cancelReconnectTimer();
     _reconnectAttempt = 0;
@@ -764,6 +768,7 @@ final class ChatService {
       _outboxFlushPending = true;
       return activeFlush;
     }
+    _cancelOutboxRetry();
     late final Future<void> runFuture;
     runFuture = _runOutboxFlushLoop().whenComplete(() {
       if (identical(_outboxFlushFuture, runFuture)) {
@@ -873,6 +878,7 @@ final class ChatService {
   }
 
   Future<void> clearAllLocalData() async {
+    _cancelOutboxRetry();
     _invalidateHistoryOperations();
     _clearAllLiveState();
     _clearAllFailedTurns();
@@ -1068,14 +1074,39 @@ final class ChatService {
         message.clientMessageId,
         updatedAt: _clock.now(),
       );
-      if (_connectTask == null &&
-          _activeTarget != null &&
-          !_isGatewayConnected) {
+      if (_isGatewayConnected) {
+        _scheduleOutboxRetry(message.attemptCount + 1);
+      } else if (_connectTask == null && _activeTarget != null) {
         _markUnreachable(reason: error.reason, detail: error.message);
         _scheduleReconnectIfNeeded();
       }
       return _OutboxDispatchOutcome.unavailable;
     }
+  }
+
+  void _scheduleOutboxRetry(int attempt) {
+    if (_activeTarget == null ||
+        _backgroundSuspended ||
+        _authenticationFailed) {
+      return;
+    }
+    _cancelOutboxRetry();
+    final delay = _reconnectPolicy.delayForAttempt(
+      attempt,
+      foreground: _foreground,
+    );
+    late final ChatTimerHandle timer;
+    timer = _delayScheduler.schedule(delay, () {
+      if (!identical(timer, _outboxRetryTimer)) return;
+      _outboxRetryTimer = null;
+      if (_isGatewayConnected) unawaited(flushOutbox());
+    });
+    _outboxRetryTimer = timer;
+  }
+
+  void _cancelOutboxRetry() {
+    _outboxRetryTimer?.cancel();
+    _outboxRetryTimer = null;
   }
 
   void _scheduleBackgroundDeltaSync(List<HistorySync> summaries) {
@@ -1527,6 +1558,7 @@ final class ChatService {
     if (state != ChatGatewayConnectionState.disconnected) {
       return;
     }
+    _cancelOutboxRetry();
     final wasConnected = _connectionSnapshot.isConnected;
     _invalidateHistoryOperations();
     _clearAllLiveState();

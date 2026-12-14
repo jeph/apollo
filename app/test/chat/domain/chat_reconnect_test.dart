@@ -281,6 +281,92 @@ void main() {
     );
 
     test(
+      'should retry temporary send failures in order on the same connection',
+      () async {
+        client.sendError = const ChatGatewayUnavailableException('Busy');
+        await stack.service.enqueueNewConversation('First');
+        await stack.service.enqueueMessage(
+          conversationId: 'conv-1',
+          rawText: 'Second',
+        );
+        await stack.service.connect(_target());
+        const first = RecordedChatSend(
+          conversationId: 'conv-1',
+          clientMessageId: 'msg-1',
+          text: 'First',
+        );
+        expect(client.sentMessages, [first]);
+        expect(scheduler.pending.single.delay, const Duration(seconds: 1));
+
+        scheduler.fireNext();
+        await stack.service.waitForOutboxFlush();
+        expect(client.sentMessages, [first, first]);
+        expect(scheduler.pending.single.delay, const Duration(seconds: 2));
+
+        client.sendError = null;
+        scheduler.fireNext();
+        await stack.service.waitForOutboxFlush();
+        expect(client.sentMessages, [
+          first,
+          first,
+          first,
+          const RecordedChatSend(
+            conversationId: 'conv-1',
+            clientMessageId: 'msg-2',
+            text: 'Second',
+          ),
+        ]);
+        expect(await stack.outbox.listPending(), isEmpty);
+        expect(client.connectedTargets, hasLength(1));
+        expect(scheduler.pending, isEmpty);
+      },
+    );
+
+    test('should cancel a pending send retry on disconnect', () async {
+      await stack.service.connect(_target());
+      client.sendError = const ChatGatewayUnavailableException('Busy');
+      await stack.controller.submitMessage('Keep this queued');
+      await stack.service.waitForOutboxFlush();
+      final retry = scheduler.pending.single;
+
+      await stack.service.disconnect();
+      retry.callback();
+      await _settle();
+
+      expect(client.sentMessages, hasLength(1));
+      expect(
+        (await stack.outbox.listPending()).single.text,
+        'Keep this queued',
+      );
+      expect(scheduler.pending, isEmpty);
+    });
+
+    test(
+      'should retire a scheduled retry when a new send drains the queue',
+      () async {
+        await stack.service.connect(_target());
+        client.sendError = const ChatGatewayUnavailableException('Busy');
+        await stack.controller.submitMessage('First');
+        await stack.service.waitForOutboxFlush();
+        final retry = scheduler.pending.single;
+        client.sendError = null;
+
+        await stack.controller.submitMessage('Second');
+        await stack.service.waitForOutboxFlush();
+        await stack.service.enqueueNewConversation('Still pending');
+        retry.callback();
+        await stack.service.waitForOutboxFlush();
+
+        expect(client.sentMessages.map((item) => item.text), [
+          'First',
+          'First',
+          'Second',
+        ]);
+        expect(scheduler.pending, isEmpty);
+      },
+    );
+
+    test(
       'should expedite sends and preserve offline IDs, order and files',
       () async {
         client.connectError = _unavailable;
