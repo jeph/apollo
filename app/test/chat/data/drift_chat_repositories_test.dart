@@ -44,6 +44,7 @@ void main() {
         Conversation(
           id: 'conv-older',
           title: 'Older thread',
+          emoji: '📚',
           latestMessageId: 5,
           latestMessagePreview: 'Old preview',
           createdAt: _utc(10),
@@ -78,6 +79,7 @@ void main() {
           Conversation(
             id: 'conv-older',
             title: 'Renamed 🚀',
+            emoji: '📚',
             latestMessageId: 5,
             lastReadMessageId: 5,
             latestMessagePreview: 'Old preview',
@@ -1001,6 +1003,66 @@ void main() {
       expect(dinner!.latestMessagePreview, 'Seven works for me.');
     });
 
+    test(
+      'should apply an emoji without changing activity or read state',
+      () async {
+        final initial = Conversation(
+          id: 'dinner',
+          title: 'Friday',
+          latestMessageId: 7,
+          lastReadMessageId: 5,
+          latestMessagePreview: 'Seven works.',
+          createdAt: _utc(10),
+          updatedAt: _utc(20),
+        );
+        await conversations.upsert(initial);
+
+        await localStore.applyConversationEvent(
+          ChatConversationEvent(
+            conversationId: 'dinner',
+            action: ChatConversationAction.updated,
+            timestamp: _utc(100),
+            emoji: '👩🏽‍🍳',
+          ),
+        );
+
+        final updated = await conversations.findById('dinner');
+        expect(updated, initial.copyWith(emoji: '👩🏽‍🍳'));
+        expect(updated, isNot(initial));
+      },
+    );
+
+    test('should keep the emoji on a later sync without one', () async {
+      await localStore.reconcileSyncedConversations([
+        ChatConversationSummary(
+          conversationId: 'trip',
+          emoji: '🇵🇹',
+          createdAt: _utc(10),
+          updatedAt: _utc(20),
+        ),
+      ]);
+
+      await localStore.reconcileSyncedConversations([
+        ChatConversationSummary(
+          conversationId: 'trip',
+          title: 'Lisbon',
+          createdAt: _utc(10),
+          updatedAt: _utc(30),
+        ),
+      ]);
+
+      expect(
+        await conversations.findById('trip'),
+        Conversation(
+          id: 'trip',
+          title: 'Lisbon',
+          emoji: '🇵🇹',
+          createdAt: _utc(10),
+          updatedAt: _utc(30),
+        ),
+      );
+    });
+
     test('should apply live conversation events and cascade delete messages '
         'and outbox entries', () async {
       await localStore.applyConversationEvent(
@@ -1008,6 +1070,7 @@ void main() {
           conversationId: 'conv-live',
           action: ChatConversationAction.created,
           title: 'Initial title',
+          emoji: '🎨',
           titleSource: ChatConversationTitleSource.derived,
           latestMessageId: 1,
           createdAt: _utc(100),
@@ -1039,6 +1102,7 @@ void main() {
 
       final updated = await conversations.findById('conv-live');
       expect(updated!.title, equals('Polished title ✨'));
+      expect(updated.emoji, '🎨');
       expect(updated.latestMessagePreview, equals('Pending follow-up'));
 
       await localStore.applyConversationEvent(

@@ -16,6 +16,7 @@ from apollo_plugin.chat import (
     conversations,
     event_broadcaster,
     hermes_conversation_store,
+    hermes_emoji,
     hermes_history_store,
     hermes_media,
     hermes_platform_adapter,
@@ -75,6 +76,7 @@ class _CompositionContext:
     file_status: status_store.FileStatusStore
     pairing_service: pairing_domain.PairingService
     turn_hook_bridge: hermes_turn_hooks.HermesTurnHookBridge
+    emoji_picker: hermes_emoji.HermesEmojiPicker
 
 
 def _utc_now() -> dt.datetime:
@@ -261,6 +263,10 @@ def _build_platform_runtime(
             store=conversation_store,
             event_publisher=event_publisher,
             reads=sqlalchemy_store.SqlAlchemyConversationReadStore(engine),
+            emojis=conversations.ConversationEmojis(
+                sqlalchemy_store.SqlAlchemyConversationEmojiStore(engine),
+                ctx.emoji_picker.choose,
+            ),
             clock=_utc_now,
             scheduler=flush_scheduler,
             is_turn_active=lambda conv_id: (
@@ -377,11 +383,13 @@ def _build_platform_runtime(
         on_connected=_connected,
         on_disconnected=_disconnected,
         close_resources=_close_resources,
+        suggest_emoji=conversation_service.suggest_emoji,
     )
 
 
 def _compose_surfaces(
     env: Mapping[str, str],
+    emoji_picker: hermes_emoji.HermesEmojiPicker,
 ) -> hermes_adapter.HermesSurfaces:
     default_home = hermes_adapter.default_hermes_home()
     hermes_home = plugin_config.resolve_hermes_home(env, default_home)
@@ -437,6 +445,7 @@ def _compose_surfaces(
         file_status=file_status,
         pairing_service=pairing_service,
         turn_hook_bridge=turn_hook_bridge,
+        emoji_picker=emoji_picker,
     )
     return hermes_adapter.HermesSurfaces(
         runtime_config=runtime_config,
@@ -473,6 +482,6 @@ def register(
     lifecycle = lifecycle_domain.PluginLifecycle(PLUGIN_METADATA)
     registrar = hermes_adapter.HermesLifecycleAdapter(ctx)
     status = lifecycle.activate(registrar)
-    surfaces = _compose_surfaces(os.environ)
+    surfaces = _compose_surfaces(os.environ, hermes_emoji.HermesEmojiPicker(ctx))
     hermes_adapter.register_hermes_surfaces(ctx, surfaces)
     return status

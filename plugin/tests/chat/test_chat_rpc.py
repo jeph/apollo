@@ -36,6 +36,7 @@ from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Awaitable, Callable
 
 _FIXED_TIME = dt.datetime(2026, 12, 11, 18, 0, tzinfo=dt.UTC)
 _FIXED_TIME_MS = chat_domain.datetime_to_epoch_ms(_FIXED_TIME)
@@ -228,7 +229,11 @@ def _device_store(tmp_path: pathlib.Path) -> credentials_domain.SecretsService:
     )
 
 
-def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
+def _build_rpc_harness(
+    tmp_path: pathlib.Path,
+    *,
+    choose_emoji: Callable[[str], Awaitable[str | None]] | None = None,
+) -> _RpcHarness:
     secrets_service = _device_store(tmp_path)
     keypair = secrets_service.ensure_identity()
     secrets_service.add_device(
@@ -282,6 +287,11 @@ def _build_rpc_harness(tmp_path: pathlib.Path) -> _RpcHarness:
             store=conversation_store,
             event_publisher=publisher,
             reads=sqlalchemy_store.SqlAlchemyConversationReadStore(engine),
+            emojis=conversations.ConversationEmojis(
+                sqlalchemy_store.SqlAlchemyConversationEmojiStore(engine), choose_emoji
+            )
+            if choose_emoji
+            else None,
             clock=lambda: _FIXED_TIME,
             scheduler=flush_scheduler,
             is_turn_active=lambda conv_id: (
@@ -506,6 +516,54 @@ class TestInboxReplies:
                 await _close_sessions(harness, [])
 
         asyncio.run(_scenario())
+
+
+class TestConversationEmojiOverNoise:
+    def test_should_share_one_emoji_live_and_on_sync_after_rename(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        excerpts: list[str] = []
+
+        async def choose(text: str) -> str:
+            excerpts.append(text)
+            return "👩🏽‍💻"
+
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path, choose_emoji=choose)
+            harness.conversation_store.items["code"] = (
+                conversations.ConversationSummary("code", "Code", None, 15, 100, 200)
+            )
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            tablet = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="b"
+            )
+            service = harness.conversation_service
+            try:
+                service.suggest_emoji("code", "Hello!")
+                service.suggest_emoji("code", "/help")
+                service.suggest_emoji("code", "開" * 600)
+                service.suggest_emoji("code", "different topic")
+                async with asyncio.timeout(3):
+                    event = await _recv_json(phone[0])
+                    assert await _recv_json(tablet[0]) == event
+                assert event["method"] == "conversation"
+                assert event["params"]["conversation_id"] == "code"
+                assert event["params"]["emoji"] == "👩🏽‍💻"
+                assert excerpts == ["開" * 500]
+                await service.rename_conversation(
+                    conversations.RenameConversationRequest("code", "Editor")
+                )
+                await _recv_json(tablet[0])
+                sync = await _request(tablet[0], "sync", {})
+                summary = sync["result"]["conversations"][0]
+                assert summary["title"] == "Editor"
+                assert summary["emoji"] == "👩🏽‍💻"
+            finally:
+                await _close_sessions(harness, [phone, tablet])
+
+        asyncio.run(scenario())
 
 
 class TestConversationReadsOverNoise:

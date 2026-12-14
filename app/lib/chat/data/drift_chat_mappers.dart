@@ -68,6 +68,7 @@ Conversation conversationFromRow(ConversationRow row) {
   return Conversation(
     id: row.id,
     title: row.title,
+    emoji: row.emoji,
     latestMessageId: row.latestMessageId,
     lastReadMessageId: row.lastReadMessageId,
     latestMessagePreview: row.latestMessagePreview,
@@ -80,6 +81,7 @@ ConversationsTableCompanion conversationToCompanion(Conversation conversation) {
   return ConversationsTableCompanion.insert(
     id: conversation.id,
     title: Value(conversation.title),
+    emoji: Value.absentIfNull(conversation.emoji),
     latestMessageId: Value(conversation.latestMessageId),
     lastReadMessageId: Value(conversation.lastReadMessageId),
     latestMessagePreview: Value(conversation.latestMessagePreview),

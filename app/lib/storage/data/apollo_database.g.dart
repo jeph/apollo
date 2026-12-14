@@ -27,6 +27,15 @@ class $ConversationsTableTable extends ConversationsTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _emojiMeta = const VerificationMeta('emoji');
+  @override
+  late final GeneratedColumn<String> emoji = GeneratedColumn<String>(
+    'emoji',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _latestMessageIdMeta = const VerificationMeta(
     'latestMessageId',
   );
@@ -86,6 +95,7 @@ class $ConversationsTableTable extends ConversationsTable
   List<GeneratedColumn> get $columns => [
     id,
     title,
+    emoji,
     latestMessageId,
     lastReadMessageId,
     latestMessagePreview,
@@ -113,6 +123,12 @@ class $ConversationsTableTable extends ConversationsTable
       context.handle(
         _titleMeta,
         title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    }
+    if (data.containsKey('emoji')) {
+      context.handle(
+        _emojiMeta,
+        emoji.isAcceptableOrUnknown(data['emoji']!, _emojiMeta),
       );
     }
     if (data.containsKey('latest_message_id')) {
@@ -181,6 +197,10 @@ class $ConversationsTableTable extends ConversationsTable
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       ),
+      emoji: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}emoji'],
+      ),
       latestMessageId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}latest_message_id'],
@@ -213,6 +233,7 @@ class $ConversationsTableTable extends ConversationsTable
 class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   final String id;
   final String? title;
+  final String? emoji;
   final int? latestMessageId;
   final int? lastReadMessageId;
   final String? latestMessagePreview;
@@ -221,6 +242,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   const ConversationRow({
     required this.id,
     this.title,
+    this.emoji,
     this.latestMessageId,
     this.lastReadMessageId,
     this.latestMessagePreview,
@@ -233,6 +255,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     map['id'] = Variable<String>(id);
     if (!nullToAbsent || title != null) {
       map['title'] = Variable<String>(title);
+    }
+    if (!nullToAbsent || emoji != null) {
+      map['emoji'] = Variable<String>(emoji);
     }
     if (!nullToAbsent || latestMessageId != null) {
       map['latest_message_id'] = Variable<int>(latestMessageId);
@@ -254,6 +279,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       title: title == null && nullToAbsent
           ? const Value.absent()
           : Value(title),
+      emoji: emoji == null && nullToAbsent
+          ? const Value.absent()
+          : Value(emoji),
       latestMessageId: latestMessageId == null && nullToAbsent
           ? const Value.absent()
           : Value(latestMessageId),
@@ -276,6 +304,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     return ConversationRow(
       id: serializer.fromJson<String>(json['id']),
       title: serializer.fromJson<String?>(json['title']),
+      emoji: serializer.fromJson<String?>(json['emoji']),
       latestMessageId: serializer.fromJson<int?>(json['latestMessageId']),
       lastReadMessageId: serializer.fromJson<int?>(json['lastReadMessageId']),
       latestMessagePreview: serializer.fromJson<String?>(
@@ -291,6 +320,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'title': serializer.toJson<String?>(title),
+      'emoji': serializer.toJson<String?>(emoji),
       'latestMessageId': serializer.toJson<int?>(latestMessageId),
       'lastReadMessageId': serializer.toJson<int?>(lastReadMessageId),
       'latestMessagePreview': serializer.toJson<String?>(latestMessagePreview),
@@ -302,6 +332,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   ConversationRow copyWith({
     String? id,
     Value<String?> title = const Value.absent(),
+    Value<String?> emoji = const Value.absent(),
     Value<int?> latestMessageId = const Value.absent(),
     Value<int?> lastReadMessageId = const Value.absent(),
     Value<String?> latestMessagePreview = const Value.absent(),
@@ -310,6 +341,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   }) => ConversationRow(
     id: id ?? this.id,
     title: title.present ? title.value : this.title,
+    emoji: emoji.present ? emoji.value : this.emoji,
     latestMessageId: latestMessageId.present
         ? latestMessageId.value
         : this.latestMessageId,
@@ -326,6 +358,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     return ConversationRow(
       id: data.id.present ? data.id.value : this.id,
       title: data.title.present ? data.title.value : this.title,
+      emoji: data.emoji.present ? data.emoji.value : this.emoji,
       latestMessageId: data.latestMessageId.present
           ? data.latestMessageId.value
           : this.latestMessageId,
@@ -349,6 +382,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     return (StringBuffer('ConversationRow(')
           ..write('id: $id, ')
           ..write('title: $title, ')
+          ..write('emoji: $emoji, ')
           ..write('latestMessageId: $latestMessageId, ')
           ..write('lastReadMessageId: $lastReadMessageId, ')
           ..write('latestMessagePreview: $latestMessagePreview, ')
@@ -362,6 +396,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   int get hashCode => Object.hash(
     id,
     title,
+    emoji,
     latestMessageId,
     lastReadMessageId,
     latestMessagePreview,
@@ -374,6 +409,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       (other is ConversationRow &&
           other.id == this.id &&
           other.title == this.title &&
+          other.emoji == this.emoji &&
           other.latestMessageId == this.latestMessageId &&
           other.lastReadMessageId == this.lastReadMessageId &&
           other.latestMessagePreview == this.latestMessagePreview &&
@@ -384,6 +420,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
 class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
   final Value<String> id;
   final Value<String?> title;
+  final Value<String?> emoji;
   final Value<int?> latestMessageId;
   final Value<int?> lastReadMessageId;
   final Value<String?> latestMessagePreview;
@@ -393,6 +430,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
   const ConversationsTableCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
+    this.emoji = const Value.absent(),
     this.latestMessageId = const Value.absent(),
     this.lastReadMessageId = const Value.absent(),
     this.latestMessagePreview = const Value.absent(),
@@ -403,6 +441,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
   ConversationsTableCompanion.insert({
     required String id,
     this.title = const Value.absent(),
+    this.emoji = const Value.absent(),
     this.latestMessageId = const Value.absent(),
     this.lastReadMessageId = const Value.absent(),
     this.latestMessagePreview = const Value.absent(),
@@ -415,6 +454,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
   static Insertable<ConversationRow> custom({
     Expression<String>? id,
     Expression<String>? title,
+    Expression<String>? emoji,
     Expression<int>? latestMessageId,
     Expression<int>? lastReadMessageId,
     Expression<String>? latestMessagePreview,
@@ -425,6 +465,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (title != null) 'title': title,
+      if (emoji != null) 'emoji': emoji,
       if (latestMessageId != null) 'latest_message_id': latestMessageId,
       if (lastReadMessageId != null) 'last_read_message_id': lastReadMessageId,
       if (latestMessagePreview != null)
@@ -438,6 +479,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
   ConversationsTableCompanion copyWith({
     Value<String>? id,
     Value<String?>? title,
+    Value<String?>? emoji,
     Value<int?>? latestMessageId,
     Value<int?>? lastReadMessageId,
     Value<String?>? latestMessagePreview,
@@ -448,6 +490,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     return ConversationsTableCompanion(
       id: id ?? this.id,
       title: title ?? this.title,
+      emoji: emoji ?? this.emoji,
       latestMessageId: latestMessageId ?? this.latestMessageId,
       lastReadMessageId: lastReadMessageId ?? this.lastReadMessageId,
       latestMessagePreview: latestMessagePreview ?? this.latestMessagePreview,
@@ -465,6 +508,9 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
+    }
+    if (emoji.present) {
+      map['emoji'] = Variable<String>(emoji.value);
     }
     if (latestMessageId.present) {
       map['latest_message_id'] = Variable<int>(latestMessageId.value);
@@ -494,6 +540,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     return (StringBuffer('ConversationsTableCompanion(')
           ..write('id: $id, ')
           ..write('title: $title, ')
+          ..write('emoji: $emoji, ')
           ..write('latestMessageId: $latestMessageId, ')
           ..write('lastReadMessageId: $lastReadMessageId, ')
           ..write('latestMessagePreview: $latestMessagePreview, ')
@@ -3655,6 +3702,7 @@ typedef $$ConversationsTableTableCreateCompanionBuilder =
     ConversationsTableCompanion Function({
       required String id,
       Value<String?> title,
+      Value<String?> emoji,
       Value<int?> latestMessageId,
       Value<int?> lastReadMessageId,
       Value<String?> latestMessagePreview,
@@ -3666,6 +3714,7 @@ typedef $$ConversationsTableTableUpdateCompanionBuilder =
     ConversationsTableCompanion Function({
       Value<String> id,
       Value<String?> title,
+      Value<String?> emoji,
       Value<int?> latestMessageId,
       Value<int?> lastReadMessageId,
       Value<String?> latestMessagePreview,
@@ -3722,6 +3771,11 @@ class $$ConversationsTableTableFilterComposer
 
   ColumnFilters<String> get title => $composableBuilder(
     column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get emoji => $composableBuilder(
+    column: $table.emoji,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3795,6 +3849,11 @@ class $$ConversationsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get emoji => $composableBuilder(
+    column: $table.emoji,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get latestMessageId => $composableBuilder(
     column: $table.latestMessageId,
     builder: (column) => ColumnOrderings(column),
@@ -3835,6 +3894,9 @@ class $$ConversationsTableTableAnnotationComposer
 
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get emoji =>
+      $composableBuilder(column: $table.emoji, builder: (column) => column);
 
   GeneratedColumn<int> get latestMessageId => $composableBuilder(
     column: $table.latestMessageId,
@@ -3922,6 +3984,7 @@ class $$ConversationsTableTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String?> title = const Value.absent(),
+                Value<String?> emoji = const Value.absent(),
                 Value<int?> latestMessageId = const Value.absent(),
                 Value<int?> lastReadMessageId = const Value.absent(),
                 Value<String?> latestMessagePreview = const Value.absent(),
@@ -3931,6 +3994,7 @@ class $$ConversationsTableTableTableManager
               }) => ConversationsTableCompanion(
                 id: id,
                 title: title,
+                emoji: emoji,
                 latestMessageId: latestMessageId,
                 lastReadMessageId: lastReadMessageId,
                 latestMessagePreview: latestMessagePreview,
@@ -3942,6 +4006,7 @@ class $$ConversationsTableTableTableManager
               ({
                 required String id,
                 Value<String?> title = const Value.absent(),
+                Value<String?> emoji = const Value.absent(),
                 Value<int?> latestMessageId = const Value.absent(),
                 Value<int?> lastReadMessageId = const Value.absent(),
                 Value<String?> latestMessagePreview = const Value.absent(),
@@ -3951,6 +4016,7 @@ class $$ConversationsTableTableTableManager
               }) => ConversationsTableCompanion.insert(
                 id: id,
                 title: title,
+                emoji: emoji,
                 latestMessageId: latestMessageId,
                 lastReadMessageId: lastReadMessageId,
                 latestMessagePreview: latestMessagePreview,

@@ -284,7 +284,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
             logo.draw(canvas)
         } else {
             text.color = face.ink(dark)
-            text.typeface = if (face.id == null) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
+            text.typeface = Typeface.DEFAULT
             text.textSize = face.textSize
             canvas.drawText(face.glyph, 0f, -(text.ascent() + text.descent()) / 2, text)
         }
@@ -322,6 +322,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         fill.style = Paint.Style.FILL
         fill.color = 0xee1e1e2e.toInt()
         text.color = Color.WHITE
+        text.typeface = Typeface.DEFAULT_BOLD
         text.textSize = 13f
         val label = if (hit) "Release to remove" else hint
         if (text.measureText(label) + 32f > targetX * 2) text.textSize = 11f

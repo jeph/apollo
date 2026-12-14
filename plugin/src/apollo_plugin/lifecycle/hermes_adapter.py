@@ -30,6 +30,7 @@ HOOK_ON_TOOL_START = "on_tool_start"
 HOOK_POST_TOOL_CALL = "post_tool_call"
 _REQUIRED_DEPENDENCIES: tuple[tuple[str, str], ...] = (
     ("cryptography", "cryptography"),
+    ("emoji", "emoji"),
     ("jsonrpcclient", "jsonrpcclient"),
     ("jsonrpcserver", "jsonrpcserver"),
     ("noise.connection", "noiseprotocol"),

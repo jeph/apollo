@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.PointF
-import android.icu.text.BreakIterator
 import io.flutter.embedding.engine.FlutterEngine
 import io.jeph.apollo.BubbleActivity
 import io.jeph.apollo.updates.createUpdater
@@ -23,37 +22,27 @@ internal enum class BubbleStatus { IDLE, WORKING, UNREAD }
 internal data class BubbleFace(
     val id: String?,
     val title: String,
+    val glyph: String,
+    val color: Int? = null,
     val status: BubbleStatus = BubbleStatus.IDLE,
 ) {
-    val glyph by lazy {
-        when (id) {
-            "" -> ""
-            null -> "+"
-            else -> {
-                val characters = BreakIterator.getCharacterInstance()
-                characters.setText(title)
-                title.substring(0, characters.next()).uppercase()
-            }
-        }
-    }
-
-    val textSize get() = if (id == null) 34f else 24f
+    val textSize get() = if (id == null) 34f else 32f
 
     fun fill(dark: Boolean, launcher: Int) = when (id) {
         "" -> launcher
         null -> if (dark) 0xff2b2c3f.toInt() else 0xffdce0e8.toInt()
-        else -> if (dark) 0xff45475a.toInt() else 0xff4c4f69.toInt()
+        else -> requireNotNull(color)
     }
 
-    fun ink(dark: Boolean) = if (id == null) {
-        if (dark) 0xffa6adc8.toInt() else 0xff6c6f85.toInt()
-    } else {
-        if (dark) 0xffcdd6f4.toInt() else 0xffeff1f5.toInt()
+    fun ink(dark: Boolean) = when {
+        id != null -> 0xff4c4f69.toInt()
+        dark -> 0xffa6adc8.toInt()
+        else -> 0xff6c6f85.toInt()
     }
 
     companion object {
-        val LAUNCHER = BubbleFace("", "Apollo conversations")
-        val NEW_CHAT = BubbleFace(null, "New conversation")
+        val LAUNCHER = BubbleFace("", "Apollo conversations", "")
+        val NEW_CHAT = BubbleFace(null, "New conversation", "+")
     }
 }
 

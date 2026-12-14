@@ -12,10 +12,12 @@ from typing import TYPE_CHECKING, Protocol
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
 MAX_TITLE_LENGTH = 100
 MAX_PREVIEW_LENGTH = 160
+_MAX_TOPIC_LENGTH = 500
+_GREETING = re.compile(r"(?:hi|hey|hello)(?: there| hermes)?[\s!.,?]*", re.IGNORECASE)
 DEFAULT_TITLE_POLL_INTERVAL = dt.timedelta(seconds=1)
 DEFAULT_TITLE_POST_TURN_WINDOW = dt.timedelta(minutes=1)
 MAX_TITLE_POST_TURN_INTERVAL = dt.timedelta(seconds=8)
@@ -73,6 +75,7 @@ class ConversationSummary:
     updated_at_ms: int
     latest_message_preview: str | None = dataclasses.field(default=None, repr=False)
     last_read_message_id: int | None = None
+    emoji: str | None = None
 
 
 def message_preview(content: str) -> str:
@@ -92,6 +95,7 @@ class ConversationEvent:
     latest_message_id: int | None = None
     created_at_ms: int | None = None
     updated_at_ms: int | None = None
+    emoji: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -158,6 +162,22 @@ class ConversationReadStore(Protocol):
     def delete(self, conversation_id: str) -> None: ...
 
 
+class ConversationEmojiStore(Protocol):
+    def list_emojis(self) -> dict[str, str]: ...
+
+    def claim(self, conversation_id: str) -> bool: ...
+
+    def save(self, conversation_id: str, emoji: str) -> bool: ...
+
+    def delete(self, conversation_id: str) -> None: ...
+
+
+@dataclasses.dataclass(frozen=True)
+class ConversationEmojis:
+    store: ConversationEmojiStore
+    choose: Callable[[str], Awaitable[str | None]]
+
+
 class ConversationEventPublisher(Protocol):
     async def publish_conversation(self, event: ConversationEvent) -> None: ...
 
@@ -171,6 +191,7 @@ class ConversationDependencies:
     clock: Callable[[], dt.datetime]
     scheduler: chat_domain.DeltaFlushScheduler
     reads: ConversationReadStore
+    emojis: ConversationEmojis | None = None
     is_turn_active: Callable[[str], bool] | None = None
     on_conversation_deleted: Callable[[str], None] | None = None
 
@@ -210,6 +231,8 @@ class ConversationService:
     ) -> None:
         self._store = deps.store
         self._reads = deps.reads
+        self._emojis = deps.emojis
+        self._emoji_jobs: dict[str, chat_domain.TimerHandle] = {}
         self._mutations: weakref.WeakValueDictionary[str, asyncio.Lock] = (
             weakref.WeakValueDictionary()
         )
@@ -234,13 +257,18 @@ class ConversationService:
             else:
                 self._record_known_summary(summary)
         reads = self._reads.list_reads()
-        if not reads:
+        emojis = self._emojis.store.list_emojis() if self._emojis else {}
+        if not reads and not emojis:
             return summaries
         return tuple(
             dataclasses.replace(
-                summary, last_read_message_id=reads[summary.conversation_id]
+                summary,
+                last_read_message_id=reads.get(
+                    summary.conversation_id, summary.last_read_message_id
+                ),
+                emoji=emojis.get(summary.conversation_id),
             )
-            if summary.conversation_id in reads
+            if summary.conversation_id in reads or summary.conversation_id in emojis
             else summary
             for summary in summaries
         )
@@ -314,6 +342,10 @@ class ConversationService:
             if not await self._store.delete_conversation(conversation_id):
                 return DeleteConversationResult(conversation_id, deleted=False)
             self._reads.delete(conversation_id)
+            if job := self._emoji_jobs.pop(conversation_id, None):
+                job.cancel()
+            if self._emojis:
+                self._emojis.store.delete(conversation_id)
 
         self._known_titles.pop(conversation_id, None)
         self._settled_conversations.discard(conversation_id)
@@ -337,8 +369,46 @@ class ConversationService:
     def on_turn_completed(self, conversation_id: str) -> None:
         self._reset_polling(conversation_id, post_turn=True)
 
+    def suggest_emoji(self, conversation_id: str, text: str) -> None:
+        emojis = self._emojis
+        if self._closed or not emojis or conversation_id in self._emoji_jobs:
+            return
+        topic = text.strip()
+        if not topic or topic.startswith("/") or _GREETING.fullmatch(topic):
+            return
+        excerpt = topic[:_MAX_TOPIC_LENGTH]
+        self._emoji_jobs[conversation_id] = self._scheduler.schedule_later(
+            0, lambda: self._generate_emoji(emojis, conversation_id, excerpt)
+        )
+
+    async def _generate_emoji(
+        self, emojis: ConversationEmojis, conversation_id: str, excerpt: str
+    ) -> None:
+        job = self._emoji_jobs[conversation_id]
+        try:
+            if not emojis.store.claim(conversation_id):
+                return
+            choice = await emojis.choose(excerpt)
+            if choice is None or self._emoji_jobs.get(conversation_id) is not job:
+                return
+            if emojis.store.save(conversation_id, choice):
+                await self._event_publisher.publish_conversation(
+                    ConversationEvent(
+                        conversation_id=conversation_id,
+                        action=ConversationEventAction.UPDATED,
+                        timestamp_ms=self._now_ms(),
+                        emoji=choice,
+                    )
+                )
+        finally:
+            if self._emoji_jobs.get(conversation_id) is job:
+                del self._emoji_jobs[conversation_id]
+
     def close(self) -> None:
         self._closed = True
+        for job in self._emoji_jobs.values():
+            job.cancel()
+        self._emoji_jobs.clear()
         for conversation_id in list(self._pollers):
             self._cancel_poller(conversation_id)
 

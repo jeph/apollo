@@ -14,6 +14,7 @@ import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart'
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
+import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
@@ -890,7 +891,6 @@ class _ConversationListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = resolveConversationDisplayTitle(conversation);
     final prompt = (activePrompt?.kind.isTurnBound ?? false)
         ? activePrompt
         : null;
@@ -934,7 +934,7 @@ class _ConversationListTile extends StatelessWidget {
                   : 12,
             ),
             child: _ConversationTileContent(
-              title: title,
+              conversation: conversation,
               preview: _buildPreview(prompt),
               timestamp: timestamp,
               isWorking: isWorking && prompt == null,
@@ -956,14 +956,14 @@ class _ConversationListTile extends StatelessWidget {
 
 class _ConversationTileContent extends StatelessWidget {
   const new({
-    required this.title,
+    required this.conversation,
     required this.preview,
     required this.timestamp,
     required this.isWorking,
     required this.isUnread,
   });
 
-  final String title;
+  final Conversation conversation;
   final Widget? preview;
   final String timestamp;
   final bool isWorking;
@@ -971,62 +971,74 @@ class _ConversationTileContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.apolloColors;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: ApolloTypography.body(colors).copyWith(
-                    fontSize: isDesktop ? 14 : null,
-                    fontWeight: FontWeight.w600,
-                    height: isDesktop ? 1.5 : 22 / 16,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (preview case final line?) ...[
-                  const SizedBox(height: 1),
-                  line,
-                ],
-              ],
-            ),
+          ConversationAvatar(
+            conversation: conversation,
+            diameter: isDesktop ? 32 : 40,
           ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          SizedBox(width: isDesktop ? 10 : 12),
+          Expanded(child: _details(context.apolloColors)),
+        ],
+      ),
+    );
+  }
+
+  Widget _details(ApolloColors colors) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                timestamp,
-                style: ApolloTypography.caption(colors).copyWith(
-                  fontWeight: FontWeight.w400,
-                  fontSize: isDesktop ? 12 : null,
-                  color: isDesktop ? colors.ink2 : null,
+                resolveConversationDisplayTitle(conversation),
+                style: ApolloTypography.body(colors).copyWith(
+                  fontSize: isDesktop ? 14 : null,
+                  fontWeight: FontWeight.w600,
+                  height: isDesktop ? 1.5 : 22 / 16,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              if (isWorking) ...[
-                const SizedBox(height: 7),
-                const _WorkingIndicator(),
-              ] else if (isUnread) ...[
-                const SizedBox(height: 9),
-                Icon(
-                  Icons.circle,
-                  size: 8,
-                  color: colors.accent,
-                  semanticLabel: 'Unread',
-                ),
+              if (preview case final line?) ...[
+                const SizedBox(height: 1),
+                line,
               ],
             ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              timestamp,
+              style: ApolloTypography.caption(colors).copyWith(
+                fontWeight: FontWeight.w400,
+                fontSize: isDesktop ? 12 : null,
+                color: isDesktop ? colors.ink2 : null,
+              ),
+            ),
+            if (isWorking) ...[
+              const SizedBox(height: 7),
+              const _WorkingIndicator(),
+            ] else if (isUnread) ...[
+              const SizedBox(height: 9),
+              Icon(
+                Icons.circle,
+                size: 8,
+                color: colors.accent,
+                semanticLabel: 'Unread',
+              ),
+            ],
+          ],
+        ),
+      ],
     );
   }
 }

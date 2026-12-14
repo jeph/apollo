@@ -9,6 +9,7 @@ import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
+import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
 class NewConversationScreen extends StatelessWidget {
@@ -191,11 +192,16 @@ class _RecentConversationsSection extends StatelessWidget {
                   onTap: () => onSelect(conversation.id),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 15,
+                      horizontal: 16,
+                      vertical: 11,
                     ),
                     child: Row(
                       children: [
+                        ConversationAvatar(
+                          conversation: conversation,
+                          diameter: 30,
+                        ),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             resolveConversationDisplayTitle(conversation),

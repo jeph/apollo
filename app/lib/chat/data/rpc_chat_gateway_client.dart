@@ -215,6 +215,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           ChatConversationSummary(
             conversationId: item.conversationId,
             title: item.title,
+            emoji: item.emoji,
             titleSource: _mapTitleSource(item.titleSource),
             latestMessageId: item.latestMessageId,
             latestMessagePreview: item.latestMessagePreview,
@@ -738,6 +739,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         isUtc: true,
       ),
       title: event.title,
+      emoji: event.emoji,
       titleSource: _mapTitleSource(event.titleSource),
       latestMessageId: event.latestMessageId,
       createdAt: event.createdAtMs == null

@@ -92,6 +92,7 @@ RpcConversationSummary conversationSummaryFromWire(
   return RpcConversationSummary(
     conversationId: wire.conversationId,
     title: wire.title,
+    emoji: wire.emoji,
     titleSource: wire.titleSource == null
         ? null
         : _titleSourceFromWire(wire.titleSource!),
@@ -405,6 +406,7 @@ ConversationServerEvent conversationServerEventFromWire(
     },
     timestampMs: wire.timestampMs,
     title: wire.title,
+    emoji: wire.emoji,
     titleSource: wire.titleSource == null
         ? null
         : _titleSourceFromWire(wire.titleSource!),

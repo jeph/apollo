@@ -199,6 +199,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
   Future<ConversationSyncResult> reconcileSyncedConversations(
     List<ChatConversationSummary> summaries, {
     Set<String> updatedDuringSync = const {},
+    Set<String> emojiUpdatesDuringSync = const {},
     Map<String, int> readsDuringSync = const {},
   }) {
     return _db.transaction(() async {
@@ -237,19 +238,25 @@ final class DriftChatLocalStore implements ChatLocalStore {
           readPositions[id] = read;
           if (read != remote) pendingReads[id] = read;
         }
-        if (updatedDuringSync.contains(id)) {
-          if (previous != null && read != local) {
-            changes.add(
-              previous
-                  .copyWith(lastReadMessageId: Value(read))
-                  .toCompanion(false),
-            );
+        final updated = updatedDuringSync.contains(id);
+        final emoji = updated || emojiUpdatesDuringSync.contains(id)
+            ? previous?.emoji ?? summary.emoji
+            : summary.emoji ?? previous?.emoji;
+        if (updated) {
+          if (previous == null || (read == local && emoji == previous.emoji)) {
+            continue;
           }
+          changes.add(
+            previous
+                .copyWith(emoji: Value(emoji), lastReadMessageId: Value(read))
+                .toCompanion(false),
+          );
           continue;
         }
         final next = _syncedConversation(
           summary: summary,
           existing: previous,
+          emoji: emoji,
           lastReadMessageId: read,
           hasPendingOutbox: row?.read(pending) ?? false,
         );
@@ -272,7 +279,9 @@ final class DriftChatLocalStore implements ChatLocalStore {
       final deletedIds = <String>{};
       for (final entry in existing.entries) {
         final id = entry.key;
-        if (updatedDuringSync.contains(id) || entry.value.read(pending)!) {
+        if (updatedDuringSync.contains(id) ||
+            emojiUpdatesDuringSync.contains(id) ||
+            entry.value.read(pending)!) {
           continue;
         }
         await _inbox.unlinkConversation(id);
@@ -299,6 +308,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
   ConversationRow _syncedConversation({
     required ChatConversationSummary summary,
     required ConversationRow? existing,
+    required String? emoji,
     required int? lastReadMessageId,
     required bool hasPendingOutbox,
   }) {
@@ -314,6 +324,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
     return ConversationRow(
       id: summary.conversationId,
       title: summary.title,
+      emoji: emoji,
       latestMessageId: summary.latestMessageId,
       lastReadMessageId: lastReadMessageId,
       latestMessagePreview: preview,
@@ -341,6 +352,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
               ConversationsTableCompanion.insert(
                 id: event.conversationId,
                 title: Value(event.title),
+                emoji: Value(event.emoji),
                 latestMessageId: Value(event.latestMessageId),
                 createdAtMs: toUtcEpochMs(event.createdAt ?? event.timestamp),
                 updatedAtMs: toUtcEpochMs(event.updatedAt ?? event.timestamp),
@@ -354,6 +366,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
           ? null
           : math.max(existing.updatedAtMs, toUtcEpochMs(eventUpdatedAt));
       if ((event.title ?? existing.title) == existing.title &&
+          (event.emoji ?? existing.emoji) == existing.emoji &&
           (event.latestMessageId ?? existing.latestMessageId) ==
               existing.latestMessageId &&
           (nextUpdatedAtMs ?? existing.updatedAtMs) == existing.updatedAtMs) {
@@ -363,15 +376,10 @@ final class DriftChatLocalStore implements ChatLocalStore {
         _db.conversationsTable,
       )..where((table) => table.id.equals(event.conversationId))).write(
         ConversationsTableCompanion(
-          title: event.title == null
-              ? const Value.absent()
-              : Value(event.title),
-          latestMessageId: event.latestMessageId == null
-              ? const Value.absent()
-              : Value(event.latestMessageId),
-          updatedAtMs: nextUpdatedAtMs == null
-              ? const Value.absent()
-              : Value(nextUpdatedAtMs),
+          title: Value.absentIfNull(event.title),
+          emoji: Value.absentIfNull(event.emoji),
+          latestMessageId: Value.absentIfNull(event.latestMessageId),
+          updatedAtMs: Value.absentIfNull(nextUpdatedAtMs),
         ),
       );
     });

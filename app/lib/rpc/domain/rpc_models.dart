@@ -156,6 +156,7 @@ final class RpcConversationSummary {
     required this.createdAtMs,
     required this.updatedAtMs,
     this.title,
+    this.emoji,
     this.titleSource,
     this.latestMessageId,
     this.lastReadMessageId,
@@ -164,6 +165,7 @@ final class RpcConversationSummary {
 
   final String conversationId;
   final String? title;
+  final String? emoji;
   final RpcConversationTitleSource? titleSource;
   final int? latestMessageId;
   final int? lastReadMessageId;
@@ -177,6 +179,7 @@ final class RpcConversationSummary {
         (other is RpcConversationSummary &&
             other.conversationId == conversationId &&
             other.title == title &&
+            other.emoji == emoji &&
             other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
             other.lastReadMessageId == lastReadMessageId &&
@@ -189,6 +192,7 @@ final class RpcConversationSummary {
   int get hashCode => Object.hash(
     conversationId,
     title,
+    emoji,
     titleSource,
     latestMessageId,
     lastReadMessageId,
@@ -200,7 +204,7 @@ final class RpcConversationSummary {
   @override
   String toString() =>
       'RpcConversationSummary(conversationId: $conversationId, '
-      'title: $title, titleSource: $titleSource, '
+      'title: $title, emoji: $emoji, titleSource: $titleSource, '
       'latestMessageId: $latestMessageId, updatedAtMs: $updatedAtMs)';
 }
 
@@ -1278,6 +1282,7 @@ final class ConversationServerEvent extends RpcServerEvent {
     required this.action,
     required this.timestampMs,
     this.title,
+    this.emoji,
     this.titleSource,
     this.latestMessageId,
     this.createdAtMs,
@@ -1288,6 +1293,7 @@ final class ConversationServerEvent extends RpcServerEvent {
   final RpcConversationAction action;
   final int timestampMs;
   final String? title;
+  final String? emoji;
   final RpcConversationTitleSource? titleSource;
   final int? latestMessageId;
   final int? createdAtMs;
@@ -1301,6 +1307,7 @@ final class ConversationServerEvent extends RpcServerEvent {
             other.action == action &&
             other.timestampMs == timestampMs &&
             other.title == title &&
+            other.emoji == emoji &&
             other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
             other.createdAtMs == createdAtMs &&
@@ -1313,6 +1320,7 @@ final class ConversationServerEvent extends RpcServerEvent {
     action,
     timestampMs,
     title,
+    emoji,
     titleSource,
     latestMessageId,
     createdAtMs,
@@ -1322,7 +1330,8 @@ final class ConversationServerEvent extends RpcServerEvent {
   @override
   String toString() =>
       'ConversationServerEvent(conversationId: $conversationId, '
-      'action: $action, title: $title, timestampMs: $timestampMs)';
+      'action: $action, title: $title, emoji: $emoji, '
+      'timestampMs: $timestampMs)';
 }
 
 @immutable

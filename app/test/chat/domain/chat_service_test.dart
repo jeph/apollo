@@ -1237,7 +1237,113 @@ void main() {
     );
 
     test(
-      'should retain live messages and deletions across a stale sync snapshot',
+      'should merge a live emoji with the first conversation summary',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        await stack.service.connect(_buildTarget());
+        final time = stack.clock.now();
+        final created = time.subtract(const Duration(hours: 1));
+        final pending = stack.gatewayClient.pendingSync =
+            Completer<ChatSyncSnapshot>();
+        final syncing = stack.service.syncConversations();
+        final arrived = stack.service.watchConversations().firstWhere(
+          (list) => list.singleOrNull?.emoji == '🎨',
+        );
+        stack.gatewayClient.emitEvent(
+          ChatConversationEvent(
+            conversationId: 'art',
+            action: ChatConversationAction.updated,
+            timestamp: time,
+            emoji: '🎨',
+          ),
+        );
+        await arrived;
+
+        pending.complete(
+          ChatSyncSnapshot(
+            conversations: [
+              ChatConversationSummary(
+                conversationId: 'art',
+                title: 'Gallery',
+                latestMessageId: 4,
+                latestMessagePreview: 'Free on Sunday',
+                createdAt: created,
+                updatedAt: created,
+              ),
+            ],
+          ),
+        );
+        await syncing;
+
+        expect(
+          await stack.conversations.findById('art'),
+          Conversation(
+            id: 'art',
+            title: 'Gallery',
+            emoji: '🎨',
+            latestMessageId: 4,
+            latestMessagePreview: 'Free on Sunday',
+            createdAt: created,
+            updatedAt: created,
+          ),
+        );
+      },
+    );
+
+    test(
+      'should take a synced emoji without undoing a concurrent rename',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        final time = stack.clock.now();
+        stack.gatewayClient.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'trip',
+            title: 'Vacation',
+            createdAt: time,
+            updatedAt: time,
+          ),
+        ];
+        await stack.service.connect(_buildTarget());
+        final pending = stack.gatewayClient.pendingSync =
+            Completer<ChatSyncSnapshot>();
+        final syncing = stack.service.syncConversations();
+        await stack.service.renameConversation(
+          conversationId: 'trip',
+          rawTitle: 'Lisbon',
+        );
+
+        pending.complete(
+          ChatSyncSnapshot(
+            conversations: [
+              ChatConversationSummary(
+                conversationId: 'trip',
+                title: 'Vacation',
+                emoji: '🇵🇹',
+                createdAt: time,
+                updatedAt: time,
+              ),
+            ],
+          ),
+        );
+        await syncing;
+
+        expect(
+          await stack.conversations.findById('trip'),
+          Conversation(
+            id: 'trip',
+            title: 'Lisbon',
+            emoji: '🇵🇹',
+            createdAt: time,
+            updatedAt: time,
+          ),
+        );
+      },
+    );
+
+    test(
+      'should retain live updates and deletions across a stale sync snapshot',
       () async {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
@@ -1247,13 +1353,29 @@ void main() {
           createdAt: time,
           updatedAt: time,
         );
-        stack.gatewayClient.syncedConversations = [removed];
+        stack.gatewayClient.syncedConversations = [
+          removed,
+          ChatConversationSummary(
+            conversationId: 'trip',
+            title: 'Lisbon',
+            createdAt: time,
+            updatedAt: time,
+          ),
+        ];
         await stack.service.connect(_buildTarget());
         final pending = stack.gatewayClient.pendingSync =
             Completer<ChatSyncSnapshot>();
         final syncing = stack.service.syncConversations();
         final arrived = stack.service.watchRecordedMessages().first;
         stack.gatewayClient
+          ..emitEvent(
+            ChatConversationEvent(
+              conversationId: 'trip',
+              action: ChatConversationAction.updated,
+              emoji: '🇵🇹',
+              timestamp: time.add(const Duration(seconds: 1)),
+            ),
+          )
           ..emitEvent(
             ChatConversationEvent(
               conversationId: 'removed',
@@ -1277,6 +1399,16 @@ void main() {
         await syncing;
         expect(await stack.conversations.findById('removed'), isNull);
         expect(await stack.messages.listByConversation('new'), [live]);
+        expect(
+          await stack.conversations.findById('trip'),
+          Conversation(
+            id: 'trip',
+            title: 'Lisbon',
+            emoji: '🇵🇹',
+            createdAt: time,
+            updatedAt: time,
+          ),
+        );
       },
     );
 

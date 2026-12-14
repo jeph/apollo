@@ -173,16 +173,22 @@ class OverlayHost(
             synced = call.argument<Boolean>("synced") == true,
         )
         val unread = preferences.count
-        val threads = call.argument<List<Map<String, String>>>("threads").orEmpty().map {
-            val title = it.getValue("title").trim().ifEmpty { "Conversation" }
-            val id = it.getValue("id")
+        val threads = call.argument<List<Map<String, Any>>>("threads").orEmpty().map {
+            val title = (it.getValue("title") as String).trim().ifEmpty { "Conversation" }
+            val id = it.getValue("id") as String
             val status = when {
                 preferences.pendingReply(id) -> BubbleStatus.UNREAD
                 it["status"] == "working" -> BubbleStatus.WORKING
                 it["status"] == "unread" -> BubbleStatus.UNREAD
                 else -> BubbleStatus.IDLE
             }
-            BubbleFace(id, title, status)
+            BubbleFace(
+                id = id,
+                title = title,
+                glyph = it.getValue("emoji") as String,
+                color = (it.getValue("color") as Number).toInt(),
+                status = status,
+            )
         }
         val selected = call.argument<String>("selected")
         val front = when (selected) {

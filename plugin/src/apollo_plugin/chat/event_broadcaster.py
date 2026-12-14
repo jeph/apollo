@@ -341,7 +341,7 @@ class AsyncioDeltaFlushScheduler:
             return
         exc = task.exception()
         if exc is not None:
-            _LOGGER.warning("delta flush task failed: %s", exc)
+            _LOGGER.warning("Background task failed: %s", exc)
 
 
 class RpcChatEventPublisher:
@@ -417,6 +417,7 @@ class RpcChatEventPublisher:
             action=wire_models.WireConversationAction(event.action.value),
             timestamp_ms=event.timestamp_ms,
             title=event.title,
+            emoji=event.emoji,
             title_source=(
                 wire_models.WireTitleSource(event.title_source.value)
                 if event.title_source is not None

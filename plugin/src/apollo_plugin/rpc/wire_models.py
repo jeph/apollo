@@ -292,6 +292,9 @@ class StopResult(ApolloWireModel):
 class ConversationSummaryWire(ApolloWireModel):
     conversation_id: str
     title: str | None = None
+    emoji: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     title_source: WireTitleSource | None = None
     latest_message_id: int | None = None
     latest_message_preview: str | None = None
@@ -602,6 +605,9 @@ class ConversationEventParams(ApolloWireModel):
     conversation_id: str
     action: WireConversationAction
     timestamp_ms: int
+    emoji: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     title: str | None = None
     title_source: WireTitleSource | None = None
     latest_message_id: int | None = None
@@ -803,6 +809,7 @@ def _conversation_summary_from_domain(
     return ConversationSummaryWire(
         conversation_id=summary.conversation_id,
         title=summary.title,
+        emoji=summary.emoji,
         title_source=(
             WireTitleSource(summary.title_source.value)
             if summary.title_source is not None

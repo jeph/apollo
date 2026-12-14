@@ -234,7 +234,6 @@ class BubbleStrip(
             gravity = Gravity.CENTER
             includeFontPadding = false
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, model.textSize)
-            if (id != null) setTypeface(null, Typeface.BOLD)
             setTextColor(model.ink(dark))
             background = RippleDrawable(ColorStateList.valueOf(rim), face, null)
             isFocusable = true
@@ -382,7 +381,7 @@ private class BubbleButton(
 ) : Button(context, null, 0) {
     private val density = resources.displayMetrics.density
     private val indicator = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (dark) badgeFill(true) else 0xffd7bcff.toInt()
+        color = badgeFill(false)
         strokeCap = Paint.Cap.ROUND
         strokeWidth = 3f * density
     }

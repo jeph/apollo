@@ -25,6 +25,12 @@ For a non-interactive install, set `APOLLO_RELAY_URL` in the profile's `.env` fi
 
 To install a specific version, use the `hermes plugins install` command in that [release's notes](https://github.com/jeph/apollo/releases). Use the app and relay from the same release.
 
+### Conversation emoji
+
+Apollo gives each chat a stable color in the conversation list and Android bubbles. After the first successful text turn with a topic, the plugin asks Hermes’s configured model to choose one emoji using up to 500 characters of the message. This extra background request can incur model usage charges. Apollo skips slash commands, empty messages and common greetings.
+
+The emoji syncs across devices and stays the same when you rename a chat. If the model is unavailable or returns an invalid emoji, the chat keeps its color without further requests. Existing conversations get their first attempt when you next send a qualifying message.
+
 ## Install the app
 
 ### Android

@@ -132,6 +132,7 @@ abstract interface class ChatLocalStore {
   Future<ConversationSyncResult> reconcileSyncedConversations(
     List<ChatConversationSummary> summaries, {
     Set<String> updatedDuringSync = const {},
+    Set<String> emojiUpdatesDuringSync = const {},
     Map<String, int> readsDuringSync = const {},
   });
 

@@ -223,6 +223,7 @@ final class ChatConversationSummary {
     required DateTime createdAt,
     required DateTime updatedAt,
     this.title,
+    this.emoji,
     this.titleSource,
     this.latestMessageId,
     this.lastReadMessageId,
@@ -233,6 +234,7 @@ final class ChatConversationSummary {
 
   final String conversationId;
   final String? title;
+  final String? emoji;
   final ChatConversationTitleSource? titleSource;
   final int? latestMessageId;
   final int? lastReadMessageId;
@@ -246,6 +248,7 @@ final class ChatConversationSummary {
         (other is ChatConversationSummary &&
             other.conversationId == conversationId &&
             other.title == title &&
+            other.emoji == emoji &&
             other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
             other.lastReadMessageId == lastReadMessageId &&
@@ -258,6 +261,7 @@ final class ChatConversationSummary {
   int get hashCode => Object.hash(
     conversationId,
     title,
+    emoji,
     titleSource,
     latestMessageId,
     lastReadMessageId,
@@ -582,6 +586,7 @@ final class ChatConversationEvent extends ChatGatewayEvent {
     required this.action,
     required DateTime timestamp,
     this.title,
+    this.emoji,
     this.titleSource,
     this.latestMessageId,
     DateTime? createdAt,
@@ -595,10 +600,19 @@ final class ChatConversationEvent extends ChatGatewayEvent {
   final ChatConversationAction action;
   final DateTime timestamp;
   final String? title;
+  final String? emoji;
   final ChatConversationTitleSource? titleSource;
   final int? latestMessageId;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  bool get isEmojiOnly =>
+      action == ChatConversationAction.updated &&
+      emoji != null &&
+      title == null &&
+      latestMessageId == null &&
+      createdAt == null &&
+      updatedAt == null;
 
   @override
   bool operator ==(Object other) {
@@ -608,6 +622,7 @@ final class ChatConversationEvent extends ChatGatewayEvent {
             other.action == action &&
             other.timestamp == timestamp &&
             other.title == title &&
+            other.emoji == emoji &&
             other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
             other.createdAt == createdAt &&
@@ -620,6 +635,7 @@ final class ChatConversationEvent extends ChatGatewayEvent {
     action,
     timestamp,
     title,
+    emoji,
     titleSource,
     latestMessageId,
     createdAt,

@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/notifications/presentation/in_app_banner.dart';
@@ -30,6 +31,7 @@ void main() {
     var expanded = false;
     String? selected;
     var synced = false;
+    var threads = <Object?>[];
     final unreadFrames = <List<Object?>>[];
     final unreadThreads = <Object?>{};
     setUp(usePhoneSize);
@@ -37,6 +39,7 @@ void main() {
       expanded = false;
       selected = null;
       synced = false;
+      threads = [];
       unreadFrames.clear();
       unreadThreads.clear();
       stack = await TestChatStack.open();
@@ -48,7 +51,8 @@ void main() {
               selected = frame['selected'] as String?;
               synced = frame['synced'] == true;
               unreadFrames.add(frame['unreadChats']! as List<Object?>);
-              for (final thread in frame['threads']! as List<Object?>) {
+              threads = frame['threads']! as List<Object?>;
+              for (final thread in threads) {
                 if (thread case {'id': final id, 'status': 'unread'}) {
                   unreadThreads.add(id);
                 }
@@ -367,6 +371,57 @@ void main() {
       expect(find.text('Conversations'), findsOneWidget);
       expect(input, findsNothing);
     });
+    testWidgets(
+      'should keep the list color when a collapsed chat receives its emoji',
+      (tester) async {
+        final now = stack.clock.now();
+        stack.gatewayClient.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'trip',
+            title: 'Tokyo trip',
+            titleSource: ChatConversationTitleSource.user,
+            latestMessageId: 1,
+            lastReadMessageId: 1,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ];
+        await launch(tester);
+        await event(tester, 'visibility', true);
+        final avatar = find.byType(ConversationAvatar);
+        final disc = tester.widget<DecoratedBox>(
+          find.descendant(of: avatar, matching: find.byType(DecoratedBox)),
+        );
+        final color = (disc.decoration as BoxDecoration).color!.toARGB32();
+        expect(find.text('💬'), findsOneWidget);
+        await tester.tap(find.text('Tokyo trip'));
+        await settleLiveStreams(tester);
+        await event(tester, 'visibility', false);
+        expect(threads, [
+          {'id': 'trip', 'title': 'Tokyo trip', 'emoji': '💬', 'color': color},
+        ]);
+
+        stack.gatewayClient.emitEvent(
+          ChatConversationEvent(
+            conversationId: 'trip',
+            action: ChatConversationAction.updated,
+            timestamp: now,
+            emoji: '👩🏽‍🚀',
+          ),
+        );
+        await settleLiveStreams(tester);
+
+        expect(threads, [
+          {
+            'id': 'trip',
+            'title': 'Tokyo trip',
+            'emoji': '👩🏽‍🚀',
+            'color': color,
+          },
+        ]);
+      },
+    );
+
     testWidgets('should front and reopen the last chat with its draft', (
       tester,
     ) async {

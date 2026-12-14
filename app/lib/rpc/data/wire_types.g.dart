@@ -454,6 +454,7 @@ final class ConversationEventParams {
     required this.action,
     required this.conversationId,
     required this.createdAtMs,
+    this.emoji,
     required this.latestMessageId,
     required this.timestampMs,
     required this.title,
@@ -464,6 +465,7 @@ final class ConversationEventParams {
   final WireConversationAction action;
   final String conversationId;
   final int? createdAtMs;
+  final String? emoji;
   final int? latestMessageId;
   final int timestampMs;
   final String? title;
@@ -477,6 +479,7 @@ final class ConversationEventParams {
       createdAtMs: json['created_at_ms'] == null
           ? null
           : json['created_at_ms'] as int,
+      emoji: json['emoji'] == null ? null : json['emoji'] as String,
       latestMessageId: json['latest_message_id'] == null
           ? null
           : json['latest_message_id'] as int,
@@ -495,6 +498,7 @@ final class ConversationEventParams {
     'action': action.toJson(),
     'conversation_id': conversationId,
     'created_at_ms': createdAtMs,
+    if (emoji != null) 'emoji': emoji,
     'latest_message_id': latestMessageId,
     'timestamp_ms': timestampMs,
     'title': title,
@@ -529,6 +533,7 @@ final class ConversationSummaryWire {
   ConversationSummaryWire({
     required this.conversationId,
     required this.createdAtMs,
+    this.emoji,
     this.lastReadMessageId,
     required this.latestMessageId,
     required this.latestMessagePreview,
@@ -539,6 +544,7 @@ final class ConversationSummaryWire {
 
   final String conversationId;
   final int createdAtMs;
+  final String? emoji;
   final int? lastReadMessageId;
   final int? latestMessageId;
   final String? latestMessagePreview;
@@ -550,6 +556,7 @@ final class ConversationSummaryWire {
     return ConversationSummaryWire(
       conversationId: json['conversation_id'] as String,
       createdAtMs: json['created_at_ms'] as int,
+      emoji: json['emoji'] == null ? null : json['emoji'] as String,
       lastReadMessageId: json['last_read_message_id'] == null
           ? null
           : json['last_read_message_id'] as int,
@@ -570,6 +577,7 @@ final class ConversationSummaryWire {
   Map<String, dynamic> toJson() => {
     'conversation_id': conversationId,
     'created_at_ms': createdAtMs,
+    if (emoji != null) 'emoji': emoji,
     if (lastReadMessageId != null) 'last_read_message_id': lastReadMessageId,
     'latest_message_id': latestMessageId,
     'latest_message_preview': latestMessagePreview,

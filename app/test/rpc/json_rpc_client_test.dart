@@ -895,6 +895,61 @@ void main() {
     });
   });
 
+  group('Conversation emoji over Noise', () {
+    test('should sync emoji alongside legacy and unassigned chats', () async {
+      const timestamps = {'created_at_ms': 1000, 'updated_at_ms': 2000};
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod(
+          rpcMethodSync,
+          (json_rpc_2.Parameters _) => const {
+            'conversations': [
+              {'conversation_id': 'trip', 'emoji': '🇵🇹', ...timestamps},
+              {'conversation_id': 'new', 'emoji': null, ...timestamps},
+              {'conversation_id': 'legacy', ...timestamps},
+            ],
+            'prompts': <Object>[],
+            'inbox': <Object>[],
+          },
+        );
+      });
+      ChatConversationSummary summary(String id, {String? emoji}) =>
+          ChatConversationSummary(
+            conversationId: id,
+            emoji: emoji,
+            createdAt: DateTime.utc(1970, 1, 1, 0, 0, 1),
+            updatedAt: DateTime.utc(1970, 1, 1, 0, 0, 2),
+          );
+
+      final snapshot = await gateway.client.sync();
+
+      expect(snapshot.conversations, [
+        summary('trip', emoji: '🇵🇹'),
+        summary('new'),
+        summary('legacy'),
+      ]);
+    });
+
+    test('should deliver an emoji without a title or activity time', () async {
+      final gateway = await _connectChat((_) {});
+      final event = gateway.client.events.first;
+      gateway.peer.sendNotification(rpcEventConversation, {
+        'conversation_id': 'cook',
+        'action': 'updated',
+        'timestamp_ms': 3000,
+        'emoji': '👩🏽‍🍳',
+      });
+      expect(
+        await event,
+        ChatConversationEvent(
+          conversationId: 'cook',
+          action: ChatConversationAction.updated,
+          timestamp: DateTime.utc(1970, 1, 1, 0, 0, 3),
+          emoji: '👩🏽‍🍳',
+        ),
+      );
+    });
+  });
+
   group('Inbox over Noise', () {
     const card = {
       'card_id': 42,

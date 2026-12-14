@@ -2,7 +2,12 @@ typedef BubbleState = ({bool enabled, bool expanded});
 
 enum BubbleStatus { idle, working, unread }
 
-typedef BubbleThread = ({String title, BubbleStatus status});
+typedef BubbleThread = ({
+  String title,
+  String emoji,
+  int color,
+  BubbleStatus status,
+});
 
 typedef BubbleUnread = ({
   int inbox,

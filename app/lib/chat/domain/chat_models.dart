@@ -82,6 +82,7 @@ final class Conversation {
     required DateTime createdAt,
     required DateTime updatedAt,
     this.title,
+    this.emoji,
     this.latestMessageId,
     this.lastReadMessageId,
     this.latestMessagePreview,
@@ -91,6 +92,7 @@ final class Conversation {
 
   final String id;
   final String? title;
+  final String? emoji;
   final int? latestMessageId;
   final int? lastReadMessageId;
   final String? latestMessagePreview;
@@ -104,6 +106,8 @@ final class Conversation {
   Conversation copyWith({
     String? title,
     bool clearTitle = false,
+    String? emoji,
+    bool clearEmoji = false,
     int? latestMessageId,
     bool clearLatestMessageId = false,
     int? lastReadMessageId,
@@ -116,6 +120,7 @@ final class Conversation {
     return Conversation(
       id: id,
       title: clearTitle ? null : (title ?? this.title),
+      emoji: clearEmoji ? null : (emoji ?? this.emoji),
       latestMessageId: clearLatestMessageId
           ? null
           : (latestMessageId ?? this.latestMessageId),
@@ -136,6 +141,7 @@ final class Conversation {
         (other is Conversation &&
             other.id == id &&
             other.title == title &&
+            other.emoji == emoji &&
             other.latestMessageId == latestMessageId &&
             other.lastReadMessageId == lastReadMessageId &&
             other.latestMessagePreview == latestMessagePreview &&
@@ -147,6 +153,7 @@ final class Conversation {
   int get hashCode => Object.hash(
     id,
     title,
+    emoji,
     latestMessageId,
     lastReadMessageId,
     latestMessagePreview,
@@ -156,7 +163,8 @@ final class Conversation {
 
   @override
   String toString() =>
-      'Conversation(id: $id, title: $title, latestMessageId: $latestMessageId, '
+      'Conversation(id: $id, title: $title, emoji: $emoji, '
+      'latestMessageId: $latestMessageId, '
       'lastReadMessageId: $lastReadMessageId, updatedAt: $updatedAt)';
 }
 

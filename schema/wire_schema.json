@@ -512,6 +512,18 @@
           "default": null,
           "title": "Created At Ms"
         },
+        "emoji": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Emoji"
+        },
         "latest_message_id": {
           "anyOf": [
             {
@@ -606,6 +618,18 @@
         "created_at_ms": {
           "title": "Created At Ms",
           "type": "integer"
+        },
+        "emoji": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Emoji"
         },
         "last_read_message_id": {
           "anyOf": [

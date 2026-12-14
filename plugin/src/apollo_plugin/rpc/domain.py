@@ -219,6 +219,7 @@ class ConversationSummary:
     updated_at_ms: int
     latest_message_preview: str | None = dataclasses.field(repr=False)
     last_read_message_id: int | None = None
+    emoji: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)

@@ -75,6 +75,8 @@ final class AndroidBubbles implements BubblePlatform {
           {
             'id': entry.key,
             'title': entry.value.title,
+            'emoji': entry.value.emoji,
+            'color': entry.value.color,
             if (entry.value.status != BubbleStatus.idle)
               'status': entry.value.status.name,
           },

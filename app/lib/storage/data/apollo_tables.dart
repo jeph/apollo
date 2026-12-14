@@ -10,6 +10,8 @@ class ConversationsTable extends Table {
 
   TextColumn get title => text().nullable()();
 
+  TextColumn get emoji => text().nullable()();
+
   IntColumn get latestMessageId => integer().nullable()();
 
   IntColumn get lastReadMessageId => integer().nullable()();

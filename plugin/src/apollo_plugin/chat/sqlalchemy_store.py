@@ -30,7 +30,7 @@ class ConversationReadRow(sqlalchemy_db.ApolloSqlBase):
     )
 
 
-class SqlAlchemyConversationReadStore:
+class _ConversationStorage:
     def __init__(self, engine: sqlalchemy.Engine) -> None:
         self._engine = engine
 
@@ -40,9 +40,11 @@ class SqlAlchemyConversationReadStore:
             with self._engine.begin() as connection:
                 yield connection
         except sqlalchemy.exc.OperationalError as exc:
-            msg = "Conversation read storage unavailable"
+            msg = "Conversation storage unavailable"
             raise chat_domain.GatewayUnavailableError(msg) from exc
 
+
+class SqlAlchemyConversationReadStore(_ConversationStorage):
     def list_reads(self) -> dict[str, int]:
         statement = sqlalchemy.select(
             ConversationReadRow.conversation_id, ConversationReadRow.through_id
@@ -80,6 +82,57 @@ class SqlAlchemyConversationReadStore:
     def delete(self, conversation_id: str) -> None:
         statement = sqlalchemy.delete(ConversationReadRow).where(
             ConversationReadRow.conversation_id == conversation_id
+        )
+        with self._transaction() as connection:
+            connection.execute(statement)
+
+
+class ConversationEmojiRow(sqlalchemy_db.ApolloSqlBase):
+    __tablename__ = "conversation_emojis"
+
+    conversation_id: sa_orm.Mapped[str] = cast(
+        "sa_orm.Mapped[str]",
+        sa_orm.mapped_column(
+            sqlalchemy.String(chat_domain.MAX_IDENTIFIER_LENGTH), primary_key=True
+        ),
+    )
+    emoji: sa_orm.Mapped[str | None] = cast(
+        "sa_orm.Mapped[str | None]", sa_orm.mapped_column(sqlalchemy.Text)
+    )
+
+
+class SqlAlchemyConversationEmojiStore(_ConversationStorage):
+    def list_emojis(self) -> dict[str, str]:
+        statement = sqlalchemy.select(
+            ConversationEmojiRow.conversation_id, ConversationEmojiRow.emoji
+        ).where(ConversationEmojiRow.emoji.is_not(None))
+        with self._transaction() as connection:
+            return dict(iter(connection.execute(statement)))
+
+    def claim(self, conversation_id: str) -> bool:
+        statement = (
+            sa_sqlite.insert(ConversationEmojiRow)
+            .values(conversation_id=conversation_id)
+            .on_conflict_do_nothing()
+        )
+        with self._transaction() as connection:
+            return connection.execute(statement).rowcount == 1
+
+    def save(self, conversation_id: str, emoji: str) -> bool:
+        statement = (
+            sqlalchemy.update(ConversationEmojiRow)
+            .where(
+                ConversationEmojiRow.conversation_id == conversation_id,
+                ConversationEmojiRow.emoji.is_(None),
+            )
+            .values(emoji=emoji)
+        )
+        with self._transaction() as connection:
+            return connection.execute(statement).rowcount == 1
+
+    def delete(self, conversation_id: str) -> None:
+        statement = sqlalchemy.delete(ConversationEmojiRow).where(
+            ConversationEmojiRow.conversation_id == conversation_id
         )
         with self._transaction() as connection:
             connection.execute(statement)

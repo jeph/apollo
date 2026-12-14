@@ -95,6 +95,7 @@ final class ChatService {
   final int _historyPageSize;
   Set<int>? _inboxUpdatesDuringSync;
   Set<String>? _conversationUpdatesDuringSync;
+  Set<String>? _emojiUpdatesDuringSync;
   Map<String, int>? _readsDuringSync;
   final _pendingHistorySync = <String>{};
   final _conversationSyncChanges = StreamController<void>.broadcast();
@@ -579,6 +580,7 @@ final class ChatService {
     final generation = _connectionGeneration;
     final updates = _inboxUpdatesDuringSync = <int>{};
     final changed = _conversationUpdatesDuringSync = <String>{};
+    final emojiUpdates = _emojiUpdatesDuringSync = <String>{};
     final reads = _readsDuringSync = <String, int>{};
     bool isCurrent() =>
         !_disposed &&
@@ -599,6 +601,7 @@ final class ChatService {
       final result = await _localStore.reconcileSyncedConversations(
         snapshot.conversations,
         updatedDuringSync: changed,
+        emojiUpdatesDuringSync: emojiUpdates,
         readsDuringSync: reads,
       );
       if (!isCurrent()) return;
@@ -618,6 +621,7 @@ final class ChatService {
       if (identical(_inboxUpdatesDuringSync, updates)) {
         _inboxUpdatesDuringSync = null;
         _conversationUpdatesDuringSync = null;
+        _emojiUpdatesDuringSync = null;
         _readsDuringSync = null;
       }
     }
@@ -1719,9 +1723,12 @@ final class ChatService {
       case ChatStepEvent(:final conversationId, :final step):
         _applyActivityStep(conversationId: conversationId, step: step);
       case ChatConversationEvent():
-        _conversationUpdatesDuringSync?.add(event.conversationId);
         if (event.action == ChatConversationAction.deleted) {
           _invalidateConversationHistory(event.conversationId);
+        } else if (event.isEmojiOnly) {
+          _emojiUpdatesDuringSync?.add(event.conversationId);
+        } else {
+          _conversationUpdatesDuringSync?.add(event.conversationId);
         }
         await _localStore.applyConversationEvent(event);
         if (event.action == ChatConversationAction.deleted) {

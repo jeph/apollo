@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
 import 'package:apollo/overlay/domain/bubble_platform.dart' show BubbleStatus;
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
@@ -193,16 +194,18 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
       reading: reading,
       synced: foreground && widget.primary.conversationsSynced,
     );
-    final titles = {
-      for (final c in _chat.conversations)
-        if (_threads.contains(c.id)) c.id: resolveConversationDisplayTitle(c),
+    final conversations = {
+      for (final c in widget.primary.conversations)
+        if (_threads.contains(c.id)) c.id: c,
     };
     unawaited(
       _host.render(
         threads: {
           for (final id in _threads)
             id: (
-              title: titles[id] ?? resolveConversationDisplayTitle(null),
+              title: resolveConversationDisplayTitle(conversations[id]),
+              emoji: ConversationAvatar.emojiFor(conversations[id]?.emoji),
+              color: ConversationAvatar.colorFor(id).toARGB32(),
               status: _status(id, reading),
             ),
         },

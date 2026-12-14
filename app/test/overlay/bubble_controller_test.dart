@@ -175,7 +175,14 @@ void main() {
         await controller.initialize();
         await controller.enable();
         Future<void> badge(int unread, String title) => controller.render(
-          threads: {'chat-7': (title: title, status: BubbleStatus.idle)},
+          threads: {
+            'chat-7': (
+              title: title,
+              emoji: '🗓️',
+              color: 0xFFFFD4B5,
+              status: BubbleStatus.idle,
+            ),
+          },
           selected: 'chat-7',
           unread: (
             inbox: unread,
@@ -194,36 +201,34 @@ void main() {
         await event('disabled', null);
         await badge(4, 'Plan');
 
+        const thread = {'id': 'chat-7', 'emoji': '🗓️', 'color': 0xFFFFD4B5};
+        const frame = {
+          'unreadChats': <String>[],
+          'selected': 'chat-7',
+          'dark': true,
+          'scrim': 0x6B4C4F69,
+        };
         expect(controller.enabled, isFalse);
         expect(renders, [
           {
+            ...frame,
             'inboxUnread': 2,
-            'unreadChats': <String>[],
-            'selected': 'chat-7',
-            'dark': true,
-            'scrim': 0x6B4C4F69,
             'threads': [
-              {'id': 'chat-7', 'title': 'Plan'},
+              {...thread, 'title': 'Plan'},
             ],
           },
           {
+            ...frame,
             'inboxUnread': 2,
-            'unreadChats': <String>[],
-            'selected': 'chat-7',
-            'dark': true,
-            'scrim': 0x6B4C4F69,
             'threads': [
-              {'id': 'chat-7', 'title': 'Revised plan'},
+              {...thread, 'title': 'Revised plan'},
             ],
           },
           {
+            ...frame,
             'inboxUnread': 0,
-            'unreadChats': <String>[],
-            'selected': 'chat-7',
-            'dark': true,
-            'scrim': 0x6B4C4F69,
             'threads': [
-              {'id': 'chat-7', 'title': 'Revised plan'},
+              {...thread, 'title': 'Revised plan'},
             ],
           },
         ]);
@@ -233,9 +238,20 @@ void main() {
     test('should preserve thread order when reusing a map', () async {
       permitted = enabled = expanded = true;
       await controller.initialize();
+      const first = (
+        title: 'One',
+        emoji: '🍎',
+        color: 0xFFFFC7D6,
+        status: BubbleStatus.idle,
+      );
       final threads = {
-        'first': (title: 'One', status: BubbleStatus.idle),
-        'second': (title: 'Two', status: BubbleStatus.idle),
+        'first': first,
+        'second': (
+          title: 'Two',
+          emoji: '🍐',
+          color: 0xFFD1EBB6,
+          status: BubbleStatus.idle,
+        ),
       };
       Future<void> render() => controller.render(
         threads: threads,
@@ -249,12 +265,12 @@ void main() {
       await render();
       threads
         ..remove('first')
-        ..['first'] = (title: 'One', status: BubbleStatus.idle);
+        ..['first'] = first;
       await render();
 
       expect(renders.last['threads'], [
-        {'id': 'second', 'title': 'Two'},
-        {'id': 'first', 'title': 'One'},
+        {'id': 'second', 'title': 'Two', 'emoji': '🍐', 'color': 0xFFD1EBB6},
+        {'id': 'first', 'title': 'One', 'emoji': '🍎', 'color': 0xFFFFC7D6},
       ]);
     });
 
@@ -263,30 +279,44 @@ void main() {
       () async {
         permitted = enabled = expanded = true;
         await controller.initialize();
-        Future<void> show(BubbleStatus one, BubbleStatus two) =>
-            controller.render(
-              threads: {
-                'a': (title: 'Train', status: one),
-                'b': (title: 'Cycle', status: two),
-              },
-              selected: '',
-              unread: (inbox: 1, chats: const [], reading: null, synced: false),
-              dark: true,
-              scrim: 0xA811111B,
-              bounds: (left: 0, top: 88, width: 400, height: 720),
-            );
+        Future<void> show(
+          BubbleStatus one,
+          BubbleStatus two,
+        ) => controller.render(
+          threads: {
+            'a': (title: 'Train', emoji: '🚆', color: 0xFFBCD9FF, status: one),
+            'b': (title: 'Cycle', emoji: '🚲', color: 0xFFB7EAD8, status: two),
+          },
+          selected: '',
+          unread: (inbox: 1, chats: const [], reading: null, synced: false),
+          dark: true,
+          scrim: 0xA811111B,
+          bounds: (left: 0, top: 88, width: 400, height: 720),
+        );
 
         await show(BubbleStatus.working, BubbleStatus.unread);
         await show(BubbleStatus.unread, BubbleStatus.idle);
 
+        const train = {
+          'id': 'a',
+          'title': 'Train',
+          'emoji': '🚆',
+          'color': 0xFFBCD9FF,
+        };
+        const cycle = {
+          'id': 'b',
+          'title': 'Cycle',
+          'emoji': '🚲',
+          'color': 0xFFB7EAD8,
+        };
         expect(renders.map((frame) => frame['threads']), [
           [
-            {'id': 'a', 'title': 'Train', 'status': 'working'},
-            {'id': 'b', 'title': 'Cycle', 'status': 'unread'},
+            {...train, 'status': 'working'},
+            {...cycle, 'status': 'unread'},
           ],
           [
-            {'id': 'a', 'title': 'Train', 'status': 'unread'},
-            {'id': 'b', 'title': 'Cycle'},
+            {...train, 'status': 'unread'},
+            cycle,
           ],
         ]);
       },
@@ -297,8 +327,18 @@ void main() {
       await controller.initialize();
       Future<void> render() => controller.render(
         threads: {
-          'chat-7': (title: 'Zürich', status: BubbleStatus.idle),
-          'chat-2': (title: '東京', status: BubbleStatus.idle),
+          'chat-7': (
+            title: 'Zürich',
+            emoji: '🏔️',
+            color: 0xFFB5E6F3,
+            status: BubbleStatus.idle,
+          ),
+          'chat-2': (
+            title: '東京',
+            emoji: '🗼',
+            color: 0xFFF4C9ED,
+            status: BubbleStatus.idle,
+          ),
         },
         selected: 'chat-2',
         unread: (
@@ -313,8 +353,13 @@ void main() {
       );
       const frame = {
         'threads': [
-          {'id': 'chat-7', 'title': 'Zürich'},
-          {'id': 'chat-2', 'title': '東京'},
+          {
+            'id': 'chat-7',
+            'title': 'Zürich',
+            'emoji': '🏔️',
+            'color': 0xFFB5E6F3,
+          },
+          {'id': 'chat-2', 'title': '東京', 'emoji': '🗼', 'color': 0xFFF4C9ED},
         ],
         'selected': 'chat-2',
         'inboxUnread': 2,

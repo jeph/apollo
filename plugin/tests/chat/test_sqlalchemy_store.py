@@ -71,6 +71,36 @@ class TestSqlAlchemyConversationReadStore:
             engine.dispose()
 
 
+class TestConversationEmojiStore:
+    def test_should_keep_successful_and_failed_attempts_across_restarts(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "apollo.db"
+        engine = sqlalchemy_db.create_sqlite_engine(path)
+        try:
+            sqlalchemy_db.initialize_schema(engine)
+            store = sqlalchemy_store.SqlAlchemyConversationEmojiStore(engine)
+            assert store.claim("weather")
+            assert store.claim("unavailable")
+            assert store.save("weather", "🌤️")
+        finally:
+            engine.dispose()
+
+        engine = sqlalchemy_db.create_sqlite_engine(path)
+        try:
+            store = sqlalchemy_store.SqlAlchemyConversationEmojiStore(engine)
+            assert not store.claim("weather")
+            assert not store.claim("unavailable")
+            assert not store.save("weather", "🌧️")
+            assert store.list_emojis() == {"weather": "🌤️"}
+            store.delete("unavailable")
+            assert not store.save("unavailable", "🐛")
+            store.delete("weather")
+            assert store.list_emojis() == {}
+        finally:
+            engine.dispose()
+
+
 class TestSqlAlchemyClientMessageDedupStore:
     def test_should_persist_dedup_ids_across_restarts_and_reject_duplicates(
         self,

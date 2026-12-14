@@ -109,6 +109,7 @@ class PlatformAdapterRuntime:
     on_connected: Callable[[asyncio.AbstractEventLoop], None] | None = None
     on_disconnected: Callable[[], None] | None = None
     close_resources: Callable[[], None] | None = None
+    suggest_emoji: Callable[[str, str], None] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -912,6 +913,14 @@ class _ApolloAdapterCore:
             status,
             client_message_id=client_message_id,
         )
+        suggest = self._runtime.suggest_emoji
+        text = getattr(event, "text", None)
+        if (
+            suggest
+            and status is chat_domain.TurnStatus.FINISHED
+            and isinstance(text, str)
+        ):
+            suggest(conversation_id, text)
         if (
             self._runtime.prompt_service is not None
             and not self._runtime.chat_service.has_active_turn(conversation_id)

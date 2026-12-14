@@ -141,6 +141,7 @@ class ConversationRpcAdapter:
                 rpc_domain.ConversationSummary(
                     conversation_id=item.conversation_id,
                     title=item.title,
+                    emoji=item.emoji,
                     title_source=(
                         rpc_domain.ConversationTitleSource(item.title_source.value)
                         if item.title_source is not None
