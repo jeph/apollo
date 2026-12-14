@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
 
 INBOX_CHAT_ID = "inbox"
+ARRIVAL_BATCH_SIZE = 50
 
 
 @dataclasses.dataclass(frozen=True)
@@ -35,7 +36,11 @@ class InboxStore(Protocol):
 
     def get_by_conversation(self, conversation_id: str) -> InboxCard | None: ...
 
-    def list_cards(self, *, after_id: int = 0) -> tuple[InboxCard, ...]: ...
+    def list_cards(self, *, after_id: int, limit: int) -> tuple[InboxCard, ...]: ...
+
+    def changes(
+        self, *, after_revision: int, limit: int
+    ) -> tuple[tuple[int, InboxCard], ...]: ...
 
     def latest_id(self) -> int: ...
 
@@ -88,11 +93,15 @@ class InboxService:
     def for_conversation(self, conversation_id: str) -> InboxCard | None:
         return self._store.get_by_conversation(conversation_id)
 
-    def cards(self) -> tuple[InboxCard, ...]:
-        return self._store.list_cards()
+    def changes(
+        self, *, after_revision: int, limit: int
+    ) -> tuple[tuple[int, InboxCard], ...]:
+        return self._store.changes(after_revision=after_revision, limit=limit)
 
     async def publish_arrivals(self) -> None:
-        arrivals = self._store.list_cards(after_id=self._last_published_id)
+        arrivals = self._store.list_cards(
+            after_id=self._last_published_id, limit=ARRIVAL_BATCH_SIZE
+        )
         if arrivals:
             await self._publish(arrivals)
             self._last_published_id = arrivals[-1].card_id

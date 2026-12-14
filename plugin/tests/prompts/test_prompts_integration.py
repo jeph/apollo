@@ -16,7 +16,7 @@ from apollo_plugin.chat import (
     conversations,
     event_broadcaster,
     hermes_platform_adapter,
-    rpc_adapter,
+    sync_adapter,
 )
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.credentials import crypto_adapter
@@ -333,7 +333,6 @@ class _Harness:
             stream_snapshot=chat_svc.stream_snapshot,
             factory=lambda: self.event_publisher.build_catchup_events(
                 chat_svc.snapshot_active_turns(),
-                active_prompts=self.prompt_service.list_active_prompts(),
                 timestamp_ms=_FIXED_TIME_MS,
             ),
         )
@@ -382,10 +381,7 @@ class _Harness:
                 scheduler=self.flush_scheduler,
             ),
         )
-        conv_rpc = rpc_adapter.ConversationRpcAdapter(
-            conversation_service=conv_svc,
-            active_prompts_provider=self.prompt_service.list_active_prompts,
-        )
+        index = sync_adapter.ConversationIndex("test")
         prompt_rpc = prompts_rpc_adapter.PromptRpcAdapter(
             prompt_service=self.prompt_service,
         )
@@ -397,7 +393,13 @@ class _Harness:
             rpc_svc = rpc_domain.CoreRpcService(
                 plugin_version="0.1.0",
                 handlers=rpc_domain.RpcHandlers(
-                    sync_handler=conv_rpc if is_authed else None,
+                    sync_handler=sync_adapter.SyncSession(
+                        index=index,
+                        service=conv_svc,
+                        prompts=self.prompt_service.list_active_prompts,
+                    )
+                    if is_authed
+                    else None,
                     respond_handler=prompt_rpc if is_authed else None,
                 ),
             )
@@ -538,16 +540,21 @@ class TestPlatformPromptHooksAndRpc:
             assert event_b == expected_prompt_event
 
             phone_c, task_c = await harness.connect_phone("phone-c", _PHONE_C_PSK)
-            catchup_c = await _recv_notification(phone_c)
-            assert catchup_c == expected_prompt_event
 
             sync_reply = await _rpc_call(
                 phone_c,
                 rpc_domain.METHOD_SYNC,
-                {},
+                {"inbox_revision": 0},
                 request_id=2,
             )
             assert sync_reply["result"]["prompts"] == [expected_prompt_event["params"]]
+            known: dict[str, object] = {
+                "inbox_revision": 0,
+                "known_prompt_ids": ["clarify:cl-1"],
+            }
+            same = await _rpc_call(phone_c, rpc_domain.METHOD_SYNC, known, request_id=3)
+            assert same["result"]["prompts"] == []
+            assert same["result"]["closed_prompt_ids"] == []
 
             respond_a = await _rpc_call(
                 phone_a,
@@ -584,6 +591,10 @@ class TestPlatformPromptHooksAndRpc:
             }
             assert await _recv_notification(phone_b) == expected_closed
             assert await _recv_notification(phone_c) == expected_closed
+            closed = await _rpc_call(
+                phone_c, rpc_domain.METHOD_SYNC, known, request_id=4
+            )
+            assert closed["result"]["closed_prompt_ids"] == ["clarify:cl-1"]
 
             late_b = await _rpc_call(
                 phone_b,

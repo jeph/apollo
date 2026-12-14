@@ -1853,49 +1853,114 @@ final class StopResult {
 }
 
 final class SyncParams {
-  SyncParams();
-
-  factory SyncParams.fromJson(Map<String, dynamic> json) {
-    return SyncParams();
-  }
-
-  Map<String, dynamic> toJson() => {};
-}
-
-final class SyncResult {
-  SyncResult({
-    required this.conversations,
-    required this.inbox,
-    required this.prompts,
+  SyncParams({
+    this.continuation,
+    this.conversationCursor,
+    required this.inboxRevision,
+    required this.knownPromptIds,
   });
 
-  final List<ConversationSummaryWire> conversations;
-  final List<InboxCardWire> inbox;
-  final List<PromptEventParams> prompts;
+  final int? continuation;
+  final String? conversationCursor;
+  final int inboxRevision;
+  final List<String> knownPromptIds;
 
-  factory SyncResult.fromJson(Map<String, dynamic> json) {
-    return SyncResult(
-      conversations: [
-        for (final item in json['conversations'] as List<dynamic>)
-          ConversationSummaryWire.fromJson(item),
-      ],
-      inbox: [
-        for (final item in json['inbox'] as List<dynamic>)
-          InboxCardWire.fromJson(item),
-      ],
-      prompts: [
-        for (final item in json['prompts'] as List<dynamic>)
-          PromptEventParams.fromJson(item),
+  factory SyncParams.fromJson(Map<String, dynamic> json) {
+    return SyncParams(
+      continuation: json['continuation'] == null
+          ? null
+          : json['continuation'] as int,
+      conversationCursor: json['conversation_cursor'] == null
+          ? null
+          : json['conversation_cursor'] as String,
+      inboxRevision: json['inbox_revision'] as int,
+      knownPromptIds: [
+        for (final item in json['known_prompt_ids'] as List<dynamic>)
+          item as String,
       ],
     );
   }
 
   Map<String, dynamic> toJson() => {
+    if (continuation != null) 'continuation': continuation,
+    if (conversationCursor != null) 'conversation_cursor': conversationCursor,
+    'inbox_revision': inboxRevision,
+    'known_prompt_ids': knownPromptIds,
+  };
+}
+
+final class SyncResult {
+  SyncResult({
+    required this.closedPromptIds,
+    this.continuation,
+    required this.conversationCursor,
+    required this.conversations,
+    required this.deletedConversationIds,
+    required this.inbox,
+    this.inboxPrefix,
+    required this.inboxRevision,
+    required this.prompts,
+    required this.resetConversations,
+  });
+
+  final List<String> closedPromptIds;
+  final int? continuation;
+  final String conversationCursor;
+  final List<ConversationSummaryWire> conversations;
+  final List<String> deletedConversationIds;
+  final List<InboxCardWire> inbox;
+  final String? inboxPrefix;
+  final int inboxRevision;
+  final List<PromptEventParams> prompts;
+  final bool resetConversations;
+
+  factory SyncResult.fromJson(Map<String, dynamic> json) {
+    return SyncResult(
+      closedPromptIds: [
+        for (final item in json['closed_prompt_ids'] as List<dynamic>)
+          item as String,
+      ],
+      continuation: json['continuation'] == null
+          ? null
+          : json['continuation'] as int,
+      conversationCursor: json['conversation_cursor'] as String,
+      conversations: [
+        for (final item in json['conversations'] as List<dynamic>)
+          ConversationSummaryWire.fromJson(item),
+      ],
+      deletedConversationIds: [
+        for (final item in json['deleted_conversation_ids'] as List<dynamic>)
+          item as String,
+      ],
+      inbox: [
+        for (final item in json['inbox'] as List<dynamic>)
+          InboxCardWire.fromJson(item),
+      ],
+      inboxPrefix: json['inbox_prefix'] == null
+          ? null
+          : json['inbox_prefix'] as String,
+      inboxRevision: json['inbox_revision'] as int,
+      prompts: [
+        for (final item in json['prompts'] as List<dynamic>)
+          PromptEventParams.fromJson(item),
+      ],
+      resetConversations: json['reset_conversations'] as bool,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'closed_prompt_ids': closedPromptIds,
+    if (continuation != null) 'continuation': continuation,
+    'conversation_cursor': conversationCursor,
     'conversations': conversations
         .map((item) => item.toJson())
         .toList(growable: false),
+    'deleted_conversation_ids': deletedConversationIds,
     'inbox': inbox.map((item) => item.toJson()).toList(growable: false),
+    if (inboxPrefix != null) 'inbox_prefix': inboxPrefix,
+    'inbox_revision': inboxRevision,
     'prompts': prompts.map((item) => item.toJson()).toList(growable: false),
+    'reset_conversations': resetConversations,
   };
 }
 

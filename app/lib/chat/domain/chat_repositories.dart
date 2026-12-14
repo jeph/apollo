@@ -102,9 +102,13 @@ typedef ConversationSyncResult = ({
 });
 
 abstract interface class ChatLocalStore {
+  Future<({String? conversationCursor, int inboxRevision})> syncPosition();
+
   Stream<List<InboxCard>> watchInbox();
 
   Future<void> upsertInboxCards(List<InboxCard> cards);
+
+  Future<void> applyInboxPage(List<InboxCard> cards, {required int revision});
 
   Future<void> markInboxRead(int throughId);
 
@@ -131,6 +135,8 @@ abstract interface class ChatLocalStore {
 
   Future<ConversationSyncResult> reconcileSyncedConversations(
     List<ChatConversationSummary> summaries, {
+    String? nextCursor,
+    Set<String>? deletedConversationIds,
     Set<String> updatedDuringSync = const {},
     Set<String> emojiUpdatesDuringSync = const {},
     Map<String, int> readsDuringSync = const {},

@@ -91,6 +91,11 @@ void main() {
     test('should reject a sync snapshot with a missing inbox', () {
       expect(
         () => SyncResult.fromJson({
+          'conversation_cursor': 'epoch:0',
+          'inbox_revision': 0,
+          'reset_conversations': true,
+          'deleted_conversation_ids': <String>[],
+          'closed_prompt_ids': <String>[],
           'conversations': <Object?>[],
           'prompts': <Object?>[],
         }),

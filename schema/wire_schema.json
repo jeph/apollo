@@ -2225,17 +2225,91 @@
       "type": "object"
     },
     "SyncParams": {
-      "properties": {},
+      "properties": {
+        "continuation": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Continuation"
+        },
+        "conversation_cursor": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conversation Cursor"
+        },
+        "inbox_revision": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Inbox Revision",
+          "type": "integer"
+        },
+        "known_prompt_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Known Prompt Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "inbox_revision",
+        "known_prompt_ids"
+      ],
       "title": "SyncParams",
       "type": "object"
     },
     "SyncResult": {
       "properties": {
+        "closed_prompt_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Closed Prompt Ids",
+          "type": "array"
+        },
+        "continuation": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Continuation"
+        },
+        "conversation_cursor": {
+          "title": "Conversation Cursor",
+          "type": "string"
+        },
         "conversations": {
           "items": {
             "$ref": "#/$defs/ConversationSummaryWire"
           },
           "title": "Conversations",
+          "type": "array"
+        },
+        "deleted_conversation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Deleted Conversation Ids",
           "type": "array"
         },
         "inbox": {
@@ -2245,15 +2319,40 @@
           "title": "Inbox",
           "type": "array"
         },
+        "inbox_prefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inbox Prefix"
+        },
+        "inbox_revision": {
+          "title": "Inbox Revision",
+          "type": "integer"
+        },
         "prompts": {
           "items": {
             "$ref": "#/$defs/PromptEventParams"
           },
           "title": "Prompts",
           "type": "array"
+        },
+        "reset_conversations": {
+          "title": "Reset Conversations",
+          "type": "boolean"
         }
       },
       "required": [
+        "conversation_cursor",
+        "inbox_revision",
+        "reset_conversations",
+        "deleted_conversation_ids",
+        "closed_prompt_ids",
         "conversations",
         "prompts",
         "inbox"

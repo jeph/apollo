@@ -1,18 +1,12 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import dataclasses
 
 from apollo_plugin.chat import conversations, history
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.inbox import domain as inbox_domain
-from apollo_plugin.inbox import rpc_adapter as inbox_rpc_adapter
-from apollo_plugin.prompts import rpc_adapter as prompt_rpc_adapter
 from apollo_plugin.rpc import domain as rpc_domain
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
-
-    from apollo_plugin.prompts import domain as prompts_domain
+from apollo_plugin.rpc import wire_models
 
 
 class ChatRpcAdapter:
@@ -111,54 +105,9 @@ class ConversationRpcAdapter:
         *,
         conversation_service: conversations.ConversationService,
         inbox: inbox_domain.InboxService | None = None,
-        active_prompts_provider: (
-            Callable[[], Sequence[prompts_domain.ActivePrompt]] | None
-        ) = None,
     ) -> None:
         self._conversation_service = conversation_service
         self._inbox = inbox
-        self._active_prompts_provider = active_prompts_provider
-
-    async def handle_sync(
-        self,
-        request: rpc_domain.SyncRequest,
-    ) -> rpc_domain.SyncResponse:
-        del request
-        try:
-            summaries = await self._conversation_service.sync_conversations()
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
-        active_prompts = (
-            self._active_prompts_provider()
-            if self._active_prompts_provider is not None
-            else ()
-        )
-        return rpc_domain.SyncResponse(
-            inbox=tuple(inbox_rpc_adapter.to_rpc(card) for card in self._inbox.cards())
-            if self._inbox
-            else (),
-            conversations=tuple(
-                rpc_domain.ConversationSummary(
-                    conversation_id=item.conversation_id,
-                    title=item.title,
-                    emoji=item.emoji,
-                    title_source=(
-                        rpc_domain.ConversationTitleSource(item.title_source.value)
-                        if item.title_source is not None
-                        else None
-                    ),
-                    latest_message_id=item.latest_message_id,
-                    latest_message_preview=item.latest_message_preview,
-                    last_read_message_id=item.last_read_message_id,
-                    created_at_ms=item.created_at_ms,
-                    updated_at_ms=item.updated_at_ms,
-                )
-                for item in summaries
-            ),
-            prompts=tuple(
-                prompt_rpc_adapter.active_prompt_to_rpc(item) for item in active_prompts
-            ),
-        )
 
     async def handle_read_conversation(
         self, request: rpc_domain.ReadConversationRequest
@@ -257,37 +206,61 @@ class HistoryRpcAdapter:
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
 
-        return rpc_domain.HistoryResponse(
-            conversation_id=page.conversation_id,
-            messages=tuple(
-                rpc_domain.HistoryMessage(
-                    message_id=item.message_id,
-                    role=rpc_domain.MessageRole(item.role.value),
-                    content=item.content,
-                    timestamp_ms=item.timestamp_ms,
-                    client_message_id=item.client_message_id,
-                    merged_client_message_ids=item.merged_client_message_ids,
-                    steering_lines=item.steering_lines,
-                    attachments=item.attachments,
-                    steps=tuple(
-                        rpc_domain.ActivityStep(
-                            step_id=step.step_id,
-                            kind=rpc_domain.StepKind(step.kind.value),
-                            status=rpc_domain.StepStatus(step.status.value),
-                            timestamp_ms=step.timestamp_ms,
-                            duration_ms=step.duration_ms,
-                            text=step.text,
-                            tool_name=step.tool_name,
-                            arguments=step.arguments,
-                            result=step.result,
-                            error=step.error,
-                        )
-                        for step in item.steps
-                    ),
-                )
-                for item in page.messages
-            ),
-            has_more=page.has_more,
-            unchanged=page.unchanged,
-            fingerprint=page.fingerprint,
-        )
+        response = _history_response(page)
+        while not wire_models.fits_page(
+            wire_models.history_result_from_domain(response)
+        ):
+            count = len(page.messages) // 2
+            if count == 0:
+                msg = "A single history message exceeds the transport limit"
+                raise rpc_domain.GatewayUnavailableError(msg)
+            messages = (
+                page.messages[:count]
+                if request.after_id is not None
+                else page.messages[-count:]
+            )
+            page = dataclasses.replace(
+                page,
+                messages=messages,
+                has_more=True,
+                fingerprint=history.compute_page_fingerprint(messages),
+            )
+            response = _history_response(page)
+        return response
+
+
+def _history_response(page: history.HistoryPage) -> rpc_domain.HistoryResponse:
+    return rpc_domain.HistoryResponse(
+        conversation_id=page.conversation_id,
+        messages=tuple(
+            rpc_domain.HistoryMessage(
+                message_id=item.message_id,
+                role=rpc_domain.MessageRole(item.role.value),
+                content=item.content,
+                timestamp_ms=item.timestamp_ms,
+                client_message_id=item.client_message_id,
+                merged_client_message_ids=item.merged_client_message_ids,
+                steering_lines=item.steering_lines,
+                attachments=item.attachments,
+                steps=tuple(
+                    rpc_domain.ActivityStep(
+                        step_id=step.step_id,
+                        kind=rpc_domain.StepKind(step.kind.value),
+                        status=rpc_domain.StepStatus(step.status.value),
+                        timestamp_ms=step.timestamp_ms,
+                        duration_ms=step.duration_ms,
+                        text=step.text,
+                        tool_name=step.tool_name,
+                        arguments=step.arguments,
+                        result=step.result,
+                        error=step.error,
+                    )
+                    for step in item.steps
+                ),
+            )
+            for item in page.messages
+        ),
+        has_more=page.has_more,
+        unchanged=page.unchanged,
+        fingerprint=page.fingerprint,
+    )

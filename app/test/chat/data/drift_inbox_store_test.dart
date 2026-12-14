@@ -4,6 +4,7 @@ import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/native.dart';
@@ -71,6 +72,79 @@ void main() {
         await store.upsertInboxCards([updated, first]);
 
         expect(await store.watchInbox().first, [first, updated, last]);
+      },
+    );
+
+    test('should advance independent sync positions through empty pages '
+        'and reset both when clearing local data', () async {
+      const initial = (conversationCursor: null, inboxRevision: 0);
+      await store.applyInboxPage([_card(1)], revision: 7);
+      await store.reconcileSyncedConversations(const [], nextCursor: 'first');
+      await store.applyInboxPage(const [], revision: 9);
+      await store.upsertInboxCards([_card(2)]);
+
+      expect(await store.syncPosition(), (
+        conversationCursor: 'first',
+        inboxRevision: 9,
+      ));
+      expect(await store.watchInbox().first, [_card(1), _card(2)]);
+      await store.clearCache();
+      expect(await store.syncPosition(), initial);
+
+      await store.reconcileSyncedConversations(const [], nextCursor: 'second');
+      await store.applyInboxPage([_card(3)], revision: 11);
+      await store.clearAll();
+      expect(await store.syncPosition(), initial);
+    });
+
+    test(
+      'should roll back page changes if the checkpoint cannot be saved',
+      () async {
+        await store.applyInboxPage([_card(9)], revision: 3);
+        await store.reconcileSyncedConversations(const [], nextCursor: 'first');
+        await store.recordServerMessage(
+          IncomingChatMessage(
+            conversationId: 'kept',
+            serverMessageId: 1,
+            role: ChatMessageRole.assistant,
+            content: 'Keep this reply',
+            createdAt: DateTime.utc(2026, 12, 8),
+          ),
+        );
+        await db.customStatement('''
+        CREATE TRIGGER reject_checkpoint BEFORE UPDATE ON sync_position
+        BEGIN SELECT RAISE(ABORT, 'checkpoint failed'); END
+      ''');
+        final failure = throwsA(
+          isA<Exception>().having(
+            (error) => error.toString(),
+            'message',
+            contains('checkpoint failed'),
+          ),
+        );
+
+        await expectLater(
+          store.applyInboxPage([_card(10)], revision: 4),
+          failure,
+        );
+        await expectLater(
+          store.reconcileSyncedConversations(
+            const [],
+            deletedConversationIds: const {'kept'},
+            nextCursor: 'second',
+          ),
+          failure,
+        );
+
+        expect(await store.watchInbox().first, [_card(9)]);
+        expect(
+          await DriftConversationRepository(db).findById('kept'),
+          isNotNull,
+        );
+        expect(await store.syncPosition(), (
+          conversationCursor: 'first',
+          inboxRevision: 3,
+        ));
       },
     );
 
@@ -229,7 +303,89 @@ void main() {
     });
   });
 
-  group('Inbox persistence', () {
+  group('Sync persistence', () {
+    test('should retry missed history and local reads after reopening with '
+        'an empty delta', () async {
+      final directory = await Directory.systemTemp.createTemp('apollo_sync_');
+      addTearDown(() async {
+        await directory.delete(recursive: true);
+      });
+      final file = File('${directory.path}/apollo.sqlite');
+      final time = DateTime.utc(2026, 12, 8);
+      IncomingChatMessage message(String id, int serverId) =>
+          IncomingChatMessage(
+            conversationId: id,
+            serverMessageId: serverId,
+            role: ChatMessageRole.assistant,
+            content: 'Reply $serverId',
+            createdAt: time,
+          );
+      final first = ApolloDatabase(NativeDatabase(file));
+      try {
+        final store = DriftChatLocalStore(first);
+        await store.recordHistoryBatch([
+          message('append', 1),
+          message('rewind', 3),
+        ]);
+        await store.reconcileSyncedConversations([
+          ChatConversationSummary(
+            conversationId: 'append',
+            latestMessageId: 4,
+            lastReadMessageId: 1,
+            createdAt: time,
+            updatedAt: time,
+          ),
+          ChatConversationSummary(
+            conversationId: 'rewind',
+            createdAt: time,
+            updatedAt: time,
+          ),
+          ChatConversationSummary(
+            conversationId: 'confirmed',
+            latestMessageId: 7,
+            lastReadMessageId: 7,
+            createdAt: time,
+            updatedAt: time,
+          ),
+        ], nextCursor: 'opaque+token/==');
+        await store.recordHistoryBatch([message('append', 2)]);
+        await DriftConversationRepository(first)
+            .markRead('append', lastReadMessageId: 2);
+        await store.applyInboxPage([_card(8)], revision: 13);
+      } finally {
+        await first.close();
+      }
+      final reopened = ApolloDatabase(NativeDatabase(file));
+      addTearDown(reopened.close);
+      final store = DriftChatLocalStore(reopened);
+      expect(await store.syncPosition(), (
+        conversationCursor: 'opaque+token/==',
+        inboxRevision: 13,
+      ));
+      expect(await store.watchInbox().first, [_card(8)]);
+
+      final retry = await store.reconcileSyncedConversations(
+        const [],
+        deletedConversationIds: const {},
+        nextCursor: 'second',
+      );
+
+      expect(retry.deletedIds, isEmpty);
+      expect(
+        retry.history,
+        unorderedEquals([
+          (conversationId: 'append', cachedId: 2, serverId: 4),
+          (conversationId: 'rewind', cachedId: 3, serverId: null),
+        ]),
+      );
+      expect(retry.pendingReads, {'append': 2});
+      expect(retry.readPositions, {'append': 2, 'confirmed': 7});
+      expect(await store.syncPosition(), (
+        conversationCursor: 'second',
+        inboxRevision: 13,
+      ));
+    });
+
     test(
       'should reopen with the offline read and reply still queued',
       () async {

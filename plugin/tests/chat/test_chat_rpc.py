@@ -18,6 +18,7 @@ from apollo_plugin.chat import (
     history,
     rpc_adapter,
     sqlalchemy_store,
+    sync_adapter,
 )
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.credentials import crypto_adapter, file_store
@@ -267,7 +268,10 @@ def _build_rpc_harness(
     engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
     dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
     hub = event_broadcaster.SessionEventHub()
-    publisher = event_broadcaster.RpcChatEventPublisher(hub)
+    index = sync_adapter.ConversationIndex("test")
+    publisher = event_broadcaster.RpcChatEventPublisher(
+        hub, invalidate=index.invalidate
+    )
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     dispatcher = _StubDispatcher()
     conversation_store = _InMemoryConversationStore()
@@ -366,7 +370,11 @@ def _build_rpc_harness(
                 get_attachment_handler=chat_handler,
                 stop_handler=chat_handler,
                 cancel_queued_handler=chat_handler,
-                sync_handler=conv_handler,
+                sync_handler=sync_adapter.SyncSession(
+                    index=index, service=conversation_service, inbox=inbox
+                )
+                if conv_handler
+                else None,
                 read_conversation_handler=conv_handler,
                 rename_handler=conv_handler,
                 delete_handler=conv_handler,
@@ -492,6 +500,224 @@ async def _close_sessions(
     harness.dedup_store.close()
 
 
+class TestIncrementalSync:
+    def test_should_keep_a_stable_summary_snapshot_while_other_devices_sync(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            store = harness.conversation_store.items
+            for key in range(150):
+                store[str(key)] = conversations.ConversationSummary(
+                    str(key), None, None, key + 1, 100, 100
+                )
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            tablet = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="b"
+            )
+            try:
+                params = {"inbox_revision": 0}
+                first = (await _request(phone[0], "sync", params))["result"]
+                del store["149"]
+                await _request(tablet[0], "sync", params)
+                second = (
+                    await _request(
+                        phone[0],
+                        "sync",
+                        {**params, "continuation": first["continuation"]},
+                    )
+                )["result"]
+                assert "continuation" not in second
+                assert [
+                    item["conversation_id"]
+                    for item in first["conversations"] + second["conversations"]
+                ] == [str(key) for key in range(150)]
+                delta = (
+                    await _request(
+                        phone[0],
+                        "sync",
+                        {
+                            **params,
+                            "conversation_cursor": second["conversation_cursor"],
+                        },
+                    )
+                )["result"]
+                assert delta["deleted_conversation_ids"] == ["149"]
+                assert delta["conversations"] == []
+            finally:
+                await _close_sessions(harness, [phone, tablet])
+
+        asyncio.run(scenario())
+
+    def test_should_return_edits_and_deletions_since_each_devices_cursor(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            store = harness.conversation_store.items
+            for key in ("keep", "rename", "gone"):
+                store[key] = conversations.ConversationSummary(
+                    key, key, None, 1, 100, 100
+                )
+            harness.inbox.deliver(title=None, content="Report")
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            tablet = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="b"
+            )
+            try:
+                first = (await _request(phone[0], "sync", {"inbox_revision": 0}))[
+                    "result"
+                ]
+                params = {
+                    "inbox_revision": first["inbox_revision"],
+                    "conversation_cursor": first["conversation_cursor"],
+                }
+                store["rename"] = dataclasses.replace(store["rename"], title="Café")
+                del store["gone"]
+                await harness.inbox.mark_read(1)
+                await _recv_json(phone[0])
+                await _recv_json(tablet[0])
+                delta = (await _request(phone[0], "sync", params))["result"]
+                assert delta["reset_conversations"] is False
+                assert [item["title"] for item in delta["conversations"]] == ["Café"]
+                assert delta["deleted_conversation_ids"] == ["gone"]
+                assert delta["inbox"] == [{**first["inbox"][0], "is_read": True}]
+                assert (await _request(tablet[0], "sync", params))["result"] == delta
+                latest = {
+                    "conversation_cursor": delta["conversation_cursor"],
+                    "inbox_revision": delta["inbox_revision"],
+                }
+                same = (await _request(phone[0], "sync", latest))["result"]
+                assert same == {
+                    **delta,
+                    "conversations": [],
+                    "inbox": [],
+                    "deleted_conversation_ids": [],
+                }
+                reset = (
+                    await _request(
+                        phone[0], "sync", {**latest, "conversation_cursor": "expired:0"}
+                    )
+                )["result"]
+                assert reset["reset_conversations"] is True
+                assert [item["conversation_id"] for item in reset["conversations"]] == [
+                    "keep",
+                    "rename",
+                ]
+                assert reset["inbox"] == []
+            finally:
+                await _close_sessions(harness, [phone, tablet])
+
+        asyncio.run(scenario())
+
+    def test_should_page_escaped_reports_and_resume_after_a_completed_card(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            report = "𐍈" * 750_000
+            harness.inbox.deliver(title="One", content=report)
+            harness.inbox.deliver(title="Two", content=report)
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            try:
+                first = (await _request(phone[0], "sync", {"inbox_revision": 0}))[
+                    "result"
+                ]
+                assert [card["title"] for card in first["inbox"]] == ["One"]
+                resume = {
+                    "inbox_revision": first["inbox_revision"],
+                    "conversation_cursor": first["conversation_cursor"],
+                }
+                last = (
+                    await _request(
+                        phone[0],
+                        "sync",
+                        {**resume, "continuation": first["continuation"]},
+                    )
+                )["result"]
+                assert [card["title"] for card in last["inbox"]] == ["Two"]
+                assert last["inbox"][0]["content"] == report
+                assert "continuation" not in last
+                resumed = (await _request(phone[0], "sync", resume))["result"]
+                assert resumed == {**last, "reset_conversations": False}
+                stale = await _request(
+                    phone[0], "sync", {**resume, "continuation": first["continuation"]}
+                )
+                assert stale["error"]["code"] == -32602
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(scenario())
+
+    def test_should_keep_a_single_oversized_card_atomic(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            report = "𐍈" * 1_400_000
+            harness.inbox.deliver(title=None, content=report)
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            try:
+                params = {"inbox_revision": 0}
+                parts = []
+                page = (await _request(phone[0], "sync", params))["result"]
+                while "continuation" in page:
+                    assert page["inbox_revision"] == 0
+                    parts.append(page["inbox_prefix"])
+                    params["continuation"] = page["continuation"]
+                    page = (await _request(phone[0], "sync", params))["result"]
+                assert page["inbox_revision"] == 1
+                assert "".join(parts) + page["inbox"][0]["content"] == report
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(scenario())
+
+    def test_should_keep_history_in_order_when_a_page_exceeds_the_byte_limit(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            text = "𐍈" * 750_000
+            messages = tuple(
+                history.HistoryMessage(key, chat_domain.MessageRole.USER, text, 100)
+                for key in (2, 3)
+            )
+            harness.history_store.threads["trip"] = messages
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            try:
+                for extra, expected in (
+                    ({"after_id": 1}, messages[0]),
+                    ({}, messages[1]),
+                ):
+                    result = (
+                        await _request(
+                            phone[0], "history", {"conversation_id": "trip", **extra}
+                        )
+                    )["result"]
+                    assert result["has_more"] is True
+                    assert result["fingerprint"] == history.compute_page_fingerprint(
+                        (expected,)
+                    )
+                    assert [item["message_id"] for item in result["messages"]] == [
+                        expected.message_id
+                    ]
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(scenario())
+
+
 class TestInboxReplies:
     def test_should_only_allow_one_pending_reply_and_release_deleted_threads(
         self,
@@ -514,12 +740,14 @@ class TestInboxReplies:
                     ):
                         async with inbox.reply_to(other.card_id, "thread"):
                             pytest.fail("Two cards claimed the same thread")
-                assert inbox.cards() == (
-                    dataclasses.replace(card, is_read=True, conversation_id="thread"),
-                    other,
+                assert inbox.for_conversation("thread") == dataclasses.replace(
+                    card, is_read=True, conversation_id="thread"
                 )
                 await inbox.unlink_conversation("thread")
-                assert inbox.cards() == (dataclasses.replace(card, is_read=True), other)
+                assert inbox.for_conversation("thread") is None
+                assert [
+                    item for _, item in inbox.changes(after_revision=0, limit=2)
+                ] == [other, dataclasses.replace(card, is_read=True)]
             finally:
                 await _close_sessions(harness, [])
 
@@ -564,7 +792,7 @@ class TestConversationEmojiOverNoise:
                     conversations.RenameConversationRequest("code", "Editor")
                 )
                 await _recv_json(tablet[0])
-                sync = await _request(tablet[0], "sync", {})
+                sync = await _request(tablet[0], "sync", {"inbox_revision": 0})
                 summary = sync["result"]["conversations"][0]
                 assert summary["title"] == "Editor"
                 assert summary["emoji"] == "👩🏽‍💻"
@@ -614,7 +842,7 @@ class TestConversationReadsOverNoise:
                         "conversation_id": "trip",
                         "through_id": 15,
                     }
-                sync = await _request(tablet[0], "sync", {})
+                sync = await _request(tablet[0], "sync", {"inbox_revision": 0})
                 assert sync["result"]["conversations"] == [
                     {
                         "conversation_id": "trip",
@@ -669,7 +897,7 @@ class TestConversationReadsOverNoise:
                         {"conversation_id": name, "through_id": position},
                     )
                     assert reply["error"]["code"] == code
-                sync = await _request(phone[0], "sync", {})
+                sync = await _request(phone[0], "sync", {"inbox_revision": 0})
                 assert all(
                     "last_read_message_id" not in item
                     for item in sync["result"]["conversations"]
@@ -1251,7 +1479,7 @@ class TestChatRpcOverNoise:
                     },
                 )
                 assert (await _recv_json(phone))["error"]["code"] == -32006
-                await _send("sync")
+                await _send("sync", inbox_revision=0)
                 assert (await _recv_json(phone))["result"]["inbox"] == [expected]
                 assert [
                     message.reply_to for message in harness.dispatcher.messages
@@ -1749,20 +1977,27 @@ class TestChatRpcOverNoise:
                 for ch in (ch_a, ch_b):
                     hello_req = jsonrpcclient.request_json(
                         rpc_domain.METHOD_HELLO,
-                        params={"protocol_version": 1},
+                        params={"protocol_version": rpc_domain.PROTOCOL_VERSION},
                         id=1,
                     )
                     await ch.send_message(hello_req.encode("utf-8"))
-                    assert (await _recv_json(ch))["result"]["protocol_version"] == 1
+                    assert (await _recv_json(ch))["result"][
+                        "protocol_version"
+                    ] == rpc_domain.PROTOCOL_VERSION
 
                 sync_req = jsonrpcclient.request_json(
                     rpc_domain.METHOD_SYNC,
-                    params={},
+                    params={"inbox_revision": 0},
                     id=2,
                 )
                 await ch_a.send_message(sync_req.encode("utf-8"))
                 sync_reply = await _recv_json(ch_a)
                 assert sync_reply["result"] == {
+                    "conversation_cursor": "test:1",
+                    "inbox_revision": 0,
+                    "reset_conversations": True,
+                    "deleted_conversation_ids": [],
+                    "closed_prompt_ids": [],
                     "conversations": [
                         {
                             "conversation_id": "conv-2",
@@ -1834,7 +2069,7 @@ class TestChatRpcOverNoise:
                 assert b_del_event == del_event
 
                 harness.conversation_store.items["conv-1"] = original
-                restored = await _request(ch_b, "sync", {})
+                restored = await _request(ch_b, "sync", {"inbox_revision": 0})
                 assert {
                     item["conversation_id"]: item.get("last_read_message_id")
                     for item in restored["result"]["conversations"]
@@ -1929,7 +2164,9 @@ class TestChatRpcOverNoise:
             )
             try:
                 requests = [
-                    jsonrpcclient.request_json(rpc_domain.METHOD_SYNC, params={}, id=1),
+                    jsonrpcclient.request_json(
+                        rpc_domain.METHOD_SYNC, params={"inbox_revision": 0}, id=1
+                    ),
                     jsonrpcclient.request_json(
                         rpc_domain.METHOD_READ_CONVERSATION,
                         params={"conversation_id": "conv-1", "through_id": 10},

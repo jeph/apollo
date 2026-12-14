@@ -521,6 +521,9 @@ class TestWireSchemaExport:
 class TestInboxWire:
     def test_should_preserve_order_read_state_and_reply_links_in_sync(self) -> None:
         response = rpc_domain.SyncResponse(
+            conversation_cursor="test:0",
+            inbox_revision=3,
+            reset_conversations=True,
             conversations=(),
             inbox=(
                 rpc_domain.InboxCard(
@@ -547,6 +550,11 @@ class TestInboxWire:
         assert actual == {
             "conversations": [],
             "prompts": [],
+            "conversation_cursor": "test:0",
+            "inbox_revision": 3,
+            "reset_conversations": True,
+            "deleted_conversation_ids": [],
+            "closed_prompt_ids": [],
             "inbox": [
                 {
                     "card_id": 1,
@@ -675,6 +683,8 @@ class TestJsonRpcNoiseSession:
                 {"protocol_version": 99},
                 request_id=7,
             )
+            minimum = rpc_domain.MIN_SUPPORTED_PROTOCOL_VERSION
+            maximum = rpc_domain.MAX_SUPPORTED_PROTOCOL_VERSION
             assert reply == {
                 "jsonrpc": "2.0",
                 "id": 7,
@@ -685,10 +695,10 @@ class TestJsonRpcNoiseSession:
                         "reason": wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
                         "details": (
                             "protocol version 99 is not supported; "
-                            "supported range is 1..1"
+                            f"supported range is {minimum}..{maximum}"
                         ),
-                        "min_protocol_version": 1,
-                        "max_protocol_version": 1,
+                        "min_protocol_version": minimum,
+                        "max_protocol_version": maximum,
                     },
                 },
             }
@@ -722,6 +732,10 @@ class TestJsonRpcNoiseSession:
             ("confirm_push", {**_CONFIRM, "challenge": None}),
             ("confirm_push", {**_CONFIRM, "device_id": "other"}),
             ("clear_push", {"token": "sensitive"}),
+            ("sync", {}),
+            ("sync", {"inbox_revision": -1}),
+            ("sync", {"inbox_revision": 2**63}),
+            ("sync", {"inbox_revision": 0, "continuation": 0}),
             ("read_inbox", {}),
             ("read_inbox", {"through_id": None}),
             ("read_inbox", {"through_id": 0}),

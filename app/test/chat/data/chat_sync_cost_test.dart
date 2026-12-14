@@ -75,6 +75,37 @@ void main() {
   );
 
   group('Conversation sync', () {
+    test('should retry a delta without loading unrelated summaries or '
+        'rewriting its checkpoint', () async {
+      await messages.upsertAll([
+        for (var i = 0; i < 100; i++) message('c$i', 1),
+      ]);
+      await store.reconcileSyncedConversations(
+        [
+          ChatConversationSummary(
+            conversationId: 'c3',
+            latestMessageId: 2,
+            createdAt: time,
+            updatedAt: time.add(const Duration(seconds: 2)),
+          ),
+        ],
+        deletedConversationIds: const {},
+        nextCursor: 'two',
+      );
+      final before = await writes();
+      reads.reset();
+
+      final retry = await store.reconcileSyncedConversations(
+        const [],
+        deletedConversationIds: const {},
+        nextCursor: 'two',
+      );
+
+      expect(retry.history, [(conversationId: 'c3', cachedId: 1, serverId: 2)]);
+      expect((reads.queries, reads.rows), (1, 1));
+      expect(await writes(), before);
+    });
+
     test(
       'should read cached IDs together and write only changed summaries',
       () async {

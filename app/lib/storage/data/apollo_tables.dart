@@ -16,6 +16,8 @@ class ConversationsTable extends Table {
 
   IntColumn get lastReadMessageId => integer().nullable()();
 
+  IntColumn get remoteReadMessageId => integer().nullable()();
+
   TextColumn get latestMessagePreview => text().nullable()();
 
   IntColumn get createdAtMs => integer()();
@@ -183,6 +185,21 @@ class InboxCardsTable extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {cardId};
+}
+
+@DataClassName('SyncPositionRow')
+class SyncPositionTable extends Table {
+  @override
+  String get tableName => 'sync_position';
+
+  IntColumn get id => integer()();
+
+  TextColumn get conversationCursor => text().nullable()();
+
+  IntColumn get inboxRevision => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
 }
 
 @DataClassName('InboxReadStateRow')

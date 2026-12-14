@@ -90,8 +90,8 @@ class HermesConversationStore:
         except FileNotFoundError:
             return ()
         except OSError as exc:
-            _LOGGER.warning("failed to list Hermes conversations: %s", exc)
-            return ()
+            msg = f"failed to list Hermes conversations: {exc}"
+            raise chat_domain.GatewayUnavailableError(msg) from exc
 
     def _get_conversation_sync(
         self,

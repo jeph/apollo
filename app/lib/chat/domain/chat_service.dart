@@ -94,6 +94,8 @@ final class ChatService {
   final Duration _backgroundDisconnectDelay;
   final int _historyPageSize;
   Set<int>? _inboxUpdatesDuringSync;
+  Set<String>? _promptUpdatesDuringSync;
+  final _suspendedPrompts = <String, ChatActivePrompt>{};
   Set<String>? _conversationUpdatesDuringSync;
   Set<String>? _emojiUpdatesDuringSync;
   Map<String, int>? _readsDuringSync;
@@ -410,6 +412,7 @@ final class ChatService {
   Future<void> connect(ChatGatewayTarget target) async {
     if (_disposed) return;
     final replacing = _activeTarget != null;
+    if (_activeTarget?.mailboxId != target.mailboxId) _suspendedPrompts.clear();
     _activeTarget = target;
     _backgroundSuspended = false;
     _cancelOutboxRetry();
@@ -487,7 +490,7 @@ final class ChatService {
     _cancelReconnectTimer();
     _cancelOutboxRetry();
     _invalidateHistoryOperations();
-    _clearAllLiveState();
+    _clearAllLiveState(suspendPrompts: true);
     _clearAllHistoryStates();
     if (!_isGatewayConnected && _connectTask == null) {
       return;
@@ -582,6 +585,7 @@ final class ChatService {
   Future<void> syncConversations() async {
     final generation = _connectionGeneration;
     final updates = _inboxUpdatesDuringSync = <int>{};
+    final promptUpdates = _promptUpdatesDuringSync = <String>{};
     final changed = _conversationUpdatesDuringSync = <String>{};
     final emojiUpdates = _emojiUpdatesDuringSync = <String>{};
     final reads = _readsDuringSync = <String, int>{};
@@ -590,19 +594,13 @@ final class ChatService {
         generation == _connectionGeneration &&
         identical(_inboxUpdatesDuringSync, updates);
     try {
-      final snapshot = await _gatewayClient.sync();
-      if (!isCurrent()) return;
-      if (snapshot.inbox.isNotEmpty) {
-        final cards = updates.isEmpty
-            ? snapshot.inbox
-            : snapshot.inbox
-                  .where((card) => !updates.contains(card.cardId))
-                  .toList(growable: false);
-        await _localStore.upsertInboxCards(cards);
-        if (!isCurrent()) return;
-      }
+      final prompts = {..._suspendedPrompts, ..._activePrompts};
+      final changes = await _syncPages(isCurrent, updates, prompts);
+      if (changes == null || !isCurrent()) return;
       final result = await _localStore.reconcileSyncedConversations(
-        snapshot.conversations,
+        changes.summaries,
+        nextCursor: changes.cursor,
+        deletedConversationIds: changes.deleted,
         updatedDuringSync: changed,
         emojiUpdatesDuringSync: emojiUpdates,
         readsDuringSync: reads,
@@ -614,7 +612,12 @@ final class ChatService {
         _clearConversationHistoryState(conversationId);
         _emitDeletedConversation(conversationId);
       }
-      _reconcileSyncedPrompts(snapshot.prompts, deletedIds: result.deletedIds);
+      for (final id in promptUpdates) {
+        prompts.remove(id);
+        if (_activePrompts[id] case final live?) prompts[id] = live;
+      }
+      _suspendedPrompts.clear();
+      _reconcileSyncedPrompts(prompts.values, deletedIds: result.deletedIds);
       _setConversationsSynced(synced: true);
       _readPositions.add(result.readPositions);
       _scheduleBackgroundDeltaSync(result.history);
@@ -623,11 +626,74 @@ final class ChatService {
     } finally {
       if (identical(_inboxUpdatesDuringSync, updates)) {
         _inboxUpdatesDuringSync = null;
+        _promptUpdatesDuringSync = null;
         _conversationUpdatesDuringSync = null;
         _emojiUpdatesDuringSync = null;
         _readsDuringSync = null;
       }
     }
+  }
+
+  Future<
+    ({
+      List<ChatConversationSummary> summaries,
+      Set<String>? deleted,
+      String? cursor,
+    })?
+  >
+  _syncPages(
+    bool Function() isCurrent,
+    Set<int> updates,
+    Map<String, ChatActivePrompt> prompts,
+  ) async {
+    final position = await _localStore.syncPosition();
+    var revision = position.inboxRevision;
+    final summaries = <ChatConversationSummary>[];
+    final deleted = <String>{};
+    int? continuation;
+    while (isCurrent()) {
+      final page = await _gatewayClient.sync(
+        conversationCursor: position.conversationCursor,
+        inboxRevision: revision,
+        knownPromptIds: continuation == null
+            ? [for (final prompt in prompts.values) prompt.promptId]
+            : const [],
+        continuation: continuation,
+      );
+      if (!isCurrent()) return null;
+      final next = page.continuation;
+      if (page.inboxRevision < revision ||
+          (next != null && next <= (continuation ?? 0))) {
+        throw const ChatGatewayUnavailableException('Invalid sync cursor');
+      }
+      summaries.addAll(page.conversations);
+      deleted.addAll(page.deletedConversationIds);
+      if (page.closedPromptIds.isNotEmpty) {
+        final closed = page.closedPromptIds.toSet();
+        prompts.removeWhere((_, prompt) => closed.contains(prompt.promptId));
+      }
+      for (final prompt in page.prompts) {
+        prompts[prompt.conversationId] = prompt;
+      }
+      if (page.inbox.isNotEmpty || page.inboxRevision != revision) {
+        revision = page.inboxRevision;
+        final cards = updates.isEmpty
+            ? page.inbox
+            : page.inbox
+                  .where((card) => !updates.contains(card.cardId))
+                  .toList(growable: false);
+        await _localStore.applyInboxPage(cards, revision: revision);
+      }
+      if (next == null) {
+        return (
+          summaries: summaries,
+          deleted: page.resetConversations ? null : deleted,
+          cursor: page.conversationCursor,
+        );
+      }
+      continuation = next;
+    }
+    return null;
   }
 
   Future<void> reconcileConversationOnOpen(String conversationId) async {
@@ -1561,7 +1627,7 @@ final class ChatService {
     _cancelOutboxRetry();
     final wasConnected = _connectionSnapshot.isConnected;
     _invalidateHistoryOperations();
-    _clearAllLiveState();
+    _clearAllLiveState(suspendPrompts: _activeTarget != null);
     _clearAllHistoryStates();
     final target = _activeTarget;
     if (target == null ||
@@ -1920,9 +1986,12 @@ final class ChatService {
     _clearStreamingDraft(conversationId);
     _clearLiveActivitySteps(conversationId);
     _suppressedClarifyStepIds.remove(conversationId);
-    final activePrompt = _activePrompts[conversationId];
+    final activePrompt =
+        _activePrompts[conversationId] ?? _suspendedPrompts[conversationId];
     if (activePrompt != null &&
         (clearMenuPrompts || activePrompt.kind.isTurnBound)) {
+      _promptUpdatesDuringSync?.add(conversationId);
+      _suspendedPrompts.remove(conversationId);
       _activePrompts.remove(conversationId);
       _emitActivePrompts();
     }
@@ -1961,7 +2030,12 @@ final class ChatService {
     }
   }
 
-  void _clearAllLiveState() {
+  void _clearAllLiveState({bool suspendPrompts = false}) {
+    if (suspendPrompts) {
+      _suspendedPrompts.addAll(_activePrompts);
+    } else {
+      _suspendedPrompts.clear();
+    }
     _pendingMessages.keys.forEach(_pendingChanges.add);
     _pendingMessages.clear();
     if (_activeTurnConversations.isNotEmpty) {
@@ -2046,7 +2120,7 @@ final class ChatService {
   }
 
   void _reconcileSyncedPrompts(
-    List<ChatActivePrompt> prompts, {
+    Iterable<ChatActivePrompt> prompts, {
     required Set<String> deletedIds,
   }) {
     final nextPrompts = <String, ChatActivePrompt>{};
@@ -2081,6 +2155,8 @@ final class ChatService {
   }
 
   void _applyActivePrompt(ChatActivePrompt prompt) {
+    _promptUpdatesDuringSync?.add(prompt.conversationId);
+    _suspendedPrompts.remove(prompt.conversationId);
     if (_bindPromptToTurn(prompt)) {
       _emitActiveTurns();
     }
@@ -2092,10 +2168,12 @@ final class ChatService {
   }
 
   void _clearActivePromptIfMatches(String conversationId, String promptId) {
-    final current = _activePrompts[conversationId];
-    if (current == null || current.promptId != promptId) {
-      return;
-    }
+    final current =
+        _activePrompts[conversationId] ?? _suspendedPrompts[conversationId];
+    if (current != null && current.promptId != promptId) return;
+    _promptUpdatesDuringSync?.add(conversationId);
+    _suspendedPrompts.remove(conversationId);
+    if (current == null) return;
     _activePrompts.remove(conversationId);
     _emitActivePrompts();
   }

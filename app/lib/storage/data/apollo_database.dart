@@ -14,6 +14,7 @@ part 'apollo_database.g.dart';
     OutboxAttachmentsTable,
     InboxCardsTable,
     InboxReadStateTable,
+    SyncPositionTable,
   ],
 )
 class ApolloDatabase extends _$ApolloDatabase {
@@ -32,7 +33,7 @@ class ApolloDatabase extends _$ApolloDatabase {
   }
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -51,6 +52,7 @@ class ApolloDatabase extends _$ApolloDatabase {
     await delete(messagesTable).go();
     await delete(conversationsTable).go();
     await delete(inboxCardsTable).go();
+    await delete(syncPositionTable).go();
   }
 
   Future<void> clearAll() {

@@ -89,6 +89,41 @@ ChatActivePrompt _approvalPrompt({
 void main() {
   group('ChatService prompt handling and answered activity steps', () {
     test(
+      'should retain an unchanged question until a closure arrives during sync',
+      () async {
+        final prompt = _questionPrompt(
+          promptId: 'clarify:q1',
+          question: 'Which day?',
+        );
+        final stack = await TestChatStack.open(syncedPrompts: [prompt]);
+        addTearDown(stack.dispose);
+        await stack.service.connect(_gatewayTarget());
+        await stack.service.syncConversations();
+        expect(stack.service.activePrompts, {'conv-1': prompt});
+        final pending = stack.gatewayClient.pendingSync =
+            Completer<ChatSyncSnapshot>();
+        final syncing = stack.service.syncConversations();
+        final cleared = stack.service.watchActivePrompts().firstWhere(
+          (prompts) => prompts.isEmpty,
+        );
+        stack.gatewayClient.emitEvent(
+          ChatPromptClosedEvent(
+            promptId: prompt.promptId,
+            conversationId: 'conv-1',
+            kind: ChatPromptKind.question,
+            reason: ChatPromptCloseReason.answered,
+            timestamp: stack.clock.now(),
+          ),
+        );
+        await cleared;
+        pending.complete(
+          ChatSyncSnapshot(conversations: const [], prompts: [prompt]),
+        );
+        await syncing;
+        expect(stack.service.activePrompts, isEmpty);
+      },
+    );
+    test(
       'should replace umbrella clarify step with per-question answered steps '
       'and persist them on the assistant reply',
       () async {

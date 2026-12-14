@@ -343,8 +343,11 @@ class AsyncioDeltaFlushScheduler:
 
 
 class RpcChatEventPublisher:
-    def __init__(self, hub: SessionEventHub) -> None:
+    def __init__(
+        self, hub: SessionEventHub, *, invalidate: Callable[[str], None] | None = None
+    ) -> None:
         self._hub = hub
+        self._invalidate = invalidate
 
     async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
         event_id = None
@@ -376,6 +379,8 @@ class RpcChatEventPublisher:
                 _pending_payload(event).model_dump(mode="json"),
             )
             return
+        if self._invalidate is not None:
+            self._invalidate(event.conversation_id)
         event_id = None
         if (
             event.role == chat_domain.MessageRole.ASSISTANT
@@ -410,6 +415,8 @@ class RpcChatEventPublisher:
         self,
         event: conversations.ConversationEvent,
     ) -> None:
+        if self._invalidate is not None:
+            self._invalidate(event.conversation_id)
         wire_payload = wire_models.ConversationEventParams(
             conversation_id=event.conversation_id,
             action=wire_models.WireConversationAction(event.action.value),
@@ -485,7 +492,6 @@ class RpcChatEventPublisher:
         self,
         snapshots: Sequence[chat_domain.ActiveTurnSnapshot],
         *,
-        active_prompts: Sequence[prompts_domain.ActivePrompt] = (),
         pending_messages: Sequence[chat_domain.ChatMessageEvent] = (),
         timestamp_ms: int,
     ) -> tuple[tuple[str, dict[str, object]], ...]:
@@ -529,11 +535,6 @@ class RpcChatEventPublisher:
             )
             for item in pending_messages
         )
-        for prompt in active_prompts:
-            prompt_payload = _prompt_event_wire_payload(prompt)
-            events.append(
-                (rpc_domain.EVENT_PROMPT, prompt_payload.model_dump(mode="json")),
-            )
         return tuple(events)
 
 

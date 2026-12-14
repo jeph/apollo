@@ -763,7 +763,12 @@ abstract interface class ChatGatewayClient {
     bool cancel = false,
   });
 
-  Future<ChatSyncSnapshot> sync();
+  Future<ChatSyncSnapshot> sync({
+    int inboxRevision = 0,
+    String? conversationCursor,
+    List<String> knownPromptIds = const [],
+    int? continuation,
+  });
 
   Future<List<SlashCommand>> fetchCommands();
 

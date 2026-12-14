@@ -299,22 +299,34 @@ RespondReceipt respondReceiptFromWire(RespondResult wire) {
   );
 }
 
-InboxCard _inboxCardFromWire(InboxCardWire wire) => InboxCard(
-  cardId: wire.cardId,
-  title: wire.title,
-  content: wire.content,
-  createdAt: DateTime.fromMillisecondsSinceEpoch(wire.createdAtMs, isUtc: true),
-  isRead: wire.isRead,
-  conversationId: wire.conversationId,
-);
+InboxCard _inboxCardFromWire(InboxCardWire wire, {String prefix = ''}) =>
+    InboxCard(
+      cardId: wire.cardId,
+      title: wire.title,
+      content: prefix.isEmpty ? wire.content : '$prefix${wire.content}',
+      createdAt: DateTime.fromMillisecondsSinceEpoch(
+        wire.createdAtMs,
+        isUtc: true,
+      ),
+      isRead: wire.isRead,
+      conversationId: wire.conversationId,
+    );
 
-SyncSnapshot syncSnapshotFromWire(SyncResult wire) {
+SyncSnapshot syncSnapshotFromWire(SyncResult wire, {String prefix = ''}) {
   return SyncSnapshot(
+    conversationCursor: wire.conversationCursor,
+    inboxRevision: wire.inboxRevision,
+    resetConversations: wire.resetConversations,
+    continuation: wire.continuation,
+    deletedConversationIds: wire.deletedConversationIds,
+    closedPromptIds: wire.closedPromptIds,
     conversations: wire.conversations
         .map(conversationSummaryFromWire)
         .toList(growable: false),
     prompts: wire.prompts.map(activePromptFromWire).toList(growable: false),
-    inbox: wire.inbox.map(_inboxCardFromWire).toList(growable: false),
+    inbox: prefix.isEmpty
+        ? wire.inbox.map(_inboxCardFromWire).toList(growable: false)
+        : [_inboxCardFromWire(wire.inbox.single, prefix: prefix)],
   );
 }
 

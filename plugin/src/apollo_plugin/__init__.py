@@ -25,6 +25,7 @@ from apollo_plugin.chat import (
     history,
     rpc_adapter,
     sqlalchemy_store,
+    sync_adapter,
 )
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.commands import domain as commands_domain
@@ -224,7 +225,10 @@ def _build_platform_runtime(
         lambda: session.relay_client,
     )
     event_hub = event_broadcaster.SessionEventHub(pushes=pushes)
-    event_publisher = event_broadcaster.RpcChatEventPublisher(event_hub)
+    index = sync_adapter.ConversationIndex(uuid.uuid4().hex)
+    event_publisher = event_broadcaster.RpcChatEventPublisher(
+        event_hub, invalidate=index.invalidate
+    )
     chat_service_ref: list[chat_domain.ChatService] = []
     prompt_bridge = prompts_hermes.HermesPromptBridge()
     prompt_service = prompts_domain.PromptService(
@@ -249,7 +253,6 @@ def _build_platform_runtime(
         ),
     )
     inbox = _build_inbox(inbox_store, event_hub, conversation_store)
-    read_inbox = inbox_rpc.InboxRpcAdapter(inbox)
     bridge = inbox_bridge.InboxBridge(inbox)
 
     def _on_conversation_deleted(conv_id: str) -> None:
@@ -297,7 +300,6 @@ def _build_platform_runtime(
     chat_service_ref.append(chat_service)
     conversation_rpc_adapter = rpc_adapter.ConversationRpcAdapter(
         conversation_service=conversation_service,
-        active_prompts_provider=prompt_service.list_active_prompts,
         inbox=inbox,
     )
     history_rpc_adapter = rpc_adapter.HistoryRpcAdapter(
@@ -308,7 +310,6 @@ def _build_platform_runtime(
         factory=lambda: event_publisher.build_catchup_events(
             chat_service.snapshot_active_turns(),
             pending_messages=chat_service.pending_messages(),
-            active_prompts=prompt_service.list_active_prompts(),
             timestamp_ms=chat_domain.datetime_to_epoch_ms(_utc_now()),
         ),
     )
@@ -334,14 +335,19 @@ def _build_platform_runtime(
                 get_attachment_handler=chat_handler,
                 stop_handler=chat_handler,
                 cancel_queued_handler=chat_handler,
-                sync_handler=conversation_rpc_adapter,
+                sync_handler=sync_adapter.SyncSession(
+                    index=index,
+                    service=conversation_service,
+                    inbox=inbox,
+                    prompts=prompt_service.list_active_prompts,
+                ),
                 read_conversation_handler=conversation_rpc_adapter,
                 rename_handler=conversation_rpc_adapter,
                 delete_handler=conversation_rpc_adapter,
                 history_handler=history_rpc_adapter,
                 respond_handler=prompt_rpc_adapter,
                 commands_handler=commands_rpc,
-                read_inbox_handler=read_inbox,
+                read_inbox_handler=inbox_rpc.InboxRpcAdapter(inbox),
                 push_handler=push_rpc.PushRpcAdapter(
                     context.authenticated_device, registrations, pushes.acknowledge
                 ),

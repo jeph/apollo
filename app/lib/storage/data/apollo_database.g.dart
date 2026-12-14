@@ -58,6 +58,16 @@ class $ConversationsTableTable extends ConversationsTable
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _remoteReadMessageIdMeta =
+      const VerificationMeta('remoteReadMessageId');
+  @override
+  late final GeneratedColumn<int> remoteReadMessageId = GeneratedColumn<int>(
+    'remote_read_message_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _latestMessagePreviewMeta =
       const VerificationMeta('latestMessagePreview');
   @override
@@ -98,6 +108,7 @@ class $ConversationsTableTable extends ConversationsTable
     emoji,
     latestMessageId,
     lastReadMessageId,
+    remoteReadMessageId,
     latestMessagePreview,
     createdAtMs,
     updatedAtMs,
@@ -146,6 +157,15 @@ class $ConversationsTableTable extends ConversationsTable
         lastReadMessageId.isAcceptableOrUnknown(
           data['last_read_message_id']!,
           _lastReadMessageIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('remote_read_message_id')) {
+      context.handle(
+        _remoteReadMessageIdMeta,
+        remoteReadMessageId.isAcceptableOrUnknown(
+          data['remote_read_message_id']!,
+          _remoteReadMessageIdMeta,
         ),
       );
     }
@@ -209,6 +229,10 @@ class $ConversationsTableTable extends ConversationsTable
         DriftSqlType.int,
         data['${effectivePrefix}last_read_message_id'],
       ),
+      remoteReadMessageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}remote_read_message_id'],
+      ),
       latestMessagePreview: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}latest_message_preview'],
@@ -236,6 +260,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   final String? emoji;
   final int? latestMessageId;
   final int? lastReadMessageId;
+  final int? remoteReadMessageId;
   final String? latestMessagePreview;
   final int createdAtMs;
   final int updatedAtMs;
@@ -245,6 +270,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     this.emoji,
     this.latestMessageId,
     this.lastReadMessageId,
+    this.remoteReadMessageId,
     this.latestMessagePreview,
     required this.createdAtMs,
     required this.updatedAtMs,
@@ -264,6 +290,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     }
     if (!nullToAbsent || lastReadMessageId != null) {
       map['last_read_message_id'] = Variable<int>(lastReadMessageId);
+    }
+    if (!nullToAbsent || remoteReadMessageId != null) {
+      map['remote_read_message_id'] = Variable<int>(remoteReadMessageId);
     }
     if (!nullToAbsent || latestMessagePreview != null) {
       map['latest_message_preview'] = Variable<String>(latestMessagePreview);
@@ -288,6 +317,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       lastReadMessageId: lastReadMessageId == null && nullToAbsent
           ? const Value.absent()
           : Value(lastReadMessageId),
+      remoteReadMessageId: remoteReadMessageId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteReadMessageId),
       latestMessagePreview: latestMessagePreview == null && nullToAbsent
           ? const Value.absent()
           : Value(latestMessagePreview),
@@ -307,6 +339,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       emoji: serializer.fromJson<String?>(json['emoji']),
       latestMessageId: serializer.fromJson<int?>(json['latestMessageId']),
       lastReadMessageId: serializer.fromJson<int?>(json['lastReadMessageId']),
+      remoteReadMessageId: serializer.fromJson<int?>(
+        json['remoteReadMessageId'],
+      ),
       latestMessagePreview: serializer.fromJson<String?>(
         json['latestMessagePreview'],
       ),
@@ -323,6 +358,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       'emoji': serializer.toJson<String?>(emoji),
       'latestMessageId': serializer.toJson<int?>(latestMessageId),
       'lastReadMessageId': serializer.toJson<int?>(lastReadMessageId),
+      'remoteReadMessageId': serializer.toJson<int?>(remoteReadMessageId),
       'latestMessagePreview': serializer.toJson<String?>(latestMessagePreview),
       'createdAtMs': serializer.toJson<int>(createdAtMs),
       'updatedAtMs': serializer.toJson<int>(updatedAtMs),
@@ -335,6 +371,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     Value<String?> emoji = const Value.absent(),
     Value<int?> latestMessageId = const Value.absent(),
     Value<int?> lastReadMessageId = const Value.absent(),
+    Value<int?> remoteReadMessageId = const Value.absent(),
     Value<String?> latestMessagePreview = const Value.absent(),
     int? createdAtMs,
     int? updatedAtMs,
@@ -348,6 +385,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     lastReadMessageId: lastReadMessageId.present
         ? lastReadMessageId.value
         : this.lastReadMessageId,
+    remoteReadMessageId: remoteReadMessageId.present
+        ? remoteReadMessageId.value
+        : this.remoteReadMessageId,
     latestMessagePreview: latestMessagePreview.present
         ? latestMessagePreview.value
         : this.latestMessagePreview,
@@ -365,6 +405,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       lastReadMessageId: data.lastReadMessageId.present
           ? data.lastReadMessageId.value
           : this.lastReadMessageId,
+      remoteReadMessageId: data.remoteReadMessageId.present
+          ? data.remoteReadMessageId.value
+          : this.remoteReadMessageId,
       latestMessagePreview: data.latestMessagePreview.present
           ? data.latestMessagePreview.value
           : this.latestMessagePreview,
@@ -385,6 +428,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           ..write('emoji: $emoji, ')
           ..write('latestMessageId: $latestMessageId, ')
           ..write('lastReadMessageId: $lastReadMessageId, ')
+          ..write('remoteReadMessageId: $remoteReadMessageId, ')
           ..write('latestMessagePreview: $latestMessagePreview, ')
           ..write('createdAtMs: $createdAtMs, ')
           ..write('updatedAtMs: $updatedAtMs')
@@ -399,6 +443,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     emoji,
     latestMessageId,
     lastReadMessageId,
+    remoteReadMessageId,
     latestMessagePreview,
     createdAtMs,
     updatedAtMs,
@@ -412,6 +457,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           other.emoji == this.emoji &&
           other.latestMessageId == this.latestMessageId &&
           other.lastReadMessageId == this.lastReadMessageId &&
+          other.remoteReadMessageId == this.remoteReadMessageId &&
           other.latestMessagePreview == this.latestMessagePreview &&
           other.createdAtMs == this.createdAtMs &&
           other.updatedAtMs == this.updatedAtMs);
@@ -423,6 +469,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
   final Value<String?> emoji;
   final Value<int?> latestMessageId;
   final Value<int?> lastReadMessageId;
+  final Value<int?> remoteReadMessageId;
   final Value<String?> latestMessagePreview;
   final Value<int> createdAtMs;
   final Value<int> updatedAtMs;
@@ -433,6 +480,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     this.emoji = const Value.absent(),
     this.latestMessageId = const Value.absent(),
     this.lastReadMessageId = const Value.absent(),
+    this.remoteReadMessageId = const Value.absent(),
     this.latestMessagePreview = const Value.absent(),
     this.createdAtMs = const Value.absent(),
     this.updatedAtMs = const Value.absent(),
@@ -444,6 +492,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     this.emoji = const Value.absent(),
     this.latestMessageId = const Value.absent(),
     this.lastReadMessageId = const Value.absent(),
+    this.remoteReadMessageId = const Value.absent(),
     this.latestMessagePreview = const Value.absent(),
     required int createdAtMs,
     required int updatedAtMs,
@@ -457,6 +506,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     Expression<String>? emoji,
     Expression<int>? latestMessageId,
     Expression<int>? lastReadMessageId,
+    Expression<int>? remoteReadMessageId,
     Expression<String>? latestMessagePreview,
     Expression<int>? createdAtMs,
     Expression<int>? updatedAtMs,
@@ -468,6 +518,8 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
       if (emoji != null) 'emoji': emoji,
       if (latestMessageId != null) 'latest_message_id': latestMessageId,
       if (lastReadMessageId != null) 'last_read_message_id': lastReadMessageId,
+      if (remoteReadMessageId != null)
+        'remote_read_message_id': remoteReadMessageId,
       if (latestMessagePreview != null)
         'latest_message_preview': latestMessagePreview,
       if (createdAtMs != null) 'created_at_ms': createdAtMs,
@@ -482,6 +534,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     Value<String?>? emoji,
     Value<int?>? latestMessageId,
     Value<int?>? lastReadMessageId,
+    Value<int?>? remoteReadMessageId,
     Value<String?>? latestMessagePreview,
     Value<int>? createdAtMs,
     Value<int>? updatedAtMs,
@@ -493,6 +546,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
       emoji: emoji ?? this.emoji,
       latestMessageId: latestMessageId ?? this.latestMessageId,
       lastReadMessageId: lastReadMessageId ?? this.lastReadMessageId,
+      remoteReadMessageId: remoteReadMessageId ?? this.remoteReadMessageId,
       latestMessagePreview: latestMessagePreview ?? this.latestMessagePreview,
       createdAtMs: createdAtMs ?? this.createdAtMs,
       updatedAtMs: updatedAtMs ?? this.updatedAtMs,
@@ -517,6 +571,9 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     }
     if (lastReadMessageId.present) {
       map['last_read_message_id'] = Variable<int>(lastReadMessageId.value);
+    }
+    if (remoteReadMessageId.present) {
+      map['remote_read_message_id'] = Variable<int>(remoteReadMessageId.value);
     }
     if (latestMessagePreview.present) {
       map['latest_message_preview'] = Variable<String>(
@@ -543,6 +600,7 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
           ..write('emoji: $emoji, ')
           ..write('latestMessageId: $latestMessageId, ')
           ..write('lastReadMessageId: $lastReadMessageId, ')
+          ..write('remoteReadMessageId: $remoteReadMessageId, ')
           ..write('latestMessagePreview: $latestMessagePreview, ')
           ..write('createdAtMs: $createdAtMs, ')
           ..write('updatedAtMs: $updatedAtMs, ')
@@ -3617,6 +3675,270 @@ class InboxReadStateTableCompanion extends UpdateCompanion<InboxReadStateRow> {
   }
 }
 
+class $SyncPositionTableTable extends SyncPositionTable
+    with TableInfo<$SyncPositionTableTable, SyncPositionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncPositionTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _conversationCursorMeta =
+      const VerificationMeta('conversationCursor');
+  @override
+  late final GeneratedColumn<String> conversationCursor =
+      GeneratedColumn<String>(
+        'conversation_cursor',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _inboxRevisionMeta = const VerificationMeta(
+    'inboxRevision',
+  );
+  @override
+  late final GeneratedColumn<int> inboxRevision = GeneratedColumn<int>(
+    'inbox_revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, conversationCursor, inboxRevision];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_position';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncPositionRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('conversation_cursor')) {
+      context.handle(
+        _conversationCursorMeta,
+        conversationCursor.isAcceptableOrUnknown(
+          data['conversation_cursor']!,
+          _conversationCursorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('inbox_revision')) {
+      context.handle(
+        _inboxRevisionMeta,
+        inboxRevision.isAcceptableOrUnknown(
+          data['inbox_revision']!,
+          _inboxRevisionMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SyncPositionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncPositionRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      conversationCursor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conversation_cursor'],
+      ),
+      inboxRevision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}inbox_revision'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncPositionTableTable createAlias(String alias) {
+    return $SyncPositionTableTable(attachedDatabase, alias);
+  }
+}
+
+class SyncPositionRow extends DataClass implements Insertable<SyncPositionRow> {
+  final int id;
+  final String? conversationCursor;
+  final int inboxRevision;
+  const SyncPositionRow({
+    required this.id,
+    this.conversationCursor,
+    required this.inboxRevision,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    if (!nullToAbsent || conversationCursor != null) {
+      map['conversation_cursor'] = Variable<String>(conversationCursor);
+    }
+    map['inbox_revision'] = Variable<int>(inboxRevision);
+    return map;
+  }
+
+  SyncPositionTableCompanion toCompanion(bool nullToAbsent) {
+    return SyncPositionTableCompanion(
+      id: Value(id),
+      conversationCursor: conversationCursor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(conversationCursor),
+      inboxRevision: Value(inboxRevision),
+    );
+  }
+
+  factory SyncPositionRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncPositionRow(
+      id: serializer.fromJson<int>(json['id']),
+      conversationCursor: serializer.fromJson<String?>(
+        json['conversationCursor'],
+      ),
+      inboxRevision: serializer.fromJson<int>(json['inboxRevision']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'conversationCursor': serializer.toJson<String?>(conversationCursor),
+      'inboxRevision': serializer.toJson<int>(inboxRevision),
+    };
+  }
+
+  SyncPositionRow copyWith({
+    int? id,
+    Value<String?> conversationCursor = const Value.absent(),
+    int? inboxRevision,
+  }) => SyncPositionRow(
+    id: id ?? this.id,
+    conversationCursor: conversationCursor.present
+        ? conversationCursor.value
+        : this.conversationCursor,
+    inboxRevision: inboxRevision ?? this.inboxRevision,
+  );
+  SyncPositionRow copyWithCompanion(SyncPositionTableCompanion data) {
+    return SyncPositionRow(
+      id: data.id.present ? data.id.value : this.id,
+      conversationCursor: data.conversationCursor.present
+          ? data.conversationCursor.value
+          : this.conversationCursor,
+      inboxRevision: data.inboxRevision.present
+          ? data.inboxRevision.value
+          : this.inboxRevision,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncPositionRow(')
+          ..write('id: $id, ')
+          ..write('conversationCursor: $conversationCursor, ')
+          ..write('inboxRevision: $inboxRevision')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, conversationCursor, inboxRevision);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncPositionRow &&
+          other.id == this.id &&
+          other.conversationCursor == this.conversationCursor &&
+          other.inboxRevision == this.inboxRevision);
+}
+
+class SyncPositionTableCompanion extends UpdateCompanion<SyncPositionRow> {
+  final Value<int> id;
+  final Value<String?> conversationCursor;
+  final Value<int> inboxRevision;
+  const SyncPositionTableCompanion({
+    this.id = const Value.absent(),
+    this.conversationCursor = const Value.absent(),
+    this.inboxRevision = const Value.absent(),
+  });
+  SyncPositionTableCompanion.insert({
+    this.id = const Value.absent(),
+    this.conversationCursor = const Value.absent(),
+    this.inboxRevision = const Value.absent(),
+  });
+  static Insertable<SyncPositionRow> custom({
+    Expression<int>? id,
+    Expression<String>? conversationCursor,
+    Expression<int>? inboxRevision,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (conversationCursor != null) 'conversation_cursor': conversationCursor,
+      if (inboxRevision != null) 'inbox_revision': inboxRevision,
+    });
+  }
+
+  SyncPositionTableCompanion copyWith({
+    Value<int>? id,
+    Value<String?>? conversationCursor,
+    Value<int>? inboxRevision,
+  }) {
+    return SyncPositionTableCompanion(
+      id: id ?? this.id,
+      conversationCursor: conversationCursor ?? this.conversationCursor,
+      inboxRevision: inboxRevision ?? this.inboxRevision,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (conversationCursor.present) {
+      map['conversation_cursor'] = Variable<String>(conversationCursor.value);
+    }
+    if (inboxRevision.present) {
+      map['inbox_revision'] = Variable<int>(inboxRevision.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncPositionTableCompanion(')
+          ..write('id: $id, ')
+          ..write('conversationCursor: $conversationCursor, ')
+          ..write('inboxRevision: $inboxRevision')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$ApolloDatabase extends GeneratedDatabase {
   _$ApolloDatabase(QueryExecutor e) : super(e);
   $ApolloDatabaseManager get managers => $ApolloDatabaseManager(this);
@@ -3634,6 +3956,8 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
   );
   late final $InboxReadStateTableTable inboxReadStateTable =
       $InboxReadStateTableTable(this);
+  late final $SyncPositionTableTable syncPositionTable =
+      $SyncPositionTableTable(this);
   late final Index idxConversationsUpdatedAt = Index(
     'idx_conversations_updated_at',
     'CREATE INDEX idx_conversations_updated_at ON conversations (updated_at_ms)',
@@ -3666,6 +3990,7 @@ abstract class _$ApolloDatabase extends GeneratedDatabase {
     outboxAttachmentsTable,
     inboxCardsTable,
     inboxReadStateTable,
+    syncPositionTable,
     idxConversationsUpdatedAt,
     idxMessagesConversationOrder,
     idxActivityStepsMessageOrder,
@@ -3705,6 +4030,7 @@ typedef $$ConversationsTableTableCreateCompanionBuilder =
       Value<String?> emoji,
       Value<int?> latestMessageId,
       Value<int?> lastReadMessageId,
+      Value<int?> remoteReadMessageId,
       Value<String?> latestMessagePreview,
       required int createdAtMs,
       required int updatedAtMs,
@@ -3717,6 +4043,7 @@ typedef $$ConversationsTableTableUpdateCompanionBuilder =
       Value<String?> emoji,
       Value<int?> latestMessageId,
       Value<int?> lastReadMessageId,
+      Value<int?> remoteReadMessageId,
       Value<String?> latestMessagePreview,
       Value<int> createdAtMs,
       Value<int> updatedAtMs,
@@ -3786,6 +4113,11 @@ class $$ConversationsTableTableFilterComposer
 
   ColumnFilters<int> get lastReadMessageId => $composableBuilder(
     column: $table.lastReadMessageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get remoteReadMessageId => $composableBuilder(
+    column: $table.remoteReadMessageId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3864,6 +4196,11 @@ class $$ConversationsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get remoteReadMessageId => $composableBuilder(
+    column: $table.remoteReadMessageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get latestMessagePreview => $composableBuilder(
     column: $table.latestMessagePreview,
     builder: (column) => ColumnOrderings(column),
@@ -3905,6 +4242,11 @@ class $$ConversationsTableTableAnnotationComposer
 
   GeneratedColumn<int> get lastReadMessageId => $composableBuilder(
     column: $table.lastReadMessageId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get remoteReadMessageId => $composableBuilder(
+    column: $table.remoteReadMessageId,
     builder: (column) => column,
   );
 
@@ -3987,6 +4329,7 @@ class $$ConversationsTableTableTableManager
                 Value<String?> emoji = const Value.absent(),
                 Value<int?> latestMessageId = const Value.absent(),
                 Value<int?> lastReadMessageId = const Value.absent(),
+                Value<int?> remoteReadMessageId = const Value.absent(),
                 Value<String?> latestMessagePreview = const Value.absent(),
                 Value<int> createdAtMs = const Value.absent(),
                 Value<int> updatedAtMs = const Value.absent(),
@@ -3997,6 +4340,7 @@ class $$ConversationsTableTableTableManager
                 emoji: emoji,
                 latestMessageId: latestMessageId,
                 lastReadMessageId: lastReadMessageId,
+                remoteReadMessageId: remoteReadMessageId,
                 latestMessagePreview: latestMessagePreview,
                 createdAtMs: createdAtMs,
                 updatedAtMs: updatedAtMs,
@@ -4009,6 +4353,7 @@ class $$ConversationsTableTableTableManager
                 Value<String?> emoji = const Value.absent(),
                 Value<int?> latestMessageId = const Value.absent(),
                 Value<int?> lastReadMessageId = const Value.absent(),
+                Value<int?> remoteReadMessageId = const Value.absent(),
                 Value<String?> latestMessagePreview = const Value.absent(),
                 required int createdAtMs,
                 required int updatedAtMs,
@@ -4019,6 +4364,7 @@ class $$ConversationsTableTableTableManager
                 emoji: emoji,
                 latestMessageId: latestMessageId,
                 lastReadMessageId: lastReadMessageId,
+                remoteReadMessageId: remoteReadMessageId,
                 latestMessagePreview: latestMessagePreview,
                 createdAtMs: createdAtMs,
                 updatedAtMs: updatedAtMs,
@@ -6280,6 +6626,188 @@ typedef $$InboxReadStateTableTableProcessedTableManager =
       InboxReadStateRow,
       PrefetchHooks Function()
     >;
+typedef $$SyncPositionTableTableCreateCompanionBuilder =
+    SyncPositionTableCompanion Function({
+      Value<int> id,
+      Value<String?> conversationCursor,
+      Value<int> inboxRevision,
+    });
+typedef $$SyncPositionTableTableUpdateCompanionBuilder =
+    SyncPositionTableCompanion Function({
+      Value<int> id,
+      Value<String?> conversationCursor,
+      Value<int> inboxRevision,
+    });
+
+class $$SyncPositionTableTableFilterComposer
+    extends Composer<_$ApolloDatabase, $SyncPositionTableTable> {
+  $$SyncPositionTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get conversationCursor => $composableBuilder(
+    column: $table.conversationCursor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get inboxRevision => $composableBuilder(
+    column: $table.inboxRevision,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncPositionTableTableOrderingComposer
+    extends Composer<_$ApolloDatabase, $SyncPositionTableTable> {
+  $$SyncPositionTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get conversationCursor => $composableBuilder(
+    column: $table.conversationCursor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get inboxRevision => $composableBuilder(
+    column: $table.inboxRevision,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncPositionTableTableAnnotationComposer
+    extends Composer<_$ApolloDatabase, $SyncPositionTableTable> {
+  $$SyncPositionTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get conversationCursor => $composableBuilder(
+    column: $table.conversationCursor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get inboxRevision => $composableBuilder(
+    column: $table.inboxRevision,
+    builder: (column) => column,
+  );
+}
+
+class $$SyncPositionTableTableTableManager
+    extends
+        RootTableManager<
+          _$ApolloDatabase,
+          $SyncPositionTableTable,
+          SyncPositionRow,
+          $$SyncPositionTableTableFilterComposer,
+          $$SyncPositionTableTableOrderingComposer,
+          $$SyncPositionTableTableAnnotationComposer,
+          $$SyncPositionTableTableCreateCompanionBuilder,
+          $$SyncPositionTableTableUpdateCompanionBuilder,
+          (
+            SyncPositionRow,
+            BaseReferences<
+              _$ApolloDatabase,
+              $SyncPositionTableTable,
+              SyncPositionRow
+            >,
+          ),
+          SyncPositionRow,
+          PrefetchHooks Function()
+        > {
+  $$SyncPositionTableTableTableManager(
+    _$ApolloDatabase db,
+    $SyncPositionTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncPositionTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncPositionTableTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncPositionTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String?> conversationCursor = const Value.absent(),
+                Value<int> inboxRevision = const Value.absent(),
+              }) => SyncPositionTableCompanion(
+                id: id,
+                conversationCursor: conversationCursor,
+                inboxRevision: inboxRevision,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String?> conversationCursor = const Value.absent(),
+                Value<int> inboxRevision = const Value.absent(),
+              }) => SyncPositionTableCompanion.insert(
+                id: id,
+                conversationCursor: conversationCursor,
+                inboxRevision: inboxRevision,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SyncPositionTableTable, SyncPositionRow>(table),
+                  BaseReferences<
+                    _$ApolloDatabase,
+                    $SyncPositionTableTable,
+                    SyncPositionRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncPositionTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$ApolloDatabase,
+      $SyncPositionTableTable,
+      SyncPositionRow,
+      $$SyncPositionTableTableFilterComposer,
+      $$SyncPositionTableTableOrderingComposer,
+      $$SyncPositionTableTableAnnotationComposer,
+      $$SyncPositionTableTableCreateCompanionBuilder,
+      $$SyncPositionTableTableUpdateCompanionBuilder,
+      (
+        SyncPositionRow,
+        BaseReferences<
+          _$ApolloDatabase,
+          $SyncPositionTableTable,
+          SyncPositionRow
+        >,
+      ),
+      SyncPositionRow,
+      PrefetchHooks Function()
+    >;
 
 class $ApolloDatabaseManager {
   final _$ApolloDatabase _db;
@@ -6301,4 +6829,6 @@ class $ApolloDatabaseManager {
       $$InboxCardsTableTableTableManager(_db, _db.inboxCardsTable);
   $$InboxReadStateTableTableTableManager get inboxReadStateTable =>
       $$InboxReadStateTableTableTableManager(_db, _db.inboxReadStateTable);
+  $$SyncPositionTableTableTableManager get syncPositionTable =>
+      $$SyncPositionTableTableTableManager(_db, _db.syncPositionTable);
 }

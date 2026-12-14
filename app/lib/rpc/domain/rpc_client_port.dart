@@ -63,7 +63,12 @@ abstract interface class ApolloRpcClient {
     bool cancel = false,
   });
 
-  Future<SyncSnapshot> sync();
+  Future<SyncSnapshot> sync({
+    int inboxRevision = 0,
+    String? conversationCursor,
+    List<String> knownPromptIds = const [],
+    int? continuation,
+  });
 
   Future<List<RpcSlashCommand>> commands();
 

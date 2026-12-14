@@ -268,6 +268,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   ChatException? syncError;
   Completer<void>? pendingConnect;
   Completer<ChatSyncSnapshot>? pendingSync;
+  Future<ChatSyncSnapshot> Function(int, String?, List<String>, int?)? onSync;
   ChatException? commandsError;
   ChatException? renameError;
   ChatException? deleteError;
@@ -549,8 +550,21 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   @override
-  Future<ChatSyncSnapshot> sync() async {
+  Future<ChatSyncSnapshot> sync({
+    int inboxRevision = 0,
+    String? conversationCursor,
+    List<String> knownPromptIds = const [],
+    int? continuation,
+  }) async {
     syncCount += 1;
+    if (onSync case final callback?) {
+      return await callback(
+        inboxRevision,
+        conversationCursor,
+        knownPromptIds,
+        continuation,
+      );
+    }
     if (pendingSync case final pending?) {
       return await pending.future;
     }
@@ -559,7 +573,12 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     }
     return ChatSyncSnapshot(
       conversations: syncedConversations,
-      prompts: syncedPrompts,
+      prompts: syncedPrompts
+          .where((prompt) => !knownPromptIds.contains(prompt.promptId))
+          .toList(),
+      closedPromptIds: knownPromptIds
+          .where((id) => !syncedPrompts.any((prompt) => prompt.promptId == id))
+          .toList(),
       inbox: syncedInbox,
     );
   }

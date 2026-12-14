@@ -28,6 +28,14 @@ import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 
 import '../support/memory_transport.dart';
 
+const Map<String, Object> _syncMetadata = {
+  'conversation_cursor': 'epoch:1',
+  'inbox_revision': 0,
+  'reset_conversations': true,
+  'deleted_conversation_ids': <String>[],
+  'closed_prompt_ids': <String>[],
+};
+
 const Map<String, Object> _completedTool = {
   'conversation_id': 'trip',
   'step_id': 's',
@@ -76,10 +84,10 @@ Future<({json_rpc_2.Peer peer, Future<void> done})> _startFakeNoiseRpcServer({
 }
 
 Map<String, Object> _hello(json_rpc_2.Parameters _) => const {
-  'protocol_version': 1,
+  'protocol_version': apolloProtocolVersion,
   'plugin_version': '0.1.0',
   'min_protocol_version': 1,
-  'max_protocol_version': 1,
+  'max_protocol_version': apolloProtocolVersion,
 };
 
 Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
@@ -863,6 +871,7 @@ void main() {
               {'conversation_id': 'legacy', ...timestamps},
             ],
             'prompts': <Object>[],
+            ..._syncMetadata,
             'inbox': <Object>[],
           },
         );
@@ -923,6 +932,35 @@ void main() {
       conversationId: 'conv-42',
     );
 
+    test(
+      'should join report fragments before exposing the new revision',
+      () async {
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod(rpcMethodSync, (json_rpc_2.Parameters params) {
+            final args = params.asMap;
+            return {
+              ..._syncMetadata,
+              'conversations': <Object>[],
+              'prompts': <Object>[],
+              if (args['continuation'] == null) ...{
+                'inbox': <Object>[],
+                'inbox_prefix': 'Rain ',
+                'continuation': 1,
+              } else ...{
+                'inbox': [
+                  {...card, 'content': 'tomorrow'},
+                ],
+                'inbox_revision': 42,
+              },
+            };
+          });
+        });
+        final page = await gateway.client.sync();
+        expect(page.inbox, [expected]);
+        expect(page.inboxRevision, 42);
+      },
+    );
+
     test('should sync read cards with their linked conversation', () async {
       final gateway = await _connectChat((peer) {
         peer.registerMethod(
@@ -930,6 +968,7 @@ void main() {
           (json_rpc_2.Parameters _) => const {
             'conversations': <Object?>[],
             'prompts': <Object?>[],
+            ..._syncMetadata,
             'inbox': [card],
           },
         );
@@ -1039,6 +1078,7 @@ void main() {
               },
             ],
             'prompts': <Object>[],
+            ..._syncMetadata,
             'inbox': <Object>[],
           },
         );
@@ -1189,7 +1229,7 @@ void main() {
                   'protocol_version': version,
                   'plugin_version': '0.1.0',
                   'min_protocol_version': 1,
-                  'max_protocol_version': 1,
+                  'max_protocol_version': apolloProtocolVersion,
                 };
               })
               ..registerMethod(rpcMethodPair, (json_rpc_2.Parameters params) {
@@ -1231,10 +1271,10 @@ void main() {
           connected.helloInfo,
           equals(
             const HelloInfo(
-              protocolVersion: 1,
+              protocolVersion: apolloProtocolVersion,
               pluginVersion: '0.1.0',
               minProtocolVersion: 1,
-              maxProtocolVersion: 1,
+              maxProtocolVersion: apolloProtocolVersion,
             ),
           ),
         );
@@ -1287,10 +1327,10 @@ void main() {
           peer
             ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
               return {
-                'protocol_version': 1,
+                'protocol_version': apolloProtocolVersion,
                 'plugin_version': '0.1.0',
                 'min_protocol_version': 1,
-                'max_protocol_version': 1,
+                'max_protocol_version': apolloProtocolVersion,
               };
             })
             ..registerMethod(rpcMethodSend, (json_rpc_2.Parameters params) {
@@ -1480,10 +1520,10 @@ void main() {
                 });
             });
             return {
-              'protocol_version': 1,
+              'protocol_version': apolloProtocolVersion,
               'plugin_version': '0.1.0',
               'min_protocol_version': 1,
-              'max_protocol_version': 1,
+              'max_protocol_version': apolloProtocolVersion,
             };
           });
         },
@@ -1612,10 +1652,10 @@ void main() {
           peer
             ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
               return {
-                'protocol_version': 1,
+                'protocol_version': apolloProtocolVersion,
                 'plugin_version': '0.1.0',
                 'min_protocol_version': 1,
-                'max_protocol_version': 1,
+                'max_protocol_version': apolloProtocolVersion,
               };
             })
             ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
@@ -1632,6 +1672,7 @@ void main() {
                   },
                 ],
                 'prompts': <Object>[],
+                ..._syncMetadata,
                 'inbox': <Object>[],
               };
             })
@@ -1714,6 +1755,7 @@ void main() {
         snapshot,
         equals(
           SyncSnapshot(
+            conversationCursor: 'epoch:1',
             conversations: const [
               RpcConversationSummary(
                 conversationId: 'conv-1',
@@ -1800,10 +1842,10 @@ void main() {
           peer
             ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters params) {
               return {
-                'protocol_version': 1,
+                'protocol_version': apolloProtocolVersion,
                 'plugin_version': '0.1.0',
                 'min_protocol_version': 1,
-                'max_protocol_version': 1,
+                'max_protocol_version': apolloProtocolVersion,
               };
             })
             ..registerMethod(rpcMethodHistory, (json_rpc_2.Parameters params) {
@@ -1978,15 +2020,16 @@ void main() {
           peer
             ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters params) {
               return {
-                'protocol_version': 1,
+                'protocol_version': apolloProtocolVersion,
                 'plugin_version': '0.1.0',
                 'min_protocol_version': 1,
-                'max_protocol_version': 1,
+                'max_protocol_version': apolloProtocolVersion,
               };
             })
             ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
               return {
                 'conversations': const <Object?>[],
+                ..._syncMetadata,
                 'inbox': const <Object?>[],
                 'prompts': [
                   {
@@ -2214,10 +2257,10 @@ void main() {
           peer
             ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
               return {
-                'protocol_version': 1,
+                'protocol_version': apolloProtocolVersion,
                 'plugin_version': '0.1.0',
                 'min_protocol_version': 1,
-                'max_protocol_version': 1,
+                'max_protocol_version': apolloProtocolVersion,
               };
             })
             ..registerMethod(rpcMethodCommands, (json_rpc_2.Parameters _) {

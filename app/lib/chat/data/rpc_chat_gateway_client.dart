@@ -203,9 +203,19 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
-  Future<ChatSyncSnapshot> sync() {
+  Future<ChatSyncSnapshot> sync({
+    int inboxRevision = 0,
+    String? conversationCursor,
+    List<String> knownPromptIds = const [],
+    int? continuation,
+  }) {
     return _runSessionCall((session) async {
-      final snapshot = await session.client.sync();
+      final snapshot = await session.client.sync(
+        inboxRevision: inboxRevision,
+        conversationCursor: conversationCursor,
+        knownPromptIds: knownPromptIds,
+        continuation: continuation,
+      );
       final summaries = <ChatConversationSummary>[];
       for (final item in snapshot.conversations) {
         if (!isValidConversationId(item.conversationId)) {
@@ -235,6 +245,12 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         for (final prompt in snapshot.prompts) ?_mapActivePrompt(prompt),
       ];
       return ChatSyncSnapshot(
+        conversationCursor: snapshot.conversationCursor,
+        inboxRevision: snapshot.inboxRevision,
+        resetConversations: snapshot.resetConversations,
+        continuation: snapshot.continuation,
+        deletedConversationIds: snapshot.deletedConversationIds,
+        closedPromptIds: snapshot.closedPromptIds,
         conversations: summaries,
         prompts: prompts,
         inbox: snapshot.inbox,

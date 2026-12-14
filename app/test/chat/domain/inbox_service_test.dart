@@ -27,6 +27,57 @@ void main() {
   );
 
   group('ChatService Inbox', () {
+    test(
+      'should resume after a broken page without losing unchanged chats',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        final summary = ChatConversationSummary(
+          conversationId: 'keep',
+          createdAt: stack.clock.now(),
+          updatedAt: stack.clock.now(),
+        );
+        stack.gatewayClient.onSync = (_, _, _, _) async => ChatSyncSnapshot(
+          conversations: [summary],
+          conversationCursor: 'a:1',
+        );
+        await stack.service.connect(target);
+        stack.gatewayClient.onSync = (revision, cursor, _, continuation) async {
+          expect(cursor, 'a:1');
+          if (continuation != null) {
+            throw const ChatGatewayUnavailableException('interrupted');
+          }
+          return ChatSyncSnapshot(
+            conversations: const [],
+            conversationCursor: 'a:2',
+            inbox: [card(1)],
+            inboxRevision: 1,
+            continuation: 7,
+          );
+        };
+        await expectLater(
+          stack.service.syncConversations(),
+          throwsA(isA<ChatGatewayUnavailableException>()),
+        );
+        expect(await stack.localStore.syncPosition(), (
+          conversationCursor: 'a:1',
+          inboxRevision: 1,
+        ));
+        stack.gatewayClient.onSync = (revision, cursor, _, continuation) async {
+          expect((revision, cursor, continuation), (1, 'a:1', null));
+          return ChatSyncSnapshot(
+            conversations: const [],
+            conversationCursor: 'a:2',
+            resetConversations: false,
+            inbox: [card(2)],
+            inboxRevision: 2,
+          );
+        };
+        await stack.service.syncConversations();
+        expect(await stack.service.watchInbox().first, [card(1), card(2)]);
+        expect((await stack.conversations.listAll()).single.id, 'keep');
+      },
+    );
     test('should preserve a newer thread link received during sync', () async {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);

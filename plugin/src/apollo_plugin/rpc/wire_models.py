@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import enum
+import json
 from typing import Annotated, TypeAlias, TypeVar
 
 import pydantic
@@ -9,8 +10,11 @@ import pydantic
 from apollo_plugin.chat import activity
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.shared import schema
+
+PAGE_BUDGET = noise_domain.DEFAULT_MAX_MESSAGE_BYTES - 1024
 
 REASON_UNSUPPORTED_PROTOCOL_VERSION = "unsupported_protocol_version"
 REASON_PAIRING_UNAVAILABLE = "pairing_unavailable"
@@ -33,6 +37,15 @@ class ApolloWireModel(pydantic.BaseModel):
         strict=True,
         json_schema_serialization_defaults_required=True,
     )
+
+
+def fits_page(result: ApolloWireModel) -> bool:
+    remaining = PAGE_BUDGET
+    for part in json.JSONEncoder().iterencode(result.model_dump(mode="json")):
+        remaining -= len(part)
+        if remaining < 0:
+            return False
+    return True
 
 
 class WireTurnStatus(enum.StrEnum):
@@ -302,7 +315,14 @@ class ConversationSummaryWire(ApolloWireModel):
 
 
 class SyncParams(ApolloWireModel):
-    pass
+    inbox_revision: int = pydantic.Field(ge=0, le=2**63 - 1)
+    conversation_cursor: str | None = pydantic.Field(
+        default=None, max_length=128, exclude_if=lambda value: value is None
+    )
+    known_prompt_ids: list[str] = pydantic.Field(default_factory=list)
+    continuation: int | None = pydantic.Field(
+        default=None, gt=0, exclude_if=lambda value: value is None
+    )
 
 
 class PromptChoiceWire(ApolloWireModel):
@@ -456,6 +476,17 @@ class InboxCardWire(_AcknowledgableEvent):
 
 
 class SyncResult(ApolloWireModel):
+    conversation_cursor: str
+    inbox_revision: int
+    reset_conversations: bool
+    continuation: int | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    deleted_conversation_ids: list[str]
+    closed_prompt_ids: list[str]
+    inbox_prefix: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     conversations: list[ConversationSummaryWire]
     prompts: list[PromptEventParams] = pydantic.Field(default_factory=list)
     inbox: list[InboxCardWire] = pydantic.Field(default_factory=list)
@@ -795,8 +826,12 @@ def stop_result_from_domain(response: rpc_domain.StopResponse) -> StopResult:
 
 
 def sync_params_to_domain(params: SyncParams) -> rpc_domain.SyncRequest:
-    del params
-    return rpc_domain.SyncRequest()
+    return rpc_domain.SyncRequest(
+        inbox_revision=params.inbox_revision,
+        conversation_cursor=params.conversation_cursor,
+        known_prompt_ids=tuple(params.known_prompt_ids),
+        continuation=params.continuation,
+    )
 
 
 def _conversation_summary_from_domain(
@@ -957,6 +992,13 @@ def inbox_card_from_domain(card: rpc_domain.InboxCard) -> InboxCardWire:
 
 def sync_result_from_domain(response: rpc_domain.SyncResponse) -> SyncResult:
     return SyncResult(
+        conversation_cursor=response.conversation_cursor,
+        inbox_revision=response.inbox_revision,
+        reset_conversations=response.reset_conversations,
+        continuation=response.continuation,
+        deleted_conversation_ids=list(response.deleted_conversation_ids),
+        closed_prompt_ids=list(response.closed_prompt_ids),
+        inbox_prefix=response.inbox_prefix,
         conversations=[
             _conversation_summary_from_domain(item) for item in response.conversations
         ],

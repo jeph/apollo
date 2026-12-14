@@ -950,6 +950,90 @@ void main() {
     });
 
     test(
+      'should remember live read confirmations for omitted threads',
+      () async {
+        await localStore.reconcileSyncedConversations([
+          ChatConversationSummary(
+            conversationId: 'trip',
+            latestMessageId: 8,
+            lastReadMessageId: 2,
+            createdAt: _utc(1),
+            updatedAt: _utc(8),
+          ),
+        ], nextCursor: 'one');
+        await conversations.markRead('trip', lastReadMessageId: 5);
+        await localStore.reconcileSyncedConversations(
+          const [],
+          deletedConversationIds: const {},
+          readsDuringSync: const {'trip': 6},
+          nextCursor: 'two',
+        );
+
+        final result = await localStore.reconcileSyncedConversations(
+          const [],
+          deletedConversationIds: const {},
+          nextCursor: 'three',
+        );
+
+        expect(result.pendingReads, isEmpty);
+        expect(result.readPositions, {'trip': 6});
+        expect((await conversations.findById('trip'))!.lastReadMessageId, 6);
+      },
+    );
+
+    test(
+      'should only delete explicit, unprotected threads from a delta',
+      () async {
+        ChatConversationSummary summary(String id) => ChatConversationSummary(
+          conversationId: id,
+          title: 'Thread $id',
+          createdAt: _utc(10),
+          updatedAt: _utc(20),
+        );
+        await localStore.reconcileSyncedConversations([
+          summary('omitted'),
+          summary('deleted'),
+          summary('active'),
+          summary('emoji'),
+        ], nextCursor: 'one');
+        final queued = OutboxMessage(
+          clientMessageId: 'pending',
+          conversationId: 'offline',
+          text: 'Not sent',
+          createdAt: _utc(30),
+          updatedAt: _utc(30),
+        );
+        await localStore.enqueueLocalMessage(
+          outboxMessage: queued,
+          conversationCreatedAt: _utc(30),
+        );
+
+        final result = await localStore.reconcileSyncedConversations(
+          [summary('new')],
+          deletedConversationIds: const {
+            'deleted',
+            'active',
+            'emoji',
+            'offline',
+          },
+          updatedDuringSync: const {'active'},
+          emojiUpdatesDuringSync: const {'emoji'},
+          nextCursor: 'two',
+        );
+
+        expect(result.deletedIds, {'deleted'});
+        expect((await conversations.listAll()).map((c) => c.id), [
+          'offline',
+          'active',
+          'emoji',
+          'new',
+          'omitted',
+        ]);
+        expect(await outbox.listPending(), [queued]);
+      },
+    );
+
+    test(
       'should refresh and clear previews without marking messages read',
       () async {
         ChatConversationSummary summary(int? id, String? preview) =>

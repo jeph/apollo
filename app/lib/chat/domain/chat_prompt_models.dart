@@ -637,13 +637,28 @@ final class ChatRespondReceipt {
 final class ChatSyncSnapshot {
   new({
     required List<ChatConversationSummary> conversations,
+    this.conversationCursor,
+    this.inboxRevision = 0,
+    this.resetConversations = true,
+    this.continuation,
+    List<String> deletedConversationIds = const [],
+    List<String> closedPromptIds = const [],
     List<ChatActivePrompt> prompts = const [],
     List<InboxCard> inbox = const [],
   }) : conversations = List<ChatConversationSummary>.unmodifiable(
          conversations,
        ),
        prompts = List<ChatActivePrompt>.unmodifiable(prompts),
-       inbox = List<InboxCard>.unmodifiable(inbox);
+       inbox = List<InboxCard>.unmodifiable(inbox),
+       deletedConversationIds = List.unmodifiable(deletedConversationIds),
+       closedPromptIds = List.unmodifiable(closedPromptIds);
+
+  final String? conversationCursor;
+  final int inboxRevision;
+  final bool resetConversations;
+  final int? continuation;
+  final List<String> deletedConversationIds;
+  final List<String> closedPromptIds;
 
   final List<ChatConversationSummary> conversations;
   final List<ChatActivePrompt> prompts;
@@ -655,6 +670,12 @@ final class ChatSyncSnapshot {
       return true;
     }
     return other is ChatSyncSnapshot &&
+        conversationCursor == other.conversationCursor &&
+        inboxRevision == other.inboxRevision &&
+        resetConversations == other.resetConversations &&
+        continuation == other.continuation &&
+        listsEqual(deletedConversationIds, other.deletedConversationIds) &&
+        listsEqual(closedPromptIds, other.closedPromptIds) &&
         listsEqual(conversations, other.conversations) &&
         listsEqual(prompts, other.prompts) &&
         listsEqual(inbox, other.inbox);
@@ -665,5 +686,11 @@ final class ChatSyncSnapshot {
     Object.hashAll(conversations),
     Object.hashAll(prompts),
     Object.hashAll(inbox),
+    conversationCursor,
+    inboxRevision,
+    resetConversations,
+    continuation,
+    Object.hashAll(deletedConversationIds),
+    Object.hashAll(closedPromptIds),
   );
 }

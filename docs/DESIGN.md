@@ -73,10 +73,12 @@ App  <-- Noise, end to end -->  Hermes plugin
 
 ### Syncing
 
+The app and plugin negotiate RPC protocol 2 before syncing. Upgrade them together. During alpha, the schema change recreates Apollo's local tables on both ends. Save any Inbox reports you need and send queued messages before upgrading.
+
 Each stored message has an ID from Hermes that only goes up. Sync uses these IDs, not timestamps: two messages can share a timestamp, and clocks can change.
 
-1. On connect, the plugin sends one line per conversation: its ID, its title and the ID of its latest message. No messages.
-2. The app compares each line with its cache. Where the latest ID matches, nothing is fetched.
+1. On connect, the app sends its saved conversation cursor and Inbox revision along with the IDs of prompts it still holds. The plugin returns pages of changed summaries, deleted conversation IDs, changed cards, new prompts and closed prompt IDs. A page can contain only part of a large report.
+2. The app saves each complete Inbox page and its revision together. Changes to read status and reply links also advance that revision. The app applies conversation changes only after the last page. On first sync, after a plugin restart or when the cursor is too old, it reconciles the full list of conversations. The Inbox checkpoint survives plugin restarts.
 3. For a conversation that moved on, the app asks for everything after the last ID it holds. It does this in the background right after connecting, so opening the conversation is instant.
 4. For a conversation not on the phone, the app fetches the newest page when it is opened, and older pages on scrolling up.
 5. While connected, new messages arrive live and go straight into the cache.
@@ -90,7 +92,7 @@ What can change an older message:
 
 - Hermes compacts a long conversation, replacing old messages with a summary.
 - A message is undone or retried, which removes the end of a conversation. Hermes keeps the removed messages in its store, marked as removed.
-- A conversation is deleted. This arrives as an event, or shows as missing from the list on connect.
+- A conversation is deleted. The app receives a live event or the deletion on its next sync.
 - Not checked: whether Hermes ever rewrites a stored message's text in place. The fingerprint covers it either way.
 
 Read from the Hermes source at commit `5c4ff01`, not run: row IDs are the store's ordering key, and a message's first ID survives compaction (`TranscriptCursor`).
@@ -393,7 +395,7 @@ Calls from the app:
 |---|---|
 | `pair` | First connection only: name the phone and receive its device ID, its secret and its preview key |
 | `hello` | Every connection: protocol version |
-| `sync` | The list of conversations with title and latest activity, new Inbox cards, and any question or approval still waiting |
+| `sync` | Pages of changes to conversation summaries, Inbox cards and pending prompts since the app last synced |
 | `history` | One conversation's messages and steps. Either everything after a given message, or one page with the app's fingerprint of it, answered with "nothing changed" or the fresh page |
 | `send` | A message for a conversation |
 | `respond` | The answer to a question, an approval or a menu, including Skip and Cancel |

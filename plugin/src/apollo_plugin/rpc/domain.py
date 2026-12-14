@@ -10,9 +10,9 @@ if TYPE_CHECKING:
 
     from apollo_plugin.chat import attachments as media
 
-PROTOCOL_VERSION = 1
-MIN_SUPPORTED_PROTOCOL_VERSION = 1
-MAX_SUPPORTED_PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
+MIN_SUPPORTED_PROTOCOL_VERSION = PROTOCOL_VERSION
+MAX_SUPPORTED_PROTOCOL_VERSION = PROTOCOL_VERSION
 MAX_DEVICE_NAME_LENGTH = 128
 
 METHOD_HELLO = "hello"
@@ -224,7 +224,10 @@ class ConversationSummary:
 
 @dataclasses.dataclass(frozen=True)
 class SyncRequest:
-    pass
+    inbox_revision: int
+    conversation_cursor: str | None = None
+    known_prompt_ids: tuple[str, ...] = ()
+    continuation: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -342,7 +345,14 @@ class InboxCard:
 
 @dataclasses.dataclass(frozen=True)
 class SyncResponse:
-    conversations: tuple[ConversationSummary, ...]
+    conversation_cursor: str
+    inbox_revision: int
+    reset_conversations: bool
+    continuation: int | None = None
+    deleted_conversation_ids: tuple[str, ...] = ()
+    closed_prompt_ids: tuple[str, ...] = ()
+    inbox_prefix: str | None = dataclasses.field(default=None, repr=False)
+    conversations: tuple[ConversationSummary, ...] = ()
     prompts: tuple[PendingPrompt, ...] = ()
     inbox: tuple[InboxCard, ...] = ()
 

@@ -310,8 +310,47 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
-  Future<SyncSnapshot> sync() {
-    return _callTyped(WireRequest.sync(SyncParams()).map(syncSnapshotFromWire));
+  Future<SyncSnapshot> sync({
+    int inboxRevision = 0,
+    String? conversationCursor,
+    List<String> knownPromptIds = const [],
+    int? continuation,
+  }) async {
+    var page = await _callTyped(
+      WireRequest.sync(
+        SyncParams(
+          inboxRevision: inboxRevision,
+          conversationCursor: conversationCursor,
+          knownPromptIds: knownPromptIds,
+          continuation: continuation,
+        ),
+      ),
+    );
+    if (page.inboxPrefix == null) return syncSnapshotFromWire(page);
+    final prefix = StringBuffer();
+    var previous = continuation ?? 0;
+    while (page.inboxPrefix != null) {
+      final fragment = page.inboxPrefix!;
+      final next = page.continuation;
+      if (next == null || next <= previous || fragment.isEmpty) {
+        throw const RpcTransportException('Invalid Inbox continuation');
+      }
+      prefix.write(fragment);
+      previous = next;
+      page = await _callTyped(
+        WireRequest.sync(
+          SyncParams(
+            inboxRevision: inboxRevision,
+            knownPromptIds: const [],
+            continuation: next,
+          ),
+        ),
+      );
+    }
+    if (page.inbox.length != 1) {
+      throw const RpcTransportException('Missing Inbox card after fragment');
+    }
+    return syncSnapshotFromWire(page, prefix: prefix.toString());
   }
 
   @override

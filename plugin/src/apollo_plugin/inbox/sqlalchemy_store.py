@@ -12,12 +12,17 @@ from apollo_plugin.inbox import domain as inbox_domain
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Sequence
 
 
 class InboxCardRow(sqlalchemy_db.ApolloSqlBase):
     __tablename__ = "inbox_cards"
-    __table_args__ = ({"sqlite_autoincrement": True},)
+    __table_args__ = (
+        sqlalchemy.Index(
+            "inbox_unread", "card_id", sqlite_where=sqlalchemy.text("is_read IS 0")
+        ),
+        {"sqlite_autoincrement": True},
+    )
 
     card_id: sa_orm.Mapped[int] = cast(
         "sa_orm.Mapped[int]",
@@ -38,6 +43,29 @@ class InboxCardRow(sqlalchemy_db.ApolloSqlBase):
             unique=True,
         ),
     )
+
+
+class _InboxCardRevision(sqlalchemy_db.ApolloSqlBase):
+    __tablename__ = "inbox_card_revisions"
+    __table_args__ = ({"sqlite_autoincrement": True},)
+
+    revision: sa_orm.Mapped[int] = cast(
+        "sa_orm.Mapped[int]", sa_orm.mapped_column(primary_key=True)
+    )
+    card_id: sa_orm.Mapped[int] = cast(
+        "sa_orm.Mapped[int]",
+        sa_orm.mapped_column(sqlalchemy.ForeignKey(InboxCardRow.card_id), unique=True),
+    )
+
+
+def _record_changes(
+    session: sa_orm.Session, cards: Sequence[inbox_domain.InboxCard]
+) -> None:
+    if cards:
+        session.execute(
+            sqlalchemy.insert(_InboxCardRevision).prefix_with("OR REPLACE"),
+            [{"card_id": card.card_id} for card in cards],
+        )
 
 
 def _to_card(row: InboxCardRow) -> inbox_domain.InboxCard:
@@ -82,7 +110,9 @@ class SqlAlchemyInboxStore:
         with self._transaction() as session:
             session.add(row)
             session.flush()
-            return _to_card(row)
+            card = _to_card(row)
+            _record_changes(session, (card,))
+            return card
 
     def get(self, card_id: int) -> inbox_domain.InboxCard | None:
         with self._transaction() as session:
@@ -100,14 +130,36 @@ class SqlAlchemyInboxStore:
             row = session.scalar(statement)
             return None if row is None else _to_card(row)
 
-    def list_cards(self, *, after_id: int = 0) -> tuple[inbox_domain.InboxCard, ...]:
+    def list_cards(
+        self, *, after_id: int = 0, limit: int | None = None
+    ) -> tuple[inbox_domain.InboxCard, ...]:
         statement = (
             sqlalchemy.select(InboxCardRow)
             .where(InboxCardRow.card_id > after_id)
             .order_by(InboxCardRow.card_id)
+            .limit(limit)
         )
         with self._transaction() as session:
             return tuple(_to_card(row) for row in session.scalars(statement))
+
+    def changes(
+        self, *, after_revision: int, limit: int
+    ) -> tuple[tuple[int, inbox_domain.InboxCard], ...]:
+        statement = (
+            sqlalchemy.select(_InboxCardRevision.revision, InboxCardRow)
+            .join_from(_InboxCardRevision, InboxCardRow)
+            .options(
+                sa_orm.with_expression(InboxCardRow.raw_content, sqlalchemy.null())
+            )
+            .where(_InboxCardRevision.revision > after_revision)
+            .order_by(_InboxCardRevision.revision)
+            .limit(limit)
+        )
+        with self._transaction() as session:
+            return tuple(
+                (revision, _to_card(row))
+                for revision, row in session.execute(statement)
+            )
 
     def latest_id(self) -> int:
         statement = sqlalchemy.select(sqlalchemy.func.max(InboxCardRow.card_id))
@@ -124,8 +176,9 @@ class SqlAlchemyInboxStore:
         )
         with self._transaction() as session:
             cards = [_to_card(row) for row in session.scalars(statement)]
-        cards.sort(key=operator.attrgetter("card_id"))
-        return tuple(cards)
+            cards.sort(key=operator.attrgetter("card_id"))
+            _record_changes(session, cards)
+            return tuple(cards)
 
     def mark_replied(
         self,
@@ -142,7 +195,9 @@ class SqlAlchemyInboxStore:
             .returning(InboxCardRow)
         )
         with self._transaction() as session:
-            return _to_card(session.scalars(statement).one())
+            card = _to_card(session.scalars(statement).one())
+            _record_changes(session, (card,))
+            return card
 
     def unlink_conversation(
         self,
@@ -156,4 +211,8 @@ class SqlAlchemyInboxStore:
         )
         with self._transaction() as session:
             row = session.scalars(statement).one_or_none()
-            return None if row is None else _to_card(row)
+            if row is None:
+                return None
+            card = _to_card(row)
+            _record_changes(session, (card,))
+            return card

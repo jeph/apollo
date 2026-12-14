@@ -615,7 +615,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Update Apollo to keep talking'), findsOneWidget);
-        expect(find.text('protocol 1'), findsOneWidget);
+        expect(find.text('protocol 2'), findsOneWidget);
         expect(find.text('protocol 4'), findsOneWidget);
       },
     );

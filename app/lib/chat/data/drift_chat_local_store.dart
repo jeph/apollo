@@ -28,11 +28,51 @@ final class DriftChatLocalStore implements ChatLocalStore {
   final DriftOutboxRepository _outbox;
 
   @override
+  Future<({String? conversationCursor, int inboxRevision})>
+  syncPosition() async {
+    final position = await _db.select(_db.syncPositionTable).getSingleOrNull();
+    return (
+      conversationCursor: position?.conversationCursor,
+      inboxRevision: position?.inboxRevision ?? 0,
+    );
+  }
+
+  Future<void> _savePosition({
+    Value<String?> conversationCursor = const Value.absent(),
+    Value<int> inboxRevision = const Value.absent(),
+  }) async {
+    final change = SyncPositionTableCompanion(
+      id: const Value(1),
+      conversationCursor: conversationCursor,
+      inboxRevision: inboxRevision,
+    );
+    await _db
+        .into(_db.syncPositionTable)
+        .insert(
+          change,
+          onConflict: DoUpdate.withExcluded(
+            (_, _) => change,
+            where: (current, next) => conversationCursor.present
+                ? current.conversationCursor.isNotExp(next.conversationCursor)
+                : current.inboxRevision.isNotExp(next.inboxRevision),
+          ),
+        );
+  }
+
+  @override
   Stream<List<InboxCard>> watchInbox() => _inbox.watchInbox();
 
   @override
   Future<void> upsertInboxCards(List<InboxCard> cards) =>
       _inbox.upsertInboxCards(cards);
+
+  @override
+  Future<void> applyInboxPage(List<InboxCard> cards, {required int revision}) {
+    return _db.transaction(() async {
+      await _inbox.upsertInboxCards(cards);
+      await _savePosition(inboxRevision: Value(revision));
+    });
+  }
 
   @override
   Future<void> markInboxRead(int throughId) => _inbox.markInboxRead(throughId);
@@ -198,6 +238,8 @@ final class DriftChatLocalStore implements ChatLocalStore {
   @override
   Future<ConversationSyncResult> reconcileSyncedConversations(
     List<ChatConversationSummary> summaries, {
+    String? nextCursor,
+    Set<String>? deletedConversationIds,
     Set<String> updatedDuringSync = const {},
     Set<String> emojiUpdatesDuringSync = const {},
     Map<String, int> readsDuringSync = const {},
@@ -216,6 +258,18 @@ final class DriftChatLocalStore implements ChatLocalStore {
           ..where((row) => row.conversationId.equalsExp(conversations.id)),
       );
       final query = _db.select(conversations).addColumns([cachedId, pending]);
+      if (deletedConversationIds != null) {
+        final affected = summaries
+            .map((summary) => summary.conversationId)
+            .followedBy(deletedConversationIds)
+            .followedBy(readsDuringSync.keys);
+        final latest = conversations.latestMessageId;
+        query.where(
+          conversations.id.isIn(affected) |
+              conversations.lastReadMessageId.isNotNull() |
+              coalesce([cachedId, latest]).isNotExp(latest),
+        );
+      }
       final existing = {
         for (final row in await query.get())
           row.readTable(conversations).id: row,
@@ -224,61 +278,79 @@ final class DriftChatLocalStore implements ChatLocalStore {
       final history = <HistorySync>[];
       final pendingReads = <String, int>{};
       final readPositions = <String, int>{};
-      for (final summary in summaries) {
-        final id = summary.conversationId;
-        final row = existing.remove(id);
+
+      void merge(
+        String id,
+        TypedResult? row,
+        ChatConversationSummary? summary,
+      ) {
         final previous = row?.readTable(conversations);
+        final updated = updatedDuringSync.contains(id);
+        if (updated && previous == null) return;
         final local = previous?.lastReadMessageId;
         final remote = _furthestRead(
           readsDuringSync[id],
-          summary.lastReadMessageId,
+          summary == null
+              ? previous?.remoteReadMessageId
+              : summary.lastReadMessageId,
         );
         final read = _furthestRead(local, remote);
         if (read != null) {
           readPositions[id] = read;
           if (read != remote) pendingReads[id] = read;
         }
-        final updated = updatedDuringSync.contains(id);
+        final cached = updated ? null : row?.read(cachedId);
+        final latest = summary == null
+            ? previous?.latestMessageId
+            : summary.latestMessageId;
+        if (cached != null && cached != latest) {
+          history.add((conversationId: id, cachedId: cached, serverId: latest));
+        }
         final emoji = updated || emojiUpdatesDuringSync.contains(id)
-            ? previous?.emoji ?? summary.emoji
-            : summary.emoji ?? previous?.emoji;
-        if (updated) {
-          if (previous == null || (read == local && emoji == previous.emoji)) {
-            continue;
+            ? previous?.emoji ?? summary?.emoji
+            : summary?.emoji ?? previous?.emoji;
+        if (summary == null || updated) {
+          final current = previous!;
+          if (read == local &&
+              remote == current.remoteReadMessageId &&
+              emoji == current.emoji) {
+            return;
           }
           changes.add(
-            previous
-                .copyWith(emoji: Value(emoji), lastReadMessageId: Value(read))
+            current
+                .copyWith(
+                  emoji: Value(emoji),
+                  lastReadMessageId: Value(read),
+                  remoteReadMessageId: Value(remote),
+                )
                 .toCompanion(false),
           );
-          continue;
+          return;
         }
         final next = _syncedConversation(
           summary: summary,
           existing: previous,
           emoji: emoji,
           lastReadMessageId: read,
+          remoteReadMessageId: remote,
           hasPendingOutbox: row?.read(pending) ?? false,
         );
         if (next != previous) changes.add(next.toCompanion(false));
-        final latest = row?.read(cachedId);
-        if (latest != null && latest != summary.latestMessageId) {
-          history.add((
-            conversationId: id,
-            cachedId: latest,
-            serverId: summary.latestMessageId,
-          ));
-        }
       }
-      if (changes.isNotEmpty) {
-        await _db.batch((batch) {
-          batch.insertAllOnConflictUpdate(conversations, changes);
-        });
+
+      for (final summary in summaries) {
+        final id = summary.conversationId;
+        merge(id, existing.remove(id), summary);
       }
 
       final deletedIds = <String>{};
       for (final entry in existing.entries) {
         final id = entry.key;
+        if (deletedConversationIds != null &&
+            !deletedConversationIds.contains(id)) {
+          merge(id, entry.value, null);
+          continue;
+        }
         if (updatedDuringSync.contains(id) ||
             emojiUpdatesDuringSync.contains(id) ||
             entry.value.read(pending)!) {
@@ -290,6 +362,12 @@ final class DriftChatLocalStore implements ChatLocalStore {
         )..where((row) => row.id.equals(id))).go();
         deletedIds.add(id);
       }
+      if (changes.isNotEmpty) {
+        await _db.batch((batch) {
+          batch.insertAllOnConflictUpdate(conversations, changes);
+        });
+      }
+      await _savePosition(conversationCursor: Value(nextCursor));
       return (
         deletedIds: deletedIds,
         history: history,
@@ -310,6 +388,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
     required ConversationRow? existing,
     required String? emoji,
     required int? lastReadMessageId,
+    required int? remoteReadMessageId,
     required bool hasPendingOutbox,
   }) {
     final summaryUpdatedAtMs = toUtcEpochMs(summary.updatedAt);
@@ -327,6 +406,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
       emoji: emoji,
       latestMessageId: summary.latestMessageId,
       lastReadMessageId: lastReadMessageId,
+      remoteReadMessageId: remoteReadMessageId,
       latestMessagePreview: preview,
       createdAtMs: toUtcEpochMs(summary.createdAt),
       updatedAtMs: effectiveUpdatedAtMs,
