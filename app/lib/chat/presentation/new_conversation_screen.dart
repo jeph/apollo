@@ -10,6 +10,7 @@ import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
+import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:material_ui/material_ui.dart';
 
 class NewConversationScreen extends StatelessWidget {
@@ -203,12 +204,10 @@ class _RecentConversationsSection extends StatelessWidget {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text(
-                            resolveConversationDisplayTitle(conversation),
+                          child: ConversationPreview.title(
+                            conversation,
                             style: ApolloTypography.body(colors)
                                 .copyWith(fontWeight: FontWeight.w500),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         const SizedBox(width: 12),

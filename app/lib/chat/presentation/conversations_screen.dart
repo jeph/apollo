@@ -15,6 +15,7 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
+import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
@@ -771,9 +772,8 @@ class _InboxTile extends StatelessWidget {
                         ),
                         if (!isDesktop && latest != null)
                           _ConversationPreviewLine(
-                            text:
-                                '${latest.displayTitle} · '
-                                '${deriveMessagePreview(latest.content)}',
+                            prefix: '${latest.displayTitle} · ',
+                            text: deriveMessagePreview(latest.content),
                           ),
                       ],
                     ),
@@ -850,6 +850,7 @@ class _ConversationListTile extends StatelessWidget {
     if (prompt != null) {
       return _ConversationPreviewLine(
         text: formatActivePromptLiveLabel(prompt),
+        plain: true,
         isWorking: isDesktop,
         isUnread: isUnread,
         icon: activityStepIconDataForKind(resolveActivePromptIconKind(prompt)),
@@ -874,6 +875,7 @@ class _ConversationListTile extends StatelessWidget {
         text: step == null
             ? 'Hermes is working...'
             : formatLiveActivityLabel(step),
+        plain: true,
         icon: icon,
         isWorking: true,
       );
@@ -995,15 +997,13 @@ class _ConversationTileContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                resolveConversationDisplayTitle(conversation),
+              ConversationPreview.title(
+                conversation,
                 style: ApolloTypography.body(colors).copyWith(
                   fontSize: isDesktop ? 14 : null,
                   fontWeight: FontWeight.w600,
                   height: isDesktop ? 1.5 : 22 / 16,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
               if (preview case final line?) ...[
                 const SizedBox(height: 1),
@@ -1077,11 +1077,15 @@ class _WorkingIndicator extends StatelessWidget {
 class _ConversationPreviewLine extends StatelessWidget {
   const new({
     required this.text,
+    this.prefix = '',
+    this.plain = false,
     this.icon,
     this.isWorking = false,
     this.isUnread = false,
   });
 
+  final String prefix;
+  final bool plain;
   final String text;
   final IconData? icon;
   final bool isWorking;
@@ -1095,15 +1099,16 @@ class _ConversationPreviewLine extends StatelessWidget {
         : isUnread
         ? colors.ink
         : colors.ink2;
-    final label = Text(
-      text,
+    final label = ConversationPreview(
+      text: text,
+      prefix: prefix,
+      plain: plain,
+      streaming: isWorking,
       style: ApolloTypography.rowValue(colors).copyWith(
         fontSize: isDesktop ? 12.5 : 14.5,
         height: 20 / (isDesktop ? 12.5 : 14.5),
         color: color,
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
     );
     if (icon == null) return label;
     return Row(

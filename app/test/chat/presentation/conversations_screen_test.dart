@@ -1,15 +1,19 @@
 import 'dart:ui' as ui;
 
+import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:apollo/chat/presentation/external_links.dart';
+import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -125,6 +129,135 @@ void main() {
       expect(find.text('Meet at 新宿駅.'), findsOneWidget);
       expect(stack.gatewayClient.historyRequests, isEmpty);
     });
+
+    for (final width in [390.0, 1200.0]) {
+      testWidgets(
+        'should open the chat from a preview link and the URL from the '
+        'reply at width $width',
+        (tester) async {
+          const url = 'https://example.org/pleco?lang=zh&platform=android';
+          const message = '[Pleco]($url) is available.';
+          final opened = <Uri>[];
+          final now = stack.clock.now();
+          await tester.runAsync(
+            () => stack.localStore.recordHistoryBatch([
+              IncomingChatMessage(
+                conversationId: 'dictionary',
+                serverMessageId: 5,
+                role: ChatMessageRole.assistant,
+                content: message,
+                createdAt: now,
+              ),
+            ]),
+          );
+          stack.gatewayClient.syncedConversations = [
+            ChatConversationSummary(
+              conversationId: 'dictionary',
+              title: 'Android dictionaries',
+              latestMessageId: 5,
+              latestMessagePreview: message,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ];
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = Size(width, 844);
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(
+            ExternalLinks(
+              launch: (uri) async {
+                opened.add(uri);
+                return true;
+              },
+              child: _buildShell(stack: stack),
+            ),
+          );
+          await settleLiveStreams(tester);
+          if (width == 390) await tap(tester, find.byTooltip('Conversations'));
+          final preview = find.descendant(
+            of: list,
+            matching: find.text('Pleco is available.'),
+          );
+          final label = tester.widget<Text>(preview);
+          final linkColors = <Color>[];
+          label.textSpan!.visitChildren((span) {
+            if (span.style?.color case final color?) linkColors.add(color);
+            return true;
+          });
+          expect(linkColors, [ApolloColors.mocha.accent]);
+
+          await tester.tapAt(tester.getTopLeft(preview) + const Offset(8, 10));
+          await settleLiveStreams(tester);
+          expect(stack.controller.activeConversationId, 'dictionary');
+          expect(opened, isEmpty);
+
+          await tester.tapAt(
+            tester.getTopLeft(find.byType(ApolloMarkdownBody)) +
+                const Offset(8, 10),
+          );
+          await settleLiveStreams(tester);
+          expect(opened, [Uri.parse(url)]);
+        },
+      );
+    }
+
+    testWidgets('should show readable previews when Markdown is cut short', (
+      tester,
+    ) async {
+      final now = stack.clock.now();
+      stack.gatewayClient.syncedConversations = [
+        for (final (id, message) in [
+          ('link', 'Yes! [Pleco](https://example.org/${'a' * 180})'),
+          ('bold', '**Yes, ${'好' * 180}**'),
+          ('literal', '2 * 3 and file_name.txt [draft]'),
+          ('image', '- ![Beach](https://example.org/beach.png) **today**'),
+        ])
+          ChatConversationSummary(
+            conversationId: id,
+            title: id,
+            latestMessageId: 1,
+            latestMessagePreview: deriveMessagePreview(message),
+            createdAt: now,
+            updatedAt: now,
+          ),
+      ];
+      await launch(tester, const Size(1200, 800));
+
+      expect(find.text('Yes! Pleco…'), findsOneWidget);
+      expect(find.text('Yes, ${'好' * 152}…'), findsOneWidget);
+      expect(find.text('2 * 3 and file_name.txt [draft]'), findsOneWidget);
+      expect(find.text('• Beach today'), findsOneWidget);
+      expect(stack.gatewayClient.historyRequests, isEmpty);
+    });
+
+    testWidgets(
+      'should format partial labels and emphasis as a reply streams',
+      (tester) async {
+        seedThreads();
+        await launch(tester, const Size(1200, 800));
+        startTurn('Dinner');
+        Future<void> append(String text) async {
+          stack.gatewayClient.emitEvent(
+            ChatDeltaEvent(
+              conversationId: 'Dinner',
+              delta: text,
+              timestamp: stack.clock.now(),
+            ),
+          );
+          await settleLiveStreams(tester, settleAnimations: false);
+        }
+
+        await append('Try [Via Tessa');
+        expect(find.text('Try Via Tessa'), findsOneWidget);
+        await append('](https://example.org');
+        expect(find.text('Try Via Tessa'), findsOneWidget);
+        await append(') at **seven');
+        expect(find.text('Try Via Tessa at seven'), findsOneWidget);
+        await append('** tonight.');
+        expect(find.text('Try Via Tessa at seven tonight.'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'should remember each reading position across chats and new replies',
