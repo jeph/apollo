@@ -32,16 +32,14 @@ class HermesHistoryStore:
         self,
         hermes_home: pathlib.Path,
         *,
-        reader_opener: hermes_persistence.PersistenceOpener | None = None,
+        persistence: hermes_persistence.Persistence,
         attachment_store: media.Store | None = None,
         lookup_card: Callable[[str], inbox_domain.InboxCard | None] | None = None,
-        transcript_types: tuple[Callable[..., object], object] | None = None,
     ) -> None:
         self.hermes_home = hermes_home
-        self._reader_opener = reader_opener
+        self.persistence = persistence
         self._attachments = attachment_store
         self._lookup_card = lookup_card
-        self._transcript_types = transcript_types
 
     async def read_conversation_history(
         self,
@@ -56,24 +54,9 @@ class HermesHistoryStore:
         self,
         conversation_id: str,
     ) -> tuple[history.HistoryMessage, ...] | None:
-        opener = hermes_persistence.resolve_persistence_reader_opener(
-            self._reader_opener,
-        )
-        if opener is None:
-            msg = "Hermes persistence store is unavailable"
-            raise chat_domain.GatewayUnavailableError(msg)
-        if self._reader_opener is None and not hermes_persistence.state_db_exists(
-            self.hermes_home,
-        ):
-            return None
-
         try:
-            with opener(self.hermes_home) as store:
-                _, messages = read_visible_history_in_store(
-                    store,
-                    conversation_id,
-                    transcript_types=self._transcript_types,
-                )
+            with self.persistence.open_reader(self.hermes_home) as store:
+                _, messages = read_visible_history_in_store(store, conversation_id)
             if messages is None:
                 return None
             visible = hermes_persistence.without_inbox_quote(
@@ -131,14 +114,13 @@ def _with_attachments(
 
 
 def read_visible_history_in_store(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     conversation_id: str,
     *,
-    gateway_entries: Sequence[object] | None = None,
+    gateway_entries: Sequence[hermes_persistence.SessionEntry] | None = None,
     after_id: int | None = None,
-    transcript_types: tuple[Callable[..., object], object] | None = None,
 ) -> tuple[bool, tuple[history.HistoryMessage, ...] | None]:
-    with hermes_persistence.enter_read_snapshot(store):
+    with store.messages.read_snapshot():
         sessions = hermes_persistence.collect_conversation_sessions(
             store,
             conversation_id,
@@ -151,33 +133,26 @@ def read_visible_history_in_store(
             sessions,
             conversation_id=conversation_id,
             after_id=after_id if len(sessions) == 1 else None,
-            transcript_types=transcript_types,
         )
     return saw_any_raw_row, history.project_visible_history(stored_rows)
 
 
 def _collect_stored_rows(
-    store: hermes_persistence.PersistenceHandle,
-    sessions: Sequence[object],
+    store: hermes_persistence.Store,
+    sessions: Sequence[hermes_persistence.SessionRecord],
     *,
     conversation_id: str,
     after_id: int | None,
-    transcript_types: tuple[Callable[..., object], object] | None = None,
 ) -> tuple[bool, list[history.StoredTranscriptRow]]:
     saw_any_raw_row = False
     stored_rows: list[history.StoredTranscriptRow] = []
-    transcript_read_factory, transcript_view_all = transcript_types or (None, None)
+    request = (
+        store.queries.transcript(after_id=after_id)
+        if after_id is not None
+        else store.queries.all_rows
+    )
     for session_index, session in enumerate(sessions):
-        session_id = getattr(session, "session_id", None)
-        if not isinstance(session_id, str) or not session_id:
-            continue
-        raw_rows = hermes_persistence.read_session_all_rows(
-            store,
-            session_id,
-            after_id=after_id,
-            transcript_read_factory=transcript_read_factory,
-            transcript_view_all=transcript_view_all,
-        )
+        raw_rows = store.messages.read_transcript(session.session_id, request)
         if raw_rows:
             saw_any_raw_row = True
         stored_rows.extend(
@@ -196,12 +171,12 @@ def _collect_stored_rows(
 
 
 def map_raw_transcript_row(
-    row: object,
+    row: hermes_persistence.TranscriptRow,
     *,
     session_index: int,
     conversation_id: str,
 ) -> history.StoredTranscriptRow | None:
-    raw_id = getattr(row, "id", None)
+    raw_id = row.id
     if not isinstance(raw_id, int) or isinstance(raw_id, bool) or raw_id <= 0:
         return None
     raw_role = getattr(row, "role", None)
@@ -256,7 +231,7 @@ def map_raw_transcript_row(
         role=raw_role,
         content=content,
         timestamp_ms=timestamp_ms,
-        visibility=_map_row_visibility(row),
+        visibility=history.RowVisibility(row.visibility.value),
         message_uid=message_uid,
         platform_message_id=platform_message_id,
         compressed_summary=bool(getattr(row, "compressed_summary", False)),
@@ -543,30 +518,3 @@ def _optional_nonempty_str(value: object) -> str | None:
     if isinstance(value, str) and value:
         return value
     return None
-
-
-def _parse_declared_visibility(raw_visibility: object) -> history.RowVisibility | None:
-    if raw_visibility is None:
-        return None
-    raw_value: object = getattr(raw_visibility, "value", raw_visibility)
-    if not isinstance(raw_value, str):
-        return None
-    normalized = raw_value.strip().lower()
-    for candidate in history.RowVisibility:
-        if candidate.value == normalized:
-            return candidate
-    return None
-
-
-def _map_row_visibility(row: object) -> history.RowVisibility:
-    declared = _parse_declared_visibility(getattr(row, "visibility", None))
-    if declared is not None:
-        return declared
-
-    raw_active = getattr(row, "active", None)
-    if raw_active is not None and not bool(raw_active):
-        if bool(getattr(row, "compacted", False)):
-            return history.RowVisibility.COMPACTION_ARCHIVED
-        return history.RowVisibility.REWOUND
-
-    return history.RowVisibility.ACTIVE

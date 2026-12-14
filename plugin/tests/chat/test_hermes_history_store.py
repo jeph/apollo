@@ -6,6 +6,7 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.chat import hermes_store
 
 from apollo_plugin.chat import (
     activity,
@@ -22,169 +23,6 @@ from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Generator, Sequence
-
-
-@dataclasses.dataclass
-class _FakeSession:
-    session_id: str
-    source: str = "apollo"
-    chat_id: str | None = None
-    thread_id: str | None = None
-    session_key: str | None = None
-    parent_session_id: str | None = None
-    end_reason: str | None = None
-    started_at: float = 1_700_000_000.0
-    hidden: bool = False
-    archived: bool = False
-    title: str | None = None
-    title_source: str | None = None
-
-
-@dataclasses.dataclass
-class _FakeEntry:
-    session: _FakeSession
-    last_active: float | None = None
-
-
-@dataclasses.dataclass
-class _FakeRow:
-    id: int
-    role: str
-    content: object
-    timestamp: float = 1_700_000_001.0
-    visibility: object = None
-    active: bool | None = None
-    compacted: bool = False
-    message_uid: str | None = None
-    platform_message_id: str | None = None
-    compressed_summary: bool = False
-    display_kind: str | None = None
-    display_metadata: dict[str, object] | None = None
-    tool_calls: object = None
-    tool_call_id: str | None = None
-    tool_call_uid: str | None = None
-    tool_call_uids: object = None
-    tool_name: str | None = None
-    reasoning: str | None = None
-    reasoning_content: str | None = None
-    reasoning_details: object = None
-    codex_reasoning_items: object = None
-
-
-@dataclasses.dataclass(frozen=True)
-class _FakeTranscriptRead:
-    view: object = None
-    after_id: int | None = None
-    limit: int | None = None
-    latest: bool = False
-
-
-class _FakeSessionRepo:
-    def __init__(
-        self,
-        entries: Sequence[_FakeEntry],
-        *,
-        by_key: dict[str, Sequence[_FakeSession]] | None = None,
-        by_id: dict[str, _FakeSession] | None = None,
-    ) -> None:
-        self._entries = tuple(entries)
-        self._by_key = dict(by_key) if by_key is not None else {}
-        self._by_id = dict(by_id) if by_id is not None else {}
-
-    def list_gateway_sessions(
-        self,
-        *,
-        platform: str | None = None,
-        active_only: bool = True,
-    ) -> Sequence[object]:
-        del active_only
-        if platform is None:
-            return self._entries
-        return tuple(
-            entry
-            for entry in self._entries
-            if entry.session.source.lower() == platform.lower()
-        )
-
-    def list_sessions(
-        self,
-        query: object,
-        *,
-        window: object = None,
-        include_preview: bool = True,
-    ) -> Sequence[object]:
-        del include_preview
-        session_key = getattr(query, "session_key", None)
-        if not isinstance(session_key, str):
-            return ()
-        all_rows = list(self._by_key.get(session_key, ()))
-        offset = int(getattr(window, "offset", 0) or 0)
-        limit = int(getattr(window, "limit", len(all_rows)) or len(all_rows))
-        return tuple(all_rows[offset : offset + limit])
-
-    def get(self, session_id: str) -> _FakeSession | None:
-        return self._by_id.get(session_id)
-
-
-class _FakeMessageRepo:
-    def __init__(self, rows_by_session: dict[str, Sequence[_FakeRow]]) -> None:
-        self._rows_by_session = dict(rows_by_session)
-        self.read_calls: list[tuple[object, tuple[object, ...]]] = []
-        self.snapshot_entered = 0
-
-    @contextlib.contextmanager
-    def read_snapshot(self) -> Generator[object, None, None]:
-        self.snapshot_entered += 1
-        yield object()
-
-    def read_transcript(
-        self,
-        session_id: object,
-        *args: object,
-    ) -> Sequence[object]:
-        self.read_calls.append((session_id, args))
-        if not isinstance(session_id, str):
-            return ()
-        rows = self._rows_by_session.get(session_id, ())
-        if args and isinstance(args[0], _FakeTranscriptRead):
-            query = args[0]
-            if query.after_id is not None:
-                return tuple(row for row in rows if row.id > query.after_id)
-            if query.latest and query.limit is not None:
-                return rows[-query.limit :]
-        return rows
-
-
-class _FakePersistenceHandle:
-    def __init__(
-        self,
-        sessions_repo: _FakeSessionRepo,
-        messages_repo: _FakeMessageRepo,
-    ) -> None:
-        self._sessions = sessions_repo
-        self._messages = messages_repo
-
-    @property
-    def sessions(self) -> _FakeSessionRepo:
-        return self._sessions
-
-    @property
-    def messages(self) -> _FakeMessageRepo:
-        return self._messages
-
-
-def _make_opener(
-    handle: _FakePersistenceHandle,
-) -> hermes_persistence.PersistenceOpener:
-    @contextlib.contextmanager
-    def _open(
-        path: pathlib.Path,
-    ) -> Generator[hermes_persistence.PersistenceHandle, None, None]:
-        del path
-        yield handle
-
-    return _open
 
 
 class TestHermesHistoryStore:
@@ -196,30 +34,31 @@ class TestHermesHistoryStore:
             "[Expand for details: ]"
         )
         rows = [
-            _FakeRow(1, "user", summary, platform_message_id="client"),
-            _FakeRow(2, "user", summary),
-            _FakeRow(3, "assistant", "Here is the answer"),
-            _FakeRow(
+            hermes_store.Row(1, "user", summary, platform_message_id="client"),
+            hermes_store.Row(2, "user", summary),
+            hermes_store.Row(3, "assistant", "Here is the answer"),
+            hermes_store.Row(
                 4,
                 "assistant",
                 "[Session Arc Summary (d1, node 75)]\nEarlier turns\n"
                 f"[Expand for details: notes]\n\n---\n\n{summary}",
             ),
         ]
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="trip"))]),
-            _FakeMessageRepo({"id": rows}),
+        handle = hermes_store.Handle(
+            hermes_store.Sessions(
+                [hermes_store.Entry(hermes_store.Session("id", chat_id="trip"))]
+            ),
+            hermes_store.Messages({"id": rows}),
         )
-        opener = _make_opener(handle)
-        store = hermes_history_store.HermesHistoryStore(tmp_path, reader_opener=opener)
+        persistence = hermes_store.persistence(hermes_store.opener(handle))
+        store = hermes_history_store.HermesHistoryStore(
+            tmp_path, persistence=persistence
+        )
         reader = hermes_transcript_adapter.HermesTranscriptReader(
             tmp_path,
-            persistence_opener=opener,
-            transcript_read_factory=_FakeTranscriptRead,
+            persistence=persistence,
         )
-        conversations = hermes_conversation_store.HermesConversationStore(
-            store, reader_opener=opener
-        )
+        conversations = hermes_conversation_store.HermesConversationStore(store)
 
         restored = asyncio.run(store.read_conversation_history("trip"))
         live = asyncio.run(reader.find_recent_messages("trip", after_id=1))
@@ -249,28 +88,32 @@ class TestHermesHistoryStore:
         quote = f"Why did I see this?\n{summary}"
         question = f"{summary}\nWhat does this mean?"
         rows = [
-            _FakeRow(1, "user", quote),
-            _FakeRow(2, "user", summary, display_kind="steer"),
-            _FakeRow(3, "user", question),
-            _FakeRow(4, "user", summary, visibility="compaction_archived"),
-            _FakeRow(
+            hermes_store.Row(1, "user", quote),
+            hermes_store.Row(2, "user", summary, display_kind="steer"),
+            hermes_store.Row(3, "user", question),
+            hermes_store.Row(
+                4, "user", summary, visibility=history.RowVisibility.COMPACTION_ARCHIVED
+            ),
+            hermes_store.Row(
                 5,
                 "user",
                 "[Current user objective preserved from compacted history]\n"
                 f"Plan a trip\n\n---\n\n{summary}",
             ),
-            _FakeRow(
+            hermes_store.Row(
                 6,
                 "user",
                 "[Depth-3 Summary (d3, node 90)]\nTrip\n[Expand for details: ]",
             ),
         ]
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="trip"))]),
-            _FakeMessageRepo({"id": rows}),
+        handle = hermes_store.Handle(
+            hermes_store.Sessions(
+                [hermes_store.Entry(hermes_store.Session("id", chat_id="trip"))]
+            ),
+            hermes_store.Messages({"id": rows}),
         )
         store = hermes_history_store.HermesHistoryStore(
-            tmp_path, reader_opener=_make_opener(handle)
+            tmp_path, persistence=hermes_store.persistence(hermes_store.opener(handle))
         )
 
         messages = asyncio.run(store.read_conversation_history("trip"))
@@ -285,33 +128,44 @@ class TestHermesHistoryStore:
     def test_should_keep_the_turn_anchor_and_history_steps_across_49_rows(
         self, tmp_path: pathlib.Path
     ) -> None:
-        rows = [_FakeRow(10, "assistant", "Same answer")]
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo([_FakeEntry(_FakeSession("session", chat_id="trip"))]),
-            _FakeMessageRepo({"session": rows}),
+        rows = [hermes_store.Row(10, "assistant", "Same answer")]
+        handle = hermes_store.Handle(
+            hermes_store.Sessions(
+                [hermes_store.Entry(hermes_store.Session("session", chat_id="trip"))]
+            ),
+            hermes_store.Messages({"session": rows}),
         )
-        opener = _make_opener(handle)
+        persistence = hermes_store.persistence(hermes_store.opener(handle))
         reader = hermes_transcript_adapter.HermesTranscriptReader(
             tmp_path,
-            persistence_opener=opener,
-            transcript_read_factory=_FakeTranscriptRead,
+            persistence=persistence,
         )
         baseline = asyncio.run(reader.latest_message_id("trip"))
-        rows.append(_FakeRow(11, "user", "Check 東京", platform_message_id="client"))
+        rows.append(
+            hermes_store.Row(11, "user", "Check 東京", platform_message_id="client")
+        )
         for batch in range(10):
             calls = [
                 {"id": f"call-{batch}-{index}", "name": "lookup"}
                 for index in range(4 if batch < 7 else 3)
             ]
-            rows.append(_FakeRow(10 + len(rows), "assistant", "", tool_calls=calls))
+            rows.append(
+                hermes_store.Row(10 + len(rows), "assistant", "", tool_calls=calls)
+            )
             for call in calls:
                 rows.append(
-                    _FakeRow(10 + len(rows), "tool", "found", tool_call_id=call["id"])
+                    hermes_store.Row(
+                        10 + len(rows), "tool", "found", tool_call_id=call["id"]
+                    )
                 )
-        rows.append(_FakeRow(59, "assistant", "Same answer", reasoning="Checked"))
+        rows.append(
+            hermes_store.Row(59, "assistant", "Same answer", reasoning="Checked")
+        )
 
         live = asyncio.run(reader.find_recent_messages("trip", after_id=baseline))
-        store = hermes_history_store.HermesHistoryStore(tmp_path, reader_opener=opener)
+        store = hermes_history_store.HermesHistoryStore(
+            tmp_path, persistence=persistence
+        )
         restored = asyncio.run(store.read_conversation_history("trip"))
 
         assert restored is not None
@@ -333,13 +187,13 @@ class TestHermesHistoryStore:
             "Do not guess a reply destination when these fields are insufficient.\n\n"
         )
         rows = [
-            _FakeRow(
+            hermes_store.Row(
                 1,
                 "assistant",
                 "Checking",
                 tool_calls=[{"id": "lookup", "name": "search"}],
             ),
-            _FakeRow(
+            hermes_store.Row(
                 2,
                 "user",
                 "[OUT-OF-BAND USER MESSAGE]\n"
@@ -348,22 +202,24 @@ class TestHermesHistoryStore:
                 "[/OUT-OF-BAND USER MESSAGE]",
                 display_kind="steer",
             ),
-            _FakeRow(
+            hermes_store.Row(
                 3,
                 "assistant",
                 "Filtering",
                 tool_calls=[{"id": "filter", "name": "filter"}],
             ),
-            _FakeRow(4, "tool", "direct flights", tool_call_id="filter"),
-            _FakeRow(5, "assistant", "Booked"),
-            _FakeRow(6, "user", f"{origin.format(message_id='late')}Refund"),
+            hermes_store.Row(4, "tool", "direct flights", tool_call_id="filter"),
+            hermes_store.Row(5, "assistant", "Booked"),
+            hermes_store.Row(6, "user", f"{origin.format(message_id='late')}Refund"),
         ]
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="trip"))]),
-            _FakeMessageRepo({"id": rows}),
+        handle = hermes_store.Handle(
+            hermes_store.Sessions(
+                [hermes_store.Entry(hermes_store.Session("id", chat_id="trip"))]
+            ),
+            hermes_store.Messages({"id": rows}),
         )
         store = hermes_history_store.HermesHistoryStore(
-            tmp_path, reader_opener=_make_opener(handle)
+            tmp_path, persistence=hermes_store.persistence(hermes_store.opener(handle))
         )
 
         messages = asyncio.run(store.read_conversation_history("trip"))
@@ -411,20 +267,22 @@ class TestHermesHistoryStore:
     def test_should_restore_original_captions_and_attachment_order_without_hermes_paths(
         self, tmp_path: pathlib.Path
     ) -> None:
-        session = _FakeSession("id", chat_id="thread")
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo([_FakeEntry(session)]),
-            _FakeMessageRepo(
+        session = hermes_store.Session("id", chat_id="thread")
+        handle = hermes_store.Handle(
+            hermes_store.Sessions([hermes_store.Entry(session)]),
+            hermes_store.Messages(
                 {
                     "id": [
-                        _FakeRow(
+                        hermes_store.Row(
                             1,
                             "user",
                             "[File saved at /private/upload]",
                             platform_message_id="client",
                         ),
-                        _FakeRow(2, "assistant", "Ready\nMEDIA:/private/report.txt"),
-                        _FakeRow(3, "assistant", "Blocked\nMEDIA:/etc/passwd"),
+                        hermes_store.Row(
+                            2, "assistant", "Ready\nMEDIA:/private/report.txt"
+                        ),
+                        hermes_store.Row(3, "assistant", "Blocked\nMEDIA:/etc/passwd"),
                     ]
                 }
             ),
@@ -473,7 +331,9 @@ class TestHermesHistoryStore:
                 reopened, id_factory=ids.__next__
             )
             store = hermes_history_store.HermesHistoryStore(
-                tmp_path, reader_opener=_make_opener(handle), attachment_store=media
+                tmp_path,
+                persistence=hermes_store.persistence(hermes_store.opener(handle)),
+                attachment_store=media,
             )
             messages = asyncio.run(store.read_conversation_history("thread"))
             assert messages == (
@@ -516,36 +376,15 @@ class TestHermesHistoryStore:
     def test_should_read_across_compaction_child_and_reset_sessions_oldest_first(
         self,
         tmp_path: pathlib.Path,
-        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        @dataclasses.dataclass
-        class _FakeQuery:
-            sources: tuple[str, ...] = ()
-            session_key: str | None = None
-            include_archived: bool = False
-            include_hidden: bool = False
-            include_children: bool = False
-            project_compression_tips: bool = True
-
-        @dataclasses.dataclass
-        class _FakeWindow:
-            limit: int = 100
-            offset: int = 0
-
-        monkeypatch.setattr(
-            hermes_persistence,
-            "_load_session_query_types",
-            lambda: (_FakeQuery, _FakeWindow),
-        )
-
-        s1 = _FakeSession(
+        s1 = hermes_store.Session(
             session_id="sess-1",
             chat_id="conv-alpha",
             session_key="agent:main:apollo:dm:conv-alpha",
             end_reason="compression",
             started_at=100.0,
         )
-        s2 = _FakeSession(
+        s2 = hermes_store.Session(
             session_id="sess-2",
             chat_id="conv-alpha",
             session_key="agent:main:apollo:dm:conv-alpha",
@@ -553,122 +392,114 @@ class TestHermesHistoryStore:
             end_reason="session_reset",
             started_at=200.0,
         )
-        s3 = _FakeSession(
+        s3 = hermes_store.Session(
             session_id="sess-3",
             chat_id="conv-alpha",
             session_key="agent:main:apollo:dm:conv-alpha",
             parent_session_id="sess-2",
             started_at=300.0,
         )
-        sessions_repo = _FakeSessionRepo(
-            entries=[_FakeEntry(session=s3, last_active=350.0)],
+        sessions_repo = hermes_store.Sessions(
+            entries=[hermes_store.Entry(session=s3, last_active=350.0)],
             by_key={"agent:main:apollo:dm:conv-alpha": [s3, s1, s2]},
         )
-        messages_repo = _FakeMessageRepo(
+        messages_repo = hermes_store.Messages(
             {
                 "sess-1": [
-                    _FakeRow(
+                    hermes_store.Row(
                         id=1,
                         role="user",
                         content="early question",
                         timestamp=101.0,
-                        visibility="compaction_archived",
+                        visibility=history.RowVisibility.COMPACTION_ARCHIVED,
                         message_uid="uid-1",
                         platform_message_id="c1",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=2,
                         role="assistant",
                         content=[{"type": "text", "text": "early answer"}],
                         timestamp=102.0,
-                        visibility="compaction_archived",
+                        visibility=history.RowVisibility.COMPACTION_ARCHIVED,
                         message_uid="uid-2",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=3,
                         role="user",
                         content="will be undone",
                         timestamp=103.0,
-                        visibility="compaction_archived",
+                        visibility=history.RowVisibility.COMPACTION_ARCHIVED,
                         message_uid="uid-3",
                     ),
                 ],
                 "sess-2": [
-                    _FakeRow(
+                    hermes_store.Row(
                         id=4,
                         role="user",
                         content="[compaction summary]",
                         timestamp=201.0,
-                        visibility="active",
                         compressed_summary=True,
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=5,
                         role="user",
                         content="will be undone",
                         timestamp=103.0,
-                        visibility="rewound",
+                        visibility=history.RowVisibility.REWOUND,
                         message_uid="uid-3",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=6,
                         role="user",
                         content="second era",
                         timestamp=202.0,
-                        visibility="active",
                         message_uid="uid-4",
                         platform_message_id="c2",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=7,
                         role="assistant",
                         content="calling tool",
                         timestamp=203.0,
-                        visibility="active",
                         tool_calls=[{"id": "t1"}],
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=8,
                         role="tool",
                         content="tool output",
                         timestamp=204.0,
-                        visibility="active",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=9,
                         role="assistant",
                         content="second era reply",
                         timestamp=205.0,
-                        visibility="active",
                         message_uid="uid-5",
                     ),
                 ],
                 "sess-3": [
-                    _FakeRow(
+                    hermes_store.Row(
                         id=10,
                         role="user",
                         content="after /new reset",
                         timestamp=301.0,
-                        visibility="active",
                         message_uid="uid-6",
                         platform_message_id="c3",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=11,
                         role="assistant",
                         content="fresh reply",
                         timestamp=302.0,
-                        visibility="active",
                         message_uid="uid-7",
                     ),
                 ],
             },
         )
-        handle = _FakePersistenceHandle(sessions_repo, messages_repo)
+        handle = hermes_store.Handle(sessions_repo, messages_repo)
         store = hermes_history_store.HermesHistoryStore(
             tmp_path,
-            reader_opener=_make_opener(handle),
-            transcript_types=(_FakeTranscriptRead, "all"),
+            persistence=hermes_store.persistence(hermes_store.opener(handle)),
         )
 
         result = asyncio.run(store.read_conversation_history("conv-alpha"))
@@ -680,7 +511,7 @@ class TestHermesHistoryStore:
             "sess-3",
         ]
         assert all(
-            call[1] == (_FakeTranscriptRead(view="all"),)
+            call[1] == (hermes_store.TranscriptRead(view="all"),)
             for call in messages_repo.read_calls
         )
         assert result == (
@@ -734,57 +565,55 @@ class TestHermesHistoryStore:
             ),
         )
 
-    def test_should_walk_parent_session_chain_and_map_legacy_visibility_flags(
+    def test_should_include_archived_parent_messages_and_skip_rewound_rows(
         self,
         tmp_path: pathlib.Path,
     ) -> None:
-        parent = _FakeSession(
+        parent = hermes_store.Session(
             session_id="sess-parent",
             source="apollo",
             end_reason="compression",
             started_at=50.0,
         )
-        child = _FakeSession(
+        child = hermes_store.Session(
             session_id="sess-child",
             chat_id="conv-parent-chain",
             parent_session_id="sess-parent",
             started_at=100.0,
         )
-        sessions_repo = _FakeSessionRepo(
-            entries=[_FakeEntry(session=child)],
+        sessions_repo = hermes_store.Sessions(
+            entries=[hermes_store.Entry(session=child)],
             by_id={"sess-parent": parent, "sess-child": child},
         )
-        messages_repo = _FakeMessageRepo(
+        messages_repo = hermes_store.Messages(
             {
                 "sess-parent": [
-                    _FakeRow(
+                    hermes_store.Row(
                         id=1,
                         role="user",
-                        content="archived via legacy flags",
+                        content="archived parent message",
                         timestamp=51.0,
-                        active=False,
-                        compacted=True,
+                        visibility=history.RowVisibility.COMPACTION_ARCHIVED,
                         message_uid="uid-1",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=2,
                         role="user",
-                        content="rewound via legacy flags",
+                        content="rewound parent message",
                         timestamp=52.0,
-                        active=False,
-                        compacted=False,
+                        visibility=history.RowVisibility.REWOUND,
                         message_uid="uid-2",
                     ),
                 ],
                 "sess-child": [
-                    _FakeRow(
+                    hermes_store.Row(
                         id=3,
                         role="user",
                         content="hidden via metadata",
                         timestamp=101.0,
                         display_metadata={"model_only": True},
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=4,
                         role="assistant",
                         content="visible answer",
@@ -793,10 +622,10 @@ class TestHermesHistoryStore:
                 ],
             },
         )
-        handle = _FakePersistenceHandle(sessions_repo, messages_repo)
+        handle = hermes_store.Handle(sessions_repo, messages_repo)
         store = hermes_history_store.HermesHistoryStore(
             tmp_path,
-            reader_opener=_make_opener(handle),
+            persistence=hermes_store.persistence(hermes_store.opener(handle)),
         )
 
         result = asyncio.run(store.read_conversation_history("conv-parent-chain"))
@@ -805,7 +634,7 @@ class TestHermesHistoryStore:
             history.HistoryMessage(
                 message_id=1,
                 role=chat_domain.MessageRole.USER,
-                content="archived via legacy flags",
+                content="archived parent message",
                 timestamp_ms=51_000,
             ),
             history.HistoryMessage(
@@ -820,25 +649,28 @@ class TestHermesHistoryStore:
         self,
         tmp_path: pathlib.Path,
     ) -> None:
-        hidden = _FakeSession(
+        hidden = hermes_store.Session(
             session_id="sess-hidden",
             chat_id="conv-hidden",
             hidden=True,
         )
-        archived = _FakeSession(
+        archived = hermes_store.Session(
             session_id="sess-archived",
             chat_id="conv-archived",
             archived=True,
         )
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo(
-                entries=[_FakeEntry(session=hidden), _FakeEntry(session=archived)],
+        handle = hermes_store.Handle(
+            hermes_store.Sessions(
+                entries=[
+                    hermes_store.Entry(session=hidden),
+                    hermes_store.Entry(session=archived),
+                ],
             ),
-            _FakeMessageRepo({}),
+            hermes_store.Messages({}),
         )
         store = hermes_history_store.HermesHistoryStore(
             tmp_path,
-            reader_opener=_make_opener(handle),
+            persistence=hermes_store.persistence(hermes_store.opener(handle)),
         )
 
         assert asyncio.run(store.read_conversation_history("conv-missing")) is None
@@ -872,7 +704,7 @@ class TestHermesHistoryStore:
 
         store = hermes_history_store.HermesHistoryStore(
             tmp_path,
-            reader_opener=_failing_opener,
+            persistence=hermes_store.persistence(_failing_opener),
         )
 
         with pytest.raises(chat_domain.GatewayUnavailableError):
@@ -882,50 +714,53 @@ class TestHermesHistoryStore:
         self,
         tmp_path: pathlib.Path,
     ) -> None:
-        session = _FakeSession(
+        session = hermes_store.Session(
             session_id="sess-compact",
             chat_id="conv-compact",
             title="Compacted Thread",
             title_source="user",
             started_at=100.0,
         )
-        messages_repo = _FakeMessageRepo(
+        messages_repo = hermes_store.Messages(
             {
                 "sess-compact": [
-                    _FakeRow(
+                    hermes_store.Row(
                         id=1,
                         role="user",
                         content="hello 1",
                         timestamp=101.0,
-                        visibility="compaction_archived",
+                        visibility=history.RowVisibility.COMPACTION_ARCHIVED,
                         message_uid="uid-1",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=2,
                         role="assistant",
                         content="reply 1",
                         timestamp=102.0,
-                        visibility="compaction_archived",
+                        visibility=history.RowVisibility.COMPACTION_ARCHIVED,
                         message_uid="uid-2",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=5,
                         role="assistant",
                         content="reply 1",
                         timestamp=102.0,
-                        visibility="active",
                         message_uid="uid-2",
                     ),
                 ],
             },
         )
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo(entries=[_FakeEntry(session=session, last_active=105.0)]),
+        handle = hermes_store.Handle(
+            hermes_store.Sessions(
+                entries=[hermes_store.Entry(session=session, last_active=105.0)]
+            ),
             messages_repo,
         )
         conv_store = hermes_conversation_store.HermesConversationStore(
-            hermes_history_store.HermesHistoryStore(tmp_path),
-            reader_opener=_make_opener(handle),
+            hermes_history_store.HermesHistoryStore(
+                tmp_path,
+                persistence=hermes_store.persistence(hermes_store.opener(handle)),
+            ),
         )
 
         summaries = asyncio.run(conv_store.list_conversations())
@@ -944,12 +779,14 @@ class TestHermesHistoryStore:
     def test_should_preview_an_upload_without_exposing_its_local_path(
         self, tmp_path: pathlib.Path, name: str, mime_type: str, expected: str
     ) -> None:
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="thread"))]),
-            _FakeMessageRepo(
+        handle = hermes_store.Handle(
+            hermes_store.Sessions(
+                [hermes_store.Entry(hermes_store.Session("id", chat_id="thread"))]
+            ),
+            hermes_store.Messages(
                 {
                     "id": [
-                        _FakeRow(
+                        hermes_store.Row(
                             1,
                             "user",
                             "[File saved at /private/upload]",
@@ -975,9 +812,10 @@ class TestHermesHistoryStore:
             )
             store = hermes_conversation_store.HermesConversationStore(
                 hermes_history_store.HermesHistoryStore(
-                    tmp_path, attachment_store=media
+                    tmp_path,
+                    attachment_store=media,
+                    persistence=hermes_store.persistence(hermes_store.opener(handle)),
                 ),
-                reader_opener=_make_opener(handle),
             )
 
             (summary,) = asyncio.run(store.list_conversations())
@@ -989,21 +827,25 @@ class TestHermesHistoryStore:
     def test_should_preview_only_visible_text_within_the_character_limit(
         self, tmp_path: pathlib.Path
     ) -> None:
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo([_FakeEntry(_FakeSession("id", chat_id="thread"))]),
-            _FakeMessageRepo(
+        handle = hermes_store.Handle(
+            hermes_store.Sessions(
+                [hermes_store.Entry(hermes_store.Session("id", chat_id="thread"))]
+            ),
+            hermes_store.Messages(
                 {
                     "id": [
-                        _FakeRow(1, "user", "First message"),
-                        _FakeRow(2, "assistant", "  Tokyo\n\t" + "東" * 160),
-                        _FakeRow(3, "tool", "Internal result"),
+                        hermes_store.Row(1, "user", "First message"),
+                        hermes_store.Row(2, "assistant", "  Tokyo\n\t" + "東" * 160),
+                        hermes_store.Row(3, "tool", "Internal result"),
                     ]
                 }
             ),
         )
         store = hermes_conversation_store.HermesConversationStore(
-            hermes_history_store.HermesHistoryStore(tmp_path),
-            reader_opener=_make_opener(handle),
+            hermes_history_store.HermesHistoryStore(
+                tmp_path,
+                persistence=hermes_store.persistence(hermes_store.opener(handle)),
+            ),
         )
 
         (summary,) = asyncio.run(store.list_conversations())
@@ -1015,22 +857,22 @@ class TestHermesHistoryStore:
         self,
         tmp_path: pathlib.Path,
     ) -> None:
-        session = _FakeSession(
+        session = hermes_store.Session(
             session_id="sess-steps",
             chat_id="conv-steps",
             started_at=100.0,
         )
-        messages_repo = _FakeMessageRepo(
+        messages_repo = hermes_store.Messages(
             {
                 "sess-steps": [
-                    _FakeRow(
+                    hermes_store.Row(
                         id=1,
                         role="user",
                         content="Find pasta",
                         timestamp=100.0,
                         platform_message_id="c1",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=2,
                         role="assistant",
                         content="Looking up restaurants.",
@@ -1052,7 +894,7 @@ class TestHermesHistoryStore:
                         ],
                         tool_call_uids='{"call_1": "uid-call-1"}',
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=3,
                         role="tool",
                         content={"results": ["Via Tessa"]},
@@ -1061,7 +903,7 @@ class TestHermesHistoryStore:
                         tool_call_uid="uid-call-1",
                         tool_name="web_search",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=4,
                         role="assistant",
                         content=[
@@ -1073,13 +915,15 @@ class TestHermesHistoryStore:
                 ],
             },
         )
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo(entries=[_FakeEntry(session=session, last_active=104.0)]),
+        handle = hermes_store.Handle(
+            hermes_store.Sessions(
+                entries=[hermes_store.Entry(session=session, last_active=104.0)]
+            ),
             messages_repo,
         )
         store = hermes_history_store.HermesHistoryStore(
             tmp_path,
-            reader_opener=_make_opener(handle),
+            persistence=hermes_store.persistence(hermes_store.opener(handle)),
         )
 
         projected = asyncio.run(store.read_conversation_history("conv-steps"))
@@ -1141,21 +985,21 @@ class TestHermesHistoryStore:
         raw_json_result = (
             f'{{"output": "{oversized_output}", "exit_code": 1, "error": null}}'
         )
-        session = _FakeSession(
+        session = hermes_store.Session(
             session_id="sess-big-fail",
             chat_id="conv-big-fail",
             started_at=100.0,
         )
-        messages_repo = _FakeMessageRepo(
+        messages_repo = hermes_store.Messages(
             {
                 "sess-big-fail": [
-                    _FakeRow(
+                    hermes_store.Row(
                         id=1,
                         role="user",
                         content="Run big failing check",
                         timestamp=100.0,
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=2,
                         role="assistant",
                         content="",
@@ -1171,7 +1015,7 @@ class TestHermesHistoryStore:
                             },
                         ],
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=3,
                         role="tool",
                         content=raw_json_result,
@@ -1179,7 +1023,7 @@ class TestHermesHistoryStore:
                         tool_call_id="call_big_fail",
                         tool_name="terminal",
                     ),
-                    _FakeRow(
+                    hermes_store.Row(
                         id=4,
                         role="assistant",
                         content="The check failed.",
@@ -1188,13 +1032,15 @@ class TestHermesHistoryStore:
                 ],
             },
         )
-        handle = _FakePersistenceHandle(
-            _FakeSessionRepo(entries=[_FakeEntry(session=session, last_active=104.0)]),
+        handle = hermes_store.Handle(
+            hermes_store.Sessions(
+                entries=[hermes_store.Entry(session=session, last_active=104.0)]
+            ),
             messages_repo,
         )
         store = hermes_history_store.HermesHistoryStore(
             tmp_path,
-            reader_opener=_make_opener(handle),
+            persistence=hermes_store.persistence(hermes_store.opener(handle)),
         )
 
         projected = asyncio.run(store.read_conversation_history("conv-big-fail"))

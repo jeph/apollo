@@ -10,6 +10,7 @@ import types
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from tests.chat import hermes_store
 
 from apollo_plugin.chat import (
     activity,
@@ -23,7 +24,6 @@ from apollo_plugin.inbox import domain as inbox_domain
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Generator, Sequence
 
 _FIXED_TIME = dt.datetime(2026, 12, 11, 17, 0, tzinfo=dt.UTC)
 
@@ -952,21 +952,21 @@ class TestHermesTranscriptReader:
         card: inbox_domain.InboxCard | None = None,
     ) -> hermes_transcript_adapter.HermesTranscriptReader:
         fake_rows = [
-            types.SimpleNamespace(
+            hermes_store.Row(
                 id=1,
                 role="user",
                 content=user_text,
                 timestamp=1_700_000_001.25,
                 platform_message_id="client-1",
             ),
-            types.SimpleNamespace(
+            hermes_store.Row(
                 id=2,
                 role="tool",
                 content="tool output",
                 timestamp=1_700_000_001.5,
                 platform_message_id=None,
             ),
-            types.SimpleNamespace(
+            hermes_store.Row(
                 id=3,
                 role="assistant",
                 content=[
@@ -977,55 +977,14 @@ class TestHermesTranscriptReader:
                 platform_message_id=None,
             ),
         ]
-        fake_session_entry = types.SimpleNamespace(
-            session=types.SimpleNamespace(
-                session_id="sess-1",
-                chat_id="conv-abc",
-                thread_id=None,
-            ),
+        session = hermes_store.Session("sess-1", chat_id="conv-abc")
+        store = hermes_store.Handle(
+            hermes_store.Sessions([hermes_store.Entry(session)]),
+            hermes_store.Messages({"sess-1": fake_rows}),
         )
-
-        class _FakeSessionsRepo:
-            def list_gateway_sessions(
-                self,
-                *,
-                platform: str | None = None,
-                active_only: bool = True,
-            ) -> Sequence[object]:
-                del active_only
-                if platform == "apollo":
-                    return (fake_session_entry,)
-                return ()
-
-        class _FakeMessagesRepo:
-            def read_transcript(
-                self,
-                session_id: object,
-                *args: object,
-            ) -> Sequence[object]:
-                del args
-                return tuple(fake_rows) if session_id == "sess-1" else ()
-
-        class _FakeStore:
-            @property
-            def sessions(self) -> _FakeSessionsRepo:
-                return _FakeSessionsRepo()
-
-            @property
-            def messages(self) -> _FakeMessagesRepo:
-                return _FakeMessagesRepo()
-
-        fake_store = _FakeStore()
-
-        @contextlib.contextmanager
-        def _fake_opener(
-            _path: pathlib.Path,
-        ) -> Generator[hermes_transcript_adapter.PersistenceHandle]:
-            yield fake_store
-
         return hermes_transcript_adapter.HermesTranscriptReader(
             tmp_path,
-            persistence_opener=_fake_opener,
+            persistence=hermes_store.persistence(hermes_store.opener(store)),
             lookup_card=lambda conv: card if conv == "conv-abc" else None,
         )
 
@@ -1058,13 +1017,13 @@ class TestHermesTranscriptReader:
         tmp_path: pathlib.Path,
     ) -> None:
         records = {
-            "sess-apollo": types.SimpleNamespace(
+            "sess-apollo": hermes_store.Session(
                 session_id="sess-apollo",
                 source="apollo",
                 chat_id="conv-stream",
                 thread_id=None,
             ),
-            "sess-discord": types.SimpleNamespace(
+            "sess-discord": hermes_store.Session(
                 session_id="sess-discord",
                 source="discord",
                 chat_id="chan-99",
@@ -1072,48 +1031,11 @@ class TestHermesTranscriptReader:
             ),
         }
 
-        class _FakeSessionsRepo:
-            def get(self, session_id: str) -> object | None:
-                return records.get(session_id)
-
-            def list_gateway_sessions(
-                self,
-                *,
-                platform: str | None = None,
-                active_only: bool = True,
-            ) -> Sequence[object]:
-                del platform, active_only
-                return ()
-
-        class _FakeMessagesRepo:
-            def read_transcript(
-                self,
-                session_id: object,
-                *args: object,
-            ) -> Sequence[object]:
-                del session_id, args
-                return ()
-
-        class _FakeStore:
-            @property
-            def sessions(self) -> _FakeSessionsRepo:
-                return _FakeSessionsRepo()
-
-            @property
-            def messages(self) -> _FakeMessagesRepo:
-                return _FakeMessagesRepo()
-
-        fake_store = _FakeStore()
-
-        @contextlib.contextmanager
-        def _fake_opener(
-            _path: pathlib.Path,
-        ) -> Generator[hermes_transcript_adapter.PersistenceHandle]:
-            yield fake_store
-
+        store = hermes_store.Handle(
+            hermes_store.Sessions([], by_id=records), hermes_store.Messages({})
+        )
         reader = hermes_transcript_adapter.HermesTranscriptReader(
-            tmp_path,
-            persistence_opener=_fake_opener,
+            tmp_path, persistence=hermes_store.persistence(hermes_store.opener(store))
         )
 
         assert reader.resolve_conversation_id("sess-apollo") == "conv-stream"

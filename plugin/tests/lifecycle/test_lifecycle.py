@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import asyncio
 import pathlib
+import sys
+import types
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from tests.chat import hermes_store
 
 import apollo_plugin
 from apollo_plugin import config as plugin_config
-from apollo_plugin.lifecycle import domain
+from apollo_plugin.lifecycle import domain, hermes_api
 from apollo_plugin.relay import domain as relay_domain
 
 if TYPE_CHECKING:
@@ -129,7 +132,105 @@ class TestPluginLifecycle:
         assert lifecycle.status() == expected
 
 
+@pytest.fixture
+def hermes_modules(monkeypatch: pytest.MonkeyPatch) -> dict[str, types.ModuleType]:
+    modules: dict[str, types.ModuleType] = {}
+
+    def install(name: str, **attributes: object) -> None:
+        module = types.ModuleType(name)
+        vars(module).update(attributes)
+        modules[name] = module
+        monkeypatch.setitem(sys.modules, name, module)
+
+    def unexpected(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("Registration must not open storage or start a gateway")
+
+    install(
+        "hermes_cli.version_info",
+        get_version_info=lambda: types.SimpleNamespace(base_version="1.0.2"),
+    )
+    install(
+        "hermes_cli.commands",
+        CommandDef=types.SimpleNamespace(describe=unexpected),
+        COMMAND_REGISTRY=[],
+        category_label=str,
+        _is_gateway_available=unexpected,
+        _resolve_config_gates=unexpected,
+        _iter_plugin_command_entries=unexpected,
+    )
+    install(
+        "persistence_assembly",
+        open_persistence_reader=unexpected,
+        open_persistence=unexpected,
+        profile_scope=unexpected,
+    )
+    install(
+        "persistence.conversation.sessions",
+        SessionRepository=types.SimpleNamespace(
+            list_gateway_sessions=unexpected,
+            list_sessions=unexpected,
+            get=unexpected,
+            set_title=unexpected,
+            delete=unexpected,
+        ),
+        SessionQuery=hermes_store.Query,
+        SessionWindow=hermes_store.Window,
+        SessionListEntry=hermes_store.Entry,
+        SessionRecencyEntry=hermes_store.Entry,
+    )
+    install(
+        "persistence.conversation.messages",
+        MessageRepository=types.SimpleNamespace(
+            read_snapshot=unexpected, read_transcript=unexpected, append=unexpected
+        ),
+        TranscriptRow=hermes_store.Row,
+        TranscriptRead=hermes_store.TranscriptRead,
+        TranscriptView=types.SimpleNamespace(ALL="all"),
+        NewMessage=unexpected,
+    )
+    install("gateway.session_ingress_media", native_inputs_root=unexpected)
+    return modules
+
+
+@pytest.mark.usefixtures("hermes_modules")
 class TestRegister:
+    @pytest.mark.parametrize("release", ["1.0.1", "1.0.2rc1", "unknown"])
+    def test_should_reject_unsupported_hermes_before_registration(
+        self, hermes_modules: dict[str, types.ModuleType], release: str
+    ) -> None:
+        ctx = FakeHermesContext()
+        vars(hermes_modules["hermes_cli.version_info"])["get_version_info"] = lambda: (
+            types.SimpleNamespace(base_version=release)
+        )
+        with pytest.raises(
+            hermes_api.UnsupportedHermesError, match=r"requires Hermes 1\.0\.2"
+        ):
+            apollo_plugin.register(ctx)
+        assert not ctx.unload_callbacks
+        assert not ctx.registered_platforms
+
+    @pytest.mark.parametrize(
+        ("module", "capability"),
+        [
+            ("persistence.conversation.messages", "MessageRepository.read_snapshot"),
+            ("persistence.conversation.sessions", "SessionQuery"),
+            ("gateway.session_ingress_media", "native_inputs_root"),
+            ("hermes_cli.commands", "CommandDef.describe"),
+        ],
+    )
+    def test_should_name_the_missing_hermes_capability_before_registration(
+        self, hermes_modules: dict[str, types.ModuleType], module: str, capability: str
+    ) -> None:
+        ctx = FakeHermesContext()
+        owner, _, name = capability.rpartition(".")
+        target = hermes_modules[module]
+        delattr(getattr(target, owner) if owner else target, name)
+        with pytest.raises(hermes_api.UnsupportedHermesError) as error:
+            apollo_plugin.register(ctx)
+        assert capability in str(error.value)
+        assert not ctx.registered_hooks
+        assert not ctx.registered_platforms
+
     def test_should_register_apollo_plugin_platform_and_cli_command(self) -> None:
         ctx = FakeHermesContext()
         expected = domain.RegistrationStatus(

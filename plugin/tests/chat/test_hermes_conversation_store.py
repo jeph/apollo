@@ -3,10 +3,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import dataclasses
-import types
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.chat import hermes_store
 
 from apollo_plugin.chat import (
     conversations,
@@ -31,6 +31,7 @@ class _FakeSessionRecord:
     chat_id: str | None = None
     thread_id: str | None = None
     session_key: str | None = None
+    parent_session_id: str | None = None
     title: str | None = None
     title_source: str | None = None
     started_at: float = 1_700_000_000.0
@@ -69,7 +70,7 @@ class _FakeSessionRepo:
         *,
         platform: str | None = None,
         active_only: bool = True,
-    ) -> Sequence[object]:
+    ) -> Sequence[_FakeRecencyEntry]:
         del active_only
         if platform is None:
             return tuple(self.entries)
@@ -85,12 +86,24 @@ class _FakeSessionRepo:
         *,
         window: object = None,
         include_preview: bool = True,
-    ) -> Sequence[object]:
+    ) -> Sequence[_FakeRecencyEntry]:
         del window, include_preview
         session_key = getattr(query, "session_key", None)
         if not isinstance(session_key, str):
             return ()
-        return tuple(self.extra_by_key.get(session_key, ()))
+        return tuple(
+            _FakeRecencyEntry(row) for row in self.extra_by_key.get(session_key, ())
+        )
+
+    def get(self, session_id: str) -> _FakeSessionRecord | None:
+        return next(
+            (
+                item.session
+                for item in self.entries
+                if item.session.session_id == session_id
+            ),
+            None,
+        )
 
     def set_title(self, session_id: str, title: str | None) -> bool:
         if self.rename_error is not None:
@@ -139,19 +152,20 @@ class _FakeMessageRepo:
         *,
         revisions: dict[str, int] | None = None,
         watermarks: dict[str, int | None] | None = None,
-        use_revision: bool = True,
     ) -> None:
         self._revisions = revisions if revisions is not None else {}
         self._watermarks = watermarks if watermarks is not None else {}
-        self._use_revision = use_revision
-        self.rows: tuple[object, ...] = ()
+        self.rows: tuple[hermes_store.Row, ...] = ()
         self.transcript_reads = 0
+
+    def read_snapshot(self) -> contextlib.AbstractContextManager[object]:
+        return contextlib.nullcontext()
 
     def read_transcript(
         self,
         session_id: object,
         *args: object,
-    ) -> Sequence[object]:
+    ) -> Sequence[hermes_store.Row]:
         del session_id, args
         self.transcript_reads += 1
         return self.rows
@@ -163,8 +177,6 @@ class _FakeMessageRepo:
         include_lineage: bool = False,
     ) -> _FakeRevision:
         del include_lineage
-        if not self._use_revision:
-            return _FakeRevision(max_active_id=0)
         return _FakeRevision(max_active_id=self._revisions.get(session_id, 0))
 
     def active_watermark(self, session_id: str) -> _FakeWatermark:
@@ -260,8 +272,12 @@ class TestHermesConversationStore:
             watermarks={"sess-new": 27},
         )
         adapter = hermes_conversation_store.HermesConversationStore(
-            hermes_history_store.HermesHistoryStore(tmp_path),
-            reader_opener=_make_opener(_FakePersistenceStore(sessions, messages)),
+            hermes_history_store.HermesHistoryStore(
+                tmp_path,
+                persistence=hermes_store.persistence(
+                    _make_opener(_FakePersistenceStore(sessions, messages))
+                ),
+            ),
         )
 
         result = asyncio.run(adapter.list_conversations())
@@ -296,12 +312,16 @@ class TestHermesConversationStore:
         )
         messages = _FakeMessageRepo(revisions={"sess-1": 12}, watermarks={"sess-1": 12})
         messages.rows = (
-            types.SimpleNamespace(id=11, role="assistant", content="Dinner is booked"),
-            types.SimpleNamespace(id=12, role="tool", content="Internal result"),
+            hermes_store.Row(id=11, role="assistant", content="Dinner is booked"),
+            hermes_store.Row(id=12, role="tool", content="Internal result"),
         )
         adapter = hermes_conversation_store.HermesConversationStore(
-            hermes_history_store.HermesHistoryStore(tmp_path),
-            reader_opener=_make_opener(_FakePersistenceStore(sessions, messages)),
+            hermes_history_store.HermesHistoryStore(
+                tmp_path,
+                persistence=hermes_store.persistence(
+                    _make_opener(_FakePersistenceStore(sessions, messages))
+                ),
+            ),
         )
         expected = conversations.ConversationSummary(
             conversation_id="conv-1",
@@ -350,9 +370,9 @@ class TestHermesConversationStore:
         messages = _FakeMessageRepo(revisions={"sess-1": 9})
         opener = _make_opener(_FakePersistenceStore(sessions, messages))
         adapter = hermes_conversation_store.HermesConversationStore(
-            hermes_history_store.HermesHistoryStore(tmp_path),
-            reader_opener=opener,
-            writer_opener=opener,
+            hermes_history_store.HermesHistoryStore(
+                tmp_path, persistence=hermes_store.persistence(opener)
+            ),
         )
 
         renamed = asyncio.run(
@@ -398,11 +418,11 @@ class TestHermesConversationStore:
         cleaned_routes: list[tuple[str, ...]] = []
         opener = _make_opener(_FakePersistenceStore(sessions, messages))
         adapter = hermes_conversation_store.HermesConversationStore(
-            hermes_history_store.HermesHistoryStore(tmp_path),
-            reader_opener=opener,
-            writer_opener=opener,
+            hermes_history_store.HermesHistoryStore(
+                tmp_path,
+                persistence=hermes_store.persistence(opener, media=tmp_path / "media"),
+            ),
             route_cleaner=lambda ids: cleaned_routes.append(tuple(ids)),
-            media_root_resolver=lambda: tmp_path / "media",
         )
 
         sessions.delete_error = _FAKE_SESSION_WRITE_GUARDED_CLS("active turn")

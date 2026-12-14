@@ -34,6 +34,7 @@ _REQUIRED_DEPENDENCIES: tuple[tuple[str, str], ...] = (
     ("jsonrpcclient", "jsonrpcclient"),
     ("jsonrpcserver", "jsonrpcserver"),
     ("noise.connection", "noiseprotocol"),
+    ("packaging", "packaging"),
     ("pydantic", "pydantic"),
     ("qrcode", "qrcode"),
     ("sqlalchemy", "sqlalchemy"),

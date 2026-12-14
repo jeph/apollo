@@ -39,7 +39,7 @@ from apollo_plugin.inbox import hermes_adapter as inbox_hermes
 from apollo_plugin.inbox import rpc_adapter as inbox_rpc
 from apollo_plugin.inbox import sqlalchemy_store as inbox_storage
 from apollo_plugin.lifecycle import domain as lifecycle_domain
-from apollo_plugin.lifecycle import hermes_adapter
+from apollo_plugin.lifecycle import hermes_adapter, hermes_api
 from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
@@ -72,6 +72,7 @@ PLUGIN_METADATA = lifecycle_domain.PluginMetadata(
 @dataclasses.dataclass(frozen=True)
 class _CompositionContext:
     hermes_home: pathlib.Path
+    api: hermes_api.HermesApi
     runtime_config: plugin_config.PluginRuntimeConfig
     secrets_service: credentials_domain.SecretsService
     file_status: status_store.FileStatusStore
@@ -197,6 +198,7 @@ def _build_history_stores(
     inbox_store = inbox_storage.SqlAlchemyInboxStore(engine)
     history_store = hermes_history_store.HermesHistoryStore(
         ctx.hermes_home,
+        persistence=ctx.api.persistence,
         lookup_card=inbox_store.get_by_conversation,
         attachment_store=attachments,
     )
@@ -249,7 +251,9 @@ def _build_platform_runtime(
     )
     commands_rpc = commands_rpc_adapter.CommandsRpcAdapter(
         command_service=commands_domain.CommandRegistryService(
-            catalog=commands_hermes.HermesCommandRegistryAdapter(),
+            catalog=commands_hermes.HermesCommandRegistryAdapter(
+                symbols=ctx.api.commands
+            ),
         ),
     )
     inbox = _build_inbox(inbox_store, event_hub, conversation_store)
@@ -279,7 +283,9 @@ def _build_platform_runtime(
         ),
     )
     transcript = hermes_transcript_adapter.HermesTranscriptReader(
-        ctx.hermes_home, lookup_card=inbox.for_conversation
+        ctx.hermes_home,
+        persistence=ctx.api.persistence,
+        lookup_card=inbox.for_conversation,
     )
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
@@ -394,6 +400,7 @@ def _build_platform_runtime(
 
 
 def _compose_surfaces(
+    api: hermes_api.HermesApi,
     env: Mapping[str, str],
     emoji_picker: hermes_emoji.HermesEmojiPicker,
 ) -> hermes_adapter.HermesSurfaces:
@@ -439,13 +446,14 @@ def _compose_surfaces(
         relay_url_resolver=_resolve_relay_url,
     )
     transcript_reader = hermes_transcript_adapter.HermesTranscriptReader(
-        hermes_home,
+        hermes_home, persistence=api.persistence
     )
     turn_hook_bridge = hermes_turn_hooks.HermesTurnHookBridge(
         session_resolver=transcript_reader,
     )
     composition_ctx = _CompositionContext(
         hermes_home=hermes_home,
+        api=api,
         runtime_config=runtime_config,
         secrets_service=secrets_service,
         file_status=file_status,
@@ -485,9 +493,10 @@ def _compose_surfaces(
 def register(
     ctx: hermes_adapter.HermesPluginContext,
 ) -> lifecycle_domain.RegistrationStatus:
+    api = hermes_api.load()
     lifecycle = lifecycle_domain.PluginLifecycle(PLUGIN_METADATA)
     registrar = hermes_adapter.HermesLifecycleAdapter(ctx)
     status = lifecycle.activate(registrar)
-    surfaces = _compose_surfaces(os.environ, hermes_emoji.HermesEmojiPicker(ctx))
+    surfaces = _compose_surfaces(api, os.environ, hermes_emoji.HermesEmojiPicker(ctx))
     hermes_adapter.register_hermes_surfaces(ctx, surfaces)
     return status

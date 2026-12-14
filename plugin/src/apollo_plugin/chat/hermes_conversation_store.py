@@ -34,16 +34,11 @@ class HermesConversationStore:
         self,
         history_store: hermes_history_store.HermesHistoryStore,
         *,
-        reader_opener: hermes_persistence.PersistenceOpener | None = None,
-        writer_opener: hermes_persistence.PersistenceOpener | None = None,
         route_cleaner: Callable[[Sequence[str]], None] | None = None,
-        media_root_resolver: Callable[[], pathlib.Path] | None = None,
     ) -> None:
         self._hermes_home = history_store.hermes_home
-        self._reader_opener = reader_opener
-        self._writer_opener = writer_opener
+        self._persistence = history_store.persistence
         self._route_cleaner = route_cleaner
-        self._media_root_resolver = media_root_resolver
         self._history = history_store
 
     async def list_conversations(self) -> tuple[conversations.ConversationSummary, ...]:
@@ -79,13 +74,8 @@ class HermesConversationStore:
         )
 
     def _list_conversations_sync(self) -> tuple[conversations.ConversationSummary, ...]:
-        opener = hermes_persistence.resolve_persistence_reader_opener(
-            self._reader_opener,
-        )
-        if opener is None or not self._can_read_store():
-            return ()
         try:
-            with opener(self._hermes_home) as store:
+            with self._persistence.open_reader(self._hermes_home) as store:
                 return _read_conversation_summaries(store, self._history)
         except FileNotFoundError:
             return ()
@@ -99,13 +89,8 @@ class HermesConversationStore:
         *,
         include_history: bool,
     ) -> conversations.ConversationSummary | None:
-        opener = hermes_persistence.resolve_persistence_reader_opener(
-            self._reader_opener,
-        )
-        if opener is None or not self._can_read_store():
-            return None
         try:
-            with opener(self._hermes_home) as store:
+            with self._persistence.open_reader(self._hermes_home) as store:
                 entry = _find_conversation_entry(store, conversation_id)
                 if entry is None:
                     return None
@@ -127,21 +112,12 @@ class HermesConversationStore:
         conversation_id: str,
         title: str,
     ) -> conversations.ConversationSummary:
-        opener = hermes_persistence.resolve_persistence_writer_opener(
-            self._writer_opener,
-        )
-        if opener is None:
-            msg = "Hermes persistence store is unavailable"
-            raise chat_domain.GatewayUnavailableError(msg)
-        if self._writer_opener is None and not hermes_persistence.state_db_exists(
-            self._hermes_home,
-        ):
-            msg = f"conversation {conversation_id!r} not found"
-            raise conversations.ConversationNotFoundError(msg)
-
         try:
-            with opener(self._hermes_home) as store:
+            with self._persistence.open_writer(self._hermes_home) as store:
                 return _rename_in_store(store, conversation_id, title)
+        except FileNotFoundError as exc:
+            msg = f"conversation {conversation_id!r} not found"
+            raise conversations.ConversationNotFoundError(msg) from exc
         except (
             conversations.ConversationNotFoundError,
             conversations.ConversationConflictError,
@@ -153,26 +129,16 @@ class HermesConversationStore:
             raise chat_domain.GatewayUnavailableError(msg) from exc
 
     def _delete_conversation_sync(self, conversation_id: str) -> bool:
-        opener = hermes_persistence.resolve_persistence_writer_opener(
-            self._writer_opener,
-        )
-        if opener is None:
-            msg = "Hermes persistence store is unavailable"
-            raise chat_domain.GatewayUnavailableError(msg)
-        if self._writer_opener is None and not hermes_persistence.state_db_exists(
-            self._hermes_home,
-        ):
-            return False
-
-        media_root = str(self._resolve_media_root())
         try:
-            with opener(self._hermes_home) as store:
+            with self._persistence.open_writer(self._hermes_home) as store:
                 removed_ids = _delete_in_store(
                     store,
                     self._hermes_home,
                     conversation_id,
-                    media_root=media_root,
+                    media_root=str(self._persistence.media_root()),
                 )
+        except FileNotFoundError:
+            return False
         except conversations.ConversationConflictError:
             raise
         except OSError as exc:
@@ -185,28 +151,9 @@ class HermesConversationStore:
             self._route_cleaner(removed_ids)
         return True
 
-    def _can_read_store(self) -> bool:
-        return self._reader_opener is not None or hermes_persistence.state_db_exists(
-            self._hermes_home,
-        )
-
-    def _resolve_media_root(self) -> pathlib.Path:
-        if self._media_root_resolver is not None:
-            return self._media_root_resolver()
-        fallback = self._hermes_home / "cache" / "documents" / "native-inputs"
-        try:
-            module = importlib.import_module("gateway.session_ingress_media")
-        except ImportError:
-            return fallback
-        fn = getattr(module, "native_inputs_root", None)
-        if not callable(fn):
-            return fallback
-        result = fn()
-        return result if isinstance(result, type(self._hermes_home)) else fallback
-
 
 def _rename_in_store(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     conversation_id: str,
     title: str,
 ) -> conversations.ConversationSummary:
@@ -214,12 +161,7 @@ def _rename_in_store(
     if entry is None:
         msg = f"conversation {conversation_id!r} not found"
         raise conversations.ConversationNotFoundError(msg)
-    session = getattr(entry, "session", entry)
-    session_id = getattr(session, "session_id", None)
-    if not isinstance(session_id, str) or not session_id:
-        msg = f"conversation {conversation_id!r} not found"
-        raise conversations.ConversationNotFoundError(msg)
-    _set_session_title(store, session_id, title)
+    _set_session_title(store, entry.session.session_id, title)
     refreshed = _find_conversation_entry(store, conversation_id)
     summary = _map_entry_to_summary(store, refreshed) if refreshed is not None else None
     if summary is None:
@@ -229,7 +171,7 @@ def _rename_in_store(
 
 
 def _delete_in_store(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     hermes_home: pathlib.Path,
     conversation_id: str,
     *,
@@ -263,7 +205,7 @@ def _delete_in_store(
 
 
 def _read_conversation_summaries(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     history_store: hermes_history_store.HermesHistoryStore,
 ) -> tuple[conversations.ConversationSummary, ...]:
     entries = store.sessions.list_gateway_sessions(
@@ -285,15 +227,15 @@ def _read_conversation_summaries(
 
 
 def _find_conversation_entry(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     conversation_id: str,
-) -> object | None:
+) -> hermes_persistence.SessionEntry | None:
     entries = store.sessions.list_gateway_sessions(
         platform=plugin_config.PLUGIN_NAME,
         active_only=False,
     )
     for entry in entries:
-        session = getattr(entry, "session", entry)
+        session = entry.session
         if hermes_persistence.is_excluded_session(session):
             continue
         if hermes_persistence.extract_session_conversation_id(session) == (
@@ -304,7 +246,7 @@ def _find_conversation_entry(
 
 
 def _collect_conversation_session_ids(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     conversation_id: str,
 ) -> tuple[str, ...]:
     sessions = hermes_persistence.collect_conversation_sessions(
@@ -312,23 +254,18 @@ def _collect_conversation_session_ids(
         conversation_id,
         include_excluded_matches=True,
     )
-    return tuple(
-        session_id
-        for session in sessions
-        if isinstance(session_id := getattr(session, "session_id", None), str)
-        and session_id
-    )
+    return tuple(session.session_id for session in sessions)
 
 
 def _map_entry_to_summary(
-    store: hermes_persistence.PersistenceHandle,
-    entry: object,
+    store: hermes_persistence.Store,
+    entry: hermes_persistence.SessionEntry,
     *,
-    gateway_entries: Sequence[object] | None = None,
+    gateway_entries: Sequence[hermes_persistence.SessionEntry] | None = None,
     history_store: hermes_history_store.HermesHistoryStore | None = None,
     include_history: bool = True,
 ) -> conversations.ConversationSummary | None:
-    session = getattr(entry, "session", entry)
+    session = entry.session
     if hermes_persistence.is_excluded_session(session):
         return None
     raw_conversation_id = hermes_persistence.extract_session_conversation_id(session)
@@ -374,10 +311,10 @@ def _map_entry_to_summary(
 
 
 def _read_latest_message(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     conversation_id: str,
-    session: object,
-    gateway_entries: Sequence[object] | None,
+    session: hermes_persistence.SessionRecord,
+    gateway_entries: Sequence[hermes_persistence.SessionEntry] | None,
     history_store: hermes_history_store.HermesHistoryStore | None,
 ) -> tuple[int | None, str | None]:
     has_rows, messages = hermes_history_store.read_visible_history_in_store(
@@ -390,9 +327,8 @@ def _read_latest_message(
             else None
         )
         return messages[-1].message_id, preview
-    session_id = getattr(session, "session_id", None)
-    if not has_rows and isinstance(session_id, str) and session_id:
-        return _read_latest_message_id(store, session_id), None
+    if not has_rows:
+        return _read_latest_message_id(store, session.session_id), None
     return None, None
 
 
@@ -410,7 +346,7 @@ def _map_title_source(raw: object) -> conversations.TitleSource | None:
 
 
 def _read_latest_message_id(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     session_id: str,
 ) -> int | None:
     revision_fn = getattr(store.messages, "conversation_revision", None)
@@ -435,7 +371,7 @@ def _read_latest_message_id(
 
 
 def _set_session_title(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     session_id: str,
     title: str,
 ) -> None:
@@ -454,7 +390,7 @@ def _set_session_title(
 
 
 def _delete_single_session(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     session_id: str,
     *,
     media_root: str,
@@ -480,7 +416,7 @@ def _delete_single_session(
 
 
 def _run_after_sessions_removed(
-    store: hermes_persistence.PersistenceHandle,
+    store: hermes_persistence.Store,
     hermes_home: pathlib.Path,
     removed_ids: Sequence[str],
     *,
@@ -493,10 +429,10 @@ def _run_after_sessions_removed(
     hook = getattr(module, "after_sessions_removed", None)
     if not callable(hook):
         return
-    scope = getattr(store, "scope", None)
+    scope = getattr(store.handle, "scope", None)
     profile_dir = getattr(scope, "profile_dir", hermes_home)
     hook(
-        store,
+        store.handle,
         profile_dir,
         tuple(removed_ids),
         reason="delete",

@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
-import types
 
 import jsonrpcserver
 import pytest
@@ -189,7 +188,7 @@ class TestHermesCommandRegistryAdapter:
         )
 
     def test_should_fall_back_gracefully_when_hermes_helpers_raise(self) -> None:
-        raw_cmd = types.SimpleNamespace(
+        raw_cmd = _FakeCommandDef(
             name="status",
             description="Show status",
             category="Info",
