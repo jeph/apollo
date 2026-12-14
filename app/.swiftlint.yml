@@ -1,0 +1,3 @@
+# Match swift-format and the project's multiline collection style.
+trailing_comma:
+  mandatory_comma: true

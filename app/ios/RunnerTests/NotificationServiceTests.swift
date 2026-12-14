@@ -81,8 +81,9 @@ struct NotificationServiceTests {
     #expect(deliver(request, using: service) == [request.content])
   }
 
+  @MainActor
   @Test("should replace only older delivered replies even without a preview key")
-  func replaceOlderReplies() throws {
+  func replaceOlderReplies() async throws {
     let request = makeRequest(try PreviewVector.load()) {
       $0["pairing"] = "phone"
       $0["message_id"] = "30"
@@ -100,20 +101,27 @@ struct NotificationServiceTests {
       readKey: { nil }
     )
 
-    let deliveries = deliver(request, using: service)
+    var deliveries: [UNNotificationContent] = []
+    await withCheckedContinuation { continuation in
+      service.didReceive(request) { content in
+        deliveries.append(content)
+        continuation.resume()
+      }
+    }
 
     #expect(deliveries == [request.content])
     #expect(remaining == ["30", "31"])
   }
 
+  @MainActor
   @Test("should not deliver twice if the extension expires during reply replacement")
-  func expirationDuringReplacement() throws {
+  func expirationDuringReplacement() async throws {
     let vector = try PreviewVector.load()
     let request = makeRequest(vector) {
       $0["pairing"] = "phone"
       $0["message_id"] = "30"
     }
-    var finish: ((Bool) -> Void)?
+    var finish: ReplyDismissal.Completion?
     let service = NotificationService(
       dismiss: { _, completion in finish = completion },
       readKey: { vector.key }
@@ -124,8 +132,45 @@ struct NotificationServiceTests {
 
     service.serviceExtensionTimeWillExpire()
     complete(true)
+    await withCheckedContinuation { continuation in
+      DispatchQueue.main.async { continuation.resume() }
+    }
 
     #expect(deliveries == [request.content])
+  }
+
+  @MainActor
+  @Test("should keep an expired reply's late dismissal from completing the next request")
+  func lateDismissal() async throws {
+    let vector = try PreviewVector.load()
+    let first = makeRequest(vector) {
+      $0["pairing"] = "phone"
+      $0["message_id"] = "30"
+    }
+    let second = makeRequest(vector) {
+      $0["pairing"] = "phone"
+      $0["message_id"] = "31"
+    }
+    var finish: ReplyDismissal.Completion?
+    let service = NotificationService(
+      dismiss: { _, completion in finish = completion },
+      readKey: { vector.key }
+    )
+    var deliveries: [UNNotificationContent] = []
+    service.didReceive(first) { deliveries.append($0) }
+    let firstDismissal = try #require(finish)
+    service.serviceExtensionTimeWillExpire()
+    service.didReceive(second) { deliveries.append($0) }
+    let secondDismissal = try #require(finish)
+
+    firstDismissal(true)
+    secondDismissal(true)
+    await withCheckedContinuation { continuation in
+      DispatchQueue.main.async { continuation.resume() }
+    }
+
+    #expect(deliveries.map { $0.userInfo["message_id"] as? String } == ["30", "31"])
+    #expect(deliveries.map(\.body) == [first.content.body, vector.body])
   }
 
   private func deliver(

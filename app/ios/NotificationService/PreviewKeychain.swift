@@ -25,8 +25,9 @@ struct PreviewKeychain {
     ]
     var item: CFTypeRef?
     guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-          let encoded = item as? Data,
-          let value = String(data: encoded, encoding: .utf8) else {
+      let encoded = item as? Data,
+      let value = String(data: encoded, encoding: .utf8)
+    else {
       return nil
     }
     let base64 = value.replacingOccurrences(of: "-", with: "+")

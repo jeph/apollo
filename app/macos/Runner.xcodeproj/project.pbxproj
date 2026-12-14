@@ -21,6 +21,9 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		A44000000000000000000002 /* PasteShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000003 /* PasteShortcut.swift */; };
+		A44000000000000000000004 /* PasteShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000003 /* PasteShortcut.swift */; };
+		A44000000000000000000005 /* PasteShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000006 /* PasteShortcutTests.swift */; };
 		D7C00E3CB0534191A941E81F /* MacUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55449E0359241519B591582 /* MacUpdates.swift */; };
 		77407B1578E6426D85924581 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B3952473ED5D4003BBF52B8D /* Sparkle */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
@@ -55,6 +58,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A44000000000000000000003 /* PasteShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteShortcut.swift; sourceTree = "<group>"; };
+		A44000000000000000000006 /* PasteShortcutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/PasteShortcutTests.swift; sourceTree = "<group>"; };
+		A44000000000000000000007 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A55449E0359241519B591582 /* MacUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacUpdates.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
 		335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GeneratedPluginRegistrant.swift; sourceTree = "<group>"; };
@@ -103,6 +109,7 @@
 			isa = PBXGroup;
 			children = (
 				33FAB671232836740065AC1E /* Runner */,
+				A44000000000000000000006 /* PasteShortcutTests.swift */,
 				33CEB47122A05771004F2AC0 /* Flutter */,
 				33CC10EE2044A3C60003C045 /* Products */,
 				D73912EC22F37F3D000D13A0 /* Frameworks */,
@@ -113,6 +120,7 @@
 			isa = PBXGroup;
 			children = (
 				33CC10ED2044A3C60003C045 /* Apollo.app */,
+				A44000000000000000000007 /* RunnerTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -146,6 +154,7 @@
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				A55449E0359241519B591582 /* MacUpdates.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
+				A44000000000000000000003 /* PasteShortcut.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -164,6 +173,19 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		A44000000000000000000001 /* RunnerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A44000000000000000000008 /* Build configuration list for PBXNativeTarget "RunnerTests" */;
+			buildPhases = (
+				A44000000000000000000009 /* Sources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = RunnerTests;
+			productName = RunnerTests;
+			productReference = A44000000000000000000007 /* RunnerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		33CC10EC2044A3C60003C045 /* Runner */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 33CC10FB2044A3C60003C045 /* Build configuration list for PBXNativeTarget "Runner" */;
@@ -233,6 +255,7 @@
 			projectRoot = "";
 			targets = (
 				33CC10EC2044A3C60003C045 /* Runner */,
+				A44000000000000000000001 /* RunnerTests */,
 				33CC111A2044C6BA0003C045 /* Flutter Assemble */,
 			);
 		};
@@ -292,11 +315,21 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A44000000000000000000009 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A44000000000000000000004 /* PasteShortcut.swift in Sources */,
+				A44000000000000000000005 /* PasteShortcutTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		33CC10E92044A3C60003C045 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
+				A44000000000000000000002 /* PasteShortcut.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				D7C00E3CB0534191A941E81F /* MacUpdates.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
@@ -454,7 +487,6 @@
 					"@executable_path/../Frameworks",
 				);
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
 			};
 			name = "Profile-prod";
 		};
@@ -587,7 +619,6 @@
 				);
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
 			};
 			name = "Debug-prod";
 		};
@@ -606,7 +637,6 @@
 					"@executable_path/../Frameworks",
 				);
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
 			};
 			name = "Release-prod";
 		};
@@ -692,7 +722,6 @@
 				PRODUCT_BUNDLE_IDENTIFIER = io.jeph.apollo.dev;
 				PRODUCT_NAME = "Apollo Dev";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
 			};
 			name = "Release-dev";
 		};
@@ -729,7 +758,6 @@
 				PRODUCT_BUNDLE_IDENTIFIER = io.jeph.apollo.dev;
 				PRODUCT_NAME = "Apollo Dev";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
 			};
 			name = "Profile-dev";
 		};
@@ -800,13 +828,85 @@
 				PRODUCT_NAME = "Apollo Dev";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
 			};
 			name = "Debug-dev";
+		};
+		A44000000000000000000010 /* Debug-dev */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.jeph.apollo.RunnerTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = "Debug-dev";
+		};
+		A44000000000000000000011 /* Debug-prod */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.jeph.apollo.RunnerTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = "Debug-prod";
+		};
+		A44000000000000000000012 /* Release-dev */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.jeph.apollo.RunnerTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = "Release-dev";
+		};
+		A44000000000000000000013 /* Release-prod */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.jeph.apollo.RunnerTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = "Release-prod";
+		};
+		A44000000000000000000014 /* Profile-dev */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.jeph.apollo.RunnerTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = "Profile-dev";
+		};
+		A44000000000000000000015 /* Profile-prod */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.jeph.apollo.RunnerTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = "Profile-prod";
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		A44000000000000000000008 /* Build configuration list for PBXNativeTarget "RunnerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A44000000000000000000010 /* Debug-dev */,
+				A44000000000000000000011 /* Debug-prod */,
+				A44000000000000000000012 /* Release-dev */,
+				A44000000000000000000013 /* Release-prod */,
+				A44000000000000000000014 /* Profile-dev */,
+				A44000000000000000000015 /* Profile-prod */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release-prod";
+		};
 		33CC10E82044A3C60003C045 /* Build configuration list for PBXProject "Runner" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

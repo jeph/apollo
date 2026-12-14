@@ -42,7 +42,8 @@ final class MacUpdates: NSObject, SPUUpdaterDelegate {
       result(nil)
     case "preferences":
       guard let values = call.arguments as? [String: Bool],
-            let checks = values["checks"], let downloads = values["downloads"] else {
+        let checks = values["checks"], let downloads = values["downloads"]
+      else {
         result(FlutterError(code: "settings", message: "Invalid update settings", details: nil))
         return
       }
@@ -50,7 +51,7 @@ final class MacUpdates: NSObject, SPUUpdaterDelegate {
       updater.automaticallyDownloadsUpdates = downloads
       result(nil)
     default:
-      result(FlutterMethodNotImplemented)
+      ApolloMethodNotImplemented(result)
     }
   }
 
@@ -80,15 +81,15 @@ final class MacUpdates: NSObject, SPUUpdaterDelegate {
     data["installed"] = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString")
     data["checked"] = updater.lastUpdateCheckDate.map { Int64($0.timeIntervalSince1970 * 1000) }
     data["error"] = defaults.string(forKey: errorKey)
-    if let release = defaults.dictionary(forKey: availableKey),
-       let build = release["build"] as? String,
-       let current = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
-       SUStandardVersionComparator.default.compareVersion(build, toVersion: current)
-         == .orderedDescending {
-      data["version"] = release["version"]
-      data["size"] = release["size"]
-      if scheduledBuild == build { data["phase"] = "ready" }
-    }
+    guard let release = defaults.dictionary(forKey: availableKey),
+      let build = release["build"] as? String,
+      let current = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+      SUStandardVersionComparator.default.compareVersion(build, toVersion: current)
+        == .orderedDescending
+    else { return data }
+    data["version"] = release["version"]
+    data["size"] = release["size"]
+    if scheduledBuild == build { data["phase"] = "ready" }
     return data
   }
 
@@ -97,11 +98,12 @@ final class MacUpdates: NSObject, SPUUpdaterDelegate {
   }
 
   func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-    defaults.set([
-      "version": item.displayVersionString,
-      "build": item.versionString,
-      "size": item.contentLength,
-    ], forKey: availableKey)
+    defaults.set(
+      [
+        "version": item.displayVersionString,
+        "build": item.versionString,
+        "size": item.contentLength,
+      ], forKey: availableKey)
     defaults.removeObject(forKey: errorKey)
     changed()
   }
@@ -140,14 +142,17 @@ final class MacUpdates: NSObject, SPUUpdaterDelegate {
     didFinishUpdateCycleFor updateCheck: SPUUpdateCheck,
     error: Error?
   ) {
-    let benign = [SUError.noUpdateError, .installationCanceledError, .installationAuthorizeLaterError]
-      .map { Int($0.rawValue) }
-    if let error = error as NSError?,
-       error.domain != SUSparkleErrorDomain || !benign.contains(error.code) {
-      defaults.set(error.localizedDescription, forKey: errorKey)
-    } else {
+    let benign = [
+      SUError.noUpdateError, .installationCanceledError, .installationAuthorizeLaterError,
+    ]
+    .map { Int($0.rawValue) }
+    defer { changed() }
+    guard let error = error as NSError?,
+      error.domain != SUSparkleErrorDomain || !benign.contains(error.code)
+    else {
       defaults.removeObject(forKey: errorKey)
+      return
     }
-    changed()
+    defaults.set(error.localizedDescription, forKey: errorKey)
   }
 }

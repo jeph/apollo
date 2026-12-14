@@ -356,6 +356,16 @@ pwsh -NoProfile -File dev/check-powershell.ps1
 
 The Android checks require JDK 21 and the Android SDK. They run ktlint, Detekt, Android Lint for `devDebug` and `prodRelease`, and the native JUnit tests for both flavors. To format Kotlin and Gradle scripts, run `./gradlew ktlintFormat` from `app/android` after Flutter generates the wrapper.
 
+On macOS, install Xcode with an iOS Simulator runtime and SwiftLint (`brew install swiftlint`). Run the Apple checks from the repository root with
+
+```bash
+bash dev/check-swift.sh
+bash dev/test-apple.sh
+(cd app && flutter build macos --release --flavor prod)
+```
+
+The release workflow runs these checks on pushes to `main`. SwiftLint and Xcode’s `swift-format` run in strict mode. Apollo’s Swift targets use Swift 6 with complete concurrency checking and treat warnings as errors. The native tests use a temporary iPhone simulator and the local Mac. The iOS release build runs without signing and produces no published iOS artifact.
+
 ## Licensing
 
 Apollo’s original code and documentation are [MIT licensed](LICENSE). Keep the copyright and license notice with copies or substantial portions you redistribute. Third-party materials retain their own terms.

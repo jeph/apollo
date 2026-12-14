@@ -5,14 +5,20 @@ final class NotificationService: UNNotificationServiceExtension {
   private let readKey: () -> Data?
   private let dismiss: ReplyDismissal.Handler
   private let lock = NSLock()
-  private var pending: (original: UNNotificationContent, handler: (UNNotificationContent) -> Void)?
+
+  private struct Delivery {
+    let request: UNNotificationRequest
+    let handler: (UNNotificationContent) -> Void
+  }
+
+  private var pending: Delivery?
 
   override convenience init() {
     self.init(readKey: PreviewKeychain().read)
   }
 
   init(
-    dismiss: @escaping ReplyDismissal.Handler = UNUserNotificationCenter.current().dismissReplies,
+    dismiss: @escaping ReplyDismissal.Handler = UNUserNotificationCenter.dismissReplies,
     readKey: @escaping () -> Data?
   ) {
     self.dismiss = dismiss
@@ -24,30 +30,34 @@ final class NotificationService: UNNotificationServiceExtension {
     _ request: UNNotificationRequest,
     withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
   ) {
+    lock.withLock { pending = Delivery(request: request, handler: contentHandler) }
     let original = request.content
-    lock.withLock { pending = (original, contentHandler) }
-
-    let content = preview(for: original)
     guard let older = ReplyDismissal(.reply, userInfo: original.userInfo) else {
-      finish(with: content)
+      finish(request, with: preview(for: original))
       return
     }
-    dismiss(older) { _ in self.finish(with: content) }
+
+    // Decrypt during the lookup, but deliver only after older replies have been removed.
+    let replacement = DispatchGroup()
+    replacement.enter()
+    dismiss(older) { _ in replacement.leave() }
+    let content = preview(for: original)
+    replacement.notify(queue: .main) { self.finish(request, with: content) }
   }
 
   private func preview(for original: UNNotificationContent) -> UNNotificationContent? {
     let info = original.userInfo
     guard let envelope = info["preview"] as? String,
-          let conversationID = info["conversation_id"] as? String,
-          let kind = info["kind"] as? String,
-          let key = readKey(),
-          let preview = PreviewDecoder().decode(
-            envelope,
-            key: key,
-            conversationID: conversationID,
-            kind: kind
-          ),
-          let content = original.mutableCopy() as? UNMutableNotificationContent
+      let conversationID = info["conversation_id"] as? String,
+      let kind = info["kind"] as? String,
+      let key = readKey(),
+      let preview = PreviewDecoder().decode(
+        envelope,
+        key: key,
+        conversationID: conversationID,
+        kind: kind
+      ),
+      let content = original.mutableCopy() as? UNMutableNotificationContent
     else { return nil }
 
     content.title = preview.title
@@ -59,12 +69,16 @@ final class NotificationService: UNNotificationServiceExtension {
     finish()
   }
 
-  private func finish(with content: UNNotificationContent? = nil) {
-    let delivery = lock.withLock {
+  private func finish(
+    _ request: UNNotificationRequest? = nil,
+    with content: UNNotificationContent? = nil
+  ) {
+    let delivery = lock.withLock { () -> Delivery? in
+      if let request, pending?.request !== request { return nil }
       defer { pending = nil }
       return pending
     }
     guard let delivery else { return }
-    delivery.handler(content ?? delivery.original)
+    delivery.handler(content ?? delivery.request.content)
   }
 }

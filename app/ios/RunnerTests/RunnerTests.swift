@@ -61,7 +61,7 @@ struct ReadNotificationTests {
   func silentRead() throws {
     let delivered = [reply("19"), reply("20"), reply("21"), reply("19", kind: "waiting")]
     var remaining = delivered
-    var finish: ((Bool) -> Void)?
+    var finish: ReplyDismissal.Completion?
     let handler = ReadNotificationHandler { dismissal, completion in
       remaining.removeAll { dismissal.matches($0) }
       finish = completion

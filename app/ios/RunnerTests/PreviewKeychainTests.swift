@@ -7,7 +7,8 @@ struct PreviewKeychainTests {
   @Test("should deliver a preview from the shared Keychain until the pairing is erased")
   func decryptFromKeychain() throws {
     let vector = try PreviewVector.load()
-    let group = try #require(Bundle.main.object(forInfoDictionaryKey: "ApolloPreviewGroup") as? String)
+    let group = try #require(
+      Bundle.main.object(forInfoDictionaryKey: "ApolloPreviewGroup") as? String)
     let account = UUID().uuidString
     let identity: [CFString: Any] = [
       kSecClass: kSecClassGenericPassword,

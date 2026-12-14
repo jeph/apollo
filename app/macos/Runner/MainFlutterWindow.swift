@@ -1,26 +1,20 @@
 import Cocoa
 import FlutterMacOS
 import Foundation
-import IOKit.hidsystem
 
 class MainFlutterWindow: NSWindow {
   private var updates: MacUpdates?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    // Flutter tracks left and right Command separately. Dictation apps can send only .command.
-    let flags = event.modifierFlags
-    guard event.type == .keyDown,
-          flags.intersection([.command, .option, .control, .shift]) == .command,
-          flags.rawValue & UInt(NX_DEVICELCMDKEYMASK | NX_DEVICERCMDKEYMASK) == 0,
-          event.charactersIgnoringModifiers?.lowercased() == "v",
-          let paste = event.cgEvent?.copy() else {
-      return super.performKeyEquivalent(with: event)
-    }
-    paste.flags.insert(CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK)))
-    return super.performKeyEquivalent(with: NSEvent(cgEvent: paste) ?? event)
+    super.performKeyEquivalent(with: event.resolvingPasteCommandKey)
   }
 
   override func awakeFromNib() {
+    MainActor.assumeIsolated { configureWindow() }
+    super.awakeFromNib()
+  }
+
+  private func configureWindow() {
     let flutterViewController = FlutterViewController()
     contentViewController = flutterViewController
     contentMinSize = NSSize(width: 420, height: 480)
@@ -43,13 +37,15 @@ class MainFlutterWindow: NSWindow {
     )
     channel.setMethodCallHandler { [weak self] call, result in
       guard call.method == "setTitleBar" else {
-        result(FlutterMethodNotImplemented)
+        ApolloMethodNotImplemented(result)
         return
       }
       guard let style = call.arguments as? [String: Any],
-            let background = style["background"] as? Int,
-            let dark = style["dark"] as? Bool else {
-        result(FlutterError(code: "invalid_style", message: "Invalid title bar style", details: nil))
+        let background = style["background"] as? Int,
+        let dark = style["dark"] as? Bool
+      else {
+        result(
+          FlutterError(code: "invalid_style", message: "Invalid title bar style", details: nil))
         return
       }
       self?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -61,7 +57,5 @@ class MainFlutterWindow: NSWindow {
       )
       result(nil)
     }
-
-    super.awakeFromNib()
   }
 }

@@ -26,6 +26,10 @@
 - `app/android/` — Native Android (Kotlin, JDK 21). From `app/`, run `flutter pub get` and `flutter build apk --config-only --release --flavor prod --no-pub` to prepare the Gradle wrapper. Then from `app/android/` run
   - `./gradlew androidQuality` for ktlint, Detekt, Android Lint on dev debug and prod release, and all native JUnit tests. Kotlin compiler, Detekt and Android Lint warnings fail the build.
   - `./gradlew ktlintFormat` to format Kotlin sources and Gradle scripts.
+- `app/ios/` and `app/macos/` — Native Swift 6, complete concurrency checking and warnings as errors. From the repository root on macOS run
+  - `bash dev/check-swift.sh` for strict `swift-format` and SwiftLint checks.
+  - `bash dev/test-apple.sh` for both native test suites and the unsigned iOS release build.
+  - `(cd app && flutter build macos --release --flavor prod)` for the universal Mac app.
 - `dev/` — Local test stack and fake-LLM CLI (`apollo-dev`, Python, `uv`, `ruff`, `ty`):
   - `uv run ruff format --check`
   - `uv run ruff check`

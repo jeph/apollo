@@ -191,11 +191,11 @@ jobs:
           retention-days: 7
 
   macos:
-    name: Build universal macOS app
+    name: Check Swift, test Apple targets and build universal macOS app
     needs: version
     if: needs.version.outputs.version != ''
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     permissions:
       contents: read
     outputs:
@@ -203,6 +203,10 @@ jobs:
     steps:
       - *checkout
       - *flutter
+      - name: Check formatting and lint Swift sources
+        run: bash .github/release/swift.sh
+      - name: Run native tests and compile the production iOS app
+        run: bash dev/test-apple.sh
       - name: Build and check the production app
         working-directory: app
         env:

@@ -24,10 +24,11 @@ struct PreviewVector: Decodable {
     let json = JSONDecoder()
     json.dataDecodingStrategy = .custom { decoder in
       let hex = try decoder.singleValueContainer().decode(String.self)
-      return try Data(stride(from: 0, to: hex.count, by: 2).map { offset in
-        let pair = hex.dropFirst(offset).prefix(2)
-        return try #require(UInt8(pair, radix: 16))
-      })
+      return try Data(
+        stride(from: 0, to: hex.count, by: 2).map { offset in
+          let pair = hex.dropFirst(offset).prefix(2)
+          return try #require(UInt8(pair, radix: 16))
+        })
     }
     return try json.decode(PreviewVector.self, from: Data(contentsOf: url))
   }

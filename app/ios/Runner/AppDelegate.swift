@@ -5,9 +5,9 @@ import UserNotifications
 import firebase_messaging
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate, @MainActor FlutterImplicitEngineDelegate {
   private let readNotifications = ReadNotificationHandler(
-    dismiss: UNUserNotificationCenter.current().dismissReplies
+    dismiss: UNUserNotificationCenter.dismissReplies
   )
 
   override init() {
@@ -62,7 +62,7 @@ import firebase_messaging
         }
         readNotifications.dismiss(dismissal) { _ in result(nil) }
       default:
-        result(FlutterMethodNotImplemented)
+        ApolloMethodNotImplemented(result)
       }
     }
     let channel = FlutterMethodChannel(
@@ -71,7 +71,7 @@ import firebase_messaging
     )
     channel.setMethodCallHandler { call, result in
       guard call.method == "accessGroup" else {
-        result(FlutterMethodNotImplemented)
+        ApolloMethodNotImplemented(result)
         return
       }
       result(Bundle.main.object(forInfoDictionaryKey: "ApolloPreviewGroup"))
@@ -79,7 +79,8 @@ import firebase_messaging
   }
 }
 
-final class ReadNotificationHandler: NSObject, FlutterApplicationLifeCycleDelegate {
+@MainActor
+final class ReadNotificationHandler: NSObject, @MainActor FlutterApplicationLifeCycleDelegate {
   let dismiss: ReplyDismissal.Handler
 
   init(dismiss: @escaping ReplyDismissal.Handler) {
