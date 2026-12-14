@@ -58,8 +58,7 @@ flutter:
     - assets/fonts/OFL.txt
   assets:
     - LICENSE
-    - path: assets/branding/
-      platforms: [macos, windows]
+    - assets/branding/
   fonts:
     - family: Plus Jakarta Sans
       fonts:

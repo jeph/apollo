@@ -408,14 +408,7 @@ class _ConversationsHeader extends StatelessWidget {
         padding: const EdgeInsets.only(left: 20, right: 12),
         child: Row(
           children: [
-            Image.asset(
-              Theme.of(context).brightness == Brightness.dark
-                  ? 'assets/branding/apollo_dark.png'
-                  : 'assets/branding/apollo_light.png',
-              width: 24,
-              height: 24,
-              excludeFromSemantics: true,
-            ),
+            const _ApolloLogo(size: 24),
             const SizedBox(width: 9),
             Expanded(
               child: Text(
@@ -687,18 +680,32 @@ class _ConversationsSearchBar extends StatelessWidget {
   }
 }
 
+class _ApolloLogo extends StatelessWidget {
+  const new({required this.size, this.brightness});
+
+  final double size;
+  final Brightness? brightness;
+
+  @override
+  Widget build(BuildContext context) {
+    final background = brightness ?? Theme.of(context).brightness;
+    return Image.asset(
+      background == Brightness.dark
+          ? 'assets/branding/apollo_dark.png'
+          : 'assets/branding/apollo_light.png',
+      width: size,
+      height: size,
+      excludeFromSemantics: true,
+    );
+  }
+}
+
 class _InboxAvatar extends StatelessWidget {
   const new();
 
   @override
   Widget build(BuildContext context) {
-    if (isDesktop) {
-      return Icon(
-        Icons.inbox_outlined,
-        size: 20,
-        color: context.apolloColors.accent,
-      );
-    }
+    if (isDesktop) return const _ApolloLogo(size: 20);
     return Container(
       width: 44,
       height: 44,
@@ -708,14 +715,7 @@ class _InboxAvatar extends StatelessWidget {
         borderRadius: BorderRadius.circular(13),
         border: Border.all(color: ApolloColors.mocha.line),
       ),
-      child: Container(
-        width: 20,
-        height: 20,
-        decoration: BoxDecoration(
-          color: ApolloColors.mocha.accent,
-          shape: BoxShape.circle,
-        ),
-      ),
+      child: const _ApolloLogo(size: 28, brightness: Brightness.dark),
     );
   }
 }
