@@ -35,6 +35,7 @@ class OverlayHost(
     private var closing = false
     private var openingSettings = false
     private var pickingFile = false
+    private val screenshot = (activity as? BubbleActivity)?.screenshot
     private val permitted get() = Settings.canDrawOverlays(activity)
     private val surface by lazy {
         requireNotNull(activity.findViewById<View>(FlutterFragment.FLUTTER_VIEW_ID))
@@ -105,6 +106,7 @@ class OverlayHost(
     }
 
     fun stop() {
+        screenshot?.cancel()
         if (pickingFile && preferences.expanded) return
         hide()
         preferences.updateActivityVisibility(false)
@@ -141,6 +143,14 @@ class OverlayHost(
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "state" -> Unit
+            "screenshot" -> {
+                if (screenshot == null || !preferences.expanded || closing) {
+                    result.success(null)
+                    return
+                }
+                screenshot.request(result)
+                return
+            }
             "filePicker" -> {
                 pickingFile = call.arguments == true
                 result.success(null)
@@ -265,7 +275,7 @@ class OverlayHost(
     }
 
     private fun dismiss() {
-        if (!preferences.expanded || closing) return
+        if (!preferences.expanded || closing || screenshot?.pending == true) return
         closing = true
         val row = strip
         if (row == null || !row.isLaidOut) background() else animate(row, opening = false)

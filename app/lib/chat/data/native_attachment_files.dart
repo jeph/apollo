@@ -13,10 +13,12 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     required this.camera,
     required this.clock,
     required this.clearTemporaryFiles,
+    required this.screenshot,
     this.onPickerVisibility,
   });
 
   final ImagePicker camera;
+  final Future<Uint8List?> Function()? screenshot;
   final ChatClock clock;
   final bool clearTemporaryFiles;
 
@@ -37,6 +39,9 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     AttachmentSource source,
     List<OutgoingAttachment> existing,
   ) async {
+    if (source == AttachmentSource.screenshot) {
+      return await _takeScreenshot(existing);
+    }
     if (source == AttachmentSource.camera) {
       return await _withPicker(() => _takePhoto(existing));
     }
@@ -64,6 +69,34 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     } finally {
       if (clearTemporaryFiles) await _picker.clearTemporaryFiles();
     }
+  }
+
+  Future<List<OutgoingAttachment>> _takeScreenshot(
+    List<OutgoingAttachment> existing,
+  ) async {
+    final capture = screenshot;
+    if (capture == null) return const [];
+    final Uint8List? image;
+    try {
+      image = await capture();
+    } on PlatformException {
+      throw const AttachmentSelectionException(
+        'Couldn’t capture the screen. Try again.',
+      );
+    }
+    final bytes = image;
+    if (bytes == null) return const [];
+    return await readAttachments(
+      [
+        (
+          name: 'screenshot-${clock.now().millisecondsSinceEpoch}.png',
+          length: () async => bytes.length,
+          readAsBytes: () async => bytes,
+        ),
+      ],
+      existing,
+      source: AttachmentSource.screenshot,
+    );
   }
 
   Future<List<OutgoingAttachment>> _takePhoto(

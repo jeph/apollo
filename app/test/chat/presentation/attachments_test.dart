@@ -82,7 +82,7 @@ final class _Files implements AttachmentFiles {
   ) async {
     if (error case final failure?) throw failure;
     return switch (source) {
-      AttachmentSource.camera => captures,
+      AttachmentSource.camera || AttachmentSource.screenshot => captures,
       AttachmentSource.photos => photos,
       AttachmentSource.files => documents,
     };
@@ -436,6 +436,7 @@ void main() {
       await tester.tap(attach);
       await tester.pumpAndSettle();
       final sheet = find.byType(BottomSheet);
+      expect(find.text('Screenshot'), findsNothing);
       expect(
         find.descendant(of: sheet, matching: find.text('Take photo')),
         findsOneWidget,

@@ -14,9 +14,15 @@ const List<(AttachmentSource, String, IconData)> _mobileSources = [
 ];
 
 class AttachmentButton extends StatelessWidget {
-  const new({required this.enabled, required this.onSelected, super.key});
+  const new({
+    required this.enabled,
+    required this.allowScreenshot,
+    required this.onSelected,
+    super.key,
+  });
 
   final bool enabled;
+  final bool allowScreenshot;
   final ValueChanged<AttachmentSource> onSelected;
 
   @override
@@ -32,7 +38,12 @@ class AttachmentButton extends StatelessWidget {
 
     if (!isDesktop) {
       return button(() async {
-        final source = await _chooseAttachmentSource(context);
+        if (ModalRoute.of(context)?.isCurrent == false) return;
+        if (allowScreenshot) FocusManager.instance.primaryFocus?.unfocus();
+        final source = await _chooseAttachmentSource(
+          context,
+          allowScreenshot: allowScreenshot,
+        );
         if (context.mounted && source != null) onSelected(source);
       });
     }
@@ -63,7 +74,10 @@ class AttachmentButton extends StatelessWidget {
   }
 }
 
-Future<AttachmentSource?> _chooseAttachmentSource(BuildContext context) {
+Future<AttachmentSource?> _chooseAttachmentSource(
+  BuildContext context, {
+  required bool allowScreenshot,
+}) {
   final colors = context.apolloColors;
   return showModalBottomSheet<AttachmentSource>(
     context: context,
@@ -78,11 +92,19 @@ Future<AttachmentSource?> _chooseAttachmentSource(BuildContext context) {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final (source, label, icon) in _mobileSources)
+            for (final (source, label, icon) in [
+              ..._mobileSources,
+              if (allowScreenshot)
+                (AttachmentSource.screenshot, 'Screenshot', Icons.screenshot),
+            ])
               ListTile(
                 leading: Icon(icon, color: colors.accent),
                 title: Text(label, style: ApolloTypography.barTitle(colors)),
-                onTap: () => Navigator.pop(context, source),
+                onTap: () {
+                  if (ModalRoute.of(context)?.isCurrent == true) {
+                    Navigator.pop(context, source);
+                  }
+                },
               ),
           ],
         ),

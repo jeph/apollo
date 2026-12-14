@@ -254,6 +254,9 @@ Future<void> main() async {
     camera: ImagePicker(),
     clock: const SystemChatClock(),
     clearTemporaryFiles: !isDesktop,
+    screenshot: android
+        ? () => bubbleChannel.invokeMethod<Uint8List>('screenshot')
+        : null,
     onPickerVisibility: android
         ? (visible) => bubbleChannel.invokeMethod<void>('filePicker', visible)
         : null,

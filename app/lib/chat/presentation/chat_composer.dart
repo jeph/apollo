@@ -25,14 +25,17 @@ class ChatDraftScope extends InheritedWidget {
     required this.page,
     required super.child,
     this.composerFocus,
+    this.allowScreenshot = false,
     super.key,
   });
 
   final ChatPage page;
   final FocusNode? composerFocus;
+  final bool allowScreenshot;
 
   @override
-  bool updateShouldNotify(ChatDraftScope oldWidget) => page != oldWidget.page;
+  bool updateShouldNotify(ChatDraftScope oldWidget) =>
+      page != oldWidget.page || allowScreenshot != oldWidget.allowScreenshot;
 }
 
 typedef SubmitChatMessage = Future<bool> Function(
@@ -429,7 +432,15 @@ class _ChatComposerState extends State<ChatComposer> {
                   padding: EdgeInsets.all(10),
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : AttachmentButton(enabled: _canAttach, onSelected: _pick),
+              : AttachmentButton(
+                  enabled: _canAttach,
+                  allowScreenshot:
+                      context
+                          .dependOnInheritedWidgetOfExactType<ChatDraftScope>()
+                          ?.allowScreenshot ??
+                      false,
+                  onSelected: _pick,
+                ),
         ),
         const SizedBox(width: 6),
         Expanded(

@@ -76,6 +76,7 @@ class BubblePanel extends StatelessWidget {
                   ChatDraftScope(
                     key: ObjectKey(controller.page),
                     page: controller.page,
+                    allowScreenshot: true,
                     child: _content(),
                   ),
                 ),

@@ -3,6 +3,7 @@ package io.jeph.apollo
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.FragmentActivity
@@ -15,11 +16,32 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.OverlayHost
+import io.jeph.apollo.overlay.ScreenshotRequest
 import io.jeph.apollo.updates.UpdateHost
 
 class MainActivity : ApolloActivity(RenderMode.surface, TransparencyMode.opaque)
 
-class BubbleActivity : ApolloActivity(RenderMode.texture, TransparencyMode.transparent)
+class BubbleActivity : ApolloActivity(RenderMode.texture, TransparencyMode.transparent) {
+    internal val screenshot = ScreenshotRequest(this)
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        screenshot.pending || super.dispatchTouchEvent(event)
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) screenshot.onFocus()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (hasWindowFocus()) screenshot.onFocus()
+    }
+
+    override fun onPause() {
+        screenshot.onPause()
+        super.onPause()
+    }
+}
 
 private const val CHAT_FRAGMENT = "apollo.chat"
 
