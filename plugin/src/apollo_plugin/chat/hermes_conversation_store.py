@@ -118,12 +118,6 @@ class HermesConversationStore:
         except FileNotFoundError as exc:
             msg = f"conversation {conversation_id!r} not found"
             raise conversations.ConversationNotFoundError(msg) from exc
-        except (
-            conversations.ConversationNotFoundError,
-            conversations.ConversationConflictError,
-            chat_domain.InvalidChatParamsError,
-        ):
-            raise
         except OSError as exc:
             msg = f"failed to rename conversation {conversation_id!r}: {exc}"
             raise chat_domain.GatewayUnavailableError(msg) from exc
@@ -139,8 +133,6 @@ class HermesConversationStore:
                 )
         except FileNotFoundError:
             return False
-        except conversations.ConversationConflictError:
-            raise
         except OSError as exc:
             msg = f"failed to delete conversation {conversation_id!r}: {exc}"
             raise chat_domain.GatewayUnavailableError(msg) from exc

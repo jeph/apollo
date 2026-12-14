@@ -195,7 +195,7 @@ class HermesPromptBridge:
     def generic_approval_reasons(self) -> tuple[str, ...]:
         try:
             default_reason = self._get_symbols().ea_default_reason_text()
-        except (AttributeError, KeyError, LookupError, RuntimeError, TypeError):
+        except (AttributeError, LookupError, RuntimeError, TypeError):
             return ()
         if isinstance(default_reason, str) and default_reason.strip():
             return (default_reason.strip(),)
@@ -204,7 +204,7 @@ class HermesPromptBridge:
     def approval_timeout_seconds(self) -> int | None:
         try:
             timeout = self._get_symbols().approval_timeout_seconds()
-        except (AttributeError, KeyError, LookupError, RuntimeError, TypeError):
+        except (AttributeError, LookupError, RuntimeError, TypeError):
             return None
         if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0:
             return timeout
@@ -235,11 +235,11 @@ class HermesPromptBridge:
 
         stripped = notice.strip()
         cancelled_text = self._safe_translate(_I18N_KEY_CLARIFY_CANCELLED)
-        if cancelled_text is not None and stripped == cancelled_text:
+        if stripped == cancelled_text:
             return prompts_domain.PromptCloseReason.CANCELLED
 
         expired_text = self._safe_translate(_I18N_KEY_CLARIFY_EXPIRED)
-        if expired_text is not None and stripped == expired_text:
+        if stripped == expired_text:
             return prompts_domain.PromptCloseReason.TIMED_OUT
 
         answered_skip = self._safe_translate(
@@ -265,10 +265,9 @@ class HermesPromptBridge:
     ) -> prompts_domain.SlashConfirmResolution:
         symbols = self._get_symbols()
         resolve_fn = symbols.resolve_slash_confirm
-        if resolve_fn is None:
-            return prompts_domain.SlashConfirmResolution(resolved=False)
-
-        if not self.is_slash_confirm_pending(session_key, confirm_id):
+        if resolve_fn is None or not self.is_slash_confirm_pending(
+            session_key, confirm_id
+        ):
             return prompts_domain.SlashConfirmResolution(resolved=False)
 
         reply = await resolve_fn(session_key, confirm_id, choice.value)
@@ -345,7 +344,7 @@ class HermesPromptBridge:
             return cleaned
         try:
             rendered = get_label_fn(cleaned)
-        except (AttributeError, KeyError, LookupError, RuntimeError, TypeError):
+        except (AttributeError, LookupError, RuntimeError, TypeError):
             return cleaned
         if isinstance(rendered, str) and rendered.strip():
             return rendered.strip()
@@ -361,7 +360,7 @@ class HermesPromptBridge:
             return None
         try:
             rendered = suffix_fn(provider_row, model_id)
-        except (AttributeError, KeyError, LookupError, RuntimeError, TypeError):
+        except (AttributeError, LookupError, RuntimeError, TypeError):
             return None
         if isinstance(rendered, str) and rendered.strip():
             return rendered.strip()
@@ -415,7 +414,7 @@ class HermesPromptBridge:
     def _safe_translate(self, key: str, **kwargs: object) -> str | None:
         try:
             rendered = self._get_symbols().translate(key, **kwargs)
-        except (AttributeError, KeyError, LookupError, RuntimeError, TypeError):
+        except (AttributeError, LookupError, RuntimeError, TypeError):
             return None
         if not isinstance(rendered, str):
             return None

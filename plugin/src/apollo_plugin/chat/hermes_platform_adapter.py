@@ -322,13 +322,14 @@ class _ApolloAdapterCore:
         key = host.session_key_for_source(event.source)
         turn = self._processing.get(message.conversation_id)
         agent = await hermes_busy.agent_for_input(host, key, event)
-        if message.follow_up_text is not None:
+        is_follow_up = message.follow_up_text is not None
+        if is_follow_up:
             result = await self._deliver_command(host, event, message, guarded=guarded)
         else:
             result = await hermes_busy.dispatch_plain(host, event, key)
         if result is chat_domain.PendingKind.QUEUED:
             if (
-                message.follow_up_text is None
+                not is_follow_up
                 and not message.attachments
                 and hermes_busy.uses_steering(host, event)
             ):

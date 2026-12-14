@@ -285,18 +285,14 @@ class NoiseEncryptedChannel:
             await self._transport.send_bytes(frame)
 
     async def recv_message(self) -> bytes | None:
-        while True:
-            ciphertext = await self._transport.recv_bytes()
-            if ciphertext is None:
-                return self._handle_closed_transport()
+        while (ciphertext := await self._transport.recv_bytes()) is not None:
             assembled = self._session.decrypt_frame(ciphertext)
             if assembled is not None:
                 return assembled
-
-    def _handle_closed_transport(self) -> None:
         if self._session.has_pending_chunks:
             msg = "transport closed mid-message before final chunk"
             raise TruncatedMessageError(msg)
+        return None
 
     async def close(self) -> None:
         await self._transport.close()

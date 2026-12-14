@@ -33,9 +33,9 @@ def normalize_command_name(raw: str) -> str:
 def _normalize_unique_tokens(
     values: Sequence[str],
     *,
-    exclude: set[str] | None = None,
+    exclude: Sequence[str] = (),
 ) -> tuple[str, ...]:
-    seen = set(exclude) if exclude is not None else set()
+    seen = set(exclude)
     result: list[str] = []
     for raw in values:
         token = normalize_command_name(raw)
@@ -61,7 +61,7 @@ class CommandRegistryService:
             if not description:
                 continue
             seen_names.add(name)
-            aliases = _normalize_unique_tokens(raw.aliases, exclude={name})
+            aliases = _normalize_unique_tokens(raw.aliases, exclude=(name,))
             subcommands = _normalize_unique_tokens(raw.subcommands)
             normalized.append(
                 SlashCommand(

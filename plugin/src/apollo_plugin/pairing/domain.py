@@ -88,7 +88,7 @@ def _decode_b64url_key(raw: str, field: credentials_domain.KeyField) -> bytes:
     try:
         decoded = base64url.decode(raw)
         credentials_domain.require_key_length(field, decoded)
-    except (ValueError, credentials_domain.InvalidKeyLengthError) as exc:
+    except ValueError as exc:
         msg = f"invalid {field.value}: {exc}"
         raise InvalidPairingCodeError(msg) from exc
     return decoded
@@ -355,9 +355,7 @@ class PairingService:
 
     def active_token(self) -> PairingToken | None:
         token = self._token_store.load()
-        if token is None:
-            return None
-        if token.is_expired(self._clock()):
+        if token is None or token.is_expired(self._clock()):
             return None
         return token
 

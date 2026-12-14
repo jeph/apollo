@@ -192,10 +192,8 @@ def map_raw_transcript_row(
     )
     display_kind = _optional_nonempty_str(getattr(row, "display_kind", None))
     raw_metadata = getattr(row, "display_metadata", None)
-    model_only = (
-        bool(raw_metadata.get("model_only", False))
-        if isinstance(raw_metadata, dict)
-        else False
+    model_only = isinstance(raw_metadata, dict) and bool(
+        raw_metadata.get("model_only", False)
     )
     raw_content = getattr(row, "content", None)
     raw_tool_calls = getattr(row, "tool_calls", None)
@@ -210,18 +208,19 @@ def map_raw_transcript_row(
     )
     content = _extract_row_content(raw_role, raw_content)
     steer = hermes_persistence.read_steering_message(row, content, conversation_id)
-    if (
+    if steer is not None:
+        content = steer.text
+        if steer.client_ids:
+            platform_message_id = steer.client_ids[0]
+        if display_kind is None:
+            display_kind = history.STEER_DISPLAY_KIND
+    elif (
         platform_message_id is None
-        and steer is None
         and raw_role
         in (chat_domain.MessageRole.USER, chat_domain.MessageRole.ASSISTANT)
         and hermes_persistence.is_lcm_context(content)
     ):
         model_only = True
-    if steer:
-        content = steer.text
-        if steer.client_ids:
-            platform_message_id = steer.client_ids[0]
     if raw_role == chat_domain.MessageRole.ASSISTANT:
         content = hermes_media.without_media_directives(content)
 
@@ -235,9 +234,7 @@ def map_raw_transcript_row(
         message_uid=message_uid,
         platform_message_id=platform_message_id,
         compressed_summary=bool(getattr(row, "compressed_summary", False)),
-        display_kind=history.STEER_DISPLAY_KIND
-        if steer and display_kind is None
-        else display_kind,
+        display_kind=display_kind,
         merged_client_message_ids=steer.client_ids[1:] if steer else (),
         steering_lines=steer.steering_lines if steer else (),
         model_only=model_only,
@@ -281,7 +278,7 @@ def _parse_tool_result_object(raw_content: object) -> dict[str, object] | None:
         return None
     try:
         loaded = json.loads(stripped)
-    except (json.JSONDecodeError, ValueError):
+    except ValueError:
         return None
     if isinstance(loaded, dict):
         return {str(key): value for key, value in loaded.items()}
@@ -418,7 +415,7 @@ def _decode_json_if_str(raw: object) -> object:
         return None
     try:
         return json.loads(stripped)
-    except (json.JSONDecodeError, ValueError):
+    except ValueError:
         return None
 
 
@@ -470,12 +467,9 @@ def _parse_single_tool_call(
     consumed_counts: dict[str, int],
 ) -> activity.ToolCallRecord | None:
     function_block = entry.get("function")
-    if isinstance(function_block, Mapping):
-        raw_name = function_block.get("name")
-        raw_args = function_block.get("arguments")
-    else:
-        raw_name = entry.get("name")
-        raw_args = entry.get("arguments")
+    details = function_block if isinstance(function_block, Mapping) else entry
+    raw_name = details.get("name")
+    raw_args = details.get("arguments")
 
     tool_name = _optional_nonempty_str(raw_name)
     if tool_name is None:
@@ -505,7 +499,7 @@ def _resolve_tool_call_uid(
     if call_id is None:
         return None
     uids = tool_call_uid_map.get(call_id)
-    if uids is None or not uids:
+    if uids is None:
         return None
     idx = consumed_counts.get(call_id, 0)
     if idx >= len(uids):

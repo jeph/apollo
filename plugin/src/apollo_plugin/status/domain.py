@@ -59,19 +59,16 @@ def build_status_report(
     *,
     gateway_running: bool,
 ) -> ApolloStatusReport:
-    mailbox_id = (
-        secrets_bundle.keypair.mailbox_id if secrets_bundle is not None else None
-    )
-    fingerprint = (
-        secrets_bundle.keypair.fingerprint if secrets_bundle is not None else None
-    )
-    paired_count = len(secrets_bundle.devices) if secrets_bundle is not None else 0
+    if secrets_bundle is None:
+        mailbox_id = None
+        fingerprint = None
+        paired_count = 0
+    else:
+        mailbox_id = secrets_bundle.keypair.mailbox_id
+        fingerprint = secrets_bundle.keypair.fingerprint
+        paired_count = len(secrets_bundle.devices)
 
     relay_url = runtime_config.relay_url
-    if relay_url is None and relay_snapshot is not None:
-        relay_url = relay_snapshot.relay_url
-    if mailbox_id is None and relay_snapshot is not None:
-        mailbox_id = relay_snapshot.mailbox_id
 
     if relay_snapshot is None:
         return ApolloStatusReport(
@@ -85,6 +82,10 @@ def build_status_report(
             paired_device_count=paired_count,
         )
 
+    if relay_url is None:
+        relay_url = relay_snapshot.relay_url
+    if mailbox_id is None:
+        mailbox_id = relay_snapshot.mailbox_id
     return ApolloStatusReport(
         configured=relay_url is not None,
         relay_url=relay_url,

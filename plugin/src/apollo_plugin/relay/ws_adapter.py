@@ -99,10 +99,7 @@ class WebsocketsControlConnection:
         )
 
     async def recv_signal(self) -> domain.AppConnectSignal | None:
-        while True:
-            raw_text = await self._recv_text()
-            if raw_text is None:
-                return None
+        while (raw_text := await self._recv_text()) is not None:
             try:
                 message = control_rpc.parse_control_message(raw_text)
             except control_rpc.ControlProtocolError as exc:
@@ -110,10 +107,12 @@ class WebsocketsControlConnection:
                 continue
             if isinstance(message, domain.AppConnectSignal):
                 return message
-            if message is not None:
-                reply = self._pending.get(message.request_id)
-                if reply is not None and not reply.done():
-                    reply.set_result(message.result)
+            if message is None:
+                continue
+            reply = self._pending.get(message.request_id)
+            if reply is not None and not reply.done():
+                reply.set_result(message.result)
+        return None
 
     async def _recv_text(self) -> str | None:
         try:

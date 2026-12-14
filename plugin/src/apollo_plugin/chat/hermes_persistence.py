@@ -249,9 +249,9 @@ class Store:
 
 
 def is_excluded_session(session: object) -> bool:
-    if bool(getattr(session, "hidden", False)):
-        return True
-    return bool(getattr(session, "archived", False))
+    return bool(getattr(session, "hidden", False)) or bool(
+        getattr(session, "archived", False)
+    )
 
 
 def extract_session_conversation_id(session: SessionRecord) -> str | None:
@@ -390,16 +390,14 @@ def _parent_belongs_to_conversation(
     conversation_id: str,
 ) -> bool:
     parent_conv_id = extract_session_conversation_id(parent)
-    if parent_conv_id == conversation_id:
-        return True
     if parent_conv_id is not None:
-        return False
+        return parent_conv_id == conversation_id
     raw_source: object = getattr(parent, "source", None)
     end_reason: object = getattr(parent, "end_reason", None)
-    if not isinstance(raw_source, str) or not isinstance(end_reason, str):
-        return False
     return (
-        raw_source.lower() == plugin_config.PLUGIN_NAME
+        isinstance(raw_source, str)
+        and isinstance(end_reason, str)
+        and raw_source.lower() == plugin_config.PLUGIN_NAME
         and end_reason == _COMPRESSION_END_REASON
     )
 

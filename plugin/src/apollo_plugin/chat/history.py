@@ -287,13 +287,11 @@ class _TurnStepAccumulator:
         )
 
     def _allocate_step_id(self, candidate: str) -> str:
-        if candidate not in self._used_step_ids:
-            self._used_step_ids.add(candidate)
-            return candidate
+        unique = candidate
         suffix = 2
-        while f"{candidate}#{suffix}" in self._used_step_ids:
+        while unique in self._used_step_ids:
+            unique = f"{candidate}#{suffix}"
             suffix += 1
-        unique = f"{candidate}#{suffix}"
         self._used_step_ids.add(unique)
         return unique
 
@@ -362,7 +360,7 @@ def project_visible_history(
             _record_tool_turn_row(accumulator, row)
             continue
 
-        if row.reasoning is not None and row.reasoning:
+        if row.reasoning is not None:
             accumulator.add_thought(
                 step_id=f"row-{row.message_id}-reasoning",
                 text=row.reasoning,
@@ -465,8 +463,6 @@ def _merge_logical_row(
 ) -> _LogicalTranscriptRow | None:
     first_row = group[0]
     latest_row = group[-1]
-    if latest_row.visibility is RowVisibility.REWOUND:
-        return None
     if _is_non_display_row(latest_row):
         return None
 
@@ -524,9 +520,12 @@ def _first_non_empty_tool_calls(
 
 
 def _is_non_display_row(row: StoredTranscriptRow) -> bool:
-    if row.compressed_summary or row.model_only:
-        return True
-    return row.display_kind == _HIDDEN_DISPLAY_KIND
+    return (
+        row.visibility is RowVisibility.REWOUND
+        or row.compressed_summary
+        or row.model_only
+        or row.display_kind == _HIDDEN_DISPLAY_KIND
+    )
 
 
 def _parse_chat_role(raw_role: str) -> chat_domain.MessageRole | None:
@@ -670,21 +669,11 @@ def _slice_page(
     page = tuple(eligible[-limit:])
     has_more = len(eligible) > len(page)
     computed_fingerprint = compute_page_fingerprint(page)
-    if (
-        expected_fingerprint is not None
-        and expected_fingerprint == computed_fingerprint
-    ):
-        return HistoryPage(
-            conversation_id=conversation_id,
-            messages=(),
-            has_more=has_more,
-            unchanged=True,
-            fingerprint=computed_fingerprint,
-        )
+    unchanged = expected_fingerprint == computed_fingerprint
     return HistoryPage(
         conversation_id=conversation_id,
-        messages=page,
+        messages=() if unchanged else page,
         has_more=has_more,
-        unchanged=False,
+        unchanged=unchanged,
         fingerprint=computed_fingerprint,
     )

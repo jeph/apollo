@@ -289,9 +289,9 @@ class HermesTurnHookBridge:
         error_message = _extract_non_empty_str(payload.get("error_message"))
         error_type = _extract_non_empty_str(payload.get("error_type"))
         failed = (
-            raw_status is not None and raw_status.lower() == _HERMES_TOOL_STATUS_ERROR
-        ) or (
-            raw_status is None and (error_message is not None or error_type is not None)
+            raw_status.lower() == _HERMES_TOOL_STATUS_ERROR
+            if raw_status is not None
+            else error_message is not None or error_type is not None
         )
         tool_finish = activity.ToolFinishInput(
             tool_name=tool_name,
@@ -325,13 +325,9 @@ class HermesTurnHookBridge:
 
     def _is_apollo_platform(self, raw_platform: object) -> bool:
         platform = _extract_non_empty_str(raw_platform)
-        if platform is not None:
-            return platform.lower() == plugin_config.PLUGIN_NAME
-        env_platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
-        return (
-            env_platform is not None
-            and env_platform.lower() == plugin_config.PLUGIN_NAME
-        )
+        if platform is None:
+            platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
+        return platform is not None and platform.lower() == plugin_config.PLUGIN_NAME
 
     def _resolve_tool_conversation_id(self, raw_session_id: object) -> str | None:
         env_platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
@@ -380,9 +376,7 @@ class HermesTurnHookBridge:
         require_explicit_platform: bool = False,
     ) -> str | None:
         platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
-        if require_explicit_platform and (
-            platform is None or platform.lower() != plugin_config.PLUGIN_NAME
-        ):
+        if require_explicit_platform and platform is None:
             return None
         if platform is not None and platform.lower() != plugin_config.PLUGIN_NAME:
             return None

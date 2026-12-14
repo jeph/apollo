@@ -350,16 +350,14 @@ class RelayClient:
 
     async def _read_control_signals(self, control: ControlChannel) -> str:
         try:
-            while True:
-                signal = await control.recv_signal()
-                if signal is None:
-                    return "relay control channel closed"
+            while (signal := await control.recv_signal()) is not None:
                 await self._handle_connect_signal(control, signal)
         except RelayConnectionReplacedError:
             _LOGGER.warning("relay control connection replaced by newer plugin")
             return "relay control connection replaced"
         except (RelayTransportError, OSError) as exc:
             return type(exc).__name__
+        return "relay control channel closed"
 
     async def _handle_connect_signal(
         self, control: ControlChannel, signal: AppConnectSignal

@@ -461,12 +461,10 @@ class ConversationService:
         conversation_id = summary.conversation_id
         current = (summary.title, summary.title_source)
         previous = self._known_titles.get(conversation_id)
-        is_new = conversation_id not in self._known_titles
+        is_new = previous is None
         self._record_known_summary(summary)
 
-        if not is_new and previous == current:
-            return
-        if is_new and summary.title is None:
+        if previous == current or (is_new and summary.title is None):
             return
 
         action = (

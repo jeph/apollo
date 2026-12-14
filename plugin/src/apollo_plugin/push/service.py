@@ -191,22 +191,20 @@ class PushService:
             return
         await asyncio.gather(
             *(
-                self._send_preview(device, notice, title or "Hermes", tracking)
+                self._send_preview(device, grant, notice, title or "Hermes", tracking)
                 for device in devices
-                if device.push_grant is not None
+                if (grant := device.push_grant) is not None
             )
         )
 
     async def _send_preview(
         self,
         device: credentials_domain.PairedDevice,
+        grant: str,
         notice: Notice,
         title: str,
         tracking: _Waiting | _Replies | None,
     ) -> None:
-        grant = device.push_grant
-        if grant is None:
-            return
         message_id = notice.message_id
         if isinstance(tracking, _Replies) and (
             self._replies.get(notice.conversation_id) is not tracking
@@ -255,7 +253,7 @@ class PushService:
             await asyncio.gather(
                 *(
                     self._dismiss_device(
-                        devices[key], conversation_id, through_id, replies
+                        devices[key], key, conversation_id, through_id, replies
                     )
                     for key, ids in replies.delivered.items()
                     if min(ids) <= through_id
@@ -265,19 +263,17 @@ class PushService:
     async def _dismiss_device(
         self,
         device: credentials_domain.PairedDevice,
+        key: tuple[str, str],
         conversation_id: str,
         through_id: int,
         replies: _Replies,
     ) -> None:
-        grant = device.push_grant
-        if grant is None:
-            return
+        device_id, grant = key
         push = domain.Push(
-            device.device_id, grant, conversation_id, domain.Kind.READ, None, through_id
+            device_id, grant, conversation_id, domain.Kind.READ, None, through_id
         )
         if await self._send(device, push) == domain.Delivery.FAILED:
             return
-        key = (device.device_id, grant)
         remaining = {
             message_id
             for message_id in replies.delivered.pop(key)

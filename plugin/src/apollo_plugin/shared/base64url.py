@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import base64
-import binascii
 
 
 def encode_nopad(raw: bytes) -> str:
@@ -19,6 +18,6 @@ def decode(raw: str) -> bytes:
     padding = "=" * (-len(raw) % 4)
     try:
         return base64.urlsafe_b64decode(raw + padding)
-    except (binascii.Error, ValueError) as exc:
+    except ValueError as exc:
         msg = f"invalid base64url input: {exc}"
         raise ValueError(msg) from exc

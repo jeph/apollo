@@ -456,9 +456,10 @@ class ChatService:
         saved, event = await self._dispatch_once(
             inbound, key, request.inbox_card_id, now
         )
-        pending_kind = event.pending_kind if event is not None else None
+        is_pending = False
         if event is not None:
-            if pending_kind is not None:
+            is_pending = event.pending_kind is not None
+            if is_pending:
                 self._pending_messages[client_message_id] = event
             await self._event_publisher.publish_message(event)
         return SendMessageResult(
@@ -466,7 +467,7 @@ class ChatService:
             client_message_id=client_message_id,
             deduplicated=False,
             attachments=saved.attachments if saved else (),
-            pending=pending_kind is not None,
+            pending=is_pending,
         )
 
     async def _dispatch_once(
@@ -1061,10 +1062,9 @@ class ChatService:
             return await self.on_status(conversation_id, content)
 
         active_turn = self._active_turns.get(conversation_id)
-        if active_turn is not None and _is_final_turn_reply(
-            active_turn,
-            assistant_row=assistant_row,
-            reply_to_client_message_id=reply_to_client_message_id,
+        if active_turn is not None and (
+            assistant_row is not None
+            or active_turn.client_message_id == reply_to_client_message_id
         ):
             self._seal_turn_stream(active_turn)
             await self._drain_pending_step_events(active_turn)
@@ -1136,27 +1136,27 @@ class ChatService:
         assistant_row: PersistedMessage | None,
         is_failure: bool,
     ) -> str:
-        if assistant_row is not None:
-            self._advance_watermark(conversation_id, assistant_row.message_id)
-        timestamp = (
-            assistant_row.timestamp_ms if assistant_row is not None else self._now_ms()
-        )
+        if assistant_row is None:
+            timestamp = self._now_ms()
+            message_id = None
+            steps = None
+        else:
+            message_id = assistant_row.message_id
+            self._advance_watermark(conversation_id, message_id)
+            timestamp = assistant_row.timestamp_ms
+            steps = assistant_row.steps
         await self._event_publisher.publish_message(
             ChatMessageEvent(
                 conversation_id=conversation_id,
                 role=MessageRole.ASSISTANT,
                 content=content,
                 timestamp_ms=timestamp,
-                message_id=assistant_row.message_id
-                if assistant_row is not None
-                else None,
+                message_id=message_id,
                 is_failure=is_failure,
-                steps=assistant_row.steps if assistant_row is not None else None,
+                steps=steps,
             ),
         )
-        if assistant_row is not None:
-            return str(assistant_row.message_id)
-        return f"ephemeral-{timestamp}"
+        return str(message_id) if message_id is not None else f"ephemeral-{timestamp}"
 
     async def on_assistant_attachment(
         self, conversation_id: str, upload: media.Upload, *, caption: str
@@ -1304,9 +1304,10 @@ class ChatService:
         conversation_id: str,
         turn: _ActiveTurnState,
     ) -> None:
-        if self._active_turns.get(conversation_id) is not turn:
-            return
-        if turn.flush_in_progress:
+        if (
+            self._active_turns.get(conversation_id) is not turn
+            or turn.flush_in_progress
+        ):
             return
         turn.flush_timer = None
         turn.flush_in_progress = True
@@ -1408,14 +1409,11 @@ class ChatService:
         if turn_id is not None and turn_id in self._completed_turn_ids:
             return None
         turn = self._active_turns.get(conversation_id)
-        if turn is None:
-            return None
-        if turn_id is None:
+        if turn is None or turn_id is None:
             return turn
         if turn.hermes_turn_id is None:
             turn.hermes_turn_id = turn_id
-            return turn
-        if turn.hermes_turn_id != turn_id:
+        elif turn.hermes_turn_id != turn_id:
             return None
         return turn
 
@@ -1624,27 +1622,10 @@ def _resolve_completion_outcome(
         if turn is not None and turn.pending_failure is not None
         else None
     )
-    if status is TurnStatus.FAILED:
-        return TurnStatus.FAILED, normalized_error or pending_error
-
-    if pending_error is not None:
+    if status is TurnStatus.FAILED or pending_error is not None:
         return TurnStatus.FAILED, normalized_error or pending_error
 
     return status, normalized_error
-
-
-def _is_final_turn_reply(
-    active_turn: _ActiveTurnState,
-    *,
-    assistant_row: PersistedMessage | None,
-    reply_to_client_message_id: str | None,
-) -> bool:
-    if assistant_row is not None:
-        return True
-    return (
-        reply_to_client_message_id is not None
-        and active_turn.client_message_id == reply_to_client_message_id
-    )
 
 
 def _match_user_row(

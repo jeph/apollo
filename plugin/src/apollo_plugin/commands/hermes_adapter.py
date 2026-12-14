@@ -96,7 +96,7 @@ class HermesCommandRegistryAdapter:
     ) -> set[str]:
         try:
             return set(symbols.resolve_config_gates())
-        except (AttributeError, KeyError, LookupError, RuntimeError, TypeError):
+        except (AttributeError, LookupError, RuntimeError, TypeError):
             return set()
 
     def _safe_category_label(
@@ -106,7 +106,7 @@ class HermesCommandRegistryAdapter:
     ) -> str:
         try:
             rendered = symbols.category_label(category)
-        except (AttributeError, KeyError, LookupError, RuntimeError, TypeError):
+        except (AttributeError, LookupError, RuntimeError, TypeError):
             return category
         return rendered.strip() or category
 
@@ -116,5 +116,5 @@ class HermesCommandRegistryAdapter:
     ) -> tuple[tuple[str, str, str], ...]:
         try:
             return tuple(symbols.iter_plugin_command_entries())
-        except (AttributeError, KeyError, LookupError, RuntimeError, TypeError):
+        except (AttributeError, LookupError, RuntimeError, TypeError):
             return ()

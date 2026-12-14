@@ -38,9 +38,7 @@ MAX_PROMPT_TEXT_BYTES = chat_domain.MAX_MESSAGE_TEXT_BYTES
 MAX_RESPONSE_TEXT_BYTES = chat_domain.MAX_MESSAGE_TEXT_BYTES
 MAX_RESPONSE_CHOICES = 16
 
-_PROMPT_ID_PATTERN = re.compile(
-    rf"^[A-Za-z0-9][A-Za-z0-9._:-]{{0,{MAX_PROMPT_ID_LENGTH - 1}}}$",
-)
+_PROMPT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 _TEXT_FALLBACK_LINE_PATTERN = re.compile(r"^_text fallback:.*_$", re.IGNORECASE)
 
 
@@ -483,14 +481,11 @@ def strip_clarify_skip_hint(
     *,
     extra_skip_hints: Sequence[str] = (),
 ) -> str:
-    hints = {DEFAULT_CLARIFY_SKIP_HINT.strip().casefold()}
-    for hint in extra_skip_hints:
-        stripped = hint.strip()
-        if stripped:
-            hints.add(stripped.casefold())
+    hints = {"", DEFAULT_CLARIFY_SKIP_HINT.strip().casefold()}
+    hints.update(hint.strip().casefold() for hint in extra_skip_hints)
 
     lines = raw_question.splitlines()
-    while lines and (not lines[-1].strip() or lines[-1].strip().casefold() in hints):
+    while lines and lines[-1].strip().casefold() in hints:
         lines.pop()
     return "\n".join(lines).strip()
 
@@ -523,17 +518,12 @@ def normalize_approval_reason(
     *,
     generic_reasons: Sequence[str] = (),
 ) -> str | None:
-    if raw_reason is None:
-        return None
-    stripped = raw_reason.strip()
-    if not stripped:
+    stripped = text.normalize_optional_text(raw_reason)
+    if stripped is None:
         return None
 
     omitted = {DEFAULT_GENERIC_APPROVAL_REASON.casefold()}
-    for candidate in generic_reasons:
-        cleaned = candidate.strip()
-        if cleaned:
-            omitted.add(cleaned.casefold())
+    omitted.update(candidate.strip().casefold() for candidate in generic_reasons)
     if stripped.casefold() in omitted:
         return None
     return stripped
@@ -572,19 +562,15 @@ def parse_approval_actions(
 
 
 def split_choice_picker_title(raw_title: str) -> tuple[str, str | None]:
-    lines = raw_title.splitlines()
-    first_index: int | None = None
-    for index, line in enumerate(lines):
-        if line.strip():
-            first_index = index
+    lines = iter(raw_title.splitlines())
+    for line in lines:
+        stripped = line.strip()
+        if stripped:
             break
-    if first_index is None:
+    else:
         return ("", None)
-    title = activity.truncate_utf8_text(
-        lines[first_index].strip(),
-        max_bytes=MAX_PROMPT_TEXT_BYTES,
-    )
-    remaining = "\n".join(lines[first_index + 1 :]).strip()
+    title = activity.truncate_utf8_text(stripped, max_bytes=MAX_PROMPT_TEXT_BYTES)
+    remaining = "\n".join(lines).strip()
     subtitle = (
         activity.truncate_utf8_text(remaining, max_bytes=MAX_PROMPT_TEXT_BYTES)
         if remaining
@@ -676,11 +662,7 @@ class PromptService:
 
     async def open_approval(self, spec: OpenApprovalInput) -> ActivePrompt:
         conversation_id = _validate_conversation_id(spec.conversation_id)
-        request_id = (
-            spec.request_id.strip()
-            if spec.request_id is not None and spec.request_id.strip()
-            else None
-        )
+        request_id = text.normalize_optional_text(spec.request_id)
         raw_prompt_id = build_approval_prompt_id(
             request_id if request_id is not None else self._id_factory(),
         )
@@ -694,11 +676,7 @@ class PromptService:
             generic_reasons=spec.generic_reasons,
         )
         actions = parse_approval_actions(spec.raw_actions)
-        timeout_seconds = (
-            spec.timeout_seconds
-            if spec.timeout_seconds is not None and spec.timeout_seconds > 0
-            else None
-        )
+        timeout_seconds = _normalize_timeout(spec.timeout_seconds)
         prompt = ActivePrompt(
             prompt_id=prompt_id,
             conversation_id=conversation_id,
@@ -1318,9 +1296,11 @@ class PromptService:
         conversation_id: str,
         reply_text: str | None,
     ) -> None:
-        if reply_text is None or not reply_text.strip():
-            return
-        if self._reply_publisher is None:
+        if (
+            reply_text is None
+            or not reply_text.strip()
+            or self._reply_publisher is None
+        ):
             return
         await self._reply_publisher.publish_reply(conversation_id, reply_text)
 
@@ -1409,10 +1389,10 @@ def _resolve_question_answer(
         raise InvalidPromptParamsError(msg)
     provided_modes = sum(
         (
-            1 if request.skip else 0,
-            1 if request.choice is not None else 0,
-            1 if request.choices is not None else 0,
-            1 if request.text is not None else 0,
+            request.skip,
+            request.choice is not None,
+            request.choices is not None,
+            request.text is not None,
         ),
     )
     if provided_modes != 1:
@@ -1503,14 +1483,12 @@ def _match_offered_choice(
     stripped = raw_choice.strip()
     if not stripped:
         return None
-    for option in offered:
-        if option.label == stripped:
-            return option.label
-    folded = stripped.casefold()
-    for option in offered:
-        if option.label.casefold() == folded:
-            return option.label
-    return None
+    matched = _match_exact_or_casefold(
+        offered,
+        stripped,
+        key=lambda option: option.label,
+    )
+    return matched.label if matched is not None else None
 
 
 def _resolve_approval_decision(
@@ -1558,11 +1536,9 @@ def _normalize_timeout(raw_timeout: int | None) -> int | None:
 
 
 def _is_cancelled_on_new_turn(entry: _PendingPromptEntry) -> bool:
-    if entry.prompt.kind in {PromptKind.MODEL_PICKER, PromptKind.CHOICE_PICKER}:
-        return True
-    return (
-        entry.prompt.kind is PromptKind.SLASH_CONFIRM
-        and entry.on_deferred_confirm is not None
+    kind = entry.prompt.kind
+    return kind in {PromptKind.MODEL_PICKER, PromptKind.CHOICE_PICKER} or (
+        kind is PromptKind.SLASH_CONFIRM and entry.on_deferred_confirm is not None
     )
 
 
@@ -1585,9 +1561,7 @@ def _build_model_picker_providers(
         if slug_key in seen_slugs:
             continue
         seen_slugs.add(slug_key)
-        is_current_provider = raw.is_current or (
-            current_provider_folded is not None and slug_key == current_provider_folded
-        )
+        is_current_provider = raw.is_current or slug_key == current_provider_folded
         models = _build_model_picker_models(
             raw.models,
             current_model=current_model if is_current_provider else None,
@@ -1626,7 +1600,7 @@ def _build_model_picker_models(
             ModelPickerModel(
                 model_id=model_id,
                 label=raw.label.strip() or model_id,
-                is_current=current_model is not None and model_id == current_model,
+                is_current=model_id == current_model,
                 usage_badge=text.normalize_optional_text(raw.usage_badge),
             ),
         )
