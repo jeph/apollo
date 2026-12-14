@@ -31,8 +31,8 @@ def parse_port_mapping(raw_output: str) -> domain.HostPort:
         msg = "Docker Compose did not return a published host port."
         raise domain.EndpointResolutionError(msg)
 
-    host_part, separator, port_part = lines[0].rpartition(":")
-    if not separator or not host_part:
+    host_part, _, port_part = lines[0].rpartition(":")
+    if not host_part:
         msg = f"Unexpected docker compose port output: {lines[0]!r}"
         raise domain.EndpointResolutionError(msg)
 
@@ -42,7 +42,7 @@ def parse_port_mapping(raw_output: str) -> domain.HostPort:
         msg = f"Invalid published port {port_part!r} in {lines[0]!r}."
         raise domain.EndpointResolutionError(msg) from error
 
-    if port < 1 or port > _MAX_PORT:
+    if not 1 <= port <= _MAX_PORT:
         msg = f"Published port out of range: {port}."
         raise domain.EndpointResolutionError(msg)
 
@@ -52,8 +52,6 @@ def parse_port_mapping(raw_output: str) -> domain.HostPort:
 
 def _decode_ps_entries(raw_output: str) -> list[Mapping[str, object]]:
     stripped = raw_output.strip()
-    if not stripped:
-        return []
     if stripped.startswith("["):
         parsed: object = json.loads(stripped)
         if not isinstance(parsed, list):

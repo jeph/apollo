@@ -10,6 +10,7 @@ FAKE_LLM_CONTAINER_PORT = 8000
 
 ServiceName = Literal["relay", "hermes", "fake-llm"]
 VALID_SERVICES: tuple[ServiceName, ...] = ("relay", "hermes", "fake-llm")
+DEFAULT_LOG_TAIL = 200
 
 _TASK_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 
@@ -205,7 +206,7 @@ class StackController:
         self,
         task_id: str,
         service: ServiceName | None = None,
-        tail: int = 200,
+        tail: int = DEFAULT_LOG_TAIL,
     ) -> int:
         if tail < 1:
             msg = f"Log tail count must be at least 1, got {tail}."

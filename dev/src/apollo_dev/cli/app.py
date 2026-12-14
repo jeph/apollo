@@ -53,47 +53,22 @@ def _decode_tool_calls(raw_tool_calls: tuple[str, ...]) -> list[object]:
     return decoded
 
 
-def _has_single_reply_flags(options: parser.LlmQueueOptions) -> bool:
-    return any(
-        (
-            options.content is not None,
-            options.reasoning is not None,
-            bool(options.tool_calls),
-            options.finish_reason is not None,
-            options.status_code is not None,
-            options.error_message is not None,
-            options.chunk_size is not None,
-            options.chunk_delay_ms is not None,
-        ),
-    )
-
-
-def _read_queue_source(
-    options: parser.LlmQueueOptions,
-    stdin: TextIO,
-) -> str:
-    if options.raw_json is not None:
-        return options.raw_json
-    if options.file_path == "-":
+def _read_queue_file(file_path: str, stdin: TextIO) -> str:
+    if file_path == "-":
         return stdin.read()
-    if options.file_path is None:
-        msg = "Missing queue payload source."
-        raise parser.UsageError(msg)
     try:
-        return pathlib.Path(options.file_path).read_text(encoding="utf-8")
+        return pathlib.Path(file_path).read_text(encoding="utf-8")
     except OSError as error:
-        msg = f"Failed to read queue file {options.file_path!r}: {error}"
+        msg = f"Failed to read queue file {file_path!r}: {error}"
         raise parser.UsageError(msg) from error
 
 
-def _build_single_reply_fields(options: parser.LlmQueueOptions) -> dict[str, object]:
+def _reply_fields(options: parser.LlmQueueOptions) -> dict[str, object]:
     fields: dict[str, object] = {}
     if options.content is not None:
         fields["content"] = options.content
     if options.reasoning is not None:
         fields["reasoning_content"] = options.reasoning
-    if options.tool_calls:
-        fields["tool_calls"] = _decode_tool_calls(options.tool_calls)
     if options.finish_reason is not None:
         fields["finish_reason"] = options.finish_reason
     if options.status_code is not None:
@@ -111,30 +86,30 @@ def resolve_queue_replies(
     options: parser.LlmQueueOptions,
     stdin: TextIO,
 ) -> tuple[llm_domain.ScriptedReply, ...]:
-    has_raw = options.raw_json is not None
-    has_file = options.file_path is not None
-    has_flags = _has_single_reply_flags(options)
-
-    if has_raw and has_file:
+    if options.raw_json is not None and options.file_path is not None:
         msg = "Specify only one of --json or --file."
         raise parser.UsageError(msg)
 
-    if (has_raw or has_file) and has_flags:
+    fields = _reply_fields(options)
+    if (options.raw_json is not None or options.file_path is not None) and (
+        fields or options.tool_calls
+    ):
         msg = "Cannot mix --json/--file with single-reply flags."
         raise parser.UsageError(msg)
-
-    if has_raw or has_file:
-        raw_payload = _read_queue_source(options, stdin)
-        return llm_schemas.parse_queue_payload_json(raw_payload)
-
-    if not has_flags:
+    if options.raw_json is not None:
+        return llm_schemas.parse_queue_payload_json(options.raw_json)
+    if options.file_path is not None:
+        payload = _read_queue_file(options.file_path, stdin)
+        return llm_schemas.parse_queue_payload_json(payload)
+    if options.tool_calls:
+        fields["tool_calls"] = _decode_tool_calls(options.tool_calls)
+    if not fields:
         msg = (
             "Provide a reply via --content/--reasoning/--tool-call/--status-code, "
             "or a batch payload via --json or --file."
         )
         raise parser.UsageError(msg)
 
-    fields = _build_single_reply_fields(options)
     return (llm_schemas.parse_reply_fields(fields),)
 
 
@@ -154,31 +129,11 @@ class CliApp:
         self._stdin = stdin
 
     def execute(self, command: parser.ParsedCommand) -> int:
-        if isinstance(
-            command,
-            (
-                parser.StackUpCommand,
-                parser.StackInfoCommand,
-                parser.StackHealthCommand,
-                parser.StackLogsCommand,
-                parser.StackExecHermesCommand,
-                parser.StackDownCommand,
-            ),
-        ):
+        if isinstance(command, parser.StackCommand):
             return self._execute_stack(command)
         return self._execute_llm(command)
 
-    def _execute_stack(
-        self,
-        command: (
-            parser.StackUpCommand
-            | parser.StackInfoCommand
-            | parser.StackHealthCommand
-            | parser.StackLogsCommand
-            | parser.StackExecHermesCommand
-            | parser.StackDownCommand
-        ),
-    ) -> int:
+    def _execute_stack(self, command: parser.StackCommand) -> int:
         if isinstance(command, parser.StackUpCommand):
             return self._handle_stack_up(command)
         if isinstance(command, parser.StackInfoCommand):
@@ -192,16 +147,7 @@ class CliApp:
         result = self._stack.down(command.task_id)
         return self._write_json(dataclasses.asdict(result))
 
-    def _execute_llm(
-        self,
-        command: (
-            parser.LlmHealthCommand
-            | parser.LlmModelsCommand
-            | parser.LlmQueueCommand
-            | parser.LlmRequestsCommand
-            | parser.LlmResetCommand
-        ),
-    ) -> int:
+    def _execute_llm(self, command: parser.LlmCommand) -> int:
         if isinstance(command, parser.LlmQueueCommand):
             replies = resolve_queue_replies(command.options, self._stdin)
             controller = self._resolve_llm_controller(command.target)

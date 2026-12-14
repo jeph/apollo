@@ -295,14 +295,14 @@ class FakeLlmApplication:
         self._sleep = sleep
         self._routes: dict[
             str,
-            Callable[[str, WsgiEnviron, StartResponse], Iterable[bytes]],
+            tuple[str, Callable[[WsgiEnviron, StartResponse], Iterable[bytes]]],
         ] = {
-            "/health": self._handle_health,
-            "/v1/models": self._handle_models,
-            "/v1/chat/completions": self._handle_completions,
-            "/_control/queue": self._handle_queue,
-            "/_control/reset": self._handle_reset,
-            "/_control/requests": self._handle_requests,
+            "/health": ("GET", self._handle_health),
+            "/v1/models": ("GET", self._handle_models),
+            "/v1/chat/completions": ("POST", self._handle_completions),
+            "/_control/queue": ("POST", self._handle_queue),
+            "/_control/reset": ("POST", self._handle_reset),
+            "/_control/requests": ("GET", self._handle_requests),
         }
 
     def __call__(
@@ -312,24 +312,28 @@ class FakeLlmApplication:
     ) -> Iterable[bytes]:
         method = str(environ.get("REQUEST_METHOD", "GET")).upper()
         path = str(environ.get("PATH_INFO", "/"))
-        handler = self._routes.get(path)
-        if handler is None:
+        route = self._routes.get(path)
+        if route is None:
             return self._json_response(
                 start_response,
                 _HTTP_NOT_FOUND,
                 {"error": {"message": f"Unknown route: {path}"}},
             )
-        return handler(method, environ, start_response)
+        allowed_method, handler = route
+        if method != allowed_method:
+            return self._json_response(
+                start_response,
+                _HTTP_METHOD_NOT_ALLOWED,
+                {"error": {"message": "Method not allowed."}},
+            )
+        return handler(environ, start_response)
 
     def _handle_health(
         self,
-        method: str,
         environ: WsgiEnviron,
         start_response: StartResponse,
     ) -> list[bytes]:
         del environ
-        if method != "GET":
-            return self._method_not_allowed(start_response)
         return self._json_response(
             start_response,
             _HTTP_OK,
@@ -338,13 +342,10 @@ class FakeLlmApplication:
 
     def _handle_models(
         self,
-        method: str,
         environ: WsgiEnviron,
         start_response: StartResponse,
     ) -> list[bytes]:
         del environ
-        if method != "GET":
-            return self._method_not_allowed(start_response)
         return self._json_response(
             start_response,
             _HTTP_OK,
@@ -362,12 +363,9 @@ class FakeLlmApplication:
 
     def _handle_completions(
         self,
-        method: str,
         environ: WsgiEnviron,
         start_response: StartResponse,
     ) -> Iterable[bytes]:
-        if method != "POST":
-            return self._method_not_allowed(start_response)
         try:
             payload = self._read_json_body(environ)
             request = parse_completion_request(payload, self._model_id)
@@ -407,12 +405,9 @@ class FakeLlmApplication:
 
     def _handle_queue(
         self,
-        method: str,
         environ: WsgiEnviron,
         start_response: StartResponse,
     ) -> list[bytes]:
-        if method != "POST":
-            return self._method_not_allowed(start_response)
         try:
             payload = self._read_json_body(environ)
             replies = parse_scripted_replies(payload)
@@ -428,25 +423,19 @@ class FakeLlmApplication:
 
     def _handle_reset(
         self,
-        method: str,
         environ: WsgiEnviron,
         start_response: StartResponse,
     ) -> list[bytes]:
         del environ
-        if method != "POST":
-            return self._method_not_allowed(start_response)
         self._engine.reset()
         return self._json_response(start_response, _HTTP_OK, {"status": "reset"})
 
     def _handle_requests(
         self,
-        method: str,
         environ: WsgiEnviron,
         start_response: StartResponse,
     ) -> list[bytes]:
         del environ
-        if method != "GET":
-            return self._method_not_allowed(start_response)
         return self._json_response(
             start_response,
             _HTTP_OK,
@@ -476,13 +465,6 @@ class FakeLlmApplication:
             msg = "Request body must be a JSON object."
             raise InvalidPayloadError(msg)
         return {str(key): value for key, value in parsed.items()}
-
-    def _method_not_allowed(self, start_response: StartResponse) -> list[bytes]:
-        return self._json_response(
-            start_response,
-            _HTTP_METHOD_NOT_ALLOWED,
-            {"error": {"message": "Method not allowed."}},
-        )
 
     def _json_response(
         self,

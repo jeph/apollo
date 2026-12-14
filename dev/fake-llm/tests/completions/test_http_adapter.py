@@ -90,6 +90,18 @@ def http_text(
 
 
 class TestFakeLlmHttpAdapter:
+    def test_should_reject_wrong_methods_before_reading_a_body(self) -> None:
+        with running_server() as address:
+            result = http_json(address, "/v1/chat/completions")
+
+        assert result == (405, {"error": {"message": "Method not allowed."}})
+
+    def test_should_report_unknown_paths_even_with_an_unsupported_method(self) -> None:
+        with running_server() as address:
+            result = http_json(address, "/missing", method="DELETE")
+
+        assert result == (404, {"error": {"message": "Unknown route: /missing"}})
+
     def test_should_serve_health_and_models_endpoints(self) -> None:
         with running_server(model_id="apollo-test-model") as address:
             health_status, health_body = http_json(address, "/health")

@@ -109,19 +109,22 @@ class LlmResetCommand:
     target: LlmTarget
 
 
-ParsedCommand = (
+StackCommand = (
     StackUpCommand
     | StackInfoCommand
     | StackHealthCommand
     | StackLogsCommand
     | StackExecHermesCommand
     | StackDownCommand
-    | LlmHealthCommand
+)
+LlmCommand = (
+    LlmHealthCommand
     | LlmModelsCommand
     | LlmQueueCommand
     | LlmRequestsCommand
     | LlmResetCommand
 )
+ParsedCommand = StackCommand | LlmCommand
 
 
 def _add_llm_target_args(parser: argparse.ArgumentParser) -> None:
@@ -175,7 +178,7 @@ def _build_stack_subcommands(
         choices=stack_domain.VALID_SERVICES,
         default=None,
     )
-    logs_parser.add_argument("--tail", type=int, default=200)
+    logs_parser.add_argument("--tail", type=int, default=stack_domain.DEFAULT_LOG_TAIL)
 
     exec_parser = stack_sub.add_parser(
         "exec-hermes",
@@ -268,31 +271,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _parse_output_format(raw: str) -> OutputFormat:
-    if raw == "env":
-        return "env"
-    if raw == "json":
-        return "json"
-    msg = f"Unsupported output format: {raw!r}."
-    raise UsageError(msg)
-
-
-def _parse_service_name(raw: str | None) -> stack_domain.ServiceName | None:
-    if raw is None:
-        return None
-    if raw == "relay":
-        return "relay"
-    if raw == "hermes":
-        return "hermes"
-    if raw == "fake-llm":
-        return "fake-llm"
-    msg = f"Unsupported service name: {raw!r}."
-    raise UsageError(msg)
-
-
 def _require_str(namespace: argparse.Namespace, attr: str) -> str:
-    value: object = getattr(namespace, attr, None)
-    if not isinstance(value, str):
+    value = _optional_str(namespace, attr)
+    if value is None:
         msg = f"Expected string value for CLI argument {attr!r}."
         raise UsageError(msg)
     return value
@@ -359,23 +340,22 @@ def _parse_stack_command(
         return StackUpCommand(
             compose_file=compose_file,
             task_id=task_id,
-            output_format=_parse_output_format(_require_str(namespace, "format")),
+            output_format=namespace.format,
         )
     if action == "info":
         return StackInfoCommand(
             compose_file=compose_file,
             task_id=task_id,
-            output_format=_parse_output_format(_require_str(namespace, "format")),
+            output_format=namespace.format,
         )
     if action == "health":
         return StackHealthCommand(compose_file=compose_file, task_id=task_id)
     if action == "logs":
-        tail = _optional_int(namespace, "tail")
         return StackLogsCommand(
             compose_file=compose_file,
             task_id=task_id,
-            service=_parse_service_name(_optional_str(namespace, "service")),
-            tail=200 if tail is None else tail,
+            service=namespace.service,
+            tail=namespace.tail,
         )
     if action == "exec-hermes":
         raw_command = _string_list(namespace, "command")
