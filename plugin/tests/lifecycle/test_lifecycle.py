@@ -147,7 +147,7 @@ def hermes_modules(monkeypatch: pytest.MonkeyPatch) -> dict[str, types.ModuleTyp
 
     install(
         "hermes_cli.version_info",
-        get_version_info=lambda: types.SimpleNamespace(base_version="1.0.2"),
+        get_version_info=lambda: types.SimpleNamespace(base_version="1.0.0"),
     )
     install(
         "hermes_cli.commands",
@@ -194,7 +194,7 @@ def hermes_modules(monkeypatch: pytest.MonkeyPatch) -> dict[str, types.ModuleTyp
 
 @pytest.mark.usefixtures("hermes_modules")
 class TestRegister:
-    @pytest.mark.parametrize("release", ["1.0.1", "1.0.2rc1", "unknown"])
+    @pytest.mark.parametrize("release", ["0.9.9", "1.0.0rc1", "unknown"])
     def test_should_reject_unsupported_hermes_before_registration(
         self, hermes_modules: dict[str, types.ModuleType], release: str
     ) -> None:
@@ -203,7 +203,7 @@ class TestRegister:
             types.SimpleNamespace(base_version=release)
         )
         with pytest.raises(
-            hermes_api.UnsupportedHermesError, match=r"requires Hermes 1\.0\.2"
+            hermes_api.UnsupportedHermesError, match=r"requires Hermes 1\.0\.0"
         ):
             apollo_plugin.register(ctx)
         assert not ctx.unload_callbacks

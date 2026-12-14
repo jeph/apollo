@@ -8,7 +8,7 @@ Apollo is available under the [MIT License](LICENSE). See [Licensing](#licensing
 
 Your phone and Hermes both connect to the same relay. If you don't have a relay URL yet, [set up the relay](#set-up-the-relay) first.
 
-Apollo requires Hermes 1.0.2 or later. Run `hermes --version` to check your installation. Switch to the profile you use for your assistant before installing the plugin.
+Apollo requires Hermes 1.0.0 or later. Run `hermes --version` to check your installation. Switch to the profile you use for your assistant before installing the plugin.
 
 ```bash
 hermes plugins install jeph/apollo#plugin
