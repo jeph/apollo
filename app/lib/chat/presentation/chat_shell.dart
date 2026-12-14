@@ -237,10 +237,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     if (_bubbleOpen) return;
     final controller = widget.chatController;
     final previous = controller.previousPages;
-    if (_currentPage == controller.page && previous.length == _entries.length) {
-      return;
-    }
-    if (_currentPage != controller.page && isDesktop) {
+    final pageChanged = _currentPage != controller.page;
+    if (!pageChanged && previous.length == _entries.length) return;
+    if (pageChanged && isDesktop) {
       // Reusing a focused node skips the new field's text input connection.
       final previousFocus = _currentPage == null ? null : _composerFocus;
       if (previousFocus != null) _composerFocus = FocusNode();

@@ -95,6 +95,7 @@ class ChatWorkspace extends StatelessWidget {
     final size = media.size;
     final hinge = size.width < sidebarBreakpoint ? null : fold(media);
     final overlay = isDesktop && size.width < splitBreakpoint;
+    final showBarrier = overlay && showSidebar;
     final width =
         hinge?.left ??
         (size.width * 0.34)
@@ -117,7 +118,7 @@ class ChatWorkspace extends StatelessWidget {
           Positioned.fromRect(
             rect: content,
             child: ExcludeFocus(
-              excluding: overlay && showSidebar,
+              excluding: showBarrier,
               child: MediaQuery(
                 data: media
                     .removeDisplayFeatures(content)
@@ -126,7 +127,7 @@ class ChatWorkspace extends StatelessWidget {
               ),
             ),
           ),
-          if (overlay && showSidebar)
+          if (showBarrier)
             Positioned.fill(
               child: ModalBarrier(
                 color: colors.scrim.withValues(alpha: colors.scrim.a * value),

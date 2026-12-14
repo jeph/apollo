@@ -908,6 +908,7 @@ class _ConversationListTile extends StatelessWidget {
           ? 14
           : 18,
     );
+    final showWorking = isWorking && prompt == null;
     final tile = Semantics(
       button: true,
       selected: selected,
@@ -939,14 +940,14 @@ class _ConversationListTile extends StatelessWidget {
               conversation: conversation,
               preview: _buildPreview(prompt),
               timestamp: timestamp,
-              isWorking: isWorking && prompt == null,
+              isWorking: showWorking,
               isUnread: isUnread,
             ),
           ),
         ),
       ),
     );
-    if (!isWorking || prompt != null) return tile;
+    if (!showWorking) return tile;
     return PreviewVisibility(
       visibility: visibility,
       conversationId: conversation.id,

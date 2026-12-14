@@ -42,15 +42,11 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
   @override
   void didUpdateWidget(covariant ModelPickerPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.picker != widget.picker) {
-      final hasSelected =
-          _selectedProviderSlug != null &&
-          widget.picker.providers.any((p) => p.slug == _selectedProviderSlug);
-      if (!hasSelected) {
-        _selectedProviderSlug = null;
-        _searchController.clear();
-        _customModelController.clear();
-      }
+    if (oldWidget.picker != widget.picker &&
+        _resolveSelectedProvider() == null) {
+      _selectedProviderSlug = null;
+      _searchController.clear();
+      _customModelController.clear();
     }
   }
 
@@ -205,12 +201,12 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
             ),
           ),
         ],
-        if (isProvidersStep && hasSearch)
+        if (!isProvidersStep)
+          ..._buildProviderModelsBody(context, selectedProvider)
+        else if (hasSearch)
           ..._buildCrossProviderSearchBody(context)
-        else if (isProvidersStep)
-          ..._buildProvidersBody(context)
         else
-          ..._buildProviderModelsBody(context, selectedProvider),
+          ..._buildProvidersBody(context),
       ],
     );
   }
@@ -386,11 +382,8 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
 String? _formatModelMeta(ChatModelPickerModel model) {
   final badge = model.usageBadge?.trim();
   final hasBadge = badge != null && badge.isNotEmpty;
-  if (model.isCurrent && hasBadge) {
-    return 'Current · $badge';
-  }
   if (model.isCurrent) {
-    return 'Current';
+    return hasBadge ? 'Current · $badge' : 'Current';
   }
   return hasBadge ? badge : null;
 }

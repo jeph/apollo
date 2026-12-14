@@ -115,9 +115,6 @@ String _cleanChoicePickerTitle(String raw) {
 
 String _deriveChoiceHeaderLabel(String title) {
   final words = title.split(RegExp(r'\s+'));
-  if (words.isEmpty || words.first.isEmpty) {
-    return 'Options';
-  }
   final firstWord = words.first.replaceAll(
     RegExp(r'[^\p{L}\p{M}\p{N}/-]', unicode: true),
     '',

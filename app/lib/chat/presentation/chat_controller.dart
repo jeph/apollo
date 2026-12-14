@@ -100,24 +100,26 @@ final class ChatController extends ChangeNotifier {
     });
     _activeTurnsSub = _service.watchActiveTurnConversations().listen((active) {
       final activeId = _activeConversationId;
-      final wasWorking =
-          activeId != null && _activeTurnConversations.contains(activeId);
-      final isWorking = activeId != null && active.contains(activeId);
+      final activeChanged =
+          activeId != null &&
+          _activeTurnConversations.contains(activeId) !=
+              active.contains(activeId);
       _activeTurnConversations = active;
-      if (wasWorking != isWorking) {
+      if (activeChanged) {
         _rebuildTimeline();
       }
-      _notify(list: true, pane: wasWorking != isWorking);
+      _notify(list: true, pane: activeChanged);
     });
     _stoppingTurnsSub = _service.watchStoppingConversations().listen((
       stopping,
     ) {
       final activeId = _activeConversationId;
-      final wasStopping =
-          activeId != null && _stoppingConversations.contains(activeId);
-      final isStopping = activeId != null && stopping.contains(activeId);
+      final activeChanged =
+          activeId != null &&
+          _stoppingConversations.contains(activeId) !=
+              stopping.contains(activeId);
       _stoppingConversations = stopping;
-      _notify(pane: wasStopping != isStopping);
+      _notify(pane: activeChanged);
     });
     _updateStreamingDrafts(_service.streamingDrafts);
     _streamingDraftsSub = _service.watchStreamingDrafts().listen(
@@ -872,8 +874,8 @@ final class ChatController extends ChangeNotifier {
       listChanged = true;
       if (id == activeId) paneChanged = true;
     }
-    if (listChanged || paneChanged) {
-      _notify(list: listChanged, pane: paneChanged);
+    if (listChanged) {
+      _notify(list: true, pane: paneChanged);
     }
   }
 

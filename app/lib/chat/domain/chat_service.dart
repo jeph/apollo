@@ -462,16 +462,11 @@ final class ChatService {
     _foreground = true;
     _backgroundSuspended = false;
     _cancelBackgroundDisconnectTimer();
-    if (wasForeground &&
-        !wasSuspended &&
-        !hadDisconnectTimer &&
-        disconnectInFlight == null) {
-      return;
-    }
     if (wasSuspended || disconnectInFlight != null) {
       unawaited(_resumeFromBackground(disconnectInFlight));
       return;
     }
+    if (wasForeground && !hadDisconnectTimer) return;
     final target = _activeTarget;
     if (target == null) return;
     if (_sessionReady) {
@@ -558,13 +553,9 @@ final class ChatService {
     if (target == null ||
         previous == network ||
         _authenticationFailed ||
-        _sessionReady) {
-      return;
-    }
-    if (network == ChatNetwork.unknown && previous != ChatNetwork.offline) {
-      return;
-    }
-    if (_backgroundSuspended) {
+        _sessionReady ||
+        _backgroundSuspended ||
+        (network == ChatNetwork.unknown && previous != ChatNetwork.offline)) {
       return;
     }
     if (_connectTask != null) {
@@ -1102,24 +1093,22 @@ final class ChatService {
         await _outbox.remove(message.clientMessageId);
         return _OutboxDispatchOutcome.sent;
       }
-      if (receipt.deduplicated &&
-          receipt.attachments.length != message.attachments.length) {
+      if (!receipt.deduplicated) return _OutboxDispatchOutcome.sent;
+      if (receipt.attachments.length != message.attachments.length) {
         throw const ChatSendRejectedException(
           'Hermes could not confirm all attachments.',
         );
       }
-      if (receipt.deduplicated) {
-        await _localStore.recordServerMessage(
-          IncomingChatMessage(
-            conversationId: message.conversationId,
-            clientMessageId: message.clientMessageId,
-            role: ChatMessageRole.user,
-            content: message.text,
-            attachments: receipt.attachments,
-            createdAt: message.createdAt,
-          ),
-        );
-      }
+      await _localStore.recordServerMessage(
+        IncomingChatMessage(
+          conversationId: message.conversationId,
+          clientMessageId: message.clientMessageId,
+          role: ChatMessageRole.user,
+          content: message.text,
+          attachments: receipt.attachments,
+          createdAt: message.createdAt,
+        ),
+      );
       return _OutboxDispatchOutcome.sent;
     } on ChatSendRejectedException catch (error) {
       await _outbox.markFailed(
@@ -1350,9 +1339,7 @@ final class ChatService {
       return;
     }
 
-    final oldestId = page.unchanged
-        ? (cachedPage.isEmpty ? null : cachedPage.first.serverMessageId)
-        : (page.messages.isEmpty ? null : page.messages.first.serverMessageId);
+    final oldestId = _oldestVerifiedId(page, cachedPage);
     _setConversationHistoryState(
       conversationId,
       ConversationHistoryState(
@@ -1430,11 +1417,7 @@ final class ChatService {
         return;
       }
 
-      final nextOldestId = _resolveNextOldestVerifiedId(
-        page: page,
-        cachedOlder: cachedOlder,
-        fallbackBeforeId: beforeId,
-      );
+      final nextOldestId = _oldestVerifiedId(page, cachedOlder) ?? beforeId;
       _setConversationHistoryState(
         conversationId,
         ConversationHistoryState(
@@ -1480,26 +1463,13 @@ final class ChatService {
       conversationId,
       limit: _historyPageSize,
     );
-    if (newestCached.isEmpty) {
-      return null;
-    }
-    return newestCached.first.serverMessageId;
+    return newestCached.firstOrNull?.serverMessageId;
   }
 
-  int _resolveNextOldestVerifiedId({
-    required ChatHistoryPage page,
-    required List<ChatMessage> cachedOlder,
-    required int fallbackBeforeId,
-  }) {
-    if (page.unchanged) {
-      return cachedOlder.isNotEmpty
-          ? (cachedOlder.first.serverMessageId ?? fallbackBeforeId)
-          : fallbackBeforeId;
-    }
-    if (page.messages.isNotEmpty) {
-      return page.messages.first.serverMessageId ?? fallbackBeforeId;
-    }
-    return fallbackBeforeId;
+  int? _oldestVerifiedId(ChatHistoryPage page, List<ChatMessage> cached) {
+    return page.unchanged
+        ? cached.firstOrNull?.serverMessageId
+        : page.messages.firstOrNull?.serverMessageId;
   }
 
   void _clearLoadingOlderFlag(
@@ -1680,7 +1650,6 @@ final class ChatService {
     final target = _activeTarget;
     if (target == null ||
         _authenticationFailed ||
-        _backgroundSuspended ||
         _connectTask != null ||
         _reconnectTimer != null) {
       return;

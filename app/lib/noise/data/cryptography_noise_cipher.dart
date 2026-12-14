@@ -36,10 +36,7 @@ final class CryptographyNoiseCipherFactory implements NoiseCipherFactory {
       hashAlgorithm: _hashAlgorithm,
       macAlgorithm: _macAlgorithm,
     );
-    final symmetric = await _SymmetricState.initialize(
-      noiseProtocolName,
-      primitives,
-    );
+    final symmetric = await _SymmetricState.initialize(primitives);
     await symmetric.mixHash(config.prologue);
 
     final keys = await _resolveStaticKeys(config, _keyExchange);
@@ -125,13 +122,12 @@ final class CryptographyNoiseCipherState implements NoiseCipherState {
   SimpleKeyPair? _localEphemeralKeyPair;
   SimplePublicKey? _remoteEphemeralPublicKey;
   int _handshakeStep = 0;
-  bool _handshakeFinished = false;
   Uint8List? _handshakeHash;
   _CipherState? _sendCipher;
   _CipherState? _receiveCipher;
 
   @override
-  bool get handshakeFinished => _handshakeFinished;
+  bool get handshakeFinished => _handshakeHash != null;
 
   @override
   Uint8List handshakeHash() {
@@ -325,8 +321,6 @@ final class CryptographyNoiseCipherState implements NoiseCipherState {
       _receiveCipher = c1;
     }
     _handshakeHash = _symmetric.copyHandshakeHash();
-    _handshakeStep = 2;
-    _handshakeFinished = true;
   }
 
   Future<Uint8List> _dh(
@@ -341,13 +335,13 @@ final class CryptographyNoiseCipherState implements NoiseCipherState {
   }
 
   void _requireHandshakeInProgress() {
-    if (_handshakeFinished) {
+    if (handshakeFinished) {
       throw const NoiseStateException('Noise handshake already finished');
     }
   }
 
   void _requireHandshakeFinished() {
-    if (!_handshakeFinished) {
+    if (!handshakeFinished) {
       throw const NoiseStateException('Noise handshake is not finished');
     }
   }
@@ -357,24 +351,20 @@ final class _CipherState {
   new(this._aeadCipher);
 
   final Chacha20 _aeadCipher;
-  SecretKey? _key;
+  late SecretKey _key;
   int _nonce = 0;
 
-  void initializeKey(Uint8List? keyBytes) {
-    _key = keyBytes == null ? null : SecretKey(Uint8List.fromList(keyBytes));
+  void initializeKey(Uint8List keyBytes) {
+    _key = SecretKey(Uint8List.fromList(keyBytes));
     _nonce = 0;
   }
 
   Future<Uint8List> encryptWithAd(Uint8List ad, Uint8List plaintext) async {
-    final activeKey = _key;
-    if (activeKey == null) {
-      return Uint8List.fromList(plaintext);
-    }
     _requireNonceAvailable();
 
     final secretBox = await _aeadCipher.encrypt(
       plaintext,
-      secretKey: activeKey,
+      secretKey: _key,
       nonce: _formatNonce(_nonce),
       aad: ad,
     );
@@ -384,16 +374,7 @@ final class _CipherState {
   }
 
   Future<Uint8List> decryptWithAd(Uint8List ad, Uint8List ciphertext) async {
-    final activeKey = _key;
-    if (activeKey == null) {
-      return Uint8List.fromList(ciphertext);
-    }
     _requireNonceAvailable();
-    if (ciphertext.length < noiseAeadTagBytes) {
-      throw NoiseAuthenticationException(
-        'ciphertext shorter than AEAD tag: ${ciphertext.length} bytes',
-      );
-    }
 
     final bodyLength = ciphertext.length - noiseAeadTagBytes;
     final secretBox = SecretBox(
@@ -405,7 +386,7 @@ final class _CipherState {
     try {
       final plaintext = await _aeadCipher.decrypt(
         secretBox,
-        secretKey: activeKey,
+        secretKey: _key,
         aad: ad,
       );
       _nonce += 1;
@@ -437,21 +418,14 @@ final class _SymmetricState {
   Uint8List _handshakeHash;
 
   static Future<_SymmetricState> initialize(
-    String protocolName,
     _CryptoPrimitives primitives,
   ) async {
-    final nameBytes = Uint8List.fromList(ascii.encode(protocolName));
-    final Uint8List initialHash;
-    if (nameBytes.length <= noiseHashByteLength) {
-      initialHash = Uint8List(noiseHashByteLength)
-        ..setRange(0, nameBytes.length, nameBytes);
-    } else {
-      final digest = await primitives.hashAlgorithm.hash(nameBytes);
-      initialHash = Uint8List.fromList(digest.bytes);
-    }
+    final digest = await primitives.hashAlgorithm.hash(
+      ascii.encode(noiseProtocolName),
+    );
     return _SymmetricState._(
-      chainingKey: Uint8List.fromList(initialHash),
-      handshakeHash: initialHash,
+      chainingKey: Uint8List.fromList(digest.bytes),
+      handshakeHash: Uint8List.fromList(digest.bytes),
       primitives: primitives,
     );
   }

@@ -261,23 +261,13 @@ final class RpcQuestionPrompt {
 
   @override
   bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other is! RpcQuestionPrompt ||
-        other.question != question ||
-        other.multiSelect != multiSelect ||
-        other.allowFreeText != allowFreeText ||
-        other.allowSkip != allowSkip ||
-        other.choices.length != choices.length) {
-      return false;
-    }
-    for (var i = 0; i < choices.length; i++) {
-      if (other.choices[i] != choices[i]) {
-        return false;
-      }
-    }
-    return true;
+    return identical(this, other) ||
+        (other is RpcQuestionPrompt &&
+            other.question == question &&
+            other.multiSelect == multiSelect &&
+            other.allowFreeText == allowFreeText &&
+            other.allowSkip == allowSkip &&
+            listsEqual(other.choices, choices));
   }
 
   @override
@@ -339,23 +329,13 @@ final class RpcApprovalPrompt {
 
   @override
   bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other is! RpcApprovalPrompt ||
-        other.command != command ||
-        other.reason != reason ||
-        other.smartDenied != smartDenied ||
-        other.timeoutSeconds != timeoutSeconds ||
-        other.actions.length != actions.length) {
-      return false;
-    }
-    for (var i = 0; i < actions.length; i++) {
-      if (other.actions[i] != actions[i]) {
-        return false;
-      }
-    }
-    return true;
+    return identical(this, other) ||
+        (other is RpcApprovalPrompt &&
+            other.command == command &&
+            other.reason == reason &&
+            other.smartDenied == smartDenied &&
+            other.timeoutSeconds == timeoutSeconds &&
+            listsEqual(other.actions, actions));
   }
 
   @override
@@ -969,27 +949,17 @@ final class RpcHistoryMessage {
 
   @override
   bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other is! RpcHistoryMessage ||
-        other.messageId != messageId ||
-        other.role != role ||
-        other.content != content ||
-        other.timestampMs != timestampMs ||
-        other.clientMessageId != clientMessageId ||
-        !listsEqual(mergedClientMessageIds, other.mergedClientMessageIds) ||
-        !listsEqual(steeringLines, other.steeringLines) ||
-        !listsEqual(attachments, other.attachments) ||
-        other.steps.length != steps.length) {
-      return false;
-    }
-    for (var i = 0; i < steps.length; i++) {
-      if (other.steps[i] != steps[i]) {
-        return false;
-      }
-    }
-    return true;
+    return identical(this, other) ||
+        (other is RpcHistoryMessage &&
+            other.messageId == messageId &&
+            other.role == role &&
+            other.content == content &&
+            other.timestampMs == timestampMs &&
+            other.clientMessageId == clientMessageId &&
+            listsEqual(mergedClientMessageIds, other.mergedClientMessageIds) &&
+            listsEqual(steeringLines, other.steeringLines) &&
+            listsEqual(attachments, other.attachments) &&
+            listsEqual(other.steps, steps));
   }
 
   @override
@@ -1030,23 +1000,13 @@ final class RpcHistoryPage {
 
   @override
   bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other is! RpcHistoryPage ||
-        other.conversationId != conversationId ||
-        other.hasMore != hasMore ||
-        other.unchanged != unchanged ||
-        other.fingerprint != fingerprint ||
-        other.messages.length != messages.length) {
-      return false;
-    }
-    for (var i = 0; i < messages.length; i++) {
-      if (other.messages[i] != messages[i]) {
-        return false;
-      }
-    }
-    return true;
+    return identical(this, other) ||
+        (other is RpcHistoryPage &&
+            other.conversationId == conversationId &&
+            other.hasMore == hasMore &&
+            other.unchanged == unchanged &&
+            other.fingerprint == fingerprint &&
+            listsEqual(other.messages, messages));
   }
 
   @override
@@ -1186,9 +1146,7 @@ final class MessageServerEvent extends RpcServerEvent {
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is MessageServerEvent &&
-            (steps == null
-                ? other.steps == null
-                : other.steps != null && listsEqual(steps!, other.steps!)) &&
+            listsEqual(steps, other.steps) &&
             other.eventId == eventId &&
             other.conversationId == conversationId &&
             other.role == role &&

@@ -63,10 +63,11 @@ extension UNUserNotificationCenter {
         let request = notification.request
         return dismissal.matches(request.content.userInfo) ? request.identifier : nil
       }
-      if !identifiers.isEmpty {
+      let removed = !identifiers.isEmpty
+      if removed {
         current().removeDeliveredNotifications(withIdentifiers: identifiers)
       }
-      DispatchQueue.main.async { completion(!identifiers.isEmpty) }
+      DispatchQueue.main.async { completion(removed) }
     }
   }
 }

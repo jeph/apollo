@@ -1014,22 +1014,11 @@ _ConversationRows _buildConversationRows({
   final turnBoundPrompt = activePrompt != null && activePrompt.kind.isTurnBound
       ? activePrompt
       : null;
-  if (streamingText != null) {
-    if (liveActivitySteps.isNotEmpty || turnBoundPrompt != null) {
-      rows.add(
-        _LiveActivityTailRow(
-          steps: liveActivitySteps,
-          activePrompt: turnBoundPrompt,
-          isFirst: rows.isEmpty,
-        ),
-      );
-    }
-    rows.add(
-      _StreamingTailRow(streamingText: streamingText, isFirst: rows.isEmpty),
-    );
-    return rows;
-  }
-  if (isWorking || turnBoundPrompt != null) {
+  final hasActivity = streamingText != null
+      ? liveActivitySteps.isNotEmpty
+      : isWorking;
+  final showActivity = hasActivity || turnBoundPrompt != null;
+  if (showActivity) {
     rows.add(
       _LiveActivityTailRow(
         steps: liveActivitySteps,
@@ -1037,9 +1026,12 @@ _ConversationRows _buildConversationRows({
         isFirst: rows.isEmpty,
       ),
     );
-    return rows;
   }
-  if (failedTurn != null && activePrompt == null) {
+  if (streamingText != null) {
+    rows.add(
+      _StreamingTailRow(streamingText: streamingText, isFirst: rows.isEmpty),
+    );
+  } else if (!showActivity && failedTurn != null && activePrompt == null) {
     rows.add(
       _FailedTurnTailRow(
         failedTurn: failedTurn,

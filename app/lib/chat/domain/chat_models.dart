@@ -218,7 +218,7 @@ final class ChatMessage {
         listsEqual(steeringParts, other.steeringParts) &&
         listsEqual(attachments, other.attachments) &&
         other.createdAt == createdAt &&
-        _activityStepsEqual(other.steps, steps);
+        listsEqual(other.steps, steps);
   }
 
   @override
@@ -308,7 +308,7 @@ final class IncomingChatMessage {
         listsEqual(steeringParts, other.steeringParts) &&
         listsEqual(attachments, other.attachments) &&
         other.createdAt == createdAt &&
-        _nullableActivityStepsEqual(other.steps, steps);
+        listsEqual(other.steps, steps);
   }
 
   @override
@@ -324,28 +324,6 @@ final class IncomingChatMessage {
     steps == null ? null : Object.hashAll(steps!),
     Object.hashAll(mergedClientMessageIds),
   );
-}
-
-bool _nullableActivityStepsEqual(
-  List<ActivityStep>? left,
-  List<ActivityStep>? right,
-) {
-  if (left == null || right == null) {
-    return left == right;
-  }
-  return _activityStepsEqual(left, right);
-}
-
-bool _activityStepsEqual(List<ActivityStep> left, List<ActivityStep> right) {
-  if (left.length != right.length) {
-    return false;
-  }
-  for (var i = 0; i < left.length; i++) {
-    if (left[i] != right[i]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 @immutable

@@ -112,13 +112,13 @@ ActivityStepIconKind resolveActivityStepIconKind(ActivityStep step) {
     _ToolCategory.webRead => ActivityStepIconKind.web,
     _ToolCategory.calendar ||
     _ToolCategory.schedule => ActivityStepIconKind.calendar,
-    _ToolCategory.terminal => ActivityStepIconKind.terminal,
+    _ToolCategory.terminal ||
+    _ToolCategory.approval => ActivityStepIconKind.terminal,
     _ToolCategory.readFile ||
     _ToolCategory.editFile => ActivityStepIconKind.file,
     _ToolCategory.memory => ActivityStepIconKind.memory,
     _ToolCategory.image => ActivityStepIconKind.image,
     _ToolCategory.clarify => ActivityStepIconKind.question,
-    _ToolCategory.approval => ActivityStepIconKind.terminal,
     _ToolCategory.sendMessage ||
     _ToolCategory.other => ActivityStepIconKind.tool,
   };
@@ -484,11 +484,9 @@ _ToolCategory _classifyTool(String? toolName) {
   if (normalized == 'search_files') {
     return _ToolCategory.searchFiles;
   }
-  if (normalized == 'web_extract' ||
-      normalized == 'web_fetch' ||
-      normalized == 'fetch_url' ||
+  if (normalized == 'fetch_url' ||
       normalized == 'read_url' ||
-      _matchesAny(normalized, const ['browser', 'browse', 'http', 'web'])) {
+      _matchesAny(normalized, const ['browse', 'http', 'web'])) {
     return _ToolCategory.webRead;
   }
   if (normalized.contains('calendar') || normalized.contains('event')) {
@@ -500,22 +498,17 @@ _ToolCategory _classifyTool(String? toolName) {
   if (normalized == 'terminal' ||
       normalized == 'bash' ||
       normalized == 'shell' ||
-      normalized == 'execute_code' ||
       _matchesAny(normalized, const ['exec', 'process', 'run_command'])) {
     return _ToolCategory.terminal;
   }
   if (normalized == 'read_file') {
     return _ToolCategory.readFile;
   }
-  if (normalized == 'write_file' ||
-      normalized == 'edit_file' ||
-      normalized == 'patch' ||
+  if (normalized == 'patch' ||
       _matchesAny(normalized, const ['file', 'read_', 'write_', 'edit_'])) {
     return _ToolCategory.editFile;
   }
-  if (normalized == 'memory' ||
-      normalized == 'session_search' ||
-      normalized.contains('memory')) {
+  if (normalized == 'session_search' || normalized.contains('memory')) {
     return _ToolCategory.memory;
   }
   if (normalized == 'send_message') {
@@ -524,7 +517,7 @@ _ToolCategory _classifyTool(String? toolName) {
   if (normalized == clarifyToolName) {
     return _ToolCategory.clarify;
   }
-  if (normalized == approvalToolName || normalized == 'exec_approval') {
+  if (normalized == approvalToolName) {
     return _ToolCategory.approval;
   }
   if (_matchesAny(normalized, const ['image', 'vision', 'photo'])) {
@@ -552,7 +545,7 @@ String _formatFallbackCompletedTitle(String? toolName) {
   if (humanized == null) {
     return 'Used tool';
   }
-  return _capitalizeFirst(humanized);
+  return '${humanized[0].toUpperCase()}${humanized.substring(1)}';
 }
 
 ActivityStepInputSection? _singleArgumentInputSection(
@@ -668,10 +661,7 @@ String _normalizeToolName(String? raw) {
   }
   final trimmed = raw.trim().toLowerCase();
   if (trimmed.startsWith('mcp__')) {
-    final segments = trimmed.split('__');
-    if (segments.isNotEmpty) {
-      return segments.last;
-    }
+    return trimmed.split('__').last;
   }
   return trimmed;
 }
@@ -698,13 +688,6 @@ String? _humanizeToolName(String? raw) {
     return null;
   }
   return words.join(' ');
-}
-
-String _capitalizeFirst(String value) {
-  if (value.isEmpty) {
-    return value;
-  }
-  return '${value[0].toUpperCase()}${value.substring(1)}';
 }
 
 String? _collapseWhitespace(String? raw) {

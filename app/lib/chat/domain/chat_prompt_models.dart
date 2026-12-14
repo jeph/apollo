@@ -64,23 +64,13 @@ final class ChatQuestionPrompt {
 
   @override
   bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other is! ChatQuestionPrompt ||
-        other.question != question ||
-        other.multiSelect != multiSelect ||
-        other.allowFreeText != allowFreeText ||
-        other.allowSkip != allowSkip ||
-        other.choices.length != choices.length) {
-      return false;
-    }
-    for (var i = 0; i < choices.length; i++) {
-      if (other.choices[i] != choices[i]) {
-        return false;
-      }
-    }
-    return true;
+    return identical(this, other) ||
+        (other is ChatQuestionPrompt &&
+            other.question == question &&
+            other.multiSelect == multiSelect &&
+            other.allowFreeText == allowFreeText &&
+            other.allowSkip == allowSkip &&
+            listsEqual(other.choices, choices));
   }
 
   @override
@@ -140,22 +130,12 @@ final class ChatApprovalPrompt {
 
   @override
   bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other is! ChatApprovalPrompt ||
-        other.command != command ||
-        other.reason != reason ||
-        other.timeoutSeconds != timeoutSeconds ||
-        other.actions.length != actions.length) {
-      return false;
-    }
-    for (var i = 0; i < actions.length; i++) {
-      if (other.actions[i] != actions[i]) {
-        return false;
-      }
-    }
-    return true;
+    return identical(this, other) ||
+        (other is ChatApprovalPrompt &&
+            other.command == command &&
+            other.reason == reason &&
+            other.timeoutSeconds == timeoutSeconds &&
+            listsEqual(other.actions, actions));
   }
 
   @override
@@ -477,19 +457,9 @@ final class ChatMultiChoiceResponse extends ChatPromptResponse {
 
   @override
   bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other is! ChatMultiChoiceResponse ||
-        other.choices.length != choices.length) {
-      return false;
-    }
-    for (var i = 0; i < choices.length; i++) {
-      if (other.choices[i] != choices[i]) {
-        return false;
-      }
-    }
-    return true;
+    return identical(this, other) ||
+        (other is ChatMultiChoiceResponse &&
+            listsEqual(other.choices, choices));
   }
 
   @override

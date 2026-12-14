@@ -118,9 +118,6 @@ String messagePreviewSource(String content, List<AttachmentMetadata> files) {
 
 String deriveMessagePreview(String content) {
   final collapsed = content.replaceAll(_whitespaceCollapsePattern, ' ').trim();
-  if (collapsed.isEmpty) {
-    return '';
-  }
   final runes = collapsed.runes;
   if (runes.length <= maxConversationPreviewCharacters) {
     return collapsed;

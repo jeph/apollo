@@ -335,23 +335,13 @@ final class ChatHistoryPage {
 
   @override
   bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other is! ChatHistoryPage ||
-        other.conversationId != conversationId ||
-        other.hasMore != hasMore ||
-        other.unchanged != unchanged ||
-        other.fingerprint != fingerprint ||
-        other.messages.length != messages.length) {
-      return false;
-    }
-    for (var i = 0; i < messages.length; i++) {
-      if (other.messages[i] != messages[i]) {
-        return false;
-      }
-    }
-    return true;
+    return identical(this, other) ||
+        (other is ChatHistoryPage &&
+            other.conversationId == conversationId &&
+            other.hasMore == hasMore &&
+            other.unchanged == unchanged &&
+            other.fingerprint == fingerprint &&
+            listsEqual(other.messages, messages));
   }
 
   @override

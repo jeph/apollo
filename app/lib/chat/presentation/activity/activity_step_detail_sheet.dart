@@ -236,8 +236,8 @@ class _ToolDetailBody extends StatelessWidget {
         ? extractStructuredResults(step.result)
         : null;
 
-    if (inputSection == null &&
-        approvalReason == null &&
+    final hasPrecedingSection = inputSection != null || approvalReason != null;
+    if (!hasPrecedingSection &&
         promptOutcome == null &&
         !hasError &&
         !hasResult) {
@@ -248,8 +248,6 @@ class _ToolDetailBody extends StatelessWidget {
         style: ApolloTypography.rowValue(colors).copyWith(color: colors.ink3),
       );
     }
-
-    final hasPrecedingSection = inputSection != null || approvalReason != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

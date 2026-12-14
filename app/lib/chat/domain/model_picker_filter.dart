@@ -53,14 +53,13 @@ ModelPickerCrossProviderSearchResult searchModelPickerAcrossProviders(
     final providerMatches =
         provider.name.toLowerCase().contains(query) ||
         provider.slug.toLowerCase().contains(query);
-    var providerMatchCount = 0;
+    final previousCount = matches.length;
     for (final model in provider.models) {
       if (providerMatches || _modelMatchesQuery(model, query)) {
         matches.add(ModelPickerSearchMatch(provider: provider, model: model));
-        providerMatchCount += 1;
       }
     }
-    if (providerMatchCount > 0) {
+    if (matches.length > previousCount) {
       matchedProviders += 1;
     }
   }

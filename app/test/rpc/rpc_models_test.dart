@@ -85,6 +85,27 @@ void main() {
     });
   });
 
+  group('MessageServerEvent', () {
+    test('should distinguish omitted steps from clearing activity', () {
+      const omitted = MessageServerEvent(
+        conversationId: 'conv-1',
+        role: RpcMessageRole.assistant,
+        content: 'Done',
+        timestampMs: 42,
+      );
+      const cleared = MessageServerEvent(
+        conversationId: 'conv-1',
+        role: RpcMessageRole.assistant,
+        content: 'Done',
+        timestampMs: 42,
+        steps: [],
+      );
+
+      expect(omitted, isNot(equals(cleared)));
+      expect(cleared, isNot(equals(omitted)));
+    });
+  });
+
   group('Wire mappers', () {
     test('should map HelloResult wire DTO to HelloInfo domain model', () {
       final wire = HelloResult(

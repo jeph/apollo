@@ -101,7 +101,7 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
     }
 
     fun onPause() {
-        if (pending && !asking) cancel()
+        if (!asking) cancel()
     }
 
     fun cancel() = finish()

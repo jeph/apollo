@@ -248,7 +248,7 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 
   void _sendRecording(OutgoingAttachment clip) {
-    if (_busy || _hasNonBlankText || _attachments.isNotEmpty) return;
+    if (_busy || _hasDraft) return;
     setState(() {
       _attachments = [clip];
       _page?.draftAttachments = _attachments;
@@ -485,22 +485,22 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
         ),
         const SizedBox(width: 10),
-        if (!_hasDraft && widget.isWorking && widget.onStop != null)
+        if (_hasDraft)
+          _SendButton(
+            enabled: _canSend,
+            onPressed: _canSend ? () => unawaited(_submit()) : null,
+          )
+        else if (widget.isWorking && widget.onStop != null)
           _StopButton(
             enabled: canStop,
             onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
           )
-        else if (!_hasDraft)
+        else
           VoiceButton(
             enabled: !_busy && !widget.connectionSnapshot.isRelayUnreachable,
             recorder: () => AttachmentScope.of(context).recorder,
             onRecorded: _sendRecording,
             onError: (message) => setState(() => _localError = message),
-          )
-        else
-          _SendButton(
-            enabled: _canSend,
-            onPressed: _canSend ? () => unawaited(_submit()) : null,
           ),
       ],
     );

@@ -73,9 +73,8 @@ final class PairingController extends ChangeNotifier {
   PairingFlowState get state => _state;
 
   PairingFlowState? get returnState => switch (_state) {
-    PairingReady() => _state,
-    PairingRevoked() => _state,
-    PairingEntry(:final returnState) => returnState,
+    PairingReady() || PairingRevoked() => _state,
+    PairingEntry(:final returnState) ||
     PairingExpired(:final returnState) => returnState,
     PairingVersionMismatchState(:final returnState, :final pairedGateway) =>
       returnState ?? (pairedGateway == null ? null : _state),
@@ -83,15 +82,14 @@ final class PairingController extends ChangeNotifier {
   };
 
   PairedGateway? get _returnGateway => switch (returnState) {
-    PairingReady(:final gateway) => gateway,
-    PairingRevoked(:final gateway) => gateway,
+    PairingReady(:final gateway) || PairingRevoked(:final gateway) => gateway,
     PairingVersionMismatchState(:final pairedGateway) => pairedGateway,
     _ => null,
   };
 
   PairedGateway? get currentGateway => switch (_state) {
-    PairingReady(:final gateway) => gateway,
-    PairingSuccess(:final gateway) => gateway,
+    PairingReady(:final gateway) ||
+    PairingSuccess(:final gateway) ||
     PairingRevoked(:final gateway) => gateway,
     PairingVersionMismatchState(:final pairedGateway) => pairedGateway,
     PairingEntry() || PairingExpired() => _returnGateway,
@@ -116,12 +114,7 @@ final class PairingController extends ChangeNotifier {
   }
 
   void cancelPairing() {
-    final previous = returnState;
-    if (previous != null) {
-      _setState(previous);
-      return;
-    }
-    _setState(const PairingWelcome());
+    _setState(returnState ?? const PairingWelcome());
   }
 
   Future<PairedGateway?> submitPairingCode(

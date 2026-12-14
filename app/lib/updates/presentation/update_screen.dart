@@ -227,9 +227,10 @@ class _Release extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final ready = status.phase == UpdatePhase.ready;
-    final idle = status.phase == UpdatePhase.idle;
+    final showActions = status.phase == UpdatePhase.idle || ready;
     final permission = ready && !status.allowed;
     final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    final macUpdate = mac && status.version != null;
     final size = status.size;
     final sizeLabel = size == null
         ? ''
@@ -274,7 +275,7 @@ class _Release extends StatelessWidget {
                   style: ApolloTypography.rowValue(colors),
                 ),
               ],
-              if (!idle && !ready) ...[
+              if (!showActions) ...[
                 const SizedBox(height: 14),
                 LinearProgressIndicator(
                   value:
@@ -287,23 +288,20 @@ class _Release extends StatelessWidget {
             ],
           ),
         ),
-        if (idle || ready) ...[
+        if (showActions) ...[
           const SizedBox(height: 14),
-          if (mac && status.version != null)
+          if (macUpdate)
             _button('Update now', UpdateAction.install)
           else if (permission)
             _button('Open settings', UpdateAction.permission)
-          else if (ready && isDesktop)
-            _button('Open ZIP', UpdateAction.install)
           else if (ready)
-            _button('Install', UpdateAction.install)
+            _button(isDesktop ? 'Open ZIP' : 'Install', UpdateAction.install)
           else if (status.version != null)
             _button(switch (defaultTargetPlatform) {
               TargetPlatform.windows => 'Download update',
               _ => 'Update now',
             }, UpdateAction.download),
-          if (!mac || status.version == null)
-            _CheckButton(view: view, status: status),
+          if (!macUpdate) _CheckButton(view: view, status: status),
         ],
       ],
     );
