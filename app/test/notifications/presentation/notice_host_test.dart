@@ -217,7 +217,7 @@ void main() {
     testWidgets(
       'should clear a desktop failure dot only after a later reply is read',
       (tester) async {
-        tester.view.physicalSize = const Size(1200, 800);
+        tester.view.physicalSize = const Size(1440, 800);
         await launch(tester);
         stack.controller.openConversation('elsewhere');
         stack.gatewayClient

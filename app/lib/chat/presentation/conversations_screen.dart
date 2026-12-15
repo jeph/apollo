@@ -405,7 +405,7 @@ class _ConversationsHeader extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: colors.line)),
         ),
-        padding: const EdgeInsets.only(left: 64, right: 12),
+        padding: const EdgeInsets.only(left: 20, right: 14),
         child: Row(
           children: [
             const _ApolloLogo(size: 24),
@@ -422,6 +422,12 @@ class _ConversationsHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            if (onCloseMenu case final close?)
+              ApolloRoundIconButton(
+                tooltip: 'Close conversations',
+                onPressed: close,
+                icon: const Icon(Icons.close_rounded),
+              ),
           ],
         ),
       );

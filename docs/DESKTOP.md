@@ -21,7 +21,7 @@ On Windows, enable Developer Mode for plugin symlinks. The first build needs int
 2. In Apollo, type or paste the code and press Enter. Each computer needs a fresh code. Desktop pairing never needs a camera. Phones can still scan a QR code.
 3. Send with Enter. Use Shift+Enter for a new line. Press ⌘K to search, ⌘N for a new conversation and ⌘, for Settings. On Windows use Ctrl in place of ⌘.
 
-Click the menu button in the upper left to open or close the conversation list. The button stays in place when the list opens beside the chat or overlays it in windows narrower than 800 logical pixels.
+Click the menu button at the left edge of the conversation, opposite New conversation. The list opens in the space beside the messages, keeping the conversation centred. When the list needs more room, it slides over the chat. Click the circular X at the top of the list to close it.
 
 While Hermes is working, typing a message replaces **Stop** with **Send**. Press Enter to send it using the busy mode configured in Hermes. Clear the draft to bring back **Stop**. Queued messages appear above the composer. With an empty draft, select **Edit** to remove a queued message and restore its text and attachments. Steering messages move into the chat when Hermes adds them to its context. You can expand the activity before and after each steer separately, including when you reopen the conversation.
 

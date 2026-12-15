@@ -80,7 +80,7 @@ class ChatTopBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           child: Row(
             children: [
-              if (isDesktop || titleOnly)
+              if (titleOnly)
                 const SizedBox(width: 40)
               else
                 ChatMenuButton(onPressed: onOpenMenu),

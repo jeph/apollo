@@ -19,7 +19,6 @@ class ChatMenuButton extends StatelessWidget {
         true => 'Collapse sidebar',
         false => 'Expand sidebar',
       },
-      transparent: isDesktop,
       onPressed: onPressed,
       icon: const Icon(Icons.menu_rounded),
     );
@@ -39,20 +38,24 @@ class ChatWorkspace extends StatelessWidget {
   const new({
     required this.sidebar,
     required this.showSidebar,
-    required this.onSidebarChanged,
+    required this.onDismissSidebar,
     required this.child,
     super.key,
   });
 
   final Widget sidebar;
   final bool showSidebar;
-  final void Function({required bool open}) onSidebarChanged;
+  final VoidCallback onDismissSidebar;
   final Widget child;
 
   static const sidebarDuration = Duration(milliseconds: 120);
   static const sidebarBreakpoint = 600.0;
-  static const splitBreakpoint = 800.0;
   static const _columnWidth = 720.0;
+  static const _minSidebarWidth = 288.0;
+  static const _dividerWidth = 1.0;
+
+  static double get splitBreakpoint =>
+      isDesktop ? _columnWidth + 2 * (_minSidebarWidth + _dividerWidth) : 800.0;
 
   static bool usesPhoneMenu(MediaQueryData media) =>
       !isDesktop && media.size.width < sidebarBreakpoint;
@@ -98,23 +101,24 @@ class ChatWorkspace extends StatelessWidget {
     Widget pane,
   ) {
     final size = media.size;
-    final hinge = size.width < sidebarBreakpoint ? null : fold(media);
+    final hinge = isDesktop || size.width < sidebarBreakpoint
+        ? null
+        : fold(media);
     final overlay = isDesktop && size.width < splitBreakpoint;
     final showBarrier = overlay && showSidebar;
-    final width =
-        hinge?.left ??
-        (size.width * 0.34)
-            .clamp(288.0, isDesktop ? 328.0 : 360.0)
-            .clamp(0.0, size.width);
-    final left = overlay ? 0.0 : hinge?.right ?? (width + 1) * value;
+    final gutter = (size.width - _columnWidth) / 2;
+    final width = isDesktop && !overlay
+        ? (gutter - _dividerWidth).clamp(_minSidebarWidth, 328.0)
+        : hinge?.left ??
+              (size.width * 0.34)
+                  .clamp(_minSidebarWidth, isDesktop ? 328.0 : 360.0)
+                  .clamp(0.0, size.width);
+    final left = isDesktop
+        ? 0.0
+        : hinge?.right ?? (width + _dividerWidth) * value;
     final contentWidth = (size.width - left).clamp(0.0, _columnWidth);
     final start = left + (size.width - left - contentWidth) / 2;
-    final content = Rect.fromLTRB(
-      start,
-      0,
-      size.width - (start - left),
-      size.height,
-    );
+    final content = Rect.fromLTWH(start, 0, contentWidth, size.height);
     final colors = context.apolloColors;
     return ColoredBox(
       color: colors.bg,
@@ -136,55 +140,35 @@ class ChatWorkspace extends StatelessWidget {
             Positioned.fill(
               child: ModalBarrier(
                 color: colors.scrim.withValues(alpha: colors.scrim.a * value),
-                onDismiss: () => onSidebarChanged(open: false),
+                onDismiss: onDismissSidebar,
                 semanticsLabel: 'Close conversations',
               ),
             ),
           if (value > 0)
             Positioned(
               key: const ValueKey('conversations-pane'),
-              left: isDesktop ? 0 : width * (value - 1),
+              left: width * (value - 1),
               top: 0,
               bottom: 0,
-              child: _sidebarPane(media, width, value),
+              width: width,
+              child: MediaQuery(
+                data: media
+                    .removeDisplayFeatures(
+                      Rect.fromLTWH(0, 0, width, size.height),
+                    )
+                    .copyWith(size: Size(width, size.height)),
+                child: sidebar,
+              ),
             ),
           if (!overlay)
             Positioned(
               left: hinge?.left ?? width * value,
               top: 0,
               bottom: 0,
-              width: hinge?.width ?? value,
+              width: hinge?.width ?? _dividerWidth * value,
               child: ColoredBox(color: colors.line),
             ),
-          if (isDesktop)
-            Positioned(
-              key: const ValueKey('desktop-menu'),
-              left: media.padding.left + 14,
-              top: media.padding.top + 8,
-              child: ChatMenuButton(
-                onPressed: () => onSidebarChanged(open: !showSidebar),
-              ),
-            ),
         ],
-      ),
-    );
-  }
-
-  Widget _sidebarPane(MediaQueryData media, double width, double value) {
-    final bounds = Rect.fromLTWH(0, 0, width, media.size.height);
-    final pane = SizedBox(
-      width: width,
-      child: MediaQuery(
-        data: media.removeDisplayFeatures(bounds).copyWith(size: bounds.size),
-        child: sidebar,
-      ),
-    );
-    if (!isDesktop) return pane;
-    return ClipRect(
-      child: Align(
-        alignment: Alignment.centerLeft,
-        widthFactor: value,
-        child: pane,
       ),
     );
   }

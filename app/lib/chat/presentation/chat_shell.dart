@@ -83,7 +83,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final split =
         !phone &&
         (media.size.width >= ChatWorkspace.splitBreakpoint ||
-            ChatWorkspace.fold(media) != null);
+            (!isDesktop && ChatWorkspace.fold(media) != null));
     if (_phone == phone && _defaultSplit == split) return;
     _phone = phone;
     _defaultSplit = split;
@@ -407,7 +407,11 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           select(() => controller.openConversation(id)),
       onStartNewConversation: () => select(controller.startNewConversation),
       onOpenSettings: () => _openSettings(context),
-      onCloseMenu: sidebar ? null : () => Navigator.of(context).pop(),
+      onCloseMenu: !sidebar
+          ? () => Navigator.of(context).pop()
+          : isDesktop && !_defaultSplit
+          ? _dismissSidebar
+          : null,
       sidebar: sidebar,
     );
   }
@@ -447,7 +451,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final workspace = ChatWorkspace(
       sidebar: _conversations(context, sidebar: true),
       showSidebar: _sidebar,
-      onSidebarChanged: _setSidebar,
+      onDismissSidebar: _dismissSidebar,
       child: VisibleChatBuilder(
         listenable: widget.chatController.activePaneChanges,
         builder: (context) {

@@ -40,19 +40,17 @@
   </nav>
   <main class="screen" id="desktop" data-os="mac" data-theme="dark">
     <header class="caption">
-      <div class="leading">
-        <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
-        <button class="glyph" id="sidebar" aria-label="Toggle conversations" title="Toggle conversations"><svg class="ic"><use href="#menu"/></svg></button>
-        <strong class="brand">Apollo</strong>
-      </div>
-      <div class="heading">
-        <h1></h1>
-        <button class="glyph" data-page="new" aria-label="New conversation"><svg class="ic"><use href="#edit"/></svg></button>
-        <div class="win-buttons" aria-hidden="true"><i></i><i></i><svg class="ic"><use href="#close"/></svg></div>
-      </div>
+      <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div class="win-buttons" aria-hidden="true"><i></i><i></i><svg class="ic"><use href="#close"/></svg></div>
     </header>
+    <div class="heading">
+      <button class="glyph" id="sidebar" aria-label="Toggle conversations" title="Toggle conversations"><svg class="ic"><use href="#menu"/></svg></button>
+      <h1></h1>
+      <button class="glyph" data-page="new" aria-label="New conversation"><svg class="ic"><use href="#edit"/></svg></button>
+    </div>
     <div class="workspace">
       <aside>
+        <div class="overlay-head"><strong class="brand">Apollo</strong><button class="glyph" id="close-sidebar" aria-label="Close conversations"><svg class="ic"><use href="#close"/></svg></button></div>
         <label class="lookup"><svg class="ic"><use href="#find"/></svg><input type="search" aria-label="Search conversations" placeholder="Search conversations"><kbd></kbd></label>
         <button class="mail" data-page="inbox"><svg class="ic"><use href="#tray"/></svg>Inbox<span>2</span></button>
         <div class="history">

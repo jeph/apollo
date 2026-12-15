@@ -424,7 +424,7 @@ void main() {
               updatedAt: now,
             ),
         ];
-        await launch(tester, const Size(1200, 800));
+        await launch(tester, const Size(1440, 800));
 
         List<Color> colorsIn(Finder section) {
           final avatars = find.descendant(
@@ -460,7 +460,7 @@ void main() {
       resume();
       addTearDown(resume);
       seedThreads();
-      await launch(tester, const Size(1200, 800));
+      await launch(tester, const Size(1440, 800));
     }
 
     testWidgets(
@@ -810,19 +810,35 @@ void main() {
     );
 
     testWidgets(
-      'should toggle the desktop sidebar and overlay without moving the mouse',
+      'should keep the desktop menu fixed opposite the new chat button',
       (tester) async {
+        seedThreads();
         await launch(tester, const Size(1440, 900));
         final menu = find.byIcon(Icons.menu_rounded);
         final pointer = tester.getCenter(menu);
+        final dinner = find.byKey(const ValueKey('conversation-row-Dinner'));
+        await tap(tester, dinner);
+        final newChat = tester.getCenter(find.byTooltip('New conversation'));
+        expect(pointer.dy, newChat.dy);
+        expect(pointer.dx, lessThan(newChat.dx));
+        final chat = find.ancestor(of: input, matching: find.byType(Scaffold));
+        final column = tester.getRect(chat);
+        expect(pointer.dx, greaterThan(column.left));
+        expect(newChat.dx, lessThan(column.right));
+        expect(pointer.dx - column.left, column.right - newChat.dx);
+        expect(tester.getRect(list).right, lessThanOrEqualTo(column.left));
+        expect(find.byTooltip('Close conversations'), findsNothing);
 
         Future<void> toggle() async {
           await tester.tapAt(pointer);
           await tester.pump();
           await tester.pump(halfTransition);
           expect(tester.getCenter(menu.hitTestable()), pointer);
+          expect(tester.getRect(chat), column);
           await tester.pumpAndSettle();
           expect(tester.getCenter(menu.hitTestable()), pointer);
+          expect(tester.getCenter(find.byTooltip('New conversation')), newChat);
+          expect(tester.getRect(chat), column);
         }
 
         await toggle();
@@ -830,13 +846,44 @@ void main() {
         await toggle();
         expect(list, findsOneWidget);
 
-        tester.view.physicalSize = const Size(420, 600);
+        tester.view.physicalSize = const Size(1298, 680);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(list).right, lessThan(tester.getRect(chat).left));
+        expect(find.byTooltip('Close conversations'), findsNothing);
+        tester.view.physicalSize = const Size(1297, 680);
         await tester.pumpAndSettle();
         expect(list, findsNothing);
-        await toggle();
-        expect(list, findsOneWidget);
-        await toggle();
+        await tap(tester, menu);
+        expect(menu.hitTestable(), findsNothing);
+        await tap(tester, find.byTooltip('Close conversations'));
         expect(list, findsNothing);
+      },
+      variant: desktop,
+    );
+
+    testWidgets(
+      'should slide in a narrow desktop overlay with its own close button',
+      (tester) async {
+        await launch(tester, const Size(420, 600));
+        await tester.enterText(input, 'Keep this draft');
+        final menu = find.byIcon(Icons.menu_rounded);
+        final pointer = tester.getCenter(menu);
+        await tester.tap(menu);
+        await tester.pump();
+        await tester.pump(halfTransition);
+        expect(tester.getRect(list).left, lessThan(0));
+        await tester.pumpAndSettle();
+        expect(menu.hitTestable(), findsNothing);
+        expect(tester.getRect(list).contains(pointer), isTrue);
+        final close = find.descendant(
+          of: list,
+          matching: find.byIcon(Icons.close_rounded),
+        );
+        expect(tester.getCenter(close).dy, pointer.dy);
+        await tap(tester, close);
+        expect(list, findsNothing);
+        expect(tester.getCenter(menu.hitTestable()), pointer);
+        expect(find.text('Keep this draft'), findsOneWidget);
       },
       variant: desktop,
     );

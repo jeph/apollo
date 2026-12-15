@@ -22,10 +22,11 @@ function showSidebar(open) {
   desktop.classList.toggle('closed', !open);
   sidebar.setAttribute('aria-expanded', open);
   desktop.querySelector('.pane').inert = open && compact;
+  desktop.querySelector('.heading').inert = open && compact;
 }
 
 new ResizeObserver(([entry]) => {
-  const narrow = entry.contentRect.width < 800;
+  const narrow = entry.contentRect.width < 1298;
   if (compact === narrow) return;
   compact = narrow;
   showSidebar(!compact);
@@ -141,6 +142,7 @@ mode.onchange = () => setMode(mode.value);
 size.onchange = () => desktop.dataset.size = size.value;
 search.oninput = updateSearch;
 sidebar.onclick = () => showSidebar(desktop.classList.contains('closed'));
+document.querySelector('#close-sidebar').onclick = () => showSidebar(false);
 modal.querySelector('button').onclick = closeDialog;
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
