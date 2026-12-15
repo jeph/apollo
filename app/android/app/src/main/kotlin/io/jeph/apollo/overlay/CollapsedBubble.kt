@@ -100,7 +100,7 @@ internal class CollapsedBubble : BubbleTrail {
                 if (unread > 0) append(", $unread unread")
             }
             if (dragging || tracking) return
-            faces(front, preferences.dark, preferences.threads, unread)
+            faces(front, preferences.dark, unread, trailFollowers(front, preferences.threads))
             reposition()
             if (parent == null) windows.addView(this@CollapsedBubble, window)
         }

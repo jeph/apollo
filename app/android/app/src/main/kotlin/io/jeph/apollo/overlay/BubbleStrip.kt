@@ -106,7 +106,7 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
 
     private fun updateUnread(unread: Int) {
         this.unread = unread
-        badge.visibility = if (trail.visibility != VISIBLE && unread > 0) VISIBLE else GONE
+        badge.isVisible = row.launcher.isVisible && unread > 0
         badge.text = badgeText(unread)
         row.launcher.contentDescription = if (unread > 0) {
             "Apollo, all conversations, $unread unread"
@@ -264,8 +264,8 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
             trail.place(x, selectedY, x > width / 2)
             trail.begin(width, bottom, dismissAll = bubble === row.launcher)
             trail.visibility = VISIBLE
-            scroll.visibility = INVISIBLE
-            badge.visibility = INVISIBLE
+            bubble.visibility = INVISIBLE
+            if (bubble === row.launcher) badge.visibility = INVISIBLE
             pointer.visibility = INVISIBLE
             onDrag(true)
         }
@@ -289,13 +289,13 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
         }
 
         fun end() {
+            candidate?.visibility = VISIBLE
             candidate = null
             trail.reset()
             if (trail.visibility != VISIBLE) return
             returning = false
             trail.visibility = INVISIBLE
-            scroll.visibility = VISIBLE
-            badge.visibility = if (unread > 0) VISIBLE else GONE
+            badge.isVisible = unread > 0
             pointer.visibility = VISIBLE
             onDrag(false)
         }

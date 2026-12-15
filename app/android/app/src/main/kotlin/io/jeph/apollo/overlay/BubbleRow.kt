@@ -106,9 +106,9 @@ internal class BubbleRow(context: Context) : LinearLayout(context) {
 
     fun populateTrail(trail: BubbleTrail, bubble: View, unread: Int) {
         if (bubble === launcher) {
-            trail.faces(BubbleFace.LAUNCHER, dark, threads, unread)
+            trail.faces(BubbleFace.LAUNCHER, dark, unread)
         } else {
-            trail.faces(threads.first { it.id == bubble.tag }, dark, threads)
+            trail.faces(threads.first { it.id == bubble.tag }, dark)
         }
     }
 

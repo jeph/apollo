@@ -68,12 +68,17 @@ internal open class BubbleTrail(context: Context) : View(context) {
         }
     }
 
-    fun faces(front: BubbleFace, dark: Boolean, threads: List<BubbleFace>, unread: Int = 0) {
+    fun faces(
+        front: BubbleFace,
+        dark: Boolean,
+        unread: Int = 0,
+        trailing: Sequence<BubbleFace> = emptySequence()
+    ) {
         leader = front
         if (front.id == null) painter.compose.setTint(front.ink(dark))
         if (front.status != BubbleStatus.WORKING) spinner.stop()
         this.dark = dark
-        followers = trailFollowers(front, threads).mapIndexed(::Follower).toList()
+        followers = trailing.mapIndexed(::Follower).toList()
         badge = if (unread > 0) badgeText(unread) else ""
         invalidate()
     }
