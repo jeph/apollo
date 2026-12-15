@@ -107,10 +107,12 @@ void main() {
       final notice = await decoder.decode({
         'conversation_id': 'inbox',
         'kind': 'inbox',
+        'message_id': '17',
         'tag': inboxTag,
       }, key: key);
 
       expect(notice, _notice('inbox', inboxTag, body: 'New in your Inbox'));
+      expect(notice?.messageId, 17);
     });
 
     for (final (timeout, body) in [

@@ -172,9 +172,17 @@ class SessionEventHub:
             return None
         return self._pushes.notify(notice, connected=bool(self._slots))
 
-    def acknowledge_replies(self, conversation_id: str, through_id: int) -> None:
+    def acknowledge_read(
+        self,
+        conversation_id: str,
+        through_id: int,
+        *,
+        individual_ids: tuple[int, ...] = (),
+    ) -> None:
         if self._pushes is not None:
-            self._pushes.acknowledge_replies(conversation_id, through_id)
+            self._pushes.acknowledge_read(
+                conversation_id, through_id, individual_ids=individual_ids
+            )
 
     def close_prompt(self, event: prompts_domain.PromptClosedEvent) -> None:
         if self._pushes is None:
@@ -440,7 +448,7 @@ class RpcChatEventPublisher:
     async def publish_conversation_read(
         self, event: conversations.ConversationRead
     ) -> None:
-        self._hub.acknowledge_replies(event.conversation_id, event.through_id)
+        self._hub.acknowledge_read(event.conversation_id, event.through_id)
         if not event.advanced:
             return
         wire_payload = wire_models.ConversationReadEventParams(

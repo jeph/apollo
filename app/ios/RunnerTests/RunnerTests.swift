@@ -56,6 +56,38 @@ struct ReadNotificationTests {
     #expect(dismissed == [reply("8"), reply("9"), reply("4294967297", conversation: "second")])
   }
 
+  @Test("should dismiss numbered Inbox cards and replies at independent local read positions")
+  func localInboxRead() throws {
+    let arguments: NSDictionary = ["pairing": "phone", "reads": ["inbox": 12, "first": 9]]
+    let delivered = [
+      inbox("11"), inbox("12"), inbox("13"), inbox(nil), inbox("0"), inbox("invalid"),
+      inbox("12", pairing: "other"), reply("12", conversation: "inbox"),
+      reply("9", kind: "inbox"), reply("9"), reply("10"),
+    ]
+
+    let local = Runner.ReplyDismissal(arguments: arguments)
+    let dismissal = try #require(local)
+    let dismissed = delivered.filter { dismissal.matches($0) }
+
+    #expect(dismissed == [inbox("11"), inbox("12"), reply("9")])
+  }
+
+  @MainActor
+  @Test("should remove only matching Inbox cards through a silent read's card ID")
+  func silentInboxRead() {
+    var remaining = [inbox("19"), inbox("20"), inbox("21"), inbox(nil), reply("19")]
+    let handler = ReadNotificationHandler { dismissal, completion in
+      remaining.removeAll { dismissal.matches($0) }
+      completion(true)
+    }
+    let read = reply("20", conversation: "inbox", kind: "read")
+
+    let handled = handler.application(.shared, didReceiveRemoteNotification: read) { _ in }
+
+    #expect(handled)
+    #expect(remaining == [inbox("21"), inbox(nil), reply("19")])
+  }
+
   @MainActor
   @Test("should complete a silent read once after removing only replies through its message ID")
   func silentRead() throws {
@@ -88,6 +120,7 @@ struct ReadNotificationTests {
     let pushes = [
       ["push_request": "request", "binding": "binding", "challenge": "challenge"],
       reply("23"),
+      inbox("23"),
       reply("1", kind: "waiting"),
       reply(nil, kind: "read"),
       reply("-2", kind: "read"),
@@ -102,6 +135,10 @@ struct ReadNotificationTests {
       }
       #expect(!handled)
     }
+  }
+
+  private func inbox(_ id: String?, pairing: String = "phone") -> [String: String] {
+    reply(id, pairing: pairing, conversation: "inbox", kind: "inbox")
   }
 
   private func reply(

@@ -7,7 +7,7 @@ import firebase_messaging
 @main
 @objc class AppDelegate: FlutterAppDelegate, @MainActor FlutterImplicitEngineDelegate {
   private let readNotifications = ReadNotificationHandler(
-    dismiss: UNUserNotificationCenter.dismissReplies
+    dismiss: UNUserNotificationCenter.dismissMatchingNotifications
   )
 
   override init() {

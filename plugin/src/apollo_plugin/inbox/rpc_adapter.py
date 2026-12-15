@@ -25,11 +25,23 @@ def to_rpc(card: domain.InboxCard) -> rpc_domain.InboxCard:
 
 
 class InboxEventPublisher:
-    def __init__(self, hub: SessionEventHub) -> None:
+    def __init__(self, hub: SessionEventHub, store: domain.InboxStore) -> None:
         self._hub = hub
+        self._store = store
         self._lock = asyncio.Lock()
 
     async def publish(self, cards: tuple[domain.InboxCard, ...]) -> None:
+        if any(card.is_read for card in cards):
+            through_id = self._store.read_through_id()
+            self._hub.acknowledge_read(
+                domain.INBOX_CHAT_ID,
+                through_id,
+                individual_ids=tuple(
+                    card.card_id
+                    for card in cards
+                    if card.is_read and card.card_id > through_id
+                ),
+            )
         async with self._lock:
             for card in cards:
                 payload = wire_models.inbox_card_from_domain(to_rpc(card))
@@ -47,6 +59,7 @@ class InboxEventPublisher:
                 push_domain.Kind.INBOX,
                 card.content,
                 title=card.title or "Inbox",
+                message_id=card.card_id,
             )
         )
 

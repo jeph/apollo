@@ -197,8 +197,11 @@ final class ChatService {
 
   Stream<List<InboxCard>> watchInbox() => _localStore.watchInbox();
 
+  Future<int?> inboxReadThrough() => _localStore.inboxReadThrough();
+
   Future<void> markInboxRead(int throughId) async {
     await _localStore.markInboxRead(throughId);
+    if (!_disposed) _readPositions.add({inboxConversationId: throughId});
     await _flushInboxRead();
   }
 
@@ -648,7 +651,14 @@ final class ChatService {
       _suspendedPrompts.clear();
       _reconcileSyncedPrompts(prompts.values, deletedIds: result.deletedIds);
       _setConversationsSynced(synced: true);
-      _readPositions.add(result.readPositions);
+      if (_readPositions.hasListener) {
+        final through = await inboxReadThrough();
+        if (!isCurrent()) return;
+        _readPositions.add({
+          ...result.readPositions,
+          inboxConversationId: ?through,
+        });
+      }
       _readDeliveries.removeWhere((id, delivery) {
         if (result.pendingReads.containsKey(id) ||
             (result.readPositions[id] ?? 0) < delivery.throughId) {
@@ -1732,6 +1742,12 @@ final class ChatService {
       case ChatInboxEvent(:final card):
         _inboxUpdatesDuringSync?.add(card.cardId);
         await _localStore.upsertInboxCards([card]);
+        if (card.isRead && _readPositions.hasListener) {
+          final through = await inboxReadThrough();
+          if (!_disposed && through != null) {
+            _readPositions.add({inboxConversationId: through});
+          }
+        }
       case ChatIncomingMessageEvent(:final message):
         _conversationUpdatesDuringSync?.add(message.conversationId);
         if (message.serverMessageId case final id?) {

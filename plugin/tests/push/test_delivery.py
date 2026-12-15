@@ -20,13 +20,14 @@ from apollo_plugin.chat import domain as chat
 from apollo_plugin.credentials import domain as credentials
 from apollo_plugin.inbox import domain as inbox
 from apollo_plugin.inbox import rpc_adapter as inbox_rpc
+from apollo_plugin.inbox import sqlalchemy_store as inbox_storage
 from apollo_plugin.prompts import domain as prompts
 from apollo_plugin.push import domain, preview, service
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Awaitable, Callable, Coroutine, Mapping
+    from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping
 
 
 @dataclasses.dataclass
@@ -186,6 +187,110 @@ class _SlowRelay(_Harness):
             self.started.set()
             await self.release.wait()
         return await super().send(push)
+
+
+@pytest.fixture(name="app_inbox")
+def _app_inbox(tmp_path: pathlib.Path) -> Iterator[tuple[_Harness, inbox.InboxService]]:
+    app = _Harness()
+    engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "inbox.db")
+
+    async def conversation_exists(_conversation_id: str) -> bool:
+        return False
+
+    try:
+        sqlalchemy_db.initialize_schema(engine)
+        store = inbox_storage.SqlAlchemyInboxStore(engine)
+        yield (
+            app,
+            inbox.InboxService(
+                store=store,
+                publish=inbox_rpc.InboxEventPublisher(app.hub, store).publish,
+                conversation_exists=conversation_exists,
+                now_ms=lambda: 100,
+            ),
+        )
+    finally:
+        engine.dispose()
+
+
+class TestInboxDismissals:
+    def test_should_dismiss_delivered_cards_without_suppressing_future_arrivals(
+        self, app_inbox: tuple[_Harness, inbox.InboxService]
+    ) -> None:
+        async def scenario() -> None:
+            app, cards = app_inbox
+            cards.deliver(title=None, content="Daily")
+            await cards.publish_arrivals()
+            await app.scheduler.advance()
+            await cards.mark_read(2**63 - 1)
+            await app.scheduler.advance()
+            cards.deliver(title=None, content="New report")
+            await cards.publish_arrivals()
+            await app.scheduler.advance()
+            assert [
+                (p.grant, p.kind, p.conversation_id, p.message_id) for p in app.sent
+            ] == [
+                ("phone", domain.Kind.INBOX, "inbox", 1),
+                ("tablet", domain.Kind.INBOX, "inbox", 1),
+                ("phone", domain.Kind.READ, "inbox", 1),
+                ("tablet", domain.Kind.READ, "inbox", 1),
+                ("phone", domain.Kind.INBOX, "inbox", 2),
+                ("tablet", domain.Kind.INBOX, "inbox", 2),
+            ]
+
+        asyncio.run(scenario())
+
+    def test_should_cancel_only_read_cards_while_alerts_are_pending(
+        self, app_inbox: tuple[_Harness, inbox.InboxService]
+    ) -> None:
+        async def scenario() -> None:
+            app, cards = app_inbox
+            await app.hub.register(_Screen())
+            first = cards.deliver(title=None, content="First")
+            cards.deliver(title=None, content="Second")
+            third = cards.deliver(title=None, content="Third")
+            await cards.publish_arrivals()
+            await app.reply(1)
+            await cards.mark_read(first.card_id)
+            async with cards.reply_to(third.card_id, "new-thread"):
+                pass
+            await app.scheduler.advance()
+            assert [(p.kind, p.message_id) for p in app.sent] == [
+                (domain.Kind.INBOX, 2),
+                (domain.Kind.INBOX, 2),
+                (domain.Kind.REPLY, 1),
+                (domain.Kind.REPLY, 1),
+            ]
+
+        asyncio.run(scenario())
+
+    def test_should_defer_range_dismissal_until_an_unread_gap_closes(
+        self, app_inbox: tuple[_Harness, inbox.InboxService]
+    ) -> None:
+        async def scenario() -> None:
+            app, cards = app_inbox
+            first = cards.deliver(title=None, content="First")
+            second = cards.deliver(title=None, content="Second")
+            cards.deliver(title=None, content="Third")
+            await cards.publish_arrivals()
+            await app.scheduler.advance()
+            app.sent.clear()
+            async with cards.reply_to(second.card_id, "new-thread"):
+                pass
+            await app.scheduler.advance()
+            assert app.sent == []
+            await cards.mark_read(first.card_id)
+            await app.scheduler.advance()
+            assert app.sent == [
+                domain.Push(
+                    "device-phone", "phone", "inbox", domain.Kind.READ, None, 2
+                ),
+                domain.Push(
+                    "device-tablet", "tablet", "inbox", domain.Kind.READ, None, 2
+                ),
+            ]
+
+        asyncio.run(scenario())
 
 
 class TestReplyDismissals:
@@ -592,15 +697,8 @@ class TestNotifications:
             await app.publisher.publish_turn(
                 chat.TurnEvent("thread", chat.TurnStatus.FINISHED, 103)
             )
-            card = inbox.InboxCard(1, "Server", "Maintenance", 104)
-            await inbox_rpc.InboxEventPublisher(app.hub).publish(
-                (card, dataclasses.replace(card, is_read=True))
-            )
             await app.scheduler.advance(0)
-            assert [(p.grant, p.kind, p.conversation_id) for p in app.sent] == [
-                ("phone", domain.Kind.INBOX, "inbox"),
-                ("tablet", domain.Kind.INBOX, "inbox"),
-            ]
+            assert app.sent == []
 
         asyncio.run(scenario())
 

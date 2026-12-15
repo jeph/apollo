@@ -111,6 +111,23 @@ final class DriftInboxStore {
     });
   }
 
+  Future<int?> readThrough() async {
+    final cards = _db.inboxCardsTable;
+    final firstUnread = subqueryExpression<int>(
+      _db.selectOnly(cards)
+        ..addColumns([cards.cardId.min()])
+        ..where(cards.isRead.not()),
+    );
+    final lastRead = cards.cardId.max();
+    final query = _db.selectOnly(cards)
+      ..addColumns([lastRead])
+      ..where(
+        cards.isRead &
+            (firstUnread.isNull() | cards.cardId.isSmallerThan(firstUnread)),
+      );
+    return (await query.getSingle()).read(lastRead);
+  }
+
   Future<int?> pendingInboxRead() async {
     final state = await _readState();
     return state != null && state.pending ? state.throughId : null;

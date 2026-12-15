@@ -2021,7 +2021,7 @@ mod mailbox_ws {
     }
 
     #[tokio::test]
-    async fn should_bind_numbered_replies_and_reads_to_the_authorized_installation()
+    async fn should_bind_numbered_alerts_and_reads_to_the_authorized_installation()
     -> Result<(), Box<dyn Error>> {
         let (relay, mut attempts) = TestRelay::with_push().await?;
         let mut control = relay.control().await?;
@@ -2030,11 +2030,16 @@ mod mailbox_ws {
             "apollo-pairing-v1\n{}\n{DEVICE}",
             relay.mailbox
         )));
-        for (name, kind) in [("reply", Kind::Reply), ("read", Kind::Read)] {
+        for (destination, name, kind) in [
+            ("thread", "reply", Kind::Reply),
+            ("thread", "read", Kind::Read),
+            ("inbox", "inbox", Kind::Inbox),
+            ("inbox", "read", Kind::Read),
+        ] {
             let request = json!({
                 "jsonrpc": "2.0", "id": name, "method": "push",
                 "params": {
-                    "grant": grant, "device_id": DEVICE, "conversation_id": "thread",
+                    "grant": grant, "device_id": DEVICE, "conversation_id": destination,
                     "kind": name, "message_id": i64::MAX
                 }
             });
@@ -2045,7 +2050,7 @@ mod mailbox_ws {
                 Push::Notification(Notification {
                     fid: FID.into(),
                     pairing: pairing.clone(),
-                    conversation_id: "thread".into(),
+                    conversation_id: destination.into(),
                     kind,
                     message_id: Some(i64::MAX),
                     preview: None,

@@ -32,7 +32,7 @@ PushRead? pushRead(Map<String, Object?> data) {
   if (pairing is! String ||
       !validPushNonce(pairing) ||
       id is! String ||
-      !isValidConversationId(id) ||
+      (id != inboxConversationId && !isValidConversationId(id)) ||
       through == null) {
     return null;
   }

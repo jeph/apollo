@@ -39,10 +39,11 @@ final class AndroidNotifications {
   }
 
   Future<bool> show(SystemNotice notice, String pairing) async {
-    final reply = notice.replyId;
-    final key = _replyKey(pairing, notice.destination);
-    final tag = reply == null ? notice.tag : '$key:$reply';
-    if (reply != null && (await _preferences.getInt(key) ?? 0) >= reply) {
+    final messageId = notice.messageId;
+    final key = _readKey(pairing, notice.destination);
+    final tag = messageId == null ? notice.tag : '$key:$messageId';
+    if (messageId != null &&
+        (await _preferences.getInt(key) ?? 0) >= messageId) {
       return false;
     }
     await _plugin.show(
@@ -65,13 +66,13 @@ final class AndroidNotifications {
         ),
       ),
     );
-    if (reply == null) return true;
-    if ((await _preferences.getInt(key) ?? 0) >= reply) {
+    if (messageId == null) return true;
+    if ((await _preferences.getInt(key) ?? 0) >= messageId) {
       await _plugin.cancel(id: notice.id, tag: tag);
       return false;
     }
     final active = await _plugin.getActiveNotifications();
-    var latest = reply;
+    var latest = messageId;
     for (final notification in active) {
       final other = notification.tag;
       if (other == null || !other.startsWith('$key:')) continue;
@@ -79,16 +80,16 @@ final class AndroidNotifications {
       if (id != null && id > latest) latest = id;
     }
     await _remove(active, pairing, {notice.destination: latest - 1});
-    return latest == reply;
+    return latest == messageId;
   }
 
-  String _replyKey(String pairing, String conversation) =>
+  String _readKey(String pairing, String conversation) =>
       'reply:$pairing:$conversation';
 
   Future<void> dismissRead(String pairing, Map<String, int> reads) async {
     final keys = {
       for (final entry in reads.entries)
-        _replyKey(pairing, entry.key): entry.value,
+        _readKey(pairing, entry.key): entry.value,
     };
     final previous = await _preferences.getAll(allowList: keys.keys.toSet());
     await Future.wait([

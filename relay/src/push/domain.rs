@@ -81,17 +81,17 @@ pub fn valid_content(
     }
     match kind {
         Kind::Read => message_id.is_some() && preview.is_none(),
-        Kind::Reply => preview.is_none_or(valid_preview),
+        Kind::Reply | Kind::Inbox => preview.is_none_or(valid_preview),
         _ => message_id.is_none() && preview.is_none_or(valid_preview),
     }
 }
 
 fn valid_destination(id: &str, kind: Kind) -> bool {
-    if kind == Kind::Inbox {
-        return id == "inbox";
+    if id.eq_ignore_ascii_case("inbox") {
+        return id == "inbox" && matches!(kind, Kind::Inbox | Kind::Read);
     }
-    id.len() <= MAX_ID_BYTES
-        && !id.eq_ignore_ascii_case("inbox")
+    kind != Kind::Inbox
+        && id.len() <= MAX_ID_BYTES
         && !id.contains("..")
         && id.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
         && id
@@ -140,6 +140,12 @@ mod push_validation {
     #[test]
     fn should_reject_ambiguous_deep_links_and_misrouted_inbox_pushes() {
         assert!(valid_content("inbox", Kind::Inbox, None, None));
+        assert!(valid_content("inbox", Kind::Inbox, Some(8), None));
+        assert!(valid_content("inbox", Kind::Read, Some(8), None));
+        assert!(!valid_content("inbox", Kind::Read, None, None));
+        assert!(!valid_content("inbox", Kind::Inbox, Some(0), None));
+        assert!(!valid_content("inbox", Kind::Reply, Some(8), None));
+        assert!(!valid_content("Inbox", Kind::Read, Some(8), None));
         assert!(!valid_content("thread", Kind::Inbox, None, None));
         for id in ["inbox", "INBOX", "", "a..b", "a/b", "?", &"a".repeat(129)] {
             assert!(!valid_content(id, Kind::Waiting, None, None));

@@ -78,6 +78,9 @@ final class DriftChatLocalStore implements ChatLocalStore {
   Future<void> markInboxRead(int throughId) => _inbox.markInboxRead(throughId);
 
   @override
+  Future<int?> inboxReadThrough() => _inbox.readThrough();
+
+  @override
   Future<int?> pendingInboxRead() => _inbox.pendingInboxRead();
 
   @override

@@ -5,9 +5,16 @@ struct ReplyDismissal {
   typealias Completion = @MainActor (Bool) -> Void
   typealias Handler = (ReplyDismissal, @escaping Completion) -> Void
 
-  enum Event: String {
+  enum Event {
     case read
-    case reply
+    case replacement
+
+    func kind(for conversation: String) -> String {
+      switch self {
+      case .read: return "read"
+      case .replacement: return conversation == "inbox" ? "inbox" : "reply"
+      }
+    }
   }
 
   private let pairing: String
@@ -24,9 +31,9 @@ struct ReplyDismissal {
   }
 
   init?(_ event: Event, userInfo: [AnyHashable: Any]) {
-    guard userInfo["kind"] as? String == event.rawValue,
-      let pairing = userInfo["pairing"] as? String, !pairing.isEmpty,
+    guard let pairing = userInfo["pairing"] as? String, !pairing.isEmpty,
       let conversation = userInfo["conversation_id"] as? String, !conversation.isEmpty,
+      userInfo["kind"] as? String == event.kind(for: conversation),
       let id = Self.messageID(in: userInfo)
     else { return nil }
     let through = event == .read ? id : id - 1
@@ -36,10 +43,10 @@ struct ReplyDismissal {
   }
 
   func matches(_ userInfo: [AnyHashable: Any]) -> Bool {
-    guard userInfo["kind"] as? String == Event.reply.rawValue,
-      userInfo["pairing"] as? String == pairing,
+    guard userInfo["pairing"] as? String == pairing,
       let conversation = userInfo["conversation_id"] as? String,
       let through = reads[conversation],
+      userInfo["kind"] as? String == Event.replacement.kind(for: conversation),
       let id = Self.messageID(in: userInfo)
     else { return false }
     return id <= through
@@ -54,7 +61,7 @@ struct ReplyDismissal {
 }
 
 extension UNUserNotificationCenter {
-  static func dismissReplies(
+  static func dismissMatchingNotifications(
     _ dismissal: ReplyDismissal,
     completion: @escaping ReplyDismissal.Completion
   ) {

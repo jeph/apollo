@@ -112,6 +112,8 @@ abstract interface class ChatLocalStore {
 
   Future<void> markInboxRead(int throughId);
 
+  Future<int?> inboxReadThrough();
+
   Future<int?> pendingInboxRead();
 
   Future<void> confirmInboxRead(int throughId);

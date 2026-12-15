@@ -18,7 +18,8 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   init(
-    dismiss: @escaping ReplyDismissal.Handler = UNUserNotificationCenter.dismissReplies,
+    dismiss: @escaping ReplyDismissal.Handler = UNUserNotificationCenter
+      .dismissMatchingNotifications,
     readKey: @escaping () -> Data?
   ) {
     self.dismiss = dismiss
@@ -32,12 +33,12 @@ final class NotificationService: UNNotificationServiceExtension {
   ) {
     lock.withLock { pending = Delivery(request: request, handler: contentHandler) }
     let original = request.content
-    guard let older = ReplyDismissal(.reply, userInfo: original.userInfo) else {
+    guard let older = ReplyDismissal(.replacement, userInfo: original.userInfo) else {
       finish(request, with: preview(for: original))
       return
     }
 
-    // Decrypt during the lookup, but deliver only after older replies have been removed.
+    // Decrypt during the lookup, but deliver only after older alerts have been removed.
     let replacement = DispatchGroup()
     replacement.enter()
     dismiss(older) { _ in replacement.leave() }

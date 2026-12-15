@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/data/push_consent.dart';
 import 'package:apollo/notifications/data/push_destination.dart';
 import 'package:apollo/notifications/domain/push_binding.dart';
@@ -267,6 +268,60 @@ void main() {
       createdAt: stack.clock.now(),
       updatedAt: stack.clock.now(),
     );
+
+    InboxCard card(int id, {bool read = false}) => InboxCard(
+      cardId: id,
+      title: null,
+      content: 'Report $id',
+      createdAt: stack.clock.now(),
+      isRead: read,
+      conversationId: null,
+    );
+
+    testWidgets('should dismiss an Inbox alert while offline', (tester) async {
+      client.syncedInbox = [card(8)];
+      await launch(tester);
+      await tester.runAsync(stack.service.disconnect);
+      messaging.replies.addAll({'inbox': 8, 'trip': 8});
+      await tester.runAsync(() => stack.service.markInboxRead(8));
+      await settleLiveStreams(tester);
+      expect(messaging.replies, {'trip': 8});
+      expect(client.readInboxThroughIds, isEmpty);
+    });
+
+    testWidgets('should preserve a newer card until its desktop read arrives', (
+      tester,
+    ) async {
+      client.syncedInbox = [card(7, read: true), card(8), card(9, read: true)];
+      messaging.replies['inbox'] = 8;
+      await launch(tester);
+      expect(messaging.replies, {'inbox': 8});
+      client.emitEvent(ChatInboxEvent(card: card(8, read: true)));
+      await settleLiveStreams(tester);
+      expect(messaging.replies, isEmpty);
+    });
+
+    testWidgets('should reconcile Inbox alerts at startup, sync and resume', (
+      tester,
+    ) async {
+      await tester.runAsync(
+        () => stack.localStore.upsertInboxCards([card(7, read: true)]),
+      );
+      client.pendingConnect = Completer<void>();
+      messaging.replies['inbox'] = 7;
+      await launch(tester);
+      expect(messaging.replies, isEmpty);
+      messaging.replies['inbox'] = 8;
+      client.syncedInbox = [card(8, read: true), card(9)];
+      client.pendingConnect!.complete();
+      await settleLiveStreams(tester);
+      expect(messaging.replies, isEmpty);
+      push.setForeground(active: false);
+      messaging.replies['inbox'] = 8;
+      push.setForeground(active: true);
+      await settleLiveStreams(tester);
+      expect(messaging.replies, isEmpty);
+    });
 
     testWidgets('should dismiss a reply on a local read even while offline', (
       tester,

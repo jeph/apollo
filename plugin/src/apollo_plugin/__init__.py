@@ -122,7 +122,7 @@ def _build_inbox(
 
     return inbox_domain.InboxService(
         store=store,
-        publish=inbox_rpc.InboxEventPublisher(event_hub).publish,
+        publish=inbox_rpc.InboxEventPublisher(event_hub, store).publish,
         conversation_exists=_conversation_exists,
         now_ms=_now_ms,
     )

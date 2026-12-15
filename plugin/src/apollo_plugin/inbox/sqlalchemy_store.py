@@ -167,6 +167,21 @@ class SqlAlchemyInboxStore:
             latest = session.scalar(statement)
             return 0 if latest is None else latest
 
+    def read_through_id(self) -> int:
+        first_unread = (
+            sqlalchemy.select(sqlalchemy.func.min(InboxCardRow.card_id))
+            .where(InboxCardRow.is_read.is_(False))
+            .scalar_subquery()
+        )
+        latest = sqlalchemy.select(sqlalchemy.func.max(InboxCardRow.card_id))
+        statement = latest.where(
+            InboxCardRow.card_id
+            <= sqlalchemy.func.coalesce(first_unread - 1, latest.scalar_subquery())
+        )
+        with self._transaction() as session:
+            through_id = session.scalar(statement)
+            return 0 if through_id is None else through_id
+
     def mark_read(self, through_id: int) -> tuple[inbox_domain.InboxCard, ...]:
         statement = (
             sqlalchemy.update(InboxCardRow)

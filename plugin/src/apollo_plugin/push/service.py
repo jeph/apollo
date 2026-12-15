@@ -66,12 +66,16 @@ class _Waiting:
 
 
 @dataclasses.dataclass
-class _Replies:
+class _ReadProgress:
     through_id: int = 0
+    individual_ids: frozenset[int] = frozenset()
     delivered: dict[tuple[str, str], set[int]] = dataclasses.field(
         default_factory=dict, repr=False
     )
     lock: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)
+
+    def covers(self, message_id: int) -> bool:
+        return message_id <= self.through_id or message_id in self.individual_ids
 
 
 @dataclasses.dataclass(frozen=True)
@@ -85,7 +89,7 @@ class PushService:
         self._deps = deps
         self._pending: dict[str, _Pending] = {}
         self._waiting: dict[str, _Waiting] = {}
-        self._replies: dict[str, _Replies] = collections.defaultdict(_Replies)
+        self._reads: dict[str, _ReadProgress] = collections.defaultdict(_ReadProgress)
 
     def notify(self, notice: Notice, *, connected: bool) -> str:
         event_id = self._deps.next_id()
@@ -105,30 +109,42 @@ class PushService:
         if entry is not None:
             entry.timer.cancel()
 
-    def acknowledge_replies(self, conversation_id: str, through_id: int) -> None:
+    def acknowledge_read(
+        self,
+        conversation_id: str,
+        through_id: int,
+        *,
+        individual_ids: tuple[int, ...] = (),
+    ) -> None:
+        progress = self._reads[conversation_id]
+        advanced = through_id > progress.through_id
+        if advanced:
+            progress.through_id = through_id
+            if progress.individual_ids:
+                progress.individual_ids = frozenset(
+                    item for item in progress.individual_ids if item > through_id
+                )
+        if individual_ids:
+            progress.individual_ids = progress.individual_ids.union(individual_ids)
         for event_id, entry in tuple(self._pending.items()):
             notice = entry.notice
             if (
                 notice.conversation_id == conversation_id
-                and notice.kind == domain.Kind.REPLY
+                and notice.kind in (domain.Kind.REPLY, domain.Kind.INBOX)
                 and notice.message_id is not None
-                and notice.message_id <= through_id
+                and progress.covers(notice.message_id)
             ):
                 self.acknowledge(event_id)
-        replies = self._replies[conversation_id]
-        if through_id <= replies.through_id:
-            return
-        replies.through_id = through_id
-        if replies.delivered or replies.lock.locked():
+        if advanced and (progress.delivered or progress.lock.locked()):
             self._deps.scheduler.schedule_soon(
-                functools.partial(self._dismiss, conversation_id, replies)
+                functools.partial(self._dismiss, conversation_id, progress)
             )
 
     def retry_dismissals(self) -> None:
-        for conversation_id, replies in self._replies.items():
-            if replies.delivered and replies.through_id > 0:
+        for conversation_id, progress in self._reads.items():
+            if progress.delivered and progress.through_id > 0:
                 self._deps.scheduler.schedule_soon(
-                    functools.partial(self._dismiss, conversation_id, replies)
+                    functools.partial(self._dismiss, conversation_id, progress)
                 )
 
     def close_prompt(
@@ -150,25 +166,28 @@ class PushService:
             if entry.notice.conversation_id == conversation_id:
                 self.acknowledge(event_id)
         self._waiting.pop(conversation_id, None)
-        self._replies.pop(conversation_id, None)
+        self._reads.pop(conversation_id, None)
 
     def close(self) -> None:
         for pending in self._pending.values():
             pending.timer.cancel()
         self._pending.clear()
         self._waiting.clear()
-        self._replies.clear()
+        self._reads.clear()
 
     async def _deliver(
         self, event_id: str, notice: Notice, waiting: _Waiting | None
     ) -> None:
         if self._pending.pop(event_id, None) is None:
             return
-        if notice.kind == domain.Kind.REPLY and notice.message_id is not None:
-            replies = self._replies[notice.conversation_id]
-            async with replies.lock:
-                if notice.message_id > replies.through_id:
-                    await self._send_all(notice, replies)
+        if (
+            notice.kind in (domain.Kind.REPLY, domain.Kind.INBOX)
+            and notice.message_id is not None
+        ):
+            progress = self._reads[notice.conversation_id]
+            async with progress.lock:
+                if not progress.covers(notice.message_id):
+                    await self._send_all(notice, progress)
             return
         if waiting is None:
             await self._send_all(notice)
@@ -178,7 +197,7 @@ class PushService:
                 await self._send_all(notice, waiting)
 
     async def _send_all(
-        self, notice: Notice, tracking: _Waiting | _Replies | None = None
+        self, notice: Notice, tracking: _Waiting | _ReadProgress | None = None
     ) -> None:
         devices = self._deps.devices.list_devices()
         if not any(device.push_grant is not None for device in devices):
@@ -203,13 +222,13 @@ class PushService:
         grant: str,
         notice: Notice,
         title: str,
-        tracking: _Waiting | _Replies | None,
+        tracking: _Waiting | _ReadProgress | None,
     ) -> None:
         message_id = notice.message_id
-        if isinstance(tracking, _Replies) and (
-            self._replies.get(notice.conversation_id) is not tracking
+        if isinstance(tracking, _ReadProgress) and (
+            self._reads.get(notice.conversation_id) is not tracking
             or message_id is None
-            or message_id <= tracking.through_id
+            or tracking.covers(message_id)
         ):
             return
         preview = self._deps.cipher.encrypt(
@@ -232,14 +251,14 @@ class PushService:
         recipient = (device.device_id, grant)
         if isinstance(tracking, _Waiting):
             tracking.delivered.add(recipient)
-        elif isinstance(tracking, _Replies) and message_id is not None:
+        elif isinstance(tracking, _ReadProgress) and message_id is not None:
             tracking.delivered.setdefault(recipient, set()).add(message_id)
 
-    async def _dismiss(self, conversation_id: str, replies: _Replies) -> None:
-        async with replies.lock:
+    async def _dismiss(self, conversation_id: str, progress: _ReadProgress) -> None:
+        async with progress.lock:
             if (
-                self._replies.get(conversation_id) is not replies
-                or not replies.delivered
+                self._reads.get(conversation_id) is not progress
+                or not progress.delivered
             ):
                 return
             devices = {
@@ -247,15 +266,15 @@ class PushService:
                 for device in self._deps.devices.list_devices()
                 if device.push_grant is not None
             }
-            for stale in replies.delivered.keys() - devices.keys():
-                del replies.delivered[stale]
-            through_id = replies.through_id
+            for stale in progress.delivered.keys() - devices.keys():
+                del progress.delivered[stale]
+            through_id = progress.through_id
             await asyncio.gather(
                 *(
                     self._dismiss_device(
-                        devices[key], key, conversation_id, through_id, replies
+                        devices[key], key, conversation_id, through_id, progress
                     )
-                    for key, ids in replies.delivered.items()
+                    for key, ids in progress.delivered.items()
                     if min(ids) <= through_id
                 )
             )
@@ -266,7 +285,7 @@ class PushService:
         key: tuple[str, str],
         conversation_id: str,
         through_id: int,
-        replies: _Replies,
+        progress: _ReadProgress,
     ) -> None:
         device_id, grant = key
         push = domain.Push(
@@ -276,11 +295,11 @@ class PushService:
             return
         remaining = {
             message_id
-            for message_id in replies.delivered.pop(key)
+            for message_id in progress.delivered.pop(key)
             if message_id > through_id
         }
         if remaining:
-            replies.delivered[key] = remaining
+            progress.delivered[key] = remaining
 
     async def _replace(
         self, waiting: _Waiting, conversation_id: str, kind: domain.Kind

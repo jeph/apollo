@@ -65,7 +65,13 @@ void main() {
         'kind': 'read',
         'message_id': '42',
       });
-      expect(reads, {'abc': 42});
+      await receiver.deliver({
+        'pairing': pairing,
+        'conversation_id': 'inbox',
+        'kind': 'read',
+        'message_id': '9',
+      });
+      expect(reads, {'abc': 42, 'inbox': 9});
       expect(posted, isEmpty);
     });
 
@@ -80,7 +86,7 @@ void main() {
       for (final id in [null, '0', '-1', '0x10', 42, '42.0']) {
         await receiver.deliver({...read, 'message_id': id});
       }
-      await receiver.deliver({...read, 'conversation_id': 'inbox'});
+      await receiver.deliver({...read, 'conversation_id': 'Inbox'});
       await receiver.deliver({...read, 'challenge': 'unexpected'});
       enabled = null;
       await receiver.deliver(read);
@@ -91,7 +97,7 @@ void main() {
     test('should keep the message id when a reply preview fails', () async {
       await handler((_) async => throw PlatformException(code: 'locked'))
           .deliver({...reply, 'message_id': '42'});
-      expect(posted.single.replyId, 42);
+      expect(posted.single.messageId, 42);
     });
 
     test('should show fixed text when the keystore is locked', () async {

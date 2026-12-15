@@ -574,6 +574,30 @@ _PUSH = push_domain.Push(
 
 
 class TestRelayPush:
+    def test_should_send_inbox_card_id_with_the_encrypted_preview(self) -> None:
+        card = push_domain.Push(
+            _FIRST_DEVICE,
+            "first-grant",
+            "inbox",
+            push_domain.Kind.INBOX,
+            "ciphertext",
+            15,
+        )
+
+        assert json.loads(control_rpc.encode_push(9, card)) == {
+            "jsonrpc": "2.0",
+            "method": "push",
+            "id": 9,
+            "params": {
+                "device_id": "sample-device",
+                "grant": "first-grant",
+                "conversation_id": "inbox",
+                "kind": "inbox",
+                "message_id": 15,
+                "preview": "ciphertext",
+            },
+        }
+
     def test_should_send_read_progress_without_preview_or_message_text(self) -> None:
         read = push_domain.Push(
             device_id=_FIRST_DEVICE,

@@ -254,9 +254,10 @@ def _build_rpc_harness(
     async def _exists(conversation_id: str) -> bool:
         return conversation_id in conversation_store.items
 
+    inbox_store = inbox_storage.SqlAlchemyInboxStore(engine)
     inbox = inbox_domain.InboxService(
-        store=inbox_storage.SqlAlchemyInboxStore(engine),
-        publish=inbox_rpc.InboxEventPublisher(hub).publish,
+        store=inbox_store,
+        publish=inbox_rpc.InboxEventPublisher(hub, inbox_store).publish,
         conversation_exists=_exists,
         now_ms=lambda: _FIXED_TIME_MS,
     )

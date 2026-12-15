@@ -82,9 +82,14 @@ struct NotificationServiceTests {
   }
 
   @MainActor
-  @Test("should replace only older delivered replies even without a preview key")
-  func replaceOlderReplies() async throws {
+  @Test(
+    "should replace only older delivered alerts even without a preview key",
+    arguments: ["reply": "chat", "inbox": "inbox"]
+  )
+  func replaceOlderAlerts(kind: String, conversation: String) async throws {
     let request = makeRequest(try PreviewVector.load()) {
+      $0["kind"] = kind
+      $0["conversation_id"] = conversation
       $0["pairing"] = "phone"
       $0["message_id"] = "30"
     }
@@ -111,6 +116,25 @@ struct NotificationServiceTests {
 
     #expect(deliveries == [request.content])
     #expect(remaining == ["30", "31"])
+  }
+
+  @Test(
+    "should deliver alerts with mismatched routing without replacing other alerts",
+    arguments: ["reply": "inbox", "inbox": "chat"]
+  )
+  func mismatchedRouting(kind: String, conversation: String) throws {
+    let request = makeRequest(try PreviewVector.load()) {
+      $0["kind"] = kind
+      $0["conversation_id"] = conversation
+      $0["pairing"] = "phone"
+      $0["message_id"] = "30"
+    }
+    let service = NotificationService(
+      dismiss: { _, _ in Issue.record("Unexpected dismissal") },
+      readKey: { nil }
+    )
+
+    #expect(deliver(request, using: service) == [request.content])
   }
 
   @MainActor

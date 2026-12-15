@@ -154,7 +154,7 @@ void main() {
       title: 'Trip',
       body: '$chat reply $id',
       waiting: false,
-      replyId: id,
+      messageId: id,
     );
 
     test(
@@ -188,6 +188,21 @@ void main() {
       await notifications.show(reply(45), pairing);
       await notifications.show(reply(44), pairing);
       expect(posted.single['body'], 'chat-7 reply 45');
+    });
+
+    test('should keep a newer Inbox alert and suppress late cards', () async {
+      await notifications.show(reply(8, chat: 'inbox'), pairing);
+      await notifications.show(reply(9, chat: 'inbox'), pairing);
+      await notifications.show(reply(8), pairing);
+      await notifications.dismissRead(pairing, {'inbox': 8});
+      expect(posted.map((item) => item['payload']), [
+        '$pairing:inbox',
+        '$pairing:chat-7',
+      ]);
+
+      await notifications.dismissRead(pairing, {'inbox': 9});
+      await notifications.show(reply(8, chat: 'inbox'), pairing);
+      expect(posted.single['payload'], '$pairing:chat-7');
     });
 
     test('should clear posted notifications', () async {

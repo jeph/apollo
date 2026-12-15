@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
@@ -131,8 +132,12 @@ final class PushService {
 
   Future<void> _dismissCachedReads(PairedGateway gateway) async {
     if (_installation.enabledPairing == null) return;
-    final conversations = await _chat.watchConversations().first;
+    final (conversations, inboxRead) = await (
+      _chat.watchConversations().first,
+      _chat.inboxReadThrough(),
+    ).wait;
     await _dismissRead(gateway, {
+      inboxConversationId: ?inboxRead,
       for (final conversation in conversations)
         conversation.id: ?conversation.lastReadMessageId,
     });
