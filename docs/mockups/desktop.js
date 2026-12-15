@@ -6,6 +6,7 @@ const search = desktop.querySelector('input');
 const stream = desktop.querySelector('.stream');
 const modal = desktop.querySelector('.modal');
 const sidebar = document.querySelector('#sidebar');
+const closeSidebar = document.querySelector('#close-sidebar');
 const titles = { lisbon: 'Lisbon in March', inbox: 'Inbox', dinner: 'Dinner on Saturday', backup: 'Backup check', new: 'New conversation', pair: 'Pair with Hermes', settings: 'Settings' };
 const samples = {
   running: ['Running plan for spring', 'When should I start adding distance?', 'Week 3 adds a long run on Sunday. Keep Saturday free and run at a pace where you can still hold a conversation.'],
@@ -22,13 +23,15 @@ function showSidebar(open) {
   desktop.classList.toggle('closed', !open);
   sidebar.setAttribute('aria-expanded', open);
   desktop.querySelector('.pane').inert = open && compact;
-  desktop.querySelector('.heading').inert = open && compact;
+  desktop.querySelector('aside').inert = !open;
 }
 
 new ResizeObserver(([entry]) => {
-  const narrow = entry.contentRect.width < 1298;
+  const narrow = entry.contentRect.width < 800;
   if (compact === narrow) return;
   compact = narrow;
+  closeSidebar.setAttribute('aria-label', compact ? 'Close conversations' : 'Collapse sidebar');
+  closeSidebar.querySelector('use').setAttribute('href', compact ? '#close' : '#collapse');
   showSidebar(!compact);
 }).observe(desktop);
 
@@ -141,8 +144,8 @@ scene.onchange = () => navigate(scene.value);
 mode.onchange = () => setMode(mode.value);
 size.onchange = () => desktop.dataset.size = size.value;
 search.oninput = updateSearch;
-sidebar.onclick = () => showSidebar(desktop.classList.contains('closed'));
-document.querySelector('#close-sidebar').onclick = () => showSidebar(false);
+sidebar.onclick = () => showSidebar(true);
+closeSidebar.onclick = () => showSidebar(false);
 modal.querySelector('button').onclick = closeDialog;
 document.addEventListener('click', event => {
   const button = event.target.closest('button');

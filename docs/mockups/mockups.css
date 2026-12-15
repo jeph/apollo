@@ -457,8 +457,14 @@ code {
 .wide .sb { height: 44px; padding: 14px 34px 0; }
 .split { flex: 1; min-height: 0; display: flex; }
 .side { width: 320px; flex: none; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
-.side .page-head { padding-left: 22px; }
-.side .page-head h1 { font-size: 26px; }
+.side .page-head { padding: 0 14px 0 20px; height: 56px; border-bottom: 1px solid var(--line); }
+.side .page-head h1 { font-size: 17px; display: flex; align-items: center; gap: 9px; }
+.side .page-head h1::before { content: ''; width: 24px; height: 24px; background: url(../../app/assets/branding/apollo_dark.png) center / contain no-repeat; }
+.side-footer { display: flex; align-items: center; gap: 9px; padding: 8px 14px 8px 28px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; }
+.side-footer .rb { margin-left: auto; }
+.side + .main .bar::before { content: ''; width: 40px; flex: none; }
+.screen > .page-head:has([href="#i-compose"]) { padding-left: 14px; }
+.screen > .page-head:has([href="#i-compose"]) h1 { font-size: 26px; }
 .side .list { padding: 0 22px; }
 .conv.on { background: var(--sunk); border-radius: 18px; margin: 0 -12px; padding: 9px 12px; }
 .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }

@@ -605,9 +605,8 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 ### Wide screens
 
 - On an unfolded foldable or a tablet, the conversation list is a sidebar beside the active chat.
-- The menu button stays in the chat header and opens or closes the sidebar. With the sidebar closed, the chat sits in a centred column unless a hinge separates the panes.
-- On a phone or a folded device, the list is its own screen.
-- The layout follows the width the app is given, not the kind of device. Proposed: two panes from about 800 points wide; from 600 to 800 the sidebar starts tucked away; below 600 the phone layout.
+- Open the sidebar from the top left of the chat. When it opens, the menu button disappears and the collapse button sits beside Apollo in the sidebar. Messages and the composer stay centred in the available space, clear of any hinge.
+- On mobile, Conversations opens as a separate full screen below 600 logical pixels. From 600 pixels the sidebar can open beside the chat. From 800 pixels or with a separating hinge it starts open.
 - A tablet that shares its screen with another app is narrow again and shows the phone layout.
 - Menus and questions stay at the chat's width on a wide screen.
 - Tablets are in mockup sheet 12.
@@ -624,7 +623,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 - Android only. iOS has no equivalent.
 - With Android's “Display over other apps” permission, a foreground service keeps the Apollo bubble over other apps. Android can hide overlays on sensitive screens.
 - An open bubble floats over the whole screen, including both sides of a split view. Only the main Apollo app can occupy a split-screen pane.
-- Tap the Apollo bubble to open Conversations. Select a thread to give it a bubble, or tap + to start a new chat. Tap the current chat or Conversations bubble again to collapse the panel. The selected bubble stays in front. Tap it to resume where you left off and fan out the other bubbles.
+- Tap the Apollo bubble to open Conversations. Select a thread to give it a bubble, or tap the pencil to start a new chat. Tap the current chat or Conversations bubble again to collapse the panel. The selected bubble stays in front. Tap it to resume where you left off and fan out the other bubbles.
 - A moving ring shows which chats Hermes is working on. A dot marks a chat with something unread. The collapsed bubble shows the total unread count.
 - Drag the collapsed stack or flick it toward either edge. It rebounds slightly as it settles. The bubbles behind the front one peek out toward that edge. Hold a bubble briefly until the X slides up, then drag it onto the X or flick down to dismiss a thread or the whole stack. A dismissed stack returns the next time you open Apollo and leave it. Turn off Chat bubbles in Settings to keep it hidden. Saved chats stay in Conversations.
 

@@ -113,7 +113,14 @@ function foldScreens() {
       const title = main.querySelector(".bar-title")?.textContent.trim();
       const open = [...side.querySelectorAll(".conv")].find((conv) => conv.querySelector(".conv-title").textContent.trim() === title);
       open?.classList.add("on");
-      side.querySelector(".page-head .rb").remove();
+      const heading = side.querySelector(".page-head");
+      const footer = document.createElement("div");
+      footer.className = "side-footer";
+      footer.innerHTML = '<span class="dot"></span>Online';
+      footer.append(heading.lastElementChild);
+      side.append(footer);
+      heading.innerHTML = '<h1>Apollo</h1><button class="rb" aria-label="Collapse sidebar"><svg class="ic"><use href="#i-collapse"/></svg></button>';
+      main.querySelector('.bar [href="#i-menu"]')?.closest("button").remove();
     }
     slot.prepend(device);
   }
@@ -142,4 +149,7 @@ sampleQr();
 derivedScreens();
 foldScreens();
 overlayScreens();
+for (const heading of document.querySelectorAll('.screen > .page-head:has([href="#i-compose"])')) {
+  heading.insertAdjacentHTML('afterbegin', '<button class="rb" aria-label="Close conversations"><svg class="ic"><use href="#i-x"/></svg></button>');
+}
 statusBars();

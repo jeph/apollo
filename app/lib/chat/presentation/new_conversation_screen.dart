@@ -48,17 +48,22 @@ class NewConversationScreen extends StatelessWidget {
                 top: -84 - shift * 1.5,
                 child: const _AccentHalo(),
               ),
-              Column(
-                children: [
-                  ChatTopBar(onOpenMenu: onOpenMenu),
-                  ChatConnectionBanner(snapshot: connectionSnapshot, now: now),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) =>
-                          _buildContent(constraints, 112 - shift),
+              ChatPane(
+                header: ChatTopBar(onOpenMenu: onOpenMenu),
+                child: Column(
+                  children: [
+                    ChatConnectionBanner(
+                      snapshot: connectionSnapshot,
+                      now: now,
                     ),
-                  ),
-                ],
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            _buildContent(constraints, 112 - shift),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           );

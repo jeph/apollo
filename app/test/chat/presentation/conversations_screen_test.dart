@@ -8,6 +8,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
@@ -636,6 +637,9 @@ void main() {
       await tester.pump(halfTransition);
       expect(tester.getRect(list).left, inExclusiveRange(-390, 0));
       await tester.pumpAndSettle();
+      expect(tester.getRect(list), const Rect.fromLTWH(0, 0, 390, 844));
+      expect(input, findsNothing);
+      expect(find.byTooltip('Collapse sidebar'), findsNothing);
       await tester.enterText(find.byType(TextField), 'My search');
       await tap(tester, find.byTooltip('Settings'));
       expect(find.text('Settings'), findsOneWidget);
@@ -810,51 +814,73 @@ void main() {
     );
 
     testWidgets(
-      'should keep the desktop menu fixed opposite the new chat button',
+      'should put collapse beside Apollo and expand beside the chat title',
       (tester) async {
         seedThreads();
         await launch(tester, const Size(1440, 900));
-        final menu = find.byIcon(Icons.menu_rounded);
-        final pointer = tester.getCenter(menu);
-        final dinner = find.byKey(const ValueKey('conversation-row-Dinner'));
-        await tap(tester, dinner);
-        final newChat = tester.getCenter(find.byTooltip('New conversation'));
-        expect(pointer.dy, newChat.dy);
-        expect(pointer.dx, lessThan(newChat.dx));
-        final chat = find.ancestor(of: input, matching: find.byType(Scaffold));
-        final column = tester.getRect(chat);
-        expect(pointer.dx, greaterThan(column.left));
-        expect(newChat.dx, lessThan(column.right));
-        expect(pointer.dx - column.left, column.right - newChat.dx);
-        expect(tester.getRect(list).right, lessThanOrEqualTo(column.left));
-        expect(find.byTooltip('Close conversations'), findsNothing);
+        final menu = find.byTooltip('Expand sidebar');
+        final collapse = find.descendant(
+          of: list,
+          matching: find.byTooltip('Collapse sidebar'),
+        );
+        await tap(
+          tester,
+          find.byKey(const ValueKey('conversation-row-Dinner')),
+        );
+        final pane = find.ancestor(of: input, matching: find.byType(Scaffold));
+        final newChat = find.byTooltip('New conversation');
+        final title = find.descendant(
+          of: pane,
+          matching: find.text('Dinner plans'),
+        );
+        final composer = find.byType(ChatComposer);
+        final right = tester.getCenter(newChat);
+        final inset = 1440 - right.dx;
 
-        Future<void> toggle() async {
-          await tester.tapAt(pointer);
-          await tester.pump();
-          await tester.pump(halfTransition);
-          expect(tester.getCenter(menu.hitTestable()), pointer);
-          expect(tester.getRect(chat), column);
-          await tester.pumpAndSettle();
-          expect(tester.getCenter(menu.hitTestable()), pointer);
-          expect(tester.getCenter(find.byTooltip('New conversation')), newChat);
-          expect(tester.getRect(chat), column);
+        void expectCentred() {
+          final centre = closeTo(tester.getCenter(pane).dx, 0.01);
+          expect(tester.getCenter(title).dx, centre);
+          expect(tester.getCenter(composer).dx, centre);
+          expect(tester.getCenter(newChat), right);
         }
 
-        await toggle();
-        expect(list, findsNothing);
-        await toggle();
-        expect(list, findsOneWidget);
-
-        tester.view.physicalSize = const Size(1298, 680);
-        await tester.pumpAndSettle();
-        expect(tester.getRect(list).right, lessThan(tester.getRect(chat).left));
+        expectCentred();
+        expect(menu, findsNothing);
         expect(find.byTooltip('Close conversations'), findsNothing);
-        tester.view.physicalSize = const Size(1297, 680);
+        expect(tester.getCenter(collapse).dy, right.dy);
+        expect(
+          tester.getRect(list).right - tester.getCenter(collapse).dx,
+          inset,
+        );
+        expect(
+          tester.getRect(find.text('Apollo')).right,
+          lessThanOrEqualTo(tester.getRect(collapse).left),
+        );
+        final openLeft = tester.getRect(pane).left;
+        expect(openLeft, greaterThan(tester.getRect(list).right));
+        await tester.tap(collapse);
+        await tester.pump();
+        await tester.pump(halfTransition);
+        expect(tester.getRect(pane).left, inExclusiveRange(0, openLeft));
+        expectCentred();
+        await tester.pumpAndSettle();
+        expect(list, findsNothing);
+        expect(tester.getCenter(menu), Offset(inset, right.dy));
+        expectCentred();
+        await tap(tester, menu);
+        expect(tester.getRect(pane).left, openLeft);
+        expect(collapse, findsOneWidget);
+        expect(menu, findsNothing);
+        expectCentred();
+
+        tester.view.physicalSize = const Size(800, 680);
+        await tester.pumpAndSettle();
+        expect(collapse, findsOneWidget);
+        tester.view.physicalSize = const Size(799, 680);
         await tester.pumpAndSettle();
         expect(list, findsNothing);
         await tap(tester, menu);
-        expect(menu.hitTestable(), findsNothing);
+        expect(collapse, findsNothing);
         await tap(tester, find.byTooltip('Close conversations'));
         expect(list, findsNothing);
       },
@@ -866,7 +892,7 @@ void main() {
       (tester) async {
         await launch(tester, const Size(420, 600));
         await tester.enterText(input, 'Keep this draft');
-        final menu = find.byIcon(Icons.menu_rounded);
+        final menu = find.byTooltip('Expand sidebar');
         final pointer = tester.getCenter(menu);
         await tester.tap(menu);
         await tester.pump();
@@ -888,37 +914,41 @@ void main() {
       variant: desktop,
     );
 
-    testWidgets('should keep the menu on the chat while the sidebar slides', (
+    testWidgets('should switch header controls when folding a draft', (
       tester,
     ) async {
       seedThreads();
       await launch(tester, const Size(390, 844));
       await tap(tester, find.text('Dinner plans'));
-      final menu = find.byIcon(Icons.menu_rounded);
-      final chat = find.ancestor(of: input, matching: find.byType(Scaffold));
-      Offset menuPosition() => tester.getCenter(menu) - tester.getTopLeft(chat);
-      final position = menuPosition();
-
+      await tester.enterText(input, 'Table for four');
+      await tap(tester, find.byTooltip('Conversations'));
+      expect(tester.getRect(list), const Rect.fromLTWH(0, 0, 390, 844));
+      expect(input, findsNothing);
       tester.view.physicalSize = const Size(890, 626);
-      await tester.pump();
-      await tester.pump(halfTransition);
-      expect(menuPosition(), position);
       await tester.pumpAndSettle();
-      expect(list, findsOneWidget);
-      expect(menuPosition(), position);
-
-      await tester.tap(menu);
-      await tester.pump();
-      await tester.pump(halfTransition);
-      expect(menuPosition(), position);
-      expect(find.byTooltip('Expand sidebar'), findsOneWidget);
-      await tap(tester, menu);
-      expect(list, findsOneWidget);
-      expect(menuPosition(), position);
-
-      await tap(tester, menu);
+      final collapse = find.descendant(
+        of: list,
+        matching: find.byTooltip('Collapse sidebar'),
+      );
+      final menu = find.byTooltip('Expand sidebar');
+      expect(menu, findsNothing);
+      expect(find.byTooltip('Close conversations'), findsNothing);
+      expect(
+        tester.getCenter(collapse).dy,
+        tester.getCenter(find.byTooltip('New conversation')).dy,
+      );
+      expect(find.text('Table for four'), findsOneWidget);
+      await tap(tester, collapse);
       expect(list, findsNothing);
-      expect(menuPosition(), position);
+      expect(tester.getCenter(menu).dx, lessThan(50));
+      await tap(tester, menu);
+      expect(collapse, findsOneWidget);
+      expect(menu, findsNothing);
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(list, findsNothing);
+      expect(find.byTooltip('Conversations'), findsOneWidget);
+      expect(find.text('Table for four'), findsOneWidget);
     });
 
     testWidgets('should collapse a reopened wide sidebar on Back', (
@@ -1055,7 +1085,7 @@ void main() {
       await launch(tester, const Size(1366, 768));
       await tester.tap(find.byTooltip('Collapse sidebar'));
       await tester.pumpAndSettle();
-      final column = find.ancestor(of: input, matching: find.byType(Scaffold));
+      final column = find.byType(ChatComposer);
       expect(tester.getCenter(column).dx, 683);
       expect(tester.getSize(column).width, 720);
     });
@@ -1096,15 +1126,16 @@ void main() {
           isFalse,
         );
 
-        final menu = find.byIcon(Icons.menu_rounded);
-        final bounds = tester.getRect(menu);
-        expect(bounds.left, greaterThanOrEqualTo(458));
-        await tap(tester, menu);
+        final collapse = find.byTooltip('Collapse sidebar');
+        final menu = find.byTooltip('Expand sidebar');
+        expect(tester.getRect(collapse).right, lessThan(432));
+        await tap(tester, collapse);
         expect(list, findsNothing);
-        expect(tester.getRect(menu), bounds);
+        expect(tester.getRect(menu).left, greaterThanOrEqualTo(458));
         await tap(tester, menu);
         expect(tester.getRect(list).right, 432);
-        expect(tester.getRect(menu), bounds);
+        expect(menu, findsNothing);
+        expect(tester.getRect(collapse).right, lessThan(432));
       },
     );
 

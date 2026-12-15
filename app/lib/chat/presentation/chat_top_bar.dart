@@ -1,6 +1,6 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/presentation/chat_header_icons.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +43,36 @@ class _ChatBody extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_ChatBody oldWidget) => false;
+}
+
+class ChatPane extends StatelessWidget {
+  const new({required this.header, required this.child, super.key});
+
+  final Widget header;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      header,
+      Expanded(child: _readingColumn(context)),
+    ],
+  );
+
+  Widget _readingColumn(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return SizedBox(
+      width: ChatWorkspace.columnWidth,
+      child: MediaQuery(
+        data: media.size.width > ChatWorkspace.columnWidth
+            ? media.copyWith(
+                size: Size(ChatWorkspace.columnWidth, media.size.height),
+              )
+            : media,
+        child: child,
+      ),
+    );
+  }
 }
 
 class ChatTopBar extends StatelessWidget {
@@ -98,13 +128,9 @@ class ChatTopBar extends StatelessWidget {
                 ),
               ] else
                 const Spacer(),
-              if (!titleOnly && onStartNewConversation != null) ...[
+              if (onStartNewConversation case final start? when !titleOnly) ...[
                 const SizedBox(width: 8),
-                ApolloRoundIconButton(
-                  tooltip: 'New conversation',
-                  onPressed: onStartNewConversation,
-                  icon: const Icon(Icons.add_comment_outlined),
-                ),
+                NewConversationButton(onPressed: start),
               ] else if (heading != null)
                 const SizedBox(width: 48),
             ],

@@ -13,6 +13,7 @@ import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dar
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/chat/presentation/chat_header_icons.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
@@ -33,6 +34,8 @@ typedef DeleteConversationCallback = Future<String?> Function(
   String conversationId,
 );
 
+enum ConversationListLayout { page, sidebar, overlay }
+
 class ConversationsScreen extends StatefulWidget {
   const new({
     required this.chatController,
@@ -43,7 +46,7 @@ class ConversationsScreen extends StatefulWidget {
     this.searchFocus,
     this.bubble = false,
     this.onCloseMenu,
-    this.sidebar = false,
+    this.layout = ConversationListLayout.page,
     super.key,
   });
 
@@ -53,7 +56,8 @@ class ConversationsScreen extends StatefulWidget {
   final VoidCallback? onOpenInbox;
   final FocusNode? searchFocus;
   final VoidCallback? onCloseMenu;
-  final bool sidebar;
+  final ConversationListLayout layout;
+  bool get sidebar => layout != ConversationListLayout.page;
   final VoidCallback onStartNewConversation;
   final VoidCallback? onOpenSettings;
 
@@ -200,7 +204,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   onStartNewConversation: widget.onStartNewConversation,
                   onOpenSettings: widget.onOpenSettings,
                   onCloseMenu: widget.onCloseMenu,
-                  sidebar: widget.sidebar,
+                  layout: widget.layout,
                 ),
                 SizedBox(height: isDesktop ? 16 : 6),
                 _ConversationsSearchBar(
@@ -255,10 +259,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ),
               ),
             ),
-            if (widget.onOpenSettings case final open? when isDesktop)
-              _DesktopFooter(
-                connection: widget.chatController.connectionSnapshot.state,
-                onOpenSettings: open,
+            if (widget.onOpenSettings case final open? when widget.sidebar)
+              SafeArea(
+                top: false,
+                child: _SidebarFooter(
+                  connection: widget.chatController.connectionSnapshot.state,
+                  onOpenSettings: open,
+                ),
               ),
           ],
         );
@@ -388,23 +395,26 @@ class _ConversationsHeader extends StatelessWidget {
     required this.onStartNewConversation,
     required this.onOpenSettings,
     required this.onCloseMenu,
-    required this.sidebar,
+    required this.layout,
   });
 
   final VoidCallback onStartNewConversation;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onCloseMenu;
-  final bool sidebar;
+  final ConversationListLayout layout;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    if (isDesktop) {
+    if (layout != ConversationListLayout.page) {
+      final persistent = layout == ConversationListLayout.sidebar;
       return Container(
         height: 56,
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: colors.line)),
-        ),
+        decoration: isDesktop
+            ? BoxDecoration(
+                border: Border(bottom: BorderSide(color: colors.line)),
+              )
+            : null,
         padding: const EdgeInsets.only(left: 20, right: 14),
         child: Row(
           children: [
@@ -424,9 +434,13 @@ class _ConversationsHeader extends StatelessWidget {
             ),
             if (onCloseMenu case final close?)
               ApolloRoundIconButton(
-                tooltip: 'Close conversations',
+                tooltip: persistent
+                    ? 'Collapse sidebar'
+                    : 'Close conversations',
                 onPressed: close,
-                icon: const Icon(Icons.close_rounded),
+                icon: persistent
+                    ? const ChatHeaderIcon.collapse()
+                    : const Icon(Icons.close_rounded),
               ),
           ],
         ),
@@ -436,16 +450,7 @@ class _ConversationsHeader extends StatelessWidget {
     return SizedBox(
       height: 60,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          onCloseMenu != null
-              ? 14
-              : sidebar
-              ? 22
-              : 24,
-          6,
-          14,
-          0,
-        ),
+        padding: EdgeInsets.fromLTRB(onCloseMenu == null ? 24 : 14, 6, 14, 0),
         child: Row(
           children: [
             if (onCloseMenu case final close?) ...[
@@ -457,7 +462,7 @@ class _ConversationsHeader extends StatelessWidget {
               const SizedBox(width: 8),
             ],
             Expanded(
-              child: sidebar || onCloseMenu != null
+              child: onCloseMenu != null
                   ? FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -478,14 +483,8 @@ class _ConversationsHeader extends StatelessWidget {
             ),
             if (onOpenSettings case final openSettings?) ...[
               const SizedBox(width: 8),
-              if (!sidebar) ...[
-                ApolloRoundIconButton(
-                  tooltip: 'New conversation',
-                  onPressed: onStartNewConversation,
-                  icon: const Icon(Icons.add_comment_outlined),
-                ),
-                const SizedBox(width: 8),
-              ],
+              NewConversationButton(onPressed: onStartNewConversation),
+              const SizedBox(width: 8),
               UpdateSettingsButton(onPressed: openSettings),
             ],
           ],
@@ -495,7 +494,7 @@ class _ConversationsHeader extends StatelessWidget {
   }
 }
 
-class _DesktopFooter extends StatelessWidget {
+class _SidebarFooter extends StatelessWidget {
   const new({required this.connection, required this.onOpenSettings});
 
   final ChatGatewayConnectionState connection;
@@ -1152,6 +1151,7 @@ class _EmptyConversationsMessage extends StatelessWidget {
               width: 240,
               child: ApolloButton(
                 label: 'New conversation',
+                icon: const ChatHeaderIcon.compose(),
                 variant: ApolloButtonVariant.soft,
                 onPressed: onStartNewConversation,
               ),

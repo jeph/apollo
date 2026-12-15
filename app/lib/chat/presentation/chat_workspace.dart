@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/chat/presentation/chat_header_icons.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,14 +14,11 @@ class ChatMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sidebar = context.dependOnInheritedWidgetOfExactType<_Sidebar>();
+    if (sidebar?.open == true) return const SizedBox(width: 40);
     return ApolloRoundIconButton(
-      tooltip: switch (sidebar?.open) {
-        null => 'Conversations',
-        true => 'Collapse sidebar',
-        false => 'Expand sidebar',
-      },
+      tooltip: sidebar?.open == null ? 'Conversations' : 'Expand sidebar',
       onPressed: onPressed,
-      icon: const Icon(Icons.menu_rounded),
+      icon: const ChatHeaderIcon.menu(),
     );
   }
 }
@@ -48,14 +46,13 @@ class ChatWorkspace extends StatelessWidget {
   final VoidCallback onDismissSidebar;
   final Widget child;
 
-  static const sidebarDuration = Duration(milliseconds: 120);
+  static const sidebarDuration = Duration(milliseconds: 220);
   static const sidebarBreakpoint = 600.0;
-  static const _columnWidth = 720.0;
+  static const columnWidth = 720.0;
   static const _minSidebarWidth = 288.0;
   static const _dividerWidth = 1.0;
 
-  static double get splitBreakpoint =>
-      isDesktop ? _columnWidth + 2 * (_minSidebarWidth + _dividerWidth) : 800.0;
+  static const splitBreakpoint = 800.0;
 
   static bool usesPhoneMenu(MediaQueryData media) =>
       !isDesktop && media.size.width < sidebarBreakpoint;
@@ -85,7 +82,7 @@ class ChatWorkspace extends StatelessWidget {
       open: phone ? null : showSidebar,
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: showSidebar ? 1 : 0),
-        duration: sidebarDuration,
+        duration: media.disableAnimations ? Duration.zero : sidebarDuration,
         curve: Curves.easeInOutCubic,
         child: child,
         builder: (context, value, pane) =>
@@ -105,20 +102,15 @@ class ChatWorkspace extends StatelessWidget {
         ? null
         : fold(media);
     final overlay = isDesktop && size.width < splitBreakpoint;
-    final showBarrier = overlay && showSidebar;
-    final gutter = (size.width - _columnWidth) / 2;
-    final width = isDesktop && !overlay
-        ? (gutter - _dividerWidth).clamp(_minSidebarWidth, 328.0)
-        : hinge?.left ??
-              (size.width * 0.34)
-                  .clamp(_minSidebarWidth, isDesktop ? 328.0 : 360.0)
-                  .clamp(0.0, size.width);
-    final left = isDesktop
+    final width =
+        hinge?.left ??
+        (size.width * 0.34)
+            .clamp(_minSidebarWidth, 328.0)
+            .clamp(0.0, size.width);
+    final left = overlay
         ? 0.0
         : hinge?.right ?? (width + _dividerWidth) * value;
-    final contentWidth = (size.width - left).clamp(0.0, _columnWidth);
-    final start = left + (size.width - left - contentWidth) / 2;
-    final content = Rect.fromLTWH(start, 0, contentWidth, size.height);
+    final content = Rect.fromLTWH(left, 0, size.width - left, size.height);
     final colors = context.apolloColors;
     return ColoredBox(
       color: colors.bg,
@@ -127,7 +119,7 @@ class ChatWorkspace extends StatelessWidget {
           Positioned.fromRect(
             rect: content,
             child: ExcludeFocus(
-              excluding: showBarrier,
+              excluding: overlay && showSidebar,
               child: MediaQuery(
                 data: media
                     .removeDisplayFeatures(content)
@@ -136,7 +128,7 @@ class ChatWorkspace extends StatelessWidget {
               ),
             ),
           ),
-          if (showBarrier)
+          if (overlay && value > 0)
             Positioned.fill(
               child: ModalBarrier(
                 color: colors.scrim.withValues(alpha: colors.scrim.a * value),

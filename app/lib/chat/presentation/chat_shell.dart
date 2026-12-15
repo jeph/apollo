@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
@@ -360,17 +359,19 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     );
   }
 
-  void _toggleConversations(BuildContext context) {
+  void _openConversations(BuildContext context) {
     if (!_phone) {
-      _setSidebar(open: !_sidebar);
+      _setSidebar(open: true);
       return;
     }
     if (_listRoute != null) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : ChatWorkspace.sidebarDuration;
     final route = PageRouteBuilder<void>(
-      barrierColor: context.apolloColors.scrim,
-      transitionDuration: ChatWorkspace.sidebarDuration,
-      reverseTransitionDuration: ChatWorkspace.sidebarDuration,
+      transitionDuration: duration,
+      reverseTransitionDuration: duration,
       pageBuilder: (context, _, _) => _conversations(context, sidebar: false),
       transitionsBuilder: (_, animation, _, child) => SlideTransition(
         position: animation.drive(
@@ -407,12 +408,14 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           select(() => controller.openConversation(id)),
       onStartNewConversation: () => select(controller.startNewConversation),
       onOpenSettings: () => _openSettings(context),
-      onCloseMenu: !sidebar
-          ? () => Navigator.of(context).pop()
-          : isDesktop && !_defaultSplit
+      onCloseMenu: sidebar
           ? _dismissSidebar
-          : null,
-      sidebar: sidebar,
+          : () => Navigator.of(context).pop(),
+      layout: !sidebar
+          ? ConversationListLayout.page
+          : isDesktop && !_defaultSplit
+          ? ConversationListLayout.overlay
+          : ConversationListLayout.sidebar,
     );
   }
 
@@ -464,7 +467,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           );
           if (isDesktop) return pane;
           return FloatingChatControls(
-            onOpenMenu: () => _toggleConversations(context),
+            onOpenMenu: () => _openConversations(context),
             onStartNewConversation: pane.child is NewConversationScreen
                 ? null
                 : controller.startNewConversation,
@@ -504,7 +507,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       return InboxScreen(
         cards: controller.inboxCards,
         now: controller.now(),
-        onOpenMenu: () => _toggleConversations(context),
+        onOpenMenu: () => _openConversations(context),
         onStartNewConversation: controller.startNewConversation,
         onOpenCard: controller.openInboxCard,
         onRead: (throughId) => unawaited(controller.markInboxRead(throughId)),
@@ -518,7 +521,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         recentConversations: widget.chatController.conversations,
         slashCommands: widget.chatController.slashCommands,
         connectionSnapshot: widget.chatController.connectionSnapshot,
-        onOpenMenu: () => _toggleConversations(context),
+        onOpenMenu: () => _openConversations(context),
         onOpenConversation: widget.chatController.openConversation,
         onSubmitMessage: widget.chatController.submitMessage,
         composerError: widget.chatController.composerError,
@@ -527,7 +530,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
     return ConversationScreen.fromController(
       controller: controller,
-      onOpenMenu: () => _toggleConversations(context),
+      onOpenMenu: () => _openConversations(context),
     );
   }
 }
