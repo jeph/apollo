@@ -1,39 +1,52 @@
 import 'dart:ui' as ui;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum ChatNavigation {
-  phone,
-  collapsed,
-  split;
+class ChatMenuButton extends StatelessWidget {
+  const new({required this.onPressed, super.key});
 
-  static ChatNavigation of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_Navigation>()?.mode ?? phone;
-}
-
-class _Navigation extends InheritedWidget {
-  const new({required this.mode, required super.child});
-
-  final ChatNavigation mode;
+  final VoidCallback onPressed;
 
   @override
-  bool updateShouldNotify(_Navigation oldWidget) => mode != oldWidget.mode;
+  Widget build(BuildContext context) {
+    final sidebar = context.dependOnInheritedWidgetOfExactType<_Sidebar>();
+    return ApolloRoundIconButton(
+      tooltip: switch (sidebar?.open) {
+        null => 'Conversations',
+        true => 'Collapse sidebar',
+        false => 'Expand sidebar',
+      },
+      transparent: isDesktop,
+      onPressed: onPressed,
+      icon: const Icon(Icons.menu_rounded),
+    );
+  }
+}
+
+class _Sidebar extends InheritedWidget {
+  const new({required this.open, required super.child});
+
+  final bool? open;
+
+  @override
+  bool updateShouldNotify(_Sidebar oldWidget) => open != oldWidget.open;
 }
 
 class ChatWorkspace extends StatelessWidget {
   const new({
     required this.sidebar,
     required this.showSidebar,
-    required this.onDismissSidebar,
+    required this.onSidebarChanged,
     required this.child,
     super.key,
   });
 
   final Widget sidebar;
   final bool showSidebar;
-  final VoidCallback onDismissSidebar;
+  final void Function({required bool open}) onSidebarChanged;
   final Widget child;
 
   static const sidebarDuration = Duration(milliseconds: 120);
@@ -65,25 +78,16 @@ class ChatWorkspace extends StatelessWidget {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final phone = usesPhoneMenu(media);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: showSidebar ? 1 : 0),
-      duration: sidebarDuration,
-      curve: Curves.easeInOutCubic,
-      child: child,
-      builder: (context, value, pane) {
-        final split = isDesktop ? value > 0 : showSidebar;
-        final mode = phone
-            ? ChatNavigation.phone
-            : split
-            ? ChatNavigation.split
-            : ChatNavigation.collapsed;
-        return _layout(
-          context,
-          media,
-          phone ? 0 : value,
-          _Navigation(mode: mode, child: pane!),
-        );
-      },
+    return _Sidebar(
+      open: phone ? null : showSidebar,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: showSidebar ? 1 : 0),
+        duration: sidebarDuration,
+        curve: Curves.easeInOutCubic,
+        child: child,
+        builder: (context, value, pane) =>
+            _layout(context, media, phone ? 0 : value, pane!),
+      ),
     );
   }
 
@@ -132,25 +136,17 @@ class ChatWorkspace extends StatelessWidget {
             Positioned.fill(
               child: ModalBarrier(
                 color: colors.scrim.withValues(alpha: colors.scrim.a * value),
-                onDismiss: onDismissSidebar,
+                onDismiss: () => onSidebarChanged(open: false),
                 semanticsLabel: 'Close conversations',
               ),
             ),
           if (value > 0)
             Positioned(
               key: const ValueKey('conversations-pane'),
-              left: width * (value - 1),
+              left: isDesktop ? 0 : width * (value - 1),
               top: 0,
               bottom: 0,
-              width: width,
-              child: MediaQuery(
-                data: media
-                    .removeDisplayFeatures(
-                      Rect.fromLTWH(0, 0, width, size.height),
-                    )
-                    .copyWith(size: Size(width, size.height)),
-                child: sidebar,
-              ),
+              child: _sidebarPane(media, width, value),
             ),
           if (!overlay)
             Positioned(
@@ -160,7 +156,35 @@ class ChatWorkspace extends StatelessWidget {
               width: hinge?.width ?? value,
               child: ColoredBox(color: colors.line),
             ),
+          if (isDesktop)
+            Positioned(
+              key: const ValueKey('desktop-menu'),
+              left: media.padding.left + 14,
+              top: media.padding.top + 8,
+              child: ChatMenuButton(
+                onPressed: () => onSidebarChanged(open: !showSidebar),
+              ),
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _sidebarPane(MediaQueryData media, double width, double value) {
+    final bounds = Rect.fromLTWH(0, 0, width, media.size.height);
+    final pane = SizedBox(
+      width: width,
+      child: MediaQuery(
+        data: media.removeDisplayFeatures(bounds).copyWith(size: bounds.size),
+        child: sidebar,
+      ),
+    );
+    if (!isDesktop) return pane;
+    return ClipRect(
+      child: Align(
+        alignment: Alignment.centerLeft,
+        widthFactor: value,
+        child: pane,
       ),
     );
   }

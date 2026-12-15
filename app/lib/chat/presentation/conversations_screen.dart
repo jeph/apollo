@@ -43,7 +43,7 @@ class ConversationsScreen extends StatefulWidget {
     this.searchFocus,
     this.bubble = false,
     this.onCloseMenu,
-    this.onCollapseSidebar,
+    this.sidebar = false,
     super.key,
   });
 
@@ -53,7 +53,7 @@ class ConversationsScreen extends StatefulWidget {
   final VoidCallback? onOpenInbox;
   final FocusNode? searchFocus;
   final VoidCallback? onCloseMenu;
-  final VoidCallback? onCollapseSidebar;
+  final bool sidebar;
   final VoidCallback onStartNewConversation;
   final VoidCallback? onOpenSettings;
 
@@ -200,7 +200,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   onStartNewConversation: widget.onStartNewConversation,
                   onOpenSettings: widget.onOpenSettings,
                   onCloseMenu: widget.onCloseMenu,
-                  onCollapseSidebar: widget.onCollapseSidebar,
+                  sidebar: widget.sidebar,
                 ),
                 SizedBox(height: isDesktop ? 16 : 6),
                 _ConversationsSearchBar(
@@ -212,9 +212,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 if (widget.onOpenInbox case final open?)
                   _InboxTile(
                     cards: widget.chatController.inboxCards,
-                    selected: widget.onCollapseSidebar == null
-                        ? null
-                        : widget.chatController.showingInbox,
+                    selected: widget.sidebar
+                        ? widget.chatController.showingInbox
+                        : null,
                     onTap: open,
                   ),
                 const SizedBox(height: 6),
@@ -246,7 +246,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 backgroundColor: colors.raise,
                 onRefresh: _handleRefresh,
                 child: CustomScrollView(
-                  primary: widget.onCollapseSidebar == null ? null : false,
+                  primary: widget.sidebar ? false : null,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     if (compact) SliverToBoxAdapter(child: controls),
@@ -295,7 +295,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     }
 
     final colors = context.apolloColors;
-    final sidebar = widget.onCollapseSidebar != null;
+    final sidebar = widget.sidebar;
     final inset = isDesktop
         ? 12.0
         : sidebar
@@ -388,13 +388,13 @@ class _ConversationsHeader extends StatelessWidget {
     required this.onStartNewConversation,
     required this.onOpenSettings,
     required this.onCloseMenu,
-    required this.onCollapseSidebar,
+    required this.sidebar,
   });
 
   final VoidCallback onStartNewConversation;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onCloseMenu;
-  final VoidCallback? onCollapseSidebar;
+  final bool sidebar;
 
   @override
   Widget build(BuildContext context) {
@@ -405,7 +405,7 @@ class _ConversationsHeader extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: colors.line)),
         ),
-        padding: const EdgeInsets.only(left: 20, right: 12),
+        padding: const EdgeInsets.only(left: 64, right: 12),
         child: Row(
           children: [
             const _ApolloLogo(size: 24),
@@ -422,16 +422,10 @@ class _ConversationsHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            IconButton(
-              tooltip: 'Collapse sidebar',
-              onPressed: onCollapseSidebar,
-              icon: const Icon(Icons.menu_rounded, size: 20),
-            ),
           ],
         ),
       );
     }
-    final sidebar = onCollapseSidebar != null;
     final heading = ApolloTypography.heading(colors);
     return SizedBox(
       height: 60,

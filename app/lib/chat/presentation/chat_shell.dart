@@ -408,7 +408,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       onStartNewConversation: () => select(controller.startNewConversation),
       onOpenSettings: () => _openSettings(context),
       onCloseMenu: sidebar ? null : () => Navigator.of(context).pop(),
-      onCollapseSidebar: sidebar ? _dismissSidebar : null,
+      sidebar: sidebar,
     );
   }
 
@@ -447,7 +447,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final workspace = ChatWorkspace(
       sidebar: _conversations(context, sidebar: true),
       showSidebar: _sidebar,
-      onDismissSidebar: _dismissSidebar,
+      onSidebarChanged: _setSidebar,
       child: VisibleChatBuilder(
         listenable: widget.chatController.activePaneChanges,
         builder: (context) {

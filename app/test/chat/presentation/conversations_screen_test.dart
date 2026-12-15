@@ -809,6 +809,38 @@ void main() {
       },
     );
 
+    testWidgets(
+      'should toggle the desktop sidebar and overlay without moving the mouse',
+      (tester) async {
+        await launch(tester, const Size(1440, 900));
+        final menu = find.byIcon(Icons.menu_rounded);
+        final pointer = tester.getCenter(menu);
+
+        Future<void> toggle() async {
+          await tester.tapAt(pointer);
+          await tester.pump();
+          await tester.pump(halfTransition);
+          expect(tester.getCenter(menu.hitTestable()), pointer);
+          await tester.pumpAndSettle();
+          expect(tester.getCenter(menu.hitTestable()), pointer);
+        }
+
+        await toggle();
+        expect(list, findsNothing);
+        await toggle();
+        expect(list, findsOneWidget);
+
+        tester.view.physicalSize = const Size(420, 600);
+        await tester.pumpAndSettle();
+        expect(list, findsNothing);
+        await toggle();
+        expect(list, findsOneWidget);
+        await toggle();
+        expect(list, findsNothing);
+      },
+      variant: desktop,
+    );
+
     testWidgets('should keep the menu on the chat while the sidebar slides', (
       tester,
     ) async {

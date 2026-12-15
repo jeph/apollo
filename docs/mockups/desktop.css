@@ -46,7 +46,6 @@ select { height: 35px; padding: 0 9px; }
 .brand { gap: 9px; letter-spacing: -.6px; font-size: 17px; }
 .brand::before { content: ''; width: 24px; height: 24px; background: url(../../app/assets/branding/apollo_dark.png) center / contain no-repeat; }
 [data-theme=light] .brand::before { background-image: url(../../app/assets/branding/apollo_light.png); }
-#sidebar { margin-left: auto; }
 .heading { flex: 1; min-width: 0; padding: 0 18px 0 52px; }
 h1 { flex: 1; text-align: center; font-size: 15px; font-weight: 600; letter-spacing: -.3px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 [data-os=mac] .win-buttons, [data-os=win] .traffic { display: none; }
