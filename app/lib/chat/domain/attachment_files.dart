@@ -55,6 +55,12 @@ Future<List<OutgoingAttachment>> readAttachments(
   return result;
 }
 
+final class AttachmentSaveDenied implements Exception {
+  const new({required this.photo});
+
+  final bool photo;
+}
+
 abstract interface class AttachmentFiles {
   Future<List<OutgoingAttachment>> pick(
     AttachmentSource source,

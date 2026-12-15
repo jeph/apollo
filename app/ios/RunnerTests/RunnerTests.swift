@@ -28,6 +28,36 @@ struct RunnerTests {
   }
 }
 
+struct AttachmentFileTests {
+  @Test("should preserve previous downloads and copy the original bytes under a numbered name")
+  func duplicateDownloads() throws {
+    let files = FileManager.default
+    let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try files.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? files.removeItem(at: folder) }
+    let source = folder.appendingPathComponent("cache")
+    let original = folder.appendingPathComponent("résumé.v2.pdf")
+    let previous = folder.appendingPathComponent("résumé.v2 (1).pdf")
+    let expected = folder.appendingPathComponent("résumé.v2 (2).pdf")
+    let bytes = Data([0, 255, 128])
+    try bytes.write(to: source)
+    try Data([1]).write(to: original)
+    try Data([2]).write(to: previous)
+    let file = try #require(
+      AttachmentFile(arguments: [
+        "path": source.path, "name": original.lastPathComponent, "mimeType": "application/pdf",
+      ])
+    )
+
+    try file.copy(to: folder, using: files)
+
+    #expect(try Data(contentsOf: original) == Data([1]))
+    #expect(try Data(contentsOf: previous) == Data([2]))
+    #expect(try Data(contentsOf: expected) == bytes)
+    #expect(try Data(contentsOf: source) == bytes)
+  }
+}
+
 struct ReadNotificationTests {
   @Test("should dismiss only numbered replies through each conversation's local read position")
   func localReads() throws {

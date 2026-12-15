@@ -47,7 +47,11 @@ class _SaveAttachmentButtonState extends State<SaveAttachmentButton> {
     String? notice;
     try {
       final saved = await widget.save();
-      if (saved) notice = isDesktop ? 'Saved to Downloads' : 'File saved';
+      if (saved) notice = isDesktop ? 'Saved to Downloads' : 'Saved';
+    } on AttachmentSaveDenied catch (error) {
+      notice = error.photo
+          ? 'Allow Apollo to save photos in Settings.'
+          : 'Allow Apollo to save files in Settings.';
     } on ChatAttachmentUnavailableException {
       notice = 'Hermes can no longer provide this file.';
     } on Exception {

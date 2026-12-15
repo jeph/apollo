@@ -12,7 +12,9 @@ import io.flutter.embedding.android.FlutterEngineProvider
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.systemchannels.PlatformChannel
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformPlugin
+import io.jeph.apollo.attachments.StoragePermission
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.OverlayHost
 import io.jeph.apollo.updates.UpdateHost
@@ -58,6 +60,8 @@ class MainActivity :
     FlutterEngineProvider,
     FlutterEngineConfigurator {
     private val app get() = application as ApolloApplication
+    private val storage = StoragePermission(this)
+    private var attachments: MethodChannel? = null
     private var overlay: OverlayHost? = null
     private var updates: UpdateHost? = null
     private var pendingIntent: Intent? = null
@@ -73,12 +77,16 @@ class MainActivity :
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         app.detachChat = { fragment?.detachFromFlutterEngine() }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        attachments = app.attachments.attach(messenger, storage::request)
         updates = (app as? UpdateHost.Factory)?.attachUpdates(this, messenger)
         overlay = OverlayHost(this, app.overlayPreferences, messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         app.detachChat = null
+        attachments?.setMethodCallHandler(null)
+        attachments = null
+        storage.cancel()
         overlay?.dispose()
         overlay = null
         updates?.dispose()

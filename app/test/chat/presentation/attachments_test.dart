@@ -858,12 +858,12 @@ void main() {
         files.cancelSave = true;
         await tester.tap(find.byTooltip('Save file'));
         await tester.pumpAndSettle();
-        expect(find.text('File saved'), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
         files.cancelSave = false;
         await tester.tap(find.byTooltip('Save file'));
         await tester.pumpAndSettle();
         expect(files.saved, [skill]);
-        expect(find.text('File saved'), findsOneWidget);
+        expect(find.text('Saved'), findsOneWidget);
       },
     );
 

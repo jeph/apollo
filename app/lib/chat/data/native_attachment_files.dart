@@ -13,7 +13,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     required this.camera,
     required this.clock,
     required this.clearTemporaryFiles,
-    required this.downloadsDirectory,
+    required this.storage,
     required this.screenshot,
     this.onPickerVisibility,
   });
@@ -22,7 +22,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
   final Future<Uint8List?> Function()? screenshot;
   final ChatClock clock;
   final bool clearTemporaryFiles;
-  final Future<Directory?> Function()? downloadsDirectory;
+  final AttachmentStorage storage;
 
   final FilePickerPlatform _picker;
   final Future<void> Function(bool)? onPickerVisibility;
@@ -142,87 +142,126 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     }
   }
 
-  Future<bool> saveVideo(ChatAttachment video, File source) async {
-    if (downloadsDirectory case final resolve?) {
-      final directory = await resolve();
-      if (directory == null) {
-        throw const FileSystemException('Downloads folder unavailable');
-      }
-      await _saveDownload(directory, video.name, (target) async {
-        await source.openRead().pipe(target.openWrite());
-      });
-      return true;
-    }
-    if (_picker.supportsSaveFileFromStream) {
-      final destination = await _withPicker(
-        () => _picker.saveFileFromStream(
-          fileName: video.name,
-          mimeType: video.mimeType,
-          data: source.openRead().map(
-            (chunk) => chunk is Uint8List ? chunk : Uint8List.fromList(chunk),
-          ),
-        ),
-      );
-      return destination != null;
-    }
-    return await save(
-      name: video.name,
-      mimeType: video.mimeType,
-      bytes: await source.readAsBytes(),
-    );
-  }
+  Future<bool> saveVideo(ChatAttachment video, File source) =>
+      storage.saveVideo(video, source);
 
   @override
   Future<bool> save({
     required String name,
     required String mimeType,
     required Uint8List bytes,
-  }) async {
-    if (downloadsDirectory case final resolve?) {
-      final directory = await resolve();
-      if (directory == null) {
-        throw const FileSystemException('Downloads folder unavailable');
-      }
-      await _saveDownload(
-        directory,
-        name,
-        (target) => target.writeAsBytes(bytes, flush: true),
-      );
-      return true;
+  }) => storage.save(name, mimeType, bytes);
+}
+
+sealed class AttachmentStorage {
+  const new();
+
+  Future<bool> save(String name, String mimeType, Uint8List bytes);
+  Future<bool> saveVideo(ChatAttachment video, File source);
+}
+
+final class MobileAttachmentStorage extends AttachmentStorage {
+  const new(this._channel, this._temporaryDirectory);
+
+  final MethodChannel _channel;
+  final Future<Directory> Function() _temporaryDirectory;
+
+  @override
+  Future<bool> saveVideo(ChatAttachment video, File source) async {
+    _validateName(video.name);
+    return await _export(video.name, video.mimeType, source);
+  }
+
+  @override
+  Future<bool> save(String name, String mimeType, Uint8List bytes) async {
+    _validateName(name);
+    final root = await _temporaryDirectory();
+    final staging = await root.createTemp('apollo-save-');
+    try {
+      final file = File('${staging.path}/$name');
+      await file.writeAsBytes(bytes);
+      return await _export(name, mimeType, file);
+    } finally {
+      await staging.delete(recursive: true);
     }
-    final destination = await _withPicker(
-      () => _picker.saveFile(fileName: name, mimeType: mimeType, bytes: bytes),
-    );
-    return destination != null;
+  }
+
+  Future<bool> _export(String name, String mimeType, File source) async {
+    final type = mimeType.toLowerCase();
+    final photo = switch (type) {
+      'image/jpeg' ||
+      'image/png' ||
+      'image/gif' ||
+      'image/webp' ||
+      'image/heic' ||
+      'image/heif' ||
+      'image/avif' ||
+      'image/bmp' ||
+      'image/tiff' => true,
+      _ => false,
+    };
+    try {
+      final saved = await _channel.invokeMethod<bool>(
+        photo ? 'savePhoto' : 'saveDownload',
+        {'name': name, 'mimeType': type, 'path': source.path},
+      );
+      return saved!;
+    } on PlatformException catch (error) {
+      if (error.code != 'permission_denied') rethrow;
+      throw AttachmentSaveDenied(photo: photo);
+    }
   }
 }
 
-Future<void> _saveDownload(
-  Directory directory,
-  String name,
-  Future<void> Function(File) write,
-) async {
+void _validateName(String name) {
   if (!isSafeAttachmentName(name)) {
     throw const FileSystemException('Invalid attachment name');
   }
-  await directory.create(recursive: true);
-  final dot = name.lastIndexOf('.');
-  final stem = dot < 0 ? name : name.substring(0, dot);
-  final extension = dot < 0 ? '' : name.substring(dot);
-  for (var copy = 0; ; copy++) {
-    final filename = copy == 0 ? name : '$stem ($copy)$extension';
-    final file = File('${directory.path}${Platform.pathSeparator}$filename');
-    try {
-      await file.create(exclusive: true);
-    } on PathExistsException {
-      continue;
+}
+
+final class DesktopDownloads extends AttachmentStorage {
+  const new(this._downloadsDirectory);
+
+  final Future<Directory?> Function() _downloadsDirectory;
+
+  @override
+  Future<bool> saveVideo(ChatAttachment video, File source) => _saveDownload(
+    video.name,
+    (target) => source.openRead().pipe(target.openWrite()),
+  );
+
+  @override
+  Future<bool> save(String name, String mimeType, Uint8List bytes) =>
+      _saveDownload(name, (target) => target.writeAsBytes(bytes, flush: true));
+
+  Future<bool> _saveDownload(
+    String name,
+    Future<void> Function(File) write,
+  ) async {
+    _validateName(name);
+    final directory = await _downloadsDirectory();
+    if (directory == null) {
+      throw const FileSystemException('Downloads folder unavailable');
     }
-    try {
-      await write(file);
-      return;
-    } on FileSystemException {
-      await file.delete();
-      rethrow;
+    await directory.create(recursive: true);
+    final dot = name.lastIndexOf('.');
+    final stem = dot < 0 ? name : name.substring(0, dot);
+    final extension = dot < 0 ? '' : name.substring(dot);
+    for (var copy = 0; ; copy++) {
+      final filename = copy == 0 ? name : '$stem ($copy)$extension';
+      final file = File('${directory.path}${Platform.pathSeparator}$filename');
+      try {
+        await file.create(exclusive: true);
+      } on PathExistsException {
+        continue;
+      }
+      try {
+        await write(file);
+        return true;
+      } on FileSystemException {
+        await file.delete();
+        rethrow;
+      }
     }
   }
 }

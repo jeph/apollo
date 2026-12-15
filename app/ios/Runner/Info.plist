@@ -36,6 +36,8 @@
 	<string>Record voice messages while you hold the microphone button in chat.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Apollo uses the camera to scan the Hermes pairing QR code and take photos to attach to messages.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Apollo saves photos you choose in chat to your photo library.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

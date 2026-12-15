@@ -253,7 +253,12 @@ Future<void> main() async {
     camera: ImagePicker(),
     clock: const SystemChatClock(),
     clearTemporaryFiles: !isDesktop,
-    downloadsDirectory: isDesktop ? getDownloadsDirectory : null,
+    storage: isDesktop
+        ? const DesktopDownloads(getDownloadsDirectory)
+        : const MobileAttachmentStorage(
+            MethodChannel('apollo/attachments'),
+            getTemporaryDirectory,
+          ),
     screenshot: android
         ? () => bubbleChannel.invokeMethod<Uint8List>('screenshot')
         : null,

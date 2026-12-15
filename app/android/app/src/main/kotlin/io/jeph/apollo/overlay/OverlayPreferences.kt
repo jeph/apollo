@@ -6,12 +6,15 @@ import android.content.SharedPreferences
 import android.graphics.PointF
 import androidx.core.content.edit
 import io.flutter.embedding.engine.FlutterEngine
+import io.jeph.apollo.attachments.AttachmentHost
+import java.util.concurrent.Executors
 
 open class ApolloApplication : Application() {
     internal var chatEngine: FlutterEngine? = null
     internal var detachChat: (() -> Unit)? = null
     internal var bubbleWindow: BubbleWindow? = null
     internal var frameworkHandlesBack = false
+    internal val attachments by lazy { AttachmentHost(this, Executors.newSingleThreadExecutor()) }
     val overlayPreferences by lazy { OverlayPreferences(this) }
 
     internal fun engine(): FlutterEngine =

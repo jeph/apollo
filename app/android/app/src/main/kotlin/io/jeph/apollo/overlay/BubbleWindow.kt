@@ -80,12 +80,16 @@ internal class BubbleWindow(
     }
     val surface = FlutterView(context, FlutterTextureView(context).apply { isOpaque = false })
     private val host: OverlayHost
+    private val attachments: MethodChannel
     var pendingAction: BubbleAction? = null
         private set
     val busy get() = pendingAction != null
 
     init {
         app.detachChat?.invoke()
+        attachments = app.attachments.attach(engine.dartExecutor.binaryMessenger) {
+            startAction(STORAGE, it)
+        }
         surface.isScrollContainer = true
         container.addView(surface)
         host = OverlayHost(
@@ -134,6 +138,7 @@ internal class BubbleWindow(
 
     fun dispose() {
         host.dispose()
+        attachments.setMethodCallHandler(null)
         hide()
         engine.platformChannel.channel.setMethodCallHandler(null)
         app.bubbleWindow = null
@@ -145,16 +150,20 @@ internal class BubbleWindow(
             reply.success(null)
             return
         }
+        startAction(call.method, reply)
+    }
+
+    private fun startAction(method: String, reply: MethodChannel.Result) {
         if (busy || !container.hasWindowFocus()) {
             reply.error("busy", "Bubble is unavailable", null)
             return
         }
-        val request = BubbleAction(call.method, reply, engine) {
+        val request = BubbleAction(method, reply, engine) {
             pendingAction = null
             container.visibility = View.VISIBLE
         }
         pendingAction = request
-        val recording = call.method == MICROPHONE &&
+        val recording = method == MICROPHONE &&
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         request.start(context, recording)

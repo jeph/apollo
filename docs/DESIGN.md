@@ -631,7 +631,9 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 Chat previews supported images up to 8 MiB automatically, including images sent through **Files**. Tap an image to zoom, open a larger file to preview it, or tap the download arrow to save the original.
 
-On Android and iOS, tap **+** and choose **Take photo** to open the camera. Confirm the photo to add it to the draft. Apollo doesn’t save it to the photo library. You can preview or remove it before tapping **Send**.
+On desktop, the download arrow saves photos and files to **Downloads**. On mobile, it saves photos to the device’s photo library and other files, including videos, to **Downloads**. On iPhone and iPad, choose **Downloads** in Files the first time you save a file. Apollo remembers the folder you choose.
+
+On Android and iOS, tap **+** and choose **Take photo** to open the camera. Confirm the photo to add it to the draft. Apollo only saves it to your photo library if you tap the download arrow. You can preview or remove it before tapping **Send**.
 
 Open an MP4 or MOV to download it for playback. Press Play to start, drag the timeline to seek, or switch to fullscreen. After playback starts, chat can show a preview frame. The download arrow saves the original even if the device cannot play its codec.
 
