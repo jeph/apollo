@@ -142,7 +142,9 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                     style: ApolloTypography.rowValue(context.apolloColors),
                   ),
                 )
-              : _buildList(),
+              : LayoutBuilder(
+                  builder: (_, constraints) => _buildList(constraints.maxWidth),
+                ),
         ),
       ),
     );
@@ -171,7 +173,8 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildList() {
+  Widget _buildList(double width) {
+    final inset = ChatColumn.gutter(width) + 20;
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification.depth == 0) {
@@ -184,7 +187,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
         reverse: true,
         slivers: [
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(20, 10, 20, isDesktop ? 32 : 16),
+            padding: EdgeInsets.fromLTRB(inset, 10, inset, isDesktop ? 32 : 16),
             sliver: SliverList.builder(
               key: _listKey,
               itemCount: widget.cards.length * 2,

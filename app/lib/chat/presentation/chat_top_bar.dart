@@ -52,27 +52,35 @@ class ChatPane extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      header,
-      Expanded(child: _readingColumn(context)),
-    ],
-  );
-
-  Widget _readingColumn(BuildContext context) {
+  Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    return SizedBox(
-      width: ChatWorkspace.columnWidth,
-      child: MediaQuery(
-        data: media.size.width > ChatWorkspace.columnWidth
-            ? media.copyWith(
-                size: Size(ChatWorkspace.columnWidth, media.size.height),
-              )
-            : media,
-        child: child,
-      ),
+    final column = media.size.width > ChatWorkspace.columnWidth
+        ? media.copyWith(
+            size: Size(ChatWorkspace.columnWidth, media.size.height),
+          )
+        : media;
+    return Column(
+      children: [
+        header,
+        Expanded(
+          child: SizedBox(
+            width: isDesktop ? double.infinity : ChatWorkspace.columnWidth,
+            child: MediaQuery(data: column, child: child),
+          ),
+        ),
+      ],
     );
   }
+}
+
+class ChatColumn extends SizedBox {
+  new({required super.child, super.key})
+    : super(width: isDesktop ? ChatWorkspace.columnWidth : null);
+
+  static double gutter(double width) =>
+      isDesktop && width > ChatWorkspace.columnWidth
+      ? (width - ChatWorkspace.columnWidth) / 2
+      : 0;
 }
 
 class ChatTopBar extends StatelessWidget {

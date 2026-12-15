@@ -56,6 +56,36 @@ Offset _linkPosition(WidgetTester tester) =>
 void main() {
   group('Desktop pointer', () {
     testWidgets(
+      'should scroll from the window edge while keeping the reply centered',
+      (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(1200, 640);
+        addTearDown(tester.view.reset);
+        await _showReply(
+          tester,
+          'Long reply\n\n' * 50,
+          launch: (_) async => true,
+        );
+        final reply = find.byType(ApolloMarkdownBody);
+        final before = tester.getRect(reply);
+
+        final mouse = TestPointer(1, PointerDeviceKind.mouse);
+        await tester.sendEventToBinding(
+          mouse.addPointer(location: const Offset(1198, 320)),
+        );
+        await tester.sendEventToBinding(mouse.scroll(const Offset(0, -100)));
+        await tester.sendEventToBinding(mouse.removePointer());
+        await tester.pumpAndSettle();
+
+        expect(before.center.dx, 600);
+        expect(before.width, 680);
+        expect(tester.getTopLeft(reply).dy, greaterThan(before.top));
+      },
+      variant: _desktop,
+    );
+
+    testWidgets(
       'should distinguish recent chats and buttons from labels and text fields',
       (tester) async {
         await tester.pumpWidget(

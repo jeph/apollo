@@ -444,9 +444,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Widget _buildBody(_ConversationRows rows, {bool compactInput = false}) {
     return Column(
       children: [
-        ChatConnectionBanner(
-          snapshot: widget.connectionSnapshot,
-          now: widget.now,
+        ChatColumn(
+          child: ChatConnectionBanner(
+            snapshot: widget.connectionSnapshot,
+            now: widget.now,
+          ),
         ),
         Expanded(child: _buildThread(rows, compactInput: compactInput)),
       ],
@@ -465,15 +467,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
               );
         return Column(
           children: [
-            Expanded(child: _buildTimeline(rows)),
-            _buildBottomPanel(maxPanelHeight),
+            Expanded(child: _buildTimeline(rows, constraints.maxWidth)),
+            ChatColumn(child: _buildBottomPanel(maxPanelHeight)),
           ],
         );
       },
     );
   }
 
-  Widget _buildTimeline(_ConversationRows rows) {
+  Widget _buildTimeline(_ConversationRows rows, double width) {
+    final inset = ChatColumn.gutter(width) + 20;
     final key = switch (widget.timeline.firstOrNull) {
       PersistedMessageEntry(:final message) => _HistoryKey((
         message.conversationId,
@@ -489,7 +492,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         _TopAlignedSliver(
           key: _timelineKey,
           sliver: SliverPadding(
-            padding: EdgeInsets.fromLTRB(20, _inOverlay ? 0 : 10, 20, 16),
+            padding: EdgeInsets.fromLTRB(inset, _inOverlay ? 0 : 10, inset, 16),
             sliver: _HistoryList(
               key: key,
               rows: rows,

@@ -52,9 +52,11 @@ class NewConversationScreen extends StatelessWidget {
                 header: ChatTopBar(onOpenMenu: onOpenMenu),
                 child: Column(
                   children: [
-                    ChatConnectionBanner(
-                      snapshot: connectionSnapshot,
-                      now: now,
+                    ChatColumn(
+                      child: ChatConnectionBanner(
+                        snapshot: connectionSnapshot,
+                        now: now,
+                      ),
                     ),
                     Expanded(
                       child: LayoutBuilder(
@@ -73,6 +75,7 @@ class NewConversationScreen extends StatelessWidget {
   }
 
   Widget _buildContent(BoxConstraints constraints, double spacing) {
+    final gutter = ChatColumn.gutter(constraints.maxWidth);
     final localNow = now.toLocal();
     final visibleRecent = recentConversations
         .take(recentConversationsPreviewLimit)
@@ -82,7 +85,7 @@ class NewConversationScreen extends StatelessWidget {
       children: [
         Expanded(
           child: SingleChildScrollView(
-            padding: EdgeInsets.only(top: spacing, bottom: 16),
+            padding: EdgeInsets.fromLTRB(gutter, spacing, gutter, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -99,13 +102,15 @@ class NewConversationScreen extends StatelessWidget {
             ),
           ),
         ),
-        ConstrainedBox(
-          constraints: constraints.loosen(),
-          child: ChatComposer(
-            connectionSnapshot: connectionSnapshot,
-            slashCommands: slashCommands,
-            onSubmit: onSubmitMessage,
-            errorText: composerError,
+        ChatColumn(
+          child: ConstrainedBox(
+            constraints: constraints.loosen(),
+            child: ChatComposer(
+              connectionSnapshot: connectionSnapshot,
+              slashCommands: slashCommands,
+              onSubmit: onSubmitMessage,
+              errorText: composerError,
+            ),
           ),
         ),
       ],
