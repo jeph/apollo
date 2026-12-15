@@ -42,10 +42,10 @@ class ApolloMarkdownBody extends StatelessWidget {
     return _section(data);
   }
 
-  Widget _section(String source) => _MarkdownSection(
+  Widget _section(String source, {bool live = false}) => _MarkdownSection(
     data: source,
     selectable: selectable,
-    streaming: streaming,
+    streaming: live,
     onTapLink: onTapLink,
     highlighter: highlighter,
   );
@@ -61,8 +61,12 @@ class _StreamingMarkdown extends StatefulWidget {
 }
 
 class _StreamingMarkdownState extends State<_StreamingMarkdown> {
-  static final _boundary = RegExp(r'\n\r?\n(?=\S)');
+  static final _boundary = RegExp(
+    r'\n\r?\n(?=\S)|^( {0,3}(?:`{3,}|~{3,})[ \t]*)\r?\n',
+    multiLine: true,
+  );
   static final _referenceDefinition = RegExp(r'(?:^|\n)[ ]{0,3}\[[^\]\n]+\]:');
+  static final _content = RegExp(r'\S');
   final _stable = <Widget>[];
   var _start = 0;
   var _hasDefinitions = false;
@@ -109,23 +113,37 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
       return;
     }
 
-    final from = math.max(_start, previousLength - 3);
-    final boundary = _boundary.allMatches(data, from).lastOrNull;
-    if (boundary == null) return;
+    final from = math.max(_start, math.min(lineStart, previousLength - 3));
+    RegExpMatch? previous;
+    RegExpMatch? last;
+    for (final candidate in _boundary.allMatches(data, from)) {
+      previous = last;
+      last = candidate;
+    }
+    if (last == null || _settle(data, last)) return;
+    if (previous != null) _settle(data, previous);
+  }
 
-    // Lists, open fences and HTML blocks can consume their own blank lines.
-    // Only split if the GFM parser itself ended on a top-level blank line.
+  bool _settle(String data, RegExpMatch boundary) {
+    // An open fence consumes the extra blank line. A closed top-level fence
+    // leaves it for the parser to recognize as a separate empty block.
+    final fence = boundary[1] != null;
     final lines = LineSplitter.split(data, _start, boundary.end);
-    final parser = md.BlockParser(
-      lines.map(md.Line.new).toList(growable: false),
-      md.Document(extensionSet: _extensionSet, encodeHtml: false),
-    );
+    final parser = md.BlockParser([
+      for (final line in lines) md.Line(line),
+      if (fence) md.Line(''),
+    ], md.Document(extensionSet: _extensionSet, encodeHtml: false));
     final blocks = parser.parseLines();
-    if (blocks.isEmpty || parser.currentSyntax is! md.EmptyBlockSyntax) return;
-
-    final end = boundary.start + 1;
+    if (blocks.isEmpty || parser.currentSyntax is! md.EmptyBlockSyntax) {
+      return false;
+    }
+    if (fence && parser.previousSyntax is! md.FencedCodeBlockSyntax) {
+      return false;
+    }
+    final end = fence ? boundary.end : boundary.start + 1;
     _stable.add(widget.body._section(data.substring(_start, end)));
     _start = end;
+    return true;
   }
 
   @override
@@ -137,7 +155,11 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
       spacing: ApolloMarkdownBody._blockSpacing,
       children: [
         ..._stable,
-        widget.body._section(_start == 0 ? data : data.substring(_start)),
+        if (_start == 0 || data.indexOf(_content, _start) >= 0)
+          widget.body._section(
+            _start == 0 ? data : data.substring(_start),
+            live: true,
+          ),
       ],
     );
   }
@@ -368,7 +390,13 @@ class _ApolloCodeBlockCardState extends State<_ApolloCodeBlockCard>
     final colors = widget.colors;
     final codeStyle = ApolloTypography.mono(colors).copyWith(height: 20 / 13);
     final highlighted = widget.streaming
-        ? TextSpan(text: widget.code, style: codeStyle)
+        ? TextSpan(
+            text: widget.code,
+            style: ApolloCodeHighlighter.plainStyle(
+              codeStyle,
+              widget.brightness,
+            ),
+          )
         : (widget.highlighter ?? ApolloCodeHighlighter.shared).highlight(
             code: widget.code,
             baseStyle: codeStyle,

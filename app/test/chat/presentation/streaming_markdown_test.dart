@@ -125,6 +125,54 @@ void main() {
       expect(find.text('Other'), findsNothing);
     });
 
+    testWidgets('should keep diagram columns and formatting unchanged when '
+        'more text follows the closing fence', (tester) async {
+      const diagram = '┌──────┐    +---+\n│ link │───▶| B |\n└──────┘    +---+';
+      const block = '```text\n$diagram\n```';
+      TextSpan span() =>
+          tester.widget<Text>(find.text(diagram)).textSpan! as TextSpan;
+      await tester.pumpWidget(_reply('$block\nMore'));
+      final settled = span();
+      await tester.pumpWidget(_reply('$block\nMore detail'));
+      expect(span(), same(settled));
+      await tester.pumpWidget(_reply('$block\nMore detail', streaming: false));
+      final completed = tester.widget<SelectableText>(
+        find.ancestor(
+          of: find.text(diagram),
+          matching: find.byType(SelectableText),
+        ),
+      );
+      expect(completed.textSpan, settled);
+    });
+
+    testWidgets('should highlight only after the matching fence closes even '
+        'without a blank line', (tester) async {
+      const start = '~~~~dart\r\nfinal n = 42;\r\n~~~\r\n';
+      TextSpan code() =>
+          tester.widget<Text>(find.textContaining('final n')).textSpan!
+              as TextSpan;
+      await tester.pumpWidget(_reply(start));
+      expect(code().children, isNull);
+      await tester.pumpWidget(_reply('$start~~~~\r\nNext'));
+      expect(code().children, isNotEmpty);
+      expect(code().toPlainText(), 'final n = 42;\n~~~');
+    });
+
+    testWidgets('should keep text above a bare fence settled and avoid an '
+        'extra gap after the diagram', (tester) async {
+      const opening = 'Diagram\n\n```\n';
+      await tester.pumpWidget(_reply(opening));
+      final title = tester.widget<Text>(find.text('Diagram'));
+      await tester.pumpWidget(_reply('${opening}a -> b'));
+      expect(tester.widget<Text>(find.text('Diagram')), same(title));
+      const closed = '${opening}a -> b\n```\n';
+      await tester.pumpWidget(_reply(closed));
+      final body = find.byType(ApolloMarkdownBody);
+      final size = tester.getSize(body);
+      await tester.pumpWidget(_reply('$closed\n'));
+      expect(tester.getSize(body), size);
+    });
+
     testWidgets('should highlight unchanged code and restore selection on '
         'completion exactly as in a freshly opened message', (tester) async {
       const source = 'Intro\n\n```dart\nfinal n = 42;\n```\n\nDone';

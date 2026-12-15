@@ -182,17 +182,20 @@ final class ApolloCodeHighlighter {
     return _engine.getLanguage(normalized) != null;
   }
 
+  static TextStyle plainStyle(TextStyle base, Brightness brightness) =>
+      base.copyWith(
+        color: brightness == Brightness.dark
+            ? _CatppuccinSyntaxPalette.mocha.text
+            : _CatppuccinSyntaxPalette.latte.text,
+      );
+
   TextSpan highlight({
     required String code,
     required TextStyle baseStyle,
     required Brightness brightness,
     String? language,
   }) {
-    final resolvedBase = baseStyle.copyWith(
-      color: brightness == Brightness.dark
-          ? _CatppuccinSyntaxPalette.mocha.text
-          : _CatppuccinSyntaxPalette.latte.text,
-    );
+    final resolvedBase = plainStyle(baseStyle, brightness);
     final normalized = normalizeLanguageName(language);
     if (code.isEmpty ||
         normalized == null ||
