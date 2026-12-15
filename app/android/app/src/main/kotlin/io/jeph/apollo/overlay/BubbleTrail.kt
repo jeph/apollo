@@ -70,7 +70,6 @@ internal open class BubbleTrail(context: Context) : View(context) {
 
     fun faces(front: BubbleFace, dark: Boolean, threads: List<BubbleFace>, unread: Int = 0) {
         leader = front
-        if (front.id == null) painter.compose.setTint(front.ink(dark))
         if (front.status != BubbleStatus.WORKING) spinner.stop()
         this.dark = dark
         followers = trailFollowers(front, threads).mapIndexed(::Follower).toList()
@@ -287,11 +286,6 @@ internal open class BubbleTrail(context: Context) : View(context) {
         ).apply {
             setBounds(-BUBBLE_RADIUS, -BUBBLE_RADIUS, BUBBLE_RADIUS, BUBBLE_RADIUS)
         }
-        val compose = requireNotNull(
-            AppCompatResources.getDrawable(context, R.drawable.ic_new_conversation)
-        ).mutate().apply {
-            setBounds(-BUBBLE_RADIUS, -BUBBLE_RADIUS, BUBBLE_RADIUS, BUBBLE_RADIUS)
-        }
         private val radius = BUBBLE_RADIUS.toFloat()
         private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -311,23 +305,17 @@ internal open class BubbleTrail(context: Context) : View(context) {
                 disc.color = face.fill(dark, launcherFill)
                 drawCircle(0f, 0f, radius, disc)
                 drawCircle(0f, 0f, radius, rim)
-                drawContent(this, face)
+                if (face == BubbleFace.LAUNCHER) {
+                    logo.draw(this)
+                } else {
+                    text.color = face.ink(dark)
+                    text.typeface = Typeface.DEFAULT
+                    text.textSize = face.textSize
+                    drawText(face.glyph, 0f, -(text.ascent() + text.descent()) / 2, text)
+                }
                 if (face !== leader) return@withTranslation
                 if (face.status == BubbleStatus.WORKING) spinner.draw(this, 0f, 0f, radius)
                 if (badge.isNotEmpty()) drawBadge(this)
-            }
-        }
-
-        private fun drawContent(canvas: Canvas, face: BubbleFace) {
-            when (face.id) {
-                "" -> logo.draw(canvas)
-                null -> compose.draw(canvas)
-                else -> {
-                    text.color = face.ink(dark)
-                    text.typeface = Typeface.DEFAULT
-                    text.textSize = BubbleFace.GLYPH_SIZE
-                    canvas.drawText(face.glyph, 0f, -(text.ascent() + text.descent()) / 2, text)
-                }
             }
         }
 

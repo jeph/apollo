@@ -13,7 +13,6 @@ import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dar
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
-import 'package:apollo/chat/presentation/chat_header_icons.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
@@ -256,14 +255,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ),
               ),
             ),
-            if (widget.onOpenSettings case final open?
-                when widget.sidebar || widget.onCloseMenu != null)
-              SafeArea(
-                top: false,
-                child: _SidebarFooter(
-                  connection: widget.chatController.connectionSnapshot.state,
-                  onOpenSettings: open,
-                ),
+            if (widget.onOpenSettings case final open? when isDesktop)
+              _DesktopFooter(
+                connection: widget.chatController.connectionSnapshot.state,
+                onOpenSettings: open,
               ),
           ],
         );
@@ -439,11 +434,28 @@ class _ConversationsHeader extends StatelessWidget {
     }
     final heading = ApolloTypography.heading(colors);
     return SizedBox(
-      height: 56,
+      height: 60,
       child: Padding(
-        padding: EdgeInsets.only(left: sidebar ? 22 : 24, right: 14),
+        padding: EdgeInsets.fromLTRB(
+          onCloseMenu != null
+              ? 14
+              : sidebar
+              ? 22
+              : 24,
+          6,
+          14,
+          0,
+        ),
         child: Row(
           children: [
+            if (onCloseMenu case final close?) ...[
+              ApolloRoundIconButton(
+                tooltip: 'Close conversations',
+                onPressed: close,
+                icon: const Icon(Icons.close_rounded),
+              ),
+              const SizedBox(width: 8),
+            ],
             Expanded(
               child: sidebar || onCloseMenu != null
                   ? FittedBox(
@@ -464,19 +476,18 @@ class _ConversationsHeader extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
             ),
-            if (!sidebar && onOpenSettings != null) ...[
+            if (onOpenSettings case final openSettings?) ...[
               const SizedBox(width: 8),
-              NewConversationButton(onPressed: onStartNewConversation),
-              const SizedBox(width: 8),
+              if (!sidebar) ...[
+                ApolloRoundIconButton(
+                  tooltip: 'New conversation',
+                  onPressed: onStartNewConversation,
+                  icon: const Icon(Icons.add_comment_outlined),
+                ),
+                const SizedBox(width: 8),
+              ],
+              UpdateSettingsButton(onPressed: openSettings),
             ],
-            if (onCloseMenu case final close?)
-              ApolloRoundIconButton(
-                tooltip: 'Close conversations',
-                onPressed: close,
-                icon: const Icon(Icons.close_rounded),
-              )
-            else if (onOpenSettings case final open? when !sidebar)
-              UpdateSettingsButton(onPressed: open),
           ],
         ),
       ),
@@ -484,7 +495,7 @@ class _ConversationsHeader extends StatelessWidget {
   }
 }
 
-class _SidebarFooter extends StatelessWidget {
+class _DesktopFooter extends StatelessWidget {
   const new({required this.connection, required this.onOpenSettings});
 
   final ChatGatewayConnectionState connection;
@@ -1141,7 +1152,6 @@ class _EmptyConversationsMessage extends StatelessWidget {
               width: 240,
               child: ApolloButton(
                 label: 'New conversation',
-                icon: const ChatHeaderIcon.compose(),
                 variant: ApolloButtonVariant.soft,
                 onPressed: onStartNewConversation,
               ),

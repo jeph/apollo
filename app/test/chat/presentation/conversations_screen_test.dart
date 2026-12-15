@@ -8,7 +8,6 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
-import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
@@ -637,10 +636,7 @@ void main() {
       await tester.pump(halfTransition);
       expect(tester.getRect(list).left, inExclusiveRange(-390, 0));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.descendant(of: list, matching: find.byType(TextField)),
-        'My search',
-      );
+      await tester.enterText(find.byType(TextField), 'My search');
       await tap(tester, find.byTooltip('Settings'));
       expect(find.text('Settings'), findsOneWidget);
       await back(tester);
@@ -753,17 +749,7 @@ void main() {
       await tap(tester, find.text('Dinner plans'));
       await tester.enterText(input, 'Before 9');
       await tap(tester, find.byTooltip('Conversations'));
-      final close = find.byTooltip('Close conversations');
-      final menu = find.byType(ChatMenuButton);
-      final anchor = tester.getCenter(menu);
-      expect(menu.hitTestable(), findsNothing);
-      expect(tester.getCenter(close).dy, anchor.dy);
-      expect(
-        tester.getCenter(close).dx,
-        greaterThan(tester.getCenter(list).dx),
-      );
-      await tap(tester, close);
-      expect(tester.getCenter(menu.hitTestable()), anchor);
+      await tap(tester, find.byTooltip('Close conversations'));
       expect(find.text('Before 9'), findsOneWidget);
       await back(tester);
       expect(find.text('Ask anything'), findsOneWidget);
@@ -824,65 +810,51 @@ void main() {
     );
 
     testWidgets(
-      'should move the menu with the desktop pane and centre the chat',
+      'should keep the desktop menu fixed opposite the new chat button',
       (tester) async {
         seedThreads();
         await launch(tester, const Size(1440, 900));
-        final menu = find.byType(ChatMenuButton).hitTestable();
+        final menu = find.byIcon(Icons.menu_rounded);
+        final pointer = tester.getCenter(menu);
         final dinner = find.byKey(const ValueKey('conversation-row-Dinner'));
         await tap(tester, dinner);
-        final newChat = find.byTooltip('New conversation');
-        final pane = find.ancestor(of: input, matching: find.byType(Scaffold));
-        final openMenu = tester.getCenter(menu);
-        final composer = find.byType(ChatComposer);
-        final openComposer = tester.getRect(composer);
-        final inset = 1440 - tester.getCenter(newChat).dx;
-        final title = find.descendant(
-          of: pane,
-          matching: find.text('Dinner plans'),
-        );
+        final newChat = tester.getCenter(find.byTooltip('New conversation'));
+        expect(pointer.dy, newChat.dy);
+        expect(pointer.dx, lessThan(newChat.dx));
+        final chat = find.ancestor(of: input, matching: find.byType(Scaffold));
+        final column = tester.getRect(chat);
+        expect(pointer.dx, greaterThan(column.left));
+        expect(newChat.dx, lessThan(column.right));
+        expect(pointer.dx - column.left, column.right - newChat.dx);
+        expect(tester.getRect(list).right, lessThanOrEqualTo(column.left));
+        expect(find.byTooltip('Close conversations'), findsNothing);
 
-        void expectAligned() {
-          final bounds = tester.getRect(pane);
-          final button = tester.getCenter(menu);
-          expect(button.dx - bounds.left, closeTo(inset, 0.01));
-          expect(button.dy, tester.getCenter(newChat).dy);
-          final centre = closeTo(bounds.center.dx, 0.01);
-          expect(
-            bounds.right - tester.getCenter(newChat).dx,
-            closeTo(inset, 0.01),
-          );
-          expect(tester.getCenter(title).dx, centre);
-          expect(tester.getCenter(composer).dx, centre);
-          expect(find.byTooltip('Close conversations'), findsNothing);
+        Future<void> toggle() async {
+          await tester.tapAt(pointer);
+          await tester.pump();
+          await tester.pump(halfTransition);
+          expect(tester.getCenter(menu.hitTestable()), pointer);
+          expect(tester.getRect(chat), column);
+          await tester.pumpAndSettle();
+          expect(tester.getCenter(menu.hitTestable()), pointer);
+          expect(tester.getCenter(find.byTooltip('New conversation')), newChat);
+          expect(tester.getRect(chat), column);
         }
 
-        expectAligned();
-        expect(openMenu.dx, greaterThan(tester.getRect(list).right));
-        await tester.tap(menu);
-        await tester.pump();
-        await tester.pump(ChatWorkspace.sidebarDuration ~/ 2);
-        expectAligned();
-        expect(tester.getCenter(menu).dx, inExclusiveRange(inset, openMenu.dx));
-        await tester.pumpAndSettle();
+        await toggle();
         expect(list, findsNothing);
-        expectAligned();
-        expect(tester.getCenter(menu).dx, inset);
-        expect(tester.getSize(composer), openComposer.size);
-        expect(tester.getRect(composer).left, greaterThan(inset));
-        await tap(tester, menu);
-        expect(tester.getCenter(menu), openMenu);
-        expect(tester.getRect(composer), openComposer);
+        await toggle();
+        expect(list, findsOneWidget);
 
-        tester.view.physicalSize = const Size(800, 680);
+        tester.view.physicalSize = const Size(1298, 680);
         await tester.pumpAndSettle();
-        expectAligned();
-        expect(tester.getRect(list).right, lessThan(tester.getRect(pane).left));
-        tester.view.physicalSize = const Size(799, 680);
+        expect(tester.getRect(list).right, lessThan(tester.getRect(chat).left));
+        expect(find.byTooltip('Close conversations'), findsNothing);
+        tester.view.physicalSize = const Size(1297, 680);
         await tester.pumpAndSettle();
         expect(list, findsNothing);
         await tap(tester, menu);
-        expect(menu, findsNothing);
+        expect(menu.hitTestable(), findsNothing);
         await tap(tester, find.byTooltip('Close conversations'));
         expect(list, findsNothing);
       },
@@ -894,11 +866,11 @@ void main() {
       (tester) async {
         await launch(tester, const Size(420, 600));
         await tester.enterText(input, 'Keep this draft');
-        final menu = find.byType(ChatMenuButton);
+        final menu = find.byIcon(Icons.menu_rounded);
         final pointer = tester.getCenter(menu);
         await tester.tap(menu);
         await tester.pump();
-        await tester.pump(ChatWorkspace.sidebarDuration ~/ 2);
+        await tester.pump(halfTransition);
         expect(tester.getRect(list).left, lessThan(0));
         await tester.pumpAndSettle();
         expect(menu.hitTestable(), findsNothing);
@@ -922,7 +894,7 @@ void main() {
       seedThreads();
       await launch(tester, const Size(390, 844));
       await tap(tester, find.text('Dinner plans'));
-      final menu = find.byType(ChatMenuButton);
+      final menu = find.byIcon(Icons.menu_rounded);
       final chat = find.ancestor(of: input, matching: find.byType(Scaffold));
       Offset menuPosition() => tester.getCenter(menu) - tester.getTopLeft(chat);
       final position = menuPosition();
@@ -992,31 +964,40 @@ void main() {
       expect(find.text('Retry later'), findsNothing);
     });
 
-    testWidgets('should dismiss the drawer on selection, outside tap or Back', (
-      tester,
-    ) async {
-      seedThreads();
-      await launch(tester, const Size(720, 900));
-      final menu = find.byType(ChatMenuButton);
-      final anchor = tester.getCenter(menu);
-      await tap(tester, menu);
-      expect(tester.getRect(list).contains(anchor), isTrue);
-      expect(tester.getRect(list).right, lessThan(720));
-      await tap(tester, find.byKey(const ValueKey('conversation-row-Dinner')));
-      expect(list, findsNothing);
-      expect(tester.getCenter(menu), anchor);
-      await tester.enterText(input, 'For four');
-      await tap(tester, menu);
-      await tester.tapAt(const Offset(690, 400));
-      await tester.pumpAndSettle();
-      expect(list, findsNothing);
-      await tap(tester, menu);
-      await back(tester);
-      expect(list, findsNothing);
-      expect(find.text('For four'), findsOneWidget);
-      await back(tester);
-      expect(find.text('Ask anything'), findsOneWidget);
-    });
+    testWidgets(
+      'should unwind tablet selections before sliding the menu away',
+      (tester) async {
+        seedThreads();
+        await launch(tester, const Size(720, 900));
+        await tester.tap(find.byTooltip('Expand sidebar'));
+        await tester.pump();
+        await tester.pump(halfTransition);
+        expect(tester.getRect(list).left, inExclusiveRange(-288, 0));
+        await tester.pumpAndSettle();
+        final dinner = find.byKey(const ValueKey('conversation-row-Dinner'));
+        await tap(tester, dinner);
+        await tester.enterText(input, 'For four');
+        await tap(tester, find.byKey(const ValueKey('conversation-row-Lease')));
+        await tap(tester, dinner);
+        expect(find.text('For four'), findsOneWidget);
+        await tap(tester, dinner);
+        await back(tester);
+        expect(find.text('Lease renewal'), findsNWidgets(2));
+        await back(tester);
+        expect(find.text('Ask anything'), findsOneWidget);
+        expect(list, findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(halfTransition);
+        expect(tester.getRect(list).left, inExclusiveRange(-288, 0));
+        await tester.pumpAndSettle();
+        expect(list, findsNothing);
+        expect(
+          tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+          isFalse,
+        );
+      },
+    );
 
     testWidgets('should skip deleted threads on Back across a resize', (
       tester,
@@ -1047,9 +1028,13 @@ void main() {
         tester.view.physicalSize = const Size(600, 680);
         await tester.pumpAndSettle();
         expect(list, findsNothing);
-        await tap(tester, find.byTooltip('Conversations'));
-        expect(find.byType(ChatMenuButton).hitTestable(), findsNothing);
-        await tester.tap(find.byTooltip('Close conversations'));
+        await tester.tap(find.byTooltip('Expand sidebar'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(list).right,
+          lessThan(tester.getRect(input).left),
+        );
+        await tester.tap(find.byTooltip('Collapse sidebar'));
         await tester.pumpAndSettle();
         tester.view.physicalSize = const Size(799, 680);
         await tester.pumpAndSettle();
@@ -1070,10 +1055,9 @@ void main() {
       await launch(tester, const Size(1366, 768));
       await tester.tap(find.byTooltip('Collapse sidebar'));
       await tester.pumpAndSettle();
-      final column = find.byType(ChatComposer);
+      final column = find.ancestor(of: input, matching: find.byType(Scaffold));
       expect(tester.getCenter(column).dx, 683);
       expect(tester.getSize(column).width, 720);
-      expect(tester.getCenter(find.byType(ChatMenuButton)).dx, lessThan(50));
     });
 
     testWidgets(
@@ -1089,39 +1073,40 @@ void main() {
       },
     );
 
-    testWidgets('should unfold an open drawer and keep chat clear of a hinge', (
-      tester,
-    ) async {
-      await launch(tester, const Size(390, 600));
-      await tester.tap(find.byTooltip('Conversations'));
-      await tester.pumpAndSettle();
-      tester.view
-        ..physicalSize = const Size(890, 626)
-        ..displayFeatures = const [
-          ui.DisplayFeature(
-            bounds: Rect.fromLTWH(432, 0, 26, 626),
-            type: ui.DisplayFeatureType.hinge,
-            state: ui.DisplayFeatureState.postureHalfOpened,
-          ),
-        ];
-      await tester.pumpAndSettle();
-      expect(tester.getRect(list).right, 432);
-      expect(tester.getRect(input).left, greaterThanOrEqualTo(458));
-      expect(
-        tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
-        isFalse,
-      );
+    testWidgets(
+      'should replace an open list route and keep chat clear of a hinge',
+      (tester) async {
+        await launch(tester, const Size(390, 600));
+        await tester.tap(find.byTooltip('Conversations'));
+        await tester.pumpAndSettle();
+        tester.view
+          ..physicalSize = const Size(890, 626)
+          ..displayFeatures = const [
+            ui.DisplayFeature(
+              bounds: Rect.fromLTWH(432, 0, 26, 626),
+              type: ui.DisplayFeatureType.hinge,
+              state: ui.DisplayFeatureState.postureHalfOpened,
+            ),
+          ];
+        await tester.pumpAndSettle();
+        expect(tester.getRect(list).right, 432);
+        expect(tester.getRect(input).left, greaterThanOrEqualTo(458));
+        expect(
+          tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+          isFalse,
+        );
 
-      final menu = find.byType(ChatMenuButton);
-      final bounds = tester.getRect(menu);
-      expect(bounds.left, greaterThanOrEqualTo(458));
-      await tap(tester, menu);
-      expect(list, findsNothing);
-      expect(tester.getRect(menu), bounds);
-      await tap(tester, menu);
-      expect(tester.getRect(list).right, 432);
-      expect(tester.getRect(menu), bounds);
-    });
+        final menu = find.byIcon(Icons.menu_rounded);
+        final bounds = tester.getRect(menu);
+        expect(bounds.left, greaterThanOrEqualTo(458));
+        await tap(tester, menu);
+        expect(list, findsNothing);
+        expect(tester.getRect(menu), bounds);
+        await tap(tester, menu);
+        expect(tester.getRect(list).right, 432);
+        expect(tester.getRect(menu), bounds);
+      },
+    );
 
     testWidgets(
       'should keep the sidebar available when leaving Inbox for a new chat',
@@ -1185,8 +1170,6 @@ void main() {
   });
   group('ConversationsScreen', () {
     setUp(usePhoneSize);
-    Finder inList(Finder target) =>
-        find.descendant(of: find.byType(ConversationsScreen), matching: target);
     late TestChatStack stack;
 
     setUp(() async {
@@ -1340,18 +1323,12 @@ void main() {
         expect(find.text('Today'), findsOneWidget);
         expect(find.text('Yesterday'), findsOneWidget);
         expect(find.text('Earlier'), findsOneWidget);
-        expect(inList(find.text('Dinner on Saturday')), findsOneWidget);
-        expect(
-          inList(find.text('Booking a table at Via Tessa')),
-          findsOneWidget,
-        );
-        expect(inList(find.text('Sprinkler schedule')), findsOneWidget);
-        expect(
-          inList(find.text('Zone 3 now runs at 6:00 AM.')),
-          findsOneWidget,
-        );
-        expect(inList(find.text('Lease renewal questions')), findsOneWidget);
-        expect(inList(find.text('7:20 PM')), findsOneWidget);
+        expect(find.text('Dinner on Saturday'), findsOneWidget);
+        expect(find.text('Booking a table at Via Tessa'), findsOneWidget);
+        expect(find.text('Sprinkler schedule'), findsOneWidget);
+        expect(find.text('Zone 3 now runs at 6:00 AM.'), findsOneWidget);
+        expect(find.text('Lease renewal questions'), findsOneWidget);
+        expect(find.text('7:20 PM'), findsOneWidget);
 
         stack.gatewayClient.emitEvent(
           ChatDeltaEvent(
@@ -1362,28 +1339,27 @@ void main() {
         );
         await settleLiveStreams(tester, settleAnimations: false);
         expect(
-          inList(find.text('Booking a table at Via Tessa for two')),
+          find.text('Booking a table at Via Tessa for two'),
           findsOneWidget,
         );
-        expect(inList(find.text('Wed')), findsOneWidget);
-        expect(inList(find.text('Mon')), findsOneWidget);
+        expect(find.text('Wed'), findsOneWidget);
+        expect(find.text('Mon'), findsOneWidget);
 
-        final search = inList(find.byType(TextField));
-        await tester.enterText(search, 'zone 3');
+        await tester.enterText(find.byType(TextField), 'zone 3');
         await tester.pump();
-        expect(inList(find.text('Sprinkler schedule')), findsOneWidget);
-        expect(inList(find.text('Dinner on Saturday')), findsNothing);
-        expect(inList(find.text('Lease renewal questions')), findsNothing);
+        expect(find.text('Sprinkler schedule'), findsOneWidget);
+        expect(find.text('Dinner on Saturday'), findsNothing);
+        expect(find.text('Lease renewal questions'), findsNothing);
 
-        await tester.enterText(search, 'does-not-exist');
+        await tester.enterText(find.byType(TextField), 'does-not-exist');
         await tester.pump();
         expect(find.text('No matching conversations'), findsOneWidget);
 
         await tester.tap(find.byTooltip('Clear search'));
         await tester.pump();
-        expect(inList(find.text('Lease renewal questions')), findsOneWidget);
+        expect(find.text('Lease renewal questions'), findsOneWidget);
 
-        await tester.tap(inList(find.text('Sprinkler schedule')));
+        await tester.tap(find.text('Sprinkler schedule'));
         await settleLiveStreams(tester);
 
         expect(find.byType(ConversationsScreen), findsNothing);
@@ -1415,11 +1391,11 @@ void main() {
         await settleLiveStreams(tester);
 
         final disc = find.descendant(
-          of: inList(find.byType(ConversationAvatar)),
+          of: find.byType(ConversationAvatar),
           matching: find.byType(DecoratedBox),
         );
         final original = tester.widget<DecoratedBox>(disc).decoration;
-        expect(inList(find.text('🚋')), findsOneWidget);
+        expect(find.text('🚋'), findsOneWidget);
         await tester.longPress(
           find.byKey(const ValueKey<String>('conversation-row-conv-1')),
         );
@@ -1460,8 +1436,8 @@ void main() {
         await settleLiveStreams(tester);
 
         expect(find.byType(AlertDialog), findsNothing);
-        expect(inList(find.text('Lisbon Spring 🇵🇹')), findsOneWidget);
-        expect(inList(find.text('🚋')), findsOneWidget);
+        expect(find.text('Lisbon Spring 🇵🇹'), findsOneWidget);
+        expect(find.text('🚋'), findsOneWidget);
         expect(tester.widget<DecoratedBox>(disc).decoration, original);
         expect(
           stack.gatewayClient.renameRequests.last,
@@ -1564,16 +1540,14 @@ void main() {
 
         expect(find.text('Conversations'), findsOneWidget);
         expect(
-          tester.getCenter(inList(find.text('👩🏽‍🚀'))),
+          tester.getCenter(find.text('👩🏽‍🚀')),
           offsetMoreOrLessEquals(
-            tester.getCenter(inList(find.byType(ConversationAvatar))),
+            tester.getCenter(find.byType(ConversationAvatar)),
           ),
         );
         expect(find.bySemanticsLabel(RegExp('👩🏽‍🚀')), findsNothing);
         expect(
-          inList(
-            find.bySemanticsLabel(RegExp('A very long conversation title')),
-          ),
+          find.bySemanticsLabel(RegExp('A very long conversation title')),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);

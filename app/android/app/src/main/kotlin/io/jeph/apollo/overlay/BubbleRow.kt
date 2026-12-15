@@ -123,7 +123,7 @@ internal class BubbleRow(context: Context) : LinearLayout(context) {
             bind(model)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, BubbleFace.GLYPH_SIZE)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, model.textSize)
             setTextColor(model.ink(dark))
             background = bubbleBackground(model)
         }
@@ -143,13 +143,14 @@ internal class BubbleRow(context: Context) : LinearLayout(context) {
             setColor(fill)
             setStroke(bubblePixels(1), rim)
         }
-        val icon = when (model.id) {
-            "" -> AppCompatResources.getDrawable(context, R.drawable.ic_launcher_foreground)
-            null -> AppCompatResources.getDrawable(context, R.drawable.ic_new_conversation)
-                ?.mutate()?.apply { setTint(model.ink(dark)) }
-            else -> null
+        val face = if (model.id == "") {
+            val logo = requireNotNull(
+                AppCompatResources.getDrawable(context, R.drawable.ic_launcher_foreground)
+            )
+            LayerDrawable(arrayOf(disc, logo))
+        } else {
+            disc
         }
-        val face = if (icon == null) disc else LayerDrawable(arrayOf(disc, icon))
         return RippleDrawable(ColorStateList.valueOf(rim), face, null)
     }
 }

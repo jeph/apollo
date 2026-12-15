@@ -23,8 +23,7 @@ select { height: 35px; padding: 0 9px; }
 
 #desktop {
   --rail: #191926;
-  --side: clamp(288px, 34cqw, 328px);
-  --slide: 220ms cubic-bezier(.645, .045, .355, 1);
+  --side: clamp(288px, 50cqw - 361px, 328px);
   --meta: color-mix(in srgb, var(--ink-2) 86%, var(--ink-3));
   container-type: inline-size;
   width: min(1500px, 100%); height: clamp(620px, 100dvh - 130px, 860px);
@@ -46,7 +45,7 @@ select { height: 35px; padding: 0 9px; }
 .brand { gap: 9px; letter-spacing: -.6px; font-size: 17px; }
 .brand::before { content: ''; width: 24px; height: 24px; background: url(../../app/assets/branding/apollo_dark.png) center / contain no-repeat; }
 [data-theme=light] .brand::before { background-image: url(../../app/assets/branding/apollo_light.png); }
-.heading { flex: none; height: 56px; padding: 0 14px; gap: 8px; border-bottom: 1px solid var(--line); }
+.heading { flex: none; width: min(720px, 100%); margin-inline: auto; height: 56px; padding: 0 14px; gap: 8px; border-bottom: 1px solid var(--line); }
 #desktop :is(.heading, .overlay-head) .glyph { width: 40px; height: 40px; border-radius: 50%; background: var(--sunk); color: var(--ink); }
 .overlay-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; height: 56px; border-bottom: 1px solid var(--line); }
 #desktop #close-sidebar { display: none; }
@@ -58,8 +57,8 @@ h1 { flex: 1; text-align: center; font-size: 15px; font-weight: 600; letter-spac
 .win-buttons i:first-child { height: 1px; border-width: 1px 0 0; }
 #desktop .win-buttons .ic { stroke-width: 1.4; }
 
-.workspace { flex: 1; display: flex; position: relative; min-height: 0; overflow: hidden; }
-aside { display: flex; flex: none; flex-direction: column; position: relative; z-index: 1; width: min(var(--side), 100%); border-right: 1px solid var(--line); background: var(--rail); transition: margin-left var(--slide), box-shadow var(--slide); }
+.workspace { flex: 1; display: flex; position: relative; min-height: 0; }
+aside { display: flex; flex-direction: column; position: absolute; inset: -56px auto 0 0; z-index: 1; width: var(--side); border-right: 1px solid var(--line); background: var(--rail); }
 .lookup, .mail { padding: 0 13px; gap: 10px; margin: 16px 16px 0; border-radius: 13px; }
 .lookup { flex: none; height: 38px; background: var(--bg); border: 1px solid var(--line-2); color: var(--ink-2); font-size: 13px; }
 .lookup:focus-within { outline: 2px solid var(--accent); }
@@ -84,8 +83,7 @@ time { color: var(--meta); font-size: 12px; font-weight: 500; line-height: 21px;
 aside footer { padding: 11px 18px 11px 28px; gap: 9px; font-size: 13px; border-top: 1px solid var(--line); }
 #status { color: var(--meta); font-size: 12px; }
 aside footer button { margin-left: auto; }
-.closed aside { margin-left: calc(-1 * var(--side)); }
-@media (prefers-reduced-motion: reduce) { #desktop { --slide: 0s; } }
+.closed aside { display: none; }
 
 .pane { min-width: 0; display: flex; flex: 1; flex-direction: column; }
 .scrollpane { flex: 1; }
@@ -168,10 +166,11 @@ dd { gap: 7px; color: var(--ink-2); }
 .code-entry { color: var(--ink-2); justify-content: space-between; border: 1px solid var(--accent); background: var(--raise); }
 .pair-form small { justify-content: center; gap: 6px; margin-top: 20px; color: var(--ink-2); }
 
-@container (width < 800px) {
-  aside { position: absolute; inset: 0 auto 0 0; }
-  #desktop:not(.closed) aside { box-shadow: 400px 0 0 400px var(--scrim); }
+@container (width < 1298px) {
+  aside { width: min(328px, 100%); box-shadow: 650px 0 0 650px var(--scrim); }
   #desktop #close-sidebar { display: grid; }
+}
+@container (width < 800px) {
   .welcome { display: none; }
   .pair-form { width: min(390px, 100% - 48px); }
   .greeting .disc { top: -155px; right: -50px; }

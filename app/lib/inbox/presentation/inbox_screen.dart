@@ -127,23 +127,27 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
       _scheduleRead();
     }
     return Scaffold(
-      body: ChatPane(
-        header: ChatTopBar(
-          title: 'Inbox',
-          onOpenMenu: widget.onOpenMenu,
-          onStartNewConversation: widget.onStartNewConversation,
-        ),
-        child: SafeArea(
-          top: false,
-          child: widget.cards.isEmpty
-              ? Center(
-                  child: Text(
-                    'No messages from Hermes yet',
-                    style: ApolloTypography.rowValue(context.apolloColors),
-                  ),
-                )
-              : _buildList(),
-        ),
+      body: Column(
+        children: [
+          ChatTopBar(
+            title: 'Inbox',
+            onOpenMenu: widget.onOpenMenu,
+            onStartNewConversation: widget.onStartNewConversation,
+          ),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: widget.cards.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No messages from Hermes yet',
+                        style: ApolloTypography.rowValue(context.apolloColors),
+                      ),
+                    )
+                  : _buildList(),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -22,11 +22,11 @@ function showSidebar(open) {
   desktop.classList.toggle('closed', !open);
   sidebar.setAttribute('aria-expanded', open);
   desktop.querySelector('.pane').inert = open && compact;
-  desktop.querySelector('aside').inert = !open;
+  desktop.querySelector('.heading').inert = open && compact;
 }
 
 new ResizeObserver(([entry]) => {
-  const narrow = entry.contentRect.width < 800;
+  const narrow = entry.contentRect.width < 1298;
   if (compact === narrow) return;
   compact = narrow;
   showSidebar(!compact);

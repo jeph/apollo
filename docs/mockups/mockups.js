@@ -137,35 +137,9 @@ function overlayScreens() {
   }
 }
 
-function conversationMenus() {
-  for (const head of document.querySelectorAll(".screen > .page-head, .side > .page-head")) {
-    const screen = head.closest(".screen");
-    const settings = head.querySelector('[href="#i-tune"]')?.closest("button");
-    if (!settings) continue;
-    const footer = document.createElement("div");
-    footer.className = "sidebar-footer";
-    footer.innerHTML = '<span class="dot"></span>Online';
-    footer.append(settings);
-    if (screen.classList.contains("wide")) {
-      head.parentElement.append(footer);
-      continue;
-    }
-    const drawer = document.createElement("div");
-    drawer.className = "conversation-drawer";
-    const parts = [...screen.children].filter(el => !el.matches(".sb, .home"));
-    drawer.append(...parts, footer);
-    head.insertAdjacentHTML('beforeend', '<button class="rb" aria-label="Close conversations"><svg class="ic"><use href="#i-x"/></svg></button>');
-    const chat = document.createElement("div");
-    chat.className = "main";
-    chat.append(...lift("s06-chat"));
-    screen.querySelector(".home").before(chat, drawer);
-  }
-}
-
 sharedPieces();
 sampleQr();
 derivedScreens();
 foldScreens();
 overlayScreens();
-conversationMenus();
 statusBars();

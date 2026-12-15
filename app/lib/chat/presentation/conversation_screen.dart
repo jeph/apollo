@@ -426,15 +426,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final media = MediaQuery.of(context);
     final compactInput = ChatTopBar.compactInput(media);
     return Scaffold(
-      body: ChatPane(
-        header: compactInput
-            ? SizedBox(height: media.padding.top)
-            : ChatTopBar(
-                onOpenMenu: onOpenMenu,
-                title: title,
-                onStartNewConversation: widget.onStartNewConversation,
-              ),
-        child: _buildBody(rows, compactInput: compactInput),
+      body: Column(
+        children: [
+          if (compactInput)
+            SizedBox(height: media.padding.top)
+          else
+            ChatTopBar(
+              onOpenMenu: onOpenMenu,
+              title: title,
+              onStartNewConversation: widget.onStartNewConversation,
+            ),
+          Expanded(child: _buildBody(rows, compactInput: compactInput)),
+        ],
       ),
     );
   }
