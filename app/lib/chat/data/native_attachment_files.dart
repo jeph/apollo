@@ -142,6 +142,36 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     }
   }
 
+  Future<bool> saveVideo(ChatAttachment video, File source) async {
+    if (downloadsDirectory case final resolve?) {
+      final directory = await resolve();
+      if (directory == null) {
+        throw const FileSystemException('Downloads folder unavailable');
+      }
+      await _saveDownload(directory, video.name, (target) async {
+        await source.openRead().pipe(target.openWrite());
+      });
+      return true;
+    }
+    if (_picker.supportsSaveFileFromStream) {
+      final destination = await _withPicker(
+        () => _picker.saveFileFromStream(
+          fileName: video.name,
+          mimeType: video.mimeType,
+          data: source.openRead().map(
+            (chunk) => chunk is Uint8List ? chunk : Uint8List.fromList(chunk),
+          ),
+        ),
+      );
+      return destination != null;
+    }
+    return await save(
+      name: video.name,
+      mimeType: video.mimeType,
+      bytes: await source.readAsBytes(),
+    );
+  }
+
   @override
   Future<bool> save({
     required String name,
@@ -153,7 +183,11 @@ final class NativeAttachmentFiles implements AttachmentFiles {
       if (directory == null) {
         throw const FileSystemException('Downloads folder unavailable');
       }
-      await _saveDownload(directory, name, bytes);
+      await _saveDownload(
+        directory,
+        name,
+        (target) => target.writeAsBytes(bytes, flush: true),
+      );
       return true;
     }
     final destination = await _withPicker(
@@ -166,7 +200,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
 Future<void> _saveDownload(
   Directory directory,
   String name,
-  Uint8List bytes,
+  Future<void> Function(File) write,
 ) async {
   if (!isSafeAttachmentName(name)) {
     throw const FileSystemException('Invalid attachment name');
@@ -184,7 +218,7 @@ Future<void> _saveDownload(
       continue;
     }
     try {
-      await file.writeAsBytes(bytes, flush: true);
+      await write(file);
       return;
     } on FileSystemException {
       await file.delete();

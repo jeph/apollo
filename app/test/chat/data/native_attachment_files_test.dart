@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:apollo/chat/data/native_attachment_files.dart';
 import 'package:apollo/chat/data/system_chat_clock.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
@@ -68,6 +69,39 @@ void main() {
         ]),
       );
     });
+
+    test(
+      'should save cached movies without replacing another download',
+      () async {
+        const movie = ChatAttachment(
+          id: '0123456789abcdef0123456789abcdef',
+          name: 'clip.mov',
+          mimeType: 'video/quicktime',
+          sizeBytes: 3,
+        );
+        final source = await File.fromUri(root.uri.resolve('movie'))
+            .writeAsBytes([1, 2, 3]);
+        final files = NativeAttachmentFiles(
+          FilePickerPlatform.instance,
+          camera: ImagePicker(),
+          clock: const SystemChatClock(),
+          clearTemporaryFiles: false,
+          downloadsDirectory: () async => downloads,
+          screenshot: null,
+        );
+        await save(downloads, movie.name, [4]);
+        await files.saveVideo(movie, source);
+        expect(
+          await File.fromUri(downloads.uri.resolve('clip (1).mov'))
+              .readAsBytes(),
+          [1, 2, 3],
+        );
+        expect(
+          await File.fromUri(downloads.uri.resolve('clip.mov')).readAsBytes(),
+          [4],
+        );
+      },
+    );
 
     test('should reject filenames outside Downloads', () async {
       await expectLater(
