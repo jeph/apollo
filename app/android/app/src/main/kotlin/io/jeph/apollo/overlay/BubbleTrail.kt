@@ -26,7 +26,6 @@ import kotlin.math.hypot
 private const val HOLD_DELAY_MS = 100L
 private const val MILLIS_PER_SECOND = 1_000
 private const val MAX_FRAME_MS = 64L
-private const val MAX_FOLLOWERS = 2
 private const val TARGET_REVEAL_MS = 150L
 private const val TARGET_ACTIVE_FRACTION = 0.9f
 private const val TARGET_BOTTOM_INSET = 100f
@@ -45,7 +44,6 @@ internal open class BubbleTrail(context: Context) : View(context) {
     private var followers = emptyList<Follower>()
     private var leader = BubbleFace.LAUNCHER
     private var dark = false
-    private var wholeStack = false
     private var badge = ""
     private var centerX = 0f
     private var centerY = 0f
@@ -70,22 +68,12 @@ internal open class BubbleTrail(context: Context) : View(context) {
         }
     }
 
-    fun faces(
-        front: BubbleFace,
-        dark: Boolean,
-        threads: List<BubbleFace>? = null,
-        unread: Int = 0
-    ) {
+    fun faces(front: BubbleFace, dark: Boolean, threads: List<BubbleFace>, unread: Int = 0) {
         leader = front
         if (front.id == null) painter.compose.setTint(front.ink(dark))
         if (front.status != BubbleStatus.WORKING) spinner.stop()
         this.dark = dark
-        wholeStack = threads != null
-        followers = threads.orEmpty().asSequence()
-            .filter { it.id != front.id }
-            .take(MAX_FOLLOWERS)
-            .mapIndexed(::Follower)
-            .toList()
+        followers = trailFollowers(front, threads).mapIndexed(::Follower).toList()
         badge = if (unread > 0) badgeText(unread) else ""
         invalidate()
     }
@@ -122,11 +110,11 @@ internal open class BubbleTrail(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
-    fun begin(width: Int, bottom: Int) {
+    fun begin(width: Int, bottom: Int, dismissAll: Boolean) {
         dragging = true
         targetX = width / (2 * density)
         targetY = bottom / density - TARGET_BOTTOM_INSET
-        hint = if (wholeStack) {
+        hint = if (dismissAll) {
             "Drop here or flick down to remove all bubbles"
         } else {
             "Drop here or flick down to remove bubble"

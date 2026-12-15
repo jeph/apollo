@@ -189,7 +189,7 @@ internal class CollapsedBubble : BubbleTrail {
             window.y = 0
             windows.updateViewLayout(this@CollapsedBubble, window)
             place(startX, startY, rightEdge)
-            begin(screenWidth, screenHeight)
+            begin(screenWidth, screenHeight, dismissAll = true)
         }
 
         private fun dockAfterDrag(event: MotionEvent, dx: Float, dy: Float) {

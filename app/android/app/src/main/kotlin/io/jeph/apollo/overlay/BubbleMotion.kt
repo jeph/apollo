@@ -7,6 +7,7 @@ internal const val BUBBLE_RADIUS = BUBBLE_DIAMETER / 2
 internal const val DOCK_INSET = BUBBLE_RADIUS + 10
 private const val EDGE_OVERHANG = 5
 private const val STACK_STEP = 5f
+private const val MAX_STACK_STEPS = 2
 private const val FLICK_HORIZONTAL_RATIO = 0.8f
 private const val MIN_FLICK_SPEED = 320f
 private const val MIN_FLICK_TRAVEL = 12f
@@ -18,8 +19,11 @@ internal fun dockX(width: Int, density: Float, rightEdge: Boolean): Float {
     return if (rightEdge) width - center else center
 }
 
+internal fun trailFollowers(front: BubbleFace, threads: List<BubbleFace>): Sequence<BubbleFace> =
+    (sequenceOf(BubbleFace.LAUNCHER) + threads).filter { it.id != front.id }
+
 internal fun stackOffset(index: Int, rightEdge: Boolean) =
-    (index + 1) * if (rightEdge) STACK_STEP else -STACK_STEP
+    (index + 1).coerceAtMost(MAX_STACK_STEPS) * if (rightEdge) STACK_STEP else -STACK_STEP
 
 internal fun dockY(height: Int, inset: Float, position: Float) =
     inset + (height - inset * 2) * position

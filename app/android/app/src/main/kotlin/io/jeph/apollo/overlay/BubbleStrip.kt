@@ -262,7 +262,7 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
             row.populateTrail(trail, bubble, unread)
             val x = bubbleCenterX(bubble)
             trail.place(x, selectedY, x > width / 2)
-            trail.begin(width, bottom)
+            trail.begin(width, bottom, dismissAll = bubble === row.launcher)
             trail.visibility = VISIBLE
             scroll.visibility = INVISIBLE
             badge.visibility = INVISIBLE
