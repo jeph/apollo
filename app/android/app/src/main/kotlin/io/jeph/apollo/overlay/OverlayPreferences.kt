@@ -34,8 +34,6 @@ internal data class BubbleFace(
     val color: Int? = null,
     val status: BubbleStatus = BubbleStatus.IDLE
 ) {
-    val textSize get() = if (id == null) 34f else 32f
-
     fun fill(dark: Boolean, launcher: Int) = when (id) {
         "" -> launcher
         null -> if (dark) 0xff2b2c3f.toInt() else 0xffdce0e8.toInt()
@@ -49,8 +47,9 @@ internal data class BubbleFace(
     }
 
     companion object {
+        const val GLYPH_SIZE = 32f
         val LAUNCHER = BubbleFace("", "Apollo conversations", "")
-        val NEW_CHAT = BubbleFace(null, "New conversation", "+")
+        val NEW_CHAT = BubbleFace(null, "New conversation", "")
     }
 }
 

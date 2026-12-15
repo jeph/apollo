@@ -460,6 +460,12 @@ code {
 .side .page-head { padding-left: 22px; }
 .side .page-head h1 { font-size: 26px; }
 .side .list { padding: 0 22px; }
+.screen:has(.conversation-drawer) > .main { isolation: isolate; }
+.conversation-drawer { position: absolute; inset: 0 auto 0 0; width: 328px; padding: 50px 0 28px; background: var(--bg); box-shadow: 0 0 0 100vw var(--scrim); display: flex; flex-direction: column; }
+.conversation-drawer .page-head, .side .page-head { height: 56px; padding-top: 0; }
+.conversation-drawer .page-head h1 { font-size: 26px; }
+.sidebar-footer { display: flex; align-items: center; gap: 9px; padding: 8px 14px 8px 28px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; }
+.sidebar-footer .rb { margin-left: auto; }
 .conv.on { background: var(--sunk); border-radius: 18px; margin: 0 -12px; padding: 9px 12px; }
 .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .main .thread, .main .composer { width: 100%; max-width: 640px; align-self: center; }

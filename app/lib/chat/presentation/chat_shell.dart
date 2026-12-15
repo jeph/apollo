@@ -56,7 +56,6 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   late final ValueNotifier<_GatewaySnapshot> _gatewaySnapshot;
   final FocusNode? _searchFocus = isDesktop ? FocusNode() : null;
   FocusNode? _composerFocus = isDesktop ? FocusNode() : null;
-  bool _phone = true;
   bool _sidebar = false;
   bool _defaultSplit = false;
   PageRoute<void>? _listRoute;
@@ -78,27 +77,18 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     super.didChangeDependencies();
     _current = ModalRoute.isCurrentOf(context) ?? true;
     _syncVisibility();
-    final media = MediaQuery.of(context);
-    final phone = ChatWorkspace.usesPhoneMenu(media);
-    final split =
-        !phone &&
-        (media.size.width >= ChatWorkspace.splitBreakpoint ||
-            (!isDesktop && ChatWorkspace.fold(media) != null));
-    if (_phone == phone && _defaultSplit == split) return;
-    _phone = phone;
+    final split = ChatWorkspace.usesSplit(MediaQuery.of(context));
+    if (_defaultSplit == split) return;
     _defaultSplit = split;
-    final route = _listRoute;
-    _sidebar = split || (!phone && route != null);
+    _sidebar = split;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncSidebarEntry(_sidebar && !_defaultSplit);
+      if (!mounted) return;
+      _syncSidebarEntry(_sidebar && !_defaultSplit);
+      final route = _listRoute;
+      if (_defaultSplit && route != null && route.isActive) {
+        route.navigator?.removeRoute(route);
+      }
     });
-    if (!phone && route != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_phone && route.isActive) {
-          route.navigator?.removeRoute(route);
-        }
-      });
-    }
   }
 
   @override
@@ -361,25 +351,37 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   }
 
   void _toggleConversations(BuildContext context) {
-    if (!_phone) {
+    if (isDesktop || _defaultSplit) {
       _setSidebar(open: !_sidebar);
       return;
     }
     if (_listRoute != null) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : ChatWorkspace.sidebarDuration;
     final route = PageRouteBuilder<void>(
+      opaque: false,
+      barrierDismissible: true,
+      barrierLabel: 'Close conversations',
       barrierColor: context.apolloColors.scrim,
-      transitionDuration: ChatWorkspace.sidebarDuration,
-      reverseTransitionDuration: ChatWorkspace.sidebarDuration,
+      transitionDuration: duration,
+      reverseTransitionDuration: duration,
       pageBuilder: (context, _, _) => _conversations(context, sidebar: false),
-      transitionsBuilder: (_, animation, _, child) => SlideTransition(
-        position: animation.drive(
-          Tween(
-            begin: const Offset(-1, 0),
-            end: Offset.zero,
-          ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+      transitionsBuilder: (context, animation, _, child) => Align(
+        alignment: Alignment.centerLeft,
+        child: SlideTransition(
+          position: animation.drive(
+            Tween(
+              begin: const Offset(-1, 0),
+              end: Offset.zero,
+            ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+          ),
+          child: SizedBox(
+            width: ChatWorkspace.drawerWidth(MediaQuery.sizeOf(context).width),
+            child: child,
+          ),
         ),
-        child: child,
       ),
     );
     _listRoute = route;
