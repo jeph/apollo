@@ -52,7 +52,7 @@ internal class BubbleWindow(
     }
     private val systemDialogs = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (!busy) collapse()
+            host.dismiss()
         }
     }
     val container: FrameLayout = object : FrameLayout(context) {
