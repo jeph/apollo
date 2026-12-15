@@ -349,7 +349,13 @@ def _build_platform_runtime(
         )
 
     def _connected(loop: asyncio.AbstractEventLoop) -> None:
-        ctx.turn_hook_bridge.bind(loop, chat_service)
+        ctx.turn_hook_bridge.bind(
+            loop,
+            chat_service,
+            running_agent=dispatcher.running_agent
+            if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
+            else None,
+        )
         bridge.start(loop)
 
     def _disconnected() -> None:

@@ -130,6 +130,9 @@ class LateBoundTurnDispatcher:
     def bind(self, target: chat_domain.ChatTurnDispatcher) -> None:
         self._target = target
 
+    def running_agent(self, session_key: str) -> object | None:
+        return hermes_busy.agent_for_stream(self._target, session_key)
+
     async def dispatch_message(
         self,
         message: chat_domain.InboundChatMessage,

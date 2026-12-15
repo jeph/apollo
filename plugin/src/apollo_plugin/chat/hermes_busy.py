@@ -5,6 +5,7 @@ import contextvars
 import dataclasses
 import importlib
 import json
+import time
 import types
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -131,14 +132,35 @@ def running_agent(adapter: object, session_key: str) -> object | None:
     return state.turn.agent if state is not None else None
 
 
+def _awaiting_agent(agent: object | None) -> bool:
+    if agent is None:
+        return False
+    gateway = importlib.import_module("gateway.run")
+    return agent is getattr(gateway, "_AGENT_PENDING_SENTINEL", None)
+
+
+def agent_for_stream(adapter: object, session_key: str) -> object | None:
+    agent = running_agent(adapter, session_key)
+    if not _awaiting_agent(agent):
+        return agent
+    # The synchronous request hook runs on Hermes's turn worker. The gateway
+    # loop promotes its pending agent on the next tracking tick.
+    deadline = time.monotonic() + 2 * _HERMES_AGENT_TRACKING_INTERVAL
+    while time.monotonic() < deadline:
+        time.sleep(_HERMES_AGENT_TRACKING_INTERVAL / 5)
+        agent = running_agent(adapter, session_key)
+        if not _awaiting_agent(agent):
+            return agent
+    return None
+
+
 async def agent_for_input(
     adapter: object, session_key: str, event: Event
 ) -> object | None:
     agent = running_agent(adapter, session_key)
     if agent is None or event.get_command() == "queue":
         return agent
-    gateway = importlib.import_module("gateway.run")
-    if agent is getattr(gateway, "_AGENT_PENDING_SENTINEL", None):
+    if _awaiting_agent(agent):
         await asyncio.sleep(_HERMES_AGENT_TRACKING_INTERVAL)
         return running_agent(adapter, session_key)
     return agent

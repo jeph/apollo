@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import collections
+import contextvars
 import dataclasses
 import importlib
 import threading
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
 DEFAULT_SESSION_CACHE_CAPACITY = 256
 _TEXT_DELTA_KIND = "text"
 _HERMES_TOOL_STATUS_ERROR = "error"
+_DIRECT_TURN = contextvars.ContextVar[str | None]("apollo_direct_turn", default=None)
+_TURN_CALLBACK = "_stream_callback"
 
 
 class TurnHookSink(Protocol):
@@ -106,6 +109,7 @@ class HermesTurnHookBridge:
         self._session_env_reader = session_env_reader
         self._cache_capacity = max(1, cache_capacity)
         self._lock = threading.Lock()
+        self._running_agent: Callable[[str], object | None] | None = None
         self._binding: tuple[asyncio.AbstractEventLoop, TurnHookSink] | None = None
         self._session_cache: collections.OrderedDict[str, str] = (
             collections.OrderedDict()
@@ -115,17 +119,24 @@ class HermesTurnHookBridge:
         self,
         loop: asyncio.AbstractEventLoop,
         sink: TurnHookSink,
+        *,
+        running_agent: Callable[[str], object | None] | None = None,
     ) -> None:
         with self._lock:
             self._binding = (loop, sink)
+            self._running_agent = running_agent
 
     def unbind(self, sink: TurnHookSink) -> None:
         with self._lock:
             if self._binding is not None and self._binding[1] is sink:
                 self._binding = None
+                self._running_agent = None
 
     def handle_stream_delta(self, **payload: object) -> None:
         if not _is_apollo_text_delta(payload):
+            return
+        turn_id = _extract_non_empty_str(payload.get("turn_id"))
+        if turn_id is not None and _DIRECT_TURN.get() == turn_id:
             return
         delta = payload.get("delta")
         if not isinstance(delta, str) or not delta:
@@ -135,7 +146,6 @@ class HermesTurnHookBridge:
         if conversation_id is None:
             return
 
-        turn_id = _extract_non_empty_str(payload.get("turn_id"))
         self._dispatch(
             _dispatch_delta,
             conversation_id,
@@ -201,12 +211,42 @@ class HermesTurnHookBridge:
             failure,
         )
 
-    def handle_pre_api_request(self, **payload: object) -> None:
-        rows = payload.get("conversation_history")
-        if not isinstance(rows, list):
+    def _connect_stream(self, conversation_id: str, turn_id: str) -> None:
+        with self._lock:
+            lookup = self._running_agent
+            binding = self._binding
+        if lookup is None or binding is None:
             return
+        key = self._session_env_reader("HERMES_SESSION_KEY")
+        if key is None:
+            return
+        agent = lookup(key)
+        if agent is None or getattr(agent, "_current_turn_id", None) != turn_id:
+            return
+        if getattr(agent, _TURN_CALLBACK, ...) is not None:
+            return
+        loop, sink = binding
+
+        # Hermes strips leading newlines from every chunk until a delivery
+        # callback accepts text. Its queued observer inherits the sender context.
+        def deliver(text: str | None) -> None:
+            if text is not None and text:
+                loop.call_soon_threadsafe(
+                    _dispatch_delta, sink, conversation_id, text, turn_id
+                )
+                _DIRECT_TURN.set(turn_id)
+
+        setattr(agent, _TURN_CALLBACK, deliver)
+
+    def handle_pre_api_request(self, **payload: object) -> None:
         conversation_id = self._api_conversation_id(payload)
         if conversation_id is None:
+            return
+        turn_id = _extract_non_empty_str(payload.get("turn_id"))
+        if turn_id is not None:
+            self._connect_stream(conversation_id, turn_id)
+        rows = payload.get("conversation_history")
+        if not isinstance(rows, list):
             return
         for row in reversed(rows):
             if not isinstance(row, Mapping) or row.get("role") != "user":
@@ -221,7 +261,7 @@ class HermesTurnHookBridge:
                 _dispatch_guidance,
                 conversation_id,
                 steer.client_ids if steer else (),
-                _extract_non_empty_str(payload.get("turn_id")),
+                turn_id,
             )
             return
 

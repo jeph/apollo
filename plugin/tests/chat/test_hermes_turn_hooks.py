@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import types
 
 from apollo_plugin.chat import activity, hermes_turn_hooks
 from apollo_plugin.chat import domain as chat_domain
@@ -98,6 +99,33 @@ class _CountingResolver:
 
 
 class TestHermesTurnHookBridge:
+    def test_should_deliver_newlines_once_when_hermes_also_observes_text(self) -> None:
+        async def run() -> list[tuple[str, str, str | None]]:
+            sink = _RecordingTurnHookSink()
+            agent = types.SimpleNamespace(
+                _current_turn_id="draw", _stream_callback=None
+            )
+            env = {"HERMES_SESSION_KEY": "session", "HERMES_SESSION_CHAT_ID": "trip"}
+            bridge = hermes_turn_hooks.HermesTurnHookBridge(session_env_reader=env.get)
+            bridge.bind(
+                asyncio.get_running_loop(), sink, running_agent={"session": agent}.get
+            )
+            bridge.handle_pre_api_request(platform="apollo", turn_id="draw")
+            for part in ("```", "\n", "  |", "\n``` "):
+                vars(agent)["_stream_callback"](part)
+                bridge.handle_stream_delta(surface="apollo", turn_id="draw", delta=part)
+            bridge.handle_stream_delta(surface="apollo", turn_id="next", delta="Next")
+            await asyncio.sleep(0)
+            return sink.deltas
+
+        assert asyncio.run(run()) == [
+            ("trip", "```", "draw"),
+            ("trip", "\n", "draw"),
+            ("trip", "  |", "draw"),
+            ("trip", "\n``` ", "draw"),
+            ("trip", "Next", "next"),
+        ]
+
     def test_should_identify_merged_guidance_in_the_current_apollo_request(
         self,
     ) -> None:
