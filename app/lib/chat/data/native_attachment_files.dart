@@ -13,6 +13,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     required this.camera,
     required this.clock,
     required this.clearTemporaryFiles,
+    required this.downloadsDirectory,
     required this.screenshot,
     this.onPickerVisibility,
   });
@@ -21,6 +22,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
   final Future<Uint8List?> Function()? screenshot;
   final ChatClock clock;
   final bool clearTemporaryFiles;
+  final Future<Directory?> Function()? downloadsDirectory;
 
   final FilePickerPlatform _picker;
   final Future<void> Function(bool)? onPickerVisibility;
@@ -146,9 +148,47 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     required String mimeType,
     required Uint8List bytes,
   }) async {
+    if (downloadsDirectory case final resolve?) {
+      final directory = await resolve();
+      if (directory == null) {
+        throw const FileSystemException('Downloads folder unavailable');
+      }
+      await _saveDownload(directory, name, bytes);
+      return true;
+    }
     final destination = await _withPicker(
       () => _picker.saveFile(fileName: name, mimeType: mimeType, bytes: bytes),
     );
     return destination != null;
+  }
+}
+
+Future<void> _saveDownload(
+  Directory directory,
+  String name,
+  Uint8List bytes,
+) async {
+  if (!isSafeAttachmentName(name)) {
+    throw const FileSystemException('Invalid attachment name');
+  }
+  await directory.create(recursive: true);
+  final dot = name.lastIndexOf('.');
+  final stem = dot < 0 ? name : name.substring(0, dot);
+  final extension = dot < 0 ? '' : name.substring(dot);
+  for (var copy = 0; ; copy++) {
+    final filename = copy == 0 ? name : '$stem ($copy)$extension';
+    final file = File('${directory.path}${Platform.pathSeparator}$filename');
+    try {
+      await file.create(exclusive: true);
+    } on PathExistsException {
+      continue;
+    }
+    try {
+      await file.writeAsBytes(bytes, flush: true);
+      return;
+    } on FileSystemException {
+      await file.delete();
+      rethrow;
+    }
   }
 }

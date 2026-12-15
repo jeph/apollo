@@ -5,6 +5,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AttachmentPreview extends StatefulWidget {
@@ -41,10 +42,11 @@ class _AttachmentPreviewState extends State<AttachmentPreview> {
         mimeType: widget.mimeType,
         bytes: bytes,
       );
-      if (saved) notice = 'File saved';
+      if (saved) notice = isDesktop ? 'Saved to Downloads' : 'File saved';
     } on Exception {
-      notice =
-          'Couldn’t save the file. Check storage or choose another location.';
+      notice = isDesktop
+          ? 'Couldn’t save to Downloads. Check folder access and free space.'
+          : 'Couldn’t save the file. Check storage or choose another location.';
     } finally {
       if (mounted) setState(() => _saving = false);
     }

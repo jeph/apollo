@@ -25,7 +25,9 @@ While Hermes is working, typing a message replaces **Stop** with **Send**. Press
 
 Click **+** and choose **Photos** to show images inline in chat. Choose **Files** or drag files onto the message field to send them as file cards. You can attach up to 25 files totaling 128 MiB per message. At either limit, remove a file to attach another. Add an optional caption and press Enter to send.
 
-With the message field empty, click the microphone to start recording. Click the stop button in the same spot to send the voice message. Use the system file picker to save files.
+Open an attachment and click **Save file** to save it to your Downloads folder. If the name is already in use, Apollo adds a number, such as `report (1).pdf`.
+
+With the message field empty, click the microphone to start recording. Click the stop button in the same spot to send the voice message.
 
 Reading a chat clears its unread dot on all devices paired to the same Hermes. Apollo marks a reply as read when it finishes if the chat is in the focused window and scrolled to the bottom. Switching apps, viewing another conversation or scrolling up leaves new replies unread and lets your phone notify you. If you read offline, the other devices catch up when you reconnect.
 

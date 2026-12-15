@@ -252,6 +252,7 @@ Future<void> main() async {
     camera: ImagePicker(),
     clock: const SystemChatClock(),
     clearTemporaryFiles: !isDesktop,
+    downloadsDirectory: isDesktop ? getDownloadsDirectory : null,
     screenshot: android
         ? () => bubbleChannel.invokeMethod<Uint8List>('screenshot')
         : null,
