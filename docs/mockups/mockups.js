@@ -94,8 +94,6 @@ const lift = (id) => {
 // A tablet sharing its screen with another app is narrow again, so it shows
 // the phone layout beside a stand-in for that app.
 function foldScreens() {
-  const setIcon = (button, name) => button.querySelector("use").setAttribute("href", `#i-${name}`);
-
   for (const slot of document.querySelectorAll("[data-fold]")) {
     const device = stamp("tpl-fold").firstElementChild;
     const side = device.querySelector(".side");
@@ -103,7 +101,6 @@ function foldScreens() {
     device.id = slot.dataset.id;
     if (slot.dataset.size) sized(device, slot.dataset.size);
     main.append(...lift(slot.dataset.fold));
-    const menu = main.querySelector(".bar .rb");
 
     if (slot.dataset.side === "app") {
       side.className = "other-app";
@@ -111,17 +108,12 @@ function foldScreens() {
       main.classList.add("compact");
     } else if (slot.dataset.side === "closed") {
       side.remove();
-      setIcon(menu, "side");
     } else {
       side.append(...lift("s12-conversations"));
       const title = main.querySelector(".bar-title")?.textContent.trim();
       const open = [...side.querySelectorAll(".conv")].find((conv) => conv.querySelector(".conv-title").textContent.trim() === title);
       open?.classList.add("on");
-      // The chat's own bar starts a new conversation, so in the sidebar that
-      // button gives way to the one that tucks the sidebar away.
-      setIcon(side.querySelector(".page-head .rb"), "side");
-      menu.className = "rb clear";
-      menu.replaceChildren();
+      side.querySelector(".page-head .rb").remove();
     }
     slot.prepend(device);
   }

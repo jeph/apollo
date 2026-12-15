@@ -70,19 +70,20 @@ class ChatWorkspace extends StatelessWidget {
       duration: sidebarDuration,
       curve: Curves.easeInOutCubic,
       child: child,
-      builder: (context, value, pane) => _layout(
-        context,
-        media,
-        phone ? 0 : value,
-        _Navigation(
-          mode: phone
-              ? ChatNavigation.phone
-              : value > 0
-              ? ChatNavigation.split
-              : ChatNavigation.collapsed,
-          child: pane!,
-        ),
-      ),
+      builder: (context, value, pane) {
+        final split = isDesktop ? value > 0 : showSidebar;
+        final mode = phone
+            ? ChatNavigation.phone
+            : split
+            ? ChatNavigation.split
+            : ChatNavigation.collapsed;
+        return _layout(
+          context,
+          media,
+          phone ? 0 : value,
+          _Navigation(mode: mode, child: pane!),
+        );
+      },
     );
   }
 

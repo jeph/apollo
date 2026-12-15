@@ -605,7 +605,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 ### Wide screens
 
 - On an unfolded foldable or a tablet, the conversation list is a sidebar beside the active chat.
-- The sidebar can be collapsed, leaving the chat alone in a centred column.
+- The menu button stays in the chat header and opens or closes the sidebar. With the sidebar closed, the chat sits in a centred column unless a hinge separates the panes.
 - On a phone or a folded device, the list is its own screen.
 - The layout follows the width the app is given, not the kind of device. Proposed: two panes from about 800 points wide; from 600 to 800 the sidebar starts tucked away; below 600 the phone layout.
 - A tablet that shares its screen with another app is narrow again and shows the phone layout.

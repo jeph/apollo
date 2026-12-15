@@ -66,7 +66,6 @@ class ChatTopBar extends StatelessWidget {
     final navigation = ChatNavigation.of(context);
     final titleOnly =
         context.dependOnInheritedWidgetOfExactType<_ChatBody>() != null;
-    final phone = navigation == ChatNavigation.phone;
     final heading = title ?? (isDesktop ? 'New conversation' : null);
     final colors = context.apolloColors;
     return SafeArea(
@@ -82,18 +81,20 @@ class ChatTopBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           child: Row(
             children: [
-              if (navigation == ChatNavigation.split)
+              if (isDesktop && navigation == ChatNavigation.split)
                 const SizedBox(width: 48)
               else if (titleOnly)
                 const SizedBox(width: 40)
               else
                 ApolloRoundIconButton(
-                  tooltip: phone ? 'Conversations' : 'Expand sidebar',
+                  tooltip: switch (navigation) {
+                    ChatNavigation.phone => 'Conversations',
+                    ChatNavigation.collapsed => 'Expand sidebar',
+                    ChatNavigation.split => 'Collapse sidebar',
+                  },
                   transparent: isDesktop,
                   onPressed: onOpenMenu,
-                  icon: Icon(
-                    phone ? Icons.menu_rounded : Icons.view_sidebar_outlined,
-                  ),
+                  icon: const Icon(Icons.menu_rounded),
                 ),
               if (heading != null) ...[
                 const SizedBox(width: 8),

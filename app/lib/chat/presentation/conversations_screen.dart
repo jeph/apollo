@@ -425,7 +425,7 @@ class _ConversationsHeader extends StatelessWidget {
             IconButton(
               tooltip: 'Collapse sidebar',
               onPressed: onCollapseSidebar,
-              icon: const Icon(Icons.view_sidebar_outlined, size: 20),
+              icon: const Icon(Icons.menu_rounded, size: 20),
             ),
           ],
         ),
@@ -478,14 +478,14 @@ class _ConversationsHeader extends StatelessWidget {
             ),
             if (onOpenSettings case final openSettings?) ...[
               const SizedBox(width: 8),
-              ApolloRoundIconButton(
-                tooltip: sidebar ? 'Collapse sidebar' : 'New conversation',
-                onPressed: onCollapseSidebar ?? onStartNewConversation,
-                icon: sidebar
-                    ? const Icon(Icons.view_sidebar_outlined)
-                    : const Icon(Icons.add_comment_outlined),
-              ),
-              const SizedBox(width: 8),
+              if (!sidebar) ...[
+                ApolloRoundIconButton(
+                  tooltip: 'New conversation',
+                  onPressed: onStartNewConversation,
+                  icon: const Icon(Icons.add_comment_outlined),
+                ),
+                const SizedBox(width: 8),
+              ],
               UpdateSettingsButton(onPressed: openSettings),
             ],
           ],

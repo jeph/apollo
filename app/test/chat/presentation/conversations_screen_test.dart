@@ -809,6 +809,39 @@ void main() {
       },
     );
 
+    testWidgets('should keep the menu on the chat while the sidebar slides', (
+      tester,
+    ) async {
+      seedThreads();
+      await launch(tester, const Size(390, 844));
+      await tap(tester, find.text('Dinner plans'));
+      final menu = find.byIcon(Icons.menu_rounded);
+      final chat = find.ancestor(of: input, matching: find.byType(Scaffold));
+      Offset menuPosition() => tester.getCenter(menu) - tester.getTopLeft(chat);
+      final position = menuPosition();
+
+      tester.view.physicalSize = const Size(890, 626);
+      await tester.pump();
+      await tester.pump(halfTransition);
+      expect(menuPosition(), position);
+      await tester.pumpAndSettle();
+      expect(list, findsOneWidget);
+      expect(menuPosition(), position);
+
+      await tester.tap(menu);
+      await tester.pump();
+      await tester.pump(halfTransition);
+      expect(menuPosition(), position);
+      expect(find.byTooltip('Expand sidebar'), findsOneWidget);
+      await tap(tester, menu);
+      expect(list, findsOneWidget);
+      expect(menuPosition(), position);
+
+      await tap(tester, menu);
+      expect(list, findsNothing);
+      expect(menuPosition(), position);
+    });
+
     testWidgets('should collapse a reopened wide sidebar on Back', (
       tester,
     ) async {
@@ -983,6 +1016,16 @@ void main() {
           tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
           isFalse,
         );
+
+        final menu = find.byIcon(Icons.menu_rounded);
+        final bounds = tester.getRect(menu);
+        expect(bounds.left, greaterThanOrEqualTo(458));
+        await tap(tester, menu);
+        expect(list, findsNothing);
+        expect(tester.getRect(menu), bounds);
+        await tap(tester, menu);
+        expect(tester.getRect(list).right, 432);
+        expect(tester.getRect(menu), bounds);
       },
     );
 

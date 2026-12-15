@@ -360,9 +360,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     );
   }
 
-  void _openConversations(BuildContext context) {
+  void _toggleConversations(BuildContext context) {
     if (!_phone) {
-      _setSidebar(open: true);
+      _setSidebar(open: !_sidebar);
       return;
     }
     if (_listRoute != null) return;
@@ -460,7 +460,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           );
           if (isDesktop) return pane;
           return FloatingChatControls(
-            onOpenMenu: () => _openConversations(context),
+            onOpenMenu: () => _toggleConversations(context),
             onStartNewConversation: pane.child is NewConversationScreen
                 ? null
                 : controller.startNewConversation,
@@ -500,7 +500,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       return InboxScreen(
         cards: controller.inboxCards,
         now: controller.now(),
-        onOpenMenu: () => _openConversations(context),
+        onOpenMenu: () => _toggleConversations(context),
         onStartNewConversation: controller.startNewConversation,
         onOpenCard: controller.openInboxCard,
         onRead: (throughId) => unawaited(controller.markInboxRead(throughId)),
@@ -514,7 +514,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         recentConversations: widget.chatController.conversations,
         slashCommands: widget.chatController.slashCommands,
         connectionSnapshot: widget.chatController.connectionSnapshot,
-        onOpenMenu: () => _openConversations(context),
+        onOpenMenu: () => _toggleConversations(context),
         onOpenConversation: widget.chatController.openConversation,
         onSubmitMessage: widget.chatController.submitMessage,
         composerError: widget.chatController.composerError,
@@ -523,7 +523,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
     return ConversationScreen.fromController(
       controller: controller,
-      onOpenMenu: () => _openConversations(context),
+      onOpenMenu: () => _toggleConversations(context),
     );
   }
 }
