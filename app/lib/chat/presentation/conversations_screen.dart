@@ -9,6 +9,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/domain/conversation_search.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
@@ -165,20 +166,26 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 
   List<Conversation> _filterConversations(List<Conversation> conversations) {
-    final normalizedQuery = _searchQuery.trim().toLowerCase();
-    if (normalizedQuery.isEmpty) {
-      return conversations;
+    final search = ConversationSearch(_searchQuery);
+    if (search.isEmpty) return conversations;
+
+    final exact = <Conversation>[];
+    final similar = <Conversation>[];
+    for (final conversation in conversations) {
+      final match = search.match(
+        resolveConversationDisplayTitle(conversation),
+        conversation.latestMessagePreview,
+      );
+      switch (match) {
+        case ConversationMatch.exact:
+          exact.add(conversation);
+        case ConversationMatch.similar:
+          similar.add(conversation);
+        case ConversationMatch.none:
+          continue;
+      }
     }
-    return conversations
-        .where((conversation) {
-          final title = resolveConversationDisplayTitle(conversation)
-              .toLowerCase();
-          final preview =
-              conversation.latestMessagePreview?.toLowerCase() ?? '';
-          return title.contains(normalizedQuery) ||
-              preview.contains(normalizedQuery);
-        })
-        .toList(growable: false);
+    return exact..addAll(similar);
   }
 
   @override

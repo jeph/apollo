@@ -101,6 +101,48 @@ void main() {
       );
     }
 
+    testWidgets('should rank exact hits above typos in titles and previews', (
+      tester,
+    ) async {
+      final now = stack.clock.now();
+      stack.gatewayClient.syncedConversations = [
+        for (final (id, title, preview, minutes) in [
+          ('new', 'Something new', 'Book a table', 10),
+          ('shopping', 'Shopping', 'Buy somthing fresh.', 5),
+          ('weekend', 'Weekend', 'Check the forecast.', 1),
+        ])
+          ChatConversationSummary(
+            conversationId: id,
+            title: title,
+            latestMessageId: 1,
+            latestMessagePreview: preview,
+            createdAt: now.subtract(Duration(minutes: minutes)),
+            updatedAt: now.subtract(Duration(minutes: minutes)),
+          ),
+      ];
+      await launch(tester, const Size(390, 844));
+      await tap(tester, find.byTooltip('Conversations'));
+      final search = find.descendant(
+        of: list,
+        matching: find.byType(TextField),
+      );
+
+      await tester.enterText(search, 'something');
+      await tester.pump();
+
+      expect(find.text('Weekend'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Something new')).dy,
+        lessThan(tester.getTopLeft(find.text('Shopping')).dy),
+      );
+
+      await tester.enterText(search, 'soemthing new');
+      await tester.pump();
+      expect(find.text('Shopping'), findsNothing);
+      await tap(tester, find.text('Something new'));
+      expect(stack.controller.activeConversationId, 'new');
+    });
+
     testWidgets('should show synced previews before opening either chat', (
       tester,
     ) async {
