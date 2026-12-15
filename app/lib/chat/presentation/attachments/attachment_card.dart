@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
@@ -6,6 +7,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_preview.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
+import 'package:apollo/chat/presentation/attachments/video_preview.dart';
 import 'package:apollo/chat/presentation/attachments/voice_memo.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,8 +70,21 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     );
   }
 
+  bool get _video {
+    final type = mimeType.toLowerCase();
+    if (type == 'video/mp4' || type == 'video/quicktime') return true;
+    if (!type.startsWith('video/') && type != 'application/octet-stream') {
+      return false;
+    }
+    final lower = name.toLowerCase();
+    return lower.endsWith('.mp4') || lower.endsWith('.mov');
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_video) {
+      return _VideoAttachment(key: ValueKey(_remote ?? _bytes!), card: this);
+    }
     if (onRemove != null ||
         !mimeType.startsWith('image/') ||
         size > _autoPreviewLimit) {
@@ -87,11 +102,13 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     BuildContext context, {
     Widget? image,
     Future<Uint8List>? download,
+    VoidCallback? viewVideo,
+    Future<bool> Function()? saveVideo,
   }) {
     final colors = context.apolloColors;
     final draft = onRemove != null;
     final description = _fileSize(size);
-    void open() => _open(context, download: download);
+    final open = viewVideo ?? () => _open(context, download: download);
     final footer = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -122,15 +139,17 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
           SaveAttachmentButton(
             key: ValueKey(_remote ?? _bytes!),
             tooltip: 'Download $name',
-            save: () async {
-              final scope = AttachmentScope.of(context);
-              final bytes = await (download ?? _load(scope));
-              return await scope.files.save(
-                name: name,
-                mimeType: mimeType,
-                bytes: bytes,
-              );
-            },
+            save:
+                saveVideo ??
+                () async {
+                  final scope = AttachmentScope.of(context);
+                  final bytes = await (download ?? _load(scope));
+                  return await scope.files.save(
+                    name: name,
+                    mimeType: mimeType,
+                    bytes: bytes,
+                  );
+                },
           ),
       ],
     );
@@ -212,7 +231,11 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
   Widget _thumbnail(ApolloColors colors) {
     final image = mimeType.startsWith('image/');
     final icon = Icon(
-      image ? Icons.image_outlined : Icons.description_outlined,
+      _video
+          ? Icons.movie_outlined
+          : image
+          ? Icons.image_outlined
+          : Icons.description_outlined,
       color: colors.accent,
     );
     return Container(
@@ -230,6 +253,96 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
               onError: icon,
             )
           : icon,
+    );
+  }
+}
+
+class _VideoAttachment extends StatefulWidget {
+  const new({required this.card, super.key});
+  final AttachmentCard card;
+  @override
+  State<_VideoAttachment> createState() => _VideoAttachmentState();
+}
+
+class _VideoAttachmentState extends State<_VideoAttachment> {
+  Uint8List? _poster;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final remote = widget.card._remote;
+    if (remote != null) {
+      _poster = AttachmentScope.of(context).videos.poster(remote);
+    }
+  }
+
+  Future<({File file, Directory? temporary})> _loadVideo(
+    VideoFiles videos,
+    void Function(double) progress,
+  ) async {
+    final card = widget.card;
+    if (card._remote case final remote?) {
+      final file = await videos.open(remote, progress);
+      return (file: file, temporary: null);
+    }
+    final root = await videos.temporaryDirectory();
+    final temp = await root.createTemp('apollo-video-');
+    try {
+      final file = File('${temp.path}${Platform.pathSeparator}${card.name}');
+      await file.writeAsBytes(card._bytes!);
+      return (file: file, temporary: temp);
+    } on FileSystemException {
+      await temp.delete(recursive: true);
+      rethrow;
+    }
+  }
+
+  Future<void> _view(AttachmentScope scope) async {
+    final card = widget.card;
+    final remote = card._remote;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => ScaffoldMessenger(
+          child: VideoPreview(
+            name: card.name,
+            pauseAudio: scope.playback.pause,
+            load: (progress) => _loadVideo(scope.videos, progress),
+            save: (file) => remote == null
+                ? scope.files.save(
+                    name: card.name,
+                    mimeType: card.mimeType,
+                    bytes: card._bytes!,
+                  )
+                : scope.videos.save(remote, file),
+            onFrame: _poster != null
+                ? null
+                : (bytes) {
+                    if (!mounted) return;
+                    if (remote != null) scope.videos.remember(remote, bytes);
+                    setState(() => _poster = bytes);
+                  },
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = AttachmentScope.of(context);
+    final card = widget.card;
+    final remote = card._remote;
+    return card._fileCard(
+      context,
+      image: card.onRemove == null ? VideoPoster(image: _poster) : null,
+      viewVideo: () => _view(scope),
+      saveVideo: remote == null
+          ? null
+          : () async {
+              final file = await scope.videos.open(remote, (_) {});
+              return await scope.videos.save(remote, file);
+            },
     );
   }
 }

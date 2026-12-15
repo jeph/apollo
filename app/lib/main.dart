@@ -178,6 +178,10 @@ Future<void> main() async {
   if (android && messaging != null) {
     FirebaseMessaging.onBackgroundMessage(receiveBackgroundPush);
   }
+  final attachmentStore = FileAttachmentStore(
+    cacheDirectory: getApplicationCacheDirectory,
+    clock: const SystemChatClock(),
+  );
   final chatService = ChatService(
     conversations: DriftConversationRepository(database),
     messages: messageRepository,
@@ -190,10 +194,7 @@ Future<void> main() async {
     gatewayClient: gatewayClient,
     attachments: AttachmentCache(
       download: gatewayClient.downloadAttachment,
-      store: FileAttachmentStore(
-        cacheDirectory: getApplicationCacheDirectory,
-        clock: const SystemChatClock(),
-      ),
+      store: attachmentStore,
     ),
     idGenerator: RandomChatIdGenerator(),
     clock: const SystemChatClock(),
@@ -297,6 +298,14 @@ Future<void> main() async {
     AttachmentScope(
       files: files,
       download: chatController.downloadAttachment,
+      videos: VideoFiles(
+        open: (file, progress) =>
+            attachmentStore.video(file, gatewayClient.downloadTo, progress),
+        save: files.saveVideo,
+        poster: attachmentStore.poster,
+        remember: attachmentStore.rememberPoster,
+        temporaryDirectory: getTemporaryDirectory,
+      ),
       playback: playback,
       recorder: NativeVoiceRecorder(
         pausePlayback: playback.pause,

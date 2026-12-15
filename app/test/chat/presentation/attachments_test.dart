@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
@@ -156,6 +157,13 @@ void main() {
           recorder: microphone,
           playback: _Playback(),
           download: stack.controller.downloadAttachment,
+          videos: VideoFiles(
+            open: (file, _) async => throw const FileSystemException('Offline'),
+            save: (_, _) async => throw StateError('No file available'),
+            poster: (_) => null,
+            remember: (_, _) => throw StateError('No frame available'),
+            temporaryDirectory: () async => Directory.systemTemp,
+          ),
           child: MaterialApp(
             theme: ApolloTheme.dark(),
             home: ChatShell(
@@ -301,6 +309,36 @@ void main() {
       expect(files.saved, [skill]);
       expect(find.text(skillText), findsNothing);
     });
+
+    for (final (name, type) in [
+      ('movie.MOV', 'video/quicktime'),
+      ('clip.mp4', 'video/mp4'),
+      ('movie.MP4', 'application/octet-stream'),
+    ]) {
+      testWidgets('should let me retry and download an offline $name', (
+        tester,
+      ) async {
+        final file = ChatAttachment(
+          id: received.id,
+          name: name,
+          mimeType: type,
+          sizeBytes: 30,
+        );
+        await launch(tester);
+        await receive(tester, [file]);
+        await tester.tap(find.bySemanticsLabel(RegExp('View $name')));
+        await tester.pumpAndSettle();
+        expect(find.text('Couldn’t download this video.'), findsOneWidget);
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
+        expect(find.text('Couldn’t download this video.'), findsOneWidget);
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Download $name'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Couldn’t save'), findsOneWidget);
+      });
+    }
 
     testWidgets('should reopen a photo and document without Hermes', (
       tester,

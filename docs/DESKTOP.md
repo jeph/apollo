@@ -29,6 +29,8 @@ Click **+** and choose **Photos** or **Files**, or drag files onto the message f
 
 Click the download arrow on an attachment or choose **Save file** in its preview to save the original to your Downloads folder. If the name is already in use, Apollo adds a number, such as `report (1).pdf`.
 
+Open an MP4 or MOV to load the video, then press Play. Playback uses the codecs available on your computer. You can download the original even if the video cannot play.
+
 With the message field empty, click the microphone to start recording. Click the stop button in the same spot to send the voice message.
 
 Reading a chat clears its unread dot on all devices paired to the same Hermes. Apollo marks a reply as read when it finishes if the chat is in the focused window and scrolled to the bottom. Switching apps, viewing another conversation or scrolling up leaves new replies unread and lets your phone notify you. If you read offline, the other devices catch up when you reconnect.
