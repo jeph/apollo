@@ -208,6 +208,12 @@ class CompletedActivityFold extends StatelessWidget {
   }
 }
 
+final class ActivityResizeNotification extends Notification {
+  const new(this.heightChange);
+
+  final double heightChange;
+}
+
 class _ExpandableActivitySection extends StatefulWidget {
   const new({
     required this.steps,
@@ -242,6 +248,8 @@ class _ExpandableActivitySectionState
       () => _expandedStepId = _expanded ? null : widget.steps.first.stepId,
     );
     PageStorage.maybeOf(context)?.writeState(context, _expandedStepId);
+    final height = _ActivityStepRow.height * widget.steps.length;
+    ActivityResizeNotification(_expanded ? height : -height).dispatch(context);
   }
 
   Future<void> _openStepDetail(ActivityStep step) async {
@@ -390,6 +398,8 @@ class _ActivityStepRow extends StatelessWidget {
     super.key,
   });
 
+  static const height = 38.0;
+
   final ActivityStep step;
   final bool selected;
   final VoidCallback onTap;
@@ -421,7 +431,7 @@ class _ActivityStepRow extends StatelessWidget {
     );
 
     return _ActivityRow(
-      height: 38,
+      height: height,
       onTap: onTap,
       selected: selected,
       child: Row(

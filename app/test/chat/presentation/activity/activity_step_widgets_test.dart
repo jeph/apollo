@@ -48,6 +48,21 @@ Widget _wrapTestApp(
   return launch == null ? app : ExternalLinks(launch: launch, child: app);
 }
 
+List<PersistedMessageEntry> _questions(String chat, DateTime time, int count) =>
+    [
+      for (var id = 1; id <= count; id++)
+        PersistedMessageEntry(
+          ChatMessage(
+            localId: id,
+            conversationId: chat,
+            serverMessageId: id,
+            role: ChatMessageRole.user,
+            content: 'Question $id',
+            createdAt: time,
+          ),
+        ),
+    ];
+
 List<ActivityStep> _sampleDinnerSteps() {
   final base = DateTime.utc(2026, 12, 10, 19, 26);
   final searchResultJson = jsonEncode({
@@ -155,22 +170,13 @@ void main() {
           createdAt: t0,
           updatedAt: t0,
         );
-        final userEntry = PersistedMessageEntry(
-          ChatMessage(
-            localId: 1,
-            conversationId: 'conv-live',
-            serverMessageId: 1,
-            role: ChatMessageRole.user,
-            content: 'Find a table for four on Saturday around 7:30.',
-            createdAt: t0,
-          ),
-        );
+        final timeline = _questions('conv-live', t0, 20);
 
         await tester.pumpWidget(
           _wrapTestApp(
             ConversationScreen(
               conversation: conversation,
-              timeline: [userEntry],
+              timeline: timeline,
               isWorking: true,
               onOpenMenu: () {},
               onStartNewConversation: () {},
@@ -202,7 +208,7 @@ void main() {
           _wrapTestApp(
             ConversationScreen(
               conversation: conversation,
-              timeline: [userEntry],
+              timeline: timeline,
               isWorking: true,
               liveActivitySteps: liveSteps,
               streamingText: reply,
@@ -220,9 +226,11 @@ void main() {
         );
         expect(find.text('Three places have a table…'), findsOneWidget);
 
-        await tester.tap(
-          find.byKey(const ValueKey<String>('live-activity-line')),
-        );
+        final header = find.text('Searching the web for pasta near home');
+        final position = tester.getTopLeft(header);
+        await tester.tap(header);
+        await tester.pump();
+        expect(tester.getTopLeft(header), position);
         await tester.pumpAndSettle();
 
         expect(
@@ -232,6 +240,67 @@ void main() {
         expect(find.text('Searched the web'), findsOneWidget);
       },
     );
+
+    for (final historyLength in [1, 20]) {
+      testWidgets(
+        'should expand down and collapse in place with $historyLength '
+        'earlier messages',
+        (tester) async {
+          final time = DateTime.utc(2026, 12, 10);
+          final steps = [
+            for (var i = 0; i < 30; i++)
+              ActivityStep(
+                stepId: 'thought-$i',
+                kind: ActivityStepKind.thought,
+                status: ActivityStepStatus.completed,
+                timestamp: time,
+              ),
+          ];
+          await tester.pumpWidget(
+            _wrapTestApp(
+              ConversationScreen(
+                conversation: null,
+                timeline: [
+                  ..._questions('history', time, historyLength),
+                  PersistedMessageEntry(
+                    ChatMessage(
+                      localId: 21,
+                      conversationId: 'history',
+                      role: ChatMessageRole.assistant,
+                      content: 'Here are the results.',
+                      createdAt: time,
+                      steps: steps,
+                    ),
+                  ),
+                ],
+                isWorking: false,
+                onOpenMenu: () {},
+                onStartNewConversation: () {},
+                onSubmitMessage: (_, {required attachments}) async => true,
+              ),
+            ),
+          );
+          final header = find.text('Done · 30 steps');
+          final position = tester.getTopLeft(header);
+
+          await tester.tap(header);
+          await tester.pump();
+
+          expect(tester.getTopLeft(header), position);
+          final first = find.byKey(
+            const ValueKey('activity-step-row-thought-0'),
+          );
+          expect(tester.getTopLeft(first).dy, greaterThan(position.dy));
+          await tester.pumpAndSettle();
+          expect(tester.getTopLeft(header), position);
+          await tester.tap(header);
+          await tester.pumpAndSettle();
+          expect(first, findsNothing);
+          expect(tester.getTopLeft(header), position);
+          expect(find.byTooltip('Jump to bottom'), findsNothing);
+        },
+      );
+    }
 
     testWidgets('should restore open and closed activity menus per chat', (
       tester,

@@ -143,18 +143,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final ValueNotifier<bool> _showJumpButton = ValueNotifier(false);
   bool _scrollScheduled = false;
   bool _olderLoadInFlight = false;
-  final GlobalKey<State<StatefulWidget>> _paddingKey = GlobalKey();
+  final GlobalKey<State<StatefulWidget>> _timelineKey = GlobalKey();
   double? _loadingOffset;
   ChatActivePrompt? _interruptedPrompt;
 
   bool get _inOverlay => widget.onOpenMenu == null;
 
-  _HistorySliver? get _list {
-    final padding = _paddingKey.currentContext?.findRenderObject();
-    return padding is RenderSliverPadding
-        ? padding.child as _HistorySliver?
-        : null;
-  }
+  _RenderTopAlignedSliver? get _timeline =>
+      _timelineKey.currentContext?.findRenderObject()
+          as _RenderTopAlignedSliver?;
+
+  _HistorySliver? get _list =>
+      (_timeline?.child as RenderSliverPadding?)?.child as _HistorySliver?;
 
   @override
   void initState() {
@@ -243,6 +243,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
     });
   }
 
+  void _savePosition(_ConversationRows rows, _HistoryKey key, double offset) {
+    PageStorage.maybeOf(context)?.writeState(
+      context,
+      offset > 0 ? _list?.bookmark(rows, offset) : null,
+      identifier: key,
+    );
+  }
+
   bool _handleScrollNotification(
     ScrollNotification notification,
     _ConversationRows rows,
@@ -252,13 +260,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final metrics = notification.metrics;
     _showJumpButton.value = metrics.extentBefore > 0;
     if (notification is ScrollEndNotification && key != null) {
-      PageStorage.maybeOf(context)?.writeState(
-        context,
-        metrics.extentBefore > 0
-            ? _list?.bookmark(rows, metrics.extentBefore)
-            : null,
-        identifier: key,
-      );
+      _savePosition(rows, key, metrics.extentBefore);
     }
     if (notification is ScrollStartNotification &&
         notification.dragDetails != null) {
@@ -485,8 +487,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
       reverse: true,
       slivers: [
         _TopAlignedSliver(
+          key: _timelineKey,
           sliver: SliverPadding(
-            key: _paddingKey,
             padding: EdgeInsets.fromLTRB(20, _inOverlay ? 0 : 10, 20, 16),
             sliver: _HistoryList(
               key: key,
@@ -507,10 +509,21 @@ class _ConversationScreenState extends State<ConversationScreen> {
         ),
       ],
     );
-    final list = NotificationListener<ScrollNotification>(
-      onNotification: (event) => _handleScrollNotification(event, rows, key),
-      child: ScrollNotificationObserver(
-        child: isDesktop ? SelectionArea(child: history) : history,
+    final list = NotificationListener<ActivityResizeNotification>(
+      onNotification: (event) {
+        _timeline?.adjustForActivity(event.heightChange);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && key != null && _scrollController.hasClients) {
+            _savePosition(rows, key, _scrollController.position.extentBefore);
+          }
+        });
+        return true;
+      },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (event) => _handleScrollNotification(event, rows, key),
+        child: ScrollNotificationObserver(
+          child: isDesktop ? SelectionArea(child: history) : history,
+        ),
       ),
     );
     return NotificationListener<ScrollMetricsNotification>(
@@ -698,7 +711,7 @@ final class _HistoryKey extends ValueKey<(String, bool)> {
 typedef _Bookmark = ({_MessageKey? message, double offset});
 
 class _TopAlignedSliver extends SingleChildRenderObjectWidget {
-  const new({required Widget sliver}) : super(child: sliver);
+  const new({required Widget sliver, super.key}) : super(child: sliver);
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -706,8 +719,26 @@ class _TopAlignedSliver extends SingleChildRenderObjectWidget {
 }
 
 class _RenderTopAlignedSliver extends RenderProxySliver {
+  double _activityDelta = 0;
+
+  void adjustForActivity(double heightChange) {
+    _activityDelta += heightChange;
+    markNeedsLayout();
+  }
+
   @override
   void performLayout() {
+    if (_activityDelta != 0) {
+      final correction = math.max(
+        -constraints.scrollOffset,
+        _activityDelta - geometry!.paintOrigin,
+      );
+      _activityDelta = 0;
+      if (correction != 0) {
+        geometry = SliverGeometry(scrollOffsetCorrection: correction);
+        return;
+      }
+    }
     child!.layout(constraints, parentUsesSize: true);
     final childGeometry = child!.geometry!;
     if (childGeometry.scrollOffsetCorrection != null) {
