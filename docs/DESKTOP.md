@@ -25,9 +25,9 @@ Click the menu button in the upper left to open or close the conversation list. 
 
 While Hermes is working, typing a message replaces **Stop** with **Send**. Press Enter to send it using the busy mode configured in Hermes. Clear the draft to bring back **Stop**. Queued messages appear above the composer. With an empty draft, select **Edit** to remove a queued message and restore its text and attachments. Steering messages move into the chat when Hermes adds them to its context. You can expand the activity before and after each steer separately, including when you reopen the conversation.
 
-Click **+** and choose **Photos** to show images inline in chat. Choose **Files** or drag files onto the message field to send them as file cards. You can attach up to 25 files totaling 128 MiB per message. At either limit, remove a file to attach another. Add an optional caption and press Enter to send.
+Click **+** and choose **Photos** or **Files**, or drag files onto the message field. Chat previews supported images up to 8 MiB automatically, including images sent as files. Open larger images to preview them. You can attach up to 25 files totaling 128 MiB per message. At either limit, remove a file to attach another. Add an optional caption and press Enter to send.
 
-Open an attachment and click **Save file** to save it to your Downloads folder. If the name is already in use, Apollo adds a number, such as `report (1).pdf`.
+Click the download arrow on an attachment or choose **Save file** in its preview to save the original to your Downloads folder. If the name is already in use, Apollo adds a number, such as `report (1).pdf`.
 
 With the message field empty, click the microphone to start recording. Click the stop button in the same spot to send the voice message.
 

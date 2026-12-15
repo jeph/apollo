@@ -250,18 +250,18 @@ void main() {
       ),
     );
 
-    Future<void> waitForPreview(WidgetTester tester) async {
-      for (var i = 0; i < 50 && preview.evaluate().isEmpty; i++) {
+    Future<void> waitForPreview(WidgetTester tester, {int count = 1}) async {
+      for (var i = 0; i < 50 && preview.evaluate().length < count; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 5)),
         );
         await tester.pump();
       }
-      expect(preview, findsOneWidget);
+      expect(preview, findsNWidgets(count));
     }
 
     testWidgets(
-      'should display only the inline photo and save it even after disconnect',
+      'should preview photos and image files and save after disconnect',
       (tester) async {
         final file = ChatAttachment(
           id: received.id,
@@ -270,20 +270,17 @@ void main() {
           sizeBytes: photo.bytes.length,
         );
         stack.gatewayClient.downloads[inline.id] = photo.bytes;
+        stack.gatewayClient.downloads[file.id] = photo.bytes;
         await launch(tester);
         await receive(tester, [inline, file]);
-        expect(find.text(file.name), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byType(AttachmentCard),
-            matching: find.text(photo.name),
-          ),
-          findsNothing,
-        );
-        await waitForPreview(tester);
+        await waitForPreview(tester, count: 2);
         stack.gatewayClient.downloads.clear();
-
-        await tester.tap(preview);
+        await tester.tap(find.byTooltip('Download original.png'));
+        await tester.pumpAndSettle();
+        expect(files.saved.single.bytes, photo.bytes);
+        expect(files.saved.single.name, file.name);
+        files.saved.clear();
+        await tester.tap(preview.first);
         await tester.pumpAndSettle();
         expect(find.byType(InteractiveViewer), findsOneWidget);
         expect(find.text(photo.name), findsOneWidget);
@@ -292,6 +289,18 @@ void main() {
         expect(files.saved, [imageFile]);
       },
     );
+
+    testWidgets('should download the original document directly from chat', (
+      tester,
+    ) async {
+      stack.gatewayClient.downloads[received.id] = skill.bytes;
+      await launch(tester);
+      await receive(tester, [received]);
+      await tester.tap(find.byTooltip('Download SKILL.md'));
+      await tester.pumpAndSettle();
+      expect(files.saved, [skill]);
+      expect(find.text(skillText), findsNothing);
+    });
 
     testWidgets('should reopen a photo and document without Hermes', (
       tester,
@@ -405,7 +414,7 @@ void main() {
       expect(sent.attachments, [skill, photo]);
     });
 
-    testWidgets('should preview only the photo when sending the same image '
+    testWidgets('should preview both copies when sending the same image '
         'through Photos and Files', (tester) async {
       files.photos.add(photo);
       files.documents.add(imageFile);
@@ -415,14 +424,7 @@ void main() {
       await tester.tap(find.byTooltip('Send message'));
       await settleLiveStreams(tester, settleAnimations: false);
 
-      await waitForPreview(tester);
-      expect(
-        find.descendant(
-          of: find.byType(AttachmentCard),
-          matching: find.text(photo.name),
-        ),
-        findsOneWidget,
-      );
+      await waitForPreview(tester, count: 2);
       expect(stack.gatewayClient.sentMessages.single.attachments, [
         photo,
         imageFile,
@@ -465,7 +467,7 @@ void main() {
         await tester.tap(find.byTooltip('Send message'));
         await settleLiveStreams(tester, settleAnimations: false);
         await waitForPreview(tester);
-        expect(find.text(photo.name), findsNothing);
+        expect(find.byTooltip('Download sunrise.png'), findsOneWidget);
         expect(stack.gatewayClient.sentMessages, [
           RecordedChatSend(
             conversationId: 'conv-1',

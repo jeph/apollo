@@ -28,25 +28,30 @@ class AttachmentPreview extends StatefulWidget {
   State<AttachmentPreview> createState() => _AttachmentPreviewState();
 }
 
-class _AttachmentPreviewState extends State<AttachmentPreview> {
-  late Future<Uint8List> _download = widget.initialDownload ?? widget.load();
+class SaveAttachmentButton extends StatefulWidget {
+  const new({required this.tooltip, required this.save, super.key});
+
+  final String tooltip;
+  final Future<bool> Function() save;
+
+  @override
+  State<SaveAttachmentButton> createState() => _SaveAttachmentButtonState();
+}
+
+class _SaveAttachmentButtonState extends State<SaveAttachmentButton> {
   bool _saving = false;
 
-  Future<void> _save(Uint8List bytes) async {
+  Future<void> _save() async {
     if (_saving) return;
     setState(() => _saving = true);
     String? notice;
     try {
-      final saved = await widget.files.save(
-        name: widget.name,
-        mimeType: widget.mimeType,
-        bytes: bytes,
-      );
+      final saved = await widget.save();
       if (saved) notice = isDesktop ? 'Saved to Downloads' : 'File saved';
+    } on ChatAttachmentUnavailableException {
+      notice = 'Hermes can no longer provide this file.';
     } on Exception {
-      notice = isDesktop
-          ? 'Couldn’t save to Downloads. Check folder access and free space.'
-          : 'Couldn’t save the file. Check storage or choose another location.';
+      notice = 'Couldn’t save the file. Check your connection and storage.';
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -55,6 +60,22 @@ class _AttachmentPreviewState extends State<AttachmentPreview> {
           .showSnackBar(SnackBar(content: Text(notice)));
     }
   }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: widget.tooltip,
+    onPressed: _saving ? null : _save,
+    icon: _saving
+        ? const SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : const Icon(Icons.file_download_outlined),
+  );
+}
+
+class _AttachmentPreviewState extends State<AttachmentPreview> {
+  late Future<Uint8List> _download = widget.initialDownload ?? widget.load();
 
   @override
   Widget build(BuildContext context) {
@@ -70,10 +91,13 @@ class _AttachmentPreviewState extends State<AttachmentPreview> {
             ),
             actions: [
               if (bytes != null)
-                IconButton(
+                SaveAttachmentButton(
                   tooltip: 'Save file',
-                  onPressed: _saving ? null : () => _save(bytes),
-                  icon: const Icon(Icons.file_download_outlined),
+                  save: () => widget.files.save(
+                    name: widget.name,
+                    mimeType: widget.mimeType,
+                    bytes: bytes,
+                  ),
                 ),
             ],
           ),

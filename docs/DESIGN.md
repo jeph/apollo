@@ -630,7 +630,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 ### Attachments
 
-Choose **Photos** or **Take photo** to show an image inline in chat. Choose **Files** to send the same image as a file card. Tap either to open or save the image.
+Chat previews supported images up to 8 MiB automatically, including images sent through **Files**. Tap an image to zoom, open a larger file to preview it, or tap the download arrow to save the original.
 
 On Android and iOS, tap **+** and choose **Take photo** to open the camera. Confirm the photo to add it to the draft. Apollo doesn’t save it to the photo library. You can preview or remove it before tapping **Send**.
 

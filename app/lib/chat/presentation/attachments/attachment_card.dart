@@ -14,7 +14,6 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     : name = file.name,
       mimeType = file.mimeType,
       size = file.sizeBytes,
-      _inlineImage = file.inlineImage,
       _remote = file,
       _bytes = null,
       onRemove = null;
@@ -23,7 +22,6 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     : name = file.name,
       mimeType = file.mimeType,
       size = file.bytes.length,
-      _inlineImage = file.inlineImage,
       _remote = null,
       _bytes = file.bytes;
 
@@ -32,7 +30,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
   @override
   final String mimeType;
   final int size;
-  final bool _inlineImage;
+  static const int _autoPreviewLimit = 8 * 1024 * 1024;
   final ChatAttachment? _remote;
   final Uint8List? _bytes;
   final VoidCallback? onRemove;
@@ -72,7 +70,9 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
 
   @override
   Widget build(BuildContext context) {
-    if (onRemove != null || !_inlineImage || !mimeType.startsWith('image/')) {
+    if (onRemove != null ||
+        !mimeType.startsWith('image/') ||
+        size > _autoPreviewLimit) {
       return _fileCard(context);
     }
     final scope = AttachmentScope.of(context);
@@ -83,41 +83,86 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     );
   }
 
-  Widget _fileCard(BuildContext context) {
+  Widget _fileCard(
+    BuildContext context, {
+    Widget? image,
+    Future<Uint8List>? download,
+  }) {
     final colors = context.apolloColors;
     final draft = onRemove != null;
     final description = _fileSize(size);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 340),
-      child: Material(
-        color: colors.raise,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: colors.line2),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Semantics(
-                button: true,
-                label: 'View $name, $description',
-                child: ApolloInkWell(
-                  onTap: () => _open(context),
-                  child: ExcludeSemantics(
-                    child: _details(colors, description, draft: draft),
-                  ),
+    void open() => _open(context, download: download);
+    final footer = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Semantics(
+            button: true,
+            label: 'View $name, $description',
+            child: ApolloInkWell(
+              onTap: open,
+              child: ExcludeSemantics(
+                child: _details(
+                  colors,
+                  description,
+                  draft: draft,
+                  showIcon: image == null,
                 ),
               ),
             ),
-            if (draft)
-              IconButton(
-                tooltip: 'Remove $name',
-                icon: const Icon(Icons.close_rounded, size: 18),
-                onPressed: onRemove,
-              ),
-          ],
+          ),
+        ),
+        if (draft)
+          IconButton(
+            tooltip: 'Remove $name',
+            icon: const Icon(Icons.close_rounded, size: 18),
+            onPressed: onRemove,
+          )
+        else
+          SaveAttachmentButton(
+            key: ValueKey(_remote ?? _bytes!),
+            tooltip: 'Download $name',
+            save: () async {
+              final scope = AttachmentScope.of(context);
+              final bytes = await (download ?? _load(scope));
+              return await scope.files.save(
+                name: name,
+                mimeType: mimeType,
+                bytes: bytes,
+              );
+            },
+          ),
+      ],
+    );
+    return Align(
+      alignment: Alignment.centerLeft,
+      widthFactor: 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: image == null ? 340 : 480),
+        child: Material(
+          color: colors.raise,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: colors.line2),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: image == null
+              ? footer
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExcludeSemantics(
+                      child: ApolloInkWell(
+                        onTap: open,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 360),
+                          child: Center(heightFactor: 1, child: image),
+                        ),
+                      ),
+                    ),
+                    footer,
+                  ],
+                ),
         ),
       ),
     );
@@ -127,6 +172,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     ApolloColors colors,
     String description, {
     required bool draft,
+    required bool showIcon,
   }) {
     return Padding(
       padding: EdgeInsets.fromLTRB(10, 8, draft ? 0 : 12, 8),
@@ -134,7 +180,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
         mainAxisSize: draft ? MainAxisSize.min : MainAxisSize.max,
         spacing: 10,
         children: [
-          _thumbnail(colors),
+          if (showIcon) _thumbnail(colors),
           Flexible(
             fit: draft ? FlexFit.loose : FlexFit.tight,
             child: Column(
@@ -158,8 +204,6 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
               ],
             ),
           ),
-          if (!draft)
-            Icon(Icons.chevron_right_rounded, color: colors.ink2, size: 20),
         ],
       ),
     );
@@ -179,7 +223,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
         borderRadius: BorderRadius.circular(11),
       ),
       clipBehavior: Clip.antiAlias,
-      child: image && _inlineImage && _bytes != null
+      child: image && _bytes != null
           ? attachmentImage(
               _bytes,
               size: AttachmentImageSize.thumbnail,
@@ -216,8 +260,6 @@ class _InlineImageState extends State<_InlineImage> {
   @override
   Widget build(BuildContext context) {
     final card = widget.card;
-    final colors = context.apolloColors;
-    final description = _fileSize(card.size);
     return FutureBuilder<Uint8List>(
       future: _download,
       builder: (context, snapshot) {
@@ -229,33 +271,9 @@ class _InlineImageState extends State<_InlineImage> {
                 bytes,
                 size: AttachmentImageSize.inline,
                 loading: _loading,
-                onError: card._details(colors, description, draft: false),
+                onError: const SizedBox.shrink(),
               );
-        return Align(
-          widthFactor: 1,
-          alignment: Alignment.centerLeft,
-          child: Semantics(
-            button: true,
-            label: 'View ${card.name}, $description',
-            child: Material(
-              color: colors.raise,
-              borderRadius: BorderRadius.circular(18),
-              clipBehavior: Clip.antiAlias,
-              child: ApolloInkWell(
-                onTap: () => card._open(context, download: _download),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                    maxWidth: 480,
-                    maxHeight: 360,
-                  ),
-                  child: ExcludeSemantics(child: image),
-                ),
-              ),
-            ),
-          ),
-        );
+        return card._fileCard(context, image: image, download: _download);
       },
     );
   }
