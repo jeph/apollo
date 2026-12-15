@@ -702,7 +702,7 @@ class _MessageSelection extends StaticSelectionContainerDelegate {
       previous = bounds;
     }
     if (text.isEmpty) return null;
-    if (_startPastMessage || _endPastMessage) text.writeln();
+    if (isDesktop && (_startPastMessage || _endPastMessage)) text.writeln();
     return SelectedContent(plainText: text.toString());
   }
 }
@@ -1212,6 +1212,15 @@ class _PersistedMessageBlock extends StatelessWidget {
   final ChatMessage message;
   final ApolloMarkdownLinkHandler? onTapLink;
 
+  Widget _reply() {
+    final body = ApolloMarkdownBody(
+      data: message.content,
+      onTapLink: onTapLink,
+    );
+    if (isDesktop) return body;
+    return SelectionArea(child: _SelectableRow(child: body));
+  }
+
   @override
   Widget build(BuildContext context) {
     final activity = message.steps.isEmpty
@@ -1243,8 +1252,7 @@ class _PersistedMessageBlock extends StatelessWidget {
         spacing: 12,
         children: [
           ?activity,
-          if (message.content.isNotEmpty)
-            ApolloMarkdownBody(data: message.content, onTapLink: onTapLink),
+          if (message.content.isNotEmpty) _reply(),
           if (isVoiceMessage(message.content, message.attachments))
             AttachmentCard.remote(message.attachments.single)
                 .voicePlayer(context)

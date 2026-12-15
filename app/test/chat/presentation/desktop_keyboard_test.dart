@@ -145,6 +145,47 @@ void main() {
     }
 
     testWidgets(
+      'should select only one reply and preserve paragraphs and code on copy',
+      (tester) async {
+        await showTranscript(tester, [
+          'Earlier reply',
+          'First **step**\n\nCafé 日本語\n\n```dart\nprint(42);\n```\n\nDone',
+          'Later reply',
+        ]);
+        final first = find.text('First step', findRichText: true).first;
+        await tester.longPressAt(
+          tester.getTopLeft(first) + const Offset(8, 10),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select all'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Copy').last);
+        await tester.pumpAndSettle();
+
+        expect(copied, 'First step\nCafé 日本語\nprint(42);\nDone');
+      },
+    );
+
+    testWidgets('should copy a single word from a table cell after a fling', (
+      tester,
+    ) async {
+      await showTranscript(tester, [
+        '| Clip | Status |\n| --- | --- |\n| Café | **Ready** now |',
+        for (var i = 0; i < 40; i++) 'Update $i',
+      ]);
+      final history = find.byType(CustomScrollView);
+      await tester.fling(history, const Offset(0, 400), 7000);
+      await tester.pumpAndSettle();
+      final cell = find.text('Ready now', findRichText: true).first;
+      await tester.longPressAt(tester.getTopLeft(cell) + const Offset(8, 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+
+      expect(copied, 'Ready');
+    });
+
+    testWidgets(
       'should copy one drag across messages, paragraphs and code in order',
       (tester) async {
         await showTranscript(tester, [
