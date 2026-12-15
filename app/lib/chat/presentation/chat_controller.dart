@@ -41,10 +41,10 @@ final class ChatPage {
 }
 
 final class LoadedConversation {
-  new _(this._id, this._messages, this._outbox);
+  new _(this._id, this._window, this._outbox);
 
   final String _id;
-  final List<ChatMessage> _messages;
+  final MessageWindow _window;
   final List<OutboxMessage> _outbox;
 }
 
@@ -244,8 +244,10 @@ final class ChatController extends ChangeNotifier {
   late final StreamSubscription<String> _deletedConversationsSub;
   late final StreamSubscription<ChatConnectionSnapshot> _connectionSnapshotSub;
 
+  static const _recentThreadLimit = 5;
+
   StreamSubscription<Conversation?>? _activeConversationSub;
-  StreamSubscription<List<ChatMessage>>? _activeMessagesSub;
+  StreamSubscription<MessageWindow>? _activeMessagesSub;
   StreamSubscription<List<OutboxMessage>>? _activeOutboxSub;
 
   List<InboxCard> _inboxCards = const [];
@@ -262,6 +264,10 @@ final class ChatController extends ChangeNotifier {
   String? get _activeConversationId => _page.conversationId;
   Conversation? _activeConversation;
   List<ChatMessage> _activeMessages = const [];
+  bool _hasOlderCachedMessages = false;
+  bool _isRevealingOlderMessages = false;
+  final _recentThreads = <String, MessageWindow>{};
+  final _readingPlaces = <String, ChatMessage>{};
   List<ChatMessage> _pendingRecordedMessages = const [];
   List<OutboxMessage> _activeOutbox = const [];
   List<ChatTimelineEntry> _activeTimeline = const [];
@@ -432,9 +438,9 @@ final class ChatController extends ChangeNotifier {
 
   bool get canLoadOlderHistory {
     final activeId = _activeConversationId;
-    if (activeId == null || !_connectionSnapshot.isConnected) {
-      return false;
-    }
+    if (activeId == null) return false;
+    if (_hasOlderCachedMessages) return true;
+    if (!_connectionSnapshot.isConnected) return false;
     final state = _historyStates[activeId];
     if (state == null) {
       return true;
@@ -544,11 +550,11 @@ final class ChatController extends ChangeNotifier {
 
   Future<LoadedConversation> loadConversation(String conversationId) async {
     final id = validateConversationId(conversationId);
-    final (messages, outbox) = await (
-      _service.listMessages(id),
+    final (window, outbox) = await (
+      _service.watchMessages(id).first,
       _service.watchOutbox(id).first,
     ).wait;
-    return LoadedConversation._(id, messages, outbox);
+    return LoadedConversation._(id, window, outbox);
   }
 
   void openLoadedConversation(LoadedConversation conversation) {
@@ -598,7 +604,72 @@ final class ChatController extends ChangeNotifier {
     if (activeId == null) {
       return;
     }
+    if (_hasOlderCachedMessages && !_isRevealingOlderMessages) {
+      _isRevealingOlderMessages = true;
+      _watchMessages(
+        activeId,
+        atLeast: _activeMessages.length + _service.historyPageSize,
+      );
+    }
     await _service.loadOlderHistory(activeId);
+  }
+
+  void _watchMessages(
+    String conversationId, {
+    int atLeast = 0,
+    ChatMessage? reachingBackTo,
+  }) {
+    unawaited(_activeMessagesSub?.cancel());
+    _activeMessagesSub = _service
+        .watchMessages(
+          conversationId,
+          atLeast: atLeast,
+          reachingBackTo: reachingBackTo,
+        )
+        .listen((window) {
+          _activeMessages = window.messages;
+          _hasOlderCachedMessages = window.hasOlder;
+          _isRevealingOlderMessages = false;
+          _prunePendingRecordedMessages();
+          _rebuildTimeline();
+          _notify(pane: true);
+        });
+  }
+
+  void _rememberActiveThread() {
+    final activeId = _activeConversationId;
+    if (activeId == null || _activeMessages.isEmpty) return;
+    final beyondNewestPage = _activeMessages.length - _service.historyPageSize;
+    final window = _atBottom && beyondNewestPage > 0
+        ? MessageWindow(
+            messages: _activeMessages.sublist(beyondNewestPage),
+            hasOlder: true,
+          )
+        : MessageWindow(
+            messages: _activeMessages,
+            hasOlder: _hasOlderCachedMessages,
+          );
+    final place = _atBottom
+        ? null
+        : window.messages
+              .where((message) => message.serverMessageId != null)
+              .firstOrNull;
+    if (place == null) {
+      _readingPlaces.remove(activeId);
+    } else {
+      _readingPlaces[activeId] = place;
+    }
+    _recentThreads
+      ..remove(activeId)
+      ..[activeId] = window;
+    if (_recentThreads.length > _recentThreadLimit) {
+      _recentThreads.remove(_recentThreads.keys.first);
+    }
+  }
+
+  void _forgetThread(String conversationId) {
+    _recentThreads.remove(conversationId);
+    _readingPlaces.remove(conversationId);
   }
 
   void _show(
@@ -606,6 +677,7 @@ final class ChatController extends ChangeNotifier {
     bool reconcileOnOpen = true,
     LoadedConversation? loaded,
   }) {
+    _rememberActiveThread();
     _clearActiveConversationState();
     _page = page;
     final validatedId = page.conversationId;
@@ -613,24 +685,23 @@ final class ChatController extends ChangeNotifier {
       _notify(list: true, pane: true);
       return;
     }
-    if (loaded != null) {
-      _activeMessages = loaded._messages;
-      _activeOutbox = loaded._outbox;
+
+    _activeConversation = _conversations
+        .where((conversation) => conversation.id == validatedId)
+        .firstOrNull;
+    if (loaded != null) _activeOutbox = loaded._outbox;
+    if (_recentThreads[validatedId] ?? loaded?._window case final shown?) {
+      _activeMessages = shown.messages;
+      _hasOlderCachedMessages = shown.hasOlder;
       _rebuildTimeline();
     }
-
     _activeConversationSub = _service.watchConversation(validatedId).listen((
       conversation,
     ) {
       _activeConversation = conversation;
       _notify(pane: true);
     });
-    _activeMessagesSub = _service.watchMessages(validatedId).listen((messages) {
-      _activeMessages = messages;
-      _prunePendingRecordedMessages();
-      _rebuildTimeline();
-      _notify(pane: true);
-    });
+    _watchMessages(validatedId, reachingBackTo: _readingPlaces[validatedId]);
     _activeOutboxSub = _service.watchOutbox(validatedId).listen((outbox) {
       _activeOutbox = outbox;
       _rebuildTimeline();
@@ -811,6 +882,8 @@ final class ChatController extends ChangeNotifier {
     _seenPrompts.clear();
     _history?.clear();
     _savedDrafts.clear();
+    _recentThreads.clear();
+    _readingPlaces.clear();
     _page = ChatPage._();
     _clearActiveConversationState();
     await _service.clearAllLocalData();
@@ -824,6 +897,7 @@ final class ChatController extends ChangeNotifier {
     final history = _history;
     history?.removeWhere((page) => page.conversationId == conversationId);
     if (_activeConversationId != conversationId) {
+      _forgetThread(conversationId);
       _notify(list: true);
       return;
     }
@@ -831,9 +905,10 @@ final class ChatController extends ChangeNotifier {
       _page.draft = '';
       _page.draftAttachments = const [];
       goBack();
-      return;
+    } else {
+      _show(ChatPage._());
     }
-    _show(ChatPage._());
+    _forgetThread(conversationId);
   }
 
   void _handleRecordedMessage(ChatMessage recorded) {
@@ -927,6 +1002,8 @@ final class ChatController extends ChangeNotifier {
     _atBottom = false;
     _activeConversation = null;
     _activeMessages = const [];
+    _hasOlderCachedMessages = false;
+    _isRevealingOlderMessages = false;
     _pendingRecordedMessages = const [];
     _activeOutbox = const [];
     _activeTimeline = const [];

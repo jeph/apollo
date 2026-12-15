@@ -31,7 +31,11 @@ abstract interface class ConversationRepository {
 }
 
 abstract interface class MessageRepository {
-  Stream<List<ChatMessage>> watchByConversation(String conversationId);
+  Stream<MessageWindow> watchByConversation(
+    String conversationId, {
+    required int limit,
+    ChatMessage? reachingBackTo,
+  });
 
   Future<List<ChatMessage>> listByConversation(String conversationId);
 

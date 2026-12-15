@@ -14,15 +14,23 @@ final class DriftMessageRepository implements MessageRepository {
   final ApolloDatabase _db;
 
   @override
-  Stream<List<ChatMessage>> watchByConversation(String conversationId) {
+  Stream<MessageWindow> watchByConversation(
+    String conversationId, {
+    required int limit,
+    ChatMessage? reachingBackTo,
+  }) {
     final validatedId = validateConversationId(conversationId);
+    if (limit <= 0) {
+      throw ArgumentError.value(limit, 'limit', 'must be positive');
+    }
+    final reached = _floorAt(reachingBackTo);
     final messages = _db.messagesTable;
     final steps = _db.activityStepsTable;
     final updates = _db.tableUpdates(
       TableUpdateQuery.onAllTables([messages, steps]),
     );
     return Stream.multi((sink) {
-      var snapshot = const _Timeline();
+      var snapshot = _Timeline(limit: limit, floor: reached);
       final subscription = _seededUpdates(updates)
           .asyncMap((batch) async {
             final append =
@@ -32,17 +40,33 @@ final class DriftMessageRepository implements MessageRepository {
                 batch.every((update) => update.kind == UpdateKind.insert);
             snapshot = await _readTimeline(
               validatedId,
-              append ? snapshot : const _Timeline(),
+              append ? snapshot : snapshot.unread(),
             );
-            return snapshot.messages;
+            return snapshot.window;
           })
-          .distinct(listsEqual)
+          .distinct()
           .listen(sink.add, onError: sink.addError, onDone: sink.close);
       sink
         ..onPause = subscription.pause
         ..onResume = subscription.resume
         ..onCancel = subscription.cancel;
     });
+  }
+
+  _Floor? _floorAt(ChatMessage? message) {
+    if (message == null) return null;
+    final serverMessageId = message.serverMessageId;
+    if (serverMessageId == null) {
+      throw ArgumentError.value(
+        message,
+        'reachingBackTo',
+        'must be a message Hermes recorded',
+      );
+    }
+    return (
+      serverMessageId: serverMessageId,
+      createdAtMs: toUtcEpochMs(message.createdAt),
+    );
   }
 
   Stream<Set<TableUpdate>> _seededUpdates(Stream<Set<TableUpdate>> updates) {
@@ -388,34 +412,93 @@ final class DriftMessageRepository implements MessageRepository {
       final newest = await (_db.selectOnly(
         messages,
       )..addColumns([maxId])).map((row) => row.read(maxId) ?? 0).getSingle();
+      if (newest == 0) return _Timeline(limit: previous.limit);
       if (newest == previous.lastLocalId) return previous;
-      final List<MessageRow> rows;
       if (previous.lastLocalId == 0) {
-        rows =
+        final floor = await _findFloor(id, previous);
+        final rows =
             await (_db.select(messages)
-                  ..where((row) => row.conversationId.equals(id))
+                  ..where((row) => _isInWindow(row, id, floor))
                   ..orderBy([
                     (row) => OrderingTerm.asc(row.serverMessageId),
                     (row) => OrderingTerm.asc(row.createdAtMs),
                     (row) => OrderingTerm.asc(row.localId),
                   ]))
                 .get();
-      } else {
-        // Seek by the autoincrement primary key. The conversation index would
-        // scan the entire thread to filter on its trailing local_id column.
-        rows = await _db
-            .customSelect(
-              'SELECT * FROM messages NOT INDEXED '
-              'WHERE local_id > ? AND conversation_id = ? '
-              'ORDER BY server_message_id, created_at_ms, local_id',
-              variables: [Variable(previous.lastLocalId), Variable(id)],
-            )
-            .map((row) => messages.map(row.data))
-            .get();
+        return _Timeline(
+          limit: floor == null ? null : previous.limit,
+          floor: floor,
+        ).add(await _withSteps(rows), newest);
       }
-      if (rows.isEmpty) return _Timeline(previous.messages, newest);
-      return previous.add(await _withSteps(rows), newest);
+      // Seek by the autoincrement primary key. The conversation index would
+      // scan the entire thread to filter on its trailing local_id column.
+      final appended = await _db
+          .customSelect(
+            'SELECT * FROM messages NOT INDEXED '
+            'WHERE local_id > ? AND conversation_id = ? '
+            'ORDER BY server_message_id, created_at_ms, local_id',
+            variables: [Variable(previous.lastLocalId), Variable(id)],
+          )
+          .map((row) => messages.map(row.data))
+          .get();
+      return previous.add(
+        await _withSteps(appended.where(previous.reaches)),
+        newest,
+      );
     });
+  }
+
+  Future<_Floor?> _findFloor(String id, _Timeline previous) async {
+    final limit = previous.limit;
+    if (limit == null) return null;
+    final messages = _db.messagesTable;
+    final oldest =
+        await (_db.selectOnly(messages)
+              ..addColumns([messages.serverMessageId, messages.createdAtMs])
+              ..where(
+                messages.conversationId.equals(id) &
+                    messages.serverMessageId.isNotNull(),
+              )
+              ..orderBy([OrderingTerm.desc(messages.serverMessageId)])
+              ..limit(2, offset: limit - 1))
+            .map(
+              (row) => (
+                serverMessageId: row.read(messages.serverMessageId)!,
+                createdAtMs: row.read(messages.createdAtMs)!,
+              ),
+            )
+            .get();
+    if (oldest.length < 2) return null;
+    final reached = previous.floor;
+    if (reached == null ||
+        reached.serverMessageId >= oldest.first.serverMessageId) {
+      return oldest.first;
+    }
+    final older =
+        await (_db.selectOnly(messages)
+              ..addColumns([messages.localId])
+              ..where(
+                messages.conversationId.equals(id) &
+                    messages.serverMessageId.isSmallerThanValue(
+                      reached.serverMessageId,
+                    ),
+              )
+              ..limit(1))
+            .get();
+    return older.isEmpty ? null : reached;
+  }
+
+  Expression<bool> _isInWindow(
+    $MessagesTableTable row,
+    String id,
+    _Floor? floor,
+  ) {
+    final inThread = row.conversationId.equals(id);
+    if (floor == null) return inThread;
+    return inThread &
+        (row.serverMessageId.isBiggerOrEqualValue(floor.serverMessageId) |
+            (row.serverMessageId.isNull() &
+                row.createdAtMs.isBiggerOrEqualValue(floor.createdAtMs)));
   }
 
   Future<List<ChatMessage>> _withSteps(Iterable<MessageRow> rows) async {
@@ -472,21 +555,52 @@ final class DriftMessageRepository implements MessageRepository {
   }
 }
 
-final class _Timeline {
-  const new([this.messages = const [], this.lastLocalId = 0]);
+typedef _Floor = ({int serverMessageId, int createdAtMs});
 
+final class _Timeline {
+  const new({
+    this.limit,
+    this.floor,
+    this.messages = const [],
+    this.lastLocalId = 0,
+  });
+
+  final int? limit;
+  final _Floor? floor;
   final List<ChatMessage> messages;
   final int lastLocalId;
 
+  MessageWindow get window =>
+      MessageWindow(messages: messages, hasOlder: floor != null);
+
+  _Timeline unread() => _Timeline(limit: limit, floor: floor);
+
+  bool reaches(MessageRow row) {
+    final floor = this.floor;
+    if (floor == null) return true;
+    final serverMessageId = row.serverMessageId;
+    return serverMessageId == null
+        ? row.createdAtMs >= floor.createdAtMs
+        : serverMessageId >= floor.serverMessageId;
+  }
+
+  _Timeline _showing(List<ChatMessage> messages, int latest) => _Timeline(
+    limit: limit,
+    floor: floor,
+    messages: messages,
+    lastLocalId: latest,
+  );
+
   _Timeline add(List<ChatMessage> incoming, int latest) {
+    if (incoming.isEmpty) return _showing(messages, latest);
     final firstId = incoming.first.serverMessageId;
-    if (firstId != null && messages.isEmpty) return _Timeline(incoming, latest);
+    if (firstId != null && messages.isEmpty) return _showing(incoming, latest);
     final lastId = messages.lastOrNull?.serverMessageId;
     if (firstId != null &&
         lastId != null &&
         firstId > lastId &&
         !messages.any(_live)) {
-      return _Timeline([...messages, ...incoming], latest);
+      return _showing([...messages, ...incoming], latest);
     }
 
     final live = _merge(messages.where(_live), incoming.where(_live), _byTime);
@@ -495,7 +609,7 @@ final class _Timeline {
       incoming.where(_stored),
       (a, b) => a.serverMessageId!.compareTo(b.serverMessageId!),
     );
-    return _Timeline(
+    return _showing(
       _merge(live, stored, _byTime).toList(growable: false),
       latest,
     );

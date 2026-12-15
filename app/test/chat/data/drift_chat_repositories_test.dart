@@ -128,9 +128,9 @@ void main() {
     test(
       'should reconcile client IDs without duplicating live messages',
       () async {
-        final liveSnapshots = <List<ChatMessage>>[];
+        final liveSnapshots = <MessageWindow>[];
         final sub = messages
-            .watchByConversation('conv-1')
+            .watchByConversation('conv-1', limit: 50)
             .listen(liveSnapshots.add);
         addTearDown(sub.cancel);
 
@@ -182,7 +182,7 @@ void main() {
         );
 
         await Future<void>.delayed(Duration.zero);
-        expect(liveSnapshots.last, equals(stored));
+        expect(liveSnapshots.last, MessageWindow(messages: stored));
       },
     );
 
@@ -224,9 +224,11 @@ void main() {
         ),
       ]);
 
-      final timeline = await messages.watchByConversation('conv-1').first;
+      final timeline = await messages
+          .watchByConversation('conv-1', limit: 50)
+          .first;
 
-      expect(timeline.map((message) => message.content), [
+      expect(timeline.messages.map((message) => message.content), [
         'First reply',
         '/version',
         'Hermes v1',
@@ -582,7 +584,11 @@ void main() {
             ],
           );
 
-          expect(await messages.watchByConversation('report').first, [
+          final shown = await messages
+              .watchByConversation('report', limit: 50)
+              .first;
+
+          expect(shown.messages, [
             ChatMessage(
               localId: live.localId,
               conversationId: 'report',
@@ -805,7 +811,10 @@ void main() {
             attachments: const [photo],
           ),
         );
-        expect(await messages.watchByConversation('thread').first, [
+        final shown = await messages
+            .watchByConversation('thread', limit: 50)
+            .first;
+        expect(shown.messages, [
           ChatMessage(
             localId: original.localId,
             conversationId: 'thread',

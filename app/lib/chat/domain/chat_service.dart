@@ -241,11 +241,17 @@ final class ChatService {
   Stream<Conversation?> watchConversation(String conversationId) =>
       _conversations.watchById(conversationId);
 
-  Stream<List<ChatMessage>> watchMessages(String conversationId) =>
-      _messages.watchByConversation(conversationId);
+  int get historyPageSize => _historyPageSize;
 
-  Future<List<ChatMessage>> listMessages(String conversationId) =>
-      _messages.listByConversation(conversationId);
+  Stream<MessageWindow> watchMessages(
+    String conversationId, {
+    int atLeast = 0,
+    ChatMessage? reachingBackTo,
+  }) => _messages.watchByConversation(
+    conversationId,
+    limit: atLeast > _historyPageSize ? atLeast : _historyPageSize,
+    reachingBackTo: reachingBackTo,
+  );
 
   Stream<List<OutboxMessage>> watchOutbox(String conversationId) =>
       _outbox.watchByConversation(conversationId);

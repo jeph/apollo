@@ -243,6 +243,29 @@ final class ChatMessage {
 }
 
 @immutable
+final class MessageWindow {
+  const new({this.messages = const [], this.hasOlder = false});
+
+  final List<ChatMessage> messages;
+  final bool hasOlder;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is MessageWindow &&
+            other.hasOlder == hasOlder &&
+            listsEqual(other.messages, messages));
+  }
+
+  @override
+  int get hashCode => Object.hash(hasOlder, Object.hashAll(messages));
+
+  @override
+  String toString() =>
+      'MessageWindow(messages: ${messages.length}, hasOlder: $hasOlder)';
+}
+
+@immutable
 final class IncomingChatMessage {
   new({
     required String conversationId,

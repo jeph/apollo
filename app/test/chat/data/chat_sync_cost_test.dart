@@ -178,13 +178,16 @@ void main() {
         for (var i = 1; i <= 250; i++) message('thread', i, steps: 4),
         message('thread', null, text: 'live'),
       ]);
-      final snapshots = StreamIterator(messages.watchByConversation('thread'));
+      final snapshots = StreamIterator(
+        messages.watchByConversation('thread', limit: 300),
+      );
       addTearDown(snapshots.cancel);
       reads.reset();
       expect(await snapshots.moveNext(), isTrue);
       expect(reads.rows, 1252);
-      expect(snapshots.current[2].content, 'live');
-      expect(snapshots.current.last.steps.map((step) => step.stepId), [
+      expect(snapshots.current.hasOlder, isFalse);
+      expect(snapshots.current.messages[2].content, 'live');
+      expect(snapshots.current.messages.last.steps.map((step) => step.stepId), [
         's0',
         's1',
         's2',
@@ -197,12 +200,15 @@ void main() {
       expect(await snapshots.moveNext(), isTrue);
 
       expect(reads.rows, lessThanOrEqualTo(8));
-      expect(snapshots.current.last.serverMessageId, 251);
-      expect(snapshots.current.last.steps.map((step) => step.stepId), [
+      expect(snapshots.current.messages.last.serverMessageId, 251);
+      expect(snapshots.current.messages.last.steps.map((step) => step.stepId), [
         's0',
         's1',
       ]);
-      expect(snapshots.current, await messages.listByConversation('thread'));
+      expect(
+        snapshots.current.messages,
+        await messages.listByConversation('thread'),
+      );
       final oldest = await messages.listPage(
         'thread',
         beforeServerMessageId: 3,
@@ -212,7 +218,9 @@ void main() {
 
     test('should merge backfills, live replies, edits and rewinds', () async {
       await messages.upsert(message('thread', 3, steps: 1));
-      final snapshots = StreamIterator(messages.watchByConversation('thread'));
+      final snapshots = StreamIterator(
+        messages.watchByConversation('thread', limit: 50),
+      );
       addTearDown(snapshots.cancel);
       expect(await snapshots.moveNext(), isTrue);
       await messages.upsertAll([
@@ -221,7 +229,7 @@ void main() {
         message('thread', 4),
       ]);
       expect(await snapshots.moveNext(), isTrue);
-      expect(snapshots.current.map((m) => m.content), [
+      expect(snapshots.current.messages.map((m) => m.content), [
         'Reply 1',
         'live',
         'Reply 3',
@@ -229,14 +237,310 @@ void main() {
       ]);
       await messages.upsert(message('thread', 3, text: 'edited'));
       expect(await snapshots.moveNext(), isTrue);
-      expect(snapshots.current[2].steps, isEmpty);
-      expect(snapshots.current[2].content, 'edited');
+      expect(snapshots.current.messages[2].steps, isEmpty);
+      expect(snapshots.current.messages[2].content, 'edited');
       await messages.deleteAfterServerMessageId('thread', serverMessageId: 1);
       expect(await snapshots.moveNext(), isTrue);
-      expect(snapshots.current.map((m) => m.content), ['Reply 1', 'live']);
+      expect(snapshots.current.messages.map((m) => m.content), [
+        'Reply 1',
+        'live',
+      ]);
       await store.deleteConversation('thread');
       expect(await snapshots.moveNext(), isTrue);
-      expect(snapshots.current, isEmpty);
+      expect(snapshots.current, const MessageWindow());
+    });
+
+    test(
+      'should open a long thread by reading only its newest messages',
+      () async {
+        await messages.upsertAll([
+          for (var i = 1; i <= 250; i++) message('thread', i, steps: 4),
+        ]);
+        reads.reset();
+
+        final shown = await messages
+            .watchByConversation('thread', limit: 50)
+            .first;
+
+        expect(shown.hasOlder, isTrue);
+        expect(shown.messages.map((m) => m.serverMessageId), [
+          for (var i = 201; i <= 250; i++) i,
+        ]);
+        expect(shown.messages.first.steps.map((step) => step.stepId), [
+          's0',
+          's1',
+          's2',
+          's3',
+        ]);
+        expect(reads.rows, 253);
+      },
+    );
+
+    test('should show a thread that fits the limit as complete', () async {
+      await messages.upsertAll([
+        for (var i = 1; i <= 50; i++) message('thread', i),
+      ]);
+
+      final shown = await messages
+          .watchByConversation('thread', limit: 50)
+          .first;
+
+      expect(shown.hasOlder, isFalse);
+      expect(shown.messages.map((m) => m.serverMessageId), [
+        for (var i = 1; i <= 50; i++) i,
+      ]);
+    });
+
+    test('should show older messages once the limit grows', () async {
+      await messages.upsertAll([
+        for (var i = 1; i <= 7; i++) message('thread', i),
+      ]);
+
+      final newest = await messages
+          .watchByConversation('thread', limit: 3)
+          .first;
+      final grown = await messages
+          .watchByConversation('thread', limit: 6)
+          .first;
+      final whole = await messages
+          .watchByConversation('thread', limit: 9)
+          .first;
+
+      expect(newest.messages.map((m) => m.serverMessageId), [5, 6, 7]);
+      expect(newest.hasOlder, isTrue);
+      expect(grown.messages.map((m) => m.serverMessageId), [2, 3, 4, 5, 6, 7]);
+      expect(grown.hasOlder, isTrue);
+      expect(whole.messages.map((m) => m.serverMessageId), [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+      ]);
+      expect(whole.hasOlder, isFalse);
+    });
+
+    test('should add new replies but keep older backfills out of a partial '
+        'window', () async {
+      await messages.upsertAll([
+        for (var i = 11; i <= 15; i++) message('thread', i),
+      ]);
+      final snapshots = StreamIterator(
+        messages.watchByConversation('thread', limit: 3),
+      );
+      addTearDown(snapshots.cancel);
+      expect(await snapshots.moveNext(), isTrue);
+
+      await messages.upsertAll([
+        message('thread', 9),
+        message('thread', 10),
+        message('thread', 16),
+      ]);
+      expect(await snapshots.moveNext(), isTrue);
+
+      expect(snapshots.current.hasOlder, isTrue);
+      expect(snapshots.current.messages.map((m) => m.serverMessageId), [
+        13,
+        14,
+        15,
+        16,
+      ]);
+    });
+
+    test('should show backfills below a thread that was shown whole', () async {
+      await messages.upsertAll([
+        for (var i = 11; i <= 13; i++) message('thread', i),
+      ]);
+      final snapshots = StreamIterator(
+        messages.watchByConversation('thread', limit: 3),
+      );
+      addTearDown(snapshots.cancel);
+      expect(await snapshots.moveNext(), isTrue);
+
+      await messages.upsertAll([message('thread', 9), message('thread', 10)]);
+      expect(await snapshots.moveNext(), isTrue);
+
+      expect(snapshots.current.hasOlder, isFalse);
+      expect(snapshots.current.messages.map((m) => m.serverMessageId), [
+        9,
+        10,
+        11,
+        12,
+        13,
+      ]);
+    });
+
+    test(
+      'should keep every shown message when an edit rereads the window',
+      () async {
+        await messages.upsertAll([
+          for (var i = 1; i <= 5; i++) message('thread', i),
+        ]);
+        final snapshots = StreamIterator(
+          messages.watchByConversation('thread', limit: 3),
+        );
+        addTearDown(snapshots.cancel);
+        expect(await snapshots.moveNext(), isTrue);
+        await messages.upsertAll([message('thread', 6), message('thread', 7)]);
+        expect(await snapshots.moveNext(), isTrue);
+
+        await messages.upsert(message('thread', 4, text: 'edited'));
+        expect(await snapshots.moveNext(), isTrue);
+
+        expect(snapshots.current.hasOlder, isTrue);
+        expect(snapshots.current.messages.map((m) => m.content), [
+          'Reply 3',
+          'edited',
+          'Reply 5',
+          'Reply 6',
+          'Reply 7',
+        ]);
+      },
+    );
+
+    test(
+      'should reach further back when a rewind shortens the window',
+      () async {
+        await messages.upsertAll([
+          for (var i = 1; i <= 6; i++) message('thread', i),
+        ]);
+        final snapshots = StreamIterator(
+          messages.watchByConversation('thread', limit: 3),
+        );
+        addTearDown(snapshots.cancel);
+        expect(await snapshots.moveNext(), isTrue);
+
+        await messages.deleteAfterServerMessageId('thread', serverMessageId: 4);
+        expect(await snapshots.moveNext(), isTrue);
+        final afterShortRewind = snapshots.current;
+        await messages.deleteAfterServerMessageId('thread', serverMessageId: 2);
+        expect(await snapshots.moveNext(), isTrue);
+
+        expect(afterShortRewind.messages.map((m) => m.serverMessageId), [
+          2,
+          3,
+          4,
+        ]);
+        expect(afterShortRewind.hasOlder, isTrue);
+        expect(snapshots.current.hasOlder, isFalse);
+        expect(snapshots.current.messages.map((m) => m.serverMessageId), [
+          1,
+          2,
+        ]);
+      },
+    );
+
+    test('should keep reaching back to a message that newer ones pushed '
+        'beyond the limit', () async {
+      await messages.upsertAll([
+        for (var i = 1; i <= 5; i++) message('thread', i),
+      ]);
+      final left = await messages.watchByConversation('thread', limit: 3).first;
+      await messages.upsertAll([
+        for (var i = 6; i <= 9; i++) message('thread', i),
+      ]);
+
+      final revisited = await messages
+          .watchByConversation(
+            'thread',
+            limit: 3,
+            reachingBackTo: left.messages.first,
+          )
+          .first;
+
+      expect(left.messages.map((m) => m.serverMessageId), [3, 4, 5]);
+      expect(revisited.messages.map((m) => m.serverMessageId), [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+      ]);
+      expect(revisited.hasOlder, isTrue);
+    });
+
+    test('should report nothing older when it reaches back to the first '
+        'message of a thread', () async {
+      await messages.upsertAll([
+        for (var i = 1; i <= 3; i++) message('thread', i),
+      ]);
+      final whole = await messages
+          .watchByConversation('thread', limit: 3)
+          .first;
+      await messages.upsertAll([
+        for (var i = 4; i <= 6; i++) message('thread', i),
+      ]);
+
+      final revisited = await messages
+          .watchByConversation(
+            'thread',
+            limit: 3,
+            reachingBackTo: whole.messages.first,
+          )
+          .first;
+
+      expect(revisited.messages.map((m) => m.serverMessageId), [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+      ]);
+      expect(revisited.hasOlder, isFalse);
+    });
+
+    test(
+      'should report nothing older once the last cached message is gone',
+      () async {
+        await messages.upsertAll([
+          for (var i = 1; i <= 6; i++) message('thread', i),
+        ]);
+        final snapshots = StreamIterator(
+          messages.watchByConversation('thread', limit: 3),
+        );
+        addTearDown(snapshots.cancel);
+        expect(await snapshots.moveNext(), isTrue);
+        final newestPage = snapshots.current;
+
+        await store.deleteConversation('thread');
+        expect(await snapshots.moveNext(), isTrue);
+
+        expect(newestPage.hasOlder, isTrue);
+        expect(snapshots.current.messages, isEmpty);
+        expect(snapshots.current.hasOlder, isFalse);
+      },
+    );
+
+    test('should place transient messages by time and hide the ones older '
+        'than the window', () async {
+      IncomingChatMessage notice(String text, int seconds) =>
+          IncomingChatMessage(
+            conversationId: 'thread',
+            role: ChatMessageRole.assistant,
+            content: text,
+            createdAt: time.add(Duration(seconds: seconds, milliseconds: 500)),
+          );
+      await messages.upsertAll([
+        for (var i = 1; i <= 5; i++) message('thread', i),
+        notice('early notice', 1),
+        notice('recent notice', 4),
+      ]);
+
+      final shown = await messages
+          .watchByConversation('thread', limit: 3)
+          .first;
+
+      expect(shown.messages.map((m) => m.content), [
+        'Reply 3',
+        'Reply 4',
+        'recent notice',
+        'Reply 5',
+      ]);
     });
   });
 }

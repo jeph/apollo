@@ -41,6 +41,63 @@ Widget _buildShell({
   );
 }
 
+Future<TestChatStack> _openStack(
+  WidgetTester tester, {
+  required int historyPageSize,
+  ChatException? connectError,
+}) async {
+  final stack = await tester.runAsync(
+    () => TestChatStack.open(
+      historyPageSize: historyPageSize,
+      connectError: connectError,
+    ),
+  );
+  addTearDown(stack!.dispose);
+  return stack;
+}
+
+Future<void> _cacheThread(
+  WidgetTester tester,
+  TestChatStack stack,
+  String conversationId, {
+  required int messageCount,
+}) async {
+  final start = DateTime(2026, 12, 10, 18);
+  await tester.runAsync(
+    () => stack.localStore.recordHistoryBatch([
+      for (var id = 1; id <= messageCount; id++)
+        IncomingChatMessage(
+          conversationId: conversationId,
+          serverMessageId: id,
+          role: id.isOdd ? ChatMessageRole.user : ChatMessageRole.assistant,
+          content: 'Message #$id — line 1\nSecond line of content for height.',
+          createdAt: start.add(Duration(minutes: id)),
+        ),
+    ]),
+  );
+}
+
+void _useShortPhone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 500);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+ScrollPosition _historyPosition(WidgetTester tester) => tester
+    .widget<CustomScrollView>(find.byType(CustomScrollView))
+    .controller!
+    .position;
+
+Future<void> _scrollTowardsOlder(WidgetTester tester) async {
+  await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
+  await tester.pump();
+}
+
+const _relayOffline = ChatGatewayUnavailableException(
+  'failed to connect to relay',
+  reason: ChatUnreachableReason.relay,
+);
+
 void main() {
   group('New Conversation and Conversation screens', () {
     setUp(usePhoneSize);
@@ -1388,6 +1445,274 @@ void main() {
       );
       expect(tester.getTopLeft(anchor), before);
       expect(paginatedStack.controller.activeTimeline, hasLength(16));
+    });
+
+    testWidgets('should open a long cached thread on its newest page and '
+        'reveal an older page on scroll-up while offline', (tester) async {
+      final offline = await _openStack(
+        tester,
+        historyPageSize: 8,
+        connectError: _relayOffline,
+      );
+      await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
+      _useShortPhone(tester);
+      await tester.pumpWidget(_buildShell(stack: offline));
+      await settleLiveStreams(tester);
+
+      offline.controller.openConversation('conv-long');
+      await settleLiveStreams(tester);
+      final shownOnOpen = offline.controller.activeTimeline.length;
+      final position = _historyPosition(tester);
+      final topOfNewestPage = position.maxScrollExtent;
+      await _scrollTowardsOlder(tester);
+      await settleLiveStreams(tester);
+
+      expect(shownOnOpen, 8);
+      expect(offline.controller.activeTimeline, hasLength(16));
+      expect(position.pixels, topOfNewestPage);
+      expect(position.maxScrollExtent, greaterThan(topOfNewestPage));
+      expect(
+        find.textContaining('Message #17', findRichText: true).hitTestable(),
+        findsWidgets,
+      );
+      expect(offline.gatewayClient.historyRequests, isEmpty);
+    });
+
+    testWidgets(
+      'should reveal an older cached page while an iPhone list springs back '
+      'from a pull past its top',
+      (tester) async {
+        final offline = await _openStack(
+          tester,
+          historyPageSize: 8,
+          connectError: _relayOffline,
+        );
+        await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
+        _useShortPhone(tester);
+        await tester.pumpWidget(_buildShell(stack: offline));
+        await settleLiveStreams(tester);
+        offline.controller.openConversation('conv-long');
+        await settleLiveStreams(tester);
+
+        final position = _historyPosition(tester);
+        await _scrollTowardsOlder(tester);
+        final pulledTo = position.pixels;
+        await settleLiveStreams(tester);
+
+        expect(offline.controller.activeTimeline, hasLength(16));
+        expect(position.pixels, pulledTo);
+        expect(
+          find.textContaining('Message #16', findRichText: true).hitTestable(),
+          findsWidgets,
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets('should reveal cached messages at once while it verifies the '
+        'next older page with Hermes', (tester) async {
+      final online = await _openStack(tester, historyPageSize: 8);
+      await _cacheThread(tester, online, 'conv-long', messageCount: 24);
+      final olderPage = Completer<ChatHistoryPage>();
+      online.gatewayClient
+        ..syncedConversations = [
+          ChatConversationSummary(
+            conversationId: 'conv-long',
+            title: 'Long thread',
+            titleSource: ChatConversationTitleSource.derived,
+            latestMessageId: 24,
+            createdAt: DateTime(2026, 12, 10, 18),
+            updatedAt: DateTime(2026, 12, 10, 18, 24),
+          ),
+        ]
+        ..onFetchHistory = (request) async {
+          if (request.beforeId != null) return await olderPage.future;
+          return ChatHistoryPage(
+            conversationId: 'conv-long',
+            unchanged: true,
+            hasMore: true,
+            fingerprint: request.fingerprint ?? 'v1:newest',
+            messages: const [],
+          );
+        };
+      _useShortPhone(tester);
+      await tester.pumpWidget(_buildShell(stack: online));
+      await settleLiveStreams(tester);
+      online.controller.openConversation('conv-long');
+      await settleLiveStreams(tester);
+
+      await _scrollTowardsOlder(tester);
+      await settleLiveStreams(tester, settleAnimations: false);
+      final shownWhileVerifying = online.controller.activeTimeline.length;
+      final wasVerifying = online.controller.isLoadingOlderHistory;
+      olderPage.complete(
+        ChatHistoryPage(
+          conversationId: 'conv-long',
+          unchanged: true,
+          hasMore: true,
+          fingerprint: 'v1:older',
+          messages: const [],
+        ),
+      );
+      await settleLiveStreams(tester);
+
+      expect(shownWhileVerifying, 16);
+      expect(wasVerifying, isTrue);
+      expect(online.gatewayClient.historyRequests.map((r) => r.beforeId), [
+        null,
+        17,
+      ]);
+      expect(online.controller.activeTimeline, hasLength(16));
+      expect(online.controller.isLoadingOlderHistory, isFalse);
+      expect(online.controller.canLoadOlderHistory, isTrue);
+    });
+
+    testWidgets('should hold back the inbox card that started a thread until '
+        'its oldest cached message is shown', (tester) async {
+      final offline = await _openStack(
+        tester,
+        historyPageSize: 8,
+        connectError: _relayOffline,
+      );
+      await _cacheThread(tester, offline, 'conv-seeded', messageCount: 12);
+      await tester.runAsync(
+        () => offline.localStore.upsertInboxCards([
+          InboxCard(
+            cardId: 7,
+            title: 'Backup check',
+            content: 'NAS unreachable',
+            createdAt: DateTime(2026, 12, 10, 17),
+            isRead: true,
+            conversationId: 'conv-seeded',
+          ),
+        ]),
+      );
+      _useShortPhone(tester);
+      await tester.pumpWidget(_buildShell(stack: offline));
+      await settleLiveStreams(tester);
+      final seed = find.byKey(const ValueKey<String>('inbox-thread-seed'));
+
+      offline.controller.openConversation('conv-seeded');
+      await settleLiveStreams(tester);
+      final seedsOnNewestPage = seed.evaluate().length;
+      await _scrollTowardsOlder(tester);
+      await settleLiveStreams(tester);
+      await _scrollTowardsOlder(tester);
+      await settleLiveStreams(tester);
+
+      expect(seedsOnNewestPage, 0);
+      expect(offline.controller.activeTimeline, hasLength(12));
+      expect(offline.controller.canLoadOlderHistory, isFalse);
+      expect(seed, findsOneWidget);
+    });
+
+    testWidgets('should show a revisited conversation before its first frame, '
+        'as far back and at the place it was left', (tester) async {
+      final offline = await _openStack(
+        tester,
+        historyPageSize: 8,
+        connectError: _relayOffline,
+      );
+      await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
+      await _cacheThread(tester, offline, 'conv-other', messageCount: 2);
+      _useShortPhone(tester);
+      await tester.pumpWidget(_buildShell(stack: offline));
+      await settleLiveStreams(tester);
+      offline.controller.openConversation('conv-long');
+      await settleLiveStreams(tester);
+      await _scrollTowardsOlder(tester);
+      await settleLiveStreams(tester);
+      final anchor = find.textContaining('Message #17', findRichText: true);
+      final place = tester.getTopLeft(anchor.first);
+      offline.controller.openConversation('conv-other');
+      await settleLiveStreams(tester);
+
+      offline.controller.openConversation('conv-long');
+      final shownBeforeFirstFrame = offline.controller.activeTimeline.length;
+      await settleLiveStreams(tester);
+
+      expect(shownBeforeFirstFrame, 16);
+      expect(offline.controller.activeTimeline, hasLength(16));
+      expect(tester.getTopLeft(anchor.first), place);
+    });
+
+    testWidgets('should keep the oldest message a reader left on screen when '
+        'replies arrived while they were away', (tester) async {
+      final offline = await _openStack(
+        tester,
+        historyPageSize: 8,
+        connectError: _relayOffline,
+      );
+      await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
+      await _cacheThread(tester, offline, 'conv-other', messageCount: 2);
+      _useShortPhone(tester);
+      await tester.pumpWidget(_buildShell(stack: offline));
+      await settleLiveStreams(tester);
+      offline.controller.openConversation('conv-long');
+      await settleLiveStreams(tester);
+      await _scrollTowardsOlder(tester);
+      await settleLiveStreams(tester);
+      final shownWhenLeft = offline.controller.activeTimeline.length;
+      offline.controller.openConversation('conv-other');
+      await settleLiveStreams(tester);
+      await tester.runAsync(
+        () => offline.localStore.recordHistoryBatch([
+          for (var id = 25; id <= 29; id++)
+            IncomingChatMessage(
+              conversationId: 'conv-long',
+              serverMessageId: id,
+              role: ChatMessageRole.assistant,
+              content: 'Message #$id — arrived while away',
+              createdAt: DateTime(2026, 12, 10, 19, id),
+            ),
+        ]),
+      );
+
+      offline.controller.openConversation('conv-long');
+      await settleLiveStreams(tester);
+
+      expect(shownWhenLeft, 16);
+      expect(offline.controller.activeTimeline, hasLength(21));
+      expect(
+        find.textContaining('Message #17', findRichText: true).hitTestable(),
+        findsWidgets,
+      );
+    });
+
+    testWidgets('should reopen a thread that was left at its newest message '
+        'on the newest page only', (tester) async {
+      final offline = await _openStack(
+        tester,
+        historyPageSize: 8,
+        connectError: _relayOffline,
+      );
+      await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
+      await _cacheThread(tester, offline, 'conv-other', messageCount: 2);
+      _useShortPhone(tester);
+      await tester.pumpWidget(_buildShell(stack: offline));
+      await settleLiveStreams(tester);
+      offline.controller.openConversation('conv-long');
+      await settleLiveStreams(tester);
+      await _scrollTowardsOlder(tester);
+      await settleLiveStreams(tester);
+      final shownAfterScrollUp = offline.controller.activeTimeline.length;
+      _historyPosition(tester).jumpTo(0);
+      await settleLiveStreams(tester);
+      offline.controller.openConversation('conv-other');
+      await settleLiveStreams(tester);
+
+      offline.controller.openConversation('conv-long');
+      final shownBeforeFirstFrame = offline.controller.activeTimeline.length;
+      await settleLiveStreams(tester);
+
+      expect(shownAfterScrollUp, 16);
+      expect(shownBeforeFirstFrame, 8);
+      expect(offline.controller.activeTimeline, hasLength(8));
+      expect(offline.controller.canLoadOlderHistory, isTrue);
+      expect(
+        find.textContaining('Message #24', findRichText: true).hitTestable(),
+        findsWidgets,
+      );
     });
 
     testWidgets(

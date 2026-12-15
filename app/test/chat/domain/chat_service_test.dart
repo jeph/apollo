@@ -2117,5 +2117,32 @@ void main() {
         OutboxMessageEntry(queued),
       ]);
     });
+
+    test('should show the newest page of a long loaded conversation at once '
+        'and offer its older messages', () async {
+      final stack = await TestChatStack.open(historyPageSize: 2);
+      addTearDown(stack.dispose);
+      final saved = [
+        for (var id = 1; id <= 5; id++)
+          await stack.messages.upsert(
+            IncomingChatMessage(
+              conversationId: 'trip',
+              serverMessageId: id,
+              role: ChatMessageRole.assistant,
+              content: 'Stop $id on the way to Kyoto',
+              createdAt: DateTime.utc(2026, 3, 1, 9, id),
+            ),
+          ),
+      ];
+
+      final loaded = await stack.controller.loadConversation('trip');
+      stack.controller.openLoadedConversation(loaded);
+
+      expect(stack.controller.activeTimeline, [
+        PersistedMessageEntry(saved[3]),
+        PersistedMessageEntry(saved[4]),
+      ]);
+      expect(stack.controller.canLoadOlderHistory, isTrue);
+    });
   });
 }

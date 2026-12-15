@@ -24,6 +24,7 @@ import 'package:apollo/inbox/presentation/inbox_card_view.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ConversationScreen extends StatefulWidget {
@@ -251,6 +252,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
+  void _savePositionAfterLayout(_ConversationRows rows, _HistoryKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scrollController.hasClients) {
+        _savePosition(rows, key, _scrollController.position.extentBefore);
+      }
+    });
+  }
+
   bool _handleScrollNotification(
     ScrollNotification notification,
     _ConversationRows rows,
@@ -260,7 +269,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final metrics = notification.metrics;
     _showJumpButton.value = metrics.extentBefore > 0;
     if (notification is ScrollEndNotification && key != null) {
-      _savePosition(rows, key, metrics.extentBefore);
+      final layingOut =
+          WidgetsBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks;
+      if (layingOut) {
+        _savePositionAfterLayout(rows, key);
+      } else {
+        _savePosition(rows, key, metrics.extentBefore);
+      }
     }
     if (notification is ScrollStartNotification &&
         notification.dragDetails != null) {
@@ -515,11 +531,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final list = NotificationListener<ActivityResizeNotification>(
       onNotification: (event) {
         _timeline?.adjustForActivity(event.heightChange);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && key != null && _scrollController.hasClients) {
-            _savePosition(rows, key, _scrollController.position.extentBefore);
-          }
-        });
+        if (key != null) _savePositionAfterLayout(rows, key);
         return true;
       },
       child: NotificationListener<ScrollNotification>(

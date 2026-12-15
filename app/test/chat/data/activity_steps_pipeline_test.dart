@@ -250,8 +250,10 @@ void main() {
         final paged = await messages.listPage('conv-1');
         expect(paged.single.steps, equals(steps));
 
-        final watched = await messages.watchByConversation('conv-1').first;
-        expect(watched.single.steps, equals(steps));
+        final watched = await messages
+            .watchByConversation('conv-1', limit: 50)
+            .first;
+        expect(watched.messages.single.steps, equals(steps));
 
         final afterUnspecifiedUpdate = await messages.upsert(
           IncomingChatMessage(
@@ -384,9 +386,10 @@ void main() {
 
         await stack.service.reconcileConversationOnOpen('cached');
 
-        expect(await stack.messages.watchByConversation('cached').first, [
-          saved,
-        ]);
+        final shown = await stack.messages
+            .watchByConversation('cached', limit: 50)
+            .first;
+        expect(shown.messages, [saved]);
         expect(
           (await db.select(db.activityStepsTable).get()).map(
             (row) => row.stepId,

@@ -75,6 +75,7 @@ Apollo assigns increasing message IDs. Sync uses these IDs because timestamps ca
 2. The app saves each complete Inbox page and its revision together. Changes to read status and reply links also advance that revision. The app applies conversation changes only after the last page. On first sync, after a plugin restart or when the cursor is too old, it reconciles the full list of conversations. The Inbox checkpoint survives plugin restarts.
 3. For a conversation that moved on, the app asks for everything after the last ID it holds. It does this in the background right after connecting, so opening the conversation is instant.
 4. For a conversation not on the phone, the app fetches the newest page when it is opened, and older pages on scrolling up.
+   A conversation already on the phone opens on its newest page too. Scrolling up shows the older pages it holds, also offline.
 5. While connected, new messages arrive live and go straight into the cache.
 
 Changes to older messages. Asking for "everything after" misses a change to a message the app already holds, so two more things cover it:
