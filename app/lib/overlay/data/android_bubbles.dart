@@ -82,6 +82,7 @@ final class AndroidBubbles implements BubblePlatform {
           },
       ],
       'selected': panel.selected,
+      'collapseTarget': ?panel.collapseTarget,
       'dark': panel.dark,
       'scrim': panel.scrim,
       if (panel.bounds case final bounds?) ...{

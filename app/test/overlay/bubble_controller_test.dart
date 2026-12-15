@@ -184,6 +184,7 @@ void main() {
             ),
           },
           selected: 'chat-7',
+          collapseTarget: null,
           unread: (
             inbox: unread,
             chats: const [],
@@ -256,6 +257,7 @@ void main() {
       Future<void> render() => controller.render(
         threads: threads,
         selected: '',
+        collapseTarget: null,
         unread: (inbox: 0, chats: const [], reading: null, synced: false),
         dark: false,
         scrim: 0x6B4C4F69,
@@ -288,6 +290,7 @@ void main() {
             'b': (title: 'Cycle', emoji: '🚲', color: 0xFFB7EAD8, status: two),
           },
           selected: '',
+          collapseTarget: null,
           unread: (inbox: 1, chats: const [], reading: null, synced: false),
           dark: true,
           scrim: 0xA811111B,
@@ -341,6 +344,7 @@ void main() {
           ),
         },
         selected: 'chat-2',
+        collapseTarget: 'chat-2',
         unread: (
           inbox: 2,
           chats: const ['chat-7'],
@@ -362,6 +366,7 @@ void main() {
           {'id': 'chat-2', 'title': '東京', 'emoji': '🗼', 'color': 0xFFF4C9ED},
         ],
         'selected': 'chat-2',
+        'collapseTarget': 'chat-2',
         'inboxUnread': 2,
         'unreadChats': ['chat-7'],
         'reading': 'chat-2',

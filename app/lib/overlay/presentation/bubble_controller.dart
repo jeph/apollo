@@ -51,6 +51,7 @@ final class BubbleController extends ChangeNotifier
   Future<void> render({
     required Map<String, BubbleThread> threads,
     required String? selected,
+    required String? collapseTarget,
     required BubbleUnread unread,
     required bool dark,
     required int scrim,
@@ -59,6 +60,7 @@ final class BubbleController extends ChangeNotifier
     if (!enabled) return;
     final panel = (
       selected: selected,
+      collapseTarget: collapseTarget,
       dark: dark,
       scrim: scrim,
       bounds: expanded ? bounds : null,

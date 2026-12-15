@@ -49,7 +49,7 @@ internal class CollapsedBubble : BubbleTrail {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val activeDock = dock ?: return super.onTouchEvent(event)
-        return if (activeDock.detectTap(event)) performClick() else true
+        return if (activeDock.detectTap(event)) super.performClick() else true
     }
 
     private inner class BubbleDock(
@@ -82,6 +82,7 @@ internal class CollapsedBubble : BubbleTrail {
         private var startY = 0f
         private var tracking = false
         private var dragging = false
+        private var moved = false
         private val inset get() = DOCK_INSET * density
         private val dockX get() = dockX(screenWidth, density, rightEdge)
         private val dockY get() = dockY(screenHeight, inset, verticalPosition)
@@ -156,6 +157,8 @@ internal class CollapsedBubble : BubbleTrail {
                     startX = dockX
                     startY = dockY
                     tracking = true
+                    moved = false
+                    captureAnchor()
                     touch.awaitHold(event) { if (!dragging) startDrag() }
                 }
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
@@ -172,13 +175,16 @@ internal class CollapsedBubble : BubbleTrail {
         private fun moveOrRelease(event: MotionEvent): Boolean {
             val dx = event.rawX - downX
             val dy = event.rawY - downY
-            if (!dragging && dx * dx + dy * dy > slop * slop) startDrag()
+            if (exceedsSlop(dx, dy, slop)) moved = true
+            if (moved && !dragging) startDrag()
             if (dragging) follow(startX + dx, startY + dy)
             if (event.actionMasked != MotionEvent.ACTION_UP) return false
             tracking = false
-            val tapped = !dragging
-            if (dragging) dockAfterDrag(event, dx, dy)
-            return tapped
+            when {
+                moved -> dockAfterDrag(event, dx, dy)
+                dragging -> reposition()
+            }
+            return !moved
         }
 
         private fun startDrag() {

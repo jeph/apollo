@@ -22,6 +22,10 @@ internal fun dockX(width: Int, density: Float, rightEdge: Boolean): Float {
 internal fun trailFollowers(front: BubbleFace, threads: List<BubbleFace>): Sequence<BubbleFace> =
     (sequenceOf(BubbleFace.LAUNCHER) + threads).filter { it.id != front.id }
 
+internal fun collapsesPanel(tapped: String?, target: String?) = tapped != null && tapped == target
+
+internal fun exceedsSlop(dx: Float, dy: Float, slop: Int) = dx * dx + dy * dy > slop * slop
+
 internal fun stackOffset(index: Int, rightEdge: Boolean) =
     (index + 1).coerceAtMost(MAX_STACK_STEPS) * if (rightEdge) STACK_STEP else -STACK_STEP
 

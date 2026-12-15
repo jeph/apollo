@@ -40,6 +40,14 @@ final class ChatPage {
   bool get _isNew => _draftId == null && !inbox;
 }
 
+final class LoadedConversation {
+  new _(this._id, this._messages, this._outbox);
+
+  final String _id;
+  final List<ChatMessage> _messages;
+  final List<OutboxMessage> _outbox;
+}
+
 final class StreamingTextNotifier extends ValueNotifier<String> {
   new(super._value, {required this._generation});
 
@@ -534,7 +542,21 @@ final class ChatController extends ChangeNotifier {
     _push(ChatPage._(conversationId: id));
   }
 
-  void _push(ChatPage next) {
+  Future<LoadedConversation> loadConversation(String conversationId) async {
+    final id = validateConversationId(conversationId);
+    final (messages, outbox) = await (
+      _service.listMessages(id),
+      _service.watchOutbox(id).first,
+    ).wait;
+    return LoadedConversation._(id, messages, outbox);
+  }
+
+  void openLoadedConversation(LoadedConversation conversation) {
+    if (_activeConversationId == conversation._id) return;
+    _push(ChatPage._(conversationId: conversation._id), loaded: conversation);
+  }
+
+  void _push(ChatPage next, {LoadedConversation? loaded}) {
     var destination = next;
     final history = _history;
     if (history != null && !next._isNew) {
@@ -548,7 +570,7 @@ final class ChatController extends ChangeNotifier {
       if (previous != null) destination = previous;
     }
     history?.add(_page);
-    _show(destination);
+    _show(destination, loaded: loaded);
   }
 
   void goBack() {
@@ -579,13 +601,22 @@ final class ChatController extends ChangeNotifier {
     await _service.loadOlderHistory(activeId);
   }
 
-  void _show(ChatPage page, {bool reconcileOnOpen = true}) {
+  void _show(
+    ChatPage page, {
+    bool reconcileOnOpen = true,
+    LoadedConversation? loaded,
+  }) {
     _clearActiveConversationState();
     _page = page;
     final validatedId = page.conversationId;
     if (validatedId == null) {
       _notify(list: true, pane: true);
       return;
+    }
+    if (loaded != null) {
+      _activeMessages = loaded._messages;
+      _activeOutbox = loaded._outbox;
+      _rebuildTimeline();
     }
 
     _activeConversationSub = _service.watchConversation(validatedId).listen((

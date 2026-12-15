@@ -244,6 +244,9 @@ final class ChatService {
   Stream<List<ChatMessage>> watchMessages(String conversationId) =>
       _messages.watchByConversation(conversationId);
 
+  Future<List<ChatMessage>> listMessages(String conversationId) =>
+      _messages.listByConversation(conversationId);
+
   Stream<List<OutboxMessage>> watchOutbox(String conversationId) =>
       _outbox.watchByConversation(conversationId);
 

@@ -33,6 +33,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
   late final StreamSubscription<String> _deletions;
   late final StreamSubscription<void> _syncChanges;
   ChatController? _overlay;
+  String? _opening;
   bool _visible = false;
   bool _animateSelection = false;
   bool get _switcher => _overlay == null;
@@ -43,6 +44,11 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
       _visible ? _overlay ?? widget.primary : widget.primary;
   String? get _selected => switch (_overlay) {
     null || ChatController(showingInbox: true) => '',
+    ChatController(:final activeConversationId) => activeConversationId,
+  };
+  String? get _collapseTarget => switch (_overlay) {
+    null => '',
+    ChatController(showingInbox: true) => null,
     ChatController(:final activeConversationId) => activeConversationId,
   };
 
@@ -86,6 +92,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
     if (_visible == visible) return;
     _visible = visible;
     _animateSelection = false;
+    _opening = null;
     if (!visible) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _visible) {
@@ -112,7 +119,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
 
   void _tapBubble(String? id) {
     if (!_visible) return;
-    if (id == '' ? _switcher : id != null && id == _selected) {
+    if (id != null && id == _collapseTarget) {
       unawaited(_host.dismiss());
       return;
     }
@@ -122,20 +129,34 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
   void _select(String? id) {
     if (!_visible) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    _opening = null;
     if (id == '') {
       setState(_showConversations);
       return;
     }
-    final panel = _openPanel();
     if (id == null) {
-      panel.startNewConversation();
+      _openPanel().startNewConversation();
       setState(() {});
-    } else {
-      panel.openConversation(id);
+      return;
     }
+    _opening = id;
+    unawaited(_openLoaded(id));
+  }
+
+  Future<void> _openLoaded(String id) async {
+    final conversation = await widget.primary.loadConversation(id);
+    if (!mounted || _opening != id) return;
+    _opening = null;
+    _openPanel().openLoadedConversation(conversation);
+  }
+
+  void _openInbox() {
+    _opening = null;
+    _openPanel().openInbox();
   }
 
   void _close(String id) {
+    if (_opening == id) _opening = null;
     if (!_threads.remove(id)) return;
     if (_overlay?.activeConversationId == id) {
       if (_visible) FocusManager.instance.primaryFocus?.unfocus();
@@ -210,6 +231,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
             ),
         },
         selected: _selected,
+        collapseTarget: _collapseTarget,
         unread: unread,
         dark: Theme.of(context).brightness == Brightness.dark,
         scrim: context.apolloColors.scrim.toARGB32(),
@@ -257,7 +279,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
             switcher: _switcher,
             animateSelection: _animateSelection,
             onSelect: _select,
-            onOpenInbox: () => _openPanel().openInbox(),
+            onOpenInbox: _openInbox,
             onDismiss: () => unawaited(_host.dismiss()),
           ),
       ],

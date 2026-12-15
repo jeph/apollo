@@ -2086,5 +2086,36 @@ void main() {
         expect(listNotifications, equals(0));
       },
     );
+
+    test('should show a loaded conversation with its saved and queued messages '
+        'at once', () async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      final saved = await stack.messages.upsert(
+        IncomingChatMessage(
+          conversationId: 'trip',
+          serverMessageId: 4,
+          role: ChatMessageRole.assistant,
+          content: 'The Shinkansen leaves at 9:12 🚄',
+          createdAt: DateTime.utc(2026, 3, 1, 9),
+        ),
+      );
+      final queued = OutboxMessage(
+        clientMessageId: 'queued-1',
+        conversationId: 'trip',
+        text: 'Book two seats',
+        createdAt: DateTime.utc(2026, 3, 1, 10),
+        updatedAt: DateTime.utc(2026, 3, 1, 10),
+      );
+      await stack.outbox.enqueue(queued);
+
+      final loaded = await stack.controller.loadConversation('trip');
+      stack.controller.openLoadedConversation(loaded);
+
+      expect(stack.controller.activeTimeline, [
+        PersistedMessageEntry(saved),
+        OutboxMessageEntry(queued),
+      ]);
+    });
   });
 }

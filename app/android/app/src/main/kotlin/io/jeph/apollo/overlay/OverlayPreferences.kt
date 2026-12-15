@@ -120,6 +120,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     var verticalPosition = 0.47f
     internal var threads = emptyList<BubbleFace>()
     internal var front = BubbleFace.LAUNCHER
+    internal var collapseTarget: String? = null
     internal var dark = false
     internal var scrim = 0
     var onDisabled: (() -> Unit)? = null
@@ -138,6 +139,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
         inbox = 0
         threads = emptyList()
         front = BubbleFace.LAUNCHER
+        collapseTarget = null
         onDisabled?.invoke()
     }
 }

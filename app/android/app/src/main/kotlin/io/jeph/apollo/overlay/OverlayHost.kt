@@ -148,6 +148,7 @@ internal class OverlayHost(
             previousCount != unread
         preferences.threads = threads
         preferences.front = front
+        preferences.collapseTarget = call.argument("collapseTarget")
         preferences.dark = dark
         preferences.scrim = requireNotNull(call.argument<Number>("scrim")).toInt()
         if (changed && !preferences.activityVisible && !preferences.expanded) {
@@ -250,7 +251,13 @@ private class OverlayPanel(
         val row = BubbleStrip(
             container.context,
             rightEdge = preferences.rightEdge,
-            onSelect = { channel.invokeMethod("select", it) },
+            onSelect = { id ->
+                if (collapsesPanel(id, preferences.collapseTarget)) {
+                    dismiss()
+                } else {
+                    channel.invokeMethod("select", id)
+                }
+            },
             onClose = { id ->
                 if (id.isEmpty()) {
                     BubbleService.stop(container.context)

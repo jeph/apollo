@@ -265,9 +265,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         private fun update(event: MotionEvent) {
             val callback = pending ?: return
             if (event.actionMasked != MotionEvent.ACTION_MOVE) return cancel()
-            val dx = event.rawX - x
-            val dy = event.rawY - y
-            if (dx * dx + dy * dy > slop * slop) {
+            if (exceedsSlop(event.rawX - x, event.rawY - y, slop)) {
                 removeCallbacks(callback)
                 schedule(event, callback)
             }

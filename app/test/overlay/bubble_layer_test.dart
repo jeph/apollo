@@ -30,6 +30,7 @@ void main() {
     late BubbleController bubbles;
     var expanded = false;
     String? selected;
+    String? collapseTarget;
     var synced = false;
     var threads = <Object?>[];
     final unreadFrames = <List<Object?>>[];
@@ -38,6 +39,7 @@ void main() {
     setUp(() async {
       expanded = false;
       selected = null;
+      collapseTarget = null;
       synced = false;
       threads = [];
       unreadFrames.clear();
@@ -49,6 +51,7 @@ void main() {
             if (call.method == 'render') {
               final frame = call.arguments as Map<Object?, Object?>;
               selected = frame['selected'] as String?;
+              collapseTarget = frame['collapseTarget'] as String?;
               synced = frame['synced'] == true;
               unreadFrames.add(frame['unreadChats']! as List<Object?>);
               threads = frame['threads']! as List<Object?>;
@@ -630,6 +633,102 @@ void main() {
       await tester.idle();
       expect(unreadFrames.last, ['trip']);
       expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
+    });
+    testWidgets('should keep Conversations on screen until a tapped chat has '
+        'loaded its messages', (tester) async {
+      await launch(tester);
+      receiveReply(4);
+      await settleLiveStreams(tester);
+      await event(tester, 'visibility', true);
+
+      await event(tester, 'select', 'trip', firstFrameOnly: true);
+
+      expect(find.text('Conversations'), findsOneWidget);
+      expect(find.byType(ConversationScreen), findsNothing);
+      await settleLiveStreams(tester);
+      expect(find.text('Arrived 4'), findsOneWidget);
+    });
+    Completer<void> holdDatabaseReads() {
+      final release = Completer<void>();
+      unawaited(stack.db.transaction(() => release.future));
+      return release;
+    }
+
+    testWidgets('should open only the last of two chats tapped in a row', (
+      tester,
+    ) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      final release = holdDatabaseReads();
+
+      await event(tester, 'select', 'trip', firstFrameOnly: true);
+      await event(tester, 'select', 'other', firstFrameOnly: true);
+      release.complete();
+      await settleLiveStreams(tester);
+
+      expect(selected, 'other');
+      expect(threads, [
+        {
+          'id': 'other',
+          'title': 'New conversation',
+          'emoji': '💬',
+          'color': ConversationAvatar.colorFor('other').toARGB32(),
+        },
+      ]);
+    });
+    testWidgets('should stay on a new conversation started while a chat '
+        'loads', (tester) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      final release = holdDatabaseReads();
+
+      await event(tester, 'select', 'trip', firstFrameOnly: true);
+      await event(tester, 'select', null, firstFrameOnly: true);
+      release.complete();
+      await settleLiveStreams(tester);
+
+      expect(find.text('Ask anything'), findsOneWidget);
+      expect(find.byType(ConversationScreen), findsNothing);
+      expect(threads, isEmpty);
+    });
+    testWidgets('should name the open chat as the bubble that collapses', (
+      tester,
+    ) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+
+      await event(tester, 'select', 'trip');
+
+      expect(collapseTarget, 'trip');
+    });
+    testWidgets('should name the launcher as the bubble that collapses the '
+        'conversation list', (tester) async {
+      await launch(tester);
+
+      await event(tester, 'visibility', true);
+
+      expect(collapseTarget, '');
+    });
+    testWidgets('should name no collapsing bubble for a new conversation', (
+      tester,
+    ) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+
+      await event(tester, 'select', null);
+
+      expect(collapseTarget, isNull);
+    });
+    testWidgets('should name no collapsing bubble for the Inbox', (
+      tester,
+    ) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+
+      await tester.tap(find.byKey(const ValueKey('inbox-row')));
+      await settleLiveStreams(tester);
+
+      expect(collapseTarget, isNull);
     });
     testWidgets('should open the shared Inbox through the switcher', (
       tester,

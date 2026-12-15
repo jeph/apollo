@@ -19,6 +19,7 @@ typedef BubbleUnread = ({
 typedef PanelBounds = ({int left, int top, int width, int height});
 typedef BubblePanel = ({
   String? selected,
+  String? collapseTarget,
   bool dark,
   int scrim,
   PanelBounds? bounds,

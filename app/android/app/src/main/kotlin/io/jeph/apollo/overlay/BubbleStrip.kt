@@ -208,12 +208,14 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
         private var candidate: View? = null
         private var downX = 0f
         private var downY = 0f
+        private var moved = false
         var returning = false
             private set
 
         fun prepare(event: MotionEvent): Boolean {
             downX = event.x
             downY = event.y
+            moved = false
             val bubble = bubbleAt(downX, downY) ?: return false
             candidate = bubble.takeIf { it.tag != null }
             trail.touch.track(event)
@@ -233,6 +235,7 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
         fun handle(event: MotionEvent): Boolean {
             val bubble = candidate ?: return false
             trail.touch.track(event)
+            if (exceedsSlop(event.x - downX, event.y - downY, slop)) moved = true
             if (trail.visibility != VISIBLE && shouldDrag(event)) start(bubble)
             val dragging = trail.isVisible
             if (dragging) follow(bubble, event)
@@ -275,6 +278,11 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
             val y = selectedY
             trail.follow(x + event.x - downX, y + event.y - downY)
             if (event.actionMasked == MotionEvent.ACTION_MOVE) return
+            if (event.actionMasked == MotionEvent.ACTION_UP && !moved) {
+                end()
+                bubble.performClick()
+                return
+            }
             returning = true
             val id = bubble.tag as String
             val removed = trail.finish(event, x, y, x > width / 2) { remove ->
