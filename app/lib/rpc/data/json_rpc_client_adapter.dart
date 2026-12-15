@@ -192,20 +192,19 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
-  Future<Uint8List> downloadAttachment(ChatAttachment attachment) async {
+  Future<void> downloadAttachment(
+    ChatAttachment attachment,
+    Future<void> Function(Uint8List) write,
+  ) async {
     if (!attachment.isValid) {
       throw const InvalidRpcParamsException('Invalid attachment.');
     }
-    final first = await _downloadChunk(attachment, 0);
-    if (first.length == attachment.sizeBytes) return first;
-    final bytes = Uint8List(attachment.sizeBytes)..setAll(0, first);
-    var offset = first.length;
-    while (offset < bytes.length) {
+    var offset = 0;
+    while (offset < attachment.sizeBytes) {
       final chunk = await _downloadChunk(attachment, offset);
-      bytes.setAll(offset, chunk);
+      await write(chunk);
       offset += chunk.length;
     }
-    return bytes;
   }
 
   Future<Uint8List> _downloadChunk(

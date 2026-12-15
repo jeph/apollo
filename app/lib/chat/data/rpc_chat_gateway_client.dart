@@ -128,10 +128,28 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   );
 
   @override
-  Future<Uint8List> downloadAttachment(ChatAttachment attachment) {
+  Future<Uint8List> downloadAttachment(ChatAttachment attachment) async {
+    late Uint8List bytes;
+    var offset = 0;
+    await downloadTo(attachment, (chunk) async {
+      if (chunk.length == attachment.sizeBytes) {
+        bytes = chunk;
+        return;
+      }
+      if (offset == 0) bytes = Uint8List(attachment.sizeBytes);
+      bytes.setAll(offset, chunk);
+      offset += chunk.length;
+    });
+    return bytes;
+  }
+
+  Future<void> downloadTo(
+    ChatAttachment attachment,
+    Future<void> Function(Uint8List) write,
+  ) {
     return _runSessionCall((session) async {
       try {
-        return await session.client.downloadAttachment(attachment);
+        await session.client.downloadAttachment(attachment, write);
       } on NotFoundRpcException {
         throw const ChatAttachmentUnavailableException('Attachment not found.');
       } on InvalidRpcParamsException {

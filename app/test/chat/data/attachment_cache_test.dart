@@ -17,6 +17,12 @@ const _photo = ChatAttachment(
   sizeBytes: 3,
   inlineImage: true,
 );
+const _clip = ChatAttachment(
+  id: '6789456789abcdef0123456789abcdef',
+  name: 'clip.mov',
+  mimeType: 'video/quicktime',
+  sizeBytes: 3,
+);
 const _note = ChatAttachment(
   id: '123456789abcdef0123456789abcdef0',
   name: 'note.txt',
@@ -194,6 +200,67 @@ void main() {
         expect(await cache.load(_note), note);
       },
     );
+
+    test(
+      'should reuse a complete video offline and report chunk progress',
+      () async {
+        final disk = store();
+        final progress = <double>[];
+        final video = await disk.video(_clip, (file, write) async {
+          await write(Uint8List.fromList([0]));
+          await write(Uint8List.fromList([255, 128]));
+        }, progress.add);
+        expect(progress, [1 / 3, 1]);
+        expect(await video.readAsBytes(), image);
+        final cached = await store().video(
+          _clip,
+          (_, _) => throw StateError('Offline'),
+          progress.add,
+        );
+        expect(await cached.readAsBytes(), image);
+      },
+    );
+
+    test(
+      'should discard partial videos and reject a transfer after unpairing',
+      () async {
+        final disk = store();
+        final started = Completer<void>();
+        final resume = Completer<void>();
+        final transfer = disk.video(_clip, (_, write) async {
+          await write(Uint8List.fromList([1]));
+          started.complete();
+          await resume.future;
+          await write(Uint8List.fromList([2, 3]));
+        }, (_) {});
+        await started.future;
+        await disk.clear();
+        final current = await disk.video(
+          _clip,
+          (_, write) => write(image),
+          (_) {},
+        );
+        resume.complete();
+        await expectLater(
+          transfer,
+          throwsA(isA<ChatAttachmentUnavailableException>()),
+        );
+        expect(await current.readAsBytes(), image);
+      },
+    );
+
+    test('should share video progress between save and preview', () async {
+      final disk = store();
+      final progress = <double>[];
+      final first = disk.video(_clip, (_, write) => write(image), (_) {});
+      final second = disk.video(
+        _clip,
+        (_, _) => throw StateError('Already downloading'),
+        progress.add,
+      );
+      expect(await second, await first);
+      expect(progress, [1.0]);
+    });
 
     test('should erase both tiers without removing unrelated files', () async {
       final other = await File.fromUri(root.uri.resolve('other'))
