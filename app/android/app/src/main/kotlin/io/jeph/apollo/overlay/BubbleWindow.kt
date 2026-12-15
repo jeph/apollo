@@ -15,6 +15,7 @@ import android.os.Build
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.SoundEffectConstants
 import android.view.View
 import android.view.WindowManager
@@ -22,6 +23,8 @@ import android.view.WindowManager.LayoutParams as WindowParams
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import io.flutter.embedding.android.FlutterTextureView
 import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -56,6 +59,8 @@ internal class BubbleWindow(
         }
     }
     val container: FrameLayout = object : FrameLayout(context) {
+        private var touchBeganInGestureZone = false
+
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -64,6 +69,23 @@ internal class BubbleWindow(
                     ::back
                 )
             }
+        }
+
+        // Android delivers the close broadcast to apps about half a second after Home and
+        // Recents swipes begin, but cancels the touch it takes over as soon as they do.
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    touchBeganInGestureZone = event.y >= height - bottomGestureInset()
+                }
+                MotionEvent.ACTION_CANCEL -> if (touchBeganInGestureZone) host.dismiss()
+            }
+            return super.dispatchTouchEvent(event)
+        }
+
+        private fun bottomGestureInset(): Int {
+            val insets = ViewCompat.getRootWindowInsets(this) ?: return 0
+            return insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom
         }
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
