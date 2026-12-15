@@ -88,9 +88,17 @@ internal class CollapsedBubble : BubbleTrail {
 
         fun show() {
             val unread = preferences.count
-            val front = preferences.front
-            val action = "Open ${front.title}"
-            contentDescription = if (unread > 0) "$action, $unread unread" else action
+            val selected = preferences.front
+            val front = if (selected.id != null && preferences.pendingReply(selected.id)) {
+                selected.copy(status = BubbleStatus.UNREAD)
+            } else {
+                selected
+            }
+            contentDescription = buildString {
+                append("Open ${front.title}")
+                if (front.status == BubbleStatus.WORKING) append(", working")
+                if (unread > 0) append(", $unread unread")
+            }
             if (dragging || tracking) return
             faces(front, preferences.dark, preferences.threads, unread)
             reposition()
@@ -139,7 +147,7 @@ internal class CollapsedBubble : BubbleTrail {
 
         fun detectTap(event: MotionEvent): Boolean {
             if (dragging && !tracking) return false
-            track(event)
+            touch.track(event)
             var tapped = false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -148,7 +156,7 @@ internal class CollapsedBubble : BubbleTrail {
                     startX = dockX
                     startY = dockY
                     tracking = true
-                    awaitHold(event) { if (!dragging) startDrag() }
+                    touch.awaitHold(event) { if (!dragging) startDrag() }
                 }
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                     tapped = tracking && moveOrRelease(event)

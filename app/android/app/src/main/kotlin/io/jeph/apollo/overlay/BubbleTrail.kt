@@ -40,7 +40,8 @@ internal open class BubbleTrail(context: Context) : View(context) {
     protected lateinit var velocity: VelocityTracker
         private set
     private val painter = TrailPainter()
-    private val hold = DragHold()
+    private val spinner = BubbleSpinner(this, 1f)
+    val touch = DragTouch()
     private var followers = emptyList<Follower>()
     private var leader = BubbleFace.LAUNCHER
     private var dark = false
@@ -76,6 +77,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         unread: Int = 0
     ) {
         leader = front
+        if (front.status != BubbleStatus.WORKING) spinner.stop()
         this.dark = dark
         wholeStack = threads != null
         followers = threads.orEmpty().asSequence()
@@ -102,25 +104,21 @@ internal open class BubbleTrail(context: Context) : View(context) {
         velocity = VelocityTracker.obtain()
     }
 
+    override fun onScreenStateChanged(screenState: Int) {
+        super.onScreenStateChanged(screenState)
+        spinner.screenChanged(screenState)
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) invalidate() else spinner.stop()
+    }
+
     override fun onDetachedFromWindow() {
+        spinner.stop()
         reset()
         velocity.recycle()
         super.onDetachedFromWindow()
-    }
-
-    fun awaitHold(event: MotionEvent, startDrag: () -> Unit) = hold.await(event, startDrag)
-
-    fun track(event: MotionEvent) {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) velocity.clear()
-        hold.update(event)
-        val dx = event.rawX - event.x
-        val dy = event.rawY - event.y
-        event.offsetLocation(dx, dy)
-        velocity.addMovement(event)
-        event.offsetLocation(-dx, -dy)
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
-            velocity.computeCurrentVelocity(MILLIS_PER_SECOND)
-        }
     }
 
     fun begin(width: Int, bottom: Int) {
@@ -156,7 +154,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         done: (Boolean) -> Unit
     ): Boolean {
         slide.cancel()
-        val fling = event.rawY - hold.y > MIN_FLING_DISTANCE * density &&
+        val fling = event.rawY - touch.y > MIN_FLING_DISTANCE * density &&
             velocity.yVelocity > MIN_FLING_SPEED * density &&
             velocity.yVelocity > abs(velocity.xVelocity)
         val remove = event.actionMasked == MotionEvent.ACTION_UP && targetActive && (hit || fling)
@@ -204,7 +202,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
     }
 
     fun reset() {
-        hold.cancel()
+        touch.cancel()
         slide.cancel()
         gather = 0f
         reveal = 0f
@@ -240,14 +238,27 @@ internal open class BubbleTrail(context: Context) : View(context) {
         if (moving && dragging) postInvalidateOnAnimation()
     }
 
-    private inner class DragHold {
+    inner class DragTouch {
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var pending: Runnable? = null
         private var x = 0f
         var y = 0f
             private set
 
-        fun await(event: MotionEvent, startDrag: () -> Unit) {
+        fun track(event: MotionEvent) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) velocity.clear()
+            update(event)
+            val dx = event.rawX - event.x
+            val dy = event.rawY - event.y
+            event.offsetLocation(dx, dy)
+            velocity.addMovement(event)
+            event.offsetLocation(-dx, -dy)
+            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                velocity.computeCurrentVelocity(MILLIS_PER_SECOND)
+            }
+        }
+
+        fun awaitHold(event: MotionEvent, startDrag: () -> Unit) {
             val callback = Runnable {
                 pending = null
                 startDrag()
@@ -257,7 +268,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
             schedule(event, callback)
         }
 
-        fun update(event: MotionEvent) {
+        private fun update(event: MotionEvent) {
             val callback = pending ?: return
             if (event.actionMasked != MotionEvent.ACTION_MOVE) return cancel()
             val dx = event.rawX - x
@@ -314,7 +325,9 @@ internal open class BubbleTrail(context: Context) : View(context) {
                     text.textSize = face.textSize
                     drawText(face.glyph, 0f, -(text.ascent() + text.descent()) / 2, text)
                 }
-                if (face === leader && badge.isNotEmpty()) drawBadge(this)
+                if (face !== leader) return@withTranslation
+                if (face.status == BubbleStatus.WORKING) spinner.draw(this, 0f, 0f, radius)
+                if (badge.isNotEmpty()) drawBadge(this)
             }
         }
 

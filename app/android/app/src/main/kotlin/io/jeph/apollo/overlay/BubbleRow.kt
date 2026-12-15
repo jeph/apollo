@@ -1,6 +1,5 @@
 package io.jeph.apollo.overlay
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -8,7 +7,6 @@ import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
-import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -162,11 +160,9 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
     private val density = resources.displayMetrics.density
     private val indicator = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = badgeFill(false)
-        strokeCap = Paint.Cap.ROUND
-        strokeWidth = WORKING_STROKE * density
     }
     private val border = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val redraw = Runnable { invalidate() }
+    private val spinner = BubbleSpinner(this, density)
     private var status = BubbleStatus.IDLE
 
     fun configure(dark: Boolean, rightEdge: Boolean) {
@@ -177,7 +173,7 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
     fun bind(face: BubbleFace) {
         text = face.glyph
         status = face.status
-        if (status != BubbleStatus.WORKING) removeCallbacks(redraw)
+        if (status != BubbleStatus.WORKING) spinner.stop()
         contentDescription = when (status) {
             BubbleStatus.IDLE -> face.title
             BubbleStatus.WORKING -> "${face.title}, working"
@@ -186,8 +182,18 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
         invalidate()
     }
 
+    override fun onScreenStateChanged(screenState: Int) {
+        super.onScreenStateChanged(screenState)
+        spinner.screenChanged(screenState)
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) invalidate() else spinner.stop()
+    }
+
     override fun onDetachedFromWindow() {
-        removeCallbacks(redraw)
+        spinner.stop()
         super.onDetachedFromWindow()
     }
 
@@ -195,49 +201,19 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
         super.onDraw(canvas)
         when (status) {
             BubbleStatus.IDLE -> return
-            BubbleStatus.WORKING -> drawSpinner(canvas)
+            BubbleStatus.WORKING -> spinner.draw(canvas, width / 2f, height / 2f, width / 2f)
             BubbleStatus.UNREAD -> drawUnread(canvas)
         }
-    }
-
-    private fun drawSpinner(canvas: Canvas) {
-        val inset = indicator.strokeWidth
-        val angle = (drawingTime % WORKING_PERIOD_MS) * DEGREES_PER_MS
-        indicator.style = Paint.Style.STROKE
-        canvas.drawArc(
-            inset,
-            inset,
-            width - inset,
-            height - inset,
-            angle,
-            WORKING_SWEEP,
-            false,
-            indicator
-        )
-        if (!isAttachedToWindow || !isShown) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !ValueAnimator.areAnimatorsEnabled()
-        ) {
-            return
-        }
-        removeCallbacks(redraw)
-        postDelayed(redraw, WORKING_FRAME_DELAY_MS)
     }
 
     private fun drawUnread(canvas: Canvas) {
         val inset = UNREAD_INSET * density
         val x = if (rightEdge) inset else width - inset
-        indicator.style = Paint.Style.FILL
         canvas.drawCircle(x, inset, UNREAD_BORDER_RADIUS * density, border)
         canvas.drawCircle(x, inset, UNREAD_RADIUS * density, indicator)
     }
 }
 
-private const val WORKING_STROKE = 3f
-private const val WORKING_PERIOD_MS = 1200L
-private const val DEGREES_PER_MS = 360f / WORKING_PERIOD_MS
-private const val WORKING_SWEEP = 110f
-private const val WORKING_FRAME_DELAY_MS = 33L
 private const val UNREAD_INSET = 9f
 private const val UNREAD_BORDER_RADIUS = 8f
 private const val UNREAD_RADIUS = 6f

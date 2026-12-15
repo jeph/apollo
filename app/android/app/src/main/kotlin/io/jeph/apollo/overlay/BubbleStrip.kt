@@ -216,9 +216,9 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
             downY = event.y
             val bubble = bubbleAt(downX, downY) ?: return false
             candidate = bubble.takeIf { it.tag != null }
-            trail.track(event)
+            trail.touch.track(event)
             if (candidate != null) {
-                trail.awaitHold(event) { if (trail.visibility != VISIBLE) start(bubble) }
+                trail.touch.awaitHold(event) { if (trail.visibility != VISIBLE) start(bubble) }
             }
             return true
         }
@@ -232,7 +232,7 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
 
         fun handle(event: MotionEvent): Boolean {
             val bubble = candidate ?: return false
-            trail.track(event)
+            trail.touch.track(event)
             if (trail.visibility != VISIBLE && shouldDrag(event)) start(bubble)
             val dragging = trail.isVisible
             if (dragging) follow(bubble, event)
