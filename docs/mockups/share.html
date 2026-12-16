@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="mockups.css">
   <link rel="stylesheet" href="share.css">
   <link rel="stylesheet" href="share-ios.css">
+  <link rel="stylesheet" href="share-destination.css">
   <script defer src="share.js"></script>
 </head>
 <body>
@@ -29,7 +30,17 @@
     <symbol id="chevron" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></symbol>
     <symbol id="bookmark" viewBox="0 0 24 24"><path d="M6 21V4q0-2 2-2h8q2 0 2 2v17l-6-4z"/></symbol>
     <symbol id="folder" viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h5l2 3h9q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM2 10h20"/></symbol>
+    <symbol id="find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
   </svg>
+  <template id="conversation-picker">
+    <dialog class="picker" aria-label="Send to">
+      <div class="picker-head"><h3>Send to</h3><button class="rb" aria-label="Close conversation picker"><svg class="ic"><use href="#close"/></svg></button></div>
+      <label class="search"><svg class="ic"><use href="#find"/></svg><input type="search" aria-label="Search conversations" placeholder="Search conversations" autocomplete="off"></label>
+      <div class="choices"></div>
+    </dialog>
+  </template>
   <header>
     <div class="title"><img src="../../app/assets/branding/apollo_dark.png" alt=""><div><small>Apollo &nbsp; / &nbsp; Interactive mockup</small><h1>Send to Hermes</h1></div></div>
     <nav aria-label="Platform"><button data-platform="ios">iOS</button><button data-platform="android">Android</button></nav>
@@ -115,7 +126,7 @@
     </section>
   </main>
   <aside><label>Android preview <select id="state" aria-label="Android state">
-    <option value="off">Bubbles off</option><option value="visible">Bubble on screen</option><option value="dismissed">Bubble dismissed</option><option value="blocked">Overlay unavailable</option><option value="foreground">Apollo already visible</option>
+    <option value="off">Bubbles off</option><option value="visible">Bubble collapsed</option><option value="expanded">Lisbon bubble expanded</option><option value="dismissed">Bubble dismissed</option><option value="blocked">Overlay unavailable</option><option value="foreground">Apollo already visible</option>
   </select></label><span></span></aside>
   <footer aria-live="polite"></footer>
   <dialog aria-labelledby="preview-name"><form method="dialog"><h2 id="preview-name"></h2><button aria-label="Close preview" class="rb"><svg class="ic"><use href="#close"/></svg></button></form><div id="preview"></div></dialog>
