@@ -122,20 +122,38 @@ dialog::backdrop { background: #11111ba8; }
 dialog form { justify-content: space-between; margin-bottom: 14px; font-size: 13px; }
 #preview { overflow-wrap: anywhere; line-height: 1.6; }
 
+aside { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; font-size: 14px; }
+aside label { font-weight: 600; }
+select { margin-left: 8px; background: #fff; border: 1px solid #c7cbd9; padding: 7px 12px; border-radius: 12px; color: inherit; font: inherit; }
+.destination h2::after { content: 'Opens here'; background: #674297; color: white; font-size: 12px; padding: 4px 9px; border-radius: 12px; }
+[data-platform=android] .device { zoom: clamp(.56, min(calc((100vw - 112px) / 1224px), calc((100vh - 305px) / 818px)), 1); }
+@media (max-width: 1120px) {
+  header { flex-wrap: wrap; }
+  header button { padding: 0 10px; }
+  .title h1 { font-size: 26px; }
+}
 @media (max-width: 900px) {
   body { padding: 20px 12px; }
   header { flex-wrap: wrap; justify-content: center; }
   nav { order: 1; }
   header button { padding: 0 10px; font-size: 13px; }
   .title h1 { font-size: 26px; }
-  .device { zoom: .6; }
+  body .device { zoom: .6; }
+  nav[aria-label="Platform"] { order: 0; }
   .title { flex-shrink: 0; }
 }
 @media (max-width: 810px) {
   main { flex-direction: column; align-items: center; gap: 32px; }
-  .device { zoom: min(calc((100vw - 36px) / 408px), .9); }
-  nav { width: 100%; justify-content: center; }
+  body[data-platform] .device { zoom: min(calc((100vw - 36px) / 408px), .9); }
+  nav[aria-label="Shared item"] { width: 100%; justify-content: center; }
+  header { gap: 10px; }
+  main { order: 1; }
+  footer { order: 2; }
   nav button { flex: auto; padding: 0 4px; }
   section { scroll-margin-block: 14px; }
 }
-@media (max-width: 430px) { nav svg.ic { display: none; } }
+@media (max-width: 520px) {
+  nav[aria-label="Platform"] { order: 1; width: 100%; }
+  nav svg.ic { display: none; }
+  .destination h2::after { font-size: 11px; }
+}
