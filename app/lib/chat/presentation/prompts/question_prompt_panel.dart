@@ -142,22 +142,18 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
           onSkip: () => unawaited(_submitSkip()),
         ),
         if (question.question.trim().isNotEmpty) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
             child: Text(
               question.question,
-              style: ApolloTypography.body(colors).copyWith(
-                fontSize: 19,
-                height: 25 / 19,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.015 * 19,
-              ),
+              style: ApolloTypography.barTitle(colors)
+                  .copyWith(fontSize: 17, height: 22 / 17),
             ),
           ),
         ],
         for (var i = 0; i < question.choices.length; i++) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           if (question.choices[i].recommended) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
@@ -183,7 +179,7 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
         ],
         ?promptErrorText(context, widget.errorText),
         if (isMultiSelect) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           PromptActionButton(
             key: const ValueKey<String>('question-multi-submit'),
             label: formatMultiSelectSubmitLabel(_selectedIndices.length),
@@ -193,7 +189,7 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
                 : () => unawaited(_submitMultiChoices()),
           ),
         ] else if (showFreeText) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           _QuestionFreeTextField(
             controller: _textController,
             placeholder: question.choices.isEmpty
@@ -273,23 +269,12 @@ class _QuestionChoiceRow extends StatelessWidget {
       selected: selected,
       enabled: enabled,
       onTap: onTap,
-      children: [
-        if (multiSelect) ...[
-          _ChoiceCheckCircle(selected: selected),
-          const SizedBox(width: 12),
-        ],
-        Expanded(
-          child: Text(
-            label,
-            textAlign: TextAlign.left,
-            style: ApolloTypography.body(colors).copyWith(
-              fontSize: 16,
-              height: 22 / 16,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      ],
+      leading: multiSelect ? _ChoiceCheckCircle(selected: selected) : null,
+      label: Text(
+        label,
+        style: ApolloTypography.body(colors)
+            .copyWith(height: 22 / 16, fontWeight: FontWeight.w500),
+      ),
     );
   }
 }
@@ -340,6 +325,7 @@ class _QuestionFreeTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    final style = ApolloTypography.body(colors);
     final buttonBackground = canSend ? colors.accent : colors.line2;
     final buttonForeground = canSend ? colors.accentInk : colors.ink3;
 
@@ -349,9 +335,8 @@ class _QuestionFreeTextField extends StatelessWidget {
         color: colors.popSunk,
         borderRadius: BorderRadius.circular(28),
       ),
-      padding: const EdgeInsets.fromLTRB(18, 5, 5, 5),
+      padding: const EdgeInsets.fromLTRB(14, 5, 5, 5),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
             child: Padding(
@@ -364,21 +349,13 @@ class _QuestionFreeTextField extends StatelessWidget {
                 maxLines: 4,
                 keyboardType: TextInputType.multiline,
                 textCapitalization: TextCapitalization.sentences,
-                style: ApolloTypography.body(colors),
+                style: style,
+                textAlignVertical: TextAlignVertical.center,
                 cursorColor: colors.accent,
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  focusedErrorBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.zero,
-                  hintText: placeholder,
-                  hintStyle: ApolloTypography.body(colors)
-                      .copyWith(color: colors.ink3),
+                decoration: promptInputDecoration(
+                  context,
+                  hint: placeholder,
+                  style: style,
                 ),
               ),
             ),

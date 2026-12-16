@@ -280,6 +280,79 @@ void main() {
       },
     );
 
+    testWidgets(
+      'should keep long model names and badges readable on a narrow screen',
+      (tester) async {
+        const label = 'local/extended-context-reasoning-v2';
+        const provider = 'Shared development workspace';
+        final prompt = ChatActivePrompt(
+          promptId: 'model_picker:shared',
+          conversationId: 'conv-1',
+          kind: ChatPromptKind.modelPicker,
+          timestamp: DateTime.utc(2026, 12, 12),
+          modelPicker: ChatModelPickerPrompt(
+            providers: [
+              ChatModelPickerProvider(
+                name: provider,
+                slug: 'shared',
+                totalModels: 128,
+                isCurrent: true,
+                models: const [
+                  ChatModelPickerModel(
+                    modelId: label,
+                    label: label,
+                    usageBadge: '2×',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+        final responses = <ChatPromptResponse>[];
+        await tester.pumpWidget(
+          _wrapScreen(
+            MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 640),
+                textScaler: TextScaler.linear(1.5),
+              ),
+              child: SizedBox(
+                width: 320,
+                child: PromptPanel(
+                  prompt: prompt,
+                  onRespond: (response) async {
+                    responses.add(response);
+                    return true;
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(
+          tester.getRect(find.text(provider)).bottom,
+          lessThanOrEqualTo(
+            tester.getRect(find.text('Current · 128 models')).top,
+          ),
+        );
+        await tester.enterText(find.byType(TextField), 'local');
+        await tester.pump();
+
+        final model = find.text(label);
+        final badge = find.text('$provider · 2×');
+        expect(
+          tester.getRect(model).bottom,
+          lessThanOrEqualTo(tester.getRect(badge).top),
+        );
+        await tester.ensureVisible(model);
+        await tester.pump();
+        await tester.tap(model);
+        expect(responses, const [
+          ChatModelSelectionResponse(provider: 'shared', modelId: label),
+        ]);
+      },
+    );
+
     testWidgets('should submit cancel when Cancel is tapped', (tester) async {
       final responses = <ChatPromptResponse>[];
       await tester.pumpWidget(

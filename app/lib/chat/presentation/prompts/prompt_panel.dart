@@ -115,12 +115,12 @@ class PromptPanel extends StatelessWidget {
             key: const ValueKey<String>('prompt-panel'),
             color: colors.raise,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(34),
+              borderRadius: ApolloRadii.cardBorder,
               side: BorderSide(color: colors.line),
             ),
             clipBehavior: Clip.antiAlias,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(14),
               child: SizedBox(width: double.infinity, child: content),
             ),
           ),
@@ -142,24 +142,57 @@ Widget? promptErrorText(BuildContext context, String? message) {
   );
 }
 
+InputDecoration promptInputDecoration(
+  BuildContext context, {
+  required String hint,
+  required TextStyle style,
+}) => InputDecoration(
+  isDense: true,
+  filled: false,
+  border: InputBorder.none,
+  enabledBorder: InputBorder.none,
+  focusedBorder: InputBorder.none,
+  disabledBorder: InputBorder.none,
+  contentPadding: EdgeInsets.zero,
+  hintText: hint,
+  hintStyle: style.copyWith(color: context.apolloColors.ink3),
+  maintainHintSize: false,
+);
+
 class PromptOptionRow extends StatelessWidget {
   const new({
     required this.selected,
     required this.enabled,
     required this.onTap,
-    required this.children,
+    required this.label,
+    this.detail,
+    this.leading,
+    this.trailing,
     super.key,
   });
 
   final bool selected;
   final bool enabled;
   final VoidCallback onTap;
-  final List<Widget> children;
+  final Widget label;
+  final Widget? detail;
+  final Widget? leading;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final radius = BorderRadius.circular(25);
+    final radius = BorderRadius.circular(20);
+    final content = switch (detail) {
+      null => label,
+      final detail => Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 10,
+        runSpacing: 2,
+        children: [label, detail],
+      ),
+    };
     return Semantics(
       button: true,
       selected: selected,
@@ -171,11 +204,18 @@ class PromptOptionRow extends StatelessWidget {
           onTap: enabled ? onTap : null,
           borderRadius: radius,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 50),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             child: Opacity(
               opacity: enabled ? 1 : 0.6,
-              child: Row(children: children),
+              child: Row(
+                spacing: 10,
+                children: [
+                  ?leading,
+                  Expanded(child: content),
+                  ?trailing,
+                ],
+              ),
             ),
           ),
         ),
@@ -238,6 +278,8 @@ class PromptActionButton extends StatelessWidget {
   final bool compact;
   final bool quiet;
 
+  static const compactFontSize = 15.0;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -257,7 +299,7 @@ class PromptActionButton extends StatelessWidget {
           borderRadius: ApolloRadii.buttonBorder,
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: compact ? 14 : 20,
+              horizontal: compact ? 8 : 16,
               vertical: 8,
             ),
             child: Center(
@@ -289,15 +331,17 @@ class PromptActionButton extends StatelessWidget {
     return switch (style) {
       ChatPromptActionStyle.primary => (
         background: colors.accent,
-        height: 52,
+        height: 48,
         textStyle: ApolloTypography.buttonLabel(colors.accentInk)
             .copyWith(fontSize: 16),
       ),
       ChatPromptActionStyle.secondary => (
         background: colors.popSunk,
         height: 46,
-        textStyle: ApolloTypography.buttonLabel(colors.ink)
-            .copyWith(fontSize: compact ? 15 : 16, fontWeight: FontWeight.w600),
+        textStyle: ApolloTypography.buttonLabel(colors.ink).copyWith(
+          fontSize: compact ? compactFontSize : 16,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       ChatPromptActionStyle.danger => (
         background: Colors.transparent,

@@ -102,63 +102,47 @@ class ApprovalPromptPanel extends StatelessWidget {
         ],
         ?promptErrorText(context, errorText),
         for (final group in actionGroups) ...[
-          const SizedBox(height: 10),
-          if (group.length == 2)
-            Row(
-              children: [
-                Expanded(
-                  child: _ApprovalActionButton(
-                    action: group[0],
-                    compact: true,
-                    isSubmitting: isSubmitting,
-                    onSubmit: _submitAction,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _ApprovalActionButton(
-                    action: group[1],
-                    compact: true,
-                    isSubmitting: isSubmitting,
-                    onSubmit: _submitAction,
-                  ),
-                ),
-              ],
-            )
-          else
-            _ApprovalActionButton(
-              action: group.first,
-              compact: false,
-              isSubmitting: isSubmitting,
-              onSubmit: _submitAction,
-            ),
+          const SizedBox(height: 8),
+          _actionGroup(group),
         ],
       ],
     );
   }
-}
 
-class _ApprovalActionButton extends StatelessWidget {
-  const new({
-    required this.action,
-    required this.compact,
-    required this.isSubmitting,
-    required this.onSubmit,
-  });
+  Widget _actionGroup(List<ChatApprovalAction> group) {
+    if (group.length == 1) return _actionButton(group.first);
 
-  final ChatApprovalAction action;
-  final bool compact;
-  final bool isSubmitting;
-  final Future<void> Function(ChatApprovalAction action) onSubmit;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fontSize = MediaQuery.textScalerOf(context)
+            .scale(PromptActionButton.compactFontSize);
+        if (constraints.maxWidth < fontSize * 17) {
+          return Column(
+            spacing: 8,
+            children: [for (final action in group) _actionButton(action)],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            spacing: 8,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final action in group)
+                Expanded(child: _actionButton(action, compact: true)),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _actionButton(ChatApprovalAction action, {bool compact = false}) {
     return PromptActionButton(
       key: ValueKey<String>('approval-action-${action.choice}'),
       label: action.label,
       style: action.style,
       compact: compact,
-      onPressed: isSubmitting ? null : () => unawaited(onSubmit(action)),
+      onPressed: isSubmitting ? null : () => unawaited(_submitAction(action)),
     );
   }
 }

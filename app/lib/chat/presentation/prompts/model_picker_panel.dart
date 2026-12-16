@@ -150,7 +150,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
           onCancel: () => unawaited(_cancel()),
         ),
         if (!isProvidersStep) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
             child: Text(
@@ -176,7 +176,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
           ],
         ],
         if (isProvidersStep || selectedProvider.models.isNotEmpty) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           _MenuSearchField(
             key: ValueKey<String>(
               isProvidersStep
@@ -185,8 +185,8 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
             ),
             controller: _searchController,
             placeholder: isProvidersStep
-                ? 'Search providers and models'
-                : "Search ${selectedProvider.name}'s models",
+                ? 'Search models or providers'
+                : 'Search models',
             enabled: !widget.isSubmitting,
           ),
         ],
@@ -209,14 +209,14 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
 
     return [
       if (currentModel != null && currentModel.isNotEmpty) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _CurrentModelFactsLine(
           model: currentModel,
           providerName: currentProviderName,
         ),
       ],
       for (final provider in widget.picker.providers) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _ProviderOptionRow(
           key: ValueKey<String>('model-provider-${provider.slug}'),
           provider: provider,
@@ -253,7 +253,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
         ),
       ),
       for (final match in result.matches) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _ModelOptionRow(
           key: ValueKey<String>(
             'model-search-match-${match.provider.slug}-${match.model.modelId}',
@@ -295,31 +295,29 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
     final colors = context.apolloColors;
     if (provider.models.isEmpty) {
       final hasCustomModel = _customModelController.text.trim().isNotEmpty;
+      final style = ApolloTypography.mono(colors)
+          .copyWith(fontSize: 14, color: colors.ink);
       return [
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Container(
-          constraints: const BoxConstraints(minHeight: 50),
+          constraints: const BoxConstraints(minHeight: 48),
           decoration: BoxDecoration(
             color: colors.popSunk,
             borderRadius: BorderRadius.circular(25),
           ),
-          padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           alignment: Alignment.centerLeft,
           child: TextField(
             key: const ValueKey<String>('model-picker-custom-input'),
             controller: _customModelController,
             enabled: !widget.isSubmitting,
-            style: ApolloTypography.mono(colors)
-                .copyWith(fontSize: 14, color: colors.ink),
+            style: style,
+            textAlignVertical: TextAlignVertical.center,
             cursorColor: colors.accent,
-            decoration: InputDecoration(
-              isDense: true,
-              filled: false,
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              hintText: 'Enter model name',
-              hintStyle: ApolloTypography.rowValue(colors)
-                  .copyWith(color: colors.ink3),
+            decoration: promptInputDecoration(
+              context,
+              hint: 'Enter model name',
+              style: style,
             ),
             onSubmitted: (_) => unawaited(
               _selectModel(
@@ -329,7 +327,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         PromptActionButton(
           key: const ValueKey<String>('model-picker-custom-submit'),
           label: 'Use model',
@@ -353,7 +351,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
 
     return [
       for (final model in models) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _ModelOptionRow(
           key: ValueKey<String>('model-option-${model.modelId}'),
           label: model.label,
@@ -405,7 +403,10 @@ class _ModelPickerHeader extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
         children: [
           if (showBack)
             Semantics(
@@ -450,7 +451,6 @@ class _ModelPickerHeader extends StatelessWidget {
                 ),
               ],
             ),
-          const Spacer(),
           PromptHeaderButton(
             key: const ValueKey<String>('model-picker-cancel-button'),
             label: 'Cancel',
@@ -479,14 +479,15 @@ class _MenuSearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final hasText = controller.text.isNotEmpty;
+    final style = ApolloTypography.rowValue(colors).copyWith(color: colors.ink);
 
-    return Ink(
-      height: 46,
+    return Container(
+      constraints: const BoxConstraints(minHeight: 48),
       decoration: BoxDecoration(
         color: colors.popSunk,
         borderRadius: BorderRadius.circular(23),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         children: [
           Icon(Icons.search_rounded, size: 18, color: colors.ink3),
@@ -495,20 +496,13 @@ class _MenuSearchField extends StatelessWidget {
             child: TextField(
               controller: controller,
               enabled: enabled,
-              style: ApolloTypography.rowValue(colors)
-                  .copyWith(fontSize: 15, color: colors.ink),
+              style: style,
+              textAlignVertical: TextAlignVertical.center,
               cursorColor: colors.accent,
-              decoration: InputDecoration(
-                isDense: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                disabledBorder: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-                hintText: placeholder,
-                hintStyle: ApolloTypography.rowValue(colors)
-                    .copyWith(fontSize: 15, color: colors.ink3),
+              decoration: promptInputDecoration(
+                context,
+                hint: placeholder,
+                style: style,
               ),
             ),
           ),
@@ -603,42 +597,33 @@ class _ProviderOptionRow extends StatelessWidget {
       selected: provider.isCurrent,
       enabled: enabled,
       onTap: onTap,
-      children: [
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                provider.name,
-                style: ApolloTypography.body(colors).copyWith(
-                  fontSize: 16,
-                  height: 22 / 16,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              if (planLine != null && planLine.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  planLine,
-                  style: ApolloTypography.caption(colors)
-                      .copyWith(color: colors.ink2),
-                ),
-              ],
-            ],
+      label: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            provider.name,
+            style: ApolloTypography.body(colors)
+                .copyWith(height: 22 / 16, fontWeight: FontWeight.w500),
           ),
+          if (planLine != null && planLine.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              planLine,
+              style: ApolloTypography.caption(colors)
+                  .copyWith(color: colors.ink2),
+            ),
+          ],
+        ],
+      ),
+      detail: Text(
+        metaText,
+        style: ApolloTypography.sectionLabel(colors).copyWith(
+          fontWeight: provider.isCurrent ? FontWeight.w600 : FontWeight.w400,
+          color: provider.isCurrent ? colors.accent : colors.ink2,
         ),
-        const SizedBox(width: 10),
-        Text(
-          metaText,
-          style: ApolloTypography.sectionLabel(colors).copyWith(
-            fontWeight: provider.isCurrent ? FontWeight.w600 : FontWeight.w400,
-            color: provider.isCurrent ? colors.accent : colors.ink2,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Icon(Icons.chevron_right_rounded, size: 18, color: colors.ink3),
-      ],
+      ),
+      trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colors.ink3),
     );
   }
 }
@@ -667,31 +652,24 @@ class _ModelOptionRow extends StatelessWidget {
       selected: selected,
       enabled: enabled,
       onTap: onTap,
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: ApolloTypography.mono(colors).copyWith(
-              fontSize: 13.5,
-              height: 20 / 13.5,
-              fontWeight: FontWeight.w500,
-              color: colors.ink,
-            ),
-          ),
+      label: Text(
+        label,
+        style: ApolloTypography.mono(colors).copyWith(
+          fontSize: 13.5,
+          height: 20 / 13.5,
+          fontWeight: FontWeight.w500,
+          color: colors.ink,
         ),
-        if (metaText != null && metaText!.isNotEmpty) ...[
-          const SizedBox(width: 12),
-          Text(
-            metaText!,
-            style: ApolloTypography.sectionLabel(colors).copyWith(
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? colors.accent : colors.ink2,
+      ),
+      detail: metaText == null || metaText!.isEmpty
+          ? null
+          : Text(
+              metaText!,
+              style: ApolloTypography.sectionLabel(colors).copyWith(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: selected ? colors.accent : colors.ink2,
+              ),
             ),
-          ),
-        ],
-      ],
     );
   }
 }

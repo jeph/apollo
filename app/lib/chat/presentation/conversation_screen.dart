@@ -442,7 +442,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
         ? card.displayTitle
         : resolveConversationDisplayTitle(widget.conversation);
     final media = MediaQuery.of(context);
-    final compactInput = ChatTopBar.compactInput(media);
+    final compactInput = ChatTopBar.compactInput(
+      media,
+      hasPrompt: widget.activePrompt != null,
+    );
     return Scaffold(
       body: ChatPane(
         header: compactInput

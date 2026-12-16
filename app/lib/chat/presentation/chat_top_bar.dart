@@ -95,9 +95,9 @@ class ChatTopBar extends StatelessWidget {
   final String? title;
   final VoidCallback? onStartNewConversation;
 
-  static bool compactInput(MediaQueryData media) =>
+  static bool compactInput(MediaQueryData media, {required bool hasPrompt}) =>
       media.viewInsets.bottom > 0 &&
-      media.size.height - media.viewInsets.bottom < 360;
+      media.size.height - media.viewInsets.bottom < (hasPrompt ? 440 : 360);
 
   @override
   Widget build(BuildContext context) {

@@ -199,7 +199,7 @@ class ChoicePickerPanel extends StatelessWidget {
         ],
         ?promptErrorText(context, errorText),
         for (final option in picker.choices) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           _ChoiceOptionRow(
             key: ValueKey<String>('choice-option-${option.value}'),
             option: option,
@@ -314,27 +314,18 @@ class _ChoiceOptionRow extends StatelessWidget {
       selected: option.isCurrent,
       enabled: enabled,
       onTap: onTap,
-      children: [
-        Expanded(
-          child: Text(
-            option.label,
-            textAlign: TextAlign.left,
-            style: ApolloTypography.body(colors).copyWith(
-              fontSize: 16,
-              height: 22 / 16,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-        if (option.isCurrent) ...[
-          const SizedBox(width: 12),
-          Text(
-            'Current',
-            style: ApolloTypography.sectionLabel(colors)
-                .copyWith(fontWeight: FontWeight.w600, color: colors.accent),
-          ),
-        ],
-      ],
+      label: Text(
+        option.label,
+        style: ApolloTypography.body(colors)
+            .copyWith(height: 22 / 16, fontWeight: FontWeight.w500),
+      ),
+      detail: option.isCurrent
+          ? Text(
+              'Current',
+              style: ApolloTypography.sectionLabel(colors)
+                  .copyWith(color: colors.accent),
+            )
+          : null,
     );
   }
 }

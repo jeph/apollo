@@ -18,6 +18,7 @@ Widget _wrapScreen(
   Size surfaceSize = const Size(393, 852),
   EdgeInsets padding = EdgeInsets.zero,
   EdgeInsets viewInsets = EdgeInsets.zero,
+  TextScaler textScaler = TextScaler.noScaling,
 }) {
   return MaterialApp(
     theme: ApolloTheme.dark(),
@@ -26,6 +27,7 @@ Widget _wrapScreen(
         size: surfaceSize,
         padding: padding,
         viewInsets: viewInsets,
+        textScaler: textScaler,
       ),
       child: child,
     ),
@@ -123,6 +125,7 @@ Future<void> _pumpPromptScreen(
   Size surfaceSize = const Size(393, 852),
   EdgeInsets padding = EdgeInsets.zero,
   EdgeInsets viewInsets = EdgeInsets.zero,
+  TextScaler textScaler = TextScaler.noScaling,
 }) async {
   await tester.pumpWidget(
     _wrapScreen(
@@ -143,6 +146,7 @@ Future<void> _pumpPromptScreen(
       surfaceSize: surfaceSize,
       padding: padding,
       viewInsets: viewInsets,
+      textScaler: textScaler,
     ),
   );
   await tester.pump();
@@ -272,6 +276,91 @@ void main() {
       await tester.pump();
 
       expect(submitted, equals([const ChatSingleChoiceResponse('7:30 PM')]));
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('should center a short answer at ${scale}x text size', (
+        tester,
+      ) async {
+        const size = Size(320, 568);
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await _pumpPromptScreen(
+          tester,
+          prompt: _singleSelectPrompt(),
+          surfaceSize: size,
+          textScaler: TextScaler.linear(scale),
+        );
+        final field = find.byKey(const ValueKey('question-free-text-input'));
+        final send = find.byKey(const ValueKey('question-free-text-send'));
+        await tester.ensureVisible(field);
+        await tester.enterText(field, 'Y');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        final text = find.descendant(
+          of: field,
+          matching: find.byType(EditableText),
+        );
+        expect(
+          tester.getCenter(text).dy,
+          closeTo(tester.getCenter(send).dy, 0.5),
+        );
+      });
+    }
+
+    testWidgets('should keep the question and answer above a phone keyboard', (
+      tester,
+    ) async {
+      const size = Size(375, 667);
+      const keyboardHeight = 260.0;
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpPromptScreen(
+        tester,
+        prompt: _singleSelectPrompt(),
+        surfaceSize: size,
+        padding: const EdgeInsets.only(top: 20),
+        viewInsets: const EdgeInsets.only(bottom: keyboardHeight),
+      );
+      final field = find.byKey(const ValueKey('question-free-text-input'));
+      await tester.enterText(field, '8:15');
+      await tester.pumpAndSettle();
+
+      final panel = tester.getRect(find.byKey(const ValueKey('prompt-panel')));
+      expect(
+        tester.getRect(find.text('Which time should I book?')).top,
+        greaterThanOrEqualTo(panel.top),
+      );
+      expect(tester.getRect(field).bottom, lessThanOrEqualTo(panel.bottom));
+      expect(panel.bottom, lessThanOrEqualTo(size.height - keyboardHeight));
+    });
+
+    testWidgets('should send the full pasted answer above the keyboard', (
+      tester,
+    ) async {
+      const size = Size(360, 640);
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final submitted = <ChatPromptResponse>[];
+      await _pumpPromptScreen(
+        tester,
+        prompt: _singleSelectPrompt(),
+        surfaceSize: size,
+        viewInsets: const EdgeInsets.only(bottom: 280),
+        submitted: submitted,
+      );
+      final field = find.byKey(const ValueKey('question-free-text-input'));
+      final answer = 'Tomorrow at 10:00 in São Paulo.\n' * 100;
+      await tester.ensureVisible(field);
+      await tester.enterText(field, answer);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const ValueKey('question-free-text-send')));
+      await tester.pump();
+
+      expect(submitted, [ChatFreeTextResponse(answer.trim())]);
     });
 
     testWidgets('should ignore blank free-text and submit non-empty text', (
@@ -531,6 +620,24 @@ void main() {
         expect(sessionRect.bottom, lessThan(denyRect.top));
       },
     );
+
+    testWidgets('should stack secondary actions when large text needs room', (
+      tester,
+    ) async {
+      const size = Size(320, 568);
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpPromptScreen(
+        tester,
+        prompt: _fourButtonApprovalPrompt(),
+        surfaceSize: size,
+        textScaler: const TextScaler.linear(2),
+      );
+
+      final session = tester.getRect(find.text('Allow Session'));
+      final always = tester.getRect(find.text('Always Allow'));
+      expect(session.bottom, lessThan(always.top));
+    });
 
     testWidgets('should submit tapped approval decision', (tester) async {
       final submitted = <ChatPromptResponse>[];
