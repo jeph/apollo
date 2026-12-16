@@ -15,7 +15,8 @@
     <symbol id="history" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v5l3 2"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
     <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
-    <symbol id="expand" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></symbol>
+    <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
     <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
     <symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
     <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4"/></symbol>
@@ -25,14 +26,15 @@
   </svg>
   <header>
     <img src="../../app/assets/branding/apollo_dark.png" alt="">
-    <div><small>APOLLO &nbsp; / &nbsp; MOBILE CONCEPT</small><h1>Android assistant</h1></div>
+    <div><small>APOLLO &nbsp; / &nbsp; ANDROID</small><h1>Assistant bubble</h1></div>
     <nav aria-label="Scenario">
-      <button data-mode="screen">This screen</button>
-      <button data-mode="chat">Just chat</button>
-      <button data-mode="resume">Resume</button>
+      <button data-mode="chat">Browse & talk</button>
+      <button data-mode="screen">Screen sharing</button>
+      <button data-mode="resume">Chats</button>
       <button data-mode="setup">Set up</button>
     </nav>
   </header>
+  <div class="steps" aria-label="Example"></div>
   <main></main>
   <footer><span></span> <button id="reset">Reset demo</button></footer>
   <dialog aria-label="Screenshot preview"><div></div><button>Close preview</button></dialog>
