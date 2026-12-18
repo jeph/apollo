@@ -374,6 +374,12 @@ bash dev/test-apple.sh
 
 The release workflow runs these checks on pushes to `main`. SwiftLint and Xcode’s `swift-format` run in strict mode. Apollo’s Swift targets use Swift 6 with complete concurrency checking and treat warnings as errors. The native tests use a temporary iPhone simulator and the local Mac. The iOS release build runs without signing and produces no published iOS artifact.
 
+### Dependency updates
+
+Dependabot checks weekly for versions released at least seven days ago and opens pull requests against `dev`. It groups minor and patch updates and leaves major updates separate. Security fixes skip the waiting period.
+
+GitHub checks `main` for vulnerable dependencies and opens security fixes against that branch. A GitHub Actions workflow changes the base of those pull requests to `dev`. If a conflict prevents the workflow from running, change the base to `dev` before merging. The alert stays open until a release brings the fix to `main`.
+
 ## Licensing
 
 Apollo’s original code and documentation are [MIT licensed](LICENSE). Keep the copyright and license notice with copies or substantial portions you redistribute. Third-party materials retain their own terms.
