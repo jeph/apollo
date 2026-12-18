@@ -55,7 +55,7 @@ if (ios) {
   chooser.replaceChildren(document.querySelector('#ios-share').content.cloneNode(true));
   bubble.remove();
   chat.before(document.querySelector('#ios-extension').content.cloneNode(true));
-  chat.querySelector('h2').innerHTML = '<span>03</span>Next time you open Apollo';
+  chat.querySelector('h2').innerHTML = '<span>03</span>Apollo app';
 } else {
   chat.querySelector('h2').innerHTML = '<span>02</span>Apollo app';
   state.addEventListener('change', () => {
@@ -146,11 +146,11 @@ function renderDestination() {
     const composer = section.querySelector('.composer');
     if (!composer.querySelector('textarea')) continue;
     section.querySelector('.history')?.remove();
-    composer.querySelector('.recipient').innerHTML = `<span>Send to</span>${avatar(selected)}<b>${selected.title}</b>${icon('down')}`;
+    composer.querySelector('.recipient').innerHTML = `<span>To</span>${avatar(selected)}<b>${selected.title}</b>${icon('down')}`;
     if (section === extension) {
       section.querySelector('p').textContent = existing
-        ? 'Open Apollo to review the draft in this conversation.'
-        : 'Open Apollo to review and send this in a new chat.';
+        ? 'Apollo opens with this item ready in this conversation.'
+        : 'Apollo opens with this item ready in a new chat.';
       continue;
     }
     if (existing) {
@@ -201,7 +201,7 @@ function resetDraft() {
   source.querySelector('strong').textContent = kind === 'text' ? 'Text selection' : 'Share sheet';
   if (ios) {
     extension.querySelector('.save').disabled = false;
-    extension.querySelector('h2').innerHTML = '<span>02</span>Save a draft';
+    extension.querySelector('h2').innerHTML = '<span>02</span>Continue in Apollo';
   }
   attached = true;
   for (const composer of document.querySelectorAll('.composer')) {
@@ -215,8 +215,8 @@ function resetDraft() {
   }
   renderDestination();
   footer.textContent = ios
-    ? 'Tap the conversation name to change it. Save draft returns you to the original app. Sending is simulated.'
-    : 'Tap the conversation name to change where the item goes. Both screens preview the same draft. Sending is simulated.';
+    ? 'Tap the destination chip to switch between a new chat and an existing conversation. Continue in Apollo opens the ready-to-send item. Sending is simulated.'
+    : 'Tap the destination chip to switch where the item goes. Both screens preview the same draft. Sending is simulated.';
 }
 
 function promptHint() {
@@ -243,17 +243,17 @@ function updateDraft() {
 
 function closeSheet(saved) {
   document.body.classList.add(saved ? 'saved' : 'cancelled');
-  extension.querySelector('h2').innerHTML = `<span>02</span>${saved ? 'Draft saved' : 'Cancelled'}`;
+  extension.querySelector('h2').innerHTML = `<span>02</span>${saved ? 'Ready in Apollo' : 'Cancelled'}`;
   extension.querySelector('.composer').replaceChildren();
   if (saved) {
-    footer.textContent = 'Back in the original app. The last screen shows the saved draft when you open Apollo yourself.';
+    footer.textContent = 'Apollo opens with this item ready to send. Sending is simulated.';
     chat.scrollIntoView({ block: 'nearest' });
   } else {
     chat.querySelector('.history')?.remove();
     chat.querySelector('.bar-title')?.remove();
     document.body.classList.remove('existing');
     chat.querySelector('.composer').innerHTML = `<button class="again">${icon('restart')} Try again</button>`;
-    footer.textContent = 'Cancelled. No draft was saved.';
+    footer.textContent = 'Cancelled. Nothing was handed to Apollo.';
   }
 }
 
@@ -336,4 +336,9 @@ document.addEventListener('click', event => {
   if (button.matches('.send')) send();
 });
 window.addEventListener('hashchange', showItem);
+const pickerTarget = new URLSearchParams(location.search).get('picker');
+if (pickerTarget === 'bubble' && !ios) state.value = 'expanded';
 showItem();
+if (pickerTarget === 'extension' && ios) openPicker(extension);
+if (pickerTarget === 'chat' && !ios) openPicker(chat);
+if (pickerTarget === 'bubble' && !ios) openPicker(bubble);
