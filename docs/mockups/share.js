@@ -149,8 +149,8 @@ function renderDestination() {
     composer.querySelector('.recipient').innerHTML = `<span>To</span>${avatar(selected)}<b>${selected.title}</b>${icon('down')}`;
     if (section === extension) {
       section.querySelector('p').textContent = existing
-        ? 'Apollo opens with this item ready in this conversation.'
-        : 'Apollo opens with this item ready in a new chat.';
+        ? 'Open Apollo to review and send in this conversation.'
+        : 'Open Apollo to review and send in a new chat.';
       continue;
     }
     if (existing) {
@@ -201,7 +201,7 @@ function resetDraft() {
   source.querySelector('strong').textContent = kind === 'text' ? 'Text selection' : 'Share sheet';
   if (ios) {
     extension.querySelector('.save').disabled = false;
-    extension.querySelector('h2').innerHTML = '<span>02</span>Continue in Apollo';
+    extension.querySelector('h2').innerHTML = '<span>02</span>Save to Apollo';
   }
   attached = true;
   for (const composer of document.querySelectorAll('.composer')) {
@@ -215,7 +215,7 @@ function resetDraft() {
   }
   renderDestination();
   footer.textContent = ios
-    ? 'Tap the destination chip to switch between a new chat and an existing conversation. Continue in Apollo opens the ready-to-send item. Sending is simulated.'
+    ? 'Tap the destination chip to choose a conversation. Save the draft, then open Apollo to review it. Sending is simulated.'
     : 'Tap the destination chip to switch where the item goes. Both screens preview the same draft. Sending is simulated.';
 }
 
@@ -246,7 +246,7 @@ function closeSheet(saved) {
   extension.querySelector('h2').innerHTML = `<span>02</span>${saved ? 'Ready in Apollo' : 'Cancelled'}`;
   extension.querySelector('.composer').replaceChildren();
   if (saved) {
-    footer.textContent = 'Apollo opens with this item ready to send. Sending is simulated.';
+    footer.textContent = 'Open Apollo to review and send your draft. Sending is simulated.';
     chat.scrollIntoView({ block: 'nearest' });
   } else {
     chat.querySelector('.history')?.remove();

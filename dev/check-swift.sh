@@ -2,6 +2,6 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../app"
-sources=(ios/Runner ios/Notifications ios/NotificationService ios/RunnerTests macos/Runner macos/RunnerTests)
+sources=(ios/Runner ios/Notifications ios/NotificationService ios/ShareExtension ios/RunnerTests macos/Runner macos/RunnerTests)
 xcrun swift-format lint --strict --recursive "${sources[@]}"
 swiftlint lint --strict --config .swiftlint.yml "${sources[@]}"

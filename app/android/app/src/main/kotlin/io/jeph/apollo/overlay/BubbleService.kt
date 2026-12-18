@@ -63,6 +63,7 @@ class BubbleService : Service() {
     }
 
     private fun refreshBubble(): CollapsedBubble? {
+        preferences.collapsedBubble = null
         if (preferences.activityVisible || !preferences.enabled) {
             bubble?.hide()
             return null
@@ -71,6 +72,7 @@ class BubbleService : Service() {
         val stack = bubble ?: createBubble().also { bubble = it }
         return try {
             stack.show()
+            preferences.collapsedBubble = stack
             stack
         } catch (error: WindowManager.BadTokenException) {
             Log.w(TAG, "Android rejected the bubble window", error)
@@ -113,6 +115,7 @@ class BubbleService : Service() {
 
     override fun onDestroy() {
         preferences.refreshBubble = null
+        preferences.collapsedBubble = null
         app.bubbleWindow?.dispose()
         app.releaseEngine()
         appOps.stopWatchingMode(permissionListener)

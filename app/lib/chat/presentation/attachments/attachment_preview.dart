@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -15,6 +16,7 @@ class AttachmentPreview extends StatefulWidget {
     required this.load,
     required this.files,
     this.initialDownload,
+    this.openPdf,
     super.key,
   });
 
@@ -22,6 +24,7 @@ class AttachmentPreview extends StatefulWidget {
   final String mimeType;
   final Future<Uint8List> Function() load;
   final AttachmentFiles files;
+  final OpenPdf? openPdf;
   final Future<Uint8List>? initialDownload;
 
   @override
@@ -111,6 +114,7 @@ class _AttachmentPreviewState extends State<AttachmentPreview> {
                 name: widget.name,
                 mimeType: widget.mimeType,
                 bytes: bytes,
+                openPdf: widget.openPdf,
               ),
               ConnectionState.done => _Notice(
                 snapshot.error is ChatAttachmentUnavailableException
@@ -138,7 +142,13 @@ class _AttachmentPreviewState extends State<AttachmentPreview> {
 }
 
 class _FileContents extends StatelessWidget {
-  const new({required this.name, required this.mimeType, required this.bytes});
+  const new({
+    required this.name,
+    required this.mimeType,
+    required this.bytes,
+    required this.openPdf,
+  });
+  final OpenPdf? openPdf;
 
   final String name;
   final String mimeType;
@@ -149,6 +159,13 @@ class _FileContents extends StatelessWidget {
     const unavailable = _Notice(
       'No preview available. Save the file to open it in another app.',
     );
+    if (openPdf case final reader? when mimeType == 'application/pdf') {
+      return _PdfPreview(
+        bytes: bytes,
+        reader: reader,
+        unavailable: unavailable,
+      );
+    }
     if (mimeType.startsWith('image/')) {
       return Center(
         child: InteractiveViewer(
@@ -191,6 +208,90 @@ class _FileContents extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PdfPreview extends StatefulWidget {
+  const new({
+    required this.bytes,
+    required this.reader,
+    required this.unavailable,
+  });
+  final Uint8List bytes;
+  final OpenPdf reader;
+  final Widget unavailable;
+  @override
+  State<_PdfPreview> createState() => _PdfPreviewState();
+}
+
+class _PdfPreviewState extends State<_PdfPreview> {
+  int _index = 0;
+  PdfDocument? _document;
+  late Future<PdfPage?> _page = _open();
+  Future<PdfPage?> _open() async {
+    final document = await widget.reader(widget.bytes);
+    if (!mounted) {
+      await document.close();
+      return null;
+    }
+    _document = document;
+    return await document.page(0);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_document?.close());
+    super.dispose();
+  }
+
+  void _show(int index) {
+    setState(() {
+      _index = index;
+      _page = _document!.page(index);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PdfPage?>(
+    future: _page,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final page = snapshot.data;
+      if (page == null) return widget.unavailable;
+      return Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: InteractiveViewer(
+                maxScale: 5,
+                child: Image.memory(page.bytes, fit: BoxFit.contain),
+              ),
+            ),
+          ),
+          if (page.count > 1)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: 'Previous page',
+                  onPressed: _index > 0 ? () => _show(_index - 1) : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Text('${_index + 1} / ${page.count}'),
+                IconButton(
+                  tooltip: 'Next page',
+                  onPressed: _index + 1 < page.count
+                      ? () => _show(_index + 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+        ],
+      );
+    },
+  );
 }
 
 enum AttachmentImageSize {

@@ -4,6 +4,8 @@
 <dict>
 	<key>ApolloPreviewGroup</key>
 	<string>$(AppIdentifierPrefix)$(APP_BUNDLE_IDENTIFIER).previews</string>
+	<key>ApolloShareGroup</key>
+	<string>group.$(APP_BUNDLE_IDENTIFIER)</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

@@ -9,6 +9,7 @@ import firebase_messaging
   private let readNotifications = ReadNotificationHandler(
     dismiss: UNUserNotificationCenter.dismissMatchingNotifications
   )
+  private var sharePayloadBridge: SharePayloadBridge?
 
   override init() {
     super.init()
@@ -77,6 +78,12 @@ import firebase_messaging
       }
       result(Bundle.main.object(forInfoDictionaryKey: "ApolloPreviewGroup"))
     }
+    sharePayloadBridge = SharePayloadBridge(
+      store: .appGroup, messenger: engineBridge.applicationRegistrar.messenger())
+  }
+
+  func drainPendingShares() {
+    sharePayloadBridge?.drainPending()
   }
 }
 

@@ -7,6 +7,7 @@ import android.graphics.PointF
 import androidx.core.content.edit
 import io.flutter.embedding.engine.FlutterEngine
 import io.jeph.apollo.attachments.AttachmentHost
+import io.jeph.apollo.share.ShareHost
 import java.util.concurrent.Executors
 
 open class ApolloApplication : Application() {
@@ -15,13 +16,17 @@ open class ApolloApplication : Application() {
     internal var bubbleWindow: BubbleWindow? = null
     internal var frameworkHandlesBack = false
     internal val attachments by lazy { AttachmentHost(this, Executors.newSingleThreadExecutor()) }
+    internal val shares by lazy { ShareHost(this, Executors.newSingleThreadExecutor()) }
     val overlayPreferences by lazy { OverlayPreferences(this) }
 
-    internal fun engine(): FlutterEngine =
-        chatEngine ?: FlutterEngine(this).also { chatEngine = it }
+    internal fun engine(): FlutterEngine = chatEngine ?: FlutterEngine(this).also {
+        chatEngine = it
+        shares.attach(it.dartExecutor.binaryMessenger)
+    }
 
     internal fun releaseEngine() {
         if (detachChat != null || bubbleWindow != null) return
+        shares.detach()
         chatEngine?.destroy()
         chatEngine = null
         frameworkHandlesBack = false
@@ -115,6 +120,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     var activityVisible = false
         private set
     internal var refreshBubble: (() -> CollapsedBubble?)? = null
+    internal var collapsedBubble: CollapsedBubble? = null
     val anchor = PointF()
     var rightEdge = true
     var verticalPosition = 0.47f

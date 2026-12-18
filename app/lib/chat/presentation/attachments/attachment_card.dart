@@ -64,6 +64,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
             load: () => _load(scope),
             initialDownload: download,
             files: scope.files,
+            openPdf: scope.openPdf,
           ),
         ),
       ),

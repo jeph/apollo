@@ -32,6 +32,35 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".share.ShareActivity"
+            android:exported="true"
+            android:label="Send to Apollo"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/BubbleTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/uri-list" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".share.AskHermes"
+            android:targetActivity=".share.ShareActivity"
+            android:exported="true"
+            android:label="Ask Hermes">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+        <activity
             android:name=".overlay.BubbleActionActivity"
             android:exported="false"
             android:excludeFromRecents="true"

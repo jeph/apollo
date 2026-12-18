@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/data/shared_content_receiver.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -90,6 +91,16 @@ void main() {
     }
 
     Future<void> launch(WidgetTester tester) async {
+      const shareChannel = MethodChannel('apollo/share');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        shareChannel,
+        (call) async => null,
+      );
+      final receiver = MethodChannelSharedContentReceiver(
+        shareChannel,
+        publishDestinations: false,
+      );
+      addTearDown(receiver.dispose);
       final appearance = AppearanceController(
         repository: MemoryAppearanceRepository(),
       );
@@ -105,6 +116,7 @@ void main() {
             onPairDifferentGateway: () {},
             onUnpair: () {},
             bubbles: bubbles,
+            sharedContentReceiver: receiver,
           ),
         ),
       );
@@ -148,6 +160,56 @@ void main() {
         tester.view.resetViewInsets();
         await tester.pumpAndSettle();
         expect(tester.getRect(panel), original);
+      },
+    );
+
+    Future<void> share(WidgetTester tester, {required bool current}) async {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'apollo/share',
+        channel.codec.encodeMethodCall(
+          MethodCall('shared', {
+            'text': 'A short question',
+            'files': const <Object>[],
+            'useCurrent': current,
+          }),
+        ),
+        null,
+      );
+      await settleLiveStreams(tester);
+    }
+
+    testWidgets('should open a collapsed share in a fresh bubble', (
+      tester,
+    ) async {
+      await launch(tester);
+      await tester.enterText(input, 'Main draft');
+      await event(tester, 'visibility', true);
+      await share(tester, current: false);
+      expect(find.text('A short question'), findsOneWidget);
+      expect(find.text('New chat'), findsOneWidget);
+      expect(stack.gatewayClient.sentMessages, isEmpty);
+      await event(tester, 'visibility', false);
+      expect(find.text('Main draft'), findsOneWidget);
+      expect(find.text('To'), findsNothing);
+    });
+
+    testWidgets(
+      'should append a share to an expanded thread without replacing its draft',
+      (tester) async {
+        await launch(tester);
+        await event(tester, 'visibility', true);
+        await event(tester, 'select', 'trip');
+        await tester.enterText(input, 'Keep');
+        await share(tester, current: true);
+        expect(find.text('A short question'), findsOneWidget);
+        expect(find.text('Keep'), findsOneWidget);
+        await tester.tap(find.byTooltip('Send message'));
+        await settleLiveStreams(tester, settleAnimations: false);
+        final sent = stack.gatewayClient.sentMessages.single;
+        expect(
+          (sent.conversationId, sent.text),
+          ('trip', 'Keep\n\nA short question'),
+        );
       },
     );
 

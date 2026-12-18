@@ -13,6 +13,7 @@ import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_drop_target.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/shared_content_destination_selector.dart';
 import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
 import 'package:apollo/chat/presentation/voice_button.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
@@ -81,6 +82,7 @@ class ChatComposer extends StatefulWidget {
 
 class _ChatComposerState extends State<ChatComposer> {
   late final ChatPage? _page;
+  ShareDraft? _share;
   late final TextEditingController _textController;
   late final FocusNode _focusNode;
   FocusNode? _localFocus;
@@ -104,8 +106,9 @@ class _ChatComposerState extends State<ChatComposer> {
       widget.connectionSnapshot.isConnected &&
       widget.onTakeQueuedMessage != null &&
       _textController.text.isEmpty &&
-      _attachments.isEmpty;
-  bool get _hasDraft => _hasNonBlankText || _attachments.isNotEmpty;
+      !_hasDraft;
+  bool get _hasDraft =>
+      _hasNonBlankText || _attachments.isNotEmpty || _share?.text != null;
   bool get _canSend =>
       !_busy &&
       !widget.isStopping &&
@@ -118,6 +121,7 @@ class _ChatComposerState extends State<ChatComposer> {
     super.initState();
     final scope = context.getInheritedWidgetOfExactType<ChatDraftScope>();
     _page = scope?.page;
+    _share = _page?.share;
     _submittingText = _page?.submittingText ?? ValueNotifier<String?>(null);
     _submittingText.addListener(_submissionChanged);
     _focusNode = scope?.composerFocus ?? (_localFocus = FocusNode());
@@ -130,6 +134,12 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void didUpdateWidget(covariant ChatComposer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_page case final page? when page.share != _share) {
+      _share = page.share;
+      _attachments = page.draftAttachments;
+      if (_textController.text != page.draft) _textController.text = page.draft;
+      _localError = null;
+    }
     if (!_editing && !_hasDraft && _textController.text.isEmpty) {
       _restorePageDraft();
     }
@@ -241,8 +251,25 @@ class _ChatComposerState extends State<ChatComposer> {
   void _remove(int index) {
     if (_busy) return;
     setState(() {
+      _share?.files.remove(_attachments[index]);
+      _clearEmptyShare();
       _attachments = [..._attachments]..removeAt(index);
       _page?.draftAttachments = _attachments;
+      _localError = null;
+    });
+  }
+
+  void _clearEmptyShare() {
+    if (_share?.text == null && (_share?.files.isEmpty ?? false)) {
+      _page?.share = null;
+      _share = null;
+    }
+  }
+
+  void _removeText() {
+    setState(() {
+      _share?.text = null;
+      _clearEmptyShare();
       _localError = null;
     });
   }
@@ -317,6 +344,9 @@ class _ChatComposerState extends State<ChatComposer> {
     if (!_canSend) return;
     final value = _textController.value;
     final files = _attachments;
+    final share = _share;
+    _page?.share = null;
+    _share = null;
     _localError = null;
     _submittingText.value = value.text;
     _textController.clear();
@@ -324,11 +354,16 @@ class _ChatComposerState extends State<ChatComposer> {
     _page?.draftAttachments = const [];
     var accepted = false;
     try {
-      accepted = await widget.onSubmit(value.text, attachments: files);
+      accepted = await widget.onSubmit(
+        share?.message(value.text) ?? value.text,
+        attachments: files,
+      );
     } on Exception {
       _localError = 'Couldn’t queue this message. Check storage and try again.';
     } finally {
       if (!accepted) {
+        _page?.share = share;
+        _share = share;
         _attachments = files;
         _page?.draftAttachments = files;
         if (!mounted && _page?.draft == '') _page?.draft = value.text;
@@ -344,7 +379,7 @@ class _ChatComposerState extends State<ChatComposer> {
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final showSuggestions =
-        _attachments.isEmpty && _slashSuggestions.isNotEmpty;
+        _share == null && _attachments.isEmpty && _slashSuggestions.isNotEmpty;
     return SafeArea(
       top: false,
       child: Padding(
@@ -385,13 +420,37 @@ class _ChatComposerState extends State<ChatComposer> {
                       ),
                     ),
                   ),
-                if (_attachments.isNotEmpty)
+                if (_share != null || _attachments.isNotEmpty)
                   Flexible(
-                    flex: 2,
-                    child: _AttachmentTray(
-                      width: constraints.maxWidth,
-                      files: _attachments,
-                      onRemove: _remove,
+                    flex: 3,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_share case final share?)
+                            ShareDestinationButton(
+                              share: share,
+                              enabled: !_busy,
+                              onError: (message) =>
+                                  setState(() => _localError = message),
+                            ),
+                          if (_share?.text case final selection?)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: SharedTextCard(
+                                text: selection,
+                                onRemove: _busy ? null : _removeText,
+                              ),
+                            ),
+                          if (_attachments.isNotEmpty)
+                            _AttachmentTray(
+                              width: constraints.maxWidth,
+                              files: _attachments,
+                              onRemove: _remove,
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 if (widget.pendingMessages.isNotEmpty)
@@ -474,7 +533,9 @@ class _ChatComposerState extends State<ChatComposer> {
                   focusedErrorBorder: InputBorder.none,
                   visualDensity: VisualDensity.standard,
                   contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                  hintText: _attachments.isEmpty
+                  hintText: _share != null
+                      ? 'Ask about this'
+                      : _attachments.isEmpty
                       ? widget.placeholder
                       : 'Add a caption',
                   hintStyle: ApolloTypography.message(colors)
@@ -728,23 +789,20 @@ class _AttachmentTray extends StatelessWidget {
     );
     return SingleChildScrollView(
       primary: false,
-      child: SingleChildScrollView(
-        primary: false,
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(
-          spacing: 8,
-          children: [
-            for (var i = 0; i < files.length; i++)
-              ConstrainedBox(
-                constraints: cardConstraints,
-                child: AttachmentCard.local(
-                  files[i],
-                  onRemove: () => onRemove(i),
-                ),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        spacing: 8,
+        children: [
+          for (var i = 0; i < files.length; i++)
+            ConstrainedBox(
+              constraints: cardConstraints,
+              child: AttachmentCard.local(
+                files[i],
+                onRemove: () => onRemove(i),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

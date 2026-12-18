@@ -8,11 +8,30 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:flutter/foundation.dart';
+
+final class ShareDraft {
+  new(this.controller, SharedContent content, this.previousText)
+    : text = content.text,
+      files = Set<OutgoingAttachment>.identity()..addAll(content.attachments);
+
+  final ChatController controller;
+  final String previousText;
+  String? text;
+  final Set<OutgoingAttachment> files;
+
+  String message(String question) {
+    final selection = text;
+    if (selection == null) return question;
+    if (question.trim().isNotEmpty) return '$question\n\n$selection';
+    return selection.startsWith('/') ? 'Shared text\n$selection' : selection;
+  }
+}
 
 final class ChatPage {
   new _({this.conversationId, this.reply, this.inbox = false});
@@ -21,6 +40,7 @@ final class ChatPage {
   final InboxCard? reply;
   final bool inbox;
   String draft = '';
+  ShareDraft? share;
   List<OutgoingAttachment> draftAttachments = const [];
 
   final submittingText = ValueNotifier<String?>(null);
@@ -28,11 +48,13 @@ final class ChatPage {
   bool get _hasDraft =>
       submittingText.value != null ||
       editingQueued ||
+      share != null ||
       draft.isNotEmpty ||
       draftAttachments.isNotEmpty;
 
   void _restoreDraft(ChatPage previous) {
     draft = previous.draft;
+    share = previous.share;
     draftAttachments = previous.draftAttachments;
   }
 
@@ -548,6 +570,86 @@ final class ChatController extends ChangeNotifier {
     _push(ChatPage._(conversationId: id));
   }
 
+  Map<String, ChatPage> get drafts => {
+    for (final page in [..._savedDrafts.values, ...previousPages, _page])
+      if (page.conversationId case final id? when page._hasDraft) id: page,
+  };
+
+  String? _shareError(String? id, List<OutgoingAttachment> files) {
+    if (id == null) return null;
+    final target = drafts[id];
+    if (target == null) return null;
+    if (target.share != null ||
+        target.editingQueued ||
+        target.submittingText.value != null) {
+      return 'Finish the other draft first.';
+    }
+    return outgoingAttachmentValidationError([
+      ...target.draftAttachments,
+      ...files,
+    ]);
+  }
+
+  void routeSharedContent(SharedContent content) {
+    if (content.isEmpty) return;
+    final id = content.useCurrent
+        ? activeConversationId
+        : content.conversationId;
+    final error = _shareError(id, content.attachments);
+    if (id == null || error != null) {
+      startNewConversation();
+    } else {
+      openConversation(id);
+    }
+    _composerError = error == null ? null : '$error Opened a new draft.';
+    _page.share = ShareDraft(this, content, _page.draft);
+    if (content.question.isNotEmpty) {
+      _page.draft = [
+        _page.draft,
+        content.question,
+      ].where((part) => part.isNotEmpty).join('\n');
+    }
+    if (content.attachments.isNotEmpty) {
+      _page.draftAttachments = [
+        ..._page.draftAttachments,
+        ...content.attachments,
+      ];
+    }
+    _notify(pane: true);
+  }
+
+  String? moveShare(ChatPage from, String? id) {
+    final share = from.share;
+    if (_page != from || share == null || id == activeConversationId) {
+      return null;
+    }
+    if (id != null && !conversations.any((c) => c.id == id)) {
+      return 'This conversation is no longer available.';
+    }
+    final files = from.draftAttachments.where(share.files.contains).toList();
+    final error = _shareError(id, files);
+    if (error != null) return error;
+    final prefix = share.previousText;
+    final moveText = prefix.isEmpty || from.draft.startsWith('$prefix\n');
+    final question = moveText
+        ? from.draft.substring(prefix.isEmpty ? 0 : prefix.length + 1)
+        : '';
+    if (moveText) from.draft = prefix;
+    from.share = null;
+    from.draftAttachments = from.draftAttachments
+        .where((f) => !share.files.contains(f))
+        .toList();
+    routeSharedContent(
+      SharedContent(
+        text: share.text,
+        question: question,
+        conversationId: id,
+        attachments: files,
+      ),
+    );
+    return null;
+  }
+
   Future<LoadedConversation> loadConversation(String conversationId) async {
     final id = validateConversationId(conversationId);
     final (window, outbox) = await (
@@ -565,17 +667,21 @@ final class ChatController extends ChangeNotifier {
   void _push(ChatPage next, {LoadedConversation? loaded}) {
     var destination = next;
     final history = _history;
-    if (history != null && !next._isNew) {
+    if (!next._isNew) {
       final id = next._draftId;
-      final index = history.indexWhere(
+      final index = history?.indexWhere(
         (page) => page._draftId == id && page.inbox == next.inbox,
       );
-      final previous = index >= 0
-          ? history.removeAt(index)
+      final previous = index != null && index >= 0
+          ? history!.removeAt(index)
           : _savedDrafts.remove(id);
       if (previous != null) destination = previous;
     }
-    history?.add(_page);
+    if (history != null) {
+      history.add(_page);
+    } else if (_page._draftId case final id? when _page._hasDraft) {
+      _savedDrafts[id] = _page;
+    }
     _show(destination, loaded: loaded);
   }
 
@@ -903,6 +1009,7 @@ final class ChatController extends ChangeNotifier {
     }
     if (history != null && history.isNotEmpty) {
       _page.draft = '';
+      _page.share = null;
       _page.draftAttachments = const [];
       goBack();
     } else {

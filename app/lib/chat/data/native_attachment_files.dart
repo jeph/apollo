@@ -142,6 +142,11 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     }
   }
 
+  OpenPdf? get openPdf => switch (storage) {
+    MobileAttachmentStorage mobile => mobile.openPdf,
+    DesktopDownloads() => null,
+  };
+
   Future<bool> saveVideo(ChatAttachment video, File source) =>
       storage.saveVideo(video, source);
 
@@ -165,6 +170,39 @@ final class MobileAttachmentStorage extends AttachmentStorage {
 
   final MethodChannel _channel;
   final Future<Directory> Function() _temporaryDirectory;
+
+  Future<PdfDocument> openPdf(Uint8List bytes) async {
+    final root = await _temporaryDirectory();
+    final staging = await root.createTemp('apollo-pdf-');
+    final file = File('${staging.path}/preview.pdf');
+    try {
+      await file.writeAsBytes(bytes);
+    } on FileSystemException {
+      await staging.delete(recursive: true);
+      rethrow;
+    }
+    Future<PdfPage?> render(int index) async {
+      final page = await _channel.invokeMapMethod<String, Object?>('pdfPage', {
+        'path': file.path,
+        'index': index,
+        'extent': 1536,
+      });
+      if (page case {
+        'count': final int count,
+        'bytes': final Uint8List image,
+      }) {
+        return (count: count, bytes: image);
+      }
+      return null;
+    }
+
+    return (
+      page: render,
+      close: () async {
+        await staging.delete(recursive: true);
+      },
+    );
+  }
 
   @override
   Future<bool> saveVideo(ChatAttachment video, File source) async {

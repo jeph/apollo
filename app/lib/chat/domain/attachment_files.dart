@@ -3,6 +3,13 @@ import 'dart:typed_data';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:mime/mime.dart';
 
+typedef PdfPage = ({int count, Uint8List bytes});
+typedef PdfDocument = ({
+  Future<PdfPage?> Function(int) page,
+  Future<void> Function() close,
+});
+typedef OpenPdf = Future<PdfDocument> Function(Uint8List bytes);
+
 enum AttachmentSource { camera, photos, files, screenshot }
 
 typedef AttachmentInput = ({

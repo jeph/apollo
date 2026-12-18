@@ -4,6 +4,7 @@ import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/config/domain/app_config.dart';
@@ -29,6 +30,7 @@ class ApolloApp extends StatefulWidget {
     required this.appearanceController,
     required this.pairingController,
     required this.chatController,
+    this.sharedContentReceiver,
     this.push,
     this.bubbles,
     this.updates,
@@ -41,6 +43,7 @@ class ApolloApp extends StatefulWidget {
   final AppearanceController appearanceController;
   final PairingController pairingController;
   final ChatController chatController;
+  final SharedContentReceiver? sharedContentReceiver;
   final PushService? push;
   final BubbleController? bubbles;
   final UpdatePlatform? updates;
@@ -113,6 +116,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     widget.bubbles?.removeListener(_onBubbleVisibility);
     widget.push?.dispose();
+    widget.sharedContentReceiver?.dispose();
     widget.pairingController.removeListener(_handlePairingStateChanged);
     if (isDesktop) widget.chatController.removeListener(_checkDesktopPairing);
     super.dispose();
@@ -150,6 +154,9 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     if (state is PairingReady) {
       if (!_erasing) widget.push?.attach(state.gateway, _openNotification);
       return;
+    }
+    if (state is PairingRevoked) {
+      unawaited(widget.sharedContentReceiver?.clear());
     }
     if (state is PairingRevoked ||
         state is PairingWelcome ||
@@ -195,6 +202,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     if (paired == null || previous == null || !mounted) return;
     _replacement = Future.wait<void>([
       if (widget.push case final push?) push.forget(previous),
+      if (widget.sharedContentReceiver case final receiver?) receiver.clear(),
       if (previous.mailboxId != paired.mailboxId)
         widget.chatController.clearLocalData(),
     ]);
@@ -234,6 +242,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
         if (widget.push case final push? when gateway != null)
           push.forget(gateway),
         if (widget.bubbles case final bubbles?) bubbles.disable(),
+        if (widget.sharedContentReceiver case final receiver?) receiver.clear(),
       ]);
       await widget.chatController.clearLocalData();
       await widget.pairingController.unpairAndReset();
@@ -351,6 +360,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
         bubbles: widget.bubbles,
         appearanceController: widget.appearanceController,
         chatController: widget.chatController,
+        sharedContentReceiver: widget.sharedContentReceiver,
         gateway: gateway,
         onCheckConnection: () =>
             unawaited(widget.pairingController.recheckConnection()),

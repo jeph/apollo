@@ -1,5 +1,7 @@
+import CoreGraphics
 import Flutter
 import Foundation
+import ImageIO
 import Photos
 import UIKit
 import UniformTypeIdentifiers
@@ -20,6 +22,24 @@ enum AttachmentChannel {
     let picker = DownloadFolderPicker { registrar.viewController }
     let downloads = DownloadFolder(files: .default, defaults: .standard, choose: picker.choose)
     channel.setMethodCallHandler { call, result in
+      if call.method == "pdfPage" {
+        guard let args = call.arguments as? [String: Any],
+          let path = args["path"] as? String, let index = args["index"] as? Int,
+          let extent = args["extent"] as? Int
+        else {
+          result(nil)
+          return
+        }
+        Task {
+          let page = await Task.detached { renderPage(path, index: index, extent: extent) }.value
+          guard let (data, count) = page else {
+            result(nil)
+            return
+          }
+          result(["bytes": FlutterStandardTypedData(bytes: data), "count": count])
+        }
+        return
+      }
       guard let method = Method(rawValue: call.method) else {
         ApolloMethodNotImplemented(result)
         return
@@ -30,6 +50,42 @@ enum AttachmentChannel {
       }
       Task { result(await save(file, method: method, downloads: downloads)) }
     }
+  }
+
+  nonisolated private static func renderPage(
+    _ path: String,
+    index: Int,
+    extent: Int
+  ) -> (Data, Int)? {
+    guard let file = CGPDFDocument(URL(fileURLWithPath: path) as CFURL),
+      let page = file.page(at: index + 1)
+    else { return nil }
+    let bounds = page.getBoxRect(.cropBox)
+    let longest = max(bounds.width, bounds.height)
+    guard longest.isFinite, longest > 0 else { return nil }
+    let scale = CGFloat(extent) / longest
+    let rotated = page.rotationAngle % 180 != 0
+    let width = Int((rotated ? bounds.height : bounds.width) * scale)
+    let height = Int((rotated ? bounds.width : bounds.height) * scale)
+    guard
+      let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+      )
+    else { return nil }
+    let frame = CGRect(x: 0, y: 0, width: width, height: height)
+    context.setFillColor(gray: 1, alpha: 1)
+    context.fill(frame)
+    context.concatenate(
+      page.getDrawingTransform(.cropBox, rect: frame, rotate: 0, preserveAspectRatio: true))
+    context.drawPDFPage(page)
+    let data = NSMutableData()
+    guard let image = context.makeImage(),
+      let output = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
+    else { return nil }
+    CGImageDestinationAddImage(output, image, nil)
+    guard CGImageDestinationFinalize(output) else { return nil }
+    return (data as Data, file.numberOfPages)
   }
 
   private static func save(

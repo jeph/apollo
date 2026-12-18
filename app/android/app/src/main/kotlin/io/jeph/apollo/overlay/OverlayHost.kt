@@ -27,6 +27,7 @@ internal class OverlayHost(
     private val panel = window?.let { OverlayPanel(it, preferences, channel) }
     private var openingSettings = false
     private val permitted get() = Settings.canDrawOverlays(context)
+    val expanded get() = panel?.active == true
 
     init {
         channel.setMethodCallHandler(::handle)

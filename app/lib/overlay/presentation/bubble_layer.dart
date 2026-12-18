@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
@@ -15,17 +16,20 @@ class BubbleLayer extends StatefulWidget {
     required this.controller,
     required this.primary,
     required this.child,
+    this.sharedContent,
     super.key,
   });
   final BubbleController controller;
   final ChatController primary;
   final Widget child;
+  final Stream<SharedContent>? sharedContent;
 
   @override
   State<BubbleLayer> createState() => _BubbleLayerState();
 }
 
-class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
+final class _BubbleLayerState extends State<BubbleLayer>
+    with WidgetsBindingObserver {
   final _threads = <String>{};
   final GlobalKey<State<StatefulWidget>> _panel = GlobalKey();
   late final StreamSubscription<String?> _selections;
@@ -40,6 +44,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
   bool _scheduled = false;
   bool _covered = false;
   BubbleController get _host => widget.controller;
+  StreamSubscription<SharedContent>? _shares;
   ChatController get _chat =>
       _visible ? _overlay ?? widget.primary : widget.primary;
   String? get _selected => switch (_overlay) {
@@ -58,6 +63,10 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _host.addListener(_visibilityChanged);
     _selections = _host.selections.listen(_tapBubble);
+    _shares = widget.sharedContent?.listen((content) {
+      _opening = null;
+      _openPanel().routeSharedContent(content);
+    });
     _closures = _host.closures.listen(_close);
     _deletions = widget.primary.deletedConversations.listen(_close);
     _syncChanges = widget.primary.conversationSyncChanges.listen(
@@ -74,6 +83,7 @@ class _BubbleLayerState extends State<BubbleLayer> with WidgetsBindingObserver {
     widget.primary.visibility.overlay(null, expanded: false);
     widget.primary.removeListener(_scheduleRender);
     unawaited(_selections.cancel());
+    unawaited(_shares?.cancel());
     unawaited(_closures.cancel());
     unawaited(_deletions.cancel());
     unawaited(_syncChanges.cancel());

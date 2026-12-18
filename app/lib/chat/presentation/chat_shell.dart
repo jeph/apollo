@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
@@ -35,6 +37,7 @@ class ChatShell extends StatefulWidget {
     required this.onCheckConnection,
     required this.onPairDifferentGateway,
     required this.onUnpair,
+    this.sharedContentReceiver,
     this.bubbles,
     super.key,
   });
@@ -43,6 +46,7 @@ class ChatShell extends StatefulWidget {
   final ChatController chatController;
   final PairedGateway gateway;
   final BubbleController? bubbles;
+  final SharedContentReceiver? sharedContentReceiver;
   final VoidCallback onCheckConnection;
   final VoidCallback onPairDifferentGateway;
   final VoidCallback onUnpair;
@@ -61,6 +65,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   PageRoute<void>? _listRoute;
   LocalHistoryEntry? _sidebarEntry;
   final _entries = <ChatPage, LocalHistoryEntry>{};
+  final _bubbleShares = StreamController<SharedContent>.broadcast(sync: true);
+  Timer? _destinationUpdate;
+  StreamSubscription<SharedContent>? _sharedContentSub;
   ChatPage? _currentPage;
   bool _current = false;
 
@@ -107,6 +114,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     _gatewaySnapshot = ValueNotifier<_GatewaySnapshot>(_currentSnapshot());
     widget.bubbles?.addListener(_syncBubbleNavigation);
     widget.chatController.addListener(_onChatChanged);
+    _listenForSharedContent();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncHistory();
     });
@@ -118,6 +126,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _syncVisibility();
     _updateForeground();
+    if (state == AppLifecycleState.inactive) _publishDestinations();
   }
 
   void _updateForeground() {
@@ -137,6 +146,10 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant ChatShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.sharedContentReceiver != widget.sharedContentReceiver) {
+      unawaited(_sharedContentSub?.cancel());
+      _listenForSharedContent();
+    }
     if (oldWidget.bubbles != widget.bubbles) {
       oldWidget.bubbles?.removeListener(_syncBubbleNavigation);
       widget.bubbles?.addListener(_syncBubbleNavigation);
@@ -178,6 +191,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     widget.chatController.removeListener(_onChatChanged);
     widget.chatController.visibility.primary(null, foreground: false);
     widget.bubbles?.removeListener(_syncBubbleNavigation);
+    unawaited(_sharedContentSub?.cancel());
+    unawaited(_bubbleShares.close());
+    _destinationUpdate?.cancel();
     _removeBackEntries();
     _gatewaySnapshot.dispose();
     _searchFocus?.dispose();
@@ -186,12 +202,63 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  void _listenForSharedContent() {
+    final receiver = widget.sharedContentReceiver;
+    if (receiver == null) return;
+    _sharedContentSub = receiver.sharedContent.listen(
+      (content) {
+        if (!mounted || content.isEmpty) return;
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        if (_bubbleOpen && _bubbleShares.hasListener) {
+          _bubbleShares.add(content);
+          return;
+        }
+        _selectPage(() => widget.chatController.routeSharedContent(content));
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (!mounted) return;
+        final message = error is SharedContentException
+            ? error.message
+            : 'Unable to read shared content.';
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      },
+    );
+  }
+
+  void _publishDestinations() {
+    _destinationUpdate?.cancel();
+    final receiver = widget.sharedContentReceiver;
+    if (receiver == null || defaultTargetPlatform != TargetPlatform.iOS) return;
+    final controller = widget.chatController;
+    final drafts = controller.drafts;
+    unawaited(
+      receiver.publish([
+        for (final chat in controller.conversations.take(100))
+          (
+            id: chat.id,
+            title: resolveConversationDisplayTitle(chat),
+            preview: chat.latestMessagePreview ?? '',
+            draft: drafts.containsKey(chat.id),
+          ),
+      ]),
+    );
+  }
+
   _GatewaySnapshot _currentSnapshot() => (
     gateway: widget.gateway,
     connection: widget.chatController.connectionSnapshot,
   );
 
   void _onChatChanged() {
+    if (defaultTargetPlatform == TargetPlatform.iOS &&
+        widget.sharedContentReceiver != null &&
+        !(_destinationUpdate?.isActive ?? false)) {
+      _destinationUpdate = Timer(
+        const Duration(seconds: 1),
+        _publishDestinations,
+      );
+    }
     _syncVisibility();
     if (_gatewaySnapshot.value.connection !=
         widget.chatController.connectionSnapshot) {
@@ -492,6 +559,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         key: ValueKey(widget.gateway.deviceId),
         controller: bubbles,
         primary: widget.chatController,
+        sharedContent: _bubbleShares.stream,
         child: workspace,
       );
     }

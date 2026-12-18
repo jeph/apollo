@@ -106,6 +106,9 @@ internal class BubbleWindow(
     var pendingAction: BubbleAction? = null
         private set
     val busy get() = pendingAction != null
+    val visible get() = host.expanded &&
+        container.isShown &&
+        container.windowVisibility == View.VISIBLE
 
     init {
         app.detachChat?.invoke()
@@ -242,6 +245,9 @@ private fun WindowManager.addPanel(panel: FrameLayout, params: WindowParams): Bo
     true
 } catch (error: WindowManager.BadTokenException) {
     Log.w("BubbleWindow", "Android rejected the panel window", error)
+    false
+} catch (error: WindowManager.InvalidDisplayException) {
+    Log.w("BubbleWindow", "Android removed the overlay display", error)
     false
 } catch (error: SecurityException) {
     Log.w("BubbleWindow", "Android denied overlay access", error)

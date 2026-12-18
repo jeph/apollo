@@ -16,6 +16,7 @@ import 'package:apollo/chat/data/native_voice_playback.dart';
 import 'package:apollo/chat/data/native_voice_recorder.dart';
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
+import 'package:apollo/chat/data/shared_content_receiver.dart';
 import 'package:apollo/chat/data/system_chat_clock.dart';
 import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
@@ -230,6 +231,12 @@ Future<void> main() async {
     }
   }
   final chatController = ChatController(service: chatService);
+  final sharedContentReceiver = isDesktop
+      ? null
+      : MethodChannelSharedContentReceiver(
+          const MethodChannel('apollo/share'),
+          publishDestinations: !android,
+        );
   const bubbleChannel = MethodChannel('apollo/bubbles');
   final bubbles = android
       ? BubbleController(const AndroidBubbles(bubbleChannel))
@@ -302,6 +309,7 @@ Future<void> main() async {
   runApp(
     AttachmentScope(
       files: files,
+      openPdf: files.openPdf,
       download: chatController.downloadAttachment,
       videos: VideoFiles(
         open: (file, progress) =>
@@ -329,6 +337,7 @@ Future<void> main() async {
           windowBuilder: isDesktop ? desktopTitleBar(window) : null,
           pairingController: pairingController,
           chatController: chatController,
+          sharedContentReceiver: sharedContentReceiver,
           push: push,
           bubbles: bubbles,
           updates: updates,

@@ -53,7 +53,7 @@ flutter pub get
 open ios/Runner.xcworkspace
 ```
 
-In Xcode, select the `Runner` project. Under **Signing & Capabilities**, choose the same team for `Runner` and `NotificationService`. Set `APP_BUNDLE_IDENTIFIER` in `ios/Flutter/Prod.xcconfig` to an ID registered to your team. The extension uses that ID with `.previews` appended. Enable Push Notifications for the app and allow both targets to use the extension's shared Keychain group.
+In Xcode, select the **Runner** project. Under **Signing & Capabilities**, choose the same team for **Runner**, **NotificationService** and **ShareExtension**. Set `APP_BUNDLE_IDENTIFIER` in `ios/Flutter/Prod.xcconfig` to an ID registered to your team. Enable Push Notifications for the app and allow Runner and NotificationService to use the shared Keychain group ending in `.previews`. Register the App Group `group.<app bundle ID>` for Runner and ShareExtension. Use separate groups for development and production.
 
 Connect your iPhone, select the `prod` scheme and your phone in Xcode, then choose **Product → Run**.
 
@@ -90,6 +90,14 @@ Open Apollo, tap **Pair with Hermes** and scan the QR code. You can also tap **P
 On Android, [Google ML Kit](https://developers.google.com/ml-kit/terms) reads the QR code on your device. It sends performance and usage metrics to Google. The scanner does not send camera images or scan results to Google. You can use **Paste pairing code** to skip the scanner.
 
 Run `hermes apollo devices` to see paired phones. To disconnect one, run `hermes apollo revoke <device-id>`. This leaves the chat history on that phone.
+
+### Send to Apollo
+
+On Android, share a link, photo, PDF or selected text and choose **Send to Apollo**. You can also choose **Ask Hermes** in supported text selection menus. An open bubble keeps its conversation. A collapsed bubble opens a new chat. Otherwise the draft opens in the app.
+
+On iPhone, choose **Share → Apollo** (under **More** if needed). Tap **Save to Apollo**, then open Apollo to review the draft.
+
+Tap **To** to search recent conversations or choose **New chat**. You can add a question, preview the item or remove it. Nothing goes to Hermes until you tap **Send**.
 
 ### Follow up while Hermes is working
 

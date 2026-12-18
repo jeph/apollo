@@ -31,10 +31,12 @@ class AttachmentScope extends InheritedWidget {
     required this.download,
     required this.videos,
     required super.child,
+    this.openPdf,
     super.key,
   });
 
   final AttachmentFiles files;
+  final OpenPdf? openPdf;
   final VideoFiles videos;
   final VoiceRecorder recorder;
   final VoicePlayback playback;
@@ -46,6 +48,7 @@ class AttachmentScope extends InheritedWidget {
   @override
   bool updateShouldNotify(AttachmentScope oldWidget) =>
       oldWidget.files != files ||
+      oldWidget.openPdf != openPdf ||
       oldWidget.videos != videos ||
       oldWidget.download != download ||
       oldWidget.recorder != recorder ||

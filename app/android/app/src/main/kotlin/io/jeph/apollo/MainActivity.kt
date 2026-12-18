@@ -127,7 +127,9 @@ class MainActivity :
 
     override fun onResume() {
         super.onResume()
-        if (!isFinishing) overlay?.resume()
+        if (isFinishing) return
+        overlay?.resume()
+        app.shares.deliver()
     }
 
     override fun onStop() {
