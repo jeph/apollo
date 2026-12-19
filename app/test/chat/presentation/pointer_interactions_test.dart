@@ -191,10 +191,39 @@ void main() {
       }),
     );
 
-    testWidgets('should refuse local file links', (tester) async {
+    for (final (kind, href) in const [
+      ('a file URL', 'file:///tmp/example'),
+      ('an absolute path', '/home/hermes/report%20final.pdf'),
+      ('a home path', '~/notes/plan.md'),
+      ('a relative path', 'src/app.py#L42'),
+      ('a file with a line number', 'app.py:42'),
+      ('a Windows path', r'C:\Users\hermes\report.pdf'),
+    ]) {
+      testWidgets(
+        'should ask for the file instead of opening $kind on the host',
+        (tester) async {
+          await _showReply(
+            tester,
+            '[Report](<$href>)',
+            launch: (uri) async => fail('Unexpected launch of $uri'),
+          );
+          await tester.tapAt(_linkPosition(tester));
+          await tester.pumpAndSettle();
+          expect(
+            find.text(
+              'This file is on the computer running Hermes. '
+              'Ask Hermes to send it.',
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    }
+
+    testWidgets('should refuse links with unsupported schemes', (tester) async {
       await _showReply(
         tester,
-        '[File](file:///tmp/example)',
+        '[Call](tel:+15550100)',
         launch: (uri) async => fail('Unexpected launch of $uri'),
       );
       await tester.tapAt(_linkPosition(tester));

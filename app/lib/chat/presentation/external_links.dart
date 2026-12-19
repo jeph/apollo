@@ -17,15 +17,45 @@ class ExternalLinks extends InheritedWidget {
     };
   }
 
+  static final _windowsPath = RegExp(
+    r'^[a-z]:([\\/]|%5c)',
+    caseSensitive: false,
+  );
+  static final _fileWithLineNumber = RegExp(r'^[^/:]+\.[^/:]+:\d');
+
+  static bool _pointsToHostFile(String href) {
+    if (_windowsPath.hasMatch(href) || _fileWithLineNumber.hasMatch(href)) {
+      return true;
+    }
+    final uri = Uri.tryParse(href);
+    if (uri == null) return false;
+    return uri.scheme == 'file' || (uri.scheme.isEmpty && uri.path.isNotEmpty);
+  }
+
+  static Future<void> openHref(BuildContext context, String? href) async {
+    final link = href?.trim() ?? '';
+    if (_pointsToHostFile(link)) {
+      _notify(
+        context,
+        'This file is on the computer running Hermes. Ask Hermes to send it.',
+      );
+      return;
+    }
+    await open(context, destination(link));
+  }
+
   static Future<void> open(BuildContext context, Uri? uri) async {
     if (uri != null) {
       final links = context.getInheritedWidgetOfExactType<ExternalLinks>()!;
       if (await links._tryLaunch(uri)) return;
     }
     if (!context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Could not open this link.')));
+    _notify(context, 'Could not open this link.');
+  }
+
+  static void _notify(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<bool> _tryLaunch(Uri uri) async {

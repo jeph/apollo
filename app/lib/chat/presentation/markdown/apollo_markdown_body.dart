@@ -202,7 +202,7 @@ class _MarkdownSection extends StatelessWidget {
           handler(text, href);
           return;
         }
-        unawaited(ExternalLinks.open(context, ExternalLinks.destination(href)));
+        unawaited(ExternalLinks.openHref(context, href));
       },
       builders: <String, MarkdownElementBuilder>{
         'pre': _CodeBlockElementBuilder(

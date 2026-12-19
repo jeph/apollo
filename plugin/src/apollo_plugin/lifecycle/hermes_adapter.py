@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin import cli as apollo_cli
 from apollo_plugin import config as plugin_config
-from apollo_plugin.chat import hermes_platform_adapter
+from apollo_plugin.chat import hermes_platform_adapter, hermes_platform_hint
 from apollo_plugin.inbox import domain as inbox_domain
 
 if TYPE_CHECKING:
@@ -186,6 +186,7 @@ def register_hermes_surfaces(
         cron_deliver_env_var="APOLLO_HOME_CHANNEL",
         standalone_sender_fn=surfaces.standalone_sender,
         emoji="🚀",
+        platform_hint=hermes_platform_hint.PLATFORM_HINT,
     )
 
     ctx.register_cli_command(
