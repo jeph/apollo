@@ -29,7 +29,7 @@ uuid = { version = "1.29.3", features = ["v4"] }
 [dev-dependencies]
 tokio = { version = "1.54.1", features = ["io-util", "test-util"] }
 http-body-util = "0.1.5"
-tokio-tungstenite = "0.29.0"
+tokio-tungstenite = "0.30.0"
 
 [profile.dev]
 opt-level = 0
