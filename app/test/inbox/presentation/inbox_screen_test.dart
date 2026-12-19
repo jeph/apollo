@@ -278,6 +278,12 @@ void main() {
   });
 
   group('Conversations Inbox row', () {
+    const platforms = TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    });
     late TestChatStack stack;
     setUp(() async {
       stack = await TestChatStack.open(
@@ -319,9 +325,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Lease · Call the landlord'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
-      await tester.tap(find.text('Inbox'));
+      await tester.tap(find.text('Lease · Call the landlord'));
       expect(opened, isTrue);
-    });
+    }, variant: platforms);
   });
 }
 

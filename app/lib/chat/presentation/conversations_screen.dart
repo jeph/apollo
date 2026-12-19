@@ -775,7 +775,7 @@ class _InboxTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        if (!isDesktop && latest != null)
+                        if (latest != null)
                           _ConversationPreviewLine(
                             prefix: '${latest.displayTitle} · ',
                             text: deriveMessagePreview(latest.content),
