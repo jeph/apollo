@@ -4,10 +4,10 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -120,11 +120,9 @@ internal class BubbleRow(context: Context) : LinearLayout(context) {
         val bubble = BubbleButton(context).apply {
             tag = id
             configure(dark, this@BubbleRow.rightEdge)
-            bind(model)
             gravity = Gravity.CENTER
-            includeFontPadding = false
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, BubbleFace.GLYPH_SIZE)
-            setTextColor(model.ink(dark))
+            setPadding(0, 0, 0, 0)
+            bind(model)
             background = bubbleBackground(model)
         }
         bindActions?.invoke(bubble, id)
@@ -156,7 +154,14 @@ internal class BubbleRow(context: Context) : LinearLayout(context) {
 
 private class BubbleButton(context: Context) : Button(context, null, 0) {
     private var rightEdge = false
+    private var dark = false
+    private var glyph = ""
     private val density = resources.displayMetrics.density
+    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = BubbleFace.GLYPH_SIZE * density
+    }
+    private val glyphBounds = Rect()
     private val indicator = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = badgeFill(false)
     }
@@ -165,12 +170,15 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
     private var status = BubbleStatus.IDLE
 
     fun configure(dark: Boolean, rightEdge: Boolean) {
+        this.dark = dark
         this.rightEdge = rightEdge
         border.color = if (dark) 0xff1e1e2e.toInt() else 0xff4c4f69.toInt()
     }
 
     fun bind(face: BubbleFace) {
-        text = face.glyph
+        glyph = face.glyph
+        glyphPaint.color = face.ink(dark)
+        text = null
         status = face.status
         if (status != BubbleStatus.WORKING) spinner.stop()
         contentDescription = when (status) {
@@ -198,6 +206,11 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (glyph.isNotEmpty()) {
+            glyphPaint.getTextBounds(glyph, 0, glyph.length, glyphBounds)
+            val baseline = height / 2f - (glyphBounds.top + glyphBounds.bottom) / 2f
+            canvas.drawText(glyph, width / 2f, baseline, glyphPaint)
+        }
         when (status) {
             BubbleStatus.IDLE -> return
             BubbleStatus.WORKING -> spinner.draw(canvas, width / 2f, height / 2f, width / 2f)
