@@ -235,8 +235,8 @@ final class _BubbleLayerState extends State<BubbleLayer>
           for (final id in _threads)
             id: (
               title: resolveConversationDisplayTitle(conversations[id]),
-              emoji: ConversationAvatar.emojiFor(conversations[id]?.emoji),
-              color: ConversationAvatar.colorFor(id).toARGB32(),
+              emoji: conversationEmojiFor(conversations[id]?.emoji),
+              color: conversationColorFor(id).toARGB32(),
               status: _status(id, reading),
             ),
         },

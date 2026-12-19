@@ -16,7 +16,6 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_header_icons.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
-import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/desktop.dart';
@@ -982,16 +981,7 @@ class _ConversationTileContent extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Row(
-        children: [
-          ConversationAvatar(
-            conversation: conversation,
-            diameter: isDesktop ? 32 : 40,
-          ),
-          SizedBox(width: isDesktop ? 10 : 12),
-          Expanded(child: _details(context.apolloColors)),
-        ],
-      ),
+      child: _details(context.apolloColors),
     );
   }
 

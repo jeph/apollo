@@ -4,7 +4,6 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
-import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ShareDestinationButton extends StatelessWidget {
@@ -57,10 +56,7 @@ class ShareDestinationButton extends StatelessWidget {
           spacing: 7,
           children: [
             Text('To', style: TextStyle(color: colors.ink2)),
-            if (current == null)
-              const Icon(Icons.edit_outlined, size: 17)
-            else
-              ConversationAvatar(conversation: current, diameter: 24),
+            if (current == null) const Icon(Icons.edit_outlined, size: 17),
             Flexible(
               child: Text(
                 title,
@@ -221,9 +217,7 @@ class _PickerState extends State<_Picker> {
                     size: 20,
                     color: colors.accent,
                   ),
-                )
-              else
-                ConversationAvatar(conversation: chat, diameter: 38),
+                ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

@@ -11,11 +11,9 @@ import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
-import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
-import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -452,8 +450,7 @@ void main() {
     });
 
     testWidgets(
-      'should distinguish chats with identical emoji by color in both the '
-      'sidebar and recent chats',
+      'should omit conversation emojis from the sidebar and recent chats',
       (tester) async {
         final now = stack.clock.now();
         stack.gatewayClient.syncedConversations = [
@@ -469,26 +466,7 @@ void main() {
         ];
         await launch(tester, const Size(1440, 800));
 
-        List<Color> colorsIn(Finder section) {
-          final avatars = find.descendant(
-            of: section,
-            matching: find.byType(ConversationAvatar),
-          );
-          final discs = find.descendant(
-            of: avatars,
-            matching: find.byType(DecoratedBox),
-          );
-          return [
-            for (final disc in tester.widgetList<DecoratedBox>(discs))
-              (disc.decoration as BoxDecoration).color!,
-          ];
-        }
-
-        expect(find.text('🗺️'), findsNWidgets(4));
-        final sidebar = colorsIn(list);
-        expect(sidebar, hasLength(2));
-        expect(sidebar.first, isNot(sidebar.last));
-        expect(colorsIn(find.byType(NewConversationScreen)), sidebar);
+        expect(find.text('🗺️'), findsNothing);
       },
       variant: desktop,
     );
@@ -1463,12 +1441,7 @@ void main() {
         await tester.tap(find.byTooltip('Conversations'));
         await settleLiveStreams(tester);
 
-        final disc = find.descendant(
-          of: find.byType(ConversationAvatar),
-          matching: find.byType(DecoratedBox),
-        );
-        final original = tester.widget<DecoratedBox>(disc).decoration;
-        expect(find.text('🚋'), findsOneWidget);
+        expect(find.text('🚋'), findsNothing);
         await tester.longPress(
           find.byKey(const ValueKey<String>('conversation-row-conv-1')),
         );
@@ -1510,8 +1483,7 @@ void main() {
 
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.text('Lisbon Spring 🇵🇹'), findsOneWidget);
-        expect(find.text('🚋'), findsOneWidget);
-        expect(tester.widget<DecoratedBox>(disc).decoration, original);
+        expect(find.text('🚋'), findsNothing);
         expect(
           stack.gatewayClient.renameRequests.last,
           equals(
@@ -1612,12 +1584,7 @@ void main() {
         await settleLiveStreams(tester);
 
         expect(find.text('Conversations'), findsOneWidget);
-        expect(
-          tester.getCenter(find.text('👩🏽‍🚀')),
-          offsetMoreOrLessEquals(
-            tester.getCenter(find.byType(ConversationAvatar)),
-          ),
-        );
+        expect(find.text('👩🏽‍🚀'), findsNothing);
         expect(find.bySemanticsLabel(RegExp('👩🏽‍🚀')), findsNothing);
         expect(
           find.bySemanticsLabel(RegExp('A very long conversation title')),

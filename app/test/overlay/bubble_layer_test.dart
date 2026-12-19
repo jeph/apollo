@@ -437,7 +437,7 @@ void main() {
       expect(input, findsNothing);
     });
     testWidgets(
-      'should keep the list color when a collapsed chat receives its emoji',
+      'should keep the bubble color when a collapsed chat receives its emoji',
       (tester) async {
         final now = stack.clock.now();
         stack.gatewayClient.syncedConversations = [
@@ -453,12 +453,8 @@ void main() {
         ];
         await launch(tester);
         await event(tester, 'visibility', true);
-        final avatar = find.byType(ConversationAvatar);
-        final disc = tester.widget<DecoratedBox>(
-          find.descendant(of: avatar, matching: find.byType(DecoratedBox)),
-        );
-        final color = (disc.decoration as BoxDecoration).color!.toARGB32();
-        expect(find.text('💬'), findsOneWidget);
+        final color = conversationColorFor('trip').toARGB32();
+        expect(find.text('💬'), findsNothing);
         await tester.tap(find.text('Tokyo trip'));
         await settleLiveStreams(tester);
         await event(tester, 'visibility', false);
@@ -734,7 +730,7 @@ void main() {
           'id': 'other',
           'title': 'New conversation',
           'emoji': '💬',
-          'color': ConversationAvatar.colorFor('other').toARGB32(),
+          'color': conversationColorFor('other').toARGB32(),
         },
       ]);
     });
