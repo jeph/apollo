@@ -980,7 +980,7 @@ class _ConversationTileContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
+      padding: EdgeInsets.symmetric(vertical: isDesktop ? 9 : 11),
       child: _details(context.apolloColors),
     );
   }
@@ -998,7 +998,7 @@ class _ConversationTileContent extends StatelessWidget {
                 conversation,
                 style: ApolloTypography.body(colors).copyWith(
                   fontSize: isDesktop ? 14 : null,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
                   height: isDesktop ? 1.5 : 22 / 16,
                 ),
               ),

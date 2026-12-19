@@ -9,6 +9,7 @@ import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
+import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -207,6 +208,11 @@ class _RecentConversationsSection extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
+                        ConversationAvatar(
+                          conversation: conversation,
+                          diameter: 30,
+                        ),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: ConversationPreview.title(
                             conversation,

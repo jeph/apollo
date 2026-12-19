@@ -11,9 +11,11 @@ import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
+import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
+import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -450,7 +452,8 @@ void main() {
     });
 
     testWidgets(
-      'should omit conversation emojis from the sidebar and recent chats',
+      'should show conversation emojis only in recent chats, distinguishing '
+      'identical emojis by color',
       (tester) async {
         final now = stack.clock.now();
         stack.gatewayClient.syncedConversations = [
@@ -465,8 +468,38 @@ void main() {
             ),
         ];
         await launch(tester, const Size(1440, 800));
+        final recentAvatars = find.descendant(
+          of: find.byType(NewConversationScreen),
+          matching: find.byType(ConversationAvatar),
+        );
+        final discs = find.descendant(
+          of: recentAvatars,
+          matching: find.byType(Container),
+        );
+        final recentColors = [
+          for (final disc in tester.widgetList<Container>(discs))
+            (disc.decoration! as BoxDecoration).color,
+        ];
 
-        expect(find.text('🗺️'), findsNothing);
+        expect(
+          find.descendant(of: list, matching: find.text('🗺️')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(NewConversationScreen),
+            matching: find.text('🗺️'),
+          ),
+          findsNWidgets(2),
+        );
+        expect(
+          recentColors,
+          unorderedEquals([
+            conversationColorFor('trip-1'),
+            conversationColorFor('trip-2'),
+          ]),
+        );
+        expect(recentColors.first, isNot(recentColors.last));
       },
       variant: desktop,
     );
