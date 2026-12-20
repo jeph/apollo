@@ -186,8 +186,10 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
         val gesture = drag ?: return super.dispatchTouchEvent(event)
         return when {
             gesture.returning -> true
+
             event.actionMasked == MotionEvent.ACTION_DOWN ->
                 gesture.prepare(event) && super.dispatchTouchEvent(event)
+
             else -> gesture.handle(event) || super.dispatchTouchEvent(event)
         }
     }

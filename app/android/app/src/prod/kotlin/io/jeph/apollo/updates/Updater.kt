@@ -87,7 +87,9 @@ internal class Updater(
                 main.post { finished(true) }
                 true
             }
+
             download -> download(finished)
+
             else -> check(finished)
         }
     }

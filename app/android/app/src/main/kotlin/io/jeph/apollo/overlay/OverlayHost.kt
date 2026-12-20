@@ -97,6 +97,7 @@ internal class OverlayHost(
                 val uri = (call.arguments as String).toUri()
                 result.success(panel?.window?.launch(uri))
             }
+
             SCREENSHOT, "filePicker", MICROPHONE -> {
                 if (panel != null && panel.active) {
                     panel.window.action(call, result)
@@ -104,6 +105,7 @@ internal class OverlayHost(
                     result.success(null)
                 }
             }
+
             else -> handleState(call, result)
         }
     }
@@ -111,15 +113,20 @@ internal class OverlayHost(
     private fun handleState(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "state" -> Unit
+
             "enable" -> try {
                 enable()
             } catch (_: ActivityNotFoundException) {
                 result.error("unavailable", "Overlay permission settings are unavailable", null)
                 return
             }
+
             "disable" -> disable()
+
             "dismiss" -> dismiss()
+
             "render" -> render(call)
+
             else -> return result.notImplemented()
         }
         result.success(
@@ -153,7 +160,7 @@ internal class OverlayHost(
         preferences.dark = dark
         preferences.scrim = requireNotNull(call.argument<Number>("scrim")).toInt()
         if (changed && !preferences.activityVisible && !preferences.expanded) {
-            preferences.refreshBubble?.invoke()
+            val _ = preferences.refreshBubble?.invoke()
         }
         if (panel != null && panel.active) panel.render(call, unread)
     }

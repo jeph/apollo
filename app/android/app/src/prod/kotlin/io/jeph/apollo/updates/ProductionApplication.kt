@@ -58,18 +58,24 @@ private class UpdateChannel(
                 opening = false
                 return
             }
+
             "preferences" -> updater.configure(
                 requireNotNull(call.argument<Boolean>("checks")),
                 requireNotNull(call.argument<Boolean>("downloads"))
             )
+
             "check" -> updater.check()
+
             "download" -> updater.download()
+
             "permission" -> requestPermission()
+
             "install" -> if (allowed) {
                 updater.prepareInstall(::showInstaller)
             } else {
                 requestPermission()
             }
+
             else -> return result.notImplemented()
         }
         result.success(null)

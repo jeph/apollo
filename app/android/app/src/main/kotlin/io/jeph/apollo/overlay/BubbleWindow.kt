@@ -78,6 +78,7 @@ internal class BubbleWindow(
                 MotionEvent.ACTION_DOWN -> {
                     touchBeganInGestureZone = event.y >= height - bottomGestureInset()
                 }
+
                 MotionEvent.ACTION_CANCEL -> if (touchBeganInGestureZone) host.dismiss()
             }
             return super.dispatchTouchEvent(event)
@@ -213,21 +214,28 @@ internal class BubbleWindow(
                 val text = clipboard.primaryClip?.getItemAt(0)?.text
                 response = text?.let { mapOf("text" to it.toString()) }
             }
+
             "Clipboard.hasStrings" -> {
                 val text = clipboard.primaryClipDescription?.hasMimeType("text/*") == true
                 response = mapOf("value" to text)
             }
+
             "Clipboard.setData" -> clipboard.setPrimaryClip(
                 ClipData.newPlainText("text", call.argument<String>("text"))
             )
+
             "SystemNavigator.setFrameworkHandlesBack" -> {
                 app.frameworkHandlesBack = call.arguments == true
             }
+
             "SystemNavigator.pop" -> host.dismiss()
+
             "SystemSound.play" -> container.playSoundEffect(SoundEffectConstants.CLICK)
+
             "HapticFeedback.vibrate" -> {
                 container.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             }
+
             else -> {
                 // The underlying app owns system bar styling while the panel is open.
                 if (!call.method.startsWith("SystemChrome.")) return reply.notImplemented()

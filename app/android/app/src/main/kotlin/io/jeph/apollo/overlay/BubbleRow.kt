@@ -143,8 +143,10 @@ internal class BubbleRow(context: Context) : LinearLayout(context) {
         }
         val icon = when (model.id) {
             "" -> AppCompatResources.getDrawable(context, R.drawable.ic_launcher_foreground)
+
             null -> AppCompatResources.getDrawable(context, R.drawable.ic_new_conversation)
                 ?.mutate()?.apply { setTint(model.ink(dark)) }
+
             else -> null
         }
         val face = if (icon == null) disc else LayerDrawable(arrayOf(disc, icon))

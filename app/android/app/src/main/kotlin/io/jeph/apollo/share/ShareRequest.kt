@@ -40,8 +40,10 @@ private fun Intent.extraStreams(): List<*> {
     val key = Intent.EXTRA_STREAM
     return when {
         !hasExtra(key) -> emptyList<Uri>()
+
         action == Intent.ACTION_SEND ->
             listOf(IntentCompat.getParcelableExtra(this, key, Uri::class.java))
+
         else -> IntentCompat.getParcelableArrayListExtra(this, key, Uri::class.java)
             ?: IntentCompat.getParcelableArrayExtra(this, key, Uri::class.java)?.asList()
             ?: throw ShareFailure()
@@ -55,12 +57,15 @@ internal fun parseShare(
 ): ShareRequest {
     val files = linkedSetOf<String>()
     val links = linkedSetOf<String>()
+
     fun addUri(value: String) {
         when {
             value.startsWith("content://", ignoreCase = true) ->
                 files += "content://" + value.substringAfter("://")
+
             value.startsWith("https://", true) || value.startsWith("http://", true) ->
                 links += value
+
             else -> throw ShareFailure()
         }
     }

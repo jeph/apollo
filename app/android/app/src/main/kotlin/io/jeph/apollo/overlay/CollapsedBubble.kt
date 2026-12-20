@@ -161,9 +161,11 @@ internal class CollapsedBubble : BubbleTrail {
                     captureAnchor()
                     touch.awaitHold(event) { if (!dragging) startDrag() }
                 }
+
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                     tapped = tracking && moveOrRelease(event)
                 }
+
                 MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
                     tracking = false
                     if (dragging) dockAt(event)

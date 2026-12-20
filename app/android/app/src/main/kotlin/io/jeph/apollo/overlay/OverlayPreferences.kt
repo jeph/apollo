@@ -90,7 +90,9 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
             prefs.edit { remove(key) }
             return
         }
-        if (pending.add(id)) refreshBubble?.invoke()
+        if (pending.add(id)) {
+            val _ = refreshBubble?.invoke()
+        }
     }
 
     internal fun pendingReply(id: String) = id in pending

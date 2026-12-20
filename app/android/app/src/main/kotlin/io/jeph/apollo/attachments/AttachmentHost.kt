@@ -24,8 +24,11 @@ internal class AttachmentHost(private val context: Context, private val worker: 
                 "pdfPage" -> return@setMethodCallHandler worker.execute {
                     renderPdfPage(call, reply)
                 }
+
                 "savePhoto" -> Environment.DIRECTORY_PICTURES
+
                 "saveDownload" -> Environment.DIRECTORY_DOWNLOADS
+
                 else -> return@setMethodCallHandler reply.notImplemented()
             }
             if (needsPermission()) {

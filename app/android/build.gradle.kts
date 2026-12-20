@@ -25,6 +25,11 @@ allprojects {
         google()
         mavenCentral()
     }
+    pluginManager.withPlugin("org.jlleitschuh.gradle.ktlint") {
+        configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
+            version.set("2.0.0")
+        }
+    }
 }
 
 val newBuildDir: Directory =

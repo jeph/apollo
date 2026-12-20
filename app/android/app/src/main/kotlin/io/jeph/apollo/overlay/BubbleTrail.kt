@@ -326,7 +326,9 @@ internal open class BubbleTrail(context: Context) : View(context) {
         private fun drawContent(canvas: Canvas, face: BubbleFace) {
             when (face.id) {
                 "" -> logo.draw(canvas)
+
                 null -> compose.draw(canvas)
+
                 else -> {
                     text.color = face.ink(dark)
                     text.typeface = Typeface.DEFAULT
