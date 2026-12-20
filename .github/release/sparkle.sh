@@ -7,7 +7,7 @@ sparkle_version=$(plutil -extract CFBundleShortVersionString raw "$framework/Res
 archive="$RUNNER_TEMP/sparkle.tar.xz"
 curl --fail --silent --show-error --location --output "$archive" \
   "https://github.com/sparkle-project/Sparkle/releases/download/$sparkle_version/Sparkle-$sparkle_version.tar.xz"
-echo "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27  $archive" | shasum -a 256 --check
+echo "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e  $archive" | shasum -a 256 --check
 mkdir "$RUNNER_TEMP/sparkle" "$RUNNER_TEMP/updates"
 tar -xf "$archive" -C "$RUNNER_TEMP/sparkle"
 asset="$RUNNER_TEMP/updates/apollo-v$VERSION-macos-universal"
