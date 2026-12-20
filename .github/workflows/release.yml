@@ -148,10 +148,21 @@ jobs:
         env:
           FIREBASE_CONFIG: ${{ vars.ANDROID_GOOGLE_SERVICES_BASE64 }}
         run: bash .github/release/configure-android.sh
-      - name: Restore Gradle dependencies
+      - id: gradle-cache
+        name: Restore Gradle dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &gradle-cache-paths |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: >-
+            gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle.properties',
+            'app/android/gradle/wrapper/gradle-wrapper.properties', 'app/pubspec.lock', '.github/release/flutter.sh') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-provider: basic
+          cache-disabled: true
       - name: Resolve locked Flutter dependencies
         working-directory: app
         run: ruby ../.github/release/retry-download.rb flutter pub get --enforce-lockfile
@@ -177,6 +188,12 @@ jobs:
         run: >-
           ruby ../.github/release/retry-download.rb flutter build apk --release --flavor prod --no-pub
           --build-name "$VERSION" --build-number "$GITHUB_RUN_NUMBER"
+      - name: Save Gradle dependencies
+        if: steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *gradle-cache-paths
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
       - name: Prepare APK and mapping for signing
         working-directory: app
         run: bash ../.github/release/prepare-apk.sh
