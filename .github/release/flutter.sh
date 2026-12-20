@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version=3.50.2
+version=3.50.3
 case "$RUNNER_OS-$RUNNER_ARCH" in
   Linux-X64)
     path="linux/flutter_linux_$version-stable.tar.xz"
-    digest=7a625ddf6a3370342e36e9a8b81092150f02455457ba81a17286e1ad0fd71462
+    digest=2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce
     ;;
   macOS-ARM64)
     path="macos/flutter_macos_arm64_$version-stable.zip"
-    digest=b68ccf5b6632f71ab0c8c7071e9e5017880933a311c164a51c7d03719f7d9578
+    digest=2a6c9fef5472d4edf8ca56ac32ba9b09220146c10e07ca219cd4b7d65cb981ae
     ;;
   Windows-X64)
     path="windows/flutter_windows_$version-stable.zip"
-    digest=66e36808bef44e7eea605e13cb18e809ff6529d4fbda8bb330a0a1e6603775e8
+    digest=83e0f5179acbef95a2f01db609753820296834fb7b4e15907a425726fb9963b3
     ;;
   *)
     echo "Unsupported Flutter host: $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1

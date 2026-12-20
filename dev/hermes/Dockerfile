@@ -1,4 +1,4 @@
-FROM nousresearch/hermes-agent:stable
+FROM nousresearch/hermes-agent:stable@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0
 
 COPY plugin/pyproject.toml plugin/LICENSE /opt/apollo-plugin/
 COPY plugin/src /opt/apollo-plugin/src
