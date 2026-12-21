@@ -2084,6 +2084,29 @@
       "title": "SlashConfirmPromptWire",
       "type": "object"
     },
+    "StepDeltaEventParams": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "delta": {
+          "title": "Delta",
+          "type": "string"
+        },
+        "step_id": {
+          "title": "Step Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "step_id",
+        "delta"
+      ],
+      "title": "StepDeltaEventParams",
+      "type": "object"
+    },
     "StepEventParams": {
       "properties": {
         "arguments": {
@@ -2767,6 +2790,9 @@
     "send_result": {
       "$ref": "#/$defs/SendResult"
     },
+    "step_delta_event_params": {
+      "$ref": "#/$defs/StepDeltaEventParams"
+    },
     "step_event_params": {
       "$ref": "#/$defs/StepEventParams"
     },
@@ -2845,6 +2871,7 @@
     "pending_message_event_params",
     "delta_event_params",
     "step_event_params",
+    "step_delta_event_params",
     "activity_event_params",
     "conversation_event_params",
     "conversation_read_event_params",
@@ -2875,6 +2902,7 @@
       "prompt": "PromptEventParams",
       "prompt_closed": "PromptClosedEventParams",
       "step": "StepEventParams",
+      "step_delta": "StepDeltaEventParams",
       "turn": "TurnEventParams"
     },
     "methods": {

@@ -210,6 +210,22 @@ class SessionEventHub:
         if deliveries:
             await asyncio.gather(*deliveries)
 
+    async def broadcast_step_delta(
+        self,
+        params: Mapping[str, object],
+        step: Mapping[str, object],
+    ) -> None:
+        deliveries: list[Coroutine[object, object, None]] = []
+        for slot in self._slots:
+            if params["conversation_id"] != slot.visibility.conversation_id:
+                self._route(slot, rpc_domain.EVENT_STEP, step)
+                continue
+            deliveries.append(
+                self._deliver(slot, ((rpc_domain.EVENT_STEP_DELTA, params),))
+            )
+        if deliveries:
+            await asyncio.gather(*deliveries)
+
     def _route(
         self, slot: _SessionSlot, method: str, params: Mapping[str, object]
     ) -> Sequence[_Event]:
@@ -417,6 +433,18 @@ class RpcChatEventPublisher:
         await self._hub.broadcast(
             rpc_domain.EVENT_STEP,
             wire_payload.model_dump(mode="json"),
+        )
+
+    async def publish_step_delta(self, event: activity.StepDeltaEvent) -> None:
+        wire_payload = wire_models.StepDeltaEventParams(
+            conversation_id=event.conversation_id,
+            step_id=event.step.step_id,
+            delta=event.delta,
+        )
+        step_payload = _step_event_wire_payload(event.conversation_id, event.step)
+        await self._hub.broadcast_step_delta(
+            wire_payload.model_dump(mode="json"),
+            step_payload.model_dump(mode="json"),
         )
 
     async def publish_conversation(

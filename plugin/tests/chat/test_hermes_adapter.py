@@ -279,6 +279,7 @@ class _RecordingPublisher:
         self.messages: list[chat_domain.ChatMessageEvent] = []
         self.deltas: list[chat_domain.DeltaEvent] = []
         self.steps: list[activity.StepEvent] = []
+        self.step_deltas: list[activity.StepDeltaEvent] = []
 
     async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
         self.turns.append(event)
@@ -291,6 +292,9 @@ class _RecordingPublisher:
 
     async def publish_step(self, event: activity.StepEvent) -> None:
         self.steps.append(event)
+
+    async def publish_step_delta(self, event: activity.StepDeltaEvent) -> None:
+        self.step_deltas.append(event)
 
 
 def _create_test_adapter(

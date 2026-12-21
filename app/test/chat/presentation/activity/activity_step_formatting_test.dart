@@ -129,7 +129,7 @@ void main() {
           equals(ActivityStepIconKind.thought),
         );
         expect(formatLiveActivityLabel(runningThought), equals('Thinking'));
-        expect(formatCompletedStepTitle(runningThought), equals('Thought'));
+        expect(formatCompletedStepTitle(runningThought), equals('Thinking'));
         expect(
           extractStepSummaryDetail(runningThought),
           equals('Checking options Second paragraph'),

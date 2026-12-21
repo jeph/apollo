@@ -88,6 +88,7 @@ EVENTS = {
     domain.EVENT_PENDING_MESSAGE: wire.PendingMessageParams,
     domain.EVENT_DELTA: wire.DeltaEventParams,
     domain.EVENT_STEP: wire.StepEventParams,
+    domain.EVENT_STEP_DELTA: wire.StepDeltaEventParams,
     domain.EVENT_ACTIVITY: wire.ActivityEventParams,
     domain.EVENT_CONVERSATION: wire.ConversationEventParams,
     domain.EVENT_CONVERSATION_READ: wire.ConversationReadEventParams,

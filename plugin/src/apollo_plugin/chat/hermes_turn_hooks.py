@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 DEFAULT_SESSION_CACHE_CAPACITY = 256
 _TEXT_DELTA_KIND = "text"
+_REASONING_DELTA_KIND = "reasoning"
 _HERMES_TOOL_STATUS_ERROR = "error"
 _DIRECT_TURN = contextvars.ContextVar[str | None]("apollo_direct_turn", default=None)
 _TURN_CALLBACK = "_stream_callback"
@@ -34,6 +35,15 @@ class TurnHookSink(Protocol):
         delta: str,
         *,
         turn_id: str | None = None,
+    ) -> None: ...
+
+    def on_reasoning_delta(
+        self,
+        conversation_id: str,
+        delta: str,
+        *,
+        turn_id: str | None = None,
+        iteration: int | None = None,
     ) -> None: ...
 
     def on_stream_end(
@@ -133,8 +143,30 @@ class HermesTurnHookBridge:
                 self._running_agent = None
 
     def handle_stream_delta(self, **payload: object) -> None:
-        if not _is_apollo_text_delta(payload):
+        if not _is_apollo_surface(payload.get("surface")):
             return
+        kind = payload.get("kind")
+        if kind == _REASONING_DELTA_KIND:
+            self._handle_reasoning_delta(payload)
+        elif kind is None or kind == _TEXT_DELTA_KIND:
+            self._handle_text_delta(payload)
+
+    def _handle_reasoning_delta(self, payload: Mapping[str, object]) -> None:
+        delta = payload.get("delta")
+        if not isinstance(delta, str) or not delta:
+            return
+        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        if conversation_id is None:
+            return
+        self._dispatch(
+            _dispatch_reasoning_delta,
+            conversation_id,
+            delta,
+            _extract_non_empty_str(payload.get("turn_id")),
+            _extract_positive_int(payload.get("iteration")),
+        )
+
+    def _handle_text_delta(self, payload: Mapping[str, object]) -> None:
         turn_id = _extract_non_empty_str(payload.get("turn_id"))
         if turn_id is not None and _DIRECT_TURN.get() == turn_id:
             return
@@ -441,13 +473,6 @@ def _is_apollo_surface(raw_surface: object) -> bool:
     )
 
 
-def _is_apollo_text_delta(payload: Mapping[str, object]) -> bool:
-    if not _is_apollo_surface(payload.get("surface")):
-        return False
-    kind = payload.get("kind")
-    return kind is None or kind == _TEXT_DELTA_KIND
-
-
 def _extract_non_empty_str(raw: object) -> str | None:
     if not isinstance(raw, str):
         return None
@@ -529,6 +554,18 @@ def _dispatch_delta(
     turn_id: str | None,
 ) -> None:
     sink.on_stream_delta(conversation_id, delta, turn_id=turn_id)
+
+
+def _dispatch_reasoning_delta(
+    sink: TurnHookSink,
+    conversation_id: str,
+    delta: str,
+    turn_id: str | None,
+    iteration: int | None,
+) -> None:
+    sink.on_reasoning_delta(
+        conversation_id, delta, turn_id=turn_id, iteration=iteration
+    )
 
 
 @dataclasses.dataclass(frozen=True)

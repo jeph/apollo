@@ -42,6 +42,13 @@ class StepEvent:
 
 
 @dataclasses.dataclass(frozen=True)
+class StepDeltaEvent:
+    conversation_id: str
+    step: ActivityStep
+    delta: str
+
+
+@dataclasses.dataclass(frozen=True)
 class ToolStartInput:
     tool_name: str
     tool_call_id: str | None = None

@@ -21,6 +21,12 @@ hermes plugins install jeph/apollo#plugin
 
 Hermes skips the URL prompt if `APOLLO_RELAY_URL` is already set. To change it, edit the profile's `.env` file and restart the gateway.
 
+To see the model's thinking while it works, turn on reasoning streaming for plugins and restart the gateway. Apollo shows thinking only for models that stream it.
+
+```bash
+hermes config set plugins.stream_reasoning_deltas true
+```
+
 If Apollo cannot verify the Hermes version or reports a missing API at startup, update to a tagged Hermes release and restart the gateway.
 
 For a non-interactive install, set `APOLLO_RELAY_URL` in the profile's `.env` file first. If you trust the plugin and approve its dependencies, add `--enable --yes-deps` to the install command. Check `hermes plugins install --help` for support in your version of Hermes.

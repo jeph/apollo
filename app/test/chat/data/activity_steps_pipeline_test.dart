@@ -103,6 +103,25 @@ void main() {
       },
     );
 
+    test('should parse streamed step text notifications', () {
+      final parsed = parseServerEvents(
+        method: rpcEventStepDelta,
+        rawParams: {
+          'conversation_id': 'conv-1',
+          'step_id': 'reasoning-t-1-1',
+          'delta': ' then compare 🚆 fares',
+        },
+      );
+
+      expect(parsed, [
+        const StepDeltaServerEvent(
+          conversationId: 'conv-1',
+          stepId: 'reasoning-t-1-1',
+          delta: ' then compare 🚆 fares',
+        ),
+      ]);
+    });
+
     test('should map history messages with persisted activity steps', () {
       final page = historyPageFromWire(
         HistoryResult.fromJson({
@@ -398,6 +417,69 @@ void main() {
         );
       },
     );
+
+    test('should append streamed text to its live step and ignore text for '
+        'unknown steps', () async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      final t0 = stack.clock.now();
+      await stack.service.connect(_buildGatewayTarget());
+
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: t0,
+          ),
+        )
+        ..emitEvent(
+          ChatStepEvent(
+            conversationId: 'conv-1',
+            step: ActivityStep(
+              stepId: 'reasoning-1',
+              kind: ActivityStepKind.thought,
+              status: ActivityStepStatus.running,
+              timestamp: t0,
+              text: 'Compare',
+            ),
+          ),
+        )
+        ..emitEvent(
+          ChatStepDeltaEvent(
+            conversationId: 'conv-1',
+            stepId: 'reasoning-1',
+            delta: ' both routes\n\n',
+          ),
+        )
+        ..emitEvent(
+          ChatStepDeltaEvent(
+            conversationId: 'conv-1',
+            stepId: 'missing',
+            delta: 'Dropped',
+          ),
+        )
+        ..emitEvent(
+          ChatStepDeltaEvent(
+            conversationId: 'conv-1',
+            stepId: 'reasoning-1',
+            delta: '日本 🚆',
+          ),
+        );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(stack.service.liveActivitySteps, {
+        'conv-1': [
+          ActivityStep(
+            stepId: 'reasoning-1',
+            kind: ActivityStepKind.thought,
+            status: ActivityStepStatus.running,
+            timestamp: t0,
+            text: 'Compare both routes\n\n日本 🚆',
+          ),
+        ],
+      });
+    });
 
     test(
       'should merge live step updates by stepId, attach them to assistant '

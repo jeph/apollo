@@ -109,6 +109,7 @@ class _RecordingPublisher:
         self.messages: list[chat_domain.ChatMessageEvent] = []
         self.deltas: list[chat_domain.DeltaEvent] = []
         self.steps: list[activity.StepEvent] = []
+        self.step_deltas: list[activity.StepDeltaEvent] = []
         self.timeline: list[object] = []
 
     async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
@@ -125,6 +126,10 @@ class _RecordingPublisher:
 
     async def publish_step(self, event: activity.StepEvent) -> None:
         self.steps.append(event)
+        self.timeline.append(event)
+
+    async def publish_step_delta(self, event: activity.StepDeltaEvent) -> None:
+        self.step_deltas.append(event)
         self.timeline.append(event)
 
 
@@ -1699,6 +1704,255 @@ class TestChatServiceTurnFailure:
                     arguments='{"command": "false"}',
                     result='{"exit_code": 1}',
                     error="exit 1",
+                ),
+            ),
+        ]
+
+
+def _thinking(
+    step_id: str,
+    text: str,
+    *,
+    started_ms: int,
+    duration_ms: int | None = None,
+) -> activity.ActivityStep:
+    return activity.ActivityStep(
+        step_id=step_id,
+        kind=activity.StepKind.THOUGHT,
+        status=(
+            activity.StepStatus.RUNNING
+            if duration_ms is None
+            else activity.StepStatus.COMPLETED
+        ),
+        timestamp_ms=started_ms,
+        duration_ms=duration_ms,
+        text=text,
+    )
+
+
+class TestChatServiceReasoning:
+    def test_should_stream_reasoning_into_a_thought_until_a_tool_starts(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(
+            scheduler=scheduler,
+            delta_batch_config=chat_domain.DeltaBatchConfig(
+                interval=dt.timedelta(milliseconds=50),
+            ),
+        )
+        snapshots: list[chat_domain.ActiveTurnSnapshot] = []
+
+        async def _scenario() -> None:
+            await service.on_turn_started("trip", client_message_id="msg-1")
+            service.on_reasoning_delta("trip", "Compare ", turn_id="t-1", iteration=1)
+            await scheduler.run_delayed()
+            await scheduler.run_immediate()
+
+            scheduler.now += dt.timedelta(milliseconds=30)
+            service.on_reasoning_delta(
+                "trip", "both routes", turn_id="t-1", iteration=1
+            )
+            service.on_reasoning_delta("trip", " 🚆", turn_id="t-1", iteration=1)
+            assert scheduler.delayed[0][0] == 0.02
+            scheduler.now += dt.timedelta(milliseconds=20)
+            await scheduler.run_delayed()
+            await scheduler.run_immediate()
+            snapshots.extend(service.snapshot_active_turns())
+
+            scheduler.now += dt.timedelta(seconds=1)
+            service.on_tool_start(
+                "trip",
+                activity.ToolStartInput(
+                    tool_name="web_search",
+                    tool_call_id="call-1",
+                    arguments='{"query": "trains"}',
+                    turn_id="t-1",
+                ),
+            )
+            await scheduler.run_immediate()
+
+        asyncio.run(_scenario())
+
+        streamed = _thinking(
+            "reasoning-t-1-1",
+            "Compare both routes 🚆",
+            started_ms=_FIXED_TIME_MS,
+        )
+        assert snapshots == [
+            chat_domain.ActiveTurnSnapshot(
+                conversation_id="trip",
+                started_timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+                accumulated_text="",
+                steps=(streamed,),
+            )
+        ]
+        assert publisher.timeline == [
+            chat_domain.TurnEvent(
+                conversation_id="trip",
+                status=chat_domain.TurnStatus.STARTED,
+                timestamp_ms=_FIXED_TIME_MS,
+                client_message_id="msg-1",
+            ),
+            activity.StepEvent(
+                "trip",
+                _thinking("reasoning-t-1-1", "Compare ", started_ms=_FIXED_TIME_MS),
+            ),
+            activity.StepDeltaEvent("trip", streamed, "both routes 🚆"),
+            activity.StepEvent(
+                "trip",
+                _thinking(
+                    "reasoning-t-1-1",
+                    "Compare both routes 🚆",
+                    started_ms=_FIXED_TIME_MS,
+                    duration_ms=1050,
+                ),
+            ),
+            activity.StepEvent(
+                "trip",
+                activity.ActivityStep(
+                    step_id="call-1",
+                    kind=activity.StepKind.TOOL,
+                    status=activity.StepStatus.RUNNING,
+                    timestamp_ms=_FIXED_TIME_MS + 1050,
+                    tool_name="web_search",
+                    arguments='{"query": "trains"}',
+                ),
+            ),
+        ]
+
+    def test_should_start_a_thought_per_model_call_and_keep_late_text_on_its_own(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, log = _build_service(scheduler=scheduler)
+
+        async def _scenario() -> None:
+            await service.send_message(
+                chat_domain.SendMessageRequest("trip", "msg-1", "Which train?"),
+                sender=_DEFAULT_SENDER,
+            )
+            await service.on_turn_started("trip", client_message_id="msg-1")
+            service.on_reasoning_delta("trip", "Plan A", turn_id="t-1", iteration=1)
+            await scheduler.run_delayed()
+            scheduler.now += dt.timedelta(milliseconds=200)
+            service.on_api_request_succeeded("trip", turn_id="t-1", api_call_count=1)
+            service.on_reasoning_delta("trip", " (late)", turn_id="t-1", iteration=1)
+            service.on_reasoning_delta("trip", "Plan B", turn_id="t-1", iteration=2)
+            service.on_reasoning_delta("trip", "stale", turn_id="t-1", iteration=1)
+            await scheduler.run_delayed()
+            scheduler.now += dt.timedelta(milliseconds=300)
+            await service.on_assistant_reply(
+                "trip",
+                "Take the 9:10.",
+                reply_to_client_message_id="msg-1",
+            )
+
+        asyncio.run(_scenario())
+
+        first = _thinking(
+            "reasoning-t-1-1",
+            "Plan A (late)",
+            started_ms=_FIXED_TIME_MS,
+            duration_ms=200,
+        )
+        second = _thinking(
+            "reasoning-t-1-2",
+            "Plan B",
+            started_ms=_FIXED_TIME_MS + 200,
+            duration_ms=300,
+        )
+        assert publisher.timeline[2:] == [
+            activity.StepEvent(
+                "trip",
+                _thinking("reasoning-t-1-1", "Plan A", started_ms=_FIXED_TIME_MS),
+            ),
+            activity.StepEvent(
+                "trip",
+                _thinking(
+                    "reasoning-t-1-1",
+                    "Plan A",
+                    started_ms=_FIXED_TIME_MS,
+                    duration_ms=200,
+                ),
+            ),
+            activity.StepDeltaEvent("trip", first, " (late)"),
+            activity.StepEvent(
+                "trip",
+                _thinking("reasoning-t-1-2", "Plan B", started_ms=_FIXED_TIME_MS + 200),
+            ),
+            activity.StepEvent("trip", second),
+            publisher.messages[-1],
+        ]
+        assert log.events[2].steps == (first, second)
+
+    def test_should_end_streamed_reasoning_at_the_step_text_limit(self) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+        opening = "a" * 60_000
+
+        async def _scenario() -> None:
+            await service.on_turn_started("trip")
+            service.on_reasoning_delta("trip", opening, turn_id="t-1", iteration=1)
+            service.on_reasoning_delta("trip", "b" * 6_000, turn_id="t-1", iteration=1)
+            service.on_reasoning_delta("trip", "ignored", turn_id="t-1", iteration=1)
+            await scheduler.run_delayed()
+            service.on_stream_delta("trip", "Done", turn_id="t-1")
+            await scheduler.run_immediate()
+
+        asyncio.run(_scenario())
+
+        capped = f"{opening}{'b' * 5_533}…"
+        assert publisher.timeline[1:4] == [
+            activity.StepEvent(
+                "trip",
+                _thinking("reasoning-t-1-1", opening, started_ms=_FIXED_TIME_MS),
+            ),
+            activity.StepDeltaEvent(
+                "trip",
+                _thinking("reasoning-t-1-1", capped, started_ms=_FIXED_TIME_MS),
+                f"{'b' * 5_533}…",
+            ),
+            activity.StepEvent(
+                "trip",
+                _thinking(
+                    "reasoning-t-1-1",
+                    capped,
+                    started_ms=_FIXED_TIME_MS,
+                    duration_ms=0,
+                ),
+            ),
+        ]
+
+    def test_should_resend_the_whole_thought_when_the_limit_cuts_sent_text(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+        opening = "a" * 65_535
+
+        async def _scenario() -> None:
+            await service.on_turn_started("trip")
+            service.on_reasoning_delta("trip", opening, turn_id="t-1", iteration=1)
+            service.on_reasoning_delta("trip", "é", turn_id="t-1", iteration=1)
+            await scheduler.run_delayed()
+            await scheduler.run_immediate()
+
+        asyncio.run(_scenario())
+
+        assert publisher.step_deltas == []
+        assert publisher.steps == [
+            activity.StepEvent(
+                "trip",
+                _thinking("reasoning-t-1-1", opening, started_ms=_FIXED_TIME_MS),
+            ),
+            activity.StepEvent(
+                "trip",
+                _thinking(
+                    "reasoning-t-1-1",
+                    f"{'a' * 65_533}…",
+                    started_ms=_FIXED_TIME_MS,
                 ),
             ),
         ]

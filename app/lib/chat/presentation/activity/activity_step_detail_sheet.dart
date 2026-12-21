@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/clipboard_copy_feedback.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 const IconData defaultActivityStepIcon = Icons.auto_awesome_rounded;
@@ -36,7 +37,7 @@ IconData activityStepIconDataFor(ActivityStep? step) {
 
 Future<void> showActivityStepDetailSheet(
   BuildContext context, {
-  required ActivityStep step,
+  required ValueListenable<ActivityStep> step,
 }) {
   final colors = context.apolloColors;
   return showModalBottomSheet<void>(
@@ -52,7 +53,7 @@ Future<void> showActivityStepDetailSheet(
 class ActivityStepDetailSheet extends StatefulWidget {
   const new({required this.step, super.key});
 
-  final ActivityStep step;
+  final ValueListenable<ActivityStep> step;
 
   @override
   State<ActivityStepDetailSheet> createState() =>
@@ -61,13 +62,54 @@ class ActivityStepDetailSheet extends StatefulWidget {
 
 class _ActivityStepDetailSheetState extends State<ActivityStepDetailSheet>
     with ClipboardCopyFeedbackMixin {
+  static const _followThreshold = 24.0;
+
+  final _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.step.addListener(_onStepChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant ActivityStepDetailSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.step != widget.step) {
+      oldWidget.step.removeListener(_onStepChanged);
+      widget.step.addListener(_onStepChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.step.removeListener(_onStepChanged);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onStepChanged() {
+    final followsEnd =
+        !_scrollController.hasClients ||
+        _scrollController.position.extentAfter <= _followThreshold;
+    setState(() {});
+    if (!followsEnd) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final mediaQuery = MediaQuery.of(context);
     final bottomInset = mediaQuery.padding.bottom;
     final maxHeight = mediaQuery.size.height * 0.72;
-    final step = widget.step;
+    final step = widget.step.value;
     final copyPayload = buildStepCopyPayload(step);
 
     return Padding(
@@ -94,6 +136,7 @@ class _ActivityStepDetailSheetState extends State<ActivityStepDetailSheet>
                 const SizedBox(height: 16),
                 Flexible(
                   child: SingleChildScrollView(
+                    controller: _scrollController,
                     child: step.kind == ActivityStepKind.thought
                         ? _ThoughtDetailBody(step: step)
                         : _ToolDetailBody(step: step),

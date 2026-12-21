@@ -11,6 +11,7 @@ from apollo_plugin.chat import domain as chat_domain
 class _RecordingTurnHookSink:
     def __init__(self) -> None:
         self.deltas: list[tuple[str, str, str | None]] = []
+        self.reasoning: list[tuple[str, str, str | None, int | None]] = []
         self.injected: list[tuple[str, tuple[str, ...], str | None]] = []
         self.stream_ends: list[
             tuple[str, bool, str | None, str | None, int | None]
@@ -34,6 +35,16 @@ class _RecordingTurnHookSink:
         turn_id: str | None = None,
     ) -> None:
         self.deltas.append((conversation_id, delta, turn_id))
+
+    def on_reasoning_delta(
+        self,
+        conversation_id: str,
+        delta: str,
+        *,
+        turn_id: str | None = None,
+        iteration: int | None = None,
+    ) -> None:
+        self.reasoning.append((conversation_id, delta, turn_id, iteration))
 
     def on_stream_end(
         self,
@@ -164,7 +175,7 @@ class TestHermesTurnHookBridge:
 
         assert asyncio.run(run()) == [("trip", ("a", "b"), "next")]
 
-    def test_should_ignore_non_apollo_surfaces_reasoning_deltas_and_empty_text(
+    def test_should_ignore_non_apollo_surfaces_unknown_kinds_and_empty_text(
         self,
     ) -> None:
         async def _exercise() -> list[tuple[str, str, str | None]]:
@@ -185,8 +196,8 @@ class TestHermesTurnHookBridge:
             bridge.handle_stream_delta(
                 surface="apollo",
                 session_id="sess-1",
-                delta="hidden reasoning",
-                kind="reasoning",
+                delta="future payload",
+                kind="audio",
             )
             bridge.handle_stream_delta(
                 surface="apollo",
@@ -208,6 +219,54 @@ class TestHermesTurnHookBridge:
         received = asyncio.run(_exercise())
 
         assert received == [("conv-1", "visible text", "turn-1")]
+
+    def test_should_forward_apollo_reasoning_with_its_model_call(self) -> None:
+        async def _exercise() -> list[tuple[str, str, str | None, int | None]]:
+            sink = _RecordingTurnHookSink()
+            bridge = hermes_turn_hooks.HermesTurnHookBridge(
+                session_resolver=_CountingResolver({"sess-1": "conv-1"}),
+                session_env_reader=lambda _name: None,
+            )
+            bridge.bind(asyncio.get_running_loop(), sink)
+            bridge.handle_stream_delta(
+                surface="discord",
+                session_id="sess-1",
+                delta="other platform",
+                kind="reasoning",
+                turn_id="turn-1",
+                iteration=1,
+            )
+            bridge.handle_stream_delta(
+                surface="apollo",
+                session_id="sess-1",
+                delta="",
+                kind="reasoning",
+                turn_id="turn-1",
+                iteration=1,
+            )
+            bridge.handle_stream_delta(
+                surface="apollo",
+                session_id="sess-1",
+                delta="Compare\n\nboth 日本 routes",
+                kind="reasoning",
+                turn_id="turn-1",
+                iteration=2,
+            )
+            bridge.handle_stream_delta(
+                surface="apollo",
+                session_id="sess-1",
+                delta="…",
+                kind="reasoning",
+                turn_id="",
+                iteration=0,
+            )
+            await asyncio.sleep(0)
+            return sink.reasoning
+
+        assert asyncio.run(_exercise()) == [
+            ("conv-1", "Compare\n\nboth 日本 routes", "turn-1", 2),
+            ("conv-1", "…", None, None),
+        ]
 
     def test_should_prefer_session_context_and_fall_back_to_cached_resolver(
         self,

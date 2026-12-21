@@ -1238,6 +1238,36 @@ final class StepServerEvent extends RpcServerEvent {
 }
 
 @immutable
+final class StepDeltaServerEvent extends RpcServerEvent {
+  const new({
+    required this.conversationId,
+    required this.stepId,
+    required this.delta,
+  });
+
+  final String conversationId;
+  final String stepId;
+  final String delta;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is StepDeltaServerEvent &&
+            other.conversationId == conversationId &&
+            other.stepId == stepId &&
+            other.delta == delta);
+  }
+
+  @override
+  int get hashCode => Object.hash(conversationId, stepId, delta);
+
+  @override
+  String toString() =>
+      'StepDeltaServerEvent(conversationId: $conversationId, '
+      'stepId: $stepId)';
+}
+
+@immutable
 final class ConversationReadServerEvent extends RpcServerEvent {
   const new({required this.conversationId, required this.throughId});
 

@@ -526,6 +526,13 @@ Iterable<RpcServerEvent> parseServerEvents({
           prompt: (wire) => [promptServerEventFromWire(wire)],
           promptClosed: (wire) => [promptClosedServerEventFromWire(wire)],
           step: (wire) => [stepServerEventFromWire(wire)],
+          stepDelta: (wire) => [
+            StepDeltaServerEvent(
+              conversationId: wire.conversationId,
+              stepId: wire.stepId,
+              delta: wire.delta,
+            ),
+          ],
           turn: (wire) => [turnServerEventFromWire(wire)],
           unknown: (method, params) => [
             UnknownServerEvent(method: method, params: params),

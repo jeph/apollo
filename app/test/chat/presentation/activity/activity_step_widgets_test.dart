@@ -241,6 +241,196 @@ void main() {
       },
     );
 
+    testWidgets(
+      'should stream thinking into its open detail sheet and follow the '
+      'newest text until scrolled up',
+      (tester) async {
+        final t0 = DateTime.utc(2026, 12, 10, 19, 26);
+        final conversation = Conversation(
+          id: 'conv-think',
+          title: 'Trains',
+          createdAt: t0,
+          updatedAt: t0,
+        );
+        ActivityStep thinking(String text, {int? durationMs}) => ActivityStep(
+          stepId: 'reasoning-1',
+          kind: ActivityStepKind.thought,
+          status: durationMs == null
+              ? ActivityStepStatus.running
+              : ActivityStepStatus.completed,
+          timestamp: t0,
+          durationMs: durationMs,
+          text: text,
+        );
+        Future<void> show(ActivityStep step) async {
+          await tester.pumpWidget(
+            _wrapTestApp(
+              ConversationScreen(
+                conversation: conversation,
+                timeline: _questions('conv-think', t0, 1),
+                isWorking: true,
+                liveActivitySteps: [step],
+                onOpenMenu: () {},
+                onStartNewConversation: () {},
+                onSubmitMessage: (_, {required attachments}) async => true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        final paragraphs = [
+          for (var i = 1; i <= 40; i++) 'Check 🚆 timetable $i.',
+        ];
+        await show(thinking('Compare both routes.'));
+        await tester.tap(find.text('Thinking'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey<String>('activity-step-row-reasoning-1')),
+        );
+        await tester.pumpAndSettle();
+
+        final detailSheet = find.byType(ActivityStepDetailSheet);
+        expect(
+          find.descendant(of: detailSheet, matching: find.text('Thinking')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: detailSheet, matching: find.text('running')),
+          findsOneWidget,
+        );
+
+        await show(thinking(paragraphs.join('\n\n')));
+        final scroll = tester
+            .widget<SingleChildScrollView>(
+              find.descendant(
+                of: detailSheet,
+                matching: find.byType(SingleChildScrollView),
+              ),
+            )
+            .controller!;
+        expect(
+          find.descendant(
+            of: detailSheet,
+            matching: find.text('Check 🚆 timetable 40.'),
+          ),
+          findsOneWidget,
+        );
+        expect(scroll.position.pixels, greaterThan(0));
+        expect(scroll.position.extentAfter, 0);
+
+        await tester.drag(
+          find.descendant(
+            of: detailSheet,
+            matching: find.text('Check 🚆 timetable 40.'),
+          ),
+          const Offset(0, 300),
+        );
+        await tester.pumpAndSettle();
+        final readingAt = scroll.position.pixels;
+        await show(
+          thinking(
+            '${paragraphs.join('\n\n')}\n\nPick the 9:10.',
+            durationMs: 4200,
+          ),
+        );
+
+        expect(scroll.position.pixels, readingAt);
+        expect(
+          find.descendant(of: detailSheet, matching: find.text('Thought')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: detailSheet, matching: find.text('4.2s')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'should keep an open thinking sheet live once the reply starts streaming',
+      (tester) async {
+        final t0 = DateTime.utc(2026, 12, 10, 19, 26);
+        final conversation = Conversation(
+          id: 'conv-think',
+          title: 'Trains',
+          createdAt: t0,
+          updatedAt: t0,
+        );
+        final reply = ValueNotifier('');
+        addTearDown(reply.dispose);
+        Future<void> show(
+          ActivityStep step, {
+          ValueNotifier<String>? streamingText,
+        }) async {
+          await tester.pumpWidget(
+            _wrapTestApp(
+              ConversationScreen(
+                conversation: conversation,
+                timeline: _questions('conv-think', t0, 1),
+                isWorking: true,
+                streamingText: streamingText,
+                liveActivitySteps: [step],
+                onOpenMenu: () {},
+                onStartNewConversation: () {},
+                onSubmitMessage: (_, {required attachments}) async => true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await show(
+          ActivityStep(
+            stepId: 'reasoning-1',
+            kind: ActivityStepKind.thought,
+            status: ActivityStepStatus.running,
+            timestamp: t0,
+            text: 'Compare both routes.',
+          ),
+        );
+        await tester.tap(find.text('Thinking'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey<String>('activity-step-row-reasoning-1')),
+        );
+        await tester.pumpAndSettle();
+
+        reply.value = 'Take the Hikari.';
+        await show(
+          ActivityStep(
+            stepId: 'reasoning-1',
+            kind: ActivityStepKind.thought,
+            status: ActivityStepStatus.completed,
+            timestamp: t0,
+            durationMs: 3100,
+            text: 'Compare both routes. Hikari is covered by the pass.',
+          ),
+          streamingText: reply,
+        );
+
+        final detailSheet = find.byType(ActivityStepDetailSheet);
+        expect(
+          find.descendant(of: detailSheet, matching: find.text('Thought')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: detailSheet, matching: find.text('3.1s')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: detailSheet,
+            matching: find.text(
+              'Compare both routes. Hikari is covered by the pass.',
+            ),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
     for (final historyLength in [1, 20]) {
       testWidgets(
         'should expand down and collapse in place with $historyLength '

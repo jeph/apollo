@@ -6,7 +6,7 @@ import dataclasses
 import datetime as dt
 import enum
 import re
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, TypeAlias
 
 from apollo_plugin.chat import activity
 from apollo_plugin.chat import attachments as media
@@ -229,6 +229,8 @@ class ChatEventPublisher(Protocol):
 
     async def publish_step(self, event: activity.StepEvent) -> None: ...
 
+    async def publish_step_delta(self, event: activity.StepDeltaEvent) -> None: ...
+
 
 class TimerHandle(Protocol):
     def cancel(self) -> None: ...
@@ -275,6 +277,28 @@ class ChatDependencies:
 
 
 @dataclasses.dataclass
+class _ReasoningStream:
+    step_id: str
+    iteration: int | None
+    started_ms: int
+    pending_chunks: list[str] = dataclasses.field(default_factory=list)
+    pending_bytes: int = 0
+    last_flush_at: dt.datetime | None = None
+    flush_timer: TimerHandle | None = None
+    duration_ms: int | None = None
+    truncated: bool = False
+
+    @property
+    def is_open(self) -> bool:
+        return self.duration_ms is None
+
+
+_StepStreamItem: TypeAlias = (
+    activity.StepEvent | activity.StepDeltaEvent | DeltaEvent | ChatMessageEvent
+)
+
+
+@dataclasses.dataclass
 class _ActiveTurnState:
     conversation_id: str
     started_timestamp_ms: int
@@ -306,13 +330,14 @@ class _ActiveTurnState:
     pending_tool_ids_by_name: dict[str, collections.deque[str]] = dataclasses.field(
         default_factory=dict,
     )
-    pending_step_events: collections.deque[
-        activity.StepEvent | DeltaEvent | ChatMessageEvent
-    ] = dataclasses.field(default_factory=collections.deque)
+    pending_step_events: collections.deque[_StepStreamItem] = dataclasses.field(
+        default_factory=collections.deque
+    )
     step_drain: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)
     published_steps: dict[str, activity.ActivityStep] = dataclasses.field(
         default_factory=dict
     )
+    reasoning: _ReasoningStream | None = None
 
 
 def _validate_identifier(raw: str, field_name: str) -> str:
@@ -835,6 +860,7 @@ class ChatService:
         if turn is None or turn.stream_sealed:
             return
 
+        self._close_reasoning(turn)
         if self._create_delta_filter is not None:
             if turn.filter_delta is None:
                 turn.filter_delta = self._create_delta_filter()
@@ -855,6 +881,29 @@ class ChatService:
         if turn.flush_timer is None and not turn.flush_in_progress:
             self._arm_flush_timer(conversation_id, turn)
 
+    def on_reasoning_delta(
+        self,
+        conversation_id: str,
+        delta: str,
+        *,
+        turn_id: str | None = None,
+        iteration: int | None = None,
+    ) -> None:
+        if not delta:
+            return
+        turn = self._resolve_active_turn_for_hook(conversation_id, turn_id=turn_id)
+        if turn is None or turn.stream_sealed:
+            return
+        reasoning = self._reasoning_for_iteration(turn, iteration)
+        if reasoning is None:
+            return
+        reasoning.pending_chunks.append(delta)
+        reasoning.pending_bytes += len(delta.encode("utf-8"))
+        if reasoning.pending_bytes >= self._delta_batch_config.max_bytes:
+            self._flush_reasoning(turn, reasoning)
+        elif reasoning.flush_timer is None:
+            self._arm_reasoning_timer(turn, reasoning)
+
     def on_interim_message(
         self,
         conversation_id: str,
@@ -872,6 +921,7 @@ class ChatService:
         if turn is None or turn.stream_sealed:
             return
 
+        self._close_reasoning(turn)
         now_ms = self._now_ms()
         self._discard_stream_buffer_for_interim(conversation_id, turn, now_ms=now_ms)
         step_id = _next_turn_step_id(turn, prefix="thought")
@@ -899,6 +949,7 @@ class ChatService:
         if turn is None or turn.stream_sealed:
             return
 
+        self._close_reasoning(turn)
         now_ms = self._now_ms()
         self._discard_stream_buffer_for_interim(conversation_id, turn, now_ms=now_ms)
         step_id = _resolve_tool_start_step_id(
@@ -1014,6 +1065,7 @@ class ChatService:
         )
         if turn is None:
             return
+        self._close_reasoning(turn)
         if api_call_count is not None and api_call_count > turn.last_succeeded_api_call:
             turn.last_succeeded_api_call = api_call_count
         if _failure_superseded_by_success(turn.pending_failure, api_call_count):
@@ -1248,21 +1300,97 @@ class ChatService:
         turn: _ActiveTurnState,
         step: activity.ActivityStep,
     ) -> None:
-        existing_idx = turn.step_index_by_id.get(step.step_id)
-        if existing_idx is None:
-            turn.step_index_by_id[step.step_id] = len(turn.steps)
-            turn.steps.append(step)
-        else:
-            turn.steps[existing_idx] = step
+        _record_turn_step(turn, step)
         self._enqueue_step_stream_item(
             turn,
             activity.StepEvent(conversation_id=conversation_id, step=step),
         )
 
+    def _reasoning_for_iteration(
+        self, turn: _ActiveTurnState, iteration: int | None
+    ) -> _ReasoningStream | None:
+        current = turn.reasoning
+        if current is not None:
+            if _is_stale_reasoning(current, iteration):
+                return None
+            if _continues_reasoning(current, iteration):
+                return current
+            self._close_reasoning(turn)
+        turn.reasoning = _ReasoningStream(
+            step_id=_next_turn_step_id(turn, prefix="reasoning"),
+            iteration=iteration,
+            started_ms=self._now_ms(),
+        )
+        return turn.reasoning
+
+    def _arm_reasoning_timer(
+        self, turn: _ActiveTurnState, reasoning: _ReasoningStream
+    ) -> None:
+        delay = self._flush_delay(reasoning.last_flush_at)
+
+        async def _flush() -> None:
+            reasoning.flush_timer = None
+            if not turn.stream_sealed:
+                self._flush_reasoning(turn, reasoning)
+
+        reasoning.flush_timer = self._flush_scheduler.schedule_later(
+            delay.total_seconds(), _flush
+        )
+
+    def _flush_reasoning(
+        self, turn: _ActiveTurnState, reasoning: _ReasoningStream
+    ) -> None:
+        if reasoning.flush_timer is not None:
+            reasoning.flush_timer.cancel()
+            reasoning.flush_timer = None
+        if not reasoning.pending_chunks:
+            return
+        batch = "".join(reasoning.pending_chunks)
+        reasoning.pending_chunks.clear()
+        reasoning.pending_bytes = 0
+        reasoning.last_flush_at = self._clock()
+        if reasoning.truncated:
+            return
+        existing = _lookup_turn_step(turn, reasoning.step_id)
+        previous = "" if existing is None or existing.text is None else existing.text
+        combined = previous + batch
+        text = activity.truncate_utf8_text(combined)
+        reasoning.truncated = text != combined
+        if existing is None or not text.startswith(previous):
+            self._record_and_enqueue_step(
+                turn.conversation_id, turn, _reasoning_step(reasoning, text)
+            )
+            return
+        step = dataclasses.replace(existing, text=text)
+        _record_turn_step(turn, step)
+        self._enqueue_step_stream_item(
+            turn,
+            activity.StepDeltaEvent(
+                conversation_id=turn.conversation_id,
+                step=step,
+                delta=text[len(previous) :],
+            ),
+        )
+
+    def _close_reasoning(self, turn: _ActiveTurnState) -> None:
+        reasoning = turn.reasoning
+        if reasoning is None or not reasoning.is_open:
+            return
+        reasoning.duration_ms = max(0, self._now_ms() - reasoning.started_ms)
+        self._flush_reasoning(turn, reasoning)
+        existing = _lookup_turn_step(turn, reasoning.step_id)
+        if existing is None or existing.status is activity.StepStatus.COMPLETED:
+            return
+        self._record_and_enqueue_step(
+            turn.conversation_id,
+            turn,
+            _reasoning_step(reasoning, existing.text or ""),
+        )
+
     def _enqueue_step_stream_item(
         self,
         turn: _ActiveTurnState,
-        item: activity.StepEvent | DeltaEvent | ChatMessageEvent,
+        item: _StepStreamItem,
     ) -> None:
         turn.pending_step_events.append(item)
         if not turn.step_drain.locked() and len(turn.pending_step_events) == 1:
@@ -1282,6 +1410,9 @@ class ChatService:
                     continue
                 elif isinstance(item, DeltaEvent):
                     await self._event_publisher.publish_delta(item)
+                elif isinstance(item, activity.StepDeltaEvent):
+                    turn.published_steps[item.step.step_id] = item.step
+                    await self._event_publisher.publish_step_delta(item)
                 else:
                     turn.published_steps[item.step.step_id] = item.step
                     await self._event_publisher.publish_step(item)
@@ -1291,15 +1422,17 @@ class ChatService:
         conversation_id: str,
         turn: _ActiveTurnState,
     ) -> None:
-        delay = dt.timedelta()
-        if turn.emitted_chunks and turn.last_flush_at is not None:
-            interval = self._delta_batch_config.interval
-            elapsed = max(dt.timedelta(), self._clock() - turn.last_flush_at)
-            delay = max(dt.timedelta(), interval - elapsed)
+        delay = self._flush_delay(turn.last_flush_at if turn.emitted_chunks else None)
         turn.flush_timer = self._flush_scheduler.schedule_later(
             delay.total_seconds(),
             lambda: self._drain_pending_deltas(conversation_id, turn),
         )
+
+    def _flush_delay(self, last_flush_at: dt.datetime | None) -> dt.timedelta:
+        if last_flush_at is None:
+            return dt.timedelta()
+        elapsed = max(dt.timedelta(), self._clock() - last_flush_at)
+        return max(dt.timedelta(), self._delta_batch_config.interval - elapsed)
 
     def _resolve_active_turn_for_hook(
         self,
@@ -1364,6 +1497,7 @@ class ChatService:
             turn.pending_failure = None
 
     def _seal_turn_stream(self, turn: _ActiveTurnState) -> None:
+        self._close_reasoning(turn)
         turn.stream_sealed = True
         self._cancel_flush_timer(turn)
         turn.pending_chunks.clear()
@@ -1397,6 +1531,44 @@ def _lookup_turn_step(
     if existing_idx is None:
         return None
     return turn.steps[existing_idx]
+
+
+def _record_turn_step(turn: _ActiveTurnState, step: activity.ActivityStep) -> None:
+    existing_idx = turn.step_index_by_id.get(step.step_id)
+    if existing_idx is None:
+        turn.step_index_by_id[step.step_id] = len(turn.steps)
+        turn.steps.append(step)
+    else:
+        turn.steps[existing_idx] = step
+
+
+def _is_stale_reasoning(current: _ReasoningStream, iteration: int | None) -> bool:
+    return (
+        iteration is not None
+        and current.iteration is not None
+        and iteration < current.iteration
+    )
+
+
+def _continues_reasoning(current: _ReasoningStream, iteration: int | None) -> bool:
+    if iteration is None or current.iteration is None:
+        return current.is_open
+    return iteration == current.iteration
+
+
+def _reasoning_step(reasoning: _ReasoningStream, text: str) -> activity.ActivityStep:
+    return activity.ActivityStep(
+        step_id=reasoning.step_id,
+        kind=activity.StepKind.THOUGHT,
+        status=(
+            activity.StepStatus.RUNNING
+            if reasoning.is_open
+            else activity.StepStatus.COMPLETED
+        ),
+        timestamp_ms=reasoning.started_ms,
+        duration_ms=reasoning.duration_ms,
+        text=text,
+    )
 
 
 def _resolve_tool_start_step_id(

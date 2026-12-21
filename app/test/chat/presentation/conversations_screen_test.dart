@@ -407,6 +407,33 @@ void main() {
       },
     );
 
+    testWidgets(
+      'should keep the chat visible while a sheet covers part of it',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        seedThreads();
+        await launch(tester, const Size(390, 844));
+        await tap(tester, find.text('Dinner plans'));
+        final client = stack.gatewayClient;
+        expect(client.visibleConversation, 'Dinner');
+
+        final sheet = showModalBottomSheet<void>(
+          context: tester.element(input),
+          builder: (_) => const Text('Step detail'),
+        );
+        await settleLiveStreams(tester);
+        expect(find.text('Step detail'), findsOneWidget);
+        expect(client.visibleConversation, 'Dinner');
+
+        await back(tester);
+        await sheet;
+        expect(find.text('Step detail'), findsNothing);
+        expect(client.visibleConversation, 'Dinner');
+      },
+    );
+
     testWidgets('should preview only working rows in the split viewport', (
       tester,
     ) async {

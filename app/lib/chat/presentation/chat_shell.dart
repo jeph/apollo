@@ -69,12 +69,12 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   Timer? _destinationUpdate;
   StreamSubscription<SharedContent>? _sharedContentSub;
   ChatPage? _currentPage;
-  bool _current = false;
+  bool _onScreen = false;
 
   void _syncVisibility() {
     final controller = widget.chatController;
     controller.visibility.primary(
-      _current ? controller.activeConversationId : null,
+      _onScreen ? controller.activeConversationId : null,
       foreground: isChatVisible(WidgetsBinding.instance.lifecycleState),
     );
   }
@@ -82,7 +82,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _current = ModalRoute.isCurrentOf(context) ?? true;
+    _onScreen = TickerMode.valuesOf(context).enabled;
     _syncVisibility();
     final media = MediaQuery.of(context);
     final phone = ChatWorkspace.usesPhoneMenu(media);

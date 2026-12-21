@@ -145,11 +145,10 @@ String formatCompletedActivitySummary(List<ActivityStep> steps) {
 
 String formatLiveActivityLabel(ActivityStep step) {
   if (step.kind == ActivityStepKind.thought) {
-    final preview = _collapseWhitespace(step.text);
-    if (step.status != ActivityStepStatus.running && preview != null) {
-      return preview;
+    if (step.status == ActivityStepStatus.running) {
+      return defaultLiveActivityLabel;
     }
-    return defaultLiveActivityLabel;
+    return _collapseWhitespace(step.text) ?? defaultLiveActivityLabel;
   }
 
   final parsedArgs = _tryDecodeJsonMap(step.arguments);
@@ -185,7 +184,9 @@ String formatLiveActivityLabel(ActivityStep step) {
 
 String formatCompletedStepTitle(ActivityStep step) {
   if (step.kind == ActivityStepKind.thought) {
-    return 'Thought';
+    return step.status == ActivityStepStatus.running
+        ? defaultLiveActivityLabel
+        : 'Thought';
   }
   final parsedArgs = _tryDecodeJsonMap(step.arguments);
 

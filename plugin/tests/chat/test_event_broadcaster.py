@@ -156,6 +156,95 @@ class TestSessionEventHubAndPublisher:
 
         asyncio.run(run())
 
+    def test_should_stream_step_text_to_watchers_and_replay_the_whole_step_later(
+        self,
+    ) -> None:
+        async def run() -> tuple[
+            list[tuple[str, dict[str, object]]],
+            list[tuple[str, dict[str, object]]],
+        ]:
+            hub = event_broadcaster.SessionEventHub()
+            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            watching = _RecordingEventSender()
+            elsewhere = _RecordingEventSender()
+            await hub.register(watching)
+            await hub.register(elsewhere)
+            await hub.set_visibility(watching, rpc_domain.SessionVisibility("trip"))
+            started = activity.ActivityStep(
+                "reasoning-t-1",
+                activity.StepKind.THOUGHT,
+                activity.StepStatus.RUNNING,
+                5,
+                text="Weighing",
+            )
+            await publisher.publish_step(activity.StepEvent("trip", started))
+            await publisher.publish_step_delta(
+                activity.StepDeltaEvent(
+                    "trip",
+                    activity.ActivityStep(
+                        "reasoning-t-1",
+                        activity.StepKind.THOUGHT,
+                        activity.StepStatus.RUNNING,
+                        5,
+                        text="Weighing two trains 🚆",
+                    ),
+                    " two trains 🚆",
+                )
+            )
+            await hub.set_visibility(elsewhere, rpc_domain.SessionVisibility("trip"))
+            return watching.events, elsewhere.events
+
+        watched, replayed = asyncio.run(run())
+
+        assert watched == [
+            (
+                rpc_domain.EVENT_STEP,
+                {
+                    "conversation_id": "trip",
+                    "step_id": "reasoning-t-1",
+                    "kind": "thought",
+                    "status": "running",
+                    "timestamp_ms": 5,
+                    "duration_ms": None,
+                    "text": "Weighing",
+                    "tool_name": None,
+                    "arguments": None,
+                    "result": None,
+                    "error": None,
+                },
+            ),
+            (
+                rpc_domain.EVENT_STEP_DELTA,
+                {
+                    "conversation_id": "trip",
+                    "step_id": "reasoning-t-1",
+                    "delta": " two trains 🚆",
+                },
+            ),
+        ]
+        assert replayed == [
+            (
+                rpc_domain.EVENT_ACTIVITY,
+                {
+                    "steps": [
+                        {
+                            "conversation_id": "trip",
+                            "step_id": "reasoning-t-1",
+                            "kind": "thought",
+                            "status": "running",
+                            "timestamp_ms": 5,
+                            "duration_ms": None,
+                            "text": "Weighing two trains 🚆",
+                            "tool_name": None,
+                            "arguments": None,
+                            "result": None,
+                            "error": None,
+                        }
+                    ]
+                },
+            )
+        ]
+
     def test_should_order_a_promotion_before_live_text_and_cancel_stale_previews(
         self,
     ) -> None:

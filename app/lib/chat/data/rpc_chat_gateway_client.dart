@@ -529,6 +529,15 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
             : null,
       DeltaServerEvent() => _mapDeltaEvent(event),
       StepServerEvent() => _mapStepEvent(event),
+      StepDeltaServerEvent() =>
+        isValidConversationId(event.conversationId) &&
+                event.stepId.trim().isNotEmpty
+            ? ChatStepDeltaEvent(
+                conversationId: event.conversationId,
+                stepId: event.stepId,
+                delta: event.delta,
+              )
+            : null,
       ConversationServerEvent() => _mapConversationEvent(event),
       ConversationReadServerEvent() =>
         isValidConversationId(event.conversationId) && event.throughId > 0

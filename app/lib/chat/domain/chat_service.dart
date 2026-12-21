@@ -1800,6 +1800,16 @@ final class ChatService {
         );
       case ChatStepEvent(:final conversationId, :final step):
         _applyActivityStep(conversationId: conversationId, step: step);
+      case ChatStepDeltaEvent(
+        :final conversationId,
+        :final stepId,
+        :final delta,
+      ):
+        _appendActivityStepText(
+          conversationId: conversationId,
+          stepId: stepId,
+          delta: delta,
+        );
       case ChatConversationEvent():
         if (event.action == ChatConversationAction.deleted) {
           _invalidateConversationHistory(event.conversationId);
@@ -1917,6 +1927,32 @@ final class ChatService {
       return;
     }
     _upsertLiveStep(conversationId, step, mergeExisting: true);
+  }
+
+  void _appendActivityStepText({
+    required String conversationId,
+    required String stepId,
+    required String delta,
+  }) {
+    final steps = _liveActivitySteps[conversationId];
+    final index =
+        steps?.indexWhere((candidate) => candidate.stepId == stepId) ?? -1;
+    if (steps == null || index < 0) {
+      return;
+    }
+    final previous = steps[index];
+    _upsertLiveStep(
+      conversationId,
+      ActivityStep(
+        stepId: previous.stepId,
+        kind: previous.kind,
+        status: previous.status,
+        timestamp: previous.timestamp,
+        text: '${previous.text ?? ''}$delta',
+      ),
+      mergeExisting: true,
+      baseSteps: steps,
+    );
   }
 
   void _upsertLiveStep(

@@ -398,6 +398,7 @@ class TestWireSchemaExport:
             "SlashCommandWire",
             "SlashConfirmActionWire",
             "SlashConfirmPromptWire",
+            "StepDeltaEventParams",
             "StepEventParams",
             "StopParams",
             "StopResult",

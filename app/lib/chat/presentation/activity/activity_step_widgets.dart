@@ -235,7 +235,28 @@ class _ExpandableActivitySectionState
     extends State<_ExpandableActivitySection> {
   late String? _expandedStepId =
       PageStorage.maybeOf(context)?.readState(context) as String?;
-  String? _selectedStepId;
+  ValueNotifier<ActivityStep>? _selectedStep;
+
+  @override
+  void didUpdateWidget(covariant _ExpandableActivitySection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final selected = _selectedStep;
+    if (selected == null) {
+      return;
+    }
+    final stepId = selected.value.stepId;
+    final step = widget.steps
+        .where((candidate) => candidate.stepId == stepId)
+        .firstOrNull;
+    if (step == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (identical(_selectedStep, selected)) {
+        selected.value = step;
+      }
+    });
+  }
 
   bool get _expanded =>
       widget.steps.isNotEmpty && widget.steps.first.stepId == _expandedStepId;
@@ -253,12 +274,16 @@ class _ExpandableActivitySectionState
   }
 
   Future<void> _openStepDetail(ActivityStep step) async {
-    setState(() => _selectedStepId = step.stepId);
+    final selected = ValueNotifier(step);
+    setState(() => _selectedStep = selected);
     try {
-      await showActivityStepDetailSheet(context, step: step);
+      await showActivityStepDetailSheet(context, step: selected);
     } finally {
+      selected.dispose();
       if (mounted) {
-        setState(() => _selectedStepId = null);
+        setState(() => _selectedStep = null);
+      } else {
+        _selectedStep = null;
       }
     }
   }
@@ -296,7 +321,7 @@ class _ExpandableActivitySectionState
         if (_expanded)
           ActivityStepList(
             steps: widget.steps,
-            selectedStepId: _selectedStepId,
+            selectedStepId: _selectedStep?.value.stepId,
             onSelectStep: (step) => unawaited(_openStepDetail(step)),
           ),
       ],

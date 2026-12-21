@@ -624,6 +624,12 @@ class StepEventParams(ApolloWireModel):
     error: str | None = None
 
 
+class StepDeltaEventParams(ApolloWireModel):
+    conversation_id: str
+    step_id: str
+    delta: str
+
+
 class ActivityEventParams(ApolloWireModel):
     steps: list[StepEventParams]
 

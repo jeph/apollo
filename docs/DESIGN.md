@@ -403,6 +403,7 @@ Events from the plugin:
 | `message` | The current version of one message from the user or Hermes. Replaces any copy the app holds under the same ID |
 | `delta` | The next part of an answer being written. Live only, never stored |
 | `step` | A thought or tool call starting or finishing |
+| `step_delta` | The next part of a thought being written. Appends to the step with that ID |
 | `prompt` | A question, an approval or a menu, with its choices or buttons |
 | `prompt_closed` | It was answered, skipped or timed out |
 | `turn` | Hermes started, finished, was stopped or failed |
@@ -413,7 +414,7 @@ Rules:
 
 - **IDs made by the app.** The app makes up the ID of a new conversation and of each message it sends. Both can then be created offline, and a retried `send` cannot produce a duplicate.
 - **New conversation.** There is no call for it: the first `send` with a new conversation ID creates it. A reply from the Inbox is a `send` that names the card it answers.
-- **Streaming.** The plugin batches `delta` chunks instead of sending one per token. The finished answer arrives once more as a single `message`. An app that connects mid-answer first gets the text so far.
+- **Streaming.** The plugin batches `delta` chunks instead of sending one per token. The finished answer arrives once more as a single `message`. An app that connects mid-answer first gets the text so far. The model's thinking streams the same way as `step_delta` chunks. The step's final `step` event carries its whole text, and an app that missed chunks gets the whole step.
 - **Versions.** `hello` carries a protocol version and the plugin refuses one it does not support. The app ignores events and fields it does not know.
 - **Errors.** Failures are JSON-RPC error replies. A handshake with an unknown device ID or the wrong secret is refused before any call is accepted.
 - The exact fields of each call and event are settled when building, as the Pydantic classes described next.
@@ -498,6 +499,7 @@ The plugin declares the relay setting in `plugin.yaml`. Paired phones authentica
 - Each step fades out and the next fades in on the same line, so the chat does not grow.
 - When Hermes finishes, the line becomes a summary such as "Done · 5 steps".
 - Tapping the line lists every step under it. Tapping a step pops up its full details: a tool call's arguments and result, or a thought's text.
+- The model's thinking is a step of its own. Its text streams into the step and into an open detail pop-up, which follows the newest text until the user scrolls up. Hermes only shares thinking with plugins when `plugins.stream_reasoning_deltas` is on, and only for models that send it.
 - Same idea as Pipkin's step fold, except the running step replaces the line instead of showing under it.
 - The plugin forwards activity as it happens and saves each group of steps with the confirmed guidance or reply that follows it.
 
@@ -701,7 +703,7 @@ The original probe left streaming by editing a message, reasoning text, automati
 ## To verify before building
 
 - **Plugin registration.** Checked; see Checked in a running Hermes. Left: how `hermes send` and jobs run without the gateway reach the running plugin.
-- **Activity events.** Checked for text, tool calls and results. Left: reasoning text, which needs Hermes's `plugins.stream_reasoning_deltas` setting, and how the plugin maps a hook's session ID to a conversation cheaply.
+- **Activity events.** Checked for text, tool calls and results. Reasoning text was checked against the dev stack's scripted model with Hermes's `plugins.stream_reasoning_deltas` setting on. Left: reasoning from real providers, and how the plugin maps a hook's session ID to a conversation cheaply.
 - **Session store.** Checked through the gateway's internals. Left: the same through the documented `open_persistence_reader`; listing every session behind a thread, including ended ones; a compaction Hermes starts itself; whether a message sent with `hermes send` is stored anywhere.
 - **Threads.** Both a chat ID and a thread ID work. `/new` was checked. Left: which of the two to use, and what delete does to the sessions behind a thread.
 - **Protocol plumbing.** The Noise handshake was tested between Dart and Python directly, on a Mac. Dart's `json_rpc_2` and `jsonrpcserver` 5.2.0 exchanged calls and events over a plain WebSocket, also on a Mac. Not tried: the two together, through the relay and Caddy, on a phone, with messages over Noise's size limit, and `jsonrpcserver` 6.0.

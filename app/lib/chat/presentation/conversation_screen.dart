@@ -369,6 +369,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       ),
       _LiveActivityTailRow(:final steps, :final activePrompt, :final isFirst) =>
         Padding(
+          key: _liveActivityKey,
           padding: EdgeInsets.only(top: isFirst ? 0 : 12),
           child: SelectionContainer.disabled(
             child: LiveActivityLine(
@@ -945,6 +946,8 @@ final class _UsageLimitRow extends _ConversationListRow {
   const new();
 }
 
+const _liveActivityKey = ValueKey<String>('live-activity-tail');
+
 final class _MessageKey extends ValueKey<String> {
   const new(super.value, this.fromEnd);
 
@@ -1007,6 +1010,7 @@ final class _ConversationRows {
   void add(_ConversationListRow row) => insert(length, row);
 
   int? findIndex(Key key) {
+    if (key == _liveActivityKey) return _liveActivityIndex();
     if (key is! _MessageKey) return null;
     var index = timeline.length - 1 - key.fromEnd;
     if (index < 0 || timeline[index].stableKey != key.value) {
@@ -1017,6 +1021,13 @@ final class _ConversationRows {
       if (index >= position) index++;
     }
     return length - 1 - index;
+  }
+
+  int? _liveActivityIndex() {
+    for (final (position, row) in _insertions) {
+      if (row is _LiveActivityTailRow) return length - 1 - position;
+    }
+    return null;
   }
 
   _ConversationListRow operator [](int rowIndex) {

@@ -1761,6 +1761,32 @@ final class SlashConfirmPromptWire {
   };
 }
 
+final class StepDeltaEventParams {
+  StepDeltaEventParams({
+    required this.conversationId,
+    required this.delta,
+    required this.stepId,
+  });
+
+  final String conversationId;
+  final String delta;
+  final String stepId;
+
+  factory StepDeltaEventParams.fromJson(Map<String, dynamic> json) {
+    return StepDeltaEventParams(
+      conversationId: json['conversation_id'] as String,
+      delta: json['delta'] as String,
+      stepId: json['step_id'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'delta': delta,
+    'step_id': stepId,
+  };
+}
+
 final class StepEventParams {
   StepEventParams({
     required this.arguments,
@@ -2305,6 +2331,7 @@ const rpcEventPendingMessage = 'pending_message';
 const rpcEventPrompt = 'prompt';
 const rpcEventPromptClosed = 'prompt_closed';
 const rpcEventStep = 'step';
+const rpcEventStepDelta = 'step_delta';
 const rpcEventTurn = 'turn';
 
 const rpcReasonConflict = 'conflict';
@@ -2456,6 +2483,7 @@ T? dispatchWireEvent<T>(
   required T Function(PromptEventParams) prompt,
   required T Function(PromptClosedEventParams) promptClosed,
   required T Function(StepEventParams) step,
+  required T Function(StepDeltaEventParams) stepDelta,
   required T Function(TurnEventParams) turn,
   required T Function(String, Map<String, dynamic>) unknown,
 }) => switch (method) {
@@ -2478,6 +2506,8 @@ T? dispatchWireEvent<T>(
   rpcEventPromptClosed =>
     json == null ? null : promptClosed(PromptClosedEventParams.fromJson(json)),
   rpcEventStep => json == null ? null : step(StepEventParams.fromJson(json)),
+  rpcEventStepDelta =>
+    json == null ? null : stepDelta(StepDeltaEventParams.fromJson(json)),
   rpcEventTurn => json == null ? null : turn(TurnEventParams.fromJson(json)),
   _ => unknown(method, json ?? const {}),
 };
