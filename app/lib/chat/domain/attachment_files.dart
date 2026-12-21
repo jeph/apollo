@@ -10,6 +10,8 @@ typedef PdfDocument = ({
 });
 typedef OpenPdf = Future<PdfDocument> Function(Uint8List bytes);
 
+const pdfPreviewExtent = 1536;
+
 enum AttachmentSource { camera, photos, files, screenshot }
 
 typedef AttachmentInput = ({

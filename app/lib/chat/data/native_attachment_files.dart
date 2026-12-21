@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
@@ -6,6 +7,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:pdfx/pdfx.dart' as pdfx;
 
 final class NativeAttachmentFiles implements AttachmentFiles {
   const new(
@@ -142,10 +144,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     }
   }
 
-  OpenPdf? get openPdf => switch (storage) {
-    MobileAttachmentStorage mobile => mobile.openPdf,
-    DesktopDownloads() => null,
-  };
+  OpenPdf get openPdf => storage.openPdf;
 
   Future<bool> saveVideo(ChatAttachment video, File source) =>
       storage.saveVideo(video, source);
@@ -163,6 +162,7 @@ sealed class AttachmentStorage {
 
   Future<bool> save(String name, String mimeType, Uint8List bytes);
   Future<bool> saveVideo(ChatAttachment video, File source);
+  Future<PdfDocument> openPdf(Uint8List bytes);
 }
 
 final class MobileAttachmentStorage extends AttachmentStorage {
@@ -171,6 +171,7 @@ final class MobileAttachmentStorage extends AttachmentStorage {
   final MethodChannel _channel;
   final Future<Directory> Function() _temporaryDirectory;
 
+  @override
   Future<PdfDocument> openPdf(Uint8List bytes) async {
     final root = await _temporaryDirectory();
     final staging = await root.createTemp('apollo-pdf-');
@@ -185,7 +186,7 @@ final class MobileAttachmentStorage extends AttachmentStorage {
       final page = await _channel.invokeMapMethod<String, Object?>('pdfPage', {
         'path': file.path,
         'index': index,
-        'extent': 1536,
+        'extent': pdfPreviewExtent,
       });
       if (page case {
         'count': final int count,
@@ -261,6 +262,29 @@ final class DesktopDownloads extends AttachmentStorage {
   const new(this._downloadsDirectory);
 
   final Future<Directory?> Function() _downloadsDirectory;
+
+  @override
+  Future<PdfDocument> openPdf(Uint8List bytes) async {
+    final document = await pdfx.PdfDocument.openData(bytes);
+    Future<PdfPage?> render(int index) async {
+      final page = await document.getPage(index + 1);
+      try {
+        final scale = pdfPreviewExtent / math.max(page.width, page.height);
+        final image = await page.render(
+          width: page.width * scale,
+          height: page.height * scale,
+          format: pdfx.PdfPageImageFormat.png,
+          backgroundColor: '#FFFFFF',
+        );
+        if (image == null) return null;
+        return (count: document.pagesCount, bytes: image.bytes);
+      } finally {
+        await page.close();
+      }
+    }
+
+    return (page: render, close: document.close);
+  }
 
   @override
   Future<bool> saveVideo(ChatAttachment video, File source) => _saveDownload(

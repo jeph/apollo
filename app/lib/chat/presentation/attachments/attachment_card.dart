@@ -87,7 +87,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
       return _VideoAttachment(key: ValueKey(_remote ?? _bytes!), card: this);
     }
     if (onRemove != null ||
-        !mimeType.startsWith('image/') ||
+        !isImageAttachment(name, mimeType) ||
         size > _autoPreviewLimit) {
       return _fileCard(context);
     }
@@ -230,7 +230,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
   }
 
   Widget _thumbnail(ApolloColors colors) {
-    final image = mimeType.startsWith('image/');
+    final image = isImageAttachment(name, mimeType);
     final icon = Icon(
       _video
           ? Icons.movie_outlined
@@ -250,6 +250,8 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
       child: image && _bytes != null
           ? attachmentImage(
               _bytes,
+              name: name,
+              mimeType: mimeType,
               size: AttachmentImageSize.thumbnail,
               onError: icon,
             )
@@ -383,6 +385,8 @@ class _InlineImageState extends State<_InlineImage> {
             ? _loading
             : attachmentImage(
                 bytes,
+                name: card.name,
+                mimeType: card.mimeType,
                 size: AttachmentImageSize.inline,
                 loading: _loading,
                 onError: const SizedBox.shrink(),

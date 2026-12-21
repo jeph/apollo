@@ -15,6 +15,7 @@ import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -146,7 +147,7 @@ void main() {
     });
     tearDown(() => stack.dispose());
 
-    Future<void> launch(WidgetTester tester) async {
+    Future<void> launch(WidgetTester tester, {OpenPdf? openPdf}) async {
       final appearance = AppearanceController(
         repository: MemoryAppearanceRepository(),
       );
@@ -154,6 +155,7 @@ void main() {
       await tester.pumpWidget(
         AttachmentScope(
           files: files,
+          openPdf: openPdf,
           recorder: microphone,
           playback: _Playback(),
           download: stack.controller.downloadAttachment,
@@ -308,6 +310,71 @@ void main() {
       await tester.pumpAndSettle();
       expect(files.saved, [skill]);
       expect(find.text(skillText), findsNothing);
+    });
+
+    testWidgets('should preview SVG attachments and save the original file', (
+      tester,
+    ) async {
+      final svg = OutgoingAttachment(
+        name: 'diagram.svg',
+        mimeType: 'image/svg+xml',
+        bytes: utf8.encode(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"> '
+          '<rect width="80" height="40" fill="#ffcc00"/></svg>',
+        ),
+      );
+      final file = ChatAttachment(
+        id: received.id,
+        name: svg.name,
+        mimeType: svg.mimeType,
+        sizeBytes: svg.bytes.length,
+      );
+      stack.gatewayClient.downloads[file.id] = svg.bytes;
+
+      await launch(tester);
+      await receive(tester, [file]);
+      await tester.pumpAndSettle();
+      expect(find.byType(SvgPicture), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AttachmentCard),
+          matching: find.text(svg.name),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.byType(SvgPicture), findsOneWidget);
+      await tester.tap(find.byTooltip('Save file'));
+      await tester.pumpAndSettle();
+      expect(files.saved, [svg]);
+    });
+
+    testWidgets('should preview PDFs in the full-screen viewer', (
+      tester,
+    ) async {
+      final pdf = ChatAttachment(
+        id: received.id,
+        name: 'report.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 3,
+      );
+      stack.gatewayClient.downloads[pdf.id] = Uint8List.fromList([1, 2, 3]);
+
+      await launch(
+        tester,
+        openPdf: (_) async => (
+          page: (_) async => (count: 1, bytes: photo.bytes),
+          close: () async {},
+        ),
+      );
+      await receive(tester, [pdf]);
+      await tester.tap(find.bySemanticsLabel(RegExp('View ${pdf.name}')));
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byTooltip('Save file'));
+      await tester.pumpAndSettle();
+      expect(files.saved.single.name, pdf.name);
     });
 
     for (final (name, type) in [

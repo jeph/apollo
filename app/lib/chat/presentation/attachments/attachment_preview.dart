@@ -7,6 +7,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AttachmentPreview extends StatefulWidget {
@@ -166,11 +167,16 @@ class _FileContents extends StatelessWidget {
         unavailable: unavailable,
       );
     }
-    if (mimeType.startsWith('image/')) {
+    if (isImageAttachment(name, mimeType)) {
       return Center(
         child: InteractiveViewer(
           maxScale: 6,
-          child: attachmentImage(bytes, onError: unavailable),
+          child: attachmentImage(
+            bytes,
+            name: name,
+            mimeType: mimeType,
+            onError: unavailable,
+          ),
         ),
       );
     }
@@ -307,9 +313,21 @@ enum AttachmentImageSize {
 Widget attachmentImage(
   Uint8List bytes, {
   required Widget onError,
+  String? name,
+  String? mimeType,
   AttachmentImageSize size = AttachmentImageSize.full,
   Widget? loading,
 }) {
+  if (_isSvg(name ?? '', mimeType ?? '')) {
+    return SvgPicture.memory(
+      bytes,
+      fit: size == AttachmentImageSize.thumbnail
+          ? BoxFit.cover
+          : BoxFit.contain,
+      placeholderBuilder: loading == null ? null : (_) => loading,
+      errorBuilder: (_, _, _) => onError,
+    );
+  }
   return Image(
     image: ResizeImage(
       MemoryImage(bytes),
@@ -324,6 +342,13 @@ Widget attachmentImage(
     errorBuilder: (_, _, _) => onError,
   );
 }
+
+bool isImageAttachment(String name, String mimeType) =>
+    mimeType.startsWith('image/') || _isSvg(name, mimeType);
+
+bool _isSvg(String name, String mimeType) =>
+    mimeType.toLowerCase() == 'image/svg+xml' ||
+    name.toLowerCase().endsWith('.svg');
 
 class _Notice extends StatelessWidget {
   const new(this.message, {this.onRetry});
