@@ -175,9 +175,10 @@ jobs:
       - name: Run Flutter tests
         working-directory: app
         run: flutter test --no-pub
-      - name: Prepare the Android Gradle wrapper
+      - name: Prepare the Android Gradle wrapper and release plugins
         working-directory: app
-        run: ruby ../.github/release/retry-download.rb flutter build apk --config-only --release --flavor prod --no-pub
+        # Flutter only drops dev-dependency plugins from the release registrant when it runs pub.
+        run: ruby ../.github/release/retry-download.rb flutter build apk --config-only --release --flavor prod
       - name: Run Android lint and native tests
         working-directory: app/android
         run: ruby ../../.github/release/retry-download.rb ./gradlew androidQuality
