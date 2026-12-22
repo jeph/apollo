@@ -373,6 +373,7 @@ def _build_platform_runtime(
         session=session,
         chat_service=chat_service,
         stop_anchor_id_factory=lambda: uuid.uuid4().hex,
+        turn_hook_bridge=ctx.turn_hook_bridge,
         private_dir=ctx.runtime_config.data_dir.resolve(),
         prompt_service=prompt_service,
         prompt_bridge=prompt_bridge,
@@ -461,16 +462,7 @@ def _compose_surfaces(
         standalone_sender=inbox_hermes.StandaloneInboxSender(
             lambda text: _save_standalone(runtime_config.database_path, text),
         ),
-        turn_hooks=hermes_adapter.TurnHookCallbacks(
-            on_stream_delta=turn_hook_bridge.handle_stream_delta,
-            on_stream_end=turn_hook_bridge.handle_stream_end,
-            api_request_error=turn_hook_bridge.handle_api_request_error,
-            pre_api_request=turn_hook_bridge.handle_pre_api_request,
-            post_api_request=turn_hook_bridge.handle_post_api_request,
-            on_interim_message=turn_hook_bridge.handle_interim_message,
-            on_tool_start=turn_hook_bridge.handle_tool_start,
-            post_tool_call=turn_hook_bridge.handle_post_tool_call,
-        ),
+        turn_hook_bridge=turn_hook_bridge,
     )
 
 

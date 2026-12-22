@@ -3,11 +3,15 @@ from __future__ import annotations
 import dataclasses
 import importlib
 import pathlib
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from apollo_plugin import cli as apollo_cli
 from apollo_plugin import config as plugin_config
-from apollo_plugin.chat import hermes_platform_adapter, hermes_platform_hint
+from apollo_plugin.chat import (
+    hermes_platform_adapter,
+    hermes_platform_hint,
+    hermes_turn_hooks,
+)
 from apollo_plugin.inbox import domain as inbox_domain
 
 if TYPE_CHECKING:
@@ -71,17 +75,11 @@ class HermesPluginContext(Protocol):
         callback: Callable[..., object],
     ) -> object: ...
 
-
-@dataclasses.dataclass(frozen=True)
-class TurnHookCallbacks:
-    on_stream_delta: Callable[..., object]
-    on_stream_end: Callable[..., object]
-    api_request_error: Callable[..., object]
-    pre_api_request: Callable[..., object]
-    post_api_request: Callable[..., object]
-    on_interim_message: Callable[..., object]
-    on_tool_start: Callable[..., object]
-    post_tool_call: Callable[..., object]
+    def register_platform_handler(
+        self,
+        platform: str,
+        factory: Callable[[object, Any], object],
+    ) -> object: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -94,7 +92,7 @@ class HermesSurfaces:
     status_reporter_factory: Callable[[], status_cli.StatusReporter]
     pairing_controller_factory: Callable[[], pairing_cli.PairingCliController]
     qr_renderer: pairing_domain.QrCodeRenderer
-    turn_hooks: TurnHookCallbacks
+    turn_hook_bridge: hermes_turn_hooks.HermesTurnHookBridge
     standalone_sender: Callable[..., Awaitable[dict[str, object]]]
 
 
@@ -200,14 +198,33 @@ def register_hermes_surfaces(
         ),
     )
 
-    ctx.register_hook(HOOK_ON_STREAM_DELTA, surfaces.turn_hooks.on_stream_delta)
-    ctx.register_hook(HOOK_ON_STREAM_END, surfaces.turn_hooks.on_stream_end)
-    ctx.register_hook(HOOK_API_REQUEST_ERROR, surfaces.turn_hooks.api_request_error)
-    ctx.register_hook(HOOK_PRE_API_REQUEST, surfaces.turn_hooks.pre_api_request)
-    ctx.register_hook(HOOK_POST_API_REQUEST, surfaces.turn_hooks.post_api_request)
-    ctx.register_hook(HOOK_ON_INTERIM_MESSAGE, surfaces.turn_hooks.on_interim_message)
-    ctx.register_hook(HOOK_ON_TOOL_START, surfaces.turn_hooks.on_tool_start)
-    ctx.register_hook(HOOK_POST_TOOL_CALL, surfaces.turn_hooks.post_tool_call)
+    _register_turn_hooks(ctx, surfaces.turn_hook_bridge)
+
+
+def _register_turn_hooks(
+    ctx: HermesPluginContext, bridge: hermes_turn_hooks.HermesTurnHookBridge
+) -> None:
+    # A plugin reload calls register() again but keeps the connected adapter, so the
+    # new hooks must follow that adapter's bridge.
+    live = hermes_turn_hooks.LiveTurnHooks(bridge)
+    ctx.register_platform_handler(plugin_config.PLUGIN_NAME, live.attach)
+    handlers = hermes_turn_hooks.HermesTurnHookBridge
+    ctx.register_hook(HOOK_ON_STREAM_DELTA, live.forward(handlers.handle_stream_delta))
+    ctx.register_hook(HOOK_ON_STREAM_END, live.forward(handlers.handle_stream_end))
+    ctx.register_hook(
+        HOOK_API_REQUEST_ERROR, live.forward(handlers.handle_api_request_error)
+    )
+    ctx.register_hook(
+        HOOK_PRE_API_REQUEST, live.forward(handlers.handle_pre_api_request)
+    )
+    ctx.register_hook(
+        HOOK_POST_API_REQUEST, live.forward(handlers.handle_post_api_request)
+    )
+    ctx.register_hook(
+        HOOK_ON_INTERIM_MESSAGE, live.forward(handlers.handle_interim_message)
+    )
+    ctx.register_hook(HOOK_ON_TOOL_START, live.forward(handlers.handle_tool_start))
+    ctx.register_hook(HOOK_POST_TOOL_CALL, live.forward(handlers.handle_post_tool_call))
 
 
 class HermesLifecycleAdapter:

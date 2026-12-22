@@ -16,6 +16,7 @@ from apollo_plugin.chat import (
     conversations,
     event_broadcaster,
     hermes_platform_adapter,
+    hermes_turn_hooks,
     sync_adapter,
 )
 from apollo_plugin.chat import domain as chat_domain
@@ -295,6 +296,7 @@ class _Harness:
                 session=_FakeGatewaySession(),
                 chat_service=chat_svc,
                 stop_anchor_id_factory=lambda: "stop-1",
+                turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
                 prompt_service=self.prompt_service,
                 prompt_bridge=self.bridge,
             )

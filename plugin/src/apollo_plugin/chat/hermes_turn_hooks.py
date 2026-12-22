@@ -107,6 +107,25 @@ def read_hermes_session_env(name: str) -> str | None:
     return raw if isinstance(raw, str) and raw else None
 
 
+class TurnHookHost(Protocol):
+    @property
+    def turn_hook_bridge(self) -> HermesTurnHookBridge: ...
+
+
+class LiveTurnHooks:
+    def __init__(self, bridge: HermesTurnHookBridge) -> None:
+        self._bridge = bridge
+
+    def attach(self, _native: object, adapter: TurnHookHost) -> None:
+        self._bridge = adapter.turn_hook_bridge
+
+    def forward(self, handler: Callable[..., None]) -> Callable[..., None]:
+        def _forward(**payload: object) -> None:
+            handler(self._bridge, **payload)
+
+        return _forward
+
+
 class HermesTurnHookBridge:
     def __init__(
         self,

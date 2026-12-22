@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Awaitable, Callable, Mapping, Sequence
 
+    from apollo_plugin.chat import hermes_turn_hooks
+
 _LOGGER = logging.getLogger(__name__)
 
 APOLLO_MAX_MESSAGE_LENGTH = chat_domain.MAX_MESSAGE_TEXT_BYTES
@@ -102,6 +104,7 @@ class PlatformAdapterRuntime:
     session: GatewaySessionController
     chat_service: chat_domain.ChatService
     stop_anchor_id_factory: Callable[[], str]
+    turn_hook_bridge: hermes_turn_hooks.HermesTurnHookBridge
     private_dir: pathlib.Path | None = None
     inbox: inbox_domain.InboxService | None = None
     prompt_service: prompts_domain.PromptService | None = None
@@ -233,6 +236,10 @@ class _ApolloAdapterCore:
         self._media_cleanup: dict[str, contextlib.ExitStack] = {}
         self._follow_ups: dict[tuple[str, str], asyncio.Future[str | None]] = {}
         self._processing: dict[str, _ProcessingTurn] = {}
+
+    @property
+    def turn_hook_bridge(self) -> hermes_turn_hooks.HermesTurnHookBridge:
+        return self._runtime.turn_hook_bridge
 
     async def connect(self) -> bool:
         connected = await self._runtime.session.connect(self._relay_url_override)
@@ -937,6 +944,10 @@ class _ApolloAdapterMixin:
     def authorization_is_upstream(self) -> bool:
         return True
 
+    @property
+    def turn_hook_bridge(self) -> hermes_turn_hooks.HermesTurnHookBridge:
+        return self._apollo_core.turn_hook_bridge
+
     def is_ready_for_dispatch(self) -> bool:
         return bool(self._running and self._message_handler is not None)
 
@@ -975,6 +986,7 @@ class _ApolloAdapterMixin:
         connected = await self._apollo_core.connect()
         self._running = connected
         if connected:
+            _call_optional(self, "_wire_plugin_handlers")
             _call_optional(self, "_mark_connected")
         return connected
 

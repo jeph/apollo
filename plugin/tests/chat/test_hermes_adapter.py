@@ -18,6 +18,7 @@ from apollo_plugin.chat import (
     event_broadcaster,
     hermes_persistence,
     hermes_platform_adapter,
+    hermes_turn_hooks,
 )
 from apollo_plugin.chat import domain as chat_domain
 
@@ -96,6 +97,7 @@ class _FakeBasePlatformAdapter:
         self.handled_events: list[_FakeMessageEvent] = []
         self.marked_connected = False
         self.marked_disconnected = False
+        self.handlers_wired = False
 
     def _source_session_key(self, source: _FakeSource) -> str:
         return f"apollo:dm:{source.chat_id}"
@@ -108,6 +110,10 @@ class _FakeBasePlatformAdapter:
 
     def set_message_handler(self, handler: object) -> None:
         self._message_handler = handler
+
+    def _wire_plugin_handlers(self, native: object = None) -> None:
+        del native
+        self.handlers_wired = True
 
     def _mark_connected(self) -> None:
         self.marked_connected = True
@@ -335,6 +341,7 @@ def _create_test_adapter(
             session=fake_session,
             chat_service=chat_service,
             stop_anchor_id_factory=_next_stop_anchor,
+            turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
             close_resources=_close,
         )
 
@@ -394,6 +401,13 @@ class TestHermesPlatformAdapter:
         assert adapter.marked_connected is True
         assert adapter.marked_disconnected is True
         assert closed_flag == [True]
+
+    def test_should_opt_in_to_hermes_plugin_rewiring_when_connected(self) -> None:
+        adapter, _, _, _ = _create_test_adapter()
+
+        asyncio.run(adapter.connect())
+
+        assert adapter.handlers_wired is True
 
     def test_should_dispatch_commands_and_emit_turn_and_reply_events(self) -> None:
         adapter, _, publisher, _ = _create_test_adapter()

@@ -11,6 +11,7 @@ from tests.chat import hermes_store
 
 import apollo_plugin
 from apollo_plugin import config as plugin_config
+from apollo_plugin.chat import activity, hermes_turn_hooks
 from apollo_plugin.lifecycle import domain, hermes_api
 from apollo_plugin.relay import domain as relay_domain
 
@@ -33,6 +34,7 @@ class FakeHermesContext:
         self.registered_platforms: list[dict[str, Any]] = []
         self.registered_cli_commands: list[dict[str, Any]] = []
         self.registered_hooks: list[tuple[str, Callable[..., object]]] = []
+        self.platform_handlers: dict[str, Callable[[object, Any], object]] = {}
 
     def on_unload(self, callback: Callable[[], None]) -> object:
         self.unload_callbacks.append(callback)
@@ -84,6 +86,14 @@ class FakeHermesContext:
         record = (hook_name, callback)
         self.registered_hooks.append(record)
         return record
+
+    def register_platform_handler(
+        self,
+        platform: str,
+        factory: Callable[[object, Any], object],
+    ) -> object:
+        self.platform_handlers[platform] = factory
+        return factory
 
 
 class TestPluginLifecycle:
@@ -247,6 +257,47 @@ class TestRegister:
             "on_interim_message",
             "on_tool_start",
             "post_tool_call",
+        ]
+
+    def test_should_send_tool_activity_to_the_connected_adapter_after_a_reload(
+        self,
+    ) -> None:
+        async def exercise() -> list[tuple[str, activity.ToolStartInput]]:
+            tool_starts: list[tuple[str, activity.ToolStartInput]] = []
+            sink: Any = types.SimpleNamespace(
+                on_tool_start=lambda *call: tool_starts.append(call)
+            )
+            connected_bridge = hermes_turn_hooks.HermesTurnHookBridge(
+                session_env_reader={
+                    "HERMES_SESSION_PLATFORM": "apollo",
+                    "HERMES_SESSION_CHAT_ID": "conv-1",
+                }.get
+            )
+            connected_bridge.bind(asyncio.get_running_loop(), sink)
+            connected_adapter = types.SimpleNamespace(turn_hook_bridge=connected_bridge)
+            reloaded = FakeHermesContext()
+            apollo_plugin.register(reloaded)
+
+            reloaded.platform_handlers["apollo"](None, connected_adapter)
+            dict(reloaded.registered_hooks)["on_tool_start"](
+                tool_name="mcp__notes__search",
+                tool_call_id="call-1",
+                turn_id="turn-1",
+                args={"query": "重庆"},
+            )
+            await asyncio.sleep(0)
+            return tool_starts
+
+        assert asyncio.run(exercise()) == [
+            (
+                "conv-1",
+                activity.ToolStartInput(
+                    tool_name="mcp__notes__search",
+                    tool_call_id="call-1",
+                    arguments='{"query": "重庆"}',
+                    turn_id="turn-1",
+                ),
+            )
         ]
 
     def test_should_route_hermes_home_delivery_to_the_inbox(

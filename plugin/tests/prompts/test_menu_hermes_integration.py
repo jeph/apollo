@@ -8,7 +8,11 @@ from typing import TYPE_CHECKING, Any
 from tests.chat import messages
 
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.chat import event_broadcaster, hermes_platform_adapter
+from apollo_plugin.chat import (
+    event_broadcaster,
+    hermes_platform_adapter,
+    hermes_turn_hooks,
+)
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 from apollo_plugin.prompts import rpc_adapter as prompts_rpc
@@ -332,6 +336,7 @@ async def _build_menu_harness() -> tuple[
             session=_FakeGatewaySession(),
             chat_service=chat_service,
             stop_anchor_id_factory=lambda: "stop-1",
+            turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
             prompt_service=prompt_service,
             prompt_bridge=prompt_bridge,
         )
