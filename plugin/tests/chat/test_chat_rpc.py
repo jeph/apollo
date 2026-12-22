@@ -300,6 +300,7 @@ def _build_rpc_harness(
         delta_batch_config=chat_domain.DeltaBatchConfig(
             interval=dt.timedelta(milliseconds=10),
             max_bytes=4096,
+            reply_hold_chars=0,
         ),
     )
     chat_ref.append(chat_service)

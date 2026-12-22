@@ -209,7 +209,11 @@ def _build_service(
             flush_scheduler=flush_scheduler,
             create_delta_filter=hermes_media.MediaDeltaFilter,
         ),
-        delta_batch_config=delta_batch_config,
+        delta_batch_config=(
+            delta_batch_config
+            if delta_batch_config is not None
+            else chat_domain.DeltaBatchConfig(reply_hold_chars=0)
+        ),
     )
     return service, store, disp, pub, log
 
@@ -865,6 +869,7 @@ class TestChatServiceStreamingAndStop:
                 scheduler=scheduler,
                 delta_batch_config=chat_domain.DeltaBatchConfig(
                     interval=dt.timedelta(milliseconds=40),
+                    reply_hold_chars=0,
                 ),
             )
             await service.on_turn_started("chat")
@@ -900,6 +905,7 @@ class TestChatServiceStreamingAndStop:
             delta_batch_config=chat_domain.DeltaBatchConfig(
                 interval=dt.timedelta(milliseconds=50),
                 max_bytes=12,
+                reply_hold_chars=0,
             ),
         )
 
@@ -1496,6 +1502,7 @@ class TestChatServiceTurnFailure:
                 clock=_clock,
                 flush_scheduler=scheduler,
             ),
+            delta_batch_config=chat_domain.DeltaBatchConfig(reply_hold_chars=0),
         )
         mid_turn_snapshot: list[chat_domain.ActiveTurnSnapshot] = []
 
@@ -1728,6 +1735,148 @@ def _thinking(
         duration_ms=duration_ms,
         text=text,
     )
+
+
+class TestChatServiceReplyHold:
+    def test_should_move_a_short_line_before_a_tool_to_activity_without_showing_it(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(
+            scheduler=scheduler, delta_batch_config=chat_domain.DeltaBatchConfig()
+        )
+
+        async def _scenario() -> None:
+            await service.on_turn_started("trip", client_message_id="msg-1")
+            service.on_stream_delta("trip", "I'll check your ", turn_id="t-1")
+            service.on_stream_delta("trip", "重庆 plans first.", turn_id="t-1")
+            await scheduler.run_delayed()
+            assert service.snapshot_active_turns()[0].accumulated_text == ""
+            service.on_stream_end("trip", finished=True, turn_id="t-1", iteration=1)
+            service.on_interim_message(
+                "trip", "I'll check your 重庆 plans first.", turn_id="t-1"
+            )
+            service.on_tool_start(
+                "trip",
+                activity.ToolStartInput(
+                    tool_name="calendar", tool_call_id="call-1", turn_id="t-1"
+                ),
+            )
+            await scheduler.run_immediate()
+            await scheduler.run_delayed()
+
+        asyncio.run(_scenario())
+
+        assert publisher.deltas == []
+        assert [(event.step.kind, event.step.text) for event in publisher.steps] == [
+            (activity.StepKind.THOUGHT, "I'll check your 重庆 plans first."),
+            (activity.StepKind.TOOL, None),
+        ]
+
+    def test_should_stream_the_whole_draft_once_it_outgrows_the_hold(self) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(
+            scheduler=scheduler,
+            delta_batch_config=chat_domain.DeltaBatchConfig(reply_hold_chars=5),
+        )
+
+        async def _scenario() -> None:
+            await service.on_turn_started("trip", client_message_id="msg-1")
+            service.on_stream_delta("trip", "Hello", turn_id="t-1")
+            await scheduler.run_delayed()
+            assert publisher.deltas == []
+            service.on_stream_delta("trip", ",", turn_id="t-1")
+            await scheduler.run_delayed()
+            service.on_stream_delta("trip", " Ana", turn_id="t-1")
+            await scheduler.run_delayed()
+
+        asyncio.run(_scenario())
+
+        assert [event.delta for event in publisher.deltas] == ["Hello,", " Ana"]
+
+    def test_should_deliver_a_reply_shorter_than_the_hold_as_its_final_message(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(
+            scheduler=scheduler, delta_batch_config=chat_domain.DeltaBatchConfig()
+        )
+
+        async def _scenario() -> None:
+            await service.on_turn_started("trip", client_message_id="msg-1")
+            service.on_stream_delta("trip", "Yes.", turn_id="t-1")
+            await scheduler.run_delayed()
+            await service.on_assistant_reply(
+                "trip", "Yes.", reply_to_client_message_id="msg-1"
+            )
+
+        asyncio.run(_scenario())
+
+        assert publisher.deltas == []
+        assert [event.content for event in publisher.messages] == ["Yes."]
+
+    def test_should_hold_the_next_draft_when_a_flush_was_queued_before_the_tool(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(
+            scheduler=scheduler,
+            delta_batch_config=chat_domain.DeltaBatchConfig(
+                max_bytes=30, reply_hold_chars=20
+            ),
+        )
+
+        async def _scenario() -> None:
+            await service.on_turn_started("trip", client_message_id="msg-1")
+            service.on_stream_delta("trip", "a" * 40, turn_id="t-1")
+            service.on_tool_start(
+                "trip",
+                activity.ToolStartInput(
+                    tool_name="calendar", tool_call_id="call-1", turn_id="t-1"
+                ),
+            )
+            service.on_stream_delta("trip", "Now the hotels.", turn_id="t-1")
+            await scheduler.run_immediate()
+
+        asyncio.run(_scenario())
+
+        assert publisher.deltas == []
+
+    def test_should_clear_a_failed_attempt_when_its_retry_goes_straight_to_a_tool(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(
+            scheduler=scheduler,
+            delta_batch_config=chat_domain.DeltaBatchConfig(reply_hold_chars=20),
+        )
+
+        async def _scenario() -> None:
+            await service.on_turn_started("trip", client_message_id="msg-1")
+            service.on_stream_delta("trip", "a" * 40, turn_id="t-1")
+            await scheduler.run_delayed()
+            service.on_stream_end(
+                "trip",
+                finished=False,
+                error="connection reset",
+                turn_id="t-1",
+                iteration=1,
+            )
+            service.on_stream_delta("trip", "Checking hotels.", turn_id="t-1")
+            service.on_tool_start(
+                "trip",
+                activity.ToolStartInput(
+                    tool_name="calendar", tool_call_id="call-1", turn_id="t-1"
+                ),
+            )
+            await scheduler.run_immediate()
+
+        asyncio.run(_scenario())
+
+        assert [(event.delta, event.reset) for event in publisher.deltas] == [
+            ("a" * 40, False),
+            ("", True),
+        ]
 
 
 class TestChatServiceReasoning:

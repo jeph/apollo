@@ -21,6 +21,7 @@ DEFAULT_DEDUP_RETENTION = dt.timedelta(days=7)
 DEFAULT_DELTA_BATCH_INTERVAL = dt.timedelta(milliseconds=64)
 
 DEFAULT_DELTA_BATCH_MAX_BYTES = 4096
+DEFAULT_REPLY_HOLD_CHARS = 200
 MAX_TURN_ERROR_LENGTH = activity.MAX_ERROR_MESSAGE_LENGTH
 DEFAULT_API_ERROR_MESSAGE = "API request failed"
 DEFAULT_STREAM_ERROR_MESSAGE = "Response stream interrupted"
@@ -259,6 +260,7 @@ class TurnLifecycleListener(Protocol):
 class DeltaBatchConfig:
     interval: dt.timedelta = DEFAULT_DELTA_BATCH_INTERVAL
     max_bytes: int = DEFAULT_DELTA_BATCH_MAX_BYTES
+    reply_hold_chars: int = DEFAULT_REPLY_HOLD_CHARS
 
 
 @dataclasses.dataclass(frozen=True)
@@ -312,6 +314,7 @@ class _ActiveTurnState:
     awaiting_guidance: bool = False
     reply: ChatMessageEvent | None = None
     filter_delta: Callable[[str], str] | None = None
+    draft_chars: int = 0
     emitted_chunks: list[str] = dataclasses.field(default_factory=list)
     pending_chunks: list[str] = dataclasses.field(default_factory=list)
     pending_bytes: int = 0
@@ -869,6 +872,9 @@ class ChatService:
                 return
         turn.pending_chunks.append(delta)
         turn.pending_bytes += len(delta.encode("utf-8"))
+        turn.draft_chars += len(delta)
+        if self._is_holding_draft(turn):
+            return
 
         if turn.pending_bytes >= self._delta_batch_config.max_bytes:
             self._cancel_flush_timer(turn)
@@ -1241,6 +1247,11 @@ class ChatService:
                 )
         return unconfirmed
 
+    def _is_holding_draft(self, turn: _ActiveTurnState) -> bool:
+        # Hermes streams the line a model writes before a tool call exactly like a
+        # reply, so a short draft stays hidden until it outgrows such a line.
+        return turn.draft_chars <= self._delta_batch_config.reply_hold_chars
+
     def _has_drainable_deltas(
         self,
         conversation_id: str,
@@ -1249,6 +1260,7 @@ class ChatService:
         return (
             self._active_turns.get(conversation_id) is turn
             and not turn.stream_sealed
+            and not self._is_holding_draft(turn)
             and bool(turn.pending_chunks)
         )
 
@@ -1452,10 +1464,7 @@ class ChatService:
         return turn
 
     def _discard_stream_buffer_for_retry(self, turn: _ActiveTurnState) -> None:
-        turn.filter_delta = None
-        self._cancel_flush_timer(turn)
-        turn.pending_chunks.clear()
-        turn.pending_bytes = 0
+        self._clear_pending_draft(turn)
         if turn.emitted_chunks:
             turn.emitted_chunks.clear()
             turn.reset_next_delta = True
@@ -1467,11 +1476,8 @@ class ChatService:
         *,
         now_ms: int,
     ) -> None:
-        self._cancel_flush_timer(turn)
-        turn.filter_delta = None
-        turn.pending_chunks.clear()
-        turn.pending_bytes = 0
-        if not turn.emitted_chunks:
+        self._clear_pending_draft(turn)
+        if not turn.emitted_chunks and not turn.reset_next_delta:
             return
         turn.emitted_chunks.clear()
         turn.reset_next_delta = False
@@ -1484,6 +1490,13 @@ class ChatService:
                 reset=True,
             ),
         )
+
+    def _clear_pending_draft(self, turn: _ActiveTurnState) -> None:
+        self._cancel_flush_timer(turn)
+        turn.filter_delta = None
+        turn.pending_chunks.clear()
+        turn.pending_bytes = 0
+        turn.draft_chars = 0
 
     def _clear_stream_failure_if_superseded(
         self,
