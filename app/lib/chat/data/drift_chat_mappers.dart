@@ -195,19 +195,23 @@ List<String> steeringPartsFromRow(MessageRow row) {
   return [for (final value in values) value as String];
 }
 
+String messageTextFromRow(MessageRow row) {
+  final parts = steeringPartsFromRow(row);
+  return parts.isEmpty ? row.content : parts.join('\n');
+}
+
 ChatMessage chatMessageFromRow(
   MessageRow row, {
   List<ActivityStep> steps = const [],
 }) {
-  final parts = steeringPartsFromRow(row);
   return ChatMessage(
     localId: row.localId,
     conversationId: row.conversationId,
     serverMessageId: row.serverMessageId,
     clientMessageId: row.clientMessageId,
     role: chatMessageRoleFromStorage(row.role),
-    content: parts.isEmpty ? row.content : parts.join('\n'),
-    steeringParts: parts,
+    content: messageTextFromRow(row),
+    steeringParts: steeringPartsFromRow(row),
     createdAt: fromUtcEpochMs(row.createdAtMs),
     steps: steps,
     attachments: decodeMessageAttachments(row.attachmentsJson),

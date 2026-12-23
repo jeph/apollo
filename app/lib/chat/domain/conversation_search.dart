@@ -12,19 +12,12 @@ final class ConversationSearch {
 
   bool get isEmpty => _query.isEmpty;
 
-  ConversationMatch match(String title, String? preview) {
-    final heading = title.toLowerCase();
-    if (heading.contains(_query)) return ConversationMatch.exact;
-    final message = preview?.toLowerCase();
-    if (message != null && message.contains(_query)) {
-      return ConversationMatch.exact;
-    }
-    if (!_canMatchTypos) return ConversationMatch.none;
-    if (_matchesPhrase(heading) ||
-        (message != null && message != heading && _matchesPhrase(message))) {
-      return ConversationMatch.similar;
-    }
-    return ConversationMatch.none;
+  ConversationMatch match(String text) {
+    final candidate = text.toLowerCase();
+    if (candidate.contains(_query)) return ConversationMatch.exact;
+    return _canMatchTypos && _matchesPhrase(candidate)
+        ? ConversationMatch.similar
+        : ConversationMatch.none;
   }
 
   bool _matchesPhrase(String text) {

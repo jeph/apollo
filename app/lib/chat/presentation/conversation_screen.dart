@@ -60,6 +60,8 @@ class ConversationScreen extends StatefulWidget {
     this.onTakeQueuedMessage,
     this.onTapLink,
     this.onBottomChanged,
+    this.focus,
+    this.isLocatingFocus = false,
     super.key,
   });
 
@@ -102,6 +104,8 @@ class ConversationScreen extends StatefulWidget {
       composerError: controller.composerError,
       pendingMessages: controller.activePendingMessages,
       onTakeQueuedMessage: controller.takeQueuedMessage,
+      focus: controller.focus,
+      isLocatingFocus: controller.isLocatingFocus,
     );
   }
 
@@ -134,13 +138,17 @@ class ConversationScreen extends StatefulWidget {
   final List<PendingChatMessage> pendingMessages;
   final TakeQueuedMessage? onTakeQueuedMessage;
   final ApolloMarkdownLinkHandler? onTapLink;
+  final MessageFocus? focus;
+  final bool isLocatingFocus;
 
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
 }
 
-class _ConversationScreenState extends State<ConversationScreen> {
+class _ConversationScreenState extends State<ConversationScreen>
+    with SingleTickerProviderStateMixin {
   static const double _loadOlderThreshold = 120;
+  static const _focusHighlightDuration = Duration(milliseconds: 2800);
 
   final _scrollController = ScrollController(keepScrollOffset: false);
   final ValueNotifier<bool> _showJumpButton = ValueNotifier(false);
@@ -149,6 +157,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final GlobalKey<State<StatefulWidget>> _timelineKey = GlobalKey();
   double? _loadingOffset;
   ChatActivePrompt? _interruptedPrompt;
+  late final AnimationController _focusFade;
 
   bool get _inOverlay => widget.onOpenMenu == null;
 
@@ -162,6 +171,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   void initState() {
     super.initState();
+    _focusFade = AnimationController(
+      vsync: this,
+      duration: _focusHighlightDuration,
+    );
+    if (widget.focus != null) _focusFade.forward();
     _showJumpButton.addListener(_reportPosition);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _reportPosition();
@@ -181,6 +195,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (switchedConversation) {
       _olderLoadInFlight = false;
       _loadingOffset = null;
+      return;
+    }
+    if (widget.focus != null && widget.focus != oldWidget.focus) {
+      _loadingOffset = null;
+      _focusFade.forward(from: 0);
       return;
     }
     if (oldWidget.timeline.isEmpty) return;
@@ -214,6 +233,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   void dispose() {
+    _focusFade.dispose();
     _scrollController.dispose();
     _showJumpButton.dispose();
     super.dispose();
@@ -329,6 +349,22 @@ class _ConversationScreenState extends State<ConversationScreen> {
     return accepted;
   }
 
+  bool _isFocused(ChatTimelineEntry entry) {
+    final focus = widget.focus;
+    return focus != null &&
+        entry is PersistedMessageEntry &&
+        entry.message.serverMessageId == focus.serverMessageId;
+  }
+
+  int? _focusIndex(_ConversationRows rows) {
+    final index = widget.timeline.lastIndexWhere(_isFocused);
+    if (index < 0) return null;
+    final entry = widget.timeline[index];
+    return rows.findIndex(
+      _MessageKey(entry.stableKey, widget.timeline.length - 1 - index),
+    );
+  }
+
   Widget _buildRow(_ConversationListRow row) {
     return switch (row) {
       _OlderHistoryRow() => const _OlderHistoryLoadingIndicator(),
@@ -368,6 +404,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ? null
             : widget.onRetryOutboxMessage,
         onTapLink: widget.onTapLink,
+        highlight: _isFocused(row.entry) ? _focusFade : null,
       ),
       _LiveActivityTailRow(:final steps, :final activePrompt, :final isFirst) =>
         Padding(
@@ -511,6 +548,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     double width, {
     required bool? sidebarOpen,
   }) {
+    if (widget.isLocatingFocus) {
+      return const Center(child: _OlderHistoryLoadingIndicator());
+    }
     final inset = ChatColumn.gutter(width) + 20;
     final key = switch (widget.timeline.firstOrNull) {
       PersistedMessageEntry(:final message) => _HistoryKey((
@@ -519,8 +559,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
       )),
       _ => null,
     };
+    final focus = widget.focus;
+    final listKey = focus == null ? key : ObjectKey(focus);
     final history = CustomScrollView(
-      key: key,
+      key: listKey,
       controller: _scrollController,
       reverse: true,
       slivers: [
@@ -529,8 +571,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
           sliver: SliverPadding(
             padding: EdgeInsets.fromLTRB(inset, _inOverlay ? 0 : 10, inset, 16),
             sliver: _HistoryList(
-              key: key,
+              key: listKey,
               rows: rows,
+              reveal: focus == null ? null : _focusIndex(rows),
               streamingOffset: _streamingOffset,
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
@@ -826,11 +869,13 @@ class _HistoryList extends SliverList {
   const new({
     required super.delegate,
     required this.rows,
+    required this.reveal,
     required this.streamingOffset,
     super.key,
   });
 
   final _ConversationRows rows;
+  final int? reveal;
   final ValueGetter<double> streamingOffset;
 
   @override
@@ -839,6 +884,7 @@ class _HistoryList extends SliverList {
       childManager: context as SliverMultiBoxAdaptorElement,
       streamingOffset: streamingOffset,
     );
+    if (reveal != null) return list..reveal = reveal;
     if (key == null) return list;
     final saved = PageStorage.maybeOf(context)
         ?.readState(context, identifier: key);
@@ -855,9 +901,17 @@ class _HistorySliver extends RenderSliverList {
 
   final ValueGetter<double> streamingOffset;
 
+  static const _revealMargin = 24.0;
+
   _ReadingPosition? _reading;
 
   (int?, double)? restore;
+  int? reveal;
+
+  @override
+  SliverConstraints get constraints => reveal == null
+      ? super.constraints
+      : super.constraints.copyWith(remainingCacheExtent: double.infinity);
 
   double _end(RenderBox child) => childScrollOffset(child)! + child.size.height;
 
@@ -924,6 +978,21 @@ class _HistorySliver extends RenderSliverList {
     return 0;
   }
 
+  void _reveal(int index) {
+    var child = lastChild;
+    while (child != null && indexOf(child) > index) {
+      child = childBefore(child);
+    }
+    reveal = null;
+    if (child == null) return;
+    final top = math.min(_end(child) + _revealMargin, geometry!.scrollExtent);
+    final pixels =
+        constraints.precedingScrollExtent +
+        top -
+        constraints.viewportMainAxisExtent;
+    if (pixels > 0) geometry = SliverGeometry(scrollOffsetCorrection: pixels);
+  }
+
   double _replyCorrection() {
     if (restore != null) return 0;
     final reply = firstChild;
@@ -985,6 +1054,10 @@ class _HistorySliver extends RenderSliverList {
       return;
     }
     super.performLayout();
+    if (reveal case final index?) {
+      _reveal(index);
+      return;
+    }
     if (restore case (final index, final offset)) {
       final correction = _restoreCorrection(index, offset);
       if (correction != 0) {
@@ -1227,12 +1300,14 @@ class _TimelineItem extends StatefulWidget {
     required this.showDaySeparator,
     this.onRetryOutboxMessage,
     this.onTapLink,
+    this.highlight,
     super.key,
   });
 
   final ChatTimelineEntry entry;
   final bool isFirst;
   final bool showDaySeparator;
+  final Animation<double>? highlight;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final ApolloMarkdownLinkHandler? onTapLink;
 
@@ -1272,11 +1347,49 @@ class _TimelineItemState extends State<_TimelineItem> {
                 ),
               ),
             ),
-          _content!,
+          if (widget.highlight case final highlight?)
+            CustomPaint(
+              painter: _FocusHighlightPainter(
+                progress: highlight,
+                color: context.apolloColors.wash,
+              ),
+              child: _content,
+            )
+          else
+            _content!,
         ],
       ),
     );
   }
+}
+
+class _FocusHighlightPainter extends CustomPainter {
+  new({required this.progress, required this.color}) : super(repaint: progress);
+
+  final Animation<double> progress;
+  final Color color;
+
+  static const _fade = Interval(0.6, 1, curve: Curves.easeOut);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final opacity = 1 - _fade.transform(progress.value);
+    if (opacity == 0) return;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 7,
+        ).inflateRect(Offset.zero & size),
+        const Radius.circular(14),
+      ),
+      Paint()..color = color.withValues(alpha: color.a * opacity),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FocusHighlightPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
 class _TimelineEntryWidget extends StatelessWidget {

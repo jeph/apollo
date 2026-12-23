@@ -1,5 +1,7 @@
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
@@ -397,6 +399,27 @@ RpcHistoryMessage historyMessageFromWire(HistoryMessageWire wire) {
   );
 }
 
+List<MessageMatch> messageMatchesFromWire(SearchResult wire) => [
+  for (final match in wire.matches)
+    MessageMatch(
+      conversationId: match.conversationId,
+      messageId: match.messageId,
+      role: switch (match.role) {
+        WireMessageRole.USER => ChatMessageRole.user,
+        WireMessageRole.ASSISTANT => ChatMessageRole.assistant,
+      },
+      sentAt: DateTime.fromMillisecondsSinceEpoch(
+        match.timestampMs,
+        isUtc: true,
+      ),
+      matchCount: match.matchCount,
+      snippet: [
+        for (final part in match.snippet)
+          SnippetPart(part.text, isMatch: part.matched),
+      ],
+    ),
+];
+
 RpcHistoryPage historyPageFromWire(HistoryResult wire) {
   return RpcHistoryPage(
     conversationId: wire.conversationId,
@@ -574,6 +597,9 @@ ApolloRpcException mapRpcErrorToDomain({
   if (errorData == null) {
     if (code == rpcErrorInvalidParams) {
       return InvalidRpcParamsException(details);
+    }
+    if (code == rpcErrorMethodNotFound) {
+      return GatewayUnavailableRpcException(details);
     }
     return RpcTransportException(details, errorCode: code);
   }

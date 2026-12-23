@@ -12,6 +12,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,6 +56,128 @@ void main() {
         expect(ids.length, equals(40));
       },
     );
+  });
+
+  group('Message search', () {
+    late TestChatStack stack;
+
+    IncomingChatMessage message(int id) => IncomingChatMessage(
+      conversationId: 'lease',
+      serverMessageId: id,
+      role: ChatMessageRole.assistant,
+      content: 'Notice $id',
+      createdAt: DateTime.utc(2026).add(Duration(minutes: id)),
+    );
+
+    MessageMatch match(int id) => MessageMatch(
+      conversationId: 'lease',
+      messageId: id,
+      role: ChatMessageRole.assistant,
+      sentAt: DateTime.utc(2026).add(Duration(minutes: id)),
+      matchCount: 1,
+      snippet: [
+        const SnippetPart('Notice', isMatch: true),
+        SnippetPart(' $id'),
+      ],
+    );
+
+    void serveHistory(int newest) {
+      stack.gatewayClient.onFetchHistory = (request) async {
+        final before = request.beforeId ?? newest + 1;
+        final first = max(1, before - request.limit!);
+        return ChatHistoryPage(
+          conversationId: 'lease',
+          unchanged: false,
+          messages: [for (var id = first; id < before; id++) message(id)],
+          hasMore: first > 1,
+          fingerprint: 'v2:$first',
+        );
+      };
+    }
+
+    setUp(() async {
+      stack = await TestChatStack.open();
+    });
+    tearDown(() => stack.dispose());
+
+    test('should search all of history while Hermes is connected', () async {
+      await stack.messages.upsert(message(9));
+      stack.gatewayClient.onSearch = (_) => [match(3)];
+      await stack.service.connect(_buildTarget());
+
+      final result = await stack.service.searchMessages('notice');
+
+      expect(result.isComplete, isTrue);
+      expect(result.matches, [match(3)]);
+    });
+
+    test('should search this device while Hermes is offline', () async {
+      await stack.messages.upsert(message(9));
+
+      final result = await stack.service.searchMessages('notice');
+
+      expect(result.isComplete, isFalse);
+      expect(result.matches, [match(9)]);
+      expect(stack.gatewayClient.searchQueries, isEmpty);
+    });
+
+    test('should search this device when Hermes cannot search', () async {
+      await stack.service.connect(_buildTarget());
+      await stack.messages.upsert(message(9));
+      stack.gatewayClient.searchError = const ChatGatewayUnavailableException(
+        'Method not found',
+      );
+
+      final result = await stack.service.searchMessages('notice');
+
+      expect(result.isComplete, isFalse);
+      expect(result.matches, [match(9)]);
+    });
+
+    test('should load an old message with the ones before it', () async {
+      await stack.service.connect(_buildTarget());
+      serveHistory(1000);
+
+      final start = await stack.service.loadHistoryAround('lease', 450);
+
+      expect(start?.content, 'Notice 441');
+      expect(
+        (await stack.messages.listByConversation('lease')).first.content,
+        'Notice 401',
+      );
+      expect(stack.gatewayClient.historyRequests, hasLength(3));
+    });
+
+    test('should give up on a message that is gone', () async {
+      await stack.service.connect(_buildTarget());
+      serveHistory(300);
+      final served = stack.gatewayClient.onFetchHistory!;
+      stack.gatewayClient.onFetchHistory = (request) async {
+        final page = await served(request);
+        return ChatHistoryPage(
+          conversationId: 'lease',
+          unchanged: false,
+          messages: [
+            for (final item in page.messages)
+              if (item.serverMessageId != 250) item,
+          ],
+          hasMore: page.hasMore,
+          fingerprint: page.fingerprint,
+        );
+      };
+
+      expect(await stack.service.loadHistoryAround('lease', 250), isNull);
+      expect(stack.gatewayClient.historyRequests, hasLength(1));
+    });
+
+    test('should give up when history stops loading', () async {
+      await stack.service.connect(_buildTarget());
+      stack.gatewayClient.historyError = const ChatGatewayUnavailableException(
+        'Relay closed',
+      );
+
+      expect(await stack.service.loadHistoryAround('lease', 5), isNull);
+    });
   });
 
   group('mergeConversationTimeline', () {

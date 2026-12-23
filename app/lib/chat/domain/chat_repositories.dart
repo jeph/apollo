@@ -1,6 +1,7 @@
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 
 abstract interface class ConversationRepository {
@@ -44,6 +45,8 @@ abstract interface class MessageRepository {
     int? beforeServerMessageId,
     int limit = defaultMessagePageSize,
   });
+
+  Future<List<MessageMatch>> search(String query);
 
   Future<ChatMessage> upsert(IncomingChatMessage message);
 

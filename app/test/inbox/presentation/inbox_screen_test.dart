@@ -316,7 +316,7 @@ void main() {
           ConversationsScreen(
             chatController: stack.controller,
             onOpenInbox: () => opened = true,
-            onSelectConversation: (_) {},
+            onSelectConversation: (_, {messageId}) {},
             onStartNewConversation: () {},
             onOpenSettings: () {},
           ),

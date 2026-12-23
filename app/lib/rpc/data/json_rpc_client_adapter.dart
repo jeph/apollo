@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/data/noise_stream_channel.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
@@ -429,6 +430,11 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       ).map(historyPageFromWire),
     );
   }
+
+  @override
+  Future<List<MessageMatch>> search(String query) => _callTyped(
+    WireRequest.search(SearchParams(query: query)).map(messageMatchesFromWire),
+  );
 
   @override
   Future<void> close() async {

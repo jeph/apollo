@@ -8,6 +8,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
@@ -15,6 +16,7 @@ import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
+import 'package:apollo/chat/presentation/message_search_controller.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +50,217 @@ Widget _buildShell({
 }
 
 void main() {
+  group('Message search', () {
+    late TestChatStack stack;
+    final field = find.descendant(
+      of: find.byType(ConversationsScreen),
+      matching: find.byType(TextField),
+    );
+
+    setUp(() async {
+      usePhoneSize();
+      stack = await TestChatStack.open();
+      final now = stack.clock.now();
+      stack.gatewayClient.syncedConversations = [
+        for (final (id, title, preview) in [
+          ('lease', 'Lease renewal', 'Anything else?'),
+          ('gym', 'Gym membership', 'See you there'),
+          ('notice', 'Notice board', 'Pinned'),
+        ])
+          ChatConversationSummary(
+            conversationId: id,
+            title: title,
+            latestMessageId: 200,
+            latestMessagePreview: preview,
+            createdAt: now,
+            updatedAt: now,
+          ),
+      ];
+      stack.gatewayClient
+        ..onFetchHistory = (request) async {
+          final before = request.beforeId ?? 201;
+          final first = before - request.limit! < 1
+              ? 1
+              : before - request.limit!;
+          return ChatHistoryPage(
+            conversationId: request.conversationId,
+            unchanged: false,
+            messages: [
+              for (var id = first; id < before; id++)
+                IncomingChatMessage(
+                  conversationId: request.conversationId,
+                  serverMessageId: id,
+                  role: id.isEven
+                      ? ChatMessageRole.assistant
+                      : ChatMessageRole.user,
+                  content: 'Message $id ${'words ' * (id % 40)}',
+                  createdAt: now.subtract(Duration(minutes: 200 - id)),
+                ),
+            ],
+            hasMore: first > 1,
+            fingerprint: 'v2:$first',
+          );
+        }
+        ..onSearch = (query) => [
+          MessageMatch(
+            conversationId: 'gym',
+            messageId: 40,
+            role: ChatMessageRole.user,
+            sentAt: now.subtract(const Duration(days: 40)),
+            matchCount: 1,
+            snippet: const [
+              SnippetPart('They want **two months** '),
+              SnippetPart('notice', isMatch: true),
+            ],
+          ),
+          MessageMatch(
+            conversationId: 'lease',
+            messageId: 60,
+            role: ChatMessageRole.assistant,
+            sentAt: now.subtract(const Duration(days: 60)),
+            matchCount: 3,
+            snippet: const [
+              SnippetPart('Your '),
+              SnippetPart('notice', isMatch: true),
+              SnippetPart(' period is 60 days'),
+            ],
+          ),
+          MessageMatch(
+            conversationId: 'not-synced-yet',
+            messageId: 1,
+            role: ChatMessageRole.user,
+            sentAt: now,
+            matchCount: 1,
+            snippet: const [SnippetPart('notice', isMatch: true)],
+          ),
+        ];
+    });
+    tearDown(() => stack.dispose());
+
+    Future<void> openList(WidgetTester tester) async {
+      await tester.pumpWidget(_buildShell(stack: stack));
+      await settleLiveStreams(tester);
+      await tester.tap(find.byTooltip('Conversations'));
+      await settleLiveStreams(tester);
+    }
+
+    Future<void> search(WidgetTester tester, String query) async {
+      await tester.enterText(field, query);
+      await tester.pump(messageSearchDelay);
+      await settleLiveStreams(tester);
+    }
+
+    testWidgets('should list title matches, then message matches', (
+      tester,
+    ) async {
+      await openList(tester);
+      await search(tester, 'notice');
+
+      final rows = [
+        'Notice board',
+        'Messages',
+        'Gym membership',
+        'You: They want two months notice',
+        'Lease renewal',
+        'Your notice period is 60 days',
+        '2 more in this chat',
+      ];
+      final tops = [
+        for (final text in rows)
+          tester.getTopLeft(find.text(text, findRichText: true)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      expect(find.textContaining('may be missing'), findsNothing);
+    });
+
+    testWidgets('should open a result at its message', (tester) async {
+      await openList(tester);
+      await search(tester, 'notice');
+      await tester.tap(find.text('Lease renewal'));
+      await settleLiveStreams(tester, settleAnimations: false);
+      await settleLiveStreams(tester);
+
+      final target = find.textContaining('Message 60 ', findRichText: true);
+      expect(stack.controller.activeConversationId, 'lease');
+      expect(target.hitTestable(), findsWidgets);
+      expect(tester.getTopLeft(target.first).dy, inInclusiveRange(60, 200));
+    });
+
+    testWidgets('should return to the message when picked again', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 844);
+      await tester.pumpWidget(_buildShell(stack: stack));
+      await settleLiveStreams(tester);
+      await search(tester, 'notice');
+      final row = find.byKey(const ValueKey('conversation-row-lease'));
+      final target = find.textContaining('Message 60 ', findRichText: true);
+      await tester.tap(row);
+      await settleLiveStreams(tester);
+      await settleLiveStreams(tester);
+      final opened = tester.getTopLeft(target.first);
+      await tester.tap(find.byTooltip('Jump to bottom'));
+      await settleLiveStreams(tester);
+      expect(target.hitTestable(), findsNothing);
+
+      await tester.tap(row);
+      await settleLiveStreams(tester);
+
+      expect(tester.getTopLeft(target.first), opened);
+    });
+
+    testWidgets('should say when only this device was searched', (
+      tester,
+    ) async {
+      await openList(tester);
+      await tester.runAsync(
+        () => stack.messages.upsert(
+          IncomingChatMessage(
+            conversationId: 'gym',
+            serverMessageId: 201,
+            role: ChatMessageRole.user,
+            content: 'Cancel with notice',
+            createdAt: stack.clock.now(),
+          ),
+        ),
+      );
+      await tester.runAsync(stack.gatewayClient.disconnect);
+      await settleLiveStreams(tester);
+      await search(tester, 'cancel');
+
+      expect(
+        find.text('Hermes is offline. Older messages may be missing.'),
+        findsOneWidget,
+      );
+      expect(find.text('Messages on this device'), findsOneWidget);
+      expect(
+        find.text('You: Cancel with notice', findRichText: true),
+        findsOneWidget,
+      );
+
+      await search(tester, 'zebra');
+      expect(find.text('No matching conversations'), findsOneWidget);
+      expect(
+        find.text('Hermes is offline. Older messages may be missing.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('should not claim there are no matches while searching', (
+      tester,
+    ) async {
+      stack.gatewayClient.onSearch = (_) => const [];
+      await openList(tester);
+      await tester.enterText(field, 'zebra');
+      await tester.pump();
+      expect(find.text('No matching conversations'), findsNothing);
+
+      await tester.pump(messageSearchDelay);
+      await settleLiveStreams(tester);
+      expect(find.text('No matching conversations'), findsOneWidget);
+    });
+  });
+
   group('Chat navigation and resizing', () {
     late TestChatStack stack;
     final halfTransition = ChatWorkspace.sidebarDuration ~/ 2;
@@ -1612,7 +1825,8 @@ void main() {
         expect(find.text('Lease renewal questions'), findsNothing);
 
         await tester.enterText(find.byType(TextField), 'does-not-exist');
-        await tester.pump();
+        await tester.pump(messageSearchDelay);
+        await settleLiveStreams(tester, settleAnimations: false);
         expect(find.text('No matching conversations'), findsOneWidget);
 
         await tester.tap(find.byTooltip('Clear search'));

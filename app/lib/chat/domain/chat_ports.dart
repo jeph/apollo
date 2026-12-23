@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
@@ -828,6 +829,8 @@ abstract interface class ChatGatewayClient {
     int? limit,
     String? fingerprint,
   });
+
+  Future<List<MessageMatch>> searchMessages(String query);
 
   Future<void> disconnect();
 }

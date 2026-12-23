@@ -837,7 +837,7 @@ void main() {
           _wrapTestApp(
             ConversationsScreen(
               chatController: stack.controller,
-              onSelectConversation: (_) {},
+              onSelectConversation: (_, {messageId}) {},
               onStartNewConversation: () {},
               onOpenSettings: () {},
             ),

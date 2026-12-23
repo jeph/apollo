@@ -13,6 +13,7 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
@@ -272,6 +273,9 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   Future<ChatSyncSnapshot> Function(int, String?, List<String>, int?)? onSync;
   ChatException? commandsError;
   ChatException? renameError;
+  ChatException? searchError;
+  FutureOr<List<MessageMatch>> Function(String query)? onSearch;
+  final List<String> searchQueries = [];
   ChatException? deleteError;
   ChatException? historyError;
   HistoryFetchHandler? onFetchHistory;
@@ -638,6 +642,13 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
       hasMore: false,
       fingerprint: fingerprint ?? 'v1:empty',
     );
+  }
+
+  @override
+  Future<List<MessageMatch>> searchMessages(String query) async {
+    searchQueries.add(query);
+    if (searchError case final error?) throw error;
+    return await onSearch?.call(query) ?? const [];
   }
 
   @override

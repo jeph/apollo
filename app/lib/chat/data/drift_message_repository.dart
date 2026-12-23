@@ -4,6 +4,7 @@ import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
@@ -118,6 +119,47 @@ final class DriftMessageRepository implements MessageRepository {
       return await _withSteps(descendingRows.reversed);
     });
   }
+
+  @override
+  Future<List<MessageMatch>> search(String query) async {
+    final words = WordQuery(query);
+    if (words.terms.isEmpty) return const [];
+    final messages = _db.messagesTable;
+    final candidates = _db.select(messages)
+      ..where(
+        (table) => Expression.and([
+          table.serverMessageId.isNotNull(),
+          for (final term in words.terms)
+            if (_ascii.hasMatch(term)) table.content.contains(term),
+        ]),
+      )
+      ..orderBy([(table) => OrderingTerm.desc(table.serverMessageId)]);
+    final newest = <String, (MessageRow, String)>{};
+    final counts = <String, int>{};
+    for (final row in await candidates.get()) {
+      final text = messageTextFromRow(row);
+      if (!words.matches(text)) continue;
+      final id = row.conversationId;
+      if (newest.length == maxConversationMatches && !newest.containsKey(id)) {
+        continue;
+      }
+      newest[id] ??= (row, text);
+      counts[id] = (counts[id] ?? 0) + 1;
+    }
+    return [
+      for (final MapEntry(key: id, value: (row, text)) in newest.entries)
+        MessageMatch(
+          conversationId: id,
+          messageId: row.serverMessageId!,
+          role: chatMessageRoleFromStorage(row.role),
+          sentAt: fromUtcEpochMs(row.createdAtMs),
+          matchCount: counts[id]!,
+          snippet: words.excerpt(text),
+        ),
+    ];
+  }
+
+  static final _ascii = RegExp(r'^[\x00-\x7F]+$');
 
   @override
   Future<ChatMessage> upsert(IncomingChatMessage message) {

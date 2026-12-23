@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
@@ -95,6 +96,8 @@ abstract interface class ApolloRpcClient {
     int? limit,
     String? fingerprint,
   });
+
+  Future<List<MessageMatch>> search(String query);
 
   Stream<RpcServerEvent> get events;
 

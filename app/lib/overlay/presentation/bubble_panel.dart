@@ -26,7 +26,7 @@ class BubblePanel extends StatelessWidget {
   final GlobalKey panelKey;
   final bool switcher;
   final bool animateSelection;
-  final ValueChanged<String?> onSelect;
+  final void Function(String? id, {int? messageId}) onSelect;
   final VoidCallback onOpenInbox;
   final VoidCallback onDismiss;
   final VoidCallback onLayout;

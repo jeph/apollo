@@ -9,6 +9,7 @@ import 'package:apollo/chat/data/drift_outbox_repository.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -347,6 +348,103 @@ void main() {
       expect(conv!.latestMessageId, equals(2));
       expect(conv.lastReadMessageId, equals(4));
       expect(conv.latestMessagePreview, equals('Compacted summary'));
+    });
+  });
+
+  group('DriftMessageRepository search', () {
+    IncomingChatMessage message(
+      String conversationId,
+      int id,
+      String content, {
+      List<String> steeringParts = const [],
+    }) => IncomingChatMessage(
+      conversationId: conversationId,
+      serverMessageId: id,
+      role: steeringParts.isEmpty
+          ? ChatMessageRole.assistant
+          : ChatMessageRole.user,
+      content: content,
+      steeringParts: steeringParts,
+      createdAt: _utc(id),
+    );
+
+    test('should show each chat once at its newest match', () async {
+      await messages.upsertAll([
+        message('lease', 1, 'Your notice period is 30 days.'),
+        message('lease', 2, 'The notice period is now 60 days.'),
+        message('lease', 3, 'Anything else?'),
+        message('gym', 4, 'They want notice before the next period.'),
+      ]);
+
+      expect(await messages.search('notice period'), [
+        MessageMatch(
+          conversationId: 'gym',
+          messageId: 4,
+          role: ChatMessageRole.assistant,
+          sentAt: _utc(4),
+          matchCount: 1,
+          snippet: const [
+            SnippetPart('They want '),
+            SnippetPart('notice', isMatch: true),
+            SnippetPart(' before the next '),
+            SnippetPart('period', isMatch: true),
+            SnippetPart('.'),
+          ],
+        ),
+        MessageMatch(
+          conversationId: 'lease',
+          messageId: 2,
+          role: ChatMessageRole.assistant,
+          sentAt: _utc(2),
+          matchCount: 2,
+          snippet: const [
+            SnippetPart('The '),
+            SnippetPart('notice period', isMatch: true),
+            SnippetPart(' is now 60 days.'),
+          ],
+        ),
+      ]);
+    });
+
+    for (final (query, found) in [
+      ('ÉCLAIR', ['bakery']),
+      ('100%', ['sale']),
+      ('second', ['steered']),
+      ('n', <String>[]),
+      ('%', <String>[]),
+      ("' OR 1=1 --", <String>[]),
+    ]) {
+      test('should find $found for "$query"', () async {
+        await messages.upsertAll([
+          message('bakery', 1, 'One éclair please'),
+          message('sale', 2, '100% off'),
+          message(
+            'steered',
+            3,
+            'First\nSecond',
+            steeringParts: ['First', 'Second'],
+          ),
+        ]);
+
+        final matches = await messages.search(query);
+
+        expect([for (final match in matches) match.conversationId], found);
+      });
+    }
+
+    test('should return the newest chats when many match', () async {
+      await messages.upsertAll([
+        for (var id = 1; id <= maxConversationMatches + 5; id++)
+          message('chat-$id', id, 'needle'),
+      ]);
+
+      final matches = await messages.search('needle');
+
+      expect(matches, hasLength(maxConversationMatches));
+      expect(
+        matches.first.conversationId,
+        'chat-${maxConversationMatches + 5}',
+      );
     });
   });
 

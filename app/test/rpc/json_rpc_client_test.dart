@@ -8,6 +8,7 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
@@ -148,6 +149,58 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
 }
 
 void main() {
+  group('Message search', () {
+    test('should map matches from Hermes', () async {
+      final connected = await _connectChat((peer) {
+        peer.registerMethod('search', (json_rpc_2.Parameters params) {
+          expect(params.asMap, {'query': 'notice 🇵🇹'});
+          return {
+            'matches': [
+              {
+                'conversation_id': 'lease',
+                'message_id': 7,
+                'role': 'user',
+                'timestamp_ms': 1700000000000,
+                'match_count': 3,
+                'snippet': [
+                  {'text': 'The ', 'matched': false},
+                  {'text': 'notice', 'matched': true},
+                ],
+              },
+            ],
+          };
+        });
+      });
+
+      expect(await connected.client.searchMessages('notice 🇵🇹'), [
+        MessageMatch(
+          conversationId: 'lease',
+          messageId: 7,
+          role: ChatMessageRole.user,
+          sentAt: DateTime.utc(2023, 11, 14, 22, 13, 20),
+          matchCount: 3,
+          snippet: const [
+            SnippetPart('The '),
+            SnippetPart('notice', isMatch: true),
+          ],
+        ),
+      ]);
+    });
+
+    test('should stay connected to a plugin without search', () async {
+      final connected = await _connectChat((_) {});
+
+      await expectLater(
+        connected.client.searchMessages('notice'),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+      expect(
+        connected.client.connectionState,
+        ChatGatewayConnectionState.connected,
+      );
+    });
+  });
+
   group('Shared reads over Noise', () {
     test('should report a failed read when the method is missing', () async {
       final gateway = await _connectChat((_) {});

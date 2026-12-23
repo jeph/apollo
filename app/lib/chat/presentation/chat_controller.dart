@@ -9,6 +9,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
@@ -61,6 +62,12 @@ final class ChatPage {
 
   Object? get _draftId => conversationId ?? reply?.cardId;
   bool get _isNew => _draftId == null && !inbox;
+}
+
+final class MessageFocus {
+  new(this.serverMessageId);
+
+  final int serverMessageId;
 }
 
 final class LoadedConversation {
@@ -289,6 +296,8 @@ final class ChatController extends ChangeNotifier {
   List<ChatMessage> _activeMessages = const [];
   bool _hasOlderCachedMessages = false;
   bool _isRevealingOlderMessages = false;
+  MessageFocus? _pendingFocus;
+  MessageFocus? _focus;
   final _recentThreads = <String, MessageWindow>{};
   final _readingPlaces = <String, ChatMessage>{};
   List<ChatMessage> _pendingRecordedMessages = const [];
@@ -316,6 +325,13 @@ final class ChatController extends ChangeNotifier {
   Iterable<ChatPage> get previousPages => _history ?? const [];
 
   bool get showingInbox => _page.inbox;
+
+  MessageFocus? get focus => _focus;
+
+  bool get isLocatingFocus => _pendingFocus != null;
+
+  Future<MessageSearchResult> searchMessages(String query) =>
+      _service.searchMessages(query);
 
   InboxCard? get activeInboxCard =>
       _page.reply ?? _threadCards[_activeConversationId];
@@ -573,10 +589,37 @@ final class ChatController extends ChangeNotifier {
     _push(ChatPage._());
   }
 
-  void openConversation(String conversationId) {
+  void openConversation(String conversationId, {int? messageId}) {
     final id = validateConversationId(conversationId);
-    if (_activeConversationId == id) return;
-    _push(ChatPage._(conversationId: id));
+    if (_activeConversationId != id) _push(ChatPage._(conversationId: id));
+    if (messageId != null) unawaited(_focusMessage(id, messageId));
+  }
+
+  Future<void> _focusMessage(String conversationId, int messageId) async {
+    final focus = MessageFocus(messageId);
+    if (_activeMessages.any((item) => item.serverMessageId == messageId)) {
+      _pendingFocus = null;
+      _focus = focus;
+      _watchMessages(
+        conversationId,
+        reachingBackTo: _activeMessages.firstWhere(
+          (item) => item.serverMessageId != null,
+        ),
+      );
+      _notify(pane: true);
+      return;
+    }
+    _pendingFocus = focus;
+    _focus = null;
+    _notify(pane: true);
+    final start = await _service.loadHistoryAround(conversationId, messageId);
+    if (_isDisposed || _pendingFocus != focus) return;
+    if (start == null) {
+      _pendingFocus = null;
+      _notify(pane: true);
+      return;
+    }
+    _watchMessages(conversationId, reachingBackTo: start, focus: focus);
   }
 
   Map<String, ChatPage> get drafts => {
@@ -733,6 +776,7 @@ final class ChatController extends ChangeNotifier {
     String conversationId, {
     int atLeast = 0,
     ChatMessage? reachingBackTo,
+    MessageFocus? focus,
   }) {
     unawaited(_activeMessagesSub?.cancel());
     _activeMessagesSub = _service
@@ -745,6 +789,10 @@ final class ChatController extends ChangeNotifier {
           _activeMessages = window.messages;
           _hasOlderCachedMessages = window.hasOlder;
           _isRevealingOlderMessages = false;
+          if (focus != null && _pendingFocus == focus) {
+            _pendingFocus = null;
+            _focus = focus;
+          }
           _prunePendingRecordedMessages();
           _rebuildTimeline();
           _notify(pane: true);
@@ -1120,6 +1168,8 @@ final class ChatController extends ChangeNotifier {
     _activeMessages = const [];
     _hasOlderCachedMessages = false;
     _isRevealingOlderMessages = false;
+    _pendingFocus = null;
+    _focus = null;
     _pendingRecordedMessages = const [];
     _activeOutbox = const [];
     _activeTimeline = const [];

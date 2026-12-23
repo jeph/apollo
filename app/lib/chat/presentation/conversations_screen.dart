@@ -9,7 +9,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
-import 'package:apollo/chat/domain/conversation_search.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
@@ -17,6 +17,9 @@ import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_header_icons.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
+import 'package:apollo/chat/presentation/conversation_search_results.dart';
+import 'package:apollo/chat/presentation/message_search_controller.dart';
+import 'package:apollo/chat/presentation/search_result_text.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
@@ -33,6 +36,11 @@ typedef RenameConversationCallback = Future<String?> Function(
 typedef DeleteConversationCallback = Future<String?> Function(
   String conversationId,
 );
+
+typedef SelectConversationCallback = void Function(
+  String conversationId, {
+  int? messageId,
+});
 
 enum ConversationListLayout { page, sidebar, overlay }
 
@@ -52,7 +60,7 @@ class ConversationsScreen extends StatefulWidget {
 
   final ChatController chatController;
   final bool bubble;
-  final ValueChanged<String> onSelectConversation;
+  final SelectConversationCallback onSelectConversation;
   final VoidCallback? onOpenInbox;
   final FocusNode? searchFocus;
   final VoidCallback? onCloseMenu;
@@ -69,15 +77,41 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey<State<StatefulWidget>> _controlsKey = GlobalKey();
   String _searchQuery = '';
+  late final MessageSearchController _messageSearch;
+  late bool _isConnected;
 
   @override
   void initState() {
     super.initState();
     _searchController.addListener(_handleSearchChanged);
+    _messageSearch = MessageSearchController(
+      (query) => widget.chatController.searchMessages(query),
+    );
+    _isConnected = widget.chatController.connectionSnapshot.isConnected;
+    widget.chatController.conversationListChanges.addListener(
+      _handleConnectionChanged,
+    );
+  }
+
+  @override
+  void didUpdateWidget(ConversationsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chatController == widget.chatController) return;
+    oldWidget.chatController.conversationListChanges.removeListener(
+      _handleConnectionChanged,
+    );
+    widget.chatController.conversationListChanges.addListener(
+      _handleConnectionChanged,
+    );
+    _handleConnectionChanged();
   }
 
   @override
   void dispose() {
+    widget.chatController.conversationListChanges.removeListener(
+      _handleConnectionChanged,
+    );
+    _messageSearch.dispose();
     _searchController
       ..removeListener(_handleSearchChanged)
       ..dispose();
@@ -88,7 +122,15 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final nextQuery = _searchController.text;
     if (nextQuery != _searchQuery) {
       setState(() => _searchQuery = nextQuery);
+      _messageSearch.updateQuery(nextQuery);
     }
+  }
+
+  void _handleConnectionChanged() {
+    final isConnected = widget.chatController.connectionSnapshot.isConnected;
+    if (isConnected == _isConnected) return;
+    _isConnected = isConnected;
+    _messageSearch.refresh();
   }
 
   void _clearSearch() {
@@ -164,27 +206,70 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
   }
 
-  List<Conversation> _filterConversations(List<Conversation> conversations) {
-    final search = ConversationSearch(_searchQuery);
-    if (search.isEmpty) return conversations;
-
-    final exact = <Conversation>[];
-    final similar = <Conversation>[];
-    for (final conversation in conversations) {
-      final match = search.match(
-        resolveConversationDisplayTitle(conversation),
-        conversation.latestMessagePreview,
-      );
-      switch (match) {
-        case ConversationMatch.exact:
-          exact.add(conversation);
-        case ConversationMatch.similar:
-          similar.add(conversation);
-        case ConversationMatch.none:
-          continue;
-      }
+  List<_ConversationListEntry> _listEntries({
+    required List<Conversation> conversations,
+    required DateTime now,
+  }) {
+    if (_searchQuery.trim().isEmpty) {
+      return [
+        for (final section in groupConversationsByDate(conversations, now: now))
+          ..._section(section.label, section.conversations),
+      ];
     }
-    return exact..addAll(similar);
+    final searched = _messageSearch.result;
+    final results = ConversationSearchResults.from(
+      query: _searchQuery,
+      conversations: conversations,
+      matches: searched?.matches ?? const [],
+    );
+    final isPartial = searched != null && !searched.isComplete;
+    final words = WordQuery(_searchQuery);
+    return [
+      if (isPartial && !results.isEmpty)
+        _PartialSearchEntry(isOffline: !_isConnected),
+      ..._section('Conversations', results.byTitle, words, results.matchIn),
+      ..._section(
+        isPartial ? 'Messages on this device' : 'Messages',
+        results.byMessage,
+        words,
+        results.matchIn,
+      ),
+    ];
+  }
+
+  Iterable<_ConversationListEntry> _section(
+    String label,
+    List<Conversation> conversations, [
+    WordQuery? words,
+    MessageMatch? Function(Conversation)? matchIn,
+  ]) sync* {
+    if (conversations.isEmpty) return;
+    yield _SectionHeaderEntry(label);
+    for (final conversation in conversations) {
+      yield _ConversationTileEntry(
+        conversation,
+        words: words,
+        match: matchIn?.call(conversation),
+      );
+    }
+  }
+
+  Widget _emptyMessage(List<Conversation> conversations) {
+    if (conversations.isEmpty) {
+      return _EmptyConversationsMessage(
+        onStartNewConversation: widget.onStartNewConversation,
+      );
+    }
+    final searched = _messageSearch.result;
+    if (_messageSearch.isSearching || searched == null) {
+      return const _SearchingIndicator();
+    }
+    return _NoSearchMatchesView(
+      query: _searchQuery.trim(),
+      warning: searched.isComplete
+          ? null
+          : _partialSearchWarning(!_isConnected),
+    );
   }
 
   @override
@@ -194,12 +279,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       body: SafeArea(
         bottom: false,
         child: VisibleChatBuilder(
-          listenable: widget.chatController.conversationListChanges,
+          listenable: Listenable.merge([
+            widget.chatController.conversationListChanges,
+            _messageSearch,
+          ]),
           builder: (context) {
             final allConversations = widget.chatController.conversations;
-            final filtered = _filterConversations(allConversations);
             final now = widget.chatController.now();
-            final sections = groupConversationsByDate(filtered, now: now);
 
             final controls = Column(
               key: _controlsKey,
@@ -232,7 +318,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             );
             final content = _buildContent(
               allConversations: allConversations,
-              sections: sections,
+              items: _listEntries(conversations: allConversations, now: now),
               now: now,
             );
             return _buildLayout(controls, content);
@@ -281,15 +367,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   Widget _buildContent({
     required List<Conversation> allConversations,
-    required List<ConversationDateSection> sections,
+    required List<_ConversationListEntry> items,
     required DateTime now,
   }) {
-    if (sections.isEmpty) {
-      final message = allConversations.isEmpty
-          ? _EmptyConversationsMessage(
-              onStartNewConversation: widget.onStartNewConversation,
-            )
-          : _NoSearchMatchesView(query: _searchQuery.trim());
+    if (items.isEmpty) {
+      final message = _emptyMessage(allConversations);
       return SliverLayoutBuilder(
         builder: (_, constraints) {
           final remaining =
@@ -315,13 +397,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         ? 10.0
         : 24.0;
     final activeId = widget.chatController.activeConversationId;
-    final items = <_ConversationListEntry>[
-      for (final section in sections) ...[
-        _SectionHeaderEntry(section.label),
-        for (final conversation in section.conversations)
-          _ConversationTileEntry(conversation),
-      ],
-    ];
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(
         inset,
@@ -344,34 +419,48 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   : ApolloTypography.sectionLabel(colors),
             ),
           ),
-          _ConversationTileEntry(:final conversation) => _ConversationListTile(
-            key: ValueKey<String>('conversation-row-${conversation.id}'),
-            visibility: widget.chatController.visibility,
-            bubble: widget.bubble,
-            conversation: conversation,
-            now: now,
-            selected: sidebar ? activeId == conversation.id : null,
-            isUnread: widget.chatController.isConversationUnread(
-              conversation.id,
-            ),
-            activePrompt: widget.chatController.activePromptFor(
-              conversation.id,
-            ),
-            isWorking: widget.chatController.isConversationWorking(
-              conversation.id,
-            ),
-            streamingText: widget.chatController.streamingTextFor(
-              conversation.id,
-            ),
-            liveActivitySteps: widget.chatController.liveActivityStepsFor(
-              conversation.id,
-            ),
-            onTap: () => widget.onSelectConversation(conversation.id),
-            onOpenActions: () =>
-                unawaited(_openConversationActions(conversation)),
-            onRename: () => unawaited(_openRenameDialog(conversation)),
-            onDelete: () => unawaited(_openDeleteDialog(conversation)),
+          _PartialSearchEntry(:final isOffline) => Padding(
+            padding: EdgeInsets.only(top: isDesktop ? 14 : 16),
+            child: _PartialSearchNotice(isOffline: isOffline),
           ),
+          _ConversationTileEntry(
+            :final conversation,
+            :final words,
+            :final match,
+          ) =>
+            _ConversationListTile(
+              key: ValueKey<String>('conversation-row-${conversation.id}'),
+              visibility: widget.chatController.visibility,
+              bubble: widget.bubble,
+              conversation: conversation,
+              words: words,
+              match: match,
+              now: now,
+              selected: sidebar ? activeId == conversation.id : null,
+              isUnread: widget.chatController.isConversationUnread(
+                conversation.id,
+              ),
+              activePrompt: widget.chatController.activePromptFor(
+                conversation.id,
+              ),
+              isWorking: widget.chatController.isConversationWorking(
+                conversation.id,
+              ),
+              streamingText: widget.chatController.streamingTextFor(
+                conversation.id,
+              ),
+              liveActivitySteps: widget.chatController.liveActivityStepsFor(
+                conversation.id,
+              ),
+              onTap: () => widget.onSelectConversation(
+                conversation.id,
+                messageId: match?.messageId,
+              ),
+              onOpenActions: () =>
+                  unawaited(_openConversationActions(conversation)),
+              onRename: () => unawaited(_openRenameDialog(conversation)),
+              onDelete: () => unawaited(_openDeleteDialog(conversation)),
+            ),
         },
       ),
     );
@@ -389,9 +478,17 @@ final class _SectionHeaderEntry extends _ConversationListEntry {
 }
 
 final class _ConversationTileEntry extends _ConversationListEntry {
-  const new(this.conversation);
+  const new(this.conversation, {this.words, this.match});
 
   final Conversation conversation;
+  final WordQuery? words;
+  final MessageMatch? match;
+}
+
+final class _PartialSearchEntry extends _ConversationListEntry {
+  const new({required this.isOffline});
+
+  final bool isOffline;
 }
 
 enum _ConversationAction { rename, delete }
@@ -833,9 +930,13 @@ class _ConversationListTile extends StatelessWidget {
     required this.onDelete,
     this.streamingText,
     this.liveActivitySteps = const [],
+    this.words,
+    this.match,
     super.key,
   });
 
+  final WordQuery? words;
+  final MessageMatch? match;
   final ChatVisibility visibility;
   final bool bubble;
   final Conversation conversation;
@@ -852,6 +953,7 @@ class _ConversationListTile extends StatelessWidget {
   final VoidCallback onDelete;
 
   Widget? _buildPreview(ChatActivePrompt? prompt) {
+    if (match case final match?) return MessageMatchSnippet(match: match);
     if (prompt != null) {
       return _ConversationPreviewLine(
         text: formatActivePromptLiveLabel(prompt),
@@ -893,6 +995,9 @@ class _ConversationListTile extends StatelessWidget {
     if (title == null || title.isEmpty) {
       return null;
     }
+    if (words case final words?) {
+      return HighlightedPreview(text: preview, words: words);
+    }
     return _ConversationPreviewLine(text: preview, isUnread: isUnread);
   }
 
@@ -902,7 +1007,7 @@ class _ConversationListTile extends StatelessWidget {
         ? activePrompt
         : null;
     final timestamp = formatConversationListTimestamp(
-      conversation.updatedAt,
+      match?.sentAt ?? conversation.updatedAt,
       now: now,
     );
 
@@ -943,6 +1048,7 @@ class _ConversationListTile extends StatelessWidget {
             ),
             child: _ConversationTileContent(
               conversation: conversation,
+              words: words,
               preview: _buildPreview(prompt),
               timestamp: timestamp,
               isWorking: showWorking,
@@ -969,9 +1075,11 @@ class _ConversationTileContent extends StatelessWidget {
     required this.timestamp,
     required this.isWorking,
     required this.isUnread,
+    this.words,
   });
 
   final Conversation conversation;
+  final WordQuery? words;
   final Widget? preview;
   final String timestamp;
   final bool isWorking;
@@ -986,6 +1094,18 @@ class _ConversationTileContent extends StatelessWidget {
   }
 
   Widget _details(ApolloColors colors) {
+    final style = ApolloTypography.body(colors).copyWith(
+      fontSize: isDesktop ? 14 : null,
+      fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
+      height: isDesktop ? 1.5 : 22 / 16,
+    );
+    final title = switch (words) {
+      null => ConversationPreview.title(conversation, style: style),
+      final words => HighlightedText(
+        parts: words.highlight(resolveConversationDisplayTitle(conversation)),
+        style: style,
+      ),
+    };
     return Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
@@ -994,14 +1114,7 @@ class _ConversationTileContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ConversationPreview.title(
-                conversation,
-                style: ApolloTypography.body(colors).copyWith(
-                  fontSize: isDesktop ? 14 : null,
-                  fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
-                  height: isDesktop ? 1.5 : 22 / 16,
-                ),
-              ),
+              title,
               if (preview case final line?) ...[
                 const SizedBox(height: 1),
                 line,
@@ -1160,10 +1273,64 @@ class _EmptyConversationsMessage extends StatelessWidget {
   }
 }
 
+String _partialSearchWarning(bool isOffline) => isOffline
+    ? 'Hermes is offline. Older messages may be missing.'
+    : "Couldn't search all messages. Older ones may be missing.";
+
+class _PartialSearchNotice extends StatelessWidget {
+  const new({required this.isOffline});
+
+  final bool isOffline;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: colors.sunk,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 16, color: colors.ink2),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              _partialSearchWarning(isOffline),
+              style: ApolloTypography.caption(colors)
+                  .copyWith(color: colors.ink2),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SearchingIndicator extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SizedBox.square(
+        dimension: 20,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: context.apolloColors.ink3,
+          semanticsLabel: 'Searching',
+        ),
+      ),
+    );
+  }
+}
+
 class _NoSearchMatchesView extends StatelessWidget {
-  const new({required this.query});
+  const new({required this.query, required this.warning});
 
   final String query;
+  final String? warning;
 
   @override
   Widget build(BuildContext context) {
@@ -1185,6 +1352,14 @@ class _NoSearchMatchesView extends StatelessWidget {
               style: ApolloTypography.rowValue(colors),
               textAlign: TextAlign.center,
             ),
+            if (warning case final warning?) ...[
+              const SizedBox(height: 8),
+              Text(
+                warning,
+                style: ApolloTypography.caption(colors),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ],
         ),
       ),

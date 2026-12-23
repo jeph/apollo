@@ -14,6 +14,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
@@ -781,14 +782,66 @@ final class ChatService {
     if (current != null && current.isLoadingOlder) {
       return;
     }
+    await _loadOlderPage(validatedId, limit: _historyPageSize);
+  }
+
+  Future<ChatMessage?> loadHistoryAround(
+    String conversationId,
+    int serverMessageId,
+  ) async {
+    final validatedId = validateConversationId(conversationId);
+    while (true) {
+      final start = await _cachedContextStart(validatedId, serverMessageId);
+      if (start != null || _disposed || !_isGatewayConnected) return start;
+      final reached = _historyStates[validatedId];
+      final oldest = reached?.oldestVerifiedServerMessageId;
+      if (oldest != null && oldest <= serverMessageId) return null;
+      await _loadOlderPage(validatedId, limit: maxMessagePageSize);
+      if (_historyStates[validatedId] == reached) return null;
+    }
+  }
+
+  Future<ChatMessage?> _cachedContextStart(
+    String conversationId,
+    int serverMessageId,
+  ) async {
+    final page = await _messages.listPage(
+      conversationId,
+      beforeServerMessageId: serverMessageId + 1,
+      limit: focusedMessageContext,
+    );
+    final isCached = page.lastOrNull?.serverMessageId == serverMessageId;
+    return isCached ? page.first : null;
+  }
+
+  Future<void> _loadOlderPage(String conversationId, {required int limit}) {
     final generation = _connectionGeneration;
-    await _runSerializedHistoryOp(validatedId, () async {
-      await _reconcileHistoryPage(
-        validatedId,
+    return _runSerializedHistoryOp(
+      conversationId,
+      () => _reconcileHistoryPage(
+        conversationId,
         generation: generation,
         loadOlder: true,
-      );
-    });
+        limit: limit,
+      ),
+    );
+  }
+
+  Future<MessageSearchResult> searchMessages(String query) async {
+    final everywhere = await _searchHermes(query);
+    return (
+      matches: everywhere ?? await _messages.search(query),
+      isComplete: everywhere != null,
+    );
+  }
+
+  Future<List<MessageMatch>?> _searchHermes(String query) async {
+    if (!_isGatewayConnected) return null;
+    try {
+      return await _gatewayClient.searchMessages(query);
+    } on ChatException {
+      return null;
+    }
   }
 
   Future<ChatRenameReceipt> renameConversation({
@@ -1367,7 +1420,9 @@ final class ChatService {
     required int generation,
     int? backgroundGeneration,
     bool loadOlder = false,
+    int? limit,
   }) async {
+    final pageSize = limit ?? _historyPageSize;
     if (!_isSyncGenerationCurrent(generation)) return;
     final current =
         _historyStates[conversationId] ?? const ConversationHistoryState();
@@ -1379,7 +1434,7 @@ final class ChatService {
     final cached = await _messages.listPage(
       conversationId,
       beforeServerMessageId: beforeId,
-      limit: _historyPageSize,
+      limit: pageSize,
     );
     if (!_isSyncGenerationCurrent(generation)) return;
     if (beforeId != null) {
@@ -1398,6 +1453,7 @@ final class ChatService {
       final page = await _fetchHistoryPageOrNull(
         conversationId: conversationId,
         beforeId: beforeId,
+        limit: pageSize,
         fingerprint: fingerprint,
       );
       final queue = _inFlightHistoryOps[conversationId]!;
@@ -1438,13 +1494,14 @@ final class ChatService {
   Future<ChatHistoryPage?> _fetchHistoryPageOrNull({
     required String conversationId,
     required String? fingerprint,
+    required int limit,
     int? beforeId,
   }) async {
     try {
       return await _gatewayClient.fetchHistory(
         conversationId: conversationId,
         beforeId: beforeId,
-        limit: _historyPageSize,
+        limit: limit,
         fingerprint: fingerprint,
       );
     } on ChatConversationNotFoundException {

@@ -9,6 +9,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
@@ -401,6 +402,10 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       );
     });
   }
+
+  @override
+  Future<List<MessageMatch>> searchMessages(String query) =>
+      _runSessionCall((session) => session.client.search(query));
 
   Future<T> _runSessionCall<T>(
     Future<T> Function(ConnectedGateway session) action,

@@ -3,11 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('ConversationSearch', () {
-    test('should prefer a literal preview over a similar title', () {
-      final search = ConversationSearch('  SOMETHING ');
-
+    test('should ignore case and surrounding spaces', () {
       expect(
-        search.match('Soemthing special', 'Try something new.'),
+        ConversationSearch('  SOMETHING ').match('Try something new.'),
         ConversationMatch.exact,
       );
     });
@@ -23,13 +21,10 @@ void main() {
       ('привет', 'првиет'),
       ('travel plans', 'trvael plns'),
     ]) {
-      test('should find "$text" inside a preview for "$query"', () {
+      test('should find "$text" for "$query"', () {
         final search = ConversationSearch(query);
 
-        expect(
-          search.match('Notes', 'Check ($text) today.'),
-          ConversationMatch.similar,
-        );
+        expect(search.match('Check ($text) today.'), ConversationMatch.similar);
       });
     }
 
@@ -44,16 +39,13 @@ void main() {
       ('something', 'somewhere'),
     ]) {
       test('should exclude "$text" for "$query"', () {
-        expect(
-          ConversationSearch(query).match(text, null),
-          ConversationMatch.none,
-        );
+        expect(ConversationSearch(query).match(text), ConversationMatch.none);
       });
     }
 
     test('should preserve partial literal matches including symbols', () {
       expect(
-        ConversationSearch('駅.').match('Meet at 新宿駅.', null),
+        ConversationSearch('駅.').match('Meet at 新宿駅.'),
         ConversationMatch.exact,
       );
     });

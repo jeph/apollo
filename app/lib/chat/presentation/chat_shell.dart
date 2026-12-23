@@ -471,8 +471,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       chatController: controller,
       searchFocus: _searchFocus,
       onOpenInbox: () => select(controller.openInbox),
-      onSelectConversation: (id) =>
-          select(() => controller.openConversation(id)),
+      onSelectConversation: (id, {messageId}) =>
+          select(() => controller.openConversation(id, messageId: messageId)),
       onStartNewConversation: () => select(controller.startNewConversation),
       onOpenSettings: () => _openSettings(context),
       onCloseMenu: sidebar

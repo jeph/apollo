@@ -136,7 +136,7 @@ final class _BubbleLayerState extends State<BubbleLayer>
     _select(id);
   }
 
-  void _select(String? id) {
+  void _select(String? id, {int? messageId}) {
     if (!_visible) return;
     FocusManager.instance.primaryFocus?.unfocus();
     _opening = null;
@@ -150,14 +150,15 @@ final class _BubbleLayerState extends State<BubbleLayer>
       return;
     }
     _opening = id;
-    unawaited(_openLoaded(id));
+    unawaited(_openLoaded(id, messageId));
   }
 
-  Future<void> _openLoaded(String id) async {
+  Future<void> _openLoaded(String id, int? messageId) async {
     final conversation = await widget.primary.loadConversation(id);
     if (!mounted || _opening != id) return;
     _opening = null;
-    _openPanel().openLoadedConversation(conversation);
+    final panel = _openPanel()..openLoadedConversation(conversation);
+    if (messageId != null) panel.openConversation(id, messageId: messageId);
   }
 
   void _openInbox() {
