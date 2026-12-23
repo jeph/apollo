@@ -4,6 +4,9 @@ import 'dart:math';
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/data/shared_preferences_appearance_repository.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/data/android_assistant.dart';
+import 'package:apollo/assistant/data/android_speech.dart';
+import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
 import 'package:apollo/chat/data/dart_chat_delay_scheduler.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
@@ -241,6 +244,13 @@ Future<void> main() async {
   final bubbles = android
       ? BubbleController(const AndroidBubbles(bubbleChannel))
       : null;
+  final assistant = android
+      ? (
+          platform: AndroidAssistant(const MethodChannel('apollo/assistant')),
+          speech: AndroidSpeech(const MethodChannel('apollo/speech')),
+          preferences: SharedPreferencesAssistantPreferences(preferences),
+        )
+      : null;
   final voiceDirectory = isDesktop
       ? getApplicationCacheDirectory
       : getTemporaryDirectory;
@@ -340,6 +350,7 @@ Future<void> main() async {
           sharedContentReceiver: sharedContentReceiver,
           push: push,
           bubbles: bubbles,
+          assistant: assistant,
           updates: updates,
         ),
       ),

@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/appearance/presentation/appearance_mode_selector.dart';
+import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
@@ -54,6 +55,7 @@ class SettingsScreen extends StatelessWidget {
     required this.onPairDifferentGateway,
     required this.onUnpair,
     this.bubbles,
+    this.assistant,
     super.key,
   });
 
@@ -61,6 +63,7 @@ class SettingsScreen extends StatelessWidget {
   final PairedGateway gateway;
   final ChatConnectionSnapshot connection;
   final BubbleController? bubbles;
+  final AssistantSettingsPorts? assistant;
   final VoidCallback onCheckConnection;
   final VoidCallback onPairDifferentGateway;
   final VoidCallback onUnpair;
@@ -120,6 +123,7 @@ class SettingsScreen extends StatelessWidget {
         _AppearanceSection(controller: appearanceController),
         if (bubbles case final controller?)
           _BubbleSection(controller: controller),
+        if (assistant case final ports?) _AssistantEntry(ports: ports),
         const UpdatesEntry(),
         const SizedBox(height: 22),
         if (isDesktop)
@@ -220,6 +224,39 @@ class _SettingsScaffold extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AssistantEntry extends StatelessWidget {
+  const new({required this.ports});
+
+  final AssistantSettingsPorts ports;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: Material(
+        color: colors.sunk,
+        borderRadius: ApolloRadii.cardBorder,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          title: Text('Assistant', style: ApolloTypography.body(colors)),
+          subtitle: Text(
+            'Ask Hermes from any app',
+            style: ApolloTypography.caption(colors),
+          ),
+          trailing: Icon(Icons.chevron_right_rounded, color: colors.ink2),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => AssistantSettingsScreen(ports: ports),
+            ),
+          ),
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/shared_content.dart';
@@ -33,6 +34,7 @@ class ApolloApp extends StatefulWidget {
     this.sharedContentReceiver,
     this.push,
     this.bubbles,
+    this.assistant,
     this.updates,
     this.windowBuilder,
     this.scannerViewBuilder,
@@ -46,6 +48,7 @@ class ApolloApp extends StatefulWidget {
   final SharedContentReceiver? sharedContentReceiver;
   final PushService? push;
   final BubbleController? bubbles;
+  final AssistantSettingsPorts? assistant;
   final UpdatePlatform? updates;
   final TransitionBuilder? windowBuilder;
   final PairingScannerViewBuilder? scannerViewBuilder;
@@ -358,6 +361,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
 
       PairingReady(:final gateway) => ChatShell(
         bubbles: widget.bubbles,
+        assistant: widget.assistant,
         appearanceController: widget.appearanceController,
         chatController: widget.chatController,
         sharedContentReceiver: widget.sharedContentReceiver,

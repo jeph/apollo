@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
@@ -39,6 +40,7 @@ class ChatShell extends StatefulWidget {
     required this.onUnpair,
     this.sharedContentReceiver,
     this.bubbles,
+    this.assistant,
     super.key,
   });
 
@@ -46,6 +48,7 @@ class ChatShell extends StatefulWidget {
   final ChatController chatController;
   final PairedGateway gateway;
   final BubbleController? bubbles;
+  final AssistantSettingsPorts? assistant;
   final SharedContentReceiver? sharedContentReceiver;
   final VoidCallback onCheckConnection;
   final VoidCallback onPairDifferentGateway;
@@ -497,6 +500,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           valueListenable: _gatewaySnapshot,
           builder: (context, snapshot, _) => SettingsScreen(
             bubbles: widget.bubbles,
+            assistant: widget.assistant,
             appearanceController: widget.appearanceController,
             gateway: snapshot.gateway,
             connection: snapshot.connection,
