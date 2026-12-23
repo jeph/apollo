@@ -2,7 +2,6 @@
 <resources>
     <!-- Android 11 and earlier would make the stub recognition service every app's default. -->
     <bool name="assistant_supported">false</bool>
-    <dimen name="assistant_panel_max_width">560dp</dimen>
     <color name="assistant_panel">#eff1f5</color>
     <color name="assistant_ink">#4c4f69</color>
     <color name="assistant_ink_soft">#6c6f85</color>

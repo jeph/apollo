@@ -553,10 +553,13 @@ class _ChatComposerState extends State<ChatComposer> {
         ),
         const SizedBox(width: 10),
         if (widget.onTalk case final talk? when _hasDraft || widget.isWorking)
-          IconButton(
-            tooltip: 'Talk',
-            onPressed: talk,
-            icon: const Icon(Icons.mic_none_rounded, size: 22),
+          SizedBox.square(
+            dimension: 40,
+            child: IconButton(
+              tooltip: 'Talk',
+              onPressed: talk,
+              icon: const Icon(Icons.mic_none_rounded, size: 22),
+            ),
           ),
         if (_hasDraft)
           _SendButton(
@@ -569,10 +572,13 @@ class _ChatComposerState extends State<ChatComposer> {
             onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
           )
         else if (widget.onTalk case final talk?)
-          IconButton.filled(
-            tooltip: 'Talk',
-            onPressed: talk,
-            icon: const Icon(Icons.mic_none_rounded, size: 22),
+          SizedBox.square(
+            dimension: 40,
+            child: IconButton.filled(
+              tooltip: 'Talk',
+              onPressed: talk,
+              icon: const Icon(Icons.mic_none_rounded, size: 22),
+            ),
           )
         else
           VoiceButton(

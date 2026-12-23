@@ -16,7 +16,6 @@ private const val RISE_MS = 280L
 
 internal abstract class LockedPanel(context: Context) : HomeSwipeLayout(context) {
     private val card: View
-    private val maxWidth = resources.getDimensionPixelSize(R.dimen.assistant_panel_max_width)
 
     init {
         inflate(context, R.layout.assistant_locked, this)
@@ -58,14 +57,6 @@ internal abstract class LockedPanel(context: Context) : HomeSwipeLayout(context)
             it.animate().alpha(1f).translationY(0f).setDuration(RISE_MS)
                 .setInterpolator(DecelerateInterpolator()).start()
         }
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val margins = card.layoutParams as LayoutParams
-        val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight -
-            margins.leftMargin - margins.rightMargin
-        margins.width = minOf(room, maxWidth)
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     override fun onHomeSwipe() = onClose()

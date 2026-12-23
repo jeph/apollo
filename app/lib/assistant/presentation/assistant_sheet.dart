@@ -27,8 +27,6 @@ class AssistantSheet extends StatefulWidget {
 class _AssistantSheetState extends State<AssistantSheet>
     with SingleTickerProviderStateMixin {
   static const _margin = 8.0;
-  static const _maxWidth = 560.0;
-  static const _maxHeightShare = 0.85;
   static const _closingVelocity = 700.0;
   static const _closingPosition = 0.6;
   static const _slide = Duration(milliseconds: 280);
@@ -129,16 +127,10 @@ class _AssistantSheetState extends State<AssistantSheet>
     final safe = media.viewPadding;
     final keyboard = media.viewInsets.bottom;
     final bottom = math.max(keyboard, safe.bottom) + _margin;
-    final width = math.min(
-      media.size.width - safe.horizontal - 2 * _margin,
-      _maxWidth,
-    );
+    final width = media.size.width - safe.horizontal - 2 * _margin;
     final height = math.max<double>(
       0,
-      math.min(
-        media.size.height * _maxHeightShare,
-        media.size.height - safe.top - _margin - bottom,
-      ),
+      media.size.height - safe.top - _margin - bottom,
     );
     return PopScope<void>(
       canPop: false,
@@ -158,13 +150,10 @@ class _AssistantSheetState extends State<AssistantSheet>
               left: safe.left + _margin,
               right: safe.right + _margin,
               bottom: bottom,
-              child: Center(
-                heightFactor: 1,
-                child: _buildMovingCard(
-                  media,
-                  Size(width, height),
-                  keyboardOpen: keyboard > 0,
-                ),
+              child: _buildMovingCard(
+                media,
+                Size(width, height),
+                keyboardOpen: keyboard > 0,
               ),
             ),
             Positioned(

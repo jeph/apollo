@@ -290,8 +290,7 @@ void main() {
       );
       final long = tester.getRect(sheet);
       expect(long.height, greaterThan(short));
-      expect(long.height, lessThanOrEqualTo(844 * 0.85));
-      expect(long.bottom, 836);
+      expect((long.top, long.bottom), (8, 836));
       final history = tester.widget<CustomScrollView>(
         find.byType(CustomScrollView),
       );
@@ -429,6 +428,21 @@ void main() {
   });
 
   group('Typing', () {
+    testWidgets('should line up the text with the buttons beside it', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.byTooltip('Type instead'));
+      await settle(tester);
+      double middle(Finder finder) => tester.getCenter(finder).dy;
+      expect(middle(composer), middle(find.byTooltip('Talk')));
+
+      await tester.enterText(composer, 'Which stop?');
+      await settle(tester);
+      expect(middle(composer), middle(find.byTooltip('Talk')));
+      expect(middle(composer), middle(find.byTooltip('Send message')));
+    });
+
     testWidgets('should stay above the keyboard and send', (tester) async {
       await open(tester);
       await tester.tap(find.byTooltip('Type instead'));
@@ -637,6 +651,15 @@ void main() {
       await settle(tester);
     });
 
+    testWidgets('should reach almost to the edges of an unfolded phone', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(884, 1104);
+      await open(tester);
+      final rect = tester.getRect(sheet);
+      expect((rect.left, rect.right), (8, 876));
+    });
+
     testWidgets('should fit a narrow phone with large text', (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -754,7 +777,7 @@ void main() {
       await deliver(tester);
       final second = await tops(tester);
 
-      expectSoft([...first, ...second], maxStep: 35);
+      expectSoft([...first, ...second], maxStep: 40);
       await settle(tester);
     });
 
@@ -789,6 +812,14 @@ void main() {
 
       expect(heights.last, greaterThan(before + 60));
       expectSoft([before, ...heights], maxStep: 35);
+    });
+
+    testWidgets('should reach the status bar with a long chat', (tester) async {
+      tester.view.viewPadding = const FakeViewPadding(top: 40);
+      await open(tester);
+      await ask(tester, 'Which stop?');
+      await answer(tester, List.filled(12, stops).join('\n\n'));
+      expect(tester.getRect(sheet).top, 48);
     });
 
     testWidgets('should stay above a rising keyboard', (tester) async {
