@@ -76,7 +76,7 @@ Those taps apply inside the sheet. On the edge of the screen, a tap opens the sh
 
 ## Tested
 
-Run on 2026-12-23 on Android 17 emulators, with a real Hermes, scripted model replies and recorded speech. Screen capture also ran on Android 16, and the locked-phone panel on Android 12. No physical phone was used.
+Run on 2026-12-23 on Android 17 emulators, with a real Hermes, scripted model replies and recorded speech. Screen capture also ran on Android 16, and the locked-phone panel on Android 12. An earlier build also ran on a physical phone. There, Apollo sometimes took its own reply for the user's words. That is fixed, but not yet tried again on a phone.
 
 | Area | Result |
 | --- | --- |
