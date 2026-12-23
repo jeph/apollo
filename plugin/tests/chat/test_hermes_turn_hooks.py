@@ -4,8 +4,12 @@ import asyncio
 import threading
 import types
 
+import pytest
+
 from apollo_plugin.chat import activity, hermes_turn_hooks
 from apollo_plugin.chat import domain as chat_domain
+
+_IMAGE_URL = "data:image/jpeg;base64,/9j/4HBpY3R1cmU="
 
 
 class _RecordingTurnHookSink:
@@ -717,4 +721,79 @@ class TestHermesTurnHookBridge:
                     turn_id="turn-1",
                 ),
             ),
+        ]
+
+    @pytest.mark.parametrize(
+        ("tool_name", "result", "shown"),
+        [
+            pytest.param(
+                "look_at_screen",
+                {
+                    "_multimodal": True,
+                    "content": [
+                        {"type": "text", "text": "The user's screen."},
+                        {"type": "image_url", "image_url": {"url": _IMAGE_URL}},
+                    ],
+                    "text_summary": '{"app": "Karten 🗺", "attachment_id": "picture-1"}',
+                },
+                '{"app": "Karten 🗺", "attachment_id": "picture-1"}',
+                id="picture given to the model",
+            ),
+            pytest.param(
+                "look_at_screen",
+                '{"app": null, "attachment_id": "picture-1", '
+                '"image_path": "/opt/data/cache/images/img_1.jpg", "next": "Look."}',
+                '{"app": null, "attachment_id": "picture-1"}',
+                id="picture saved for the image tool",
+            ),
+            pytest.param(
+                "look_at_screen",
+                '{"error": "The app hides its screen.", "_warning": "why: unknown"}',
+                '{"error": "The app hides its screen."}',
+                id="failed look",
+            ),
+            pytest.param(
+                "look_at_screen",
+                "[Tool execution cancelled — look_at_screen was skipped.]",
+                '{"error": "[Tool execution cancelled — look_at_screen was skipped.]"}',
+                id="look Hermes never started",
+            ),
+            pytest.param(
+                "chart",
+                {
+                    "_multimodal": True,
+                    "content": [
+                        {"type": "text", "text": "Sales rose."},
+                        {"type": "image_url", "image_url": {"url": _IMAGE_URL}},
+                    ],
+                },
+                "Sales rose.",
+                id="another tool's picture without a summary",
+            ),
+        ],
+    )
+    def test_should_show_what_a_picture_tool_found_without_its_image(
+        self, tool_name: str, result: object, shown: str
+    ) -> None:
+        async def finish_tool() -> list[tuple[str, activity.ToolFinishInput]]:
+            sink = _RecordingTurnHookSink()
+            env = {
+                "HERMES_SESSION_PLATFORM": "apollo",
+                "HERMES_SESSION_CHAT_ID": "trip",
+            }
+            bridge = hermes_turn_hooks.HermesTurnHookBridge(session_env_reader=env.get)
+            bridge.bind(asyncio.get_running_loop(), sink)
+            bridge.handle_post_tool_call(
+                tool_name=tool_name, tool_call_id="call-1", status="ok", result=result
+            )
+            await asyncio.sleep(0)
+            return sink.tool_finishes
+
+        assert asyncio.run(finish_tool()) == [
+            (
+                "trip",
+                activity.ToolFinishInput(
+                    tool_name=tool_name, tool_call_id="call-1", result=shown
+                ),
+            )
         ]

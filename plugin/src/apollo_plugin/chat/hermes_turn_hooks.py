@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Protocol
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import activity, hermes_persistence
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.screen import tool_result
 
 if TYPE_CHECKING:
     import asyncio
@@ -380,7 +381,9 @@ class HermesTurnHookBridge:
             tool_name=tool_name,
             tool_call_id=_extract_non_empty_str(payload.get("tool_call_id")),
             arguments=activity.serialize_tool_payload(payload.get("args")),
-            result=activity.serialize_tool_payload(payload.get("result")),
+            result=activity.serialize_tool_payload(
+                _step_result(tool_name, payload.get("result"))
+            ),
             duration_ms=_extract_non_negative_int(payload.get("duration_ms")),
             failed=failed,
             error=(error_message or error_type) if failed else None,
@@ -490,6 +493,16 @@ def _is_apollo_surface(raw_surface: object) -> bool:
         isinstance(raw_surface, str)
         and raw_surface.lower() == plugin_config.PLUGIN_NAME
     )
+
+
+def _step_result(tool_name: str, result: object) -> object:
+    if isinstance(result, Mapping) and result.get("_multimodal") is True:
+        result = result.get("text_summary") or hermes_persistence.extract_text_content(
+            result.get("content")
+        )
+    if tool_name == tool_result.TOOL_NAME and isinstance(result, str):
+        return tool_result.for_step(result)
+    return result
 
 
 def _extract_non_empty_str(raw: object) -> str | None:

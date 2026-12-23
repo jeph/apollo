@@ -13,6 +13,7 @@ from apollo_plugin.chat import (
     hermes_turn_hooks,
 )
 from apollo_plugin.inbox import domain as inbox_domain
+from apollo_plugin.screen import hermes_tool, tool_result
 
 if TYPE_CHECKING:
     import argparse
@@ -79,6 +80,16 @@ class HermesPluginContext(Protocol):
         self,
         platform: str,
         factory: Callable[[object, Any], object],
+    ) -> object: ...
+
+    def register_tool(
+        self,
+        *,
+        name: str,
+        toolset: str,
+        schema: dict[str, object],
+        handler: Callable[[object], object],
+        **options: object,
     ) -> object: ...
 
 
@@ -199,6 +210,7 @@ def register_hermes_surfaces(
     )
 
     _register_turn_hooks(ctx, surfaces.turn_hook_bridge)
+    _register_screen_tool(ctx)
 
 
 def _register_turn_hooks(
@@ -225,6 +237,19 @@ def _register_turn_hooks(
     )
     ctx.register_hook(HOOK_ON_TOOL_START, live.forward(handlers.handle_tool_start))
     ctx.register_hook(HOOK_POST_TOOL_CALL, live.forward(handlers.handle_post_tool_call))
+
+
+def _register_screen_tool(ctx: HermesPluginContext) -> None:
+    tool = hermes_tool.LookAtScreenTool(hermes_tool.hermes_runtime())
+    ctx.register_platform_handler(plugin_config.PLUGIN_NAME, tool.attach)
+    ctx.register_tool(
+        name=tool_result.TOOL_NAME,
+        toolset=hermes_tool.TOOLSET,
+        schema=hermes_tool.SCHEMA,
+        handler=tool.handle,
+        emoji="📱",
+        default_platforms=(plugin_config.PLUGIN_NAME,),
+    )
 
 
 class HermesLifecycleAdapter:

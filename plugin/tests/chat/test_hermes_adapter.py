@@ -21,6 +21,7 @@ from apollo_plugin.chat import (
     hermes_turn_hooks,
 )
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.screen import domain as screen_domain
 
 if TYPE_CHECKING:
     import pathlib
@@ -306,6 +307,7 @@ class _RecordingPublisher:
 def _create_test_adapter(
     *,
     relay_url: str | None = "wss://r.example",
+    screens: screen_domain.ScreenService | None = None,
 ) -> tuple[Any, _FakeGatewaySession, _RecordingPublisher, list[bool]]:
     fake_session = _FakeGatewaySession()
     publisher = _RecordingPublisher()
@@ -343,6 +345,7 @@ def _create_test_adapter(
             stop_anchor_id_factory=_next_stop_anchor,
             turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
             close_resources=_close,
+            screens=screens,
         )
 
     symbols = hermes_platform_adapter.HermesPlatformSymbols(
@@ -401,6 +404,33 @@ class TestHermesPlatformAdapter:
         assert adapter.marked_connected is True
         assert adapter.marked_disconnected is True
         assert closed_flag == [True]
+
+    def test_should_look_at_the_screen_from_a_tool_thread_only_while_connected(
+        self,
+    ) -> None:
+        picture = screen_domain.Picture("Maps", "picture-1", b"jpeg")
+
+        async def _look(conversation_id: str) -> screen_domain.Look:
+            assert conversation_id == "trip"
+            return picture
+
+        screens: Any = types.SimpleNamespace(look=_look)
+        adapter, _, _, _ = _create_test_adapter(screens=screens)
+
+        async def _exercise() -> tuple[object, object, object]:
+            before = adapter.look_at_screen("trip")
+            await adapter.connect()
+            during = await asyncio.to_thread(
+                lambda: adapter.look_at_screen("trip").result(timeout=5)
+            )
+            await adapter.disconnect()
+            return before, during, adapter.look_at_screen("trip")
+
+        assert asyncio.run(_exercise()) == (
+            None,
+            picture,
+            None,
+        )
 
     def test_should_opt_in_to_hermes_plugin_rewiring_when_connected(self) -> None:
         adapter, _, _, _ = _create_test_adapter()

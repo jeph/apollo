@@ -18,6 +18,7 @@ from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 
 if TYPE_CHECKING:
+    import concurrent.futures
     import pathlib
     from collections.abc import Awaitable, Callable, Mapping, Sequence
 
@@ -238,6 +239,7 @@ class _ApolloAdapterCore:
         self._media_cleanup: dict[str, contextlib.ExitStack] = {}
         self._follow_ups: dict[tuple[str, str], asyncio.Future[str | None]] = {}
         self._processing: dict[str, _ProcessingTurn] = {}
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     @property
     def turn_hook_bridge(self) -> hermes_turn_hooks.HermesTurnHookBridge:
@@ -245,11 +247,24 @@ class _ApolloAdapterCore:
 
     async def connect(self) -> bool:
         connected = await self._runtime.session.connect(self._relay_url_override)
-        if connected and self._runtime.on_connected is not None:
-            self._runtime.on_connected(asyncio.get_running_loop())
-        return connected
+        if not connected:
+            return False
+        self._loop = asyncio.get_running_loop()
+        if self._runtime.on_connected is not None:
+            self._runtime.on_connected(self._loop)
+        return True
+
+    def look_at_screen(
+        self, conversation_id: str
+    ) -> concurrent.futures.Future[screen_domain.Look] | None:
+        if self._loop is None or self._runtime.screens is None:
+            return None
+        return asyncio.run_coroutine_threadsafe(
+            self._runtime.screens.look(conversation_id), self._loop
+        )
 
     async def disconnect(self) -> None:
+        self._loop = None
         try:
             await self._runtime.session.disconnect()
         finally:
@@ -949,6 +964,11 @@ class _ApolloAdapterMixin:
     @property
     def turn_hook_bridge(self) -> hermes_turn_hooks.HermesTurnHookBridge:
         return self._apollo_core.turn_hook_bridge
+
+    def look_at_screen(
+        self, conversation_id: str
+    ) -> concurrent.futures.Future[screen_domain.Look] | None:
+        return self._apollo_core.look_at_screen(conversation_id)
 
     def is_ready_for_dispatch(self) -> bool:
         return bool(self._running and self._message_handler is not None)

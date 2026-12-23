@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
+import json
+import os
 import pathlib
 import sys
 import types
@@ -14,6 +17,7 @@ from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import activity, hermes_turn_hooks
 from apollo_plugin.lifecycle import domain, hermes_api
 from apollo_plugin.relay import domain as relay_domain
+from apollo_plugin.screen import domain as screen_domain
 
 if TYPE_CHECKING:
     import argparse
@@ -34,7 +38,8 @@ class FakeHermesContext:
         self.registered_platforms: list[dict[str, Any]] = []
         self.registered_cli_commands: list[dict[str, Any]] = []
         self.registered_hooks: list[tuple[str, Callable[..., object]]] = []
-        self.platform_handlers: dict[str, Callable[[object, Any], object]] = {}
+        self.platform_handlers: list[tuple[str, Callable[[object, Any], object]]] = []
+        self.registered_tools: list[dict[str, Any]] = []
 
     def on_unload(self, callback: Callable[[], None]) -> object:
         self.unload_callbacks.append(callback)
@@ -92,8 +97,32 @@ class FakeHermesContext:
         platform: str,
         factory: Callable[[object, Any], object],
     ) -> object:
-        self.platform_handlers[platform] = factory
+        self.platform_handlers.append((platform, factory))
         return factory
+
+    def register_tool(
+        self,
+        *,
+        name: str,
+        toolset: str,
+        schema: dict[str, object],
+        handler: Callable[[object], object],
+        **options: object,
+    ) -> object:
+        record = {
+            "name": name,
+            "toolset": toolset,
+            "schema": schema,
+            "handler": handler,
+            **options,
+        }
+        self.registered_tools.append(record)
+        return record
+
+    def wire_adapter(self, platform: str, adapter: object) -> None:
+        for name, factory in self.platform_handlers:
+            if name == platform:
+                factory(None, adapter)
 
 
 class TestPluginLifecycle:
@@ -278,7 +307,7 @@ class TestRegister:
             reloaded = FakeHermesContext()
             apollo_plugin.register(reloaded)
 
-            reloaded.platform_handlers["apollo"](None, connected_adapter)
+            reloaded.wire_adapter("apollo", connected_adapter)
             dict(reloaded.registered_hooks)["on_tool_start"](
                 tool_name="mcp__notes__search",
                 tool_call_id="call-1",
@@ -299,6 +328,55 @@ class TestRegister:
                 ),
             )
         ]
+
+    def test_should_offer_the_screen_tool_only_in_apollo_chats_by_default(self) -> None:
+        ctx = FakeHermesContext()
+
+        apollo_plugin.register(ctx)
+
+        [tool] = ctx.registered_tools
+        assert (tool["name"], tool["toolset"], tool["default_platforms"]) == (
+            "look_at_screen",
+            "apollo",
+            ("apollo",),
+        )
+
+    def test_should_look_through_the_connected_adapter_after_a_reload(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("HERMES_SESSION_PLATFORM", "apollo")
+        monkeypatch.setenv("HERMES_SESSION_CHAT_ID", "trip")
+        for name, attributes in {
+            "gateway.session_context": {
+                "get_session_env": lambda key, _default: os.environ[key]
+            },
+            "tools.context": {"is_interrupted": lambda: False},
+        }.items():
+            module = types.ModuleType(name)
+            vars(module).update(attributes)
+            monkeypatch.setitem(sys.modules, name, module)
+        looked_at: list[str] = []
+
+        def look_at_screen(
+            conversation_id: str,
+        ) -> concurrent.futures.Future[screen_domain.Look]:
+            looked_at.append(conversation_id)
+            look = concurrent.futures.Future[screen_domain.Look]()
+            look.set_result(screen_domain.Failure(screen_domain.FailureReason.BLOCKED))
+            return look
+
+        connected_adapter = types.SimpleNamespace(
+            turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
+            look_at_screen=look_at_screen,
+        )
+        reloaded = FakeHermesContext()
+        apollo_plugin.register(reloaded)
+
+        reloaded.wire_adapter("apollo", connected_adapter)
+        result = reloaded.registered_tools[0]["handler"]({})
+
+        assert looked_at == ["trip"]
+        assert "hides its contents" in json.loads(result)["error"]
 
     def test_should_route_hermes_home_delivery_to_the_inbox(
         self,
