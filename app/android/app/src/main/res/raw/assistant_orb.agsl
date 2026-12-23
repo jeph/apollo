@@ -1,0 +1,85 @@
+uniform float side;
+uniform float bodyRatio;
+uniform float time;
+uniform float flow;
+uniform float swirl;
+uniform float heard;
+uniform float working;
+uniform float speaking;
+uniform float unread;
+
+float hash(float2 p) {
+    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float top = mix(hash(i), hash(i + float2(1.0, 0.0)), f.x);
+    float bottom = mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), f.x);
+    return mix(top, bottom, f.y);
+}
+
+float cloud(float2 p) {
+    return noise(p) * 0.74 + noise(p * 1.9 + 7.0) * 0.26;
+}
+
+float2x2 turn(float a) {
+    return float2x2(cos(a), -sin(a), sin(a), cos(a));
+}
+
+float melt(float a, float b, float k) {
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float fall(float full, float gone, float x) {
+    return 1.0 - smoothstep(full, gone, x);
+}
+
+half4 main(float2 position) {
+    float2 p = float2(position.x, side - position.y) / side * 2.0 - 1.0;
+    float angle = atan(p.y, p.x);
+    float said = speaking * (0.3 + 0.7 * noise(float2(time * 5.5, 9.0)));
+    float edge = 0.012 * sin(angle * 2.0 + time * 1.1) + 0.009 * sin(angle * 3.0 - time * 0.8)
+        + heard * (0.055 * sin(angle * 2.0 + time * 3.1) + 0.04 * sin(angle * 3.0 - time * 4.3));
+    float radius = bodyRatio
+        * (1.0 + 0.015 * sin(time * 1.5) + 0.07 * heard + 0.06 * said - 0.05 * working);
+    float d = length(p) - radius * (1.0 + edge);
+    float2 drop = float2(0.53, 0.5) * mix(0.5, 1.0, unread)
+        + 0.015 * float2(sin(time * 1.3), cos(time * 1.7));
+    float joined = melt(d, length(p - drop) - 0.15 * unread, 0.09);
+    d = mix(d, joined, smoothstep(0.0, 0.1, unread));
+
+    float pixel = 2.4 / side;
+    float body = fall(-pixel, pixel, d);
+    float halo = 0.42 * (heard + said) * exp(-max(d, 0.0) * 13.0) * fall(0.8, 1.0, length(p));
+    float alpha = max(body, halo);
+    if (alpha <= 0.0) {
+        return half4(0.0);
+    }
+
+    float2 q = p / radius;
+    float r = length(q);
+    q = turn(swirl + working * (1.3 - r) * 2.4) * q;
+    float2 warp = float2(cloud(q * 0.9 + flow), cloud(q * 0.9 - flow + 5.0));
+    float a = cloud(q * 0.8 + warp * 2.1 + flow * 0.5);
+    float b = cloud(q * 0.95 - warp * 1.9 - flow * 0.4 + 11.0);
+    float3 color = mix(float3(0.33, 0.52, 0.98), float3(0.72, 0.49, 0.97), smoothstep(0.24, 0.74, a));
+    color = mix(color, float3(0.99, 0.71, 0.88), smoothstep(0.4, 0.82, b));
+    color = mix(color, float3(0.25, 0.17, 0.58), 0.55 * fall(0.3, 0.6, b) * fall(0.2, 1.1, r));
+    color += speaking * (0.1 + 0.2 * said) * sin(r * 15.0 - time * 9.0) * fall(0.25, 1.05, r);
+    color = mix(color, color * color, 0.35 * smoothstep(0.2, 0.85, r) * fall(0.85, 1.05, r));
+    color = mix(color, float3(0.79, 0.71, 1.0), 0.8 * pow(clamp(r, 0.0, 1.0), 7.0));
+    float2 shine = (p / radius - float2(-0.36, 0.48)) * float2x2(0.8, 0.6, -0.6, 0.8);
+    color += 0.75 * fall(0.0, 0.34, length(shine * float2(0.75, 1.5)));
+
+    float2 bead = (p - drop) / 0.15;
+    float glint = fall(-0.5, 0.8, length(bead - float2(-0.3, 0.35)));
+    float3 pearl = mix(float3(0.97, 0.6, 0.84), float3(1.0, 0.9, 0.97), glint);
+    color = mix(color, pearl, fall(0.85, 1.35, length(bead)) * unread);
+
+    float3 lit = mix(float3(0.74, 0.58, 0.97), clamp(color, 0.0, 1.0), body);
+    return half4(half3(lit * alpha), half(alpha));
+}

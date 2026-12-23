@@ -1,0 +1,131 @@
+package io.jeph.apollo.assistant.orb
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import androidx.core.graphics.withTranslation
+
+private const val BLUE = 0xff5485fa.toInt()
+private const val VIOLET = 0xffa27bf6.toInt()
+private const val PINK = 0xfffcb5e0.toInt()
+private const val LAVENDER = 0xffc9b5ff.toInt()
+private const val CLEAR_LAVENDER = 0x00c9b5ff
+private const val CLEAR_WHITE = 0x00ffffff
+private const val PEARL = 0xffffe6f7.toInt()
+private const val DROPLET = 0xfff799d6.toInt()
+private const val GRADIENT_REACH = 0.42f
+private const val SHINE_X = -0.22f
+private const val SHINE_Y = -0.29f
+private const val SHINE_RADIUS = 0.24f
+private const val RIM_START = 0.7f
+private const val STROKE = 0.05f
+private const val INNER_RING = 0.7f
+private const val OUTER_RING = 0.84f
+private const val RING_ALPHA = 255
+private const val OUTER_RING_ALPHA = 110
+private const val ARC_START = -60f
+private const val ARC_SWEEP = 110f
+private const val DROPLET_X = 0.53f
+private const val DROPLET_Y = -0.5f
+private const val DROPLET_RADIUS = 0.15f
+private const val GLINT_OFFSET = 0.05f
+
+internal class GradientOrbPainter : OrbPainter {
+    override val animated = false
+
+    private val body = fill(
+        LinearGradient(
+            GRADIENT_REACH,
+            -GRADIENT_REACH,
+            -GRADIENT_REACH,
+            GRADIENT_REACH,
+            intArrayOf(BLUE, BLUE, VIOLET, PINK),
+            null,
+            Shader.TileMode.CLAMP
+        )
+    )
+    private val rim = fill(
+        RadialGradient(
+            0f,
+            0f,
+            ORB_BODY_RATIO,
+            intArrayOf(CLEAR_LAVENDER, CLEAR_LAVENDER, LAVENDER),
+            floatArrayOf(0f, RIM_START, 1f),
+            Shader.TileMode.CLAMP
+        )
+    )
+    private val shine = fill(
+        RadialGradient(
+            SHINE_X,
+            SHINE_Y,
+            SHINE_RADIUS,
+            Color.WHITE,
+            CLEAR_WHITE,
+            Shader.TileMode.CLAMP
+        )
+    )
+    private val droplet = fill(
+        RadialGradient(
+            -GLINT_OFFSET,
+            -GLINT_OFFSET,
+            DROPLET_RADIUS,
+            PEARL,
+            DROPLET,
+            Shader.TileMode.CLAMP
+        )
+    )
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = VIOLET
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = STROKE
+    }
+
+    override fun draw(canvas: Canvas, side: Float, motion: OrbMotion) {
+        canvas.scale(side / 2, side / 2)
+        canvas.translate(1f, 1f)
+        canvas.drawCircle(0f, 0f, ORB_BODY_RATIO, body)
+        canvas.drawCircle(0f, 0f, ORB_BODY_RATIO, rim)
+        canvas.drawCircle(SHINE_X, SHINE_Y, SHINE_RADIUS, shine)
+        when (motion.mood) {
+            OrbMood.RESTING -> Unit
+
+            OrbMood.LISTENING -> drawRing(canvas, INNER_RING, RING_ALPHA)
+
+            OrbMood.WORKING -> drawArc(canvas)
+
+            OrbMood.SPEAKING -> {
+                drawRing(canvas, INNER_RING, RING_ALPHA)
+                drawRing(canvas, OUTER_RING, OUTER_RING_ALPHA)
+            }
+
+            OrbMood.UNREAD -> canvas.withTranslation(DROPLET_X, DROPLET_Y) {
+                drawCircle(0f, 0f, DROPLET_RADIUS, droplet)
+            }
+        }
+    }
+
+    private fun drawRing(canvas: Canvas, radius: Float, alpha: Int) {
+        line.alpha = alpha
+        canvas.drawCircle(0f, 0f, radius, line)
+    }
+
+    private fun drawArc(canvas: Canvas) {
+        line.alpha = RING_ALPHA
+        canvas.drawArc(
+            -INNER_RING,
+            -INNER_RING,
+            INNER_RING,
+            INNER_RING,
+            ARC_START,
+            ARC_SWEEP,
+            false,
+            line
+        )
+    }
+
+    private fun fill(gradient: Shader) = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = gradient }
+}

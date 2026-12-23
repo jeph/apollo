@@ -202,7 +202,7 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
     }
 
     override fun onDetachedFromWindow() {
-        spinner.stop()
+        spinner.detached()
         super.onDetachedFromWindow()
     }
 

@@ -110,7 +110,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
-        spinner.stop()
+        spinner.detached()
         reset()
         velocity.recycle()
         super.onDetachedFromWindow()
