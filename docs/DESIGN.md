@@ -710,7 +710,7 @@ The original probe left streaming by editing a message, reasoning text, automati
 - **Generated Dart.** Tried outside the app, as recorded under Message definitions. Not tried: inside the Flutter app, and with the real messages once their fields are settled.
 - **Relay.** Which Rust libraries it uses for WebSocket and JSON-RPC; none has been evaluated. That Caddy keeps long-lived WebSockets open, and that the plugin reconnects cleanly when Caddy reloads its configuration.
 - **`noiseprotocol` inside Hermes.** Checked: it installed without changing Hermes's packages and the handshake ran in Hermes's Python 3.14.
-- **Assistant gesture.** Whether Apollo can register as the phone's assistant app, so the gesture that opens Gemini opens the prompt instead.
+- **Assistant gesture.** Checked on emulators: Apollo can become the phone's assistant app. See the [Android assistant proposal](ANDROID_ASSISTANT.md) for the design and what is left to test.
 - **Inbox replies.** Checked in both forms. Left: how the quoted card then appears in the stored conversation.
 - **Inbox wrapper.** The header and footer can be turned off per job (`--no-wrap-response`) or for all jobs (`cron.wrap_response`). Left: whether Apollo requires that or removes them itself.
 - **Inbox titles.** Checked: the job ID arrives in the metadata and the name lookup works.

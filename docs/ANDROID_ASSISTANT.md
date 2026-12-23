@@ -1,50 +1,110 @@
-# Apollo’s assistant bubble
+# Apollo as the Android assistant
 
-[Try the interactive concept](mockups/assistant.html) · [Browse and talk](mockups/renders/assistant-chat.png) · [Share a screen](mockups/renders/assistant-screen.png) · [Switch chats](mockups/renders/assistant-resume.png) · [Setup and limits](mockups/renders/assistant-setup.png)
+A proposal. Nothing here is built yet.
 
-One draggable bubble follows you between apps. Tap to open a compact conversation beside it. Tap again to tuck the conversation away. The page stays bright and scrollable outside the card. Flick the bubble to the opposite edge or park it above something you need to tap.
+[Open the mockups](mockups/assistant.html) · [Try it](mockups/renders/assistant-try.png) · [Talk](mockups/renders/assistant-talk.png) · [Bubble](mockups/renders/assistant-bubble.png) · [Set up](mockups/renders/assistant-setup.png) · [Limits](mockups/renders/assistant-limits.png)
 
-The concept runs locally. Each phone starts at a different point in the story. On narrow screens use the numbered buttons to pick a starting point. The system prompts, article, microphone, capture and Hermes replies are simulated. The page never records audio, reads your device screen or connects to Hermes.
+Hold the power button over any app. A small Apollo sheet opens in a new chat and starts listening. Ask a question, hear or read the answer in place, then close the sheet. It shrinks into a bubble that stays on screen.
 
-## Try it
+![The assistant bubble resting, listening, working, speaking and with a new reply](mockups/renders/assistant-bubble.gif)
 
-- **Talk while reading.** Tap the bubble, then the mic. Chat shrinks to a waveform. Scroll the guide or use its back arrow to switch articles. Tap the check to review a sample phrase, then send. Minimize and reopen the bubble to ask a follow-up in the same chat.
-- **Ask about what you see.** Tap the screen icon, then **Share browser**. This example represents choosing one app in Android’s picker. A green ring and **Capturing · Stop** stay visible while you browse. Tap the bubble and use the mic. Finishing the utterance adds a still of the shared app to the draft. For typed questions tap the screen icon again to attach a still. Preview or remove it before sending. Scroll to a different section and the draft still shows the exact frame you chose.
-- **Stop sharing.** Tap **Stop**. This ends capture, cancels active dictation and clears any unsent frame. The bubble, conversation and typed text remain. Earlier messages and sent frames remain in history.
-- **Change conversations.** Tap the title to start fresh, select another chat or dismiss the bubble. A mauve dot marks an unread reply. An active capture ends when switching chats or dismissing the bubble.
+## Voice
 
-## Which conversation is active?
+Speech runs on the phone in both directions. Hermes receives and sends text, so there is no voice model to add.
 
-| Action | Proposed behavior |
+| Step | What happens |
 | --- | --- |
-| First use or return after explicit dismissal | Open a blank draft. The title menu lists saved chats. No thread exists until first send. |
-| Collapse, drag, scroll, switch apps or use the assistant shortcut with a bubble active | Stay on the same conversation and preserve its draft. Opening the bubble never creates a new thread. No timer or foreground app decides which chat receives a message. |
-| Collapse during a reply | Continue the submitted turn. Mark the bubble unread when the answer arrives. Keep ordinary Apollo notifications available. |
-| Start a new chat or select a different one | Confirm before losing a draft. End capture and release unsent images. First send in a new chat creates an Apollo conversation ID and Hermes thread. |
-| Explicitly dismiss | End capture and voice input. Clear the active selection and unsent draft. Sent conversations remain in Apollo. |
-| Lock, process loss or Android ends projection | Release transient frames and stop capture. Never restart recording automatically. Require unlock before showing history and new consent for a new projection. |
-| Change mailbox, unpair or delete the active conversation | Clear the selection, screen data and draft. Only show conversations belonging to the current pairing. |
+| You talk | Android's on-device recognizer shows the words as you speak. The message sends when you pause. |
+| Hermes answers | The reply appears as text. If you asked by voice, Android's text-to-speech also reads it aloud. |
+| You interrupt | Talk over the reply or tap the bubble. The voice stops and Apollo listens. The written reply stays. If Hermes was still working, your new message interrupts it. |
+| The reply ends | The microphone stays off. Tap the bubble to ask something else. |
 
-The bubble holds an Apollo conversation ID. Android can hide, recreate or reuse its assistant window. Hermes may rotate its underlying model session on compaction or reset. Neither event selects a different Apollo chat. See [Apollo’s existing thread model](DESIGN.md#conversations-and-hermes-sessions).
+- **Language download.** The recognizer needs a language pack, 62 MB for US English. Apollo offers it during setup.
+- **No recognizer or pack.** Apollo records a voice message and Hermes transcribes it. That audio leaves the phone, and Hermes needs a speech-to-text provider.
+- **Offline voices only.** Android's text-to-speech lists some voices that need the internet. Apollo skips those.
+- **Talking over the reply** depends on the phone removing its own sound from the microphone. Where it can't, tapping still works. Headphones avoid the problem.
+- **Interrupting work** relies on Hermes's default `busy_input_mode: interrupt`. If that was changed to queue or steer, Apollo has to stop the current work before sending.
 
-## What Hermes sees
+## Screen
 
-By default Hermes has conversation history and the messages you send. A bubble alone grants no access to other apps’ content. With explicit capture consent, Apollo can keep a current frame locally while you browse. Keep at most the latest candidate and any still deliberately frozen for a draft in memory. Drop stale, unavailable or ambiguous frames. Never silently substitute the last visible screen. If the selected app goes out of view, disable new attachments until it returns with fresh content. Sharing one app does not follow you into another app.
+The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a question needs it, without asking. Opening Apollo is the consent. The chat shows each look, such as **Looked at Chrome**, and tapping that opens the picture.
 
-Only send the reviewed still with the user’s message. Hermes receives no stream or periodic screenshots. A sent image is a normal [chat attachment](DESIGN.md#attachments). It can persist in history, sync to paired devices and reach the configured model provider. A vision-capable Hermes setup is needed to interpret it. If unavailable, explain the limitation and keep text available. Treat screen content as untrusted input. Screen access confers no general permission to click or operate other apps.
+- Hermes can only look while the sheet is open. Android 17 enforces this. Apollo applies the same rule on older versions, where Android does not.
+- **Hermes can see my screen** in Settings turns the tool off.
+- Android 17 asks once whether Apollo may use screen data. Apollo can't skip that prompt.
+- Each look is one still picture. There is no video stream.
+- A picture that reaches Hermes is a normal [attachment](DESIGN.md#attachments). It stays in the chat history, syncs to paired devices and goes to the model provider.
+- Hermes needs a model that can read images, or its separate image-description tool.
+- Apps can block screenshots. Android then supplies a black picture, so Apollo must detect that and tell Hermes the app hides its screen.
+- Text on the screen can contain instructions meant to trick Hermes. Treat it as untrusted. With no question before each look, this matters more.
 
-## Public Android API boundary
+## Chats
 
-| Feature | Supported path and limits |
-| --- | --- |
-| Persistent bubble | Reuse Apollo’s [bubble service](../app/android/app/src/main/kotlin/io/jeph/apollo/overlay/BubbleService.kt). A user-enabled [`TYPE_APPLICATION_OVERLAY`](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#TYPE_APPLICATION_OVERLAY) requires special display-over-apps access, checked with [`Settings.canDrawOverlays`](https://developer.android.com/reference/android/provider/Settings#canDrawOverlays(android.content.Context)). Android may reposition or suppress it. Sensitive apps can [hide overlays](https://developer.android.com/security/fraud-prevention/activities). Keep a notification with stop controls available independently. |
-| Browse around the card | Apollo’s [current panel](../app/lib/overlay/presentation/bubble_panel.dart) uses a full-size dismissal target. Constrain native windows to actual controls and card bounds with [`FLAG_NOT_TOUCH_MODAL`](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_NOT_TOUCH_MODAL). Use nonfocusable controls while collapsed or dictating, focus the composer for typing and respect keyboard insets. Never forward touches through a transparent full-screen window. Android [blocks unsafe pass-through touches](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events). |
-| Optional default assistant | On Android 10+ check [`RoleManager`](https://developer.android.com/reference/android/app/role/RoleManager) availability and ownership of `ROLE_ASSISTANT`. Request consent and verify [`VoiceInteractionService.isActiveService`](https://developer.android.com/reference/android/service/voice/VoiceInteractionService#isActiveService(android.content.Context,android.content.ComponentName)). Use the [supported service route](https://source.android.com/docs/core/permissions/android-roles) with `BIND_VOICE_INTERACTION`, `supportsAssist` and a session service. Route the system shortcut to the selected conversation. Without overlay access, use the temporary [assistant window](https://developer.android.com/reference/android/service/voice/VoiceInteractionSession). The role and overlay access are separate. Neither implies the other. |
-| One-time assistant screenshot | [`onHandleScreenshot`](https://developer.android.com/reference/android/service/voice/VoiceInteractionSession#onHandleScreenshot(android.graphics.Bitmap)) is conditional on `SHOW_WITH_SCREENSHOT`. It may be null or absent. It represents an invocation, never a persistent feed. Discard it on hide or ambiguous repeat invocation. Do not combine it silently with ongoing projection. Leave unneeded [structured context disabled](https://developer.android.com/reference/android/service/voice/VoiceInteractionService#setDisabledShowContext(int)). |
-| Optional ongoing capture | Use a distinct user-initiated [MediaProjection](https://developer.android.com/media/grow/media-projection) session with a `mediaProjection` foreground service, fresh Android consent per session and one virtual display per grant. Apollo’s [current screenshot flow](../app/android/app/src/main/kotlin/io/jeph/apollo/overlay/ScreenshotRequest.kt) requests the default display for a single capture. This design needs the system choice picker. Android 14+ can offer a single app or the whole display. The example assumes a single app. Explain the wider scope if the user chooses the whole display, which can include overlays and notifications. Avoid promising single-app isolation where unavailable. |
-| End or interrupt capture | Register [`MediaProjection.Callback`](https://developer.android.com/reference/android/media/projection/MediaProjection.Callback) before creating the display. Handle visibility, resize and `onStop`. Release the display and surfaces, invalidate pending callbacks and clear the capture indicator. Never bypass [protected windows or work policy](https://developer.android.com/training/articles/assistant#excluding_views). A frame can be redacted or blank. |
-| Talk while browsing | Use a short, user-started utterance with `RECORD_AUDIO` and a supported [speech recognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer). To continue microphone use while another app is in front, apply the [microphone foreground service requirements](https://developer.android.com/develop/background-work/services/fgs/service-types#microphone) and [while-in-use start restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start#wiu-restrictions). Start from a visible Apollo activity or a valid exemption, such as the active voice interaction provider. Overlay permission alone is insufficient. If needed, open a visible recording surface or keep typing available. No always-on mic or guaranteed wake word. |
+- The power button always opens a new chat. The title menu switches to an earlier one.
+- Tapping the assistant bubble returns to the chat it came from. A new chat takes over the bubble. The old chat stays in Conversations.
+- Closing the sheet stops listening and reading aloud. Hermes finishes its work, and the bubble changes when the reply arrives.
+- On a locked phone, Apollo asks you to unlock before showing chats or taking a question.
 
-The [current manifest](../app/android/app/src/main/AndroidManifest.xml) declares the bubble and screenshot services. Default assistant registration, persistent projection and background microphone handling are proposals. No private interfaces, accessibility scraping or shortcut interception are required.
+## Bubble
 
-Before shipping, validate drag and touch routing, keyboard focus, voice across app switches, revocation and lock, secure and split-screen apps, selected-app visibility, rotation, process loss, delayed replies and vision support on target devices. Verify that no picture reaches Hermes until explicitly sent and that switching chats cannot leak an unsent frame.
+The assistant gets one animated bubble in the logo's colours. Chat bubbles keep their logo or emoji. In the sheet, the same bubble is the only voice control. When the sheet closes, it floats to the edge of the screen.
+
+| Mood | Looks like | Tap |
+| --- | --- | --- |
+| Resting | Drifts slowly | Talk |
+| Listening | Moves with your voice | Send now |
+| Working | Swirls | Stop |
+| Speaking | Sends out ripples | Interrupt |
+| New reply | A droplet splits off | Read it |
+
+Those taps apply inside the sheet. On the edge of the screen, a tap opens the sheet.
+
+- Android's built-in notification bubbles only take a fixed icon. Apollo already draws its own floating bubbles, so the animation goes there.
+- The mockup draws the bubble with a shader. Android 13 and later can run the same kind through `RuntimeShader`. Older versions get a simpler bubble.
+- It stops moving when the screen is off, when the phone's animations are off, and after a few seconds of resting.
+
+## Checked on Android
+
+Run on 2026-12-22 with a throwaway app on Android 16 and Android 17 (API 37.0) emulators. The app was not kept. No physical phone was used.
+
+| Question | Android 16 | Android 17 |
+| --- | --- | --- |
+| Can Apollo ask to become the assistant with a system dialog? | No, from the AOSP source | No. Android refuses the request, so the user has to pick Apollo in Settings |
+| Does the role allow the floating bubble? | Yes, from the AOSP source | Yes, without the separate overlay permission |
+| Does opening the assistant supply a screenshot? | Yes, without Apollo's sheet in it | Yes, after the user allows screen access |
+| Can the assistant take a fresh picture while its sheet is open? | Yes, in about 25 ms | Yes, in about 30 to 110 ms |
+| Can it take one with the sheet closed? | Yes, silently | No, even with a bubble on screen |
+| What does an app that blocks screenshots give? | A black picture | Not looked at |
+| Does the microphone work from the sheet? | Not looked at | Yes, once microphone permission is granted |
+| Does speech recognition work without internet? | Not looked at | Yes, in airplane mode after downloading the language pack |
+| Does text-to-speech work without internet? | Not looked at | Yes, with 28 of its 51 English voices |
+
+The recognition test played one recorded sentence. The first words appeared within 0.7 seconds, and the phone noticed the end of speech 0.3 seconds after it stopped. It heard "river view" as "Riverview".
+
+What the implementation has to do:
+
+- Request the app's structure together with the screenshot. Asking for the screenshot alone returned nothing on Android 16.
+- Hide the sheet's content for a moment before a fresh picture. Otherwise the sheet is in it.
+- On Android 17, declare `usesAssistData` and `usesAssistScreenshots` in the service's metadata, then request access with `VoiceInteractionManager.createRequestReadScreenContextIntent`. After ten refusals Android stops showing the prompt.
+- From a bubble, open the sheet first and take the picture second.
+- Send the last partial text when speech ends. In the test, the recognizer's final result was empty.
+- Provide a `RecognitionService`, which the role requires. On phones without a default speech recognizer, Android can disconnect the assistant after a reboot, as [Home Assistant found](https://github.com/home-assistant/android/issues/7869). Compare `RoleManager.isRoleHeld` with `VoiceInteractionService.isActiveService` and explain how to select Apollo again.
+
+From the Hermes source in `nousresearch/hermes-agent:stable`, not run: plugins can register tools, limit them to one platform and return images from them.
+
+## Build order
+
+1. **Assistant, sheet and bubble.** Setup, the power button, speech to text and the animated bubble. This changes only the Android app.
+2. **Hermes can look.** The plugin tool and a request and answer in the app protocol.
+3. **Spoken replies and interrupting.** Tapping first, then talking over the reply on phones that support it.
+
+Later: a wake word and operating other apps. Android reserves both for preinstalled assistants today. [Android 18 Beta 1 contains disabled code](https://www.androidauthority.com/android-18-beta-1-ai-assistant-roles-apk-teardown-3746753/) that would open them to others.
+
+## Still to test
+
+- Talking over a reply on a physical phone. The emulator has no echo cancellation.
+- Speech recognition with real voices, accents and background noise, and how long a pause should count as finished.
+- The sheet with Apollo's real Flutter interface, including how long it takes to appear when Apollo is not running. The bubble already shows Flutter outside an activity.
+- Holding the power button on Pixel, Samsung and OnePlus phones. The emulator test sent the assistant key directly.
+- A picture requested by Hermes, from the tool call to the answer.
+- Battery use of the animated bubble.
