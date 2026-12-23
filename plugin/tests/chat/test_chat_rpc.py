@@ -19,6 +19,8 @@ from apollo_plugin.chat import (
     history,
     message_store,
     rpc_adapter,
+    search,
+    search_index,
     sqlalchemy_store,
     sync_adapter,
 )
@@ -323,6 +325,11 @@ def _build_rpc_harness(
     history_adapter = rpc_adapter.HistoryRpcAdapter(
         history_service=history_service,
     )
+    search_adapter = rpc_adapter.SearchRpcAdapter(
+        search_service=search.SearchService(
+            index=search_index.SqliteMessageIndex(engine)
+        ),
+    )
     hub.set_catchup_events_factory(
         stream_snapshot=chat_service.stream_snapshot,
         factory=lambda: publisher.build_catchup_events(
@@ -367,6 +374,7 @@ def _build_rpc_harness(
                 rename_handler=conv_handler,
                 delete_handler=conv_handler,
                 history_handler=hist_handler,
+                search_handler=search_adapter if hist_handler else None,
                 read_inbox_handler=inbox_rpc.InboxRpcAdapter(inbox)
                 if observer
                 else None,
@@ -2281,6 +2289,9 @@ class TestChatRpcOverNoise:
                         params={"conversation_id": "conv-1"},
                         id=4,
                     ),
+                    jsonrpcclient.request_json(
+                        rpc_domain.METHOD_SEARCH, params={"query": "x"}, id=6
+                    ),
                 ]
                 for payload in requests:
                     await ch_unpaired.send_message(payload.encode("utf-8"))
@@ -2292,6 +2303,48 @@ class TestChatRpcOverNoise:
             finally:
                 harness.conversation_service.close()
                 await _close_sessions(harness, [(ch_unpaired, task_unpaired)])
+
+        asyncio.run(_scenario())
+
+    def test_should_serve_search_matches_over_noise(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            harness.history_store.save(
+                chat_domain.ChatMessageEvent(
+                    "lease",
+                    chat_domain.MessageRole.USER,
+                    "How much notice do I owe? 🇵🇹",
+                    1_700_000_001_000,
+                )
+            )
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="search"
+            )
+            try:
+                reply = await _request(
+                    phone[0], rpc_domain.METHOD_SEARCH, {"query": "notic"}
+                )
+                assert reply["result"] == {
+                    "matches": [
+                        {
+                            "conversation_id": "lease",
+                            "message_id": 1,
+                            "role": "user",
+                            "timestamp_ms": 1_700_000_001_000,
+                            "match_count": 1,
+                            "snippet": [
+                                {"text": "How much ", "matched": False},
+                                {"text": "notice", "matched": True},
+                                {"text": " do I owe? 🇵🇹", "matched": False},
+                            ],
+                        }
+                    ]
+                }
+            finally:
+                harness.conversation_service.close()
+                await _close_sessions(harness, [phone])
 
         asyncio.run(_scenario())
 

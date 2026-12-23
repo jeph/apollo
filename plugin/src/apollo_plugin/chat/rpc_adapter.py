@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from apollo_plugin.chat import conversations, history
+from apollo_plugin.chat import conversations, history, search
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.inbox import domain as inbox_domain
 from apollo_plugin.rpc import domain as rpc_domain
@@ -227,6 +227,20 @@ class HistoryRpcAdapter:
             )
             response = _history_response(page)
         return response
+
+
+class SearchRpcAdapter:
+    def __init__(self, *, search_service: search.SearchService) -> None:
+        self._search_service = search_service
+
+    async def handle_search(
+        self, request: rpc_domain.SearchRequest
+    ) -> rpc_domain.SearchResponse:
+        try:
+            matches = await self._search_service.search(request.query)
+        except chat_domain.GatewayUnavailableError as exc:
+            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        return rpc_domain.SearchResponse(matches)
 
 
 def _history_response(page: history.HistoryPage) -> rpc_domain.HistoryResponse:

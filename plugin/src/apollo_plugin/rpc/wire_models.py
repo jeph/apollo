@@ -622,6 +622,28 @@ class HistoryResult(ApolloWireModel):
     fingerprint: str
 
 
+class SearchParams(ApolloWireModel):
+    query: str
+
+
+class SnippetPartWire(ApolloWireModel):
+    text: str
+    matched: bool
+
+
+class ConversationMatchWire(ApolloWireModel):
+    conversation_id: str
+    message_id: _MessageId
+    role: WireMessageRole
+    timestamp_ms: int
+    match_count: int
+    snippet: list[SnippetPartWire]
+
+
+class SearchResult(ApolloWireModel):
+    matches: list[ConversationMatchWire]
+
+
 class TurnEventParams(_AcknowledgableEvent):
     conversation_id: str
     status: WireTurnStatus
@@ -1184,6 +1206,29 @@ def history_params_to_domain(params: HistoryParams) -> rpc_domain.HistoryRequest
         before_id=params.before_id,
         limit=params.limit,
         fingerprint=params.fingerprint,
+    )
+
+
+def search_params_to_domain(params: SearchParams) -> rpc_domain.SearchRequest:
+    return rpc_domain.SearchRequest(query=params.query)
+
+
+def search_result_from_domain(response: rpc_domain.SearchResponse) -> SearchResult:
+    return SearchResult(
+        matches=[
+            ConversationMatchWire(
+                conversation_id=match.conversation_id,
+                message_id=match.message_id,
+                role=WireMessageRole(match.role.value),
+                timestamp_ms=match.timestamp_ms,
+                match_count=match.match_count,
+                snippet=[
+                    SnippetPartWire(text=part.text, matched=part.matched)
+                    for part in match.snippet
+                ],
+            )
+            for match in response.matches
+        ]
     )
 
 

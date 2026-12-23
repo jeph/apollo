@@ -52,6 +52,7 @@ READ_CONVERSATION = Method(
 RENAME = Method(domain.METHOD_RENAME, wire.RenameParams, wire.RenameResult)
 DELETE = Method(domain.METHOD_DELETE, wire.DeleteParams, wire.DeleteResult)
 HISTORY = Method(domain.METHOD_HISTORY, wire.HistoryParams, wire.HistoryResult)
+SEARCH = Method(domain.METHOD_SEARCH, wire.SearchParams, wire.SearchResult)
 RESPOND = Method(domain.METHOD_RESPOND, wire.RespondParams, wire.RespondResult)
 COMMANDS = Method(domain.METHOD_COMMANDS, wire.CommandsParams, wire.CommandsResult)
 SHARE_SCREEN = Method(
@@ -79,6 +80,7 @@ METHODS = (
     RENAME,
     DELETE,
     HISTORY,
+    SEARCH,
     RESPOND,
     COMMANDS,
     SHARE_SCREEN,

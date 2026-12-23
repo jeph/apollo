@@ -305,6 +305,12 @@ def build_rpc_methods(
                 wire_models.history_result_from_domain,
             ),
             _bind_async_method(
+                contract.SEARCH,
+                wire_models.search_params_to_domain,
+                service.handle_search,
+                wire_models.search_result_from_domain,
+            ),
+            _bind_async_method(
                 contract.RESPOND,
                 wire_models.respond_params_to_domain,
                 service.handle_respond,

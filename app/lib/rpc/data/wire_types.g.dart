@@ -507,6 +507,47 @@ final class ConversationEventParams {
   };
 }
 
+final class ConversationMatchWire {
+  ConversationMatchWire({
+    required this.conversationId,
+    required this.matchCount,
+    required this.messageId,
+    required this.role,
+    required this.snippet,
+    required this.timestampMs,
+  });
+
+  final String conversationId;
+  final int matchCount;
+  final int messageId;
+  final WireMessageRole role;
+  final List<SnippetPartWire> snippet;
+  final int timestampMs;
+
+  factory ConversationMatchWire.fromJson(Map<String, dynamic> json) {
+    return ConversationMatchWire(
+      conversationId: json['conversation_id'] as String,
+      matchCount: json['match_count'] as int,
+      messageId: json['message_id'] as int,
+      role: WireMessageRole.fromJson(json['role']),
+      snippet: [
+        for (final item in json['snippet'] as List<dynamic>)
+          SnippetPartWire.fromJson(item),
+      ],
+      timestampMs: json['timestamp_ms'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'match_count': matchCount,
+    'message_id': messageId,
+    'role': role.toJson(),
+    'snippet': snippet.map((item) => item.toJson()).toList(growable: false),
+    'timestamp_ms': timestampMs,
+  };
+}
+
 final class ConversationReadEventParams {
   ConversationReadEventParams({
     required this.conversationId,
@@ -1594,6 +1635,37 @@ final class ScreenRequestEventParams {
   };
 }
 
+final class SearchParams {
+  SearchParams({required this.query});
+
+  final String query;
+
+  factory SearchParams.fromJson(Map<String, dynamic> json) {
+    return SearchParams(query: json['query'] as String);
+  }
+
+  Map<String, dynamic> toJson() => {'query': query};
+}
+
+final class SearchResult {
+  SearchResult({required this.matches});
+
+  final List<ConversationMatchWire> matches;
+
+  factory SearchResult.fromJson(Map<String, dynamic> json) {
+    return SearchResult(
+      matches: [
+        for (final item in json['matches'] as List<dynamic>)
+          ConversationMatchWire.fromJson(item),
+      ],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'matches': matches.map((item) => item.toJson()).toList(growable: false),
+  };
+}
+
 final class SendParams {
   SendParams({
     this.attachments,
@@ -1832,6 +1904,22 @@ final class SlashConfirmPromptWire {
     'timeout_seconds': timeoutSeconds,
     'title': title,
   };
+}
+
+final class SnippetPartWire {
+  SnippetPartWire({required this.matched, required this.text});
+
+  final bool matched;
+  final String text;
+
+  factory SnippetPartWire.fromJson(Map<String, dynamic> json) {
+    return SnippetPartWire(
+      matched: json['matched'] as bool,
+      text: json['text'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'matched': matched, 'text': text};
 }
 
 final class StepDeltaEventParams {
@@ -2415,6 +2503,7 @@ const rpcMethodReadConversation = 'read_conversation';
 const rpcMethodReadInbox = 'read_inbox';
 const rpcMethodRename = 'rename';
 const rpcMethodRespond = 'respond';
+const rpcMethodSearch = 'search';
 const rpcMethodSend = 'send';
 const rpcMethodShareScreen = 'share_screen';
 const rpcMethodStop = 'stop';
@@ -2543,6 +2632,9 @@ final class WireRequest<T> {
 
   static WireRequest<RespondResult> respond(RespondParams params) =>
       WireRequest._(rpcMethodRespond, params.toJson(), RespondResult.fromJson);
+
+  static WireRequest<SearchResult> search(SearchParams params) =>
+      WireRequest._(rpcMethodSearch, params.toJson(), SearchResult.fromJson);
 
   static WireRequest<SendResult> send(SendParams params) =>
       WireRequest._(rpcMethodSend, params.toJson(), SendResult.fromJson);

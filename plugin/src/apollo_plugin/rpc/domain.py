@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from apollo_plugin.chat import attachments as media
+    from apollo_plugin.chat import search
     from apollo_plugin.screen import domain as screen_domain
 
 PROTOCOL_VERSION = 2
@@ -32,6 +33,7 @@ METHOD_READ_CONVERSATION = "read_conversation"
 METHOD_RENAME = "rename"
 METHOD_DELETE = "delete"
 METHOD_HISTORY = "history"
+METHOD_SEARCH = "search"
 METHOD_RESPOND = "respond"
 METHOD_COMMANDS = "commands"
 METHOD_SHARE_SCREEN = "share_screen"
@@ -500,6 +502,16 @@ class HistoryResponse:
 
 
 @dataclasses.dataclass(frozen=True)
+class SearchRequest:
+    query: str
+
+
+@dataclasses.dataclass(frozen=True)
+class SearchResponse:
+    matches: tuple[search.ConversationMatch, ...]
+
+
+@dataclasses.dataclass(frozen=True)
 class AuthenticatedDevice:
     device_id: str
     device_name: str
@@ -646,6 +658,10 @@ class HistoryHandler(Protocol):
     async def handle_history(self, request: HistoryRequest) -> HistoryResponse: ...
 
 
+class SearchHandler(Protocol):
+    async def handle_search(self, request: SearchRequest) -> SearchResponse: ...
+
+
 class RespondHandler(Protocol):
     async def handle_respond(self, request: RespondRequest) -> RespondResponse: ...
 
@@ -721,6 +737,7 @@ class RpcHandlers:
     rename_handler: RenameHandler | None = None
     delete_handler: DeleteHandler | None = None
     history_handler: HistoryHandler | None = None
+    search_handler: SearchHandler | None = None
     respond_handler: RespondHandler | None = None
     commands_handler: CommandsHandler | None = None
     read_inbox_handler: ReadInboxHandler | None = None
@@ -750,6 +767,7 @@ class CoreRpcService:
         self._rename_handler = resolved.rename_handler
         self._delete_handler = resolved.delete_handler
         self._history_handler = resolved.history_handler
+        self._search_handler = resolved.search_handler
         self._respond_handler = resolved.respond_handler
         self._commands_handler = resolved.commands_handler
         self._share_screen_handler = resolved.share_screen_handler
@@ -844,6 +862,11 @@ class CoreRpcService:
         if self._history_handler is None:
             raise UnauthorizedError
         return await self._history_handler.handle_history(request)
+
+    async def handle_search(self, request: SearchRequest) -> SearchResponse:
+        if self._search_handler is None:
+            raise UnauthorizedError
+        return await self._search_handler.handle_search(request)
 
     async def handle_respond(self, request: RespondRequest) -> RespondResponse:
         if self._respond_handler is None:

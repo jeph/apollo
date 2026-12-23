@@ -589,6 +589,48 @@
       "title": "ConversationEventParams",
       "type": "object"
     },
+    "ConversationMatchWire": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "match_count": {
+          "title": "Match Count",
+          "type": "integer"
+        },
+        "message_id": {
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Message Id",
+          "type": "integer"
+        },
+        "role": {
+          "$ref": "#/$defs/WireMessageRole"
+        },
+        "snippet": {
+          "items": {
+            "$ref": "#/$defs/SnippetPartWire"
+          },
+          "title": "Snippet",
+          "type": "array"
+        },
+        "timestamp_ms": {
+          "title": "Timestamp Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "message_id",
+        "role",
+        "timestamp_ms",
+        "match_count",
+        "snippet"
+      ],
+      "title": "ConversationMatchWire",
+      "type": "object"
+    },
     "ConversationReadEventParams": {
       "properties": {
         "conversation_id": {
@@ -1899,6 +1941,35 @@
       "title": "ScreenRequestEventParams",
       "type": "object"
     },
+    "SearchParams": {
+      "properties": {
+        "query": {
+          "title": "Query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "SearchParams",
+      "type": "object"
+    },
+    "SearchResult": {
+      "properties": {
+        "matches": {
+          "items": {
+            "$ref": "#/$defs/ConversationMatchWire"
+          },
+          "title": "Matches",
+          "type": "array"
+        }
+      },
+      "required": [
+        "matches"
+      ],
+      "title": "SearchResult",
+      "type": "object"
+    },
     "SendParams": {
       "properties": {
         "attachments": {
@@ -2164,6 +2235,24 @@
         "timeout_seconds"
       ],
       "title": "SlashConfirmPromptWire",
+      "type": "object"
+    },
+    "SnippetPartWire": {
+      "properties": {
+        "matched": {
+          "title": "Matched",
+          "type": "boolean"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "matched"
+      ],
+      "title": "SnippetPartWire",
       "type": "object"
     },
     "StepDeltaEventParams": {
@@ -2884,6 +2973,12 @@
     "screen_request_event_params": {
       "$ref": "#/$defs/ScreenRequestEventParams"
     },
+    "search_params": {
+      "$ref": "#/$defs/SearchParams"
+    },
+    "search_result": {
+      "$ref": "#/$defs/SearchResult"
+    },
     "send_params": {
       "$ref": "#/$defs/SendParams"
     },
@@ -2966,6 +3061,8 @@
     "delete_result",
     "history_params",
     "history_result",
+    "search_params",
+    "search_result",
     "respond_params",
     "respond_result",
     "commands_params",
@@ -3075,6 +3172,10 @@
       "respond": {
         "params": "RespondParams",
         "result": "RespondResult"
+      },
+      "search": {
+        "params": "SearchParams",
+        "result": "SearchResult"
       },
       "send": {
         "params": "SendParams",

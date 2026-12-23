@@ -24,6 +24,8 @@ from apollo_plugin.chat import (
     history,
     message_store,
     rpc_adapter,
+    search,
+    search_index,
     sqlalchemy_store,
     sync_adapter,
 )
@@ -211,6 +213,7 @@ def _build_platform_runtime(
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     engine = sqlalchemy_db.create_sqlite_engine(ctx.runtime_config.database_path)
     dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
+    search_service = search.SearchService(index=search_index.SqliteMessageIndex(engine))
     history_store = message_store.SqlAlchemyMessageStore(engine)
     conversation_store = hermes_conversation_store.HermesConversationStore(
         ctx.hermes_home,
@@ -306,9 +309,6 @@ def _build_platform_runtime(
         conversation_service=conversation_service,
         inbox=inbox,
     )
-    history_rpc_adapter = rpc_adapter.HistoryRpcAdapter(
-        history_service=history.HistoryService(store=history_store),
-    )
     event_hub.set_catchup_events_factory(
         stream_snapshot=chat_service.stream_snapshot,
         factory=lambda: event_publisher.build_catchup_events(
@@ -348,7 +348,12 @@ def _build_platform_runtime(
                 read_conversation_handler=conversation_rpc_adapter,
                 rename_handler=conversation_rpc_adapter,
                 delete_handler=conversation_rpc_adapter,
-                history_handler=history_rpc_adapter,
+                history_handler=rpc_adapter.HistoryRpcAdapter(
+                    history_service=history.HistoryService(store=history_store)
+                ),
+                search_handler=rpc_adapter.SearchRpcAdapter(
+                    search_service=search_service
+                ),
                 respond_handler=prompt_rpc_adapter,
                 commands_handler=commands_rpc,
                 read_inbox_handler=inbox_rpc.InboxRpcAdapter(inbox),
