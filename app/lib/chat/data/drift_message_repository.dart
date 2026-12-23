@@ -140,9 +140,6 @@ final class DriftMessageRepository implements MessageRepository {
       final text = messageTextFromRow(row);
       if (!words.matches(text)) continue;
       final id = row.conversationId;
-      if (newest.length == maxConversationMatches && !newest.containsKey(id)) {
-        continue;
-      }
       newest[id] ??= (row, text);
       counts[id] = (counts[id] ?? 0) + 1;
     }

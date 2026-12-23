@@ -399,26 +399,25 @@ RpcHistoryMessage historyMessageFromWire(HistoryMessageWire wire) {
   );
 }
 
-List<MessageMatch> messageMatchesFromWire(SearchResult wire) => [
-  for (final match in wire.matches)
-    MessageMatch(
-      conversationId: match.conversationId,
-      messageId: match.messageId,
-      role: switch (match.role) {
-        WireMessageRole.USER => ChatMessageRole.user,
-        WireMessageRole.ASSISTANT => ChatMessageRole.assistant,
-      },
-      sentAt: DateTime.fromMillisecondsSinceEpoch(
-        match.timestampMs,
-        isUtc: true,
-      ),
-      matchCount: match.matchCount,
-      snippet: [
-        for (final part in match.snippet)
-          SnippetPart(part.text, isMatch: part.matched),
-      ],
-    ),
-];
+MessageMatchPage messageMatchPageFromWire(SearchResult wire) => (
+  matches: [for (final match in wire.matches) _messageMatchFromWire(match)],
+  hasMore: wire.hasMore ?? false,
+);
+
+MessageMatch _messageMatchFromWire(ConversationMatchWire match) => MessageMatch(
+  conversationId: match.conversationId,
+  messageId: match.messageId,
+  role: switch (match.role) {
+    WireMessageRole.USER => ChatMessageRole.user,
+    WireMessageRole.ASSISTANT => ChatMessageRole.assistant,
+  },
+  sentAt: DateTime.fromMillisecondsSinceEpoch(match.timestampMs, isUtc: true),
+  matchCount: match.matchCount,
+  snippet: [
+    for (final part in match.snippet)
+      SnippetPart(part.text, isMatch: part.matched),
+  ],
+);
 
 RpcHistoryPage historyPageFromWire(HistoryResult wire) {
   return RpcHistoryPage(

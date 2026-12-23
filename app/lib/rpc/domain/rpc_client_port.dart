@@ -97,7 +97,7 @@ abstract interface class ApolloRpcClient {
     String? fingerprint,
   });
 
-  Future<List<MessageMatch>> search(String query);
+  Future<MessageMatchPage> search(String query, {int? beforeId});
 
   Stream<RpcServerEvent> get events;
 

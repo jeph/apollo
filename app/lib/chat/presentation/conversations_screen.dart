@@ -76,6 +76,7 @@ class ConversationsScreen extends StatefulWidget {
 class _ConversationsScreenState extends State<ConversationsScreen> {
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey<State<StatefulWidget>> _controlsKey = GlobalKey();
+  final ScrollController _sidebarScroll = ScrollController();
   String _searchQuery = '';
   late final MessageSearchController _messageSearch;
   late bool _isConnected;
@@ -85,7 +86,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     super.initState();
     _searchController.addListener(_handleSearchChanged);
     _messageSearch = MessageSearchController(
-      (query) => widget.chatController.searchMessages(query),
+      search: (query) => widget.chatController.searchMessages(query),
+      searchOlder: (query, {required shown}) =>
+          widget.chatController.searchOlderMessages(query, shown: shown),
     );
     _isConnected = widget.chatController.connectionSnapshot.isConnected;
     widget.chatController.conversationListChanges.addListener(
@@ -112,6 +115,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       _handleConnectionChanged,
     );
     _messageSearch.dispose();
+    _sidebarScroll.dispose();
     _searchController
       ..removeListener(_handleSearchChanged)
       ..dispose();
@@ -120,10 +124,17 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   void _handleSearchChanged() {
     final nextQuery = _searchController.text;
-    if (nextQuery != _searchQuery) {
-      setState(() => _searchQuery = nextQuery);
-      _messageSearch.updateQuery(nextQuery);
-    }
+    if (nextQuery == _searchQuery) return;
+    setState(() => _searchQuery = nextQuery);
+    _messageSearch.updateQuery(nextQuery);
+    _scrollToTop();
+  }
+
+  void _scrollToTop() {
+    final scroll = widget.sidebar
+        ? _sidebarScroll
+        : PrimaryScrollController.maybeOf(context);
+    if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
   }
 
   void _handleConnectionChanged() {
@@ -220,20 +231,24 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final results = ConversationSearchResults.from(
       query: _searchQuery,
       conversations: conversations,
-      matches: searched?.matches ?? const [],
+      searched: searched,
     );
-    final isPartial = searched != null && !searched.isComplete;
+    final reach = searched?.reach;
+    final onDeviceOnly = reach == MessageSearchReach.deviceOnly;
     final words = WordQuery(_searchQuery);
     return [
-      if (isPartial && !results.isEmpty)
+      if (onDeviceOnly && !results.isEmpty)
         _PartialSearchEntry(isOffline: !_isConnected),
       ..._section('Conversations', results.byTitle, words, results.matchIn),
       ..._section(
-        isPartial ? 'Messages on this device' : 'Messages',
+        onDeviceOnly ? 'Messages on this device' : 'Messages',
         results.byMessage,
         words,
         results.matchIn,
       ),
+      if (reach == MessageSearchReach.hasMore)
+        _MoreResultsEntry(shown: searched!.matches),
+      if (reach == MessageSearchReach.interrupted) const _RetryMoreEntry(),
     ];
   }
 
@@ -266,9 +281,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     }
     return _NoSearchMatchesView(
       query: _searchQuery.trim(),
-      warning: searched.isComplete
-          ? null
-          : _partialSearchWarning(!_isConnected),
+      warning: searched.reach == MessageSearchReach.deviceOnly
+          ? _partialSearchWarning(!_isConnected)
+          : null,
     );
   }
 
@@ -342,7 +357,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 backgroundColor: colors.raise,
                 onRefresh: _handleRefresh,
                 child: CustomScrollView(
-                  primary: widget.sidebar ? false : null,
+                  controller: widget.sidebar ? _sidebarScroll : null,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     if (compact) SliverToBoxAdapter(child: controls),
@@ -423,6 +438,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             padding: EdgeInsets.only(top: isDesktop ? 14 : 16),
             child: _PartialSearchNotice(isOffline: isOffline),
           ),
+          _MoreResultsEntry(:final shown) => _MoreResultsLoader(
+            key: ObjectKey(shown),
+            onShown: () => unawaited(_messageSearch.loadMore()),
+          ),
+          _RetryMoreEntry() => _RetryMoreResults(
+            onRetry: _messageSearch.retryLoadingMore,
+          ),
           _ConversationTileEntry(
             :final conversation,
             :final words,
@@ -489,6 +511,16 @@ final class _PartialSearchEntry extends _ConversationListEntry {
   const new({required this.isOffline});
 
   final bool isOffline;
+}
+
+final class _MoreResultsEntry extends _ConversationListEntry {
+  const new({required this.shown});
+
+  final List<MessageMatch> shown;
+}
+
+final class _RetryMoreEntry extends _ConversationListEntry {
+  const new();
 }
 
 enum _ConversationAction { rename, delete }
@@ -1321,6 +1353,55 @@ class _SearchingIndicator extends StatelessWidget {
           color: context.apolloColors.ink3,
           semanticsLabel: 'Searching',
         ),
+      ),
+    );
+  }
+}
+
+class _MoreResultsLoader extends StatefulWidget {
+  const new({required this.onShown, super.key});
+
+  final VoidCallback onShown;
+
+  @override
+  State<_MoreResultsLoader> createState() => _MoreResultsLoaderState();
+}
+
+class _MoreResultsLoaderState extends State<_MoreResultsLoader> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onShown();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.symmetric(vertical: 18),
+    child: _SearchingIndicator(),
+  );
+}
+
+class _RetryMoreResults extends StatelessWidget {
+  const new({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        children: [
+          Text(
+            "Couldn't load more results.",
+            style: ApolloTypography.caption(colors)
+                .copyWith(color: colors.ink2),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Try again')),
+        ],
       ),
     );
   }

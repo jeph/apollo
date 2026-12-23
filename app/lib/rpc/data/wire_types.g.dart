@@ -1636,24 +1636,30 @@ final class ScreenRequestEventParams {
 }
 
 final class SearchParams {
-  SearchParams({required this.query});
+  SearchParams({required this.beforeId, required this.query});
 
+  final int? beforeId;
   final String query;
 
   factory SearchParams.fromJson(Map<String, dynamic> json) {
-    return SearchParams(query: json['query'] as String);
+    return SearchParams(
+      beforeId: json['before_id'] == null ? null : json['before_id'] as int,
+      query: json['query'] as String,
+    );
   }
 
-  Map<String, dynamic> toJson() => {'query': query};
+  Map<String, dynamic> toJson() => {'before_id': beforeId, 'query': query};
 }
 
 final class SearchResult {
-  SearchResult({required this.matches});
+  SearchResult({this.hasMore, required this.matches});
 
+  final bool? hasMore;
   final List<ConversationMatchWire> matches;
 
   factory SearchResult.fromJson(Map<String, dynamic> json) {
     return SearchResult(
+      hasMore: json['has_more'] == null ? null : json['has_more'] as bool,
       matches: [
         for (final item in json['matches'] as List<dynamic>)
           ConversationMatchWire.fromJson(item),
@@ -1662,6 +1668,7 @@ final class SearchResult {
   }
 
   Map<String, dynamic> toJson() => {
+    if (hasMore == true) 'has_more': hasMore,
     'matches': matches.map((item) => item.toJson()).toList(growable: false),
   };
 }

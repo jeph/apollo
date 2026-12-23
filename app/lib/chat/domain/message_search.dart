@@ -4,8 +4,6 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
-const maxConversationMatches = 50;
-
 @immutable
 final class SnippetPart {
   const new(this.text, {this.isMatch = false});
@@ -67,7 +65,14 @@ final class MessageMatch {
       'MessageMatch($conversationId#$messageId, $matchCount: $snippet)';
 }
 
-typedef MessageSearchResult = ({List<MessageMatch> matches, bool isComplete});
+typedef MessageMatchPage = ({List<MessageMatch> matches, bool hasMore});
+
+enum MessageSearchReach { everything, hasMore, interrupted, deviceOnly }
+
+typedef MessageSearchResult = ({
+  List<MessageMatch> matches,
+  MessageSearchReach reach,
+});
 
 final class WordQuery {
   new(String query)

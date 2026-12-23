@@ -432,18 +432,16 @@ void main() {
       });
     }
 
-    test('should return the newest chats when many match', () async {
+    test('should return every matching chat, newest first', () async {
       await messages.upsertAll([
-        for (var id = 1; id <= maxConversationMatches + 5; id++)
-          message('chat-$id', id, 'needle'),
+        for (var id = 1; id <= 120; id++) message('chat-$id', id, 'needle'),
       ]);
 
       final matches = await messages.search('needle');
 
-      expect(matches, hasLength(maxConversationMatches));
       expect(
-        matches.first.conversationId,
-        'chat-${maxConversationMatches + 5}',
+        [for (final match in matches) match.conversationId],
+        [for (var id = 120; id >= 1; id--) 'chat-$id'],
       );
     });
   });

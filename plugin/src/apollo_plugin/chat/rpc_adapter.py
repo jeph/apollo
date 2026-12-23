@@ -237,10 +237,12 @@ class SearchRpcAdapter:
         self, request: rpc_domain.SearchRequest
     ) -> rpc_domain.SearchResponse:
         try:
-            matches = await self._search_service.search(request.query)
+            page = await self._search_service.search(
+                request.query, before_id=request.before_id
+            )
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
-        return rpc_domain.SearchResponse(matches)
+        return rpc_domain.SearchResponse(page.matches, has_more=page.has_more)
 
 
 def _history_response(page: history.HistoryPage) -> rpc_domain.HistoryResponse:

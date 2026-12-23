@@ -69,6 +69,7 @@ _FIND_CONVERSATIONS = sqlalchemy.text(
         JOIN chat_messages AS message ON message.message_id = chat_search.rowid
         WHERE chat_search MATCH :query
         GROUP BY message.conversation_id
+        HAVING :before_id IS NULL OR max(message.message_id) < :before_id
         ORDER BY max(message.message_id) DESC
         LIMIT :limit
     )
@@ -97,15 +98,18 @@ class SqliteMessageIndex:
                 connection.exec_driver_sql(statement)
 
     async def find_conversations(
-        self, terms: tuple[str, ...], *, limit: int
+        self, terms: tuple[str, ...], *, before_id: int | None, limit: int
     ) -> tuple[search.ConversationMatch, ...]:
-        return await asyncio.to_thread(self._find_conversations, terms, limit)
+        return await asyncio.to_thread(
+            self._find_conversations, terms, before_id, limit
+        )
 
     def _find_conversations(
-        self, terms: tuple[str, ...], limit: int
+        self, terms: tuple[str, ...], before_id: int | None, limit: int
     ) -> tuple[search.ConversationMatch, ...]:
         parameters = {
             "query": " ".join(_prefix_phrase(term) for term in terms),
+            "before_id": before_id,
             "limit": limit,
             "match_start": _MATCH_START,
             "match_end": _MATCH_END,

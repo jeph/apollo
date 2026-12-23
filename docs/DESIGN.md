@@ -92,7 +92,7 @@ Search covers titles and the text of every message, but not activity steps or In
 - **Hermes answers it.** The phone may hold only part of a conversation, so the app asks the plugin while it is connected. The plugin keeps an FTS5 index beside its messages. SQLite triggers keep the two in step, and startup indexes any message that is missing. The index can be rebuilt from the messages, so it needs no schema version of its own.
 - **Offline, the phone answers it.** The app searches the messages it holds and says that older ones may be missing. It does the same if the plugin cannot search.
 - **Matching.** Every word must appear in the same message. A word matches from its beginning, so "run" finds "running" but "running" does not find "run". Case and punctuation are ignored. The plugin also ignores accents. Languages written without spaces match only from the start of a phrase.
-- **Results.** Each conversation appears once, with its newest matching message and the number of matches. Conversations with a matching title come first, then the rest from newest to oldest match.
+- **Results.** Each conversation appears once, with its newest matching message and the number of matches. Conversations with a matching title come first, then the rest from newest to oldest match. Hermes returns 50 at a time, and scrolling loads the next page from before the oldest match shown.
 - **Opening a result.** The app loads history back to that message, so the conversation has no gaps, then scrolls to it.
 
 ### Messages from the app
@@ -396,7 +396,7 @@ Calls from the app:
 | `hello` | Every connection: protocol version |
 | `sync` | Pages of changes to conversation summaries, Inbox cards and pending prompts since the app last synced |
 | `history` | One conversation's messages and steps. Either everything after a given message, or one page with the app's fingerprint of it, answered with "nothing changed" or the fresh page |
-| `search` | The newest matching message of each conversation, with a short excerpt marking the matched words |
+| `search` | A page of conversations with their newest matching message and a short excerpt marking the matched words |
 | `send` | A message for a conversation |
 | `respond` | The answer to a question, an approval or a menu, including Skip and Cancel |
 | `stop` | Stop the running task in a conversation |

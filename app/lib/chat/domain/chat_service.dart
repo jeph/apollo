@@ -828,17 +828,32 @@ final class ChatService {
   }
 
   Future<MessageSearchResult> searchMessages(String query) async {
-    final everywhere = await _searchHermes(query);
+    final page = await _searchHermes(query);
+    if (page != null) return (matches: page.matches, reach: _reachOf(page));
     return (
-      matches: everywhere ?? await _messages.search(query),
-      isComplete: everywhere != null,
+      matches: await _messages.search(query),
+      reach: MessageSearchReach.deviceOnly,
     );
   }
 
-  Future<List<MessageMatch>?> _searchHermes(String query) async {
+  Future<MessageSearchResult> searchOlderMessages(
+    String query, {
+    required List<MessageMatch> shown,
+  }) async {
+    final page = await _searchHermes(query, beforeId: shown.last.messageId);
+    if (page == null) {
+      return (matches: shown, reach: MessageSearchReach.interrupted);
+    }
+    return (matches: [...shown, ...page.matches], reach: _reachOf(page));
+  }
+
+  MessageSearchReach _reachOf(MessageMatchPage page) =>
+      page.hasMore ? MessageSearchReach.hasMore : MessageSearchReach.everything;
+
+  Future<MessageMatchPage?> _searchHermes(String query, {int? beforeId}) async {
     if (!_isGatewayConnected) return null;
     try {
-      return await _gatewayClient.searchMessages(query);
+      return await _gatewayClient.searchMessages(query, beforeId: beforeId);
     } on ChatException {
       return null;
     }

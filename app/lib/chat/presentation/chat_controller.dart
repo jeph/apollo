@@ -333,6 +333,11 @@ final class ChatController extends ChangeNotifier {
   Future<MessageSearchResult> searchMessages(String query) =>
       _service.searchMessages(query);
 
+  Future<MessageSearchResult> searchOlderMessages(
+    String query, {
+    required List<MessageMatch> shown,
+  }) => _service.searchOlderMessages(query, shown: shown);
+
   InboxCard? get activeInboxCard =>
       _page.reply ?? _threadCards[_activeConversationId];
 

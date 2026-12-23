@@ -432,8 +432,9 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
-  Future<List<MessageMatch>> search(String query) => _callTyped(
-    WireRequest.search(SearchParams(query: query)).map(messageMatchesFromWire),
+  Future<MessageMatchPage> search(String query, {int? beforeId}) => _callTyped(
+    WireRequest.search(SearchParams(query: query, beforeId: beforeId))
+        .map(messageMatchPageFromWire),
   );
 
   @override

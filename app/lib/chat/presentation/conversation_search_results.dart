@@ -7,11 +7,16 @@ final class ConversationSearchResults {
   factory from({
     required String query,
     required List<Conversation> conversations,
-    required List<MessageMatch> matches,
+    required MessageSearchResult? searched,
   }) {
     final search = ConversationSearch(query);
     final matchesById = {
-      for (final match in matches) match.conversationId: match,
+      for (final match in searched?.matches ?? const <MessageMatch>[])
+        match.conversationId: match,
+    };
+    final awaitsMore = switch (searched?.reach) {
+      MessageSearchReach.hasMore || MessageSearchReach.interrupted => true,
+      _ => false,
     };
     final titles = _Ranked();
     final previews = _Ranked();
@@ -30,7 +35,7 @@ final class ConversationSearchResults {
       byTitle: titles.all,
       byMessage: [
         for (final id in matchesById.keys) ?matched[id],
-        ...previews.all,
+        if (!awaitsMore) ...previews.all,
       ],
       matches: matchesById,
     );

@@ -274,8 +274,8 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   ChatException? commandsError;
   ChatException? renameError;
   ChatException? searchError;
-  FutureOr<List<MessageMatch>> Function(String query)? onSearch;
-  final List<String> searchQueries = [];
+  FutureOr<MessageMatchPage> Function(String query, int? beforeId)? onSearch;
+  final List<(String, int?)> searchQueries = [];
   ChatException? deleteError;
   ChatException? historyError;
   HistoryFetchHandler? onFetchHistory;
@@ -645,10 +645,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   @override
-  Future<List<MessageMatch>> searchMessages(String query) async {
-    searchQueries.add(query);
+  Future<MessageMatchPage> searchMessages(String query, {int? beforeId}) async {
+    searchQueries.add((query, beforeId));
     if (searchError case final error?) throw error;
-    return await onSearch?.call(query) ?? const [];
+    return await onSearch?.call(query, beforeId) ??
+        (matches: const <MessageMatch>[], hasMore: false);
   }
 
   @override

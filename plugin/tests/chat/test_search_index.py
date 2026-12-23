@@ -33,8 +33,12 @@ class _Chats:
             )
         )
 
+    def page(self, query: str, *, before_id: int | None = None) -> search.SearchPage:
+        service = search.SearchService(index=self.index)
+        return asyncio.run(service.search(query, before_id=before_id))
+
     def matches(self, query: str) -> tuple[search.ConversationMatch, ...]:
-        return asyncio.run(search.SearchService(index=self.index).search(query))
+        return self.page(query).matches
 
     def found(self, query: str) -> list[str]:
         return [match.conversation_id for match in self.matches(query)]
@@ -133,6 +137,20 @@ class TestSqliteMessageIndex:
         chats.say("chat", 'Go running on Sunday 🎉 -- "now" * ')
 
         assert chats.found(query) == []
+
+    def test_should_page_through_every_conversation_once(self, chats: _Chats) -> None:
+        for round_number in range(2):
+            for number in range(search.PAGE_SIZE * 2):
+                chats.say(f"chat-{number}", f"needle {round_number}")
+
+        first = chats.page("needle")
+        second = chats.page("needle", before_id=first.matches[-1].message_id)
+
+        assert (first.has_more, second.has_more) == (True, False)
+        assert [
+            match.conversation_id for match in (*first.matches, *second.matches)
+        ] == [f"chat-{number}" for number in reversed(range(search.PAGE_SIZE * 2))]
+        assert {match.match_count for match in second.matches} == {2}
 
     def test_should_follow_edits_and_deletions(self, chats: _Chats) -> None:
         draft = chats.say("trip", "Fly to Porto")

@@ -404,8 +404,10 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
-  Future<List<MessageMatch>> searchMessages(String query) =>
-      _runSessionCall((session) => session.client.search(query));
+  Future<MessageMatchPage> searchMessages(String query, {int? beforeId}) =>
+      _runSessionCall(
+        (session) => session.client.search(query, beforeId: beforeId),
+      );
 
   Future<T> _runSessionCall<T>(
     Future<T> Function(ConnectedGateway session) action,

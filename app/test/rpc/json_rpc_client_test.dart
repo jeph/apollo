@@ -153,8 +153,9 @@ void main() {
     test('should map matches from Hermes', () async {
       final connected = await _connectChat((peer) {
         peer.registerMethod('search', (json_rpc_2.Parameters params) {
-          expect(params.asMap, {'query': 'notice 🇵🇹'});
+          expect(params.asMap, {'query': 'notice 🇵🇹', 'before_id': 9});
           return {
+            'has_more': true,
             'matches': [
               {
                 'conversation_id': 'lease',
@@ -172,7 +173,13 @@ void main() {
         });
       });
 
-      expect(await connected.client.searchMessages('notice 🇵🇹'), [
+      final page = await connected.client.searchMessages(
+        'notice 🇵🇹',
+        beforeId: 9,
+      );
+
+      expect(page.hasMore, isTrue);
+      expect(page.matches, [
         MessageMatch(
           conversationId: 'lease',
           messageId: 7,

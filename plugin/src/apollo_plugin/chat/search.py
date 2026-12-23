@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from apollo_plugin.chat import domain as chat_domain
 
-MAX_MATCHES = 50
+PAGE_SIZE = 50
 MAX_TERMS = 16
 
 
@@ -26,9 +26,15 @@ class ConversationMatch:
     snippet: tuple[SnippetPart, ...]
 
 
+@dataclasses.dataclass(frozen=True)
+class SearchPage:
+    matches: tuple[ConversationMatch, ...] = ()
+    has_more: bool = False
+
+
 class MessageIndex(Protocol):
     async def find_conversations(
-        self, terms: tuple[str, ...], *, limit: int
+        self, terms: tuple[str, ...], *, before_id: int | None, limit: int
     ) -> tuple[ConversationMatch, ...]: ...
 
 
@@ -36,8 +42,11 @@ class SearchService:
     def __init__(self, *, index: MessageIndex) -> None:
         self._index = index
 
-    async def search(self, query: str) -> tuple[ConversationMatch, ...]:
+    async def search(self, query: str, *, before_id: int | None = None) -> SearchPage:
         terms = tuple(query.replace("\0", " ").split()[:MAX_TERMS])
         if not terms:
-            return ()
-        return await self._index.find_conversations(terms, limit=MAX_MATCHES)
+            return SearchPage()
+        matches = await self._index.find_conversations(
+            terms, before_id=before_id, limit=PAGE_SIZE + 1
+        )
+        return SearchPage(matches[:PAGE_SIZE], has_more=len(matches) > PAGE_SIZE)

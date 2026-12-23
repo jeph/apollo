@@ -830,7 +830,7 @@ abstract interface class ChatGatewayClient {
     String? fingerprint,
   });
 
-  Future<List<MessageMatch>> searchMessages(String query);
+  Future<MessageMatchPage> searchMessages(String query, {int? beforeId});
 
   Future<void> disconnect();
 }

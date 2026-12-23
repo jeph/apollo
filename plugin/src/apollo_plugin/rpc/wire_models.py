@@ -624,6 +624,7 @@ class HistoryResult(ApolloWireModel):
 
 class SearchParams(ApolloWireModel):
     query: str
+    before_id: _MessageId | None = None
 
 
 class SnippetPartWire(ApolloWireModel):
@@ -642,6 +643,7 @@ class ConversationMatchWire(ApolloWireModel):
 
 class SearchResult(ApolloWireModel):
     matches: list[ConversationMatchWire]
+    has_more: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
 
 
 class TurnEventParams(_AcknowledgableEvent):
@@ -1210,7 +1212,7 @@ def history_params_to_domain(params: HistoryParams) -> rpc_domain.HistoryRequest
 
 
 def search_params_to_domain(params: SearchParams) -> rpc_domain.SearchRequest:
-    return rpc_domain.SearchRequest(query=params.query)
+    return rpc_domain.SearchRequest(query=params.query, before_id=params.before_id)
 
 
 def search_result_from_domain(response: rpc_domain.SearchResponse) -> SearchResult:
@@ -1228,7 +1230,8 @@ def search_result_from_domain(response: rpc_domain.SearchResponse) -> SearchResu
                 ],
             )
             for match in response.matches
-        ]
+        ],
+        has_more=response.has_more,
     )
 
 

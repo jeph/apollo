@@ -504,11 +504,13 @@ class HistoryResponse:
 @dataclasses.dataclass(frozen=True)
 class SearchRequest:
     query: str
+    before_id: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
 class SearchResponse:
     matches: tuple[search.ConversationMatch, ...]
+    has_more: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
@@ -101,39 +102,42 @@ void main() {
             fingerprint: 'v2:$first',
           );
         }
-        ..onSearch = (query) => [
-          MessageMatch(
-            conversationId: 'gym',
-            messageId: 40,
-            role: ChatMessageRole.user,
-            sentAt: now.subtract(const Duration(days: 40)),
-            matchCount: 1,
-            snippet: const [
-              SnippetPart('They want **two months** '),
-              SnippetPart('notice', isMatch: true),
-            ],
-          ),
-          MessageMatch(
-            conversationId: 'lease',
-            messageId: 60,
-            role: ChatMessageRole.assistant,
-            sentAt: now.subtract(const Duration(days: 60)),
-            matchCount: 3,
-            snippet: const [
-              SnippetPart('Your '),
-              SnippetPart('notice', isMatch: true),
-              SnippetPart(' period is 60 days'),
-            ],
-          ),
-          MessageMatch(
-            conversationId: 'not-synced-yet',
-            messageId: 1,
-            role: ChatMessageRole.user,
-            sentAt: now,
-            matchCount: 1,
-            snippet: const [SnippetPart('notice', isMatch: true)],
-          ),
-        ];
+        ..onSearch = (query, beforeId) => (
+          hasMore: false,
+          matches: [
+            MessageMatch(
+              conversationId: 'gym',
+              messageId: 40,
+              role: ChatMessageRole.user,
+              sentAt: now.subtract(const Duration(days: 40)),
+              matchCount: 1,
+              snippet: const [
+                SnippetPart('They want **two months** '),
+                SnippetPart('notice', isMatch: true),
+              ],
+            ),
+            MessageMatch(
+              conversationId: 'lease',
+              messageId: 60,
+              role: ChatMessageRole.assistant,
+              sentAt: now.subtract(const Duration(days: 60)),
+              matchCount: 3,
+              snippet: const [
+                SnippetPart('Your '),
+                SnippetPart('notice', isMatch: true),
+                SnippetPart(' period is 60 days'),
+              ],
+            ),
+            MessageMatch(
+              conversationId: 'not-synced-yet',
+              messageId: 1,
+              role: ChatMessageRole.user,
+              sentAt: now,
+              matchCount: 1,
+              snippet: const [SnippetPart('notice', isMatch: true)],
+            ),
+          ],
+        );
     });
     tearDown(() => stack.dispose());
 
@@ -246,10 +250,116 @@ void main() {
       );
     });
 
+    testWidgets('should load older matches while scrolling and retry a failed '
+        'page', (tester) async {
+      final now = stack.clock.now();
+      stack.gatewayClient
+        ..syncedConversations = [
+          for (var id = 1; id <= 120; id++)
+            ChatConversationSummary(
+              conversationId: 'chat-$id',
+              title: 'Chat $id',
+              latestMessageId: id,
+              createdAt: now,
+              updatedAt: now,
+            ),
+        ]
+        ..onSearch = (query, beforeId) {
+          final newest = (beforeId ?? 121) - 1;
+          final oldest = newest > 50 ? newest - 49 : 1;
+          return (
+            hasMore: oldest > 1,
+            matches: [
+              for (var id = newest; id >= oldest; id--)
+                MessageMatch(
+                  conversationId: 'chat-$id',
+                  messageId: id,
+                  role: ChatMessageRole.assistant,
+                  sentAt: now,
+                  matchCount: 1,
+                  snippet: [
+                    const SnippetPart('needle', isMatch: true),
+                    SnippetPart(' $id'),
+                  ],
+                ),
+            ],
+          );
+        };
+      await openList(tester);
+      await search(tester, 'needle');
+      final list = find.byType(CustomScrollView);
+      Future<void> scrollTo(Finder target) async {
+        for (var i = 0; i < 40 && target.evaluate().isEmpty; i++) {
+          await tester.drag(list, const Offset(0, -700));
+          await settleLiveStreams(tester, settleAnimations: false);
+        }
+      }
+
+      expect(stack.gatewayClient.searchQueries, [('needle', null)]);
+      await scrollTo(find.text('Chat 60'));
+      expect(stack.gatewayClient.searchQueries.last, ('needle', 71));
+
+      stack.gatewayClient.searchError = const ChatGatewayUnavailableException(
+        'Relay closed',
+      );
+      await scrollTo(find.text('Try again'));
+      expect(find.text("Couldn't load more results."), findsOneWidget);
+      expect(find.text('Chat 21'), findsOneWidget);
+
+      stack.gatewayClient.searchError = null;
+      await tester.ensureVisible(find.text('Try again'));
+      await tester.tap(find.text('Try again'));
+      await settleLiveStreams(tester, settleAnimations: false);
+      await scrollTo(find.text('Chat 1'));
+      expect(find.text('Chat 1'), findsOneWidget);
+      expect(find.bySemanticsLabel('Searching'), findsNothing);
+      expect(stack.gatewayClient.searchQueries, hasLength(4));
+
+      stack.gatewayClient.searchQueries.clear();
+      await tester.enterText(field, 'needle 1');
+      await tester.pump();
+      expect(find.text('Chat 120'), findsOneWidget);
+    });
+
+    testWidgets('should keep loading when the query changes mid-page', (
+      tester,
+    ) async {
+      final unansweredPage = Completer<MessageMatchPage>();
+      stack.gatewayClient.onSearch = (query, beforeId) {
+        if (beforeId == null) {
+          return (
+            hasMore: true,
+            matches: [
+              MessageMatch(
+                conversationId: 'lease',
+                messageId: 100,
+                role: ChatMessageRole.assistant,
+                sentAt: stack.clock.now(),
+                matchCount: 1,
+                snippet: const [SnippetPart('zebra', isMatch: true)],
+              ),
+            ],
+          );
+        }
+        if (query == 'zebr') return unansweredPage.future;
+        return (matches: const <MessageMatch>[], hasMore: false);
+      };
+      await openList(tester);
+      for (final query in ['zebr', 'zebra']) {
+        await tester.enterText(field, query);
+        await tester.pump(messageSearchDelay);
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(stack.gatewayClient.searchQueries.last, (query, 100));
+      }
+
+      expect(find.bySemanticsLabel('Searching'), findsNothing);
+    });
+
     testWidgets('should not claim there are no matches while searching', (
       tester,
     ) async {
-      stack.gatewayClient.onSearch = (_) => const [];
+      stack.gatewayClient.onSearch = (_, _) =>
+          (matches: const <MessageMatch>[], hasMore: false);
       await openList(tester);
       await tester.enterText(field, 'zebra');
       await tester.pump();

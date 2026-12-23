@@ -102,12 +102,13 @@ void main() {
 
     test('should search all of history while Hermes is connected', () async {
       await stack.messages.upsert(message(9));
-      stack.gatewayClient.onSearch = (_) => [match(3)];
+      stack.gatewayClient.onSearch = (_, _) =>
+          (matches: [match(3)], hasMore: false);
       await stack.service.connect(_buildTarget());
 
       final result = await stack.service.searchMessages('notice');
 
-      expect(result.isComplete, isTrue);
+      expect(result.reach, MessageSearchReach.everything);
       expect(result.matches, [match(3)]);
     });
 
@@ -116,7 +117,7 @@ void main() {
 
       final result = await stack.service.searchMessages('notice');
 
-      expect(result.isComplete, isFalse);
+      expect(result.reach, MessageSearchReach.deviceOnly);
       expect(result.matches, [match(9)]);
       expect(stack.gatewayClient.searchQueries, isEmpty);
     });
@@ -130,7 +131,43 @@ void main() {
 
       final result = await stack.service.searchMessages('notice');
 
-      expect(result.isComplete, isFalse);
+      expect(result.reach, MessageSearchReach.deviceOnly);
+      expect(result.matches, [match(9)]);
+    });
+
+    test('should continue from the oldest match shown', () async {
+      await stack.service.connect(_buildTarget());
+      stack.gatewayClient.onSearch = (_, beforeId) => beforeId == null
+          ? (matches: [match(9), match(7)], hasMore: true)
+          : (matches: [match(3)], hasMore: false);
+
+      final first = await stack.service.searchMessages('notice');
+      final all = await stack.service.searchOlderMessages(
+        'notice',
+        shown: first.matches,
+      );
+
+      expect(first.reach, MessageSearchReach.hasMore);
+      expect(all.reach, MessageSearchReach.everything);
+      expect(all.matches, [match(9), match(7), match(3)]);
+      expect(stack.gatewayClient.searchQueries, [
+        ('notice', null),
+        ('notice', 7),
+      ]);
+    });
+
+    test('should keep shown matches when older ones fail', () async {
+      await stack.service.connect(_buildTarget());
+      stack.gatewayClient.searchError = const ChatGatewayUnavailableException(
+        'Relay closed',
+      );
+
+      final result = await stack.service.searchOlderMessages(
+        'notice',
+        shown: [match(9)],
+      );
+
+      expect(result.reach, MessageSearchReach.interrupted);
       expect(result.matches, [match(9)]);
     });
 

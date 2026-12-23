@@ -4,8 +4,18 @@ import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/presentation/message_search_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const MessageSearchResult _device = (matches: [], isComplete: false);
-const MessageSearchResult _hermes = (matches: [], isComplete: true);
+const MessageSearchResult _device = (
+  matches: [],
+  reach: MessageSearchReach.deviceOnly,
+);
+const MessageSearchResult _hermes = (
+  matches: [],
+  reach: MessageSearchReach.everything,
+);
+const MessageSearchResult _firstPage = (
+  matches: [],
+  reach: MessageSearchReach.hasMore,
+);
 
 void main() {
   group('MessageSearchController', () {
@@ -16,11 +26,16 @@ void main() {
     setUp(() {
       queries = [];
       replies = [];
-      search = MessageSearchController((query) {
+      Future<MessageSearchResult> reply(String query) {
         queries.add(query);
         replies.add(Completer());
         return replies.last.future;
-      });
+      }
+
+      search = MessageSearchController(
+        search: reply,
+        searchOlder: (query, {required shown}) => reply('$query, older'),
+      );
     });
 
     testWidgets('should search once typing pauses', (tester) async {
@@ -64,6 +79,48 @@ void main() {
 
       expect((search.isSearching, search.result), (false, null));
       expect(queries, hasLength(1));
+    });
+
+    testWidgets('should load one page at a time while more remain', (
+      tester,
+    ) async {
+      addTearDown(search.dispose);
+      search.updateQuery('notice');
+      await tester.pump(messageSearchDelay);
+      replies.last.complete(_firstPage);
+      await tester.pump();
+
+      unawaited(search.loadMore());
+      unawaited(search.loadMore());
+      expect(queries, ['notice', 'notice, older']);
+      replies.last.complete(_hermes);
+      await tester.pump();
+      unawaited(search.loadMore());
+
+      expect(search.result, _hermes);
+      expect(queries, hasLength(2));
+    });
+
+    testWidgets('should drop an older page once the query changes', (
+      tester,
+    ) async {
+      addTearDown(search.dispose);
+      search.updateQuery('notice');
+      await tester.pump(messageSearchDelay);
+      replies.last.complete(_firstPage);
+      await tester.pump();
+      unawaited(search.loadMore());
+      final older = replies.last;
+      search.updateQuery('rent');
+      await tester.pump(messageSearchDelay);
+      replies.last.complete(_firstPage);
+      await tester.pump();
+      older.complete(_hermes);
+      await tester.pump();
+
+      expect(search.result, _firstPage);
+      unawaited(search.loadMore());
+      expect(queries.last, 'rent, older');
     });
 
     testWidgets('should stay quiet after disposal', (tester) async {
