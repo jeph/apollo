@@ -248,7 +248,7 @@ class _AssistantEntry extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
           title: Text('Assistant', style: ApolloTypography.body(colors)),
           subtitle: Text(
-            'Ask Hermes from any app',
+            'Ask Apollo from any app',
             style: ApolloTypography.caption(colors),
           ),
           trailing: Icon(Icons.chevron_right_rounded, color: colors.ink2),

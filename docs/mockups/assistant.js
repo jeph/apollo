@@ -53,7 +53,7 @@ const chats = [
 const row = (name, title, detail, value) => `<li>${icon(name)}<div>${title}<small>${detail}</small></div>${value}</li>`;
 const toggle = '<span class="switch"></span>';
 const settings = `<div class="page"><b class="title">Assistant</b><ul>
-  ${row('talk', 'Default assistant', 'Hold the power button to ask Hermes', '<em>Open settings</em>')}
+  ${row('talk', 'Default assistant', 'Hold the power button to ask Apollo', '<em>Open settings</em>')}
   ${row('screen', 'Hermes can see my screen', 'Only while Apollo is open', toggle)}
   ${row('mic', 'English on this phone', 'Lets Apollo hear you without the internet', '<em>Get · 62 MB</em>')}
   ${row('speaker', 'Read replies aloud', 'When you asked by voice', toggle)}</ul>
@@ -94,7 +94,7 @@ const scenarios = {
     ['Allow screen access once', settings, consent],
   ]],
   limits: ['Typing keeps working in every case except the lock screen.', [
-    ['Phone is locked', lock, sheet(`<div class="blocked">${icon('lock')}<span><b>Unlock to ask Hermes</b><small>Your chats stay hidden until then.</small></span></div><button class="btn primary">Unlock</button>`)],
+    ['Phone is locked', lock, sheet(`<div class="blocked">${icon('lock')}<span><b>Unlock to ask Apollo</b><small>Your chats stay hidden until then.</small></span></div><button class="btn primary">Unlock</button>`)],
     ['The app blocks screenshots', bank, sheet(`${head('New chat')}${me('Did my salary arrive?')}<div class="blocked">${icon('lock')}<span><b>This app hides its screen</b><small>Tell Hermes what you see instead.</small></span></div>${composer('Message Hermes')}`)],
     ['No speech pack? Send audio', guide, sheet(`${head('New chat')}<p class="live">0:04</p><div class="listen">${round('close', 'Cancel')}${wave}${round('up', 'Send', true)}</div><p class="aside">Hermes will transcribe this</p>`)],
   ]],

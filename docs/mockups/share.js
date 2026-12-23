@@ -13,7 +13,7 @@ const itinerary = `<article class="paper"><small>PORTUGAL &nbsp; / &nbsp; MARCH 
 const article = `<article class="article"><div class="masthead">Fieldnotes</div>${artwork}
   <small>LISBON &nbsp; / &nbsp; CITY GUIDE</small><h3>A day on Tram 28</h3>
   <p>Take the slow route through Lisbon’s oldest streets, from the hills of Graça to the tiled façades of Alfama.</p>
-  <div class="selection"><div class="toolbar">Copy <span>Share</span><button class="handoff">Ask Hermes</button>${icon('more')}</div><mark>${quote}</mark></div>
+  <div class="selection"><div class="toolbar">Copy <span>Share</span><button class="handoff">Ask Apollo</button>${icon('more')}</div><mark>${quote}</mark></div>
   <p>Get off at Sé and follow the sound of the bells down to the river.</p></article>`;
 const origins = {
   link: ['fieldnotes.travel', article],

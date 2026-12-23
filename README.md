@@ -99,7 +99,7 @@ Run `hermes apollo devices` to see paired phones. To disconnect one, run `hermes
 
 ### Send to Apollo
 
-On Android, share a link, photo, PDF or selected text and choose **Send to Apollo**. You can also choose **Ask Hermes** in supported text selection menus. An open bubble keeps its conversation. A collapsed bubble opens a new chat. Otherwise the draft opens in the app.
+On Android, share a link, photo, PDF or selected text and choose **Send to Apollo**. You can also choose **Ask Apollo** in supported text selection menus. An open bubble keeps its conversation. A collapsed bubble opens a new chat. Otherwise the draft opens in the app.
 
 On iPhone, choose **Share → Apollo** (under **More** if needed). Tap **Save to Apollo**, then open Apollo to review the draft.
 

@@ -216,7 +216,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
       icon: Icons.chat_bubble_outline_rounded,
       title: 'Default assistant',
       description: _supported
-          ? 'Hold the power button to ask Hermes'
+          ? 'Hold the power button to ask Apollo'
           : 'Needs Android 12 or later.',
       error: loadError ?? (selected ? null : _errors[_Request.openSettings]),
       value: selected ? 'On' : null,
