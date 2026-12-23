@@ -126,4 +126,22 @@ class BubbleMotionTest {
     fun shouldIgnoreABriefTwitchAtRelease() {
         assertFalse(dockOnRight(49f, 400f, 11f, 720f, 0f))
     }
+
+    @Test
+    fun shouldKeepAFreePlaceBesideTheOtherBubble() {
+        assertEquals(0.7f, clearPosition(0.7f, other = 0.47f, spacing = 0.1f), 0f)
+    }
+
+    @Test
+    fun shouldDockOnTheNearerSideOfTheOtherBubble() {
+        assertEquals(0.6f, clearPosition(0.52f, other = 0.5f, spacing = 0.1f), 0.001f)
+        assertEquals(0.4f, clearPosition(0.48f, other = 0.5f, spacing = 0.1f), 0.001f)
+    }
+
+    @Test
+    fun shouldStayOnTheScreenWhenTheOtherBubbleIsInACorner() {
+        assertEquals(0.1f, clearPosition(0f, other = 0f, spacing = 0.1f), 0.001f)
+        assertEquals(0.9f, clearPosition(1f, other = 1f, spacing = 0.1f), 0.001f)
+        assertEquals(0.15f, clearPosition(0.02f, other = 0.05f, spacing = 0.1f), 0.001f)
+    }
 }

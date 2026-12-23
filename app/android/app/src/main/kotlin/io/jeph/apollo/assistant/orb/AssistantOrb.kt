@@ -1,9 +1,8 @@
 package io.jeph.apollo.assistant.orb
 
-import android.content.Context
+import android.content.res.Resources
 import android.graphics.Canvas
 import android.os.Build
-import android.view.View
 import androidx.core.graphics.withTranslation
 import io.jeph.apollo.overlay.FrameLoop
 
@@ -15,9 +14,8 @@ internal interface OrbPainter {
     fun draw(canvas: Canvas, side: Float, motion: OrbMotion)
 }
 
-internal class AssistantOrb(context: Context) : View(context) {
+internal class AssistantOrb(resources: Resources) {
     private val motion = OrbMotion()
-    private val frames = FrameLoop(this)
     private val painter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         ShaderOrbPainter(resources)
     } else {
@@ -26,38 +24,21 @@ internal class AssistantOrb(context: Context) : View(context) {
     private var lastFrame = 0L
 
     var level by motion::level
+    var mirrored by motion::mirrored
     var mood
         get() = motion.mood
         set(value) {
-            if (motion.mood == value) return
-            motion.mood = value
-            invalidate()
+            if (motion.mood != value) motion.mood = value
         }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
+    fun draw(canvas: Canvas, place: OrbPlace, now: Long, frames: FrameLoop) {
         val animate = painter.animated && frames.enabled
-        if (animate) motion.advance(drawingTime - lastFrame) else motion.jumpToMood()
-        lastFrame = drawingTime
-        val side = minOf(width, height).toFloat()
-        canvas.withTranslation((width - side) / 2, (height - side) / 2) {
+        if (animate) motion.advance(now - lastFrame) else motion.jumpToMood()
+        lastFrame = now
+        val side = place.diameter / ORB_BODY_RATIO
+        canvas.withTranslation(place.centerX - side / 2, place.centerY - side / 2) {
             painter.draw(this, side, motion)
         }
         if (animate && !motion.settled) frames.next()
-    }
-
-    override fun onScreenStateChanged(screenState: Int) {
-        super.onScreenStateChanged(screenState)
-        frames.screenChanged(screenState)
-    }
-
-    override fun onVisibilityAggregated(isVisible: Boolean) {
-        super.onVisibilityAggregated(isVisible)
-        if (isVisible) invalidate() else frames.stop()
-    }
-
-    override fun onDetachedFromWindow() {
-        frames.detached()
-        super.onDetachedFromWindow()
     }
 }

@@ -40,7 +40,9 @@ internal open class BubbleTrail(context: Context) : View(context) {
     protected lateinit var velocity: VelocityTracker
         private set
     private val painter = TrailPainter()
+    protected var drawLeader = { canvas: Canvas -> painter.drawFace(canvas, 0f, 0f, leader) }
     private val spinner = BubbleSpinner(this, 1f)
+    protected val frames get() = spinner.frames
     val touch = DragTouch()
     private var followers = emptyList<Follower>()
     private var leader = BubbleFace.LAUNCHER
@@ -54,7 +56,8 @@ internal open class BubbleTrail(context: Context) : View(context) {
     private var dragging = false
     private var onRight = true
     private var lastFrame = 0L
-    private var size = 1f
+    protected var size = 1f
+        private set
     private var gather = 0f
     private var release: ValueAnimator? = null
     private var hint = ""
@@ -229,7 +232,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
             val y = face.y + gather * (centerY - face.y)
             painter.drawFace(canvas, x, y, face.model)
         }
-        painter.drawFace(canvas, centerX, centerY, leader)
+        canvas.withTranslation(centerX, centerY) { drawLeader(this) }
         if (moving && dragging) postInvalidateOnAnimation()
     }
 

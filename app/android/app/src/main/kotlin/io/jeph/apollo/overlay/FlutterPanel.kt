@@ -12,17 +12,18 @@ import android.view.SoundEffectConstants
 import android.view.WindowManager.LayoutParams
 import io.flutter.embedding.android.FlutterTextureView
 import io.flutter.embedding.android.FlutterView
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 internal class FlutterPanel(
     private val app: ApolloApplication,
+    val engine: FlutterEngine,
     context: Context,
     requestStorage: (MethodChannel.Result) -> Unit,
     private val dismiss: () -> Unit
 ) {
-    val engine = app.claimEngine()
     val surface = FlutterView(context, FlutterTextureView(context).apply { isOpaque = false })
     private val clipboard by lazy {
         requireNotNull(context.getSystemService(ClipboardManager::class.java))

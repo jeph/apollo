@@ -2,7 +2,6 @@ package io.jeph.apollo.assistant
 
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
@@ -10,18 +9,23 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.MainActivity
+import io.jeph.apollo.assistant.orb.AssistantOrb
+import io.jeph.apollo.overlay.ApolloApplication
 
-internal class AssistantHost(private val context: Context) {
-    private val access = AssistantAccess(context)
+internal class AssistantHost(private val app: ApolloApplication) {
+    private val access = AssistantAccess(app)
     private var channel: MethodChannel? = null
     var openings = AssistantOpenings(::send)
-        private set
-    var look: AssistantLook? = null
         private set
     var sheet: AssistantSheet? = null
     var prompts: AssistantPrompts? = null
     private val openSheet get() = sheet?.takeIf { openings.open }
     val inApp get() = prompts?.visible == true
+    val orb by lazy { AssistantOrb(app.resources) }
+    val bubble = AssistantBubble(app) {
+        send("dismissed", null)
+        app.releaseEngine()
+    }
 
     fun attach(messenger: BinaryMessenger) {
         channel = MethodChannel(messenger, "apollo/assistant").also {
@@ -33,7 +37,17 @@ internal class AssistantHost(private val context: Context) {
         channel?.setMethodCallHandler(null)
         channel = null
         openings = AssistantOpenings(::send)
-        look = null
+        bubble.look = null
+    }
+
+    fun tapped() {
+        if (openings.open) send("tap", null)
+    }
+
+    private fun render(look: AssistantLook) {
+        orb.mood = look.mood
+        openSheet?.orb?.follow(look.orb)
+        bubble.look = look
     }
 
     private fun send(method: String, arguments: Any?) {
@@ -55,7 +69,7 @@ internal class AssistantHost(private val context: Context) {
             "openLink" -> openLink((call.arguments as String).toUri(), reply)
 
             "render" -> {
-                look = call.assistantLook()
+                render(call.assistantLook())
                 reply.success(null)
             }
 
@@ -93,7 +107,7 @@ internal class AssistantHost(private val context: Context) {
         when {
             prompt == null -> answer(true)
             prompts != null -> prompts.show(prompt, answer)
-            sheet != null -> sheet.ask(prompt, answer)
+            sheet != null -> sheet.prompts.ask(prompt, answer)
             else -> answer(false)
         }
     }
@@ -104,9 +118,8 @@ internal class AssistantHost(private val context: Context) {
     }
 
     private fun openApp() {
-        sheet?.hide()
-        context.startActivity(
-            Intent.makeMainActivity(ComponentName(context, MainActivity::class.java))
+        app.startActivity(
+            Intent.makeMainActivity(ComponentName(app, MainActivity::class.java))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }

@@ -130,6 +130,19 @@ class OrbMotionTest {
     }
 
     @Test
+    fun shouldMoveTheDropletAcrossAfterSettlingOnTheOtherEdge() {
+        val motion = OrbMotion()
+        motion.mood = OrbMood.UNREAD
+        motion.run(5_000)
+
+        motion.mirrored = true
+        assertFalse(motion.settled)
+
+        motion.run(1_000)
+        assertEquals(-1f, motion.facing, 0.01f)
+    }
+
+    @Test
     fun shouldSlowToAStopInsteadOfFreezing() {
         val motion = OrbMotion()
         motion.run(3_800)

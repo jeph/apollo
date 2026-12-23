@@ -306,6 +306,7 @@ final class AssistantController extends ChangeNotifier {
       return;
     }
     _isOpen = true;
+    _rendered = null;
     _offeredScreenAccess = false;
     unawaited(_loadPreferences());
     if (!resume) {

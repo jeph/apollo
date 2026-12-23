@@ -199,6 +199,25 @@ void main() {
       expect(platform.renders.last.mood, AssistantMood.resting);
     });
 
+    test('should hide the orb again for an unsent draft', () async {
+      await ask('Which stop?');
+      await finishTurn('Portas do Sol');
+      assistant.startTyping();
+      assistant.chat.page.draft = 'And the way back?';
+      await close();
+      platform.renders.clear();
+      await open(resume: true);
+      expect(assistant.isTyping, isTrue);
+      expect(platform.renders, [
+        (
+          mood: AssistantMood.resting,
+          dark: true,
+          title: 'Portas do Sol',
+          orb: null,
+        ),
+      ]);
+    });
+
     test('should keep an unfinished send out of a chat opened right after '
         'it', () async {
       await open();

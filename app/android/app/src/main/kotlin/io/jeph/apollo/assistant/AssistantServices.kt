@@ -9,7 +9,20 @@ import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import io.jeph.apollo.overlay.ApolloApplication
 
-class AssistantService : VoiceInteractionService()
+class AssistantService : VoiceInteractionService() {
+    private val app get() = application as ApolloApplication
+
+    override fun onReady() {
+        super.onReady()
+        app.assistant.bubble.service = this
+    }
+
+    override fun onDestroy() {
+        app.assistant.bubble.service = null
+        app.releaseEngine()
+        super.onDestroy()
+    }
+}
 
 class AssistantSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession =

@@ -3,7 +3,6 @@ package io.jeph.apollo.overlay
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.PointF
 import androidx.core.content.edit
 import io.flutter.embedding.engine.FlutterEngine
 import io.jeph.apollo.assistant.AssistantHost
@@ -20,8 +19,14 @@ open class ApolloApplication : Application() {
     internal val attachments by lazy { AttachmentHost(this, Executors.newSingleThreadExecutor()) }
     internal val shares by lazy { ShareHost(this, Executors.newSingleThreadExecutor()) }
     internal val assistant by lazy { AssistantHost(this) }
-    internal val speech by lazy { SpeechHost(this, Executors.newSingleThreadExecutor()) }
-    val overlayPreferences by lazy { OverlayPreferences(this) }
+    internal val speech by lazy {
+        SpeechHost(this, Executors.newSingleThreadExecutor()).also { speech ->
+            speech.onLevel = { assistant.orb.level = it }
+        }
+    }
+    val overlayPreferences by lazy {
+        OverlayPreferences(this).also { it.onBubbleChanged = assistant.bubble::refresh }
+    }
 
     internal fun engine(): FlutterEngine = chatEngine ?: FlutterEngine(this).also {
         chatEngine = it
@@ -31,9 +36,13 @@ open class ApolloApplication : Application() {
     }
 
     internal fun claimEngine(): FlutterEngine {
+        vacateEngine()
+        return engine()
+    }
+
+    internal fun vacateEngine() {
         detachChat?.invoke()
         disposeWindows()
-        return engine()
     }
 
     internal fun disposeWindows() {
@@ -42,7 +51,8 @@ open class ApolloApplication : Application() {
     }
 
     internal fun releaseEngine() {
-        if (detachChat != null || bubbleWindow != null || assistant.sheet != null) return
+        if (detachChat != null || bubbleWindow != null) return
+        if (assistant.sheet != null || assistant.bubble.kept) return
         shares.detach()
         assistant.detach()
         speech.detach()
@@ -141,10 +151,9 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     var activityVisible = false
         private set
     internal var refreshBubble: (() -> CollapsedBubble?)? = null
+    internal var onBubbleChanged: (() -> Unit)? = null
     internal var collapsedBubble: CollapsedBubble? = null
-    val anchor = PointF()
-    var rightEdge = true
-    var verticalPosition = 0.47f
+    internal val dock = DockPlace(rightEdge = true, verticalPosition = 0.47f)
     internal var threads = emptyList<BubbleFace>()
     internal var front = BubbleFace.LAUNCHER
     internal var collapseTarget: String? = null
@@ -155,7 +164,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     internal fun updateActivityVisibility(visible: Boolean): CollapsedBubble? {
         if (activityVisible == visible) return null
         activityVisible = visible
-        return refreshBubble?.invoke()
+        return refreshBubble?.invoke().also { onBubbleChanged?.invoke() }
     }
 
     fun disable() {

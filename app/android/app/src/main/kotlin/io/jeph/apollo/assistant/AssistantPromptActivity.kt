@@ -10,7 +10,7 @@ class AssistantPromptActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (sheet?.showPrompt(this) != true) finishAndRemoveTask()
+        if (sheet?.prompts?.show(this) != true) finishAndRemoveTask()
     }
 
     override fun onStop() {

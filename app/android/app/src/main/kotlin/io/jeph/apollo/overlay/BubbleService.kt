@@ -11,16 +11,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
-import android.view.Display
 import android.view.WindowManager
-import android.view.WindowManager.LayoutParams
 import androidx.core.app.NotificationCompat
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.R
@@ -86,22 +83,9 @@ class BubbleService : Service() {
     }
 
     private fun createBubble(): CollapsedBubble {
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            // Lint's InlinedApi bars TYPE_APPLICATION_OVERLAY on API 24–25, which need TYPE_PHONE.
-            @Suppress("DEPRECATION")
-            LayoutParams.TYPE_PHONE
-        }
-        val context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val displays = requireNotNull(getSystemService(DisplayManager::class.java))
-            val display = requireNotNull(displays.getDisplay(Display.DEFAULT_DISPLAY))
-            createDisplayContext(display).createWindowContext(type, null)
-        } else {
-            this
-        }
-        return CollapsedBubble(context, type, preferences) { stopSelf() }.apply {
-            setOnClickListener { expand(context, type) }
+        val context = overlayContext()
+        return CollapsedBubble(context, OVERLAY_TYPE, preferences) { stopSelf() }.apply {
+            setOnClickListener { expand(context, OVERLAY_TYPE) }
         }
     }
 

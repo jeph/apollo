@@ -258,7 +258,7 @@ private class OverlayPanel(
         channel.invokeMethod("visibility", true)
         val row = BubbleStrip(
             container.context,
-            rightEdge = preferences.rightEdge,
+            rightEdge = preferences.dock.rightEdge,
             onSelect = { id ->
                 if (collapsesPanel(id, preferences.collapseTarget)) {
                     dismiss()
@@ -316,9 +316,9 @@ private class OverlayPanel(
         val density = row.resources.displayMetrics.density
         val width = row.width - safe.left - safe.right
         val height = row.height - safe.top - safe.bottom
-        val x = safe.left + dockX(width, density, preferences.rightEdge)
-        val y = safe.top + dockY(height, DOCK_INSET * density, preferences.verticalPosition)
-        preferences.anchor.set(location[0] + x, location[1] + y)
+        val x = safe.left + dockX(width, density, preferences.dock.rightEdge)
+        val y = safe.top + dockY(height, DOCK_INSET * density, preferences.dock.verticalPosition)
+        preferences.dock.anchor.set(location[0] + x, location[1] + y)
     }
 
     private fun animate(row: BubbleStrip, opening: Boolean) {
@@ -326,7 +326,7 @@ private class OverlayPanel(
         val location = IntArray(2)
         container.getLocationOnScreen(location)
         if (!opening) updateDock(row, location)
-        val anchor = preferences.anchor
+        val anchor = preferences.dock.anchor
         val dx = anchor.x - location[0] - row.selectedX
         val dy = anchor.y - location[1] - row.selectedY
         surface.pivotX = row.selectedX

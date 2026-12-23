@@ -102,7 +102,7 @@ internal class GradientOrbPainter : OrbPainter {
                 drawRing(canvas, OUTER_RING, OUTER_RING_ALPHA)
             }
 
-            OrbMood.UNREAD -> canvas.withTranslation(DROPLET_X, DROPLET_Y) {
+            OrbMood.UNREAD -> canvas.withTranslation(DROPLET_X * motion.facing, DROPLET_Y) {
                 drawCircle(0f, 0f, DROPLET_RADIUS, droplet)
             }
         }

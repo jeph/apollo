@@ -38,6 +38,7 @@ internal class BubbleWindow(
     }
     private val flutter = FlutterPanel(
         app,
+        app.claimEngine(),
         context,
         requestStorage = { startAction(STORAGE, it) },
         dismiss = { host.dismiss() }

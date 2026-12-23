@@ -1,54 +1,105 @@
 package io.jeph.apollo.assistant
 
-import android.content.Intent
+import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import android.service.voice.VoiceInteractionSession
-import io.jeph.apollo.attachments.failed
+import android.view.Window
+import android.view.WindowManager.LayoutParams
+import androidx.core.view.WindowCompat
+import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.overlay.ApolloApplication
-import io.jeph.apollo.overlay.FlutterPanel
 import io.jeph.apollo.overlay.HomeSwipeLayout
-import io.jeph.apollo.overlay.OverlayHost
+import io.jeph.apollo.overlay.afterFrame
 import io.jeph.apollo.overlay.openLink
 
-private class SheetPrompt(val intent: Intent, val onClosed: (available: Boolean) -> Unit) {
-    var activity: AssistantPromptActivity? = null
-}
-
 internal class AssistantSheet(
-    app: ApolloApplication,
-    private val session: VoiceInteractionSession
+    private val app: ApolloApplication,
+    private val session: VoiceInteractionSession,
+    private val window: Window
 ) {
     private val assistant = app.assistant
     private val context = session.context
-    private val flutter =
-        FlutterPanel(app, context, requestStorage = { it.failed() }, dismiss = ::hide)
-    private val bubbles =
-        OverlayHost(context, app.overlayPreferences, flutter.engine.dartExecutor.binaryMessenger)
-    private var prompt: SheetPrompt? = null
+    val orb = SheetOrb(context, assistant.orb, assistant::tapped)
+    private var card: SheetCard? = null
+    val prompts = SheetPrompts(session) { assistant.openings.open }
+    var visible = false
+        private set
     val container = object : HomeSwipeLayout(context) {
         override fun onHomeSwipe() = hide()
     }
 
     init {
-        container.addView(flutter.surface)
+        app.vacateEngine()
+        container.addView(orb.view)
     }
 
     fun open(resume: Boolean) {
         if (assistant.openings.open) {
-            endPrompt()
+            prompts.end()
         } else {
-            flutter.attach()
-            // An open sheet stays resumed when a capture or system prompt takes window focus.
-            flutter.focusChanged(focused = true)
-            flutter.resume()
+            appear()
         }
+        if (!resume) assistant.orb.mood = OrbMood.LISTENING
         assistant.openings.opened(resume)
     }
 
-    fun hide() = session.hide()
+    private fun appear() {
+        val density = container.resources.displayMetrics.density
+        val rest = restingSeat(assistant.bubble.screen, density)
+        val current = assistant.bubble.place ?: orb.place.takeIf { visible }
+        // Starting Flutter blocks the main thread, so the orb is drawn first, already in its seat.
+        val cold = app.chatEngine == null
+        setTouchable(true)
+        window.matchBarsToTheme(app)
+        orb.enter(from = if (cold) rest else current, rest, stale = assistant.bubble.look?.orb)
+        container.afterFrame {
+            if (!assistant.openings.open) return@afterFrame
+            visible = true
+            assistant.bubble.refresh()
+            orb.takeSeat()
+            if (cold) openCard()
+        }
+        if (!cold) openCard()
+    }
+
+    private fun openCard() {
+        val card = card ?: SheetCard(app, context, dismiss = ::hide).also {
+            card = it
+            container.addView(it.surface, 0)
+            // A window that is already drawn gives a late child its insets a frame too late.
+            container.rootWindowInsets?.let(it.surface::dispatchApplyWindowInsets)
+        }
+        card.open()
+    }
+
+    fun hide() {
+        when {
+            !assistant.openings.open -> return
+            visible && !prompts.showing -> leave()
+            else -> session.hide()
+        }
+    }
+
+    private fun leave() {
+        val dock = if (assistant.bubble.kept) assistant.bubble.dock else null
+        endOpening()
+        setTouchable(false)
+        card?.drop()
+        orb.leave(dock) {
+            visible = false
+            assistant.bubble.refresh()
+            assistant.bubble.afterFrame { if (!assistant.openings.open) session.hide() }
+        }
+    }
+
+    private fun setTouchable(touchable: Boolean) {
+        val mask = LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_NOT_FOCUSABLE
+        window.setFlags(if (touchable) 0 else mask, mask)
+    }
 
     fun back() {
-        if (assistant.openings.heard) flutter.engine.navigationChannel.popRoute() else hide()
+        if (assistant.openings.heard) card?.back() else hide()
     }
 
     fun launch(uri: Uri): Boolean {
@@ -57,44 +108,33 @@ internal class AssistantSheet(
         return opened
     }
 
-    fun ask(intent: Intent, onClosed: (available: Boolean) -> Unit) {
-        endPrompt()
-        prompt = SheetPrompt(intent, onClosed)
-        context.startActivity(
-            Intent(context, AssistantPromptActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        )
-    }
-
-    fun showPrompt(activity: AssistantPromptActivity): Boolean {
-        val request = prompt?.takeIf { it.activity == null } ?: return false
-        request.activity = activity
-        // Android draws the session above every activity, including its own prompts.
-        session.window.hide()
-        activity.prompts.show(request.intent, ::endPrompt)
-        return true
-    }
-
-    private fun endPrompt(available: Boolean = true) {
-        val request = prompt ?: return
-        prompt = null
-        request.activity?.finishAndRemoveTask()
-        if (assistant.openings.open) session.window.show()
-        request.onClosed(available)
-    }
-
     fun close() {
-        if (!assistant.openings.open) return
+        orb.stop()
+        card?.stop()
+        visible = false
+        if (assistant.openings.open) endOpening()
+        assistant.bubble.refresh()
+    }
+
+    private fun endOpening() {
         assistant.openings.closed()
-        endPrompt()
-        flutter.detach()
+        prompts.end()
+        card?.close()
     }
 
     fun dispose() {
-        if (assistant.openings.open) hide()
+        if (assistant.openings.open || visible) session.hide()
         close()
-        bubbles.dispose()
-        flutter.dispose()
+        card?.dispose()
         assistant.sheet = null
+    }
+}
+
+private fun Window.matchBarsToTheme(context: Context) {
+    val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    val light = night != Configuration.UI_MODE_NIGHT_YES
+    WindowCompat.getInsetsController(this, decorView).apply {
+        isAppearanceLightStatusBars = light
+        isAppearanceLightNavigationBars = light
     }
 }

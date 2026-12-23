@@ -16,6 +16,11 @@ internal class OrbMotion {
             field = value
             calmSeconds = 0f
         }
+    var mirrored = false
+        set(value) {
+            if (field != value) calmSeconds = 0f
+            field = value
+        }
     var level = 0f
         set(value) {
             field = value.coerceIn(0f, 1f)
@@ -32,6 +37,8 @@ internal class OrbMotion {
     var speaking = 0f
         private set
     var unread = 0f
+        private set
+    var facing = 1f
         private set
     val heard get() = listening * (QUIET + (1f - QUIET) * voice)
     val settled get() = calmSeconds >= SETTLE_SECONDS
@@ -59,6 +66,7 @@ internal class OrbMotion {
         working += (weight(OrbMood.WORKING) - working) * moodEase
         speaking += (weight(OrbMood.SPEAKING) - speaking) * moodEase
         unread += (weight(OrbMood.UNREAD) - unread) * moodEase
+        facing += ((if (mirrored) -1f else 1f) - facing) * moodEase
         drift += (mood.drift - drift) * moodEase
         spin += (mood.spin - spin) * moodEase
         voice += (level - voice) * voiceEase

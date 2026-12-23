@@ -32,6 +32,14 @@ internal fun stackOffset(index: Int, rightEdge: Boolean) =
 internal fun dockY(height: Int, inset: Float, position: Float) =
     inset + (height - inset * 2) * position
 
+internal fun clearPosition(position: Float, other: Float, spacing: Float): Float {
+    if (abs(position - other) >= spacing) return position
+    val above = other - spacing
+    val below = other + spacing
+    val upward = (position < other && above >= 0f) || below > 1f
+    return if (upward) above.coerceAtLeast(0f) else below
+}
+
 internal fun dockOnRight(
     x: Float,
     width: Float,

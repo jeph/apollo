@@ -3,22 +3,27 @@ package io.jeph.apollo.overlay
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.PointF
+import android.graphics.Rect
 import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.widget.Button
 import kotlin.math.roundToInt
 
-internal class CollapsedBubble : BubbleTrail {
-    private val dock: BubbleDock?
+internal class DockPlace(var rightEdge: Boolean, var verticalPosition: Float) {
+    val anchor = PointF()
+}
+
+internal class CollapsedBubble : DockedBubble {
+    private val preferences: OverlayPreferences?
 
     constructor(context: Context) : super(context) {
-        dock = null
+        preferences = null
     }
 
     constructor(
@@ -27,11 +32,37 @@ internal class CollapsedBubble : BubbleTrail {
         preferences: OverlayPreferences,
         dismiss: () -> Unit
     ) : super(context) {
-        dock = BubbleDock(type, preferences, dismiss)
-        enableDismissal("Remove all bubbles", dismiss)
+        this.preferences = preferences
+        dock = BubbleDock(type, preferences.dock, dismissAll = true, dismiss)
     }
 
-    fun show() = checkNotNull(dock).show()
+    override fun show() {
+        val preferences = checkNotNull(preferences)
+        val unread = preferences.count
+        val selected = preferences.front
+        val front = if (selected.id != null && preferences.pendingReply(selected.id)) {
+            selected.copy(status = BubbleStatus.UNREAD)
+        } else {
+            selected
+        }
+        contentDescription = buildString {
+            append("Open ${front.title}")
+            if (front.status == BubbleStatus.WORKING) append(", working")
+            if (unread > 0) append(", $unread unread")
+        }
+        if (busy) return
+        faces(front, preferences.dark, unread, trailFollowers(front, preferences.threads))
+        super.show()
+        preferences.onBubbleChanged?.invoke()
+    }
+}
+
+internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
+    protected var dock: BubbleDock? = null
+    protected val busy get() = checkNotNull(dock).busy
+    val center get() = checkNotNull(dock).center
+
+    open fun show() = checkNotNull(dock).attach()
 
     fun hide() = checkNotNull(dock).hide()
 
@@ -52,10 +83,12 @@ internal class CollapsedBubble : BubbleTrail {
         return if (activeDock.detectTap(event)) super.performClick() else true
     }
 
-    private inner class BubbleDock(
+    protected inner class BubbleDock(
         type: Int,
-        private val preferences: OverlayPreferences,
-        private val dismiss: () -> Unit
+        private val home: DockPlace,
+        private val dismissAll: Boolean,
+        private val dismiss: () -> Unit,
+        private val avoided: () -> DockPlace? = { null }
     ) {
         private val windows = requireNotNull(context.getSystemService(WindowManager::class.java))
         private val window = LayoutParams(
@@ -72,10 +105,11 @@ internal class CollapsedBubble : BubbleTrail {
             }
         }
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
-        private var screenWidth = 0
-        private var screenHeight = 0
-        private var rightEdge by preferences::rightEdge
-        private var verticalPosition by preferences::verticalPosition
+        private var screen = Rect()
+        private val screenWidth get() = screen.width()
+        private val screenHeight get() = screen.height()
+        private var rightEdge by home::rightEdge
+        private var verticalPosition by home::verticalPosition
         private var downX = 0f
         private var downY = 0f
         private var startX = 0f
@@ -85,30 +119,38 @@ internal class CollapsedBubble : BubbleTrail {
         private var moved = false
         private val inset get() = DOCK_INSET * density
         private val dockX get() = dockX(screenWidth, density, rightEdge)
-        private val dockY get() = dockY(screenHeight, inset, verticalPosition)
+        private val dockY get() = dockY(rightEdge, verticalPosition)
+        private val travel get() = (screenHeight - 2 * inset).coerceAtLeast(1f)
+        val busy get() = dragging || tracking
+        val center: PointF
+            get() {
+                screen = windows.safeArea(resources)
+                return PointF(screen.left + dockX, screen.top + dockY)
+            }
 
-        fun show() {
-            val unread = preferences.count
-            val selected = preferences.front
-            val front = if (selected.id != null && preferences.pendingReply(selected.id)) {
-                selected.copy(status = BubbleStatus.UNREAD)
+        init {
+            enableDismissal(if (dismissAll) "Remove all bubbles" else "Remove bubble", dismiss)
+        }
+
+        private fun dockY(right: Boolean, position: Float): Float {
+            val other = avoided()?.takeIf { it.rightEdge == right }
+            val free = if (other == null) {
+                position
             } else {
-                selected
+                clearPosition(position, other.verticalPosition, 2 * inset / travel)
             }
-            contentDescription = buildString {
-                append("Open ${front.title}")
-                if (front.status == BubbleStatus.WORKING) append(", working")
-                if (unread > 0) append(", $unread unread")
-            }
-            if (dragging || tracking) return
-            faces(front, preferences.dark, unread, trailFollowers(front, preferences.threads))
+            return dockY(screenHeight, inset, free)
+        }
+
+        fun attach() {
+            if (busy) return
             reposition()
-            if (parent == null) windows.addView(this@CollapsedBubble, window)
+            if (parent == null) windows.addView(this@DockedBubble, window)
         }
 
         fun hide() {
             stopTracking()
-            if (parent != null) windows.removeViewImmediate(this@CollapsedBubble)
+            if (parent != null) windows.removeViewImmediate(this@DockedBubble)
         }
 
         private fun stopTracking() {
@@ -119,31 +161,23 @@ internal class CollapsedBubble : BubbleTrail {
 
         fun reposition() {
             stopTracking()
+            screen = windows.safeArea(resources)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val bounds = windows.currentWindowMetrics
-                val types = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-                window.setFitInsetsTypes(types)
+                window.setFitInsetsTypes(SAFE_AREA)
                 window.setFitInsetsIgnoringVisibility(true)
-                val insets = bounds.windowInsets.getInsetsIgnoringVisibility(types)
-                screenWidth = bounds.bounds.width() - insets.left - insets.right
-                screenHeight = bounds.bounds.height() - insets.top - insets.bottom
-            } else {
-                val metrics = resources.displayMetrics
-                screenWidth = metrics.widthPixels
-                screenHeight = metrics.heightPixels
             }
             window.width = (BUBBLE_DIAMETER * density).roundToInt()
             window.height = (inset * 2).roundToInt()
             window.x = if (rightEdge) screenWidth - window.width else 0
             window.y = (dockY - inset).roundToInt()
             place(dockX - window.x, inset, rightEdge)
-            if (parent != null) windows.updateViewLayout(this@CollapsedBubble, window)
+            if (parent != null) windows.updateViewLayout(this@DockedBubble, window)
         }
 
         fun captureAnchor() {
             val location = IntArray(2)
             getLocationOnScreen(location)
-            preferences.anchor.set(location[0] + dockX - window.x, location[1] + inset)
+            home.anchor.set(location[0] + dockX - window.x, location[1] + inset)
         }
 
         fun detectTap(event: MotionEvent): Boolean {
@@ -195,9 +229,9 @@ internal class CollapsedBubble : BubbleTrail {
             window.height = screenHeight
             window.x = 0
             window.y = 0
-            windows.updateViewLayout(this@CollapsedBubble, window)
+            windows.updateViewLayout(this@DockedBubble, window)
             place(startX, startY, rightEdge)
-            begin(screenWidth, screenHeight, dismissAll = true)
+            begin(screenWidth, screenHeight, dismissAll)
         }
 
         private fun dockAfterDrag(event: MotionEvent, dx: Float, dy: Float) {
@@ -209,7 +243,6 @@ internal class CollapsedBubble : BubbleTrail {
                 velocity.xVelocity / density,
                 speedY
             )
-            val travel = (screenHeight - 2 * inset).coerceAtLeast(1f)
             val carry = verticalCarry(speedY) * density
             val position = ((startY + dy + carry - inset) / travel).coerceIn(0f, 1f)
             dockAt(event, right, position)
@@ -221,7 +254,7 @@ internal class CollapsedBubble : BubbleTrail {
             position: Float = verticalPosition
         ) {
             val x = dockX(screenWidth, density, right)
-            val y = dockY(screenHeight, inset, position)
+            val y = dockY(right, position)
             finish(event, x, y, right) { remove ->
                 dragging = false
                 if (remove) {

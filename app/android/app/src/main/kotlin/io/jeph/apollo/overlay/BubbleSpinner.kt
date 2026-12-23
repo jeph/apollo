@@ -16,7 +16,7 @@ internal class BubbleSpinner(private val view: View, scale: Float) {
         strokeCap = Paint.Cap.ROUND
         strokeWidth = STROKE_DP * scale
     }
-    private val frames = FrameLoop(view)
+    val frames = FrameLoop(view)
 
     fun draw(canvas: Canvas, x: Float, y: Float, radius: Float) {
         val animate = frames.enabled
