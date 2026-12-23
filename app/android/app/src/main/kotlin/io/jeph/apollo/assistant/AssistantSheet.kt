@@ -2,6 +2,7 @@ package io.jeph.apollo.assistant
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.net.Uri
 import android.service.voice.VoiceInteractionSession
 import android.view.Window
@@ -17,7 +18,8 @@ internal class AssistantSheet(
     private val app: ApolloApplication,
     private val session: VoiceInteractionSession,
     private val window: Window,
-    val captures: AssistantCaptures<*>
+    private val stage: CaptureStage<Bitmap>,
+    private val onClosed: () -> Unit
 ) {
     private val assistant = app.assistant
     private val context = session.context
@@ -26,6 +28,7 @@ internal class AssistantSheet(
     val prompts = SheetPrompts(session) { assistant.openings.open }
     var visible = false
         private set
+    val shown get() = visible || assistant.openings.open
     val container = object : HomeSwipeLayout(context) {
         override fun onHomeSwipe() = hide()
     }
@@ -63,7 +66,7 @@ internal class AssistantSheet(
             app.refreshBubbles()
             // The window manager takes a removed bubble off the screen a few frames later.
             container.afterFrames(LATCHING_FRAMES) {
-                if (assistant.openings.open) captures.onSheetReady()
+                if (assistant.openings.open) assistant.captures.enter(stage)
             }
             orb.takeSeat()
             if (cold) openCard()
@@ -91,13 +94,14 @@ internal class AssistantSheet(
 
     private fun leave() {
         val dock = if (assistant.bubble.kept) assistant.bubble.dock else null
+        assistant.captures.leaveStage()
         endOpening()
         window.setTouchable(false)
         card?.drop()
         orb.leave(dock) {
             visible = false
             app.refreshBubbles()
-            assistant.bubble.afterFrame { if (!assistant.openings.open) session.hide() }
+            assistant.bubble.afterFrame { if (!assistant.openings.open) onClosed() }
         }
     }
 
@@ -112,6 +116,7 @@ internal class AssistantSheet(
     }
 
     fun close() {
+        if (shown) assistant.captures.close()
         orb.stop()
         card?.stop()
         visible = false
@@ -122,12 +127,11 @@ internal class AssistantSheet(
     private fun endOpening() {
         card?.close()
         assistant.openings.closed()
-        captures.close()
         prompts.end()
     }
 
     fun dispose() {
-        if (assistant.openings.open || visible) session.hide()
+        if (shown) session.hide()
         close()
         card?.dispose()
         assistant.sheet = null

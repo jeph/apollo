@@ -76,4 +76,26 @@ class GestureTargetTest {
         assertEquals(GestureTarget.SHEET, lock.gestureTarget(inApp = false))
         assertEquals(GestureTarget.APP, lock.gestureTarget(inApp = true))
     }
+
+    @Test
+    fun shouldOnlyAllowALookNobodyStartedOnAnUnlockedPhoneOutsideApollo() {
+        val unlocked = PhoneLock(
+            deviceLocked = false,
+            keyguardShown = false,
+            secure = true,
+            coveredBySheet = true
+        )
+        val trustedLockScreen = unlocked.copy(keyguardShown = true)
+        val locked = trustedLockScreen.copy(deviceLocked = true)
+
+        assertEquals(
+            listOf(true, false, false, false),
+            listOf(
+                unlocked.allowsUnattendedLook(inApp = false),
+                unlocked.allowsUnattendedLook(inApp = true),
+                trustedLockScreen.allowsUnattendedLook(inApp = false),
+                locked.allowsUnattendedLook(inApp = false)
+            )
+        )
+    }
 }

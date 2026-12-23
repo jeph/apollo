@@ -47,7 +47,8 @@ internal class AssistantBubble(
     val screen
         get() = requireNotNull(context.getSystemService(WindowManager::class.java))
             .safeArea(context.resources)
-    val place get() = view?.takeIf { it.isAttachedToWindow }?.let { dock }
+    val place get() = window?.let { dock }
+    val window get() = view?.takeIf { it.isAttachedToWindow }
     val dock: OrbPlace
         get() {
             val center = view().center

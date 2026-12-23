@@ -15,7 +15,7 @@ final class ChatVisibility {
   final void Function({
     required String? conversationId,
     required Set<String> previews,
-    required bool canShowScreen,
+    required String? screenConversationId,
   })
   _send;
   final _rows = <Object, ({String id, bool bubble})>{};
@@ -24,11 +24,11 @@ final class ChatVisibility {
   bool _expanded = false;
   String? _assistant;
   bool _assistantOpen = false;
-  bool _canShowScreen = false;
+  String? _screen;
   bool _foreground = false;
   String? _sent;
   Set<String> _previews = const {};
-  bool _sentCanShowScreen = false;
+  String? _sentScreen;
   bool _scheduled = false;
 
   void primary(String? id, {required bool foreground}) {
@@ -45,16 +45,13 @@ final class ChatVisibility {
     _schedule();
   }
 
-  /// An open assistant covers both the app and the bubble panel.
-  void assistant(String? id, {required bool open, bool canShowScreen = false}) {
-    if (_assistant == id &&
-        _assistantOpen == open &&
-        _canShowScreen == canShowScreen) {
-      return;
-    }
+  /// An open assistant covers both the app and the bubble panel. [screen] is
+  /// the chat Hermes may look at the screen for.
+  void assistant(String? id, {required bool open, String? screen}) {
+    if (_assistant == id && _assistantOpen == open && _screen == screen) return;
     _assistant = id;
     _assistantOpen = open;
-    _canShowScreen = canShowScreen;
+    _screen = screen;
     _schedule();
   }
 
@@ -89,19 +86,20 @@ final class ChatVisibility {
         for (final row in _rows.values)
           if (row.bubble == _expanded && row.id != selected) row.id,
     };
-    final canShowScreen = _canShowScreen && _assistantOpen && selected != null;
+    // Without the sheet, a visible Apollo is itself what the screen shows.
+    final screen = _assistantOpen || !_foreground ? _screen : null;
     if (_sent == selected &&
-        _sentCanShowScreen == canShowScreen &&
+        _sentScreen == screen &&
         setEquals(_previews, previews)) {
       return;
     }
     _sent = selected;
-    _sentCanShowScreen = canShowScreen;
+    _sentScreen = screen;
     _previews = previews;
     _send(
       conversationId: selected,
       previews: previews,
-      canShowScreen: canShowScreen,
+      screenConversationId: screen,
     );
   }
 }

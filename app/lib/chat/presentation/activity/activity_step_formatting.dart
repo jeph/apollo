@@ -603,8 +603,9 @@ String _formatScreenLook(ScreenLook look) => switch (look.status) {
 /// A look's own error text is advice for the model, not for the user.
 String _describeLookFailure(Object? reason) => switch (reason) {
   'closed' || 'unavailable' =>
-    'Hermes can only look while the assistant is open and allowed to see your '
-        'screen.',
+    'Hermes can only look while the assistant is open, or while its bubble is '
+        'working on something you asked there. It can’t look at Apollo itself '
+        'or a locked phone, or if you turned this off in Settings.',
   'denied' =>
     'Apollo isn’t allowed to see your screen. You can change that in '
         'Settings, under Assistant.',

@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
+import android.view.WindowManager.LayoutParams
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import io.jeph.apollo.R
@@ -22,9 +23,11 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
     VoiceInteractionSession(context) {
     private val host = app.assistant
     private val keyguard = requireNotNull(context.getSystemService(KeyguardManager::class.java))
-    private val captures = AssistantCaptures(SessionStage(this))
+    private val captures = host.captures
+    private val panel get() = requireNotNull(window.window)
     private var target = GestureTarget.SHEET
     private val lock = SessionLock(this)
+    private val look = SessionLook(this, host, lock)
     private val onScreenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = hide()
     }
@@ -35,7 +38,6 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
 
     override fun onCreate() {
         super.onCreate()
-        val panel = requireNotNull(window.window)
         panel.attributes = panel.attributes.apply { coverCutout() }
         ContextCompat.registerReceiver(
             context,
@@ -46,13 +48,19 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
     }
 
     override fun onPrepareShow(args: Bundle?, showFlags: Int) {
-        if (args.isCapture) return
+        if (args.isCapture) return look.prepare()
         target = keyguard.phoneLock.gestureTarget(host.inApp)
         setUiEnabled(target != GestureTarget.APP)
+        if (!host.openings.open) {
+            captures.leaveStage()
+            panel.setLayout(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+            content.alpha = 1f
+        }
+        if (target != GestureTarget.SHEET) captures.close()
     }
 
     override fun onShow(args: Bundle?, showFlags: Int) = when {
-        args.isCapture -> continueCapture(showFlags)
+        args.isCapture -> look.onShown(showFlags)
 
         target == GestureTarget.UNLOCK -> {
             host.sheet?.close()
@@ -72,24 +80,20 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
         }
     }
 
-    private fun continueCapture(showFlags: Int) {
-        when {
-            host.openings.open ->
-                captures.onShown(allowed = showFlags and SHOW_WITH_SCREENSHOT != 0)
-
-            host.sheet?.visible != true -> hide()
-        }
-    }
-
     private fun createSheet() =
-        AssistantSheet(app, this, requireNotNull(window.window), captures).also { host.sheet = it }
+        AssistantSheet(app, this, panel, SheetStage(this), onClosed = look::start)
+            .also { host.sheet = it }
 
     override fun onHandleAssist(state: AssistState) {
         if (state.index > 0) return
-        captures.onApp(state.assistData?.getString(Intent.EXTRA_ASSIST_PACKAGE))
+        val front = state.assistData?.getString(Intent.EXTRA_ASSIST_PACKAGE)
+        val showsApollo = front == context.packageName && !host.openings.open
+        if (showsApollo) captures.close() else captures.onApp(front)
     }
 
-    override fun onHandleScreenshot(screenshot: Bitmap?) = captures.onFrame(screenshot)
+    override fun onHandleScreenshot(screenshot: Bitmap?) {
+        if (!captures.onFrame(screenshot)) screenshot?.recycle()
+    }
 
     override fun onBackPressed() {
         if (lock.shown) lock.leave() else host.sheet?.back()
@@ -101,12 +105,14 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
 
     override fun onHide() {
         lock.close()
+        if (captures.staged) captures.close()
         host.sheet?.close()
     }
 
     override fun onDestroy() {
         context.unregisterReceiver(onScreenOff)
         lock.close()
+        captures.close()
         host.sheet?.dispose()
         app.releaseEngine()
     }

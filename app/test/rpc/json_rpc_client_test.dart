@@ -305,7 +305,7 @@ void main() {
         ..setVisibility(
           conversationId: 'trip',
           previews: {},
-          canShowScreen: true,
+          screenConversationId: 'trip',
         )
         ..setVisibility(conversationId: 'trip', previews: {});
       await gateway.client.fetchCommands();
@@ -314,7 +314,7 @@ void main() {
         {
           'conversation_id': 'trip',
           'previews': <String>[],
-          'can_show_screen': true,
+          'screen_conversation_id': 'trip',
         },
         {'conversation_id': 'trip', 'previews': <String>[]},
       ]);
@@ -334,14 +334,14 @@ void main() {
           );
       });
       const offer = {
-        'conversation_id': 'trip',
+        'conversation_id': null,
         'previews': <String>[],
-        'can_show_screen': true,
+        'screen_conversation_id': 'trip',
       };
       gateway.client.setVisibility(
-        conversationId: 'trip',
+        conversationId: null,
         previews: {},
-        canShowScreen: true,
+        screenConversationId: 'trip',
       );
       await gateway.client.fetchCommands();
 

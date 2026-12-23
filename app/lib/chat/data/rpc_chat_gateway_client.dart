@@ -40,21 +40,21 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   Future<void>? _pendingConnect;
   String? _conversationId;
   Set<String> _previews = const {};
-  bool _canShowScreen = false;
+  String? _screenConversationId;
 
   @override
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
-    bool canShowScreen = false,
+    String? screenConversationId,
   }) {
     _conversationId = conversationId;
     _previews = previews;
-    _canShowScreen = canShowScreen;
+    _screenConversationId = screenConversationId;
     _session?.client.setVisibility(
       conversationId: conversationId,
       previews: previews,
-      canShowScreen: canShowScreen,
+      screenConversationId: screenConversationId,
     );
   }
 
@@ -504,11 +504,13 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         onDone: () => unawaited(_handleSessionClosed(session)),
         onError: (_) => unawaited(_handleSessionClosed(session)),
       );
-      if (_conversationId != null || _previews.isNotEmpty) {
+      if (_conversationId != null ||
+          _previews.isNotEmpty ||
+          _screenConversationId != null) {
         session.client.setVisibility(
           conversationId: _conversationId,
           previews: _previews,
-          canShowScreen: _canShowScreen,
+          screenConversationId: _screenConversationId,
         );
       }
       _setConnectionState(ChatGatewayConnectionState.connected);

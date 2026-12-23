@@ -32,9 +32,12 @@ Speech runs on the phone in both directions. Hermes receives and sends text, so 
 
 ## Screen
 
-The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a question needs it, without asking. Opening Apollo is the consent. The chat shows each look, such as **Looked at Chrome**, and tapping that opens the picture.
+The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a question needs it, without asking. Asking from the assistant is the consent. The chat shows each look, such as **Looked at Chrome**, and tapping that opens the picture.
 
-- Hermes can only look while the sheet is open. Android 17 enforces this. Apollo applies the same rule on older versions, where Android does not.
+- Hermes can look while the sheet is open. After you close it, Hermes can still look while the bubble floats and it is working on what you asked there. So you can ask, open another app and let it look at that.
+- Access ends when Hermes finishes or you dismiss the bubble. A question sent from another device gives none.
+- Hermes can't look at a locked phone, with the screen off, or while Apollo itself is in front.
+- When Hermes looks from the bubble, nothing opens. The bubble disappears for a moment so that it isn't in the picture, and the keyboard stays open.
 - **Hermes can see my screen** in Settings turns the tool off.
 - Android 17 asks once whether Apollo may use screen data. Apollo can't skip that prompt.
 - Each look is one still picture. There is no video stream.
@@ -81,13 +84,15 @@ Run on 2026-12-23 on Android 17 emulators, with a real Hermes, scripted model re
 | Voice | The question appeared while it was spoken, went to Hermes, and the reply was read aloud. Listening also worked in airplane mode |
 | Pausing | A sentence with a 0.9-second pause arrived whole in five of six runs. One run on a busy machine lost the ending |
 | Screen | Hermes looked at Chrome in 0.2 seconds. Apollo was not in the picture. An app that blocks screenshots was reported as blocked |
+| Screen, from the bubble | On Android 16 and 17, Hermes looked at the home screen and at Chrome with its keyboard open in about 0.1 seconds. No Apollo bubble was in the picture and typing went on. Nothing was shared with the phone locked, the screen off, the bubble dismissed or Apollo in front |
 | Locked phone | No chat, microphone or screen capture was available before unlocking |
 | Animation | Recordings ran at about 60 frames per second. In 10 openings in a row the sheet followed the same smooth curve. The first opening after installing Apollo stuttered briefly. At rest, the bubble drew about 480 frames a minute on the edge of the screen and 1,280 in the open sheet. It drew none in Battery Saver |
 
 ## How Android behaves
 
 - Android refuses an app's request to become the assistant. The user has to choose it in Settings.
-- Android 17 only allows a picture while the assistant is open. Android 16 also allows it with the sheet closed, so Apollo enforces the rule itself.
+- Android 17 only allows a picture while the assistant has something on screen. With the sheet closed, Apollo shows an invisible window for a moment.
+- Android 16 draws a thin white outline around the screen for about half a second after each picture. Apollo can't turn it off. Android 17 showed none in the tests.
 - Asking for the screenshot alone returned nothing on Android 16. Apollo asks for the app's structure with it and uses only the app's name.
 - After ten refusals, Android 17 stops showing the screen access prompt.
 - On phones without a default speech recognizer, Android can disconnect the assistant after a reboot, as [Home Assistant found](https://github.com/home-assistant/android/issues/7869). If the power button stops working, choose Apollo again.
@@ -98,5 +103,5 @@ Run on 2026-12-23 on Android 17 emulators, with a real Hermes, scripted model re
 - Talking over a reply on a physical phone. Emulators have no echo cancellation, so only the logic was tested.
 - Real voices, accents and background noise, and whether 1.5 seconds of quiet feels right.
 - Holding the power button on Pixel, Samsung and OnePlus phones. The emulator tests sent the assistant key directly.
-- Speech and the full sheet on Android 12 to 15.
+- Speech, the full sheet and looking from the bubble on Android 12 to 15.
 - Battery use of the animated bubble.

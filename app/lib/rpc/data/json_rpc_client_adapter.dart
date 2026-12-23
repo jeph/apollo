@@ -54,14 +54,14 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
-    bool canShowScreen = false,
+    String? screenConversationId,
   }) {
     if (_peer.isClosed) return;
     final notification = WireNotification.visibility(
       VisibilityParams(
         conversationId: conversationId,
         previews: previews.toList(growable: false),
-        canShowScreen: canShowScreen,
+        screenConversationId: screenConversationId,
       ),
     );
     _peer.sendNotification(notification.method, notification.params);

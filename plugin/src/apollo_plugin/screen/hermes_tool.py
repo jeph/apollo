@@ -19,7 +19,9 @@ SCHEMA: dict[str, object] = {
     "name": tool_result.TOOL_NAME,
     "description": (
         "Take one picture of what is on the user's phone screen right now. "
-        "Works while the user has Apollo's assistant open over another app."
+        "Works while the user has Apollo's assistant open over another app, and "
+        "after they close it while its bubble floats and you work on what they asked "
+        "there. Apollo itself is never in the picture."
     ),
     "parameters": {"type": "object", "properties": {}},
 }
@@ -31,12 +33,15 @@ _OUTSIDE_APOLLO = "The user's screen can only be seen from an Apollo chat."
 _INTERRUPTED = "The user interrupted this before the screen was shared."
 _FAILURES = {
     domain.FailureReason.UNAVAILABLE: (
-        "Apollo's assistant is not open over another app or its screen access is "
-        "turned off, so ask the user to open it over what they want you to see."
+        "Apollo may not look right now. It can only look while its assistant is open "
+        "over another app, or while its bubble floats and you work on something asked "
+        "there, and only with screen access turned on. Ask the user to open the "
+        "assistant over what they want you to see and ask there."
     ),
     domain.FailureReason.CLOSED: (
-        "The user closed Apollo's assistant before it shared the screen, so ask them "
-        "to open it again over what they want you to see."
+        "Apollo could no longer look: the user dismissed its bubble, switched chats, "
+        "went into Apollo itself or locked the phone. Ask them to open the assistant "
+        "over what they want you to see."
     ),
     domain.FailureReason.DENIED: (
         "Apollo is not allowed to see the screen, so ask the user to allow screen "
@@ -51,8 +56,8 @@ _FAILURES = {
         "to describe what they see."
     ),
     domain.FailureReason.TIMED_OUT: (
-        "The phone did not answer in time, so ask the user to keep Apollo's "
-        "assistant open and try again."
+        "The phone did not answer in time, so ask the user to open Apollo's "
+        "assistant and try again."
     ),
 }
 

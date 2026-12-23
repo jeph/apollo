@@ -756,9 +756,9 @@ class TestScreenOverNoise:
                     phone[0],
                     "visibility",
                     {
-                        "conversation_id": "trip",
+                        "conversation_id": None,
                         "previews": [],
-                        "can_show_screen": True,
+                        "screen_conversation_id": "trip",
                     },
                 )
                 look = asyncio.create_task(harness.screens.look("trip"))

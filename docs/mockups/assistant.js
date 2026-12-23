@@ -54,7 +54,7 @@ const row = (name, title, detail, value) => `<li>${icon(name)}<div>${title}<smal
 const toggle = '<span class="switch"></span>';
 const settings = `<div class="page"><b class="title">Assistant</b><ul>
   ${row('talk', 'Default assistant', 'Hold the power button to ask Apollo', '<em>Open settings</em>')}
-  ${row('screen', 'Hermes can see my screen', 'Only while Apollo is open', toggle)}
+  ${row('screen', 'Hermes can see my screen', 'Only while the assistant is open, or its bubble is working on what you asked', toggle)}
   ${row('mic', 'English on this phone', 'Lets Apollo hear you without the internet', '<em>Get · 62 MB</em>')}
   ${row('speaker', 'Read replies aloud', 'When you asked by voice', toggle)}</ul>
   <p class="aside">Android doesn’t let apps ask for this role. Apollo opens the right settings page and you pick it there.</p></div>`;

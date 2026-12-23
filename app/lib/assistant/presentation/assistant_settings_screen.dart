@@ -30,6 +30,10 @@ enum _Request {
   saveReadAloud,
 }
 
+const _screenRule =
+    'Only while the assistant is open, or its bubble is working on what you '
+    'asked';
+
 class AssistantSettingsScreen extends StatefulWidget {
   const new({required this.ports, super.key});
 
@@ -281,10 +285,10 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
       icon: Icons.center_focus_weak_rounded,
       title: 'Hermes can see my screen',
       description: switch ((needsAccess, selected)) {
-        (false, _) => 'Only while Apollo is open',
-        (true, true) => 'Only while Apollo is open. Android has to allow it.',
+        (false, _) => _screenRule,
+        (true, true) => '$_screenRule. Android has to allow it.',
         (true, false) =>
-          'Only while Apollo is open. Make Apollo the default assistant first.',
+          '$_screenRule. Make Apollo the default assistant first.',
       },
       error: error ?? refusal,
       value: _preferences?.screenAccess,

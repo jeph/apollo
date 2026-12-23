@@ -6,7 +6,8 @@ import org.junit.Test
 
 class AssistantCapturesTest {
     private val stage = FakeStage()
-    private val captures = AssistantCaptures(stage).apply { onSheetReady() }
+    private lateinit var onExpired: () -> Unit
+    private val captures = newCaptures().apply { enter(stage) }
     private val replies = mutableListOf<Pair<CapturedImage, String?>>()
 
     @Test
@@ -20,22 +21,74 @@ class AssistantCapturesTest {
 
     @Test
     fun shouldWaitForANewSheetToReplaceTheBubbles() {
-        val captures = AssistantCaptures(stage)
+        val captures = newCaptures()
         captures.request { _, _ -> }
-        val beforeReady = stage.sheetVisible
-        captures.onSheetReady()
+        val beforeReady = stage.apolloVisible
+        captures.enter(stage)
 
-        assertEquals(true to false, beforeReady to stage.sheetVisible)
+        assertEquals(true to false, beforeReady to stage.apolloVisible)
     }
 
     @Test
     fun shouldEndACaptureThatStillWaitsForItsSheet() {
-        val captures = AssistantCaptures(stage)
+        val captures = newCaptures()
         captures.request { image, app -> replies += image to app }
         captures.close()
-        captures.onSheetReady()
+        captures.enter(stage)
 
         assertFailed(CaptureFailure.CLOSED)
+    }
+
+    @Test
+    fun shouldGiveUpWhenAndroidNeverShowsTheAssistant() {
+        val captures = newCaptures()
+        captures.request { image, app -> replies += image to app }
+        onExpired()
+
+        assertFailed(CaptureFailure.FAILED)
+    }
+
+    @Test
+    fun shouldStartAgainWhenApolloMovesBeforeThePictureIsTaken() {
+        val sheet = FakeStage()
+        requestFrame()
+        captures.leaveStage()
+        val bubbleReturned = stage.apolloVisible
+        captures.enter(sheet)
+        val early = captures.onFrame("from before the sheet opened")
+        sheet.onHidden()
+        captures.onShown(allowed = true)
+        captures.onApp("com.android.chrome")
+        captures.onFrame("chrome")
+        sheet.onEncoded(PICTURE)
+
+        assertEquals(true to false, bubbleReturned to early)
+        assertEquals(listOf<Any>(PICTURE to "Chrome"), replies)
+    }
+
+    @Test
+    fun shouldKeepAPictureTakenJustBeforeApolloMoves() {
+        val sheet = FakeStage()
+        requestFrame()
+        captures.onFrame("chrome")
+        captures.leaveStage()
+        captures.enter(sheet)
+        stage.onEncoded(PICTURE)
+        captures.onApp("com.android.chrome")
+
+        assertEquals(listOf<Any>(PICTURE to "Chrome"), replies)
+        assertTrue(sheet.apolloVisible)
+    }
+
+    @Test
+    fun shouldEndALookOnceItIsAnswered() {
+        requestFrame()
+        captures.onApp("com.android.chrome")
+        captures.onFrame("chrome")
+        val whileEncoding = stage.finished
+        stage.onEncoded(PICTURE)
+
+        assertEquals(0 to 1, whileEncoding to stage.finished)
     }
 
     @Test
@@ -43,7 +96,7 @@ class AssistantCapturesTest {
         requestFrame()
         captures.onFrame("chrome")
 
-        assertTrue(stage.sheetVisible)
+        assertTrue(stage.apolloVisible)
         assertEquals(emptyList<Any>(), replies)
     }
 
@@ -76,20 +129,20 @@ class AssistantCapturesTest {
         requestFrame()
         captures.onFrame("silent")
         stage.onEncoded(PICTURE)
-        stage.onExpired()
+        onExpired()
 
         assertEquals(listOf<Any>(PICTURE to null), replies)
     }
 
     @Test
     fun shouldDiscardPicturesNoCaptureAskedFor() {
-        captures.onFrame("opening")
+        val opening = captures.onFrame("opening")
         request()
-        captures.onFrame("while hiding")
+        val whileHiding = captures.onFrame("while hiding")
         stage.onHidden()
-        captures.onFrame("older request")
+        val olderRequest = captures.onFrame("older request")
 
-        assertEquals(listOf("opening", "while hiding", "older request"), stage.discarded)
+        assertEquals(listOf(false, false, false), listOf(opening, whileHiding, olderRequest))
         assertEquals(emptyList<Any>(), replies)
     }
 
@@ -120,7 +173,7 @@ class AssistantCapturesTest {
     @Test
     fun shouldFailAndReturnTheSheetWhenNoFrameArrivesInTime() {
         requestFrame()
-        stage.onExpired()
+        onExpired()
 
         assertFailed(CaptureFailure.FAILED)
     }
@@ -138,11 +191,11 @@ class AssistantCapturesTest {
     fun shouldEndACaptureOnceWhenTheSheetCloses() {
         requestFrame()
         captures.close()
-        captures.onFrame("late")
-        stage.onExpired()
+        val lateAccepted = captures.onFrame("late")
+        onExpired()
 
         assertFailed(CaptureFailure.CLOSED)
-        assertEquals(listOf("late"), stage.discarded)
+        assertEquals(false, lateAccepted)
     }
 
     @Test
@@ -171,15 +224,18 @@ class AssistantCapturesTest {
         requestFrame()
         captures.onFrame("ended")
         val finishEnded = stage.onEncoded
-        val expireEnded = stage.onExpired
+        val expireEnded = onExpired
         captures.close()
         replies.clear()
+        captures.enter(stage)
         requestFrame()
         finishEnded(PICTURE)
         expireEnded()
 
         assertEquals(emptyList<Any>(), replies)
     }
+
+    private fun newCaptures() = AssistantCaptures<String> { onExpired = it }
 
     private fun request() = captures.request { image, app -> replies += image to app }
 
@@ -191,7 +247,7 @@ class AssistantCapturesTest {
 
     private fun assertFailed(failure: CaptureFailure) {
         assertEquals(listOf<Any>(failure to null), replies)
-        assertTrue(stage.sheetVisible)
+        assertTrue(stage.apolloVisible)
     }
 
     private companion object {
@@ -200,15 +256,14 @@ class AssistantCapturesTest {
 }
 
 private class FakeStage : CaptureStage<String> {
-    var sheetVisible = true
+    var apolloVisible = true
     var requests = 0
-    val discarded = mutableListOf<String>()
+    var finished = 0
     lateinit var onHidden: () -> Unit
     lateinit var onEncoded: (CapturedImage) -> Unit
-    lateinit var onExpired: () -> Unit
 
-    override fun hideSheet(onHidden: () -> Unit) {
-        sheetVisible = false
+    override fun hideApollo(onHidden: () -> Unit) {
+        apolloVisible = false
         this.onHidden = onHidden
     }
 
@@ -216,22 +271,18 @@ private class FakeStage : CaptureStage<String> {
         requests++
     }
 
-    override fun showSheet() {
-        sheetVisible = true
+    override fun showApollo() {
+        apolloVisible = true
     }
 
     override fun encode(frame: String, onEncoded: (CapturedImage) -> Unit) {
         this.onEncoded = onEncoded
     }
 
-    override fun discard(frame: String) {
-        discarded += frame
-    }
-
     override fun appLabel(packageName: String) =
         if (packageName == "com.android.chrome") "Chrome" else null
 
-    override fun startDeadline(onExpired: () -> Unit) {
-        this.onExpired = onExpired
+    override fun onFinished() {
+        finished++
     }
 }

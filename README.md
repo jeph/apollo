@@ -117,7 +117,7 @@ Hold the power button, or swipe up from a bottom corner, and ask. If the power b
 
 - Apollo sends your message when you pause. Tap the bubble to send it sooner, or tap the keyboard to type.
 - Replies appear as text. To also hear them when you asked by voice, turn on **Read replies aloud** in **Settings → Assistant**, and pick who reads them under **Voice**. Tap the bubble to interrupt. Some phones also let you talk over it.
-- Hermes can look at the app under Apollo when a question needs it, only while the assistant is open. The chat shows each look, and tapping it opens the picture. The picture goes to your model provider and stays in the chat. Turn off **Hermes can see my screen** in **Settings → Assistant** to prevent this.
+- Hermes can look at the app under Apollo when a question needs it, only while the assistant is open or its bubble floats while Hermes works on what you asked. The chat shows each look, and tapping it opens the picture. The picture goes to your model provider and stays in the chat. Turn off **Hermes can see my screen** in **Settings → Assistant** to prevent this.
 - Close the assistant and the chat floats at the edge of the screen. Tap it to return.
 
 ### Follow up while Hermes is working

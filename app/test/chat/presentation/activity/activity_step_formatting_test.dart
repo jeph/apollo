@@ -501,13 +501,17 @@ void main() {
     for (final (reason, explanation) in [
       (
         'closed',
-        'Hermes can only look while the assistant is open and allowed to see '
-            'your screen.',
+        'Hermes can only look while the assistant is open, or while its '
+            'bubble is working on something you asked there. It can’t look at '
+            'Apollo itself or a locked phone, or if you turned this off in '
+            'Settings.',
       ),
       (
         'unavailable',
-        'Hermes can only look while the assistant is open and allowed to see '
-            'your screen.',
+        'Hermes can only look while the assistant is open, or while its '
+            'bubble is working on something you asked there. It can’t look at '
+            'Apollo itself or a locked phone, or if you turned this off in '
+            'Settings.',
       ),
       (
         'denied',

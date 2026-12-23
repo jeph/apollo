@@ -427,7 +427,7 @@ Events from the plugin:
 | `prompt_closed` | It was answered, skipped or timed out |
 | `turn` | Hermes started, finished, was stopped or failed |
 | `conversation` | Created, retitled or deleted |
-| `screen_request` | Hermes wants to see the screen. Sent only to the phone showing the assistant on that conversation |
+| `screen_request` | Hermes wants to see the screen. Sent only to a phone that offers its screen for that conversation |
 | `inbox` | Something Hermes sent unprompted, with its title |
 
 Rules:
@@ -654,7 +654,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 ### Assistant
 
 - Android 12 and later. Apollo can be the default assistant, with voice in both directions and a floating bubble of its own.
-- Hermes can look at the screen with the `look_at_screen` tool while the assistant is open.
+- Hermes can look at the screen with the `look_at_screen` tool while the assistant is open, or while its bubble floats and Hermes is working on a question asked there.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
 
 ### Attachments

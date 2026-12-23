@@ -49,6 +49,8 @@ final class _Question {
   String unsentText = '';
 }
 
+final _queueCommand = RegExp(r'^\s*/queue\s');
+
 final class AssistantController extends ChangeNotifier {
   new({
     required this._createChat,
@@ -89,7 +91,7 @@ final class AssistantController extends ChangeNotifier {
   String? _replyVoice = defaultAssistantPreferences.voice;
   bool _mayShowScreen = false;
   bool _hasScreenAccess = false;
-  bool _offeredScreenAccess = false;
+  bool _mayOfferScreenAccess = false;
   ({bool dark, AssistantOrb? orb})? _look;
   _Frame? _rendered;
 
@@ -104,6 +106,7 @@ final class AssistantController extends ChangeNotifier {
   SpokenReply? _spokenReply;
 
   final _questions = <_Question>[];
+  final _askedMessageIds = <String>{};
   bool _wasWorking = false;
   bool _isStopping = false;
   Object? _seen;
@@ -124,8 +127,12 @@ final class AssistantController extends ChangeNotifier {
 
   AssistantProblem? get problem => _problem;
 
-  /// Whether Hermes may look at the screen behind the sheet.
-  bool get canShowScreen => _isOpen && _mayShowScreen && _hasScreenAccess;
+  /// The chat Hermes may look at the screen for. Once the sheet has closed,
+  /// that lasts only as long as Hermes works on a question asked in it.
+  String? get screenConversationId =>
+      _mayShowScreen && _hasScreenAccess && (_isOpen || _isAnswering)
+      ? _chat.activeConversationId
+      : null;
 
   String get liveWords =>
       _heardText.isEmpty ? _question?.unsentText ?? '' : _heardText;
@@ -157,6 +164,21 @@ final class AssistantController extends ChangeNotifier {
     if (_isStopping) return false;
     return _chat.isActiveConversationWorking ||
         (_awaitsTurn && !_chat.connectionSnapshot.isUnreachable);
+  }
+
+  /// Whether the current turn was asked for here, not on another device.
+  bool get _isAnswering =>
+      _isWorking && _askedMessageIds.contains(_latestQuestionId);
+
+  String? get _latestQuestionId {
+    final isWorking = _chat.isActiveConversationWorking;
+    return _chat.activeTimeline.reversed
+        // Hermes records a message before working on it, so an unsent one can't
+        // be what it works on.
+        .where((entry) => !isWorking || entry is PersistedMessageEntry)
+        .map(_questionId)
+        .nonNulls
+        .firstOrNull;
   }
 
   bool get _isUnread {
@@ -250,12 +272,15 @@ final class AssistantController extends ChangeNotifier {
   }
 
   Future<void> checkScreenAccess() async {
-    if (_isOpen) await _updateScreenAccess(_platform.state);
+    if (!_isOpen) return;
+    await _readScreenAccess(_platform.state);
+    _changed();
   }
 
   Future<void> resolveProblem() async {
     if (_problem == AssistantProblem.screenAccess) {
-      await _updateScreenAccess(_platform.requestScreenAccess);
+      await _readScreenAccess(_platform.requestScreenAccess);
+      _changed();
       return;
     }
     final attempt = _voiceAttempt;
@@ -284,7 +309,6 @@ final class AssistantController extends ChangeNotifier {
         _open(resume: resume);
       case AssistantClosed():
         _isOpen = false;
-        _mayShowScreen = false;
         _problem = null;
         _rest();
       case AssistantTapped():
@@ -308,8 +332,8 @@ final class AssistantController extends ChangeNotifier {
     }
     _isOpen = true;
     _rendered = null;
-    _offeredScreenAccess = false;
-    unawaited(_loadPreferences());
+    _mayOfferScreenAccess = false;
+    unawaited(_prepareScreenAccess());
     if (!resume) {
       startNewChat();
       return;
@@ -327,17 +351,21 @@ final class AssistantController extends ChangeNotifier {
     }
   }
 
+  Future<void> _prepareScreenAccess() async {
+    await _loadPreferences();
+    _mayOfferScreenAccess = true;
+    _update();
+  }
+
   Future<void> _loadPreferences() async {
     final preferences = await _preferences.load();
     _readAloud = preferences.readAloud;
     _replyVoice = preferences.voice;
-    await checkScreenAccess();
-    if (!_isOpen) return;
+    await _readScreenAccess(_platform.state);
     _mayShowScreen = preferences.screenAccess;
-    _update();
   }
 
-  Future<void> _updateScreenAccess(
+  Future<void> _readScreenAccess(
     Future<AssistantState> Function() request,
   ) async {
     try {
@@ -348,13 +376,12 @@ final class AssistantController extends ChangeNotifier {
     if (_hasScreenAccess && _problem == AssistantProblem.screenAccess) {
       _problem = null;
     }
-    _changed();
   }
 
   void _offerScreenAccess() {
     if (!_mayShowScreen ||
         _hasScreenAccess ||
-        _offeredScreenAccess ||
+        !_mayOfferScreenAccess ||
         _isTyping ||
         _problem != null) {
       return;
@@ -363,7 +390,7 @@ final class AssistantController extends ChangeNotifier {
       (step) => resolveScreenLook(step)?.status == ActivityStepStatus.failed,
     );
     if (!wasRefused) return;
-    _offeredScreenAccess = true;
+    _mayOfferScreenAccess = false;
     _problem = AssistantProblem.screenAccess;
   }
 
@@ -372,12 +399,17 @@ final class AssistantController extends ChangeNotifier {
       await _shareScreen(request);
     } on ChatException {
       return;
+    } finally {
+      // Hermes only learns why it may not look if the answer goes out before
+      // the offer is withdrawn.
+      _changed();
     }
   }
 
   Future<void> _shareScreen(ChatScreenRequestEvent request) async {
     final ScreenCapture capture;
     try {
+      await _loadPreferences();
       _checkCanShow(request.conversationId);
       capture = await _platform.capture();
       _checkCanShow(request.conversationId);
@@ -389,10 +421,11 @@ final class AssistantController extends ChangeNotifier {
   }
 
   void _checkCanShow(String conversationId) {
-    if (!_isOpen || _chat.activeConversationId != conversationId) {
+    if (_chat.activeConversationId != conversationId ||
+        !(_isOpen || _isAnswering)) {
       throw ScreenCaptureFailure.closed;
     }
-    if (!canShowScreen) throw ScreenCaptureFailure.denied;
+    if (screenConversationId == null) throw ScreenCaptureFailure.denied;
   }
 
   void tap() {
@@ -413,6 +446,7 @@ final class AssistantController extends ChangeNotifier {
     _isTyping = false;
     _problem = null;
     _questions.clear();
+    _askedMessageIds.clear();
     _isStopping = false;
     _seen = null;
     _wasWorking = next.isActiveConversationWorking;
@@ -560,7 +594,7 @@ final class AssistantController extends ChangeNotifier {
     question.unsentText = '';
     if (sent) {
       _forgetQuestionsBefore(question);
-      _changed();
+      _update();
       return true;
     }
     _keepAsDraft(question.chat.page, text, files);
@@ -600,10 +634,20 @@ final class AssistantController extends ChangeNotifier {
         ..readReplyAloud = _questions.any((asked) => asked.readReplyAloud);
       return true;
     }
+    // Hermes handles most commands inside the turn it is working on, which may
+    // have been asked for on another device.
+    final joinsOtherTurn =
+        isCommand &&
+        chat.isActiveConversationWorking &&
+        !_isAnswering &&
+        !_queueCommand.hasMatch(text);
     if (chat.isActiveConversationWorking && !isCommand) {
       await _stopTurn(chat);
     }
-    return await chat.submitMessage(text, attachments: attachments);
+    final id = await chat.enqueueMessage(text, attachments: attachments);
+    if (id == null) return false;
+    if (chat == _chat && !joinsOtherTurn) _askedMessageIds.add(id);
+    return true;
   }
 
   void _keepAsDraft(

@@ -75,7 +75,7 @@ class _AssistantLayerState extends State<AssistantLayer> {
     widget.primary.visibility.assistant(
       chat?.activeConversationId,
       open: chat != null,
-      canShowScreen: controller.canShowScreen,
+      screen: controller.screenConversationId,
     );
     if (chat == _chat) return;
     _chat = chat;

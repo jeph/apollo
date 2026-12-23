@@ -14,24 +14,26 @@ internal enum class CaptureFailure(val message: String) : CapturedImage {
 internal typealias CaptureReply = (image: CapturedImage, app: String?) -> Unit
 
 internal interface CaptureStage<Frame> {
-    fun hideSheet(onHidden: () -> Unit)
+    fun hideApollo(onHidden: () -> Unit)
 
     fun requestFrame()
 
-    fun showSheet()
+    fun showApollo()
 
     fun encode(frame: Frame, onEncoded: (CapturedImage) -> Unit)
 
-    fun discard(frame: Frame)
-
     fun appLabel(packageName: String): String?
 
-    fun startDeadline(onExpired: () -> Unit)
+    fun onFinished()
 }
 
-internal class AssistantCaptures<Frame : Any>(private val stage: CaptureStage<Frame>) {
+internal class AssistantCaptures<Frame : Any>(
+    private val startDeadline: (onExpired: () -> Unit) -> Unit
+) {
+    private var stage: CaptureStage<Frame>? = null
     private var current: Capture? = null
-    private var ready = false
+    val staged get() = stage != null
+    val waiting get() = stage == null && current?.framed == false
 
     fun request(reply: CaptureReply) {
         val running = current
@@ -39,48 +41,62 @@ internal class AssistantCaptures<Frame : Any>(private val stage: CaptureStage<Fr
             running.replies += reply
             return
         }
-        val capture = Capture()
-        capture.replies += reply
-        current = capture
-        if (ready) capture.start()
+        val capture = begin(mutableListOf(reply))
+        stage?.let(capture::start)
     }
 
-    fun onSheetReady() {
-        if (ready) return
-        ready = true
-        current?.start()
+    fun enter(stage: CaptureStage<Frame>) {
+        if (staged) return
+        this.stage = stage
+        current?.start(stage)
+    }
+
+    // The sheet is about to cover the bubble or the other way round, so an unfinished capture
+    // has to hide Apollo again on the next stage.
+    fun leaveStage() {
+        val left = stage ?: return
+        stage = null
+        left.showApollo()
+        val running = current ?: return
+        if (!running.framed) begin(running.replies)
     }
 
     fun onShown(allowed: Boolean) {
         current?.onShown(allowed)
     }
 
-    fun onFrame(frame: Frame?) {
-        if (current?.accept(frame) != true && frame != null) stage.discard(frame)
-    }
+    fun onFrame(frame: Frame?): Boolean = current?.accept(frame) == true
 
     fun onApp(packageName: String?) {
         current?.onApp(packageName)
     }
 
     fun close() {
-        ready = false
         current?.finish(CaptureFailure.CLOSED)
+        leaveStage()
     }
 
-    private enum class Step { HIDING, REQUESTED, SHOWN, FRAMED }
+    private fun begin(replies: MutableList<CaptureReply>) = Capture(replies).also { capture ->
+        current = capture
+        startDeadline { capture.expire() }
+    }
 
-    private inner class Capture {
-        val replies = mutableListOf<CaptureReply>()
-        private var step = Step.HIDING
+    private enum class Step { WAITING, HIDING, REQUESTED, SHOWN, FRAMED }
+
+    private inner class Capture(val replies: MutableList<CaptureReply>) {
+        private var stage: CaptureStage<Frame>? = null
+        private var step = Step.WAITING
         private var image: Jpeg? = null
         private var appKnown = false
         private var app: String? = null
+        val framed get() = step == Step.FRAMED
 
-        fun start() {
-            stage.startDeadline { finish(image ?: CaptureFailure.FAILED) }
-            stage.hideSheet {
-                if (current !== this) return@hideSheet
+        fun start(stage: CaptureStage<Frame>) {
+            if (step != Step.WAITING) return
+            step = Step.HIDING
+            this.stage = stage
+            stage.hideApollo {
+                if (current !== this) return@hideApollo
                 step = Step.REQUESTED
                 stage.requestFrame()
             }
@@ -88,21 +104,21 @@ internal class AssistantCaptures<Frame : Any>(private val stage: CaptureStage<Fr
 
         fun onShown(allowed: Boolean) {
             if (step != Step.REQUESTED) return
-            // Android 17 drops requests made before it considers a new sheet visible.
-            if (allowed) step = Step.SHOWN else stage.requestFrame()
+            // Android 17 drops requests made before it considers a new session visible.
+            if (allowed) step = Step.SHOWN else stage?.requestFrame()
         }
 
         fun accept(frame: Frame?): Boolean {
             // Android reports a refusal before it shows the session again. A frame that
-            // arrives that early answers an older request and may contain the sheet.
+            // arrives that early answers an older request and may contain Apollo.
             val expected = step == Step.SHOWN || (step == Step.REQUESTED && frame == null)
             if (!expected) return false
             step = Step.FRAMED
-            stage.showSheet()
+            stage?.showApollo()
             if (frame == null) {
                 finish(CaptureFailure.FAILED)
             } else {
-                stage.encode(frame, ::onEncoded)
+                stage?.encode(frame, ::onEncoded)
             }
             return true
         }
@@ -110,7 +126,7 @@ internal class AssistantCaptures<Frame : Any>(private val stage: CaptureStage<Fr
         fun onApp(packageName: String?) {
             if (step < Step.SHOWN || appKnown) return
             appKnown = true
-            app = packageName?.let(stage::appLabel)
+            app = packageName?.let { stage?.appLabel(it) }
             image?.let(::finish)
         }
 
@@ -119,11 +135,15 @@ internal class AssistantCaptures<Frame : Any>(private val stage: CaptureStage<Fr
             if (image == null || appKnown) finish(result)
         }
 
+        fun expire() = finish(image ?: CaptureFailure.FAILED)
+
         fun finish(result: CapturedImage) {
             if (current !== this) return
             current = null
-            stage.showSheet()
+            val stage = this@AssistantCaptures.stage
+            stage?.showApollo()
             replies.forEach { it(result, app) }
+            stage?.onFinished()
         }
     }
 }

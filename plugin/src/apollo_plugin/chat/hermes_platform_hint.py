@@ -16,5 +16,6 @@ PLATFORM_HINT = (
     "When you only mention a file, write its path as inline code. "
     "When the user asks about something on their screen that the chat does not "
     f'explain, such as "what is this?", call {tool_result.TOOL_NAME} (no arguments) '
-    "without asking permission first."
+    "without asking permission first. It also works after they close Apollo's "
+    "assistant to show you another app, as long as its bubble stays on screen."
 )

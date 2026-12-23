@@ -1,9 +1,14 @@
 package io.jeph.apollo.assistant
 
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import androidx.core.net.toUri
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -12,6 +17,8 @@ import io.jeph.apollo.MainActivity
 import io.jeph.apollo.assistant.orb.AssistantOrb
 import io.jeph.apollo.overlay.ApolloApplication
 
+private const val CAPTURE_DEADLINE_MS = 3_000L
+
 internal class AssistantHost(private val app: ApolloApplication) {
     private val access = AssistantAccess(app)
     private var channel: MethodChannel? = null
@@ -19,10 +26,24 @@ internal class AssistantHost(private val app: ApolloApplication) {
         private set
     var sheet: AssistantSheet? = null
     var prompts: AssistantPrompts? = null
-    private val openSheet get() = sheet?.takeIf { openings.open }
+    val openSheet get() = sheet?.takeIf { openings.open }
     val inApp get() = prompts?.visible == true
+    private val keyguard by lazy {
+        requireNotNull(app.getSystemService(KeyguardManager::class.java))
+    }
+    private val power by lazy { requireNotNull(app.getSystemService(PowerManager::class.java)) }
+    private val main = Handler(Looper.getMainLooper())
+    val captures = AssistantCaptures<Bitmap> { main.postDelayed(it, CAPTURE_DEADLINE_MS) }
+    val floating
+        get() = bubble.kept &&
+            app.bubbleWindow?.visible != true &&
+            power.isInteractive &&
+            keyguard.phoneLock.allowsUnattendedLook(inApp)
+    val floatingBubbles
+        get() = listOfNotNull(bubble.window, app.overlayPreferences.collapsedBubble)
     val orb by lazy { AssistantOrb(app.resources) }
     val bubble = AssistantBubble(app) {
+        captures.close()
         send("dismissed", null)
         app.releaseEngine()
     }
@@ -83,7 +104,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 reply.success(null)
             }
 
-            "capture" -> openSheet.capture(access.screen, reply)
+            "capture" -> capture(access.screen, reply)
 
             else -> reply.notImplemented()
         }
@@ -133,17 +154,18 @@ internal class AssistantHost(private val app: ApolloApplication) {
     )
 }
 
-private fun AssistantSheet?.capture(allowed: Boolean, reply: MethodChannel.Result) = when {
-    this == null -> reply.failed(CaptureFailure.CLOSED)
-
-    !allowed -> reply.failed(CaptureFailure.DENIED)
-
-    else -> captures.request { image, app ->
-        when (image) {
-            is Jpeg -> reply.success(mapOf("image" to image.bytes, "app" to app))
-            is CaptureFailure -> reply.failed(image)
+private fun AssistantHost.capture(allowed: Boolean, reply: MethodChannel.Result) {
+    val sheetOpen = openSheet != null
+    if (!sheetOpen && !floating) return reply.failed(CaptureFailure.CLOSED)
+    if (!allowed) return reply.failed(CaptureFailure.DENIED)
+    captures.request { image, app ->
+        when {
+            openSheet == null && !floating -> reply.failed(CaptureFailure.CLOSED)
+            image is Jpeg -> reply.success(mapOf("image" to image.bytes, "app" to app))
+            image is CaptureFailure -> reply.failed(image)
         }
     }
+    if (!sheetOpen) bubble.service?.showSession(captureArguments(), 0)
 }
 
 private fun MethodChannel.Result.unavailable() =

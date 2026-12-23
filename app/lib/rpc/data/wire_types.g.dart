@@ -2289,33 +2289,34 @@ final class UploadWire {
 
 final class VisibilityParams {
   VisibilityParams({
-    this.canShowScreen,
     required this.conversationId,
     required this.previews,
+    this.screenConversationId,
   });
 
-  final bool? canShowScreen;
   final String? conversationId;
   final List<String> previews;
+  final String? screenConversationId;
 
   factory VisibilityParams.fromJson(Map<String, dynamic> json) {
     return VisibilityParams(
-      canShowScreen: json['can_show_screen'] == null
-          ? null
-          : json['can_show_screen'] as bool,
       conversationId: json['conversation_id'] == null
           ? null
           : json['conversation_id'] as String,
       previews: [
         for (final item in json['previews'] as List<dynamic>) item as String,
       ],
+      screenConversationId: json['screen_conversation_id'] == null
+          ? null
+          : json['screen_conversation_id'] as String,
     );
   }
 
   Map<String, dynamic> toJson() => {
-    if (canShowScreen == true) 'can_show_screen': canShowScreen,
     'conversation_id': conversationId,
     'previews': previews,
+    if (screenConversationId != null)
+      'screen_conversation_id': screenConversationId,
   };
 }
 

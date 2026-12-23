@@ -115,21 +115,22 @@ class WireScreenError(enum.StrEnum):
 class VisibilityParams(ApolloWireModel):
     conversation_id: str | None
     previews: list[str]
-    can_show_screen: bool = pydantic.Field(
-        default=False, exclude_if=lambda value: not value
+    screen_conversation_id: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
     )
 
     def to_domain(self) -> rpc_domain.SessionVisibility:
         try:
-            if self.conversation_id is not None:
-                chat_domain.validate_conversation_id(self.conversation_id)
+            for item in (self.conversation_id, self.screen_conversation_id):
+                if item is not None:
+                    chat_domain.validate_conversation_id(item)
             previews = frozenset(
                 chat_domain.validate_conversation_id(item) for item in self.previews
             )
         except chat_domain.InvalidChatParamsError as exc:
             raise rpc_domain.InvalidParamsError(exc.details) from exc
         return rpc_domain.SessionVisibility(
-            self.conversation_id, previews, self.can_show_screen
+            self.conversation_id, previews, self.screen_conversation_id
         )
 
 

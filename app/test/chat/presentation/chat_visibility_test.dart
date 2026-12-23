@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('ChatVisibility screen access', () {
-    late List<({String? conversationId, bool canShowScreen})> sent;
+    late List<({String? reading, String? screen})> sent;
     late ChatVisibility visibility;
 
     setUp(() async {
@@ -12,75 +12,88 @@ void main() {
         ({
           required conversationId,
           required previews,
-          required canShowScreen,
-        }) => sent.add((
-          conversationId: conversationId,
-          canShowScreen: canShowScreen,
-        )),
+          required screenConversationId,
+        }) => sent.add((reading: conversationId, screen: screenConversationId)),
       )..primary('main', foreground: true);
       await pumpEventQueue();
       sent.clear();
     });
 
     test('should offer the screen of the open assistant chat', () async {
-      visibility.assistant('trip', open: true, canShowScreen: true);
+      visibility.assistant('trip', open: true, screen: 'trip');
       await pumpEventQueue();
 
-      expect(sent, [(conversationId: 'trip', canShowScreen: true)]);
+      expect(sent, [(reading: 'trip', screen: 'trip')]);
     });
 
     test('should keep the screen private unless it is offered', () async {
       visibility.assistant('trip', open: true);
       await pumpEventQueue();
 
-      expect(sent, [(conversationId: 'trip', canShowScreen: false)]);
+      expect(sent, [(reading: 'trip', screen: null)]);
     });
 
-    test('should withdraw the screen when the assistant closes', () async {
-      visibility.assistant('trip', open: true, canShowScreen: true);
+    test('should offer the screen without claiming that the user reads the '
+        'floating chat', () async {
+      visibility
+        ..primary('main', foreground: false)
+        ..assistant(null, open: false, screen: 'trip');
       await pumpEventQueue();
-      visibility.assistant('trip', open: false, canShowScreen: true);
+
+      expect(sent, [(reading: null, screen: 'trip')]);
+    });
+
+    test(
+      'should withdraw the screen while Apollo itself is in front',
+      () async {
+        visibility
+          ..primary('main', foreground: false)
+          ..assistant(null, open: false, screen: 'trip');
+        await pumpEventQueue();
+        visibility.primary('main', foreground: true);
+        await pumpEventQueue();
+        visibility.primary('main', foreground: false);
+        await pumpEventQueue();
+
+        expect(sent, [
+          (reading: null, screen: 'trip'),
+          (reading: 'main', screen: null),
+          (reading: null, screen: 'trip'),
+        ]);
+      },
+    );
+
+    test('should keep offering the screen while the sheet opens and closes '
+        'over another app', () async {
+      visibility
+        ..primary('main', foreground: false)
+        ..assistant(null, open: false, screen: 'trip');
+      await pumpEventQueue();
+      visibility.assistant('trip', open: true, screen: 'trip');
+      await pumpEventQueue();
+      visibility.primary('main', foreground: true);
+      await pumpEventQueue();
+      visibility.primary('main', foreground: false);
+      await pumpEventQueue();
+      visibility.assistant(null, open: false, screen: 'trip');
       await pumpEventQueue();
 
       expect(sent, [
-        (conversationId: 'trip', canShowScreen: true),
-        (conversationId: 'main', canShowScreen: false),
+        (reading: null, screen: 'trip'),
+        (reading: 'trip', screen: 'trip'),
+        (reading: null, screen: 'trip'),
       ]);
     });
 
-    test('should withdraw the screen when the chat changes', () async {
-      visibility.assistant('trip', open: true, canShowScreen: true);
-      await pumpEventQueue();
-      visibility.assistant('train', open: true);
-      await pumpEventQueue();
-
-      expect(sent, [
-        (conversationId: 'trip', canShowScreen: true),
-        (conversationId: 'train', canShowScreen: false),
-      ]);
-    });
-
-    test('should withdraw the screen when the setting turns off', () async {
-      visibility.assistant('trip', open: true, canShowScreen: true);
+    test('should withdraw the screen when it is no longer offered', () async {
+      visibility.assistant('trip', open: true, screen: 'trip');
       await pumpEventQueue();
       visibility.assistant('trip', open: true);
       await pumpEventQueue();
 
       expect(sent, [
-        (conversationId: 'trip', canShowScreen: true),
-        (conversationId: 'trip', canShowScreen: false),
-      ]);
-    });
-
-    test('should withdraw the screen when Apollo is hidden', () async {
-      visibility.assistant('trip', open: true, canShowScreen: true);
-      await pumpEventQueue();
-      visibility.primary('main', foreground: false);
-      await pumpEventQueue();
-
-      expect(sent, [
-        (conversationId: 'trip', canShowScreen: true),
-        (conversationId: null, canShowScreen: false),
+        (reading: 'trip', screen: 'trip'),
+        (reading: 'trip', screen: null),
       ]);
     });
 
@@ -95,16 +108,9 @@ void main() {
       await pumpEventQueue();
 
       expect(sent, [
-        (conversationId: 'trip', canShowScreen: false),
-        (conversationId: 'ferry', canShowScreen: false),
+        (reading: 'trip', screen: null),
+        (reading: 'ferry', screen: null),
       ]);
-    });
-
-    test('should not offer the screen before a chat exists', () async {
-      visibility.assistant(null, open: true, canShowScreen: true);
-      await pumpEventQueue();
-
-      expect(sent.where((update) => update.canShowScreen), isEmpty);
     });
   });
 }

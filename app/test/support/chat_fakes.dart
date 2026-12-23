@@ -336,7 +336,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
 
   String? visibleConversation;
   Set<String> previews = const {};
-  bool canShowScreen = false;
+  String? screenConversation;
   final sharedScreens = <({String requestId, ScreenCapture capture})>[];
   final refusedScreens = <({String requestId, ScreenCaptureFailure reason})>[];
   bool screenAccepted = true;
@@ -346,11 +346,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
-    bool canShowScreen = false,
+    String? screenConversationId,
   }) {
     visibleConversation = conversationId;
     this.previews = previews;
-    this.canShowScreen = canShowScreen;
+    screenConversation = screenConversationId;
   }
 
   @override

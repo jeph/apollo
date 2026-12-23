@@ -236,7 +236,10 @@ void main() {
         await tester.pump();
 
         expect(platform.screenAccessRequests, 2);
-        expect(find.text('Only while Apollo is open'), findsOneWidget);
+        expect(
+          find.textContaining('Only while the assistant is open'),
+          findsOneWidget,
+        );
         expect(find.text('Try again'), findsNothing);
       },
     );

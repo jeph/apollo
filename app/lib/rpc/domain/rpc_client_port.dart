@@ -14,7 +14,7 @@ abstract interface class ApolloRpcClient {
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
-    bool canShowScreen = false,
+    String? screenConversationId,
   });
 
   Future<bool> shareScreen(String requestId, ScreenCapture capture);

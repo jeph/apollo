@@ -993,9 +993,15 @@ final class ChatController extends ChangeNotifier {
   Future<bool> submitMessage(
     String rawText, {
     List<OutgoingAttachment> attachments = const [],
+  }) async => await enqueueMessage(rawText, attachments: attachments) != null;
+
+  /// Returns the client message ID, or null when the message can't be sent.
+  Future<String?> enqueueMessage(
+    String rawText, {
+    List<OutgoingAttachment> attachments = const [],
   }) async {
     if (showingInbox || _service.connectionSnapshot.isRelayUnreachable) {
-      return false;
+      return null;
     }
     final validationError = outgoingMessageValidationError(
       rawText,
@@ -1004,29 +1010,32 @@ final class ChatController extends ChangeNotifier {
     if (validationError != null) {
       _composerError = validationError;
       _notify(pane: true);
-      return false;
+      return null;
     }
 
     _composerError = null;
+    final String? clientMessageId;
     final currentId = _activeConversationId;
     if (currentId != null) {
       await jumpToNewest();
-      await _service.enqueueMessage(
+      final enqueued = await _service.enqueueMessage(
         conversationId: currentId,
         rawText: rawText,
         attachments: attachments,
       );
-    } else if (!await _startThread(rawText, attachments)) {
-      return false;
+      clientMessageId = enqueued.clientMessageId;
+    } else {
+      clientMessageId = await _startThread(rawText, attachments);
+      if (clientMessageId == null) return null;
     }
     if (!_isDisposed) {
       unawaited(_service.flushOutbox(userInitiated: true));
     }
 
-    return true;
+    return clientMessageId;
   }
 
-  Future<bool> _startThread(
+  Future<String?> _startThread(
     String rawText,
     List<OutgoingAttachment> attachments,
   ) async {
@@ -1046,7 +1055,7 @@ final class ChatController extends ChangeNotifier {
             'Open the Inbox to see its thread.';
         _notify(pane: true);
       }
-      return false;
+      return null;
     }
     if (!_isDisposed && _page == origin) {
       final history = _history;
@@ -1057,7 +1066,7 @@ final class ChatController extends ChangeNotifier {
         .._restoreDraft(origin);
       _show(thread, reconcileOnOpen: false);
     }
-    return true;
+    return enqueued.clientMessageId;
   }
 
   Future<void> retryOutboxMessage(String clientMessageId) async {

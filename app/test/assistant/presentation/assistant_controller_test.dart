@@ -1221,23 +1221,211 @@ void main() {
       });
     }
 
-    test('should be refused for another chat or a closed sheet', () async {
+    test('should go on after the sheet closes until Hermes is done', () async {
       await ask('What is this?');
-      await look('elsewhere', chat: 'trip');
       await close();
+      expect(assistant.screenConversationId, 'conv-1');
+      await look('look-1');
+      expect(stack.gatewayClient.sharedScreens, [
+        (requestId: 'look-1', capture: platform.screen),
+      ]);
+      await finishTurn('A tram');
+      expect(assistant.screenConversationId, isNull);
       await look('late');
       expect(stack.gatewayClient.refusedScreens, [
-        (requestId: 'elsewhere', reason: ScreenCaptureFailure.closed),
         (requestId: 'late', reason: ScreenCaptureFailure.closed),
+      ]);
+      expect(platform.captures, 1);
+    });
+
+    test(
+      'should already be possible while the question is on its way',
+      () async {
+        await open();
+        await hear(const Heard('What is this?'));
+        await close();
+        expect(assistant.screenConversationId, 'conv-1');
+        await startTurn();
+        expect(assistant.screenConversationId, 'conv-1');
+      },
+    );
+
+    test('should survive opening the sheet again', () async {
+      await ask('What is this?');
+      await close();
+      final picture = platform.pendingCapture = Completer();
+      await look('look-1');
+      await open(resume: true);
+      picture.complete(platform.screen);
+      await pumpEventQueue();
+      expect(stack.gatewayClient.sharedScreens, [
+        (requestId: 'look-1', capture: platform.screen),
+      ]);
+    });
+
+    Future<void> recordFromDesktop() => hermes(
+      ChatIncomingMessageEvent(
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          serverMessageId: ++lastMessageId,
+          clientMessageId: 'from-the-desktop',
+          role: ChatMessageRole.user,
+          content: 'And this?',
+          createdAt: stack.clock.now(),
+        ),
+      ),
+    );
+
+    Future<void> askElsewhere() async {
+      await recordFromDesktop();
+      await turn(ChatTurnStatus.started);
+    }
+
+    test('should last while a queued question waits and then runs', () async {
+      await ask('What is this?');
+      expect(await assistant.submit('/queue Second'), isTrue);
+      await close();
+      expect(assistant.screenConversationId, 'conv-1');
+      await finishTurn('A tram');
+      expect(assistant.screenConversationId, isNull);
+      await startTurn();
+      expect(assistant.screenConversationId, 'conv-1');
+      await finishTurn('Another tram');
+      expect(assistant.screenConversationId, isNull);
+    });
+
+    test('should not pass from a queued question to one recorded before '
+        'it', () async {
+      await ask('What is this?');
+      expect(await assistant.submit('/queue Second'), isTrue);
+      await close();
+      await recordFromDesktop();
+      expect(assistant.screenConversationId, isNull);
+      await look('look-1');
+      await finishTurn('A tram');
+      await turn(ChatTurnStatus.started);
+      expect(assistant.screenConversationId, isNull);
+      expect(stack.gatewayClient.refusedScreens, [
+        (requestId: 'look-1', reason: ScreenCaptureFailure.closed),
+      ]);
+      expect(platform.captures, 0);
+      await finishTurn('For the desktop');
+      await startTurn();
+      expect(assistant.screenConversationId, 'conv-1');
+    });
+
+    test('should not come with a command sent while Hermes works for another '
+        'device', () async {
+      await ask('What is this?');
+      await finishTurn('A tram');
+      await askElsewhere();
+      expect(await assistant.submit('/status'), isTrue);
+      await close();
+      expect(sentTexts().last, '/status');
+      await startTurn();
+      expect(platform.renders.last.mood, AssistantMood.working);
+      expect(assistant.screenConversationId, isNull);
+    });
+
+    test('should not come with a message that failed to send', () async {
+      await ask('What is this?');
+      await finishTurn('A tram');
+      stack.gatewayClient.sendError = const ChatSendRejectedException(
+        'Too busy',
+      );
+      expect(await assistant.submit('And this?'), isTrue);
+      await close();
+      await askElsewhere();
+      expect(assistant.screenConversationId, isNull);
+    });
+
+    test('should be refused for a question asked elsewhere', () async {
+      await ask('What is this?');
+      await finishTurn('A tram');
+      await close();
+      await askElsewhere();
+      expect(platform.renders.last.mood, AssistantMood.working);
+      expect(assistant.screenConversationId, isNull);
+      await look('look-1');
+      expect(stack.gatewayClient.refusedScreens, [
+        (requestId: 'look-1', reason: ScreenCaptureFailure.closed),
+      ]);
+    });
+
+    test('should not pass from a failed question to one asked '
+        'elsewhere', () async {
+      await ask('What is this?');
+      await close();
+      await turn(ChatTurnStatus.failed);
+      expect(assistant.screenConversationId, isNull);
+      await askElsewhere();
+      expect(assistant.screenConversationId, isNull);
+    });
+
+    test('should not come with answering a question that was asked '
+        'elsewhere', () async {
+      await ask('What is this?');
+      await finishTurn('A tram');
+      await askElsewhere();
+      await prompt(
+        ChatPromptKind.question,
+        question: ChatQuestionPrompt(question: 'Which one?'),
+      );
+      expect(await assistant.submit('The yellow one'), isTrue);
+      await hermes(
+        ChatPromptClosedEvent(
+          conversationId: 'conv-1',
+          promptId: 'prompt:1',
+          kind: ChatPromptKind.question,
+          reason: ChatPromptCloseReason.answered,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      expect(assistant.screenConversationId, 'conv-1');
+      await close();
+      expect(assistant.screenConversationId, isNull);
+    });
+
+    test('should last while the user answers a question from Hermes', () async {
+      await ask('What is this?');
+      await prompt(
+        ChatPromptKind.question,
+        question: ChatQuestionPrompt(question: 'Which one?'),
+      );
+      expect(await assistant.submit('The yellow one'), isTrue);
+      await hermes(
+        ChatPromptClosedEvent(
+          conversationId: 'conv-1',
+          promptId: 'prompt:1',
+          kind: ChatPromptKind.question,
+          reason: ChatPromptCloseReason.answered,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await close();
+      expect(assistant.screenConversationId, 'conv-1');
+    });
+
+    test('should be refused for another chat or a stopped turn', () async {
+      await ask('What is this?');
+      await look('elsewhere', chat: 'trip');
+      await tap();
+      await close();
+      await look('stopped');
+      expect(stack.gatewayClient.refusedScreens, [
+        (requestId: 'elsewhere', reason: ScreenCaptureFailure.closed),
+        (requestId: 'stopped', reason: ScreenCaptureFailure.closed),
       ]);
       expect(platform.captures, 0);
     });
 
-    test('should drop a picture when the sheet closes meanwhile', () async {
+    test('should drop a picture when the bubble is dismissed '
+        'meanwhile', () async {
       await ask('What is this?');
+      await close();
       final picture = platform.pendingCapture = Completer();
       await look('look-1');
-      await close();
+      await android(const AssistantDismissed());
       picture.complete(platform.screen);
       await pumpEventQueue();
       expect(stack.gatewayClient.sharedScreens, isEmpty);
@@ -1260,17 +1448,18 @@ void main() {
       expect(stack.gatewayClient.sharedScreens.last.requestId, 'look-3');
     });
 
-    test('should follow the setting from the next opening on', () async {
+    test('should end once the setting is turned off', () async {
       await ask('What is this?');
-      expect(assistant.canShowScreen, isTrue);
-      preferences.stored = (screenAccess: false, readAloud: true, voice: null);
-      await assistant.checkScreenAccess();
-      expect(assistant.canShowScreen, isTrue);
       await close();
-      expect(assistant.canShowScreen, isFalse);
-      await open(resume: true);
-      expect(assistant.canShowScreen, isFalse);
+      expect(assistant.screenConversationId, 'conv-1');
+      preferences.stored = (screenAccess: false, readAloud: true, voice: null);
+      int? answersBeforeWithdrawing;
+      assistant.addListener(() {
+        if (assistant.screenConversationId != null) return;
+        answersBeforeWithdrawing ??= stack.gatewayClient.refusedScreens.length;
+      });
       await look('look-1');
+      expect(answersBeforeWithdrawing, 1);
       expect(stack.gatewayClient.refusedScreens, [
         (requestId: 'look-1', reason: ScreenCaptureFailure.denied),
       ]);
@@ -1280,7 +1469,7 @@ void main() {
     test('should wait for access when Android cannot tell', () async {
       platform.failure = AssistantFailure.failed;
       await open();
-      expect(assistant.canShowScreen, isFalse);
+      expect(assistant.screenConversationId, isNull);
     });
 
     test('should offer missing access once per opening', () async {
@@ -1302,7 +1491,7 @@ void main() {
       await assistant.resolveProblem();
       expect(platform.screenAccessRequests, 1);
       expect(assistant.problem, isNull);
-      expect(assistant.canShowScreen, isTrue);
+      expect(assistant.screenConversationId, 'conv-1');
       expect(input.isListening, isFalse);
     });
 

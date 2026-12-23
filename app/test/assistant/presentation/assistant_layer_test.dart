@@ -236,11 +236,11 @@ void main() {
       await openTrip(tester);
       expect(stack.gatewayClient.visibleConversation, 'trip');
       expect(stack.gatewayClient.previews, isEmpty);
-      expect(stack.gatewayClient.canShowScreen, isTrue);
+      expect(stack.gatewayClient.screenConversation, 'trip');
 
       await closeSheet(tester);
       expect(stack.gatewayClient.visibleConversation, 'ferry');
-      expect(stack.gatewayClient.canShowScreen, isFalse);
+      expect(stack.gatewayClient.screenConversation, isNull);
     });
 
     testWidgets('should leave with the sheet that closes in the background', (
@@ -292,14 +292,14 @@ void main() {
       await launch(tester);
       await openTrip(tester);
       expect(stack.gatewayClient.visibleConversation, 'trip');
-      expect(stack.gatewayClient.canShowScreen, isFalse);
+      expect(stack.gatewayClient.screenConversation, isNull);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       platform.currentState = access(allowed: true);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await settle(tester);
 
-      expect(stack.gatewayClient.canShowScreen, isTrue);
+      expect(stack.gatewayClient.screenConversation, 'trip');
     });
 
     testWidgets('should still follow the bubble panel without the sheet', (

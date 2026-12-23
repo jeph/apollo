@@ -207,11 +207,11 @@ final class ChatService {
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
-    bool canShowScreen = false,
+    String? screenConversationId,
   }) => _gatewayClient.setVisibility(
     conversationId: conversationId,
     previews: previews,
-    canShowScreen: canShowScreen,
+    screenConversationId: screenConversationId,
   );
 
   Stream<ChatScreenRequestEvent> get screenRequests => _gatewayClient.events

@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     import sqlalchemy
 
 _JPEG = b"\xff\xd8\xff\xe0picture"
-_SHOWING_TRIP = rpc_domain.SessionVisibility("trip", can_show_screen=True)
+_SHOWING_TRIP = rpc_domain.SessionVisibility(screen_conversation_id="trip")
 _TRIP_REQUEST = {
     "jsonrpc": "2.0",
     "method": "screen_request",
@@ -116,7 +116,7 @@ class TestScreenRequestRouting:
             gateway = _Gateway(engine)
             phone = await gateway.connect(_SHOWING_TRIP)
             other_chat = await gateway.connect(
-                rpc_domain.SessionVisibility("work", can_show_screen=True)
+                rpc_domain.SessionVisibility(screen_conversation_id="work")
             )
             screen_off = await gateway.connect(rpc_domain.SessionVisibility("trip"))
 
@@ -274,7 +274,7 @@ class TestEndedLooks:
         [
             rpc_domain.SessionVisibility(),
             rpc_domain.SessionVisibility("trip"),
-            rpc_domain.SessionVisibility("work", can_show_screen=True),
+            rpc_domain.SessionVisibility(screen_conversation_id="work"),
         ],
         ids=["closed", "turned off", "switched chat"],
     )
@@ -295,8 +295,16 @@ class TestEndedLooks:
 
         asyncio.run(scenario())
 
-    def test_should_keep_waiting_when_only_the_previews_change(
-        self, engine: sqlalchemy.Engine
+    @pytest.mark.parametrize(
+        "visibility",
+        [
+            dataclasses.replace(_SHOWING_TRIP, conversation_id="trip"),
+            dataclasses.replace(_SHOWING_TRIP, previews=frozenset({"work"})),
+        ],
+        ids=["assistant opened", "previews changed"],
+    )
+    def test_should_keep_waiting_while_the_phone_still_shows_the_same_screen(
+        self, engine: sqlalchemy.Engine, visibility: rpc_domain.SessionVisibility
     ) -> None:
         async def scenario() -> None:
             gateway = _Gateway(engine)
@@ -304,10 +312,7 @@ class TestEndedLooks:
             look = asyncio.create_task(gateway.screens.look("trip"))
             await phone.channel.received.get()
 
-            await gateway.hub.set_visibility(
-                phone.session,
-                dataclasses.replace(_SHOWING_TRIP, previews=frozenset({"work"})),
-            )
+            await gateway.hub.set_visibility(phone.session, visibility)
             await phone.share(request_id="look-1", image_base64=_image(_JPEG))
 
             assert await look == domain.Picture(None, "picture", _JPEG)

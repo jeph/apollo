@@ -2739,11 +2739,6 @@
     },
     "VisibilityParams": {
       "properties": {
-        "can_show_screen": {
-          "default": false,
-          "title": "Can Show Screen",
-          "type": "boolean"
-        },
         "conversation_id": {
           "anyOf": [
             {
@@ -2761,6 +2756,18 @@
           },
           "title": "Previews",
           "type": "array"
+        },
+        "screen_conversation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Screen Conversation Id"
         }
       },
       "required": [

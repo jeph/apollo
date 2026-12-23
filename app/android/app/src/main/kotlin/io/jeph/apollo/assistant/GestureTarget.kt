@@ -20,6 +20,11 @@ internal data class PhoneLock(
         inApp -> GestureTarget.APP
         else -> GestureTarget.SHEET
     }
+
+    // The gesture may open the sheet over a lock screen that Android trusts, but nobody asks for a
+    // look at the moment it happens.
+    fun allowsUnattendedLook(inApp: Boolean) =
+        !keyguardShown && gestureTarget(inApp) == GestureTarget.SHEET
 }
 
 internal val KeyguardManager.phoneLock

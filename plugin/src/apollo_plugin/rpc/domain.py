@@ -701,11 +701,7 @@ class ShareScreenHandler(Protocol):
 class SessionVisibility:
     conversation_id: str | None = None
     previews: frozenset[str] = frozenset()
-    can_show_screen: bool = False
-
-    @property
-    def screen_conversation_id(self) -> str | None:
-        return self.conversation_id if self.can_show_screen else None
+    screen_conversation_id: str | None = None
 
 
 class ScreenObserver(Protocol):

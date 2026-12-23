@@ -82,5 +82,7 @@ abstract interface class AssistantPlatform {
   /// Works only while the sheet is open. Android closes the sheet when it opens
   /// the link. The result is false when no app can.
   Future<bool> openLink(Uri uri);
+
+  /// Works while the sheet is open or the bubble floats over another app.
   Future<ScreenCapture> capture();
 }

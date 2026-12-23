@@ -153,7 +153,7 @@ class TestLookAtScreenTool:
     @pytest.mark.parametrize(
         ("reason", "advice"),
         [
-            (domain.FailureReason.CLOSED, "open it again"),
+            (domain.FailureReason.CLOSED, "open the assistant over"),
             (domain.FailureReason.DENIED, "allow screen access"),
             (domain.FailureReason.BLOCKED, "hides its contents"),
             (domain.FailureReason.FAILED, "try once more"),
@@ -177,7 +177,7 @@ class TestLookAtScreenTool:
 
         elsewhere, disconnected = asyncio.run(scenario())
 
-        assert "not open over another app" in _error(elsewhere, "unavailable")
+        assert "may not look right now" in _error(elsewhere, "unavailable")
         assert disconnected == elsewhere
 
     def test_should_say_the_phone_did_not_answer(
