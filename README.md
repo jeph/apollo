@@ -205,6 +205,21 @@ Once Caddy has a certificate, open `https://relay.example.com/health`. The respo
 
 To pin the relay, replace `ghcr.io/jeph/apollo-relay:latest` with the full image name and digest from the release notes. To update, run `docker compose pull` and `docker compose up -d` after changing the pin. Keep the `caddy_data` volume so Caddy can reuse its certificates.
 
+### Optional: speed up long-distance connections
+
+Linux slows down sharply when a long connection loses packets, as links between continents often do. BBR copes much better. In a test through this setup with a 230 ms round trip and 1% loss, a download went from 4 to 29 Mbit/s. It speeds up what the server sends, such as history and attachments. Uploads from the phone don't change.
+
+BBR is a setting of the server's Linux kernel, which containers share. Run this on the server, from the directory with `compose.yaml`. Containers pick up the setting when they start.
+
+```bash
+echo 'net.ipv4.tcp_congestion_control = bbr' | sudo tee /etc/sysctl.d/90-bbr.conf
+sudo sysctl -p /etc/sysctl.d/90-bbr.conf
+docker compose up -d --force-recreate
+docker compose exec caddy sysctl -n net.ipv4.tcp_congestion_control
+```
+
+The last command should print `bbr`. The setting survives reboots and applies to everything the server sends. If `sysctl` reports `No such file or directory`, the kernel was built without BBR. To undo it, delete the file, run `sudo sysctl -w net.ipv4.tcp_congestion_control=cubic` and recreate the containers.
+
 ### Optional push notifications
 
 Chat works with the configuration above. Push notifications require a build of the app [configured for your Firebase project](#mobile-builds). Enable the FCM HTTP v1 API and give a service account permission to send messages in that project.
