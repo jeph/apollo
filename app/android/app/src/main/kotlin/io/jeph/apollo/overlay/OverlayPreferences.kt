@@ -9,6 +9,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.jeph.apollo.assistant.AssistantHost
 import io.jeph.apollo.attachments.AttachmentHost
 import io.jeph.apollo.share.ShareHost
+import io.jeph.apollo.speech.SpeechHost
 import java.util.concurrent.Executors
 
 open class ApolloApplication : Application() {
@@ -19,12 +20,14 @@ open class ApolloApplication : Application() {
     internal val attachments by lazy { AttachmentHost(this, Executors.newSingleThreadExecutor()) }
     internal val shares by lazy { ShareHost(this, Executors.newSingleThreadExecutor()) }
     internal val assistant by lazy { AssistantHost(this) }
+    internal val speech by lazy { SpeechHost(this, Executors.newSingleThreadExecutor()) }
     val overlayPreferences by lazy { OverlayPreferences(this) }
 
     internal fun engine(): FlutterEngine = chatEngine ?: FlutterEngine(this).also {
         chatEngine = it
         shares.attach(it.dartExecutor.binaryMessenger)
         assistant.attach(it.dartExecutor.binaryMessenger)
+        speech.attach(it.dartExecutor.binaryMessenger)
     }
 
     internal fun claimEngine(): FlutterEngine {
@@ -42,6 +45,7 @@ open class ApolloApplication : Application() {
         if (detachChat != null || bubbleWindow != null || assistant.sheet != null) return
         shares.detach()
         assistant.detach()
+        speech.detach()
         chatEngine?.destroy()
         chatEngine = null
         frameworkHandlesBack = false
