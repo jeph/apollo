@@ -434,40 +434,6 @@ void main() {
       });
     });
 
-    group('oldest saved message', () {
-      IncomingChatMessage incoming(int? id, {String conversationId = 'trip'}) =>
-          IncomingChatMessage(
-            conversationId: conversationId,
-            serverMessageId: id,
-            role: ChatMessageRole.user,
-            content: 'Hello',
-            createdAt: _utc(5),
-          );
-
-      test('should be the lowest server ID saved for the chat', () async {
-        await messages.upsertAll([
-          incoming(30),
-          incoming(20),
-          incoming(null),
-          incoming(10, conversationId: 'work'),
-        ]);
-
-        expect(await messages.oldestServerMessageId('trip'), 20);
-      });
-
-      test('should be null when the chat has nothing saved', () async {
-        await messages.upsert(incoming(10, conversationId: 'work'));
-
-        expect(await messages.oldestServerMessageId('trip'), isNull);
-      });
-
-      test('should be null when Hermes has recorded nothing yet', () async {
-        await messages.upsert(incoming(null));
-
-        expect(await messages.oldestServerMessageId('trip'), isNull);
-      });
-    });
-
     test('should replace a server ID range and truncate after undo while '
         'preserving the shared read position', () async {
       await messages.upsertAll([

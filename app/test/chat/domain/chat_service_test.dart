@@ -217,6 +217,407 @@ void main() {
     });
   });
 
+  group('Message window', () {
+    late TestChatStack stack;
+    late int newest;
+
+    IncomingChatMessage message(int id, {String? content}) =>
+        IncomingChatMessage(
+          conversationId: 'lease',
+          serverMessageId: id,
+          role: ChatMessageRole.assistant,
+          content: content ?? 'Notice $id',
+          createdAt: DateTime.utc(2026).add(Duration(minutes: id)),
+        );
+
+    List<IncomingChatMessage> range(int first, int last) => [
+      for (var id = first; id <= last; id++) message(id),
+    ];
+
+    List<int> ids(int first, int last) => [
+      for (var id = first; id <= last; id++) id,
+    ];
+
+    List<int?> idsOf(Iterable<ChatMessage> messages) =>
+        messages.map((item) => item.serverMessageId).toList();
+
+    MessageWindow fetchedWindow(int first, int last) => MessageWindow(
+      messages: [for (final item in range(first, last)) item.toMessage()],
+      fetched: range(first, last),
+      hasOlder: true,
+      hasNewer: true,
+    );
+
+    MessageWindow newestWindow(int first, int last) => MessageWindow(
+      messages: [for (final item in range(first, last)) item.toMessage()],
+      hasOlder: true,
+    );
+
+    Future<List<ChatMessage>> saved() =>
+        stack.messages.listByConversation('lease');
+
+    Future<ChatHistoryPage> serve(RecordedHistoryFetch request) async {
+      final limit = request.limit!;
+      final after = request.afterId;
+      final before = request.beforeId ?? newest + 1;
+      final first = after == null ? max(1, before - limit) : after + 1;
+      final last = after == null ? before - 1 : min(newest, after + limit);
+      return ChatHistoryPage(
+        conversationId: 'lease',
+        unchanged: false,
+        messages: range(first, last),
+        hasMore: after == null ? first > 1 : last < newest,
+        fingerprint: 'v2:$first',
+      );
+    }
+
+    void serveReplacing(IncomingChatMessage? Function(int id) replacement) {
+      stack.gatewayClient.onFetchHistory = (request) async {
+        final page = await serve(request);
+        return ChatHistoryPage(
+          conversationId: 'lease',
+          unchanged: false,
+          messages: [
+            for (final item in page.messages)
+              ?replacement(item.serverMessageId!),
+          ],
+          hasMore: page.hasMore,
+          fingerprint: page.fingerprint,
+        );
+      };
+    }
+
+    void duringNextFetch(Future<void> Function() action) {
+      stack.gatewayClient.onFetchHistory = (request) async {
+        stack.gatewayClient.onFetchHistory = serve;
+        final page = await serve(request);
+        await action();
+        await pumpEventQueue();
+        return page;
+      };
+    }
+
+    void failHistory(ChatException error) {
+      stack.gatewayClient
+        ..onFetchHistory = null
+        ..historyError = error;
+    }
+
+    setUp(() async {
+      newest = 3000;
+      stack = await TestChatStack.open();
+      await stack.service.connect(_buildTarget());
+      stack.gatewayClient.onFetchHistory = serve;
+    });
+    tearDown(() => stack.dispose());
+
+    test('should open 2,000 messages back with two small requests', () async {
+      await stack.messages.upsertAll(range(990, 1010));
+
+      final window = await stack.service.openWindowAround('lease', 1000);
+
+      expect(window, fetchedWindow(976, 1025));
+      expect(stack.gatewayClient.historyRequests, const [
+        RecordedHistoryFetch(
+          conversationId: 'lease',
+          beforeId: 1001,
+          limit: 25,
+        ),
+        RecordedHistoryFetch(conversationId: 'lease', afterId: 1000, limit: 25),
+      ]);
+      expect(idsOf(await saved()), ids(990, 1010));
+    });
+
+    test('should extend both ways without saving a part of history', () async {
+      await stack.messages.upsertAll(range(1040, 1060));
+
+      final opened = await stack.service.openWindowAround('lease', 1000);
+      final older = await stack.service.extendOlder('lease', opened!);
+      final both = await stack.service.extendNewer('lease', older);
+
+      expect(both, fetchedWindow(926, 1075));
+      expect(idsOf(await saved()), ids(1040, 1060));
+    });
+
+    test('should stop at the first message of the chat', () async {
+      final opened = await stack.service.openWindowAround('lease', 40);
+      final complete = await stack.service.extendOlder('lease', opened!);
+      final again = await stack.service.extendOlder('lease', complete);
+
+      expect(idsOf(complete.messages), ids(1, 65));
+      expect(complete.hasOlder, isFalse);
+      expect(again, same(complete));
+    });
+
+    test('should save the whole window over a hole in saved history once '
+        'Hermes has nothing newer', () async {
+      await stack.messages.upsertAll([
+        ...range(990, 1010),
+        message(1060, content: 'Outdated'),
+      ]);
+      newest = 1060;
+
+      final opened = await stack.service.openWindowAround('lease', 1000);
+      final complete = await stack.service.extendNewer('lease', opened!);
+
+      final messages = await saved();
+      expect(complete, newestWindow(976, 1060));
+      expect(idsOf(messages), ids(976, 1060));
+      expect(messages.last.content, 'Notice 1060');
+    });
+
+    test('should open at the newest message far from what is saved', () async {
+      await stack.messages.upsertAll(range(1, 50));
+
+      final window = await stack.service.openWindowAround('lease', 2990);
+
+      expect(window, newestWindow(2966, 3000));
+      expect(idsOf(await saved()), [...ids(1, 50), ...ids(2966, 3000)]);
+    });
+
+    test('should reach the newest message when nothing follows the '
+        'window', () async {
+      final opened = await stack.service.openWindowAround('lease', 1000);
+      newest = 1025;
+
+      final complete = await stack.service.extendNewer('lease', opened!);
+
+      expect(complete, newestWindow(976, 1025));
+      expect(idsOf(await saved()), ids(976, 1025));
+    });
+
+    test('should load only older messages after reaching the newest', () async {
+      newest = 1060;
+      final opened = await stack.service.openWindowAround('lease', 1000);
+      await stack.service.extendNewer('lease', opened!);
+
+      await stack.service.loadOlderHistory('lease');
+
+      expect(
+        stack.gatewayClient.historyRequests.last,
+        const RecordedHistoryFetch(
+          conversationId: 'lease',
+          beforeId: 976,
+          limit: 50,
+        ),
+      );
+      expect(idsOf(await saved()), ids(926, 1060));
+    });
+
+    test('should remove queued copies of messages Hermes merged in an earlier '
+        'page', () async {
+      await stack.messages.upsert(
+        IncomingChatMessage(
+          conversationId: 'lease',
+          clientMessageId: 'queued',
+          role: ChatMessageRole.user,
+          content: 'And the deposit?',
+          createdAt: DateTime.utc(2026),
+        ),
+      );
+      final merged = IncomingChatMessage(
+        conversationId: 'lease',
+        serverMessageId: 1030,
+        clientMessageId: 'first',
+        mergedClientMessageIds: const ['first', 'queued'],
+        role: ChatMessageRole.user,
+        content: 'When does it end?\nAnd the deposit?',
+        createdAt: DateTime.utc(2026, 1, 2),
+      );
+      newest = 1100;
+      serveReplacing((id) => id == 1030 ? merged : message(id));
+
+      final opened = await stack.service.openWindowAround('lease', 1000);
+      final between = await stack.service.extendNewer('lease', opened!);
+      final complete = await stack.service.extendNewer('lease', between);
+
+      expect(complete.hasNewer, isFalse);
+      expect(idsOf(await saved()), ids(976, 1100));
+    });
+
+    test('should wait for only one page of a chat that is catching '
+        'up', () async {
+      await stack.messages.upsertAll(range(1010, 1060));
+      stack.gatewayClient.syncedConversations = [
+        ChatConversationSummary(
+          conversationId: 'lease',
+          title: 'Lease',
+          latestMessageId: 3000,
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026, 12),
+        ),
+      ];
+      final firstPage = Completer<void>();
+      final secondPage = Completer<void>();
+      stack.gatewayClient.onFetchHistory = (request) async {
+        if (request.afterId == 1060) await firstPage.future;
+        if (request.afterId == 1110) await secondPage.future;
+        return await serve(request);
+      };
+      await stack.service.syncConversations();
+      await pumpEventQueue();
+
+      final opening = stack.service.openWindowAround('lease', 1000);
+      firstPage.complete();
+
+      expect(await opening, fetchedWindow(976, 1025));
+      expect(idsOf(await saved()), ids(1010, 1110));
+      secondPage.complete();
+      await stack.service.waitForBackgroundSync();
+      expect(idsOf(await saved()), ids(1010, 3000));
+    });
+
+    test('should open and extend from saved messages while offline', () async {
+      await stack.messages.upsertAll(range(2801, 3000));
+      await stack.service.disconnect();
+
+      final opened = await stack.service.openWindowAround('lease', 2900);
+      final older = await stack.service.extendOlder('lease', opened!);
+      final newer = await stack.service.extendNewer('lease', older);
+      final complete = await stack.service.extendNewer('lease', newer);
+
+      final messages = await saved();
+      expect(
+        opened,
+        MessageWindow(
+          messages: messages.sublist(75, 125),
+          hasOlder: true,
+          hasNewer: true,
+        ),
+      );
+      expect(
+        newer,
+        MessageWindow(
+          messages: messages.sublist(25, 175),
+          hasOlder: true,
+          hasNewer: true,
+        ),
+      );
+      expect(
+        complete,
+        MessageWindow(messages: messages.sublist(25), hasOlder: true),
+      );
+      expect(stack.gatewayClient.historyRequests, isEmpty);
+    });
+
+    test('should continue from Hermes once connected again', () async {
+      await stack.messages.upsertAll(range(976, 1040));
+      await stack.service.disconnect();
+      final opened = await stack.service.openWindowAround('lease', 1000);
+      stack.gatewayClient.syncedConversations = [
+        ChatConversationSummary(
+          conversationId: 'lease',
+          title: 'Lease',
+          latestMessageId: 1040,
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026, 12),
+        ),
+      ];
+      await stack.service.connect(_buildTarget());
+      newest = 1060;
+
+      final complete = await stack.service.extendNewer('lease', opened!);
+
+      expect(idsOf(complete.messages), ids(976, 1060));
+      expect(complete.hasNewer, isFalse);
+      expect(idsOf(await saved()), ids(976, 1060));
+      expect(stack.service.historyStates['lease'], isNull);
+    });
+
+    test('should use only saved messages when half of the window cannot be '
+        'fetched', () async {
+      await stack.messages.upsertAll(range(995, 1005));
+      stack.gatewayClient.onFetchHistory = (request) async {
+        if (request.afterId == null) return await serve(request);
+        throw const ChatGatewayUnavailableException('Relay closed');
+      };
+
+      final window = await stack.service.openWindowAround('lease', 1000);
+
+      expect(window, MessageWindow(messages: await saved(), hasOlder: true));
+    });
+
+    test('should not open a saved message that Hermes no longer has', () async {
+      await stack.messages.upsertAll(range(976, 1025));
+      serveReplacing((id) => id == 1000 ? null : message(id));
+
+      expect(await stack.service.openWindowAround('lease', 1000), isNull);
+    });
+
+    test('should not open a chat that Hermes no longer has', () async {
+      await stack.messages.upsertAll(range(976, 1025));
+      failHistory(const ChatConversationNotFoundException('Gone'));
+
+      expect(await stack.service.openWindowAround('lease', 1000), isNull);
+    });
+
+    test('should not open an unsaved message when loading fails', () async {
+      failHistory(const ChatGatewayUnavailableException('Relay closed'));
+
+      expect(await stack.service.openWindowAround('lease', 1000), isNull);
+    });
+
+    test('should keep a fetched window when loading fails', () async {
+      await stack.messages.upsertAll(range(901, 1100));
+      final opened = await stack.service.openWindowAround('lease', 1000);
+      failHistory(const ChatGatewayUnavailableException('Relay closed'));
+
+      final older = await stack.service.extendOlder('lease', opened!);
+      final newer = await stack.service.extendNewer('lease', opened);
+
+      expect(older, same(opened));
+      expect(newer, same(opened));
+    });
+
+    test('should keep the window when the connection is replaced while '
+        'loading', () async {
+      newest = 1060;
+      final opened = await stack.service.openWindowAround('lease', 1000);
+      duringNextFetch(() async {
+        await stack.service.disconnect();
+        await stack.service.connect(_buildTarget());
+      });
+
+      final extended = await stack.service.extendNewer('lease', opened!);
+
+      expect(extended, same(opened));
+      expect(await saved(), isEmpty);
+    });
+
+    test('should not bring back a chat deleted while loading', () async {
+      newest = 1060;
+      final opened = await stack.service.openWindowAround('lease', 1000);
+      duringNextFetch(() async {
+        await stack.service.deleteConversation('lease');
+      });
+
+      final extended = await stack.service.extendNewer('lease', opened!);
+
+      expect(extended, same(opened));
+      expect(await stack.conversations.findById('lease'), isNull);
+    });
+
+    test('should keep messages that arrive or change while loading the newest '
+        'page', () async {
+      newest = 1060;
+      final opened = await stack.service.openWindowAround('lease', 1000);
+      duringNextFetch(() async {
+        stack.gatewayClient
+          ..emitEvent(
+            ChatIncomingMessageEvent(message(1058, content: 'Edited')),
+          )
+          ..emitEvent(ChatIncomingMessageEvent(message(1061)));
+      });
+
+      final complete = await stack.service.extendNewer('lease', opened!);
+
+      final messages = await saved();
+      expect(complete, newestWindow(976, 1060));
+      expect(idsOf(messages), ids(976, 1061));
+      expect(messages[82].content, 'Edited');
+    });
+  });
+
   group('mergeConversationTimeline', () {
     test('should omit outbox rows whose clientMessageId already appears in '
         'persisted messages', () {

@@ -255,25 +255,40 @@ final class ChatMessage {
 
 @immutable
 final class MessageWindow {
-  const new({this.messages = const [], this.hasOlder = false});
+  const new({
+    this.messages = const [],
+    this.fetched = const [],
+    this.hasOlder = false,
+    this.hasNewer = false,
+  });
 
   final List<ChatMessage> messages;
+  final List<IncomingChatMessage> fetched;
   final bool hasOlder;
+  final bool hasNewer;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is MessageWindow &&
             other.hasOlder == hasOlder &&
-            listsEqual(other.messages, messages));
+            other.hasNewer == hasNewer &&
+            listsEqual(other.messages, messages) &&
+            listsEqual(other.fetched, fetched));
   }
 
   @override
-  int get hashCode => Object.hash(hasOlder, Object.hashAll(messages));
+  int get hashCode => Object.hash(
+    hasOlder,
+    hasNewer,
+    Object.hashAll(messages),
+    Object.hashAll(fetched),
+  );
 
   @override
   String toString() =>
-      'MessageWindow(messages: ${messages.length}, hasOlder: $hasOlder)';
+      'MessageWindow(messages: ${messages.length}, hasOlder: $hasOlder, '
+      'hasNewer: $hasNewer)';
 }
 
 @immutable

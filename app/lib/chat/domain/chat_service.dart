@@ -38,6 +38,18 @@ final class _HistoryQueue {
   bool deleted = false;
 }
 
+typedef _WindowPage = ({
+  List<ChatMessage> messages,
+  List<IncomingChatMessage> fetched,
+  bool hasMore,
+});
+
+typedef _WindowPageLoader = Future<_WindowPage> Function(
+  int cursor, {
+  required bool isNewer,
+  required int limit,
+});
+
 final class _StreamingDraftBuffer {
   new({
     required this.conversationId,
@@ -785,6 +797,165 @@ final class ChatService {
     await _loadOlderPage(validatedId, limit: _historyPageSize);
   }
 
+  Future<MessageWindow?> openWindowAround(
+    String conversationId,
+    int serverMessageId,
+  ) {
+    final validatedId = validateConversationId(conversationId);
+    final generation = _connectionGeneration;
+    return _runSerializedHistoryOp(validatedId, () async {
+      try {
+        final window = await _loadWindowAround(
+          serverMessageId,
+          _fetchedPages(validatedId, generation),
+        );
+        if (window == null) return null;
+        return await _saveOnceNewest(validatedId, generation, window);
+      } on ChatConversationNotFoundException {
+        return null;
+      } on ChatException {
+        if (_isHistoryClosed(validatedId)) return null;
+        return await _loadWindowAround(
+          serverMessageId,
+          _savedPages(validatedId),
+        );
+      }
+    });
+  }
+
+  Future<MessageWindow> extendOlder(
+    String conversationId,
+    MessageWindow window,
+  ) => _extendWindow(conversationId, window, isNewer: false);
+
+  Future<MessageWindow> extendNewer(
+    String conversationId,
+    MessageWindow window,
+  ) => _extendWindow(conversationId, window, isNewer: true);
+
+  Future<MessageWindow> _extendWindow(
+    String conversationId,
+    MessageWindow window, {
+    required bool isNewer,
+  }) async {
+    final validatedId = validateConversationId(conversationId);
+    final generation = _connectionGeneration;
+    final edge = isNewer ? window.messages.last : window.messages.first;
+    Future<MessageWindow> extendFrom(_WindowPageLoader load) async {
+      final page = await load(
+        edge.serverMessageId!,
+        isNewer: isNewer,
+        limit: _historyPageSize,
+      );
+      final hadMore = isNewer ? window.hasNewer : window.hasOlder;
+      return page.messages.isEmpty && page.hasMore == hadMore
+          ? window
+          : _attachPage(window, page, isNewer: isNewer);
+    }
+
+    final extended = await _runSerializedHistoryOp(validatedId, () async {
+      try {
+        return await _saveOnceNewest(
+          validatedId,
+          generation,
+          await extendFrom(_fetchedPages(validatedId, generation)),
+        );
+      } on ChatConversationNotFoundException {
+        return window;
+      } on ChatException {
+        if (window.fetched.isNotEmpty || _isHistoryClosed(validatedId)) {
+          return window;
+        }
+        return await extendFrom(_savedPages(validatedId));
+      }
+    });
+    return extended ?? window;
+  }
+
+  Future<MessageWindow?> _loadWindowAround(
+    int serverMessageId,
+    _WindowPageLoader load,
+  ) async {
+    final [older, newer] = await Future.wait([
+      load(serverMessageId + 1, isNewer: false, limit: messageWindowSide),
+      load(serverMessageId, isNewer: true, limit: messageWindowSide),
+    ]);
+    if (older.messages.lastOrNull?.serverMessageId != serverMessageId) {
+      return null;
+    }
+    return _attachPage(
+      _attachPage(const MessageWindow(), older, isNewer: false),
+      newer,
+      isNewer: true,
+    );
+  }
+
+  _WindowPageLoader _fetchedPages(String conversationId, int generation) =>
+      (cursor, {required isNewer, required limit}) async {
+        _ensureHistoryLoadCurrent(conversationId, generation);
+        final page = await _gatewayClient.fetchHistory(
+          conversationId: conversationId,
+          beforeId: isNewer ? null : cursor,
+          afterId: isNewer ? cursor : null,
+          limit: limit,
+        );
+        _ensureHistoryLoadCurrent(conversationId, generation);
+        return (
+          messages: [for (final message in page.messages) message.toMessage()],
+          fetched: page.messages,
+          hasMore: page.hasMore,
+        );
+      };
+
+  _WindowPageLoader _savedPages(String conversationId) =>
+      (cursor, {required isNewer, required limit}) async {
+        final messages = await _messages.listPage(
+          conversationId,
+          beforeServerMessageId: isNewer ? null : cursor,
+          afterServerMessageId: isNewer ? cursor : null,
+          limit: isNewer ? limit + 1 : limit,
+        );
+        return (
+          messages: messages.length > limit
+              ? messages.sublist(0, limit)
+              : messages,
+          fetched: const <IncomingChatMessage>[],
+          hasMore: !isNewer || messages.length > limit,
+        );
+      };
+
+  Future<MessageWindow> _saveOnceNewest(
+    String conversationId,
+    int generation,
+    MessageWindow window,
+  ) async {
+    if (window.hasNewer) return window;
+    _ensureHistoryLoadCurrent(conversationId, generation);
+    await _recordHistoryExceptLive(conversationId, window.fetched);
+    _ensureHistoryLoadCurrent(conversationId, generation);
+    if (window.fetched.length == window.messages.length) {
+      _setConversationHistoryState(
+        conversationId,
+        ConversationHistoryState(
+          oldestVerifiedServerMessageId: window.messages.first.serverMessageId,
+          hasMoreOlder: window.hasOlder,
+          hasVerifiedNewestPage: true,
+        ),
+      );
+    }
+    return MessageWindow(messages: window.messages, hasOlder: window.hasOlder);
+  }
+
+  bool _isHistoryClosed(String conversationId) =>
+      _disposed || _inFlightHistoryOps[conversationId]!.deleted;
+
+  void _ensureHistoryLoadCurrent(String conversationId, int generation) {
+    if (_isHistoryClosed(conversationId) ||
+        !_isSyncGenerationCurrent(generation)) {
+      throw const ChatGatewayUnavailableException('Not connected');
+    }
+  }
+
   Future<ChatMessage?> loadHistoryAround(
     String conversationId,
     int serverMessageId,
@@ -1360,74 +1531,64 @@ final class ChatService {
     required int backgroundGeneration,
   }) async {
     final conversationId = summary.conversationId;
-    await _runSerializedHistoryOp(conversationId, () async {
-      if (!_isBackgroundSyncCurrent(
-        connectionGeneration,
-        backgroundGeneration,
-      )) {
-        return;
-      }
-      if (!_pendingHistorySync.contains(conversationId)) return;
-      final cachedLatestId = summary.cachedId;
-      final serverLatestId = summary.serverId;
-      if (serverLatestId != null && serverLatestId > cachedLatestId) {
-        await _syncConversationDelta(
+    final serverLatestId = summary.serverId;
+    bool isCurrent() =>
+        _isBackgroundSyncCurrent(connectionGeneration, backgroundGeneration) &&
+        _pendingHistorySync.contains(conversationId);
+
+    if (serverLatestId == null || serverLatestId <= summary.cachedId) {
+      await _runSerializedHistoryOp(conversationId, () async {
+        if (!isCurrent()) return;
+        await _reconcileHistoryPage(
           conversationId,
-          afterId: cachedLatestId,
-          connectionGeneration: connectionGeneration,
+          generation: connectionGeneration,
           backgroundGeneration: backgroundGeneration,
         );
-        return;
-      }
-      await _reconcileHistoryPage(
+      });
+      return;
+    }
+    int? cursor = summary.cachedId;
+    while (cursor != null) {
+      final afterId = cursor;
+      cursor = await _runSerializedHistoryOp(
         conversationId,
-        generation: connectionGeneration,
-        backgroundGeneration: backgroundGeneration,
+        () => _syncDeltaPage(conversationId, afterId, isCurrent),
       );
-    });
+    }
   }
 
-  Future<void> _syncConversationDelta(
-    String conversationId, {
-    required int afterId,
-    required int connectionGeneration,
-    required int backgroundGeneration,
-  }) async {
-    var cursor = afterId;
-    while (_isBackgroundSyncCurrent(
-      connectionGeneration,
-      backgroundGeneration,
-    )) {
-      final page = await _gatewayClient.fetchHistory(
-        conversationId: conversationId,
-        afterId: cursor,
-        limit: _historyPageSize,
-      );
-      if (!_isBackgroundSyncCurrent(
-        connectionGeneration,
-        backgroundGeneration,
-      )) {
-        return;
-      }
-      if (!_pendingHistorySync.contains(conversationId) ||
-          page.messages.isEmpty) {
-        return;
-      }
-      final liveIds = _inFlightHistoryOps[conversationId]!.liveIds;
-      await _localStore.recordHistoryBatch(
-        liveIds.isEmpty
-            ? page.messages
-            : [
-                for (final message in page.messages)
-                  if (!liveIds.contains(message.serverMessageId)) message,
-              ],
-      );
-      final nextCursor = page.messages.last.serverMessageId;
-      if (!page.hasMore || nextCursor == null || nextCursor <= cursor) {
-        return;
-      }
-      cursor = nextCursor;
-    }
+  Future<int?> _syncDeltaPage(
+    String conversationId,
+    int afterId,
+    bool Function() isCurrent,
+  ) async {
+    if (!isCurrent()) return null;
+    final page = await _gatewayClient.fetchHistory(
+      conversationId: conversationId,
+      afterId: afterId,
+      limit: _historyPageSize,
+    );
+    if (!isCurrent() || page.messages.isEmpty) return null;
+    await _recordHistoryExceptLive(conversationId, page.messages);
+    final nextCursor = page.messages.last.serverMessageId;
+    return page.hasMore && nextCursor != null && nextCursor > afterId
+        ? nextCursor
+        : null;
+  }
+
+  Future<void> _recordHistoryExceptLive(
+    String conversationId,
+    List<IncomingChatMessage> messages,
+  ) {
+    final liveIds = _inFlightHistoryOps[conversationId]!.liveIds;
+    return _localStore.recordHistoryBatch(
+      liveIds.isEmpty
+          ? messages
+          : [
+              for (final message in messages)
+                if (!liveIds.contains(message.serverMessageId)) message,
+            ],
+    );
   }
 
   Future<void> _reconcileHistoryPage(
@@ -1565,9 +1726,9 @@ final class ChatService {
     );
   }
 
-  Future<void> _runSerializedHistoryOp(
+  Future<T?> _runSerializedHistoryOp<T>(
     String conversationId,
-    Future<void> Function() action,
+    Future<T?> Function() action,
   ) async {
     final queue = _inFlightHistoryOps[conversationId] ??= _HistoryQueue();
     final previous = queue.tail;
@@ -1576,9 +1737,9 @@ final class ChatService {
       await previous.future;
     }
     try {
-      if (queue.deleted) return;
+      if (queue.deleted) return null;
       queue.liveIds.clear();
-      await action();
+      return await action();
     } finally {
       if (identical(queue.tail, gate)) {
         _inFlightHistoryOps.remove(conversationId);
@@ -2497,6 +2658,21 @@ final class ChatService {
     }
   }
 }
+
+MessageWindow _attachPage(
+  MessageWindow window,
+  _WindowPage page, {
+  required bool isNewer,
+}) => MessageWindow(
+  messages: isNewer
+      ? [...window.messages, ...page.messages]
+      : [...page.messages, ...window.messages],
+  fetched: isNewer
+      ? [...window.fetched, ...page.fetched]
+      : [...page.fetched, ...window.fetched],
+  hasOlder: isNewer ? window.hasOlder : page.hasMore,
+  hasNewer: isNewer ? page.hasMore : window.hasNewer,
+);
 
 bool _isRunningRawClarifyStep(ActivityStep step) {
   return step.kind == ActivityStepKind.tool &&

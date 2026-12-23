@@ -134,17 +134,6 @@ final class DriftMessageRepository implements MessageRepository {
   }
 
   @override
-  Future<int?> oldestServerMessageId(String conversationId) {
-    final validatedId = validateConversationId(conversationId);
-    final messages = _db.messagesTable;
-    final oldestId = messages.serverMessageId.min();
-    final query = _db.selectOnly(messages)
-      ..addColumns([oldestId])
-      ..where(messages.conversationId.equals(validatedId));
-    return query.map((row) => row.read(oldestId)).getSingle();
-  }
-
-  @override
   Future<List<MessageMatch>> search(String query) async {
     final words = WordQuery(query);
     if (words.terms.isEmpty) return const [];

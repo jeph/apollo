@@ -47,8 +47,6 @@ abstract interface class MessageRepository {
     int limit = defaultMessagePageSize,
   });
 
-  Future<int?> oldestServerMessageId(String conversationId);
-
   Future<List<MessageMatch>> search(String query);
 
   Future<ChatMessage> upsert(IncomingChatMessage message);
