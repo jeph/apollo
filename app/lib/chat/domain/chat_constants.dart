@@ -4,6 +4,7 @@ const int maxOutgoingMessageTextBytes = 512 * 1024;
 const defaultMessagePageSize = 50;
 const maxMessagePageSize = 200;
 const int messageWindowSide = defaultMessagePageSize ~/ 2;
+const maxConcurrentHistorySyncs = 4;
 const historyFingerprintVersion = 'v2';
 const maxConversationTitleLength = 100;
 const maxConversationPreviewCharacters = 160;

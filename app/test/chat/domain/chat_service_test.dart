@@ -1707,7 +1707,7 @@ void main() {
               r.fingerprint != null,
             ),
           ),
-          equals([
+          unorderedEquals([
             ('conv-behind', 2, null, false),
             ('conv-behind', 4, null, false),
             ('conv-rewound', null, null, true),
@@ -2151,6 +2151,107 @@ void main() {
         expect(await stack.messages.listByConversation('thread'), isEmpty);
       },
     );
+
+    group('catching up on many changed chats', () {
+      late TestChatStack stack;
+      late Map<String, Completer<ChatHistoryPage>> fetches;
+
+      setUp(() async {
+        stack = TestChatStack.create();
+        fetches = {};
+        final now = stack.clock.now();
+        final ids = [for (var i = 0; i < 6; i++) 'chat-$i'];
+        await stack.localStore.recordHistoryBatch([
+          for (final id in ids)
+            IncomingChatMessage(
+              conversationId: id,
+              serverMessageId: 1,
+              role: ChatMessageRole.user,
+              content: 'Cached',
+              createdAt: now,
+            ),
+        ]);
+        stack.gatewayClient
+          ..syncedConversations = [
+            for (final id in ids)
+              ChatConversationSummary(
+                conversationId: id,
+                title: id,
+                titleSource: ChatConversationTitleSource.derived,
+                latestMessageId: 2,
+                createdAt: now,
+                updatedAt: now,
+              ),
+          ]
+          ..onFetchHistory = (request) =>
+              (fetches[request.conversationId] = Completer()).future;
+        await stack.service.connect(_buildTarget());
+        await pumpEventQueue();
+      });
+
+      tearDown(() => stack.dispose());
+
+      ChatHistoryPage reply(String id) => ChatHistoryPage(
+        conversationId: id,
+        unchanged: false,
+        hasMore: false,
+        fingerprint: 'v2:$id',
+        messages: [
+          IncomingChatMessage(
+            conversationId: id,
+            serverMessageId: 2,
+            role: ChatMessageRole.assistant,
+            content: 'New in $id',
+            createdAt: stack.clock.now(),
+          ),
+        ],
+      );
+
+      test('should request several at once and store each reply', () async {
+        expect(fetches, hasLength(maxConcurrentHistorySyncs));
+
+        fetches['chat-2']!.complete(reply('chat-2'));
+        await pumpEventQueue();
+        expect(fetches, hasLength(maxConcurrentHistorySyncs + 1));
+
+        while (fetches.values.any((fetch) => !fetch.isCompleted)) {
+          for (final MapEntry(:key, :value) in fetches.entries) {
+            if (!value.isCompleted) value.complete(reply(key));
+          }
+          await pumpEventQueue();
+        }
+        await stack.service.waitForBackgroundSync();
+
+        for (var i = 0; i < 6; i++) {
+          final messages = await stack.messages.listByConversation('chat-$i');
+          expect(messages.map((message) => message.content), [
+            'Cached',
+            'New in chat-$i',
+          ]);
+        }
+      });
+
+      test('should continue past a chat that no longer exists', () async {
+        fetches['chat-0']!.completeError(
+          const ChatConversationNotFoundException('Deleted'),
+        );
+        await pumpEventQueue();
+
+        expect(fetches, hasLength(maxConcurrentHistorySyncs + 1));
+      });
+
+      test('should start no more once Hermes is unavailable', () async {
+        fetches['chat-0']!.completeError(
+          const ChatGatewayUnavailableException('Busy'),
+        );
+        for (final id in ['chat-1', 'chat-2', 'chat-3']) {
+          fetches[id]!.complete(reply(id));
+        }
+        await stack.service.waitForBackgroundSync();
+
+        expect(fetches, hasLength(maxConcurrentHistorySyncs));
+      });
+    });
 
     test('should cancel in-flight background delta sync on disconnect without '
         'writing stale pages', () async {

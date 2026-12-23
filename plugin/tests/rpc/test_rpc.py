@@ -161,7 +161,7 @@ async def _open_noise_pair(
             local_static_private_key=keypair.private_key,
         ),
     )
-    (init_ch, _), (resp_ch, _) = await asyncio.gather(
+    (init_ch, _), resp_ch = await asyncio.gather(
         noise_domain.perform_initiator_handshake(init_transport, init_cipher),
         noise_domain.perform_responder_handshake(resp_transport, resp_cipher),
     )
@@ -1174,6 +1174,70 @@ class TestNoiseRpcSessionHandler:
             updated = secrets_service.get_device("phone-1")
             assert updated is not None
             assert updated.last_seen_at == seen_at
+
+        asyncio.run(_scenario())
+
+    @pytest.mark.parametrize(
+        ("version", "expected"),
+        [
+            (rpc_domain.PROTOCOL_VERSION, "result"),
+            (rpc_domain.PROTOCOL_VERSION + 1, "error"),
+        ],
+        ids=["supported", "unsupported"],
+    )
+    def test_should_answer_hello_in_the_handshake_reply(
+        self, version: int, expected: str
+    ) -> None:
+        async def _scenario() -> None:
+            now = dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC)
+            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+            device = credentials_domain.PairedDevice(
+                device_id="phone-1",
+                name="iPhone",
+                shared_secret=bytes([0x66] * 32),
+                preview_key=bytes([0x88] * 32),
+                paired_at=now,
+            )
+            secrets_service = credentials_domain.SecretsService(
+                repository=_InMemorySecretsRepo(
+                    credentials_domain.SecretsBundle(keypair=keypair, devices=(device,))
+                ),
+                key_generator=crypto_adapter.X25519KeyPairGenerator(),
+                clock=lambda: now,
+            )
+            handler = _make_session_handler(secrets_service=secrets_service)
+            init_transport, resp_transport = _make_channel_pair()
+            signal = relay_domain.AppConnectSignal(
+                session_id="sess-1", mailbox_id=keypair.mailbox_id, device_id="phone-1"
+            )
+            handler_task = asyncio.create_task(
+                _admitted(handler, signal)(resp_transport)
+            )
+            cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
+                noise_domain.NoiseHandshakeConfig(
+                    role=noise_domain.NoiseRole.INITIATOR,
+                    psk=device.shared_secret,
+                    remote_static_public_key=keypair.public_key,
+                ),
+            )
+            hello = {
+                "jsonrpc": "2.0",
+                "method": rpc_domain.METHOD_HELLO,
+                "params": {"protocol_version": version},
+                "id": 0,
+            }
+
+            channel, reply = await noise_domain.perform_initiator_handshake(
+                init_transport, cipher, initial_payload=json.dumps(hello).encode()
+            )
+
+            assert expected in json.loads(reply)
+            unknown = await _send_rpc(channel, "unknown", {})
+            assert unknown["error"]["code"] == (
+                jsonrpc_adapter.JSONRPC_METHOD_NOT_FOUND_CODE
+            )
+            await channel.close()
+            await handler_task
 
         asyncio.run(_scenario())
 

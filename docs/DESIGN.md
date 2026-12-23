@@ -276,6 +276,7 @@ Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told whe
 - A secret is mixed into every handshake: a one-time pairing secret from the pairing code on the first connection, and the phone's own secret on every later one. A caller without it is refused.
 - Every connection uses fresh keys, agreed with X25519. Each message is then encrypted with ChaCha20-Poly1305 and a counter.
 - This provides confidentiality, integrity, replay protection and forward secrecy. The handshake takes one round trip.
+- The app's `hello` and its reply travel inside the two handshake messages, which saves a round trip on every connection. The app's handshake message has neither replay protection nor forward secrecy, so it carries only the protocol version and nothing that changes state.
 - No cryptography of our own design: the protocol is a published standard, and the key exchange, cipher and hashing come from libraries.
 
 | Job | Library |
@@ -409,7 +410,7 @@ Calls from the app:
 | Call | Purpose |
 |---|---|
 | `pair` | First connection only: name the phone and receive its device ID, its secret and its preview key |
-| `hello` | Every connection: protocol version |
+| `hello` | Every connection, inside the Noise handshake: protocol version |
 | `sync` | Pages of changes to conversation summaries, Inbox cards and pending prompts since the app last synced |
 | `history` | One conversation's messages and steps. Either a page before or after a given message, or the newest page. The app can send its fingerprint of a page it holds, answered with "nothing changed" or the fresh page |
 | `search` | A page of conversations with their newest matching message and a short excerpt marking the matched words |
@@ -444,7 +445,8 @@ Rules:
 - **IDs made by the app.** The app makes up the ID of a new conversation and of each message it sends. Both can then be created offline, and a retried `send` cannot produce a duplicate.
 - **New conversation.** There is no call for it: the first `send` with a new conversation ID creates it. A reply from the Inbox is a `send` that names the card it answers.
 - **Streaming.** The plugin batches `delta` chunks instead of sending one per token. The finished answer arrives once more as a single `message`. An app that connects mid-answer first gets the text so far. The plugin holds back the first 200 characters each time the model starts writing, because the short line a model writes before a tool call looks like an answer until the tool starts. That line then goes straight to the activity, and an answer too short to outgrow the hold arrives whole as its `message`. The model's thinking streams the same way as `step_delta` chunks. The step's final `step` event carries its whole text, and an app that missed chunks gets the whole step.
-- **Versions.** `hello` carries a protocol version and the plugin refuses one it does not support. The app ignores events and fields it does not know.
+- **Catching up.** After connecting, the app sends its queued messages without waiting for `sync` to finish. It then fetches the history of changed conversations, up to four at a time.
+- **Versions.** `hello` carries a protocol version and the plugin refuses one it does not support. An empty handshake reply means the plugin is older than version 3. The app ignores events and fields it does not know.
 - **Errors.** Failures are JSON-RPC error replies. A handshake with an unknown device ID or the wrong secret is refused before any call is accepted.
 - The exact fields of each call and event are settled when building, as the Pydantic classes described next.
 

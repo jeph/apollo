@@ -5,12 +5,9 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
-import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
 abstract interface class ApolloRpcClient {
-  Future<HelloInfo> hello({int protocolVersion = apolloProtocolVersion});
-
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
@@ -105,6 +102,10 @@ abstract interface class ApolloRpcClient {
 }
 
 abstract interface class ApolloRpcClientFactory {
+  Uint8List encodeHello({required int protocolVersion});
+
+  HelloInfo decodeHello(Uint8List reply);
+
   ApolloRpcClient create(NoiseEncryptedChannel channel);
 }
 
