@@ -46,7 +46,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
 
     private fun render(look: AssistantLook) {
         orb.mood = look.mood
-        openSheet?.orb?.follow(look.orb)
+        openSheet?.follow(look)
         bubble.look = look
     }
 

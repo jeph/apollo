@@ -36,13 +36,16 @@ internal class AssistantSheet(
     }
 
     fun open(resume: Boolean) {
-        if (assistant.openings.open) {
-            prompts.end()
-        } else {
-            appear()
-        }
-        if (!resume) assistant.orb.mood = OrbMood.LISTENING
+        val appears = !assistant.openings.open
+        // Dart has to cover the app before the lifecycle lets it draw again.
         assistant.openings.opened(resume)
+        if (appears) appear() else prompts.end()
+        if (!resume) assistant.orb.mood = OrbMood.LISTENING
+    }
+
+    fun follow(look: AssistantLook) {
+        orb.follow(look.orb)
+        card?.reveal()
     }
 
     private fun appear() {
@@ -117,10 +120,10 @@ internal class AssistantSheet(
     }
 
     private fun endOpening() {
+        card?.close()
         assistant.openings.closed()
         captures.close()
         prompts.end()
-        card?.close()
     }
 
     fun dispose() {

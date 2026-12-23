@@ -53,12 +53,23 @@ class AssistantOpeningsTest {
         openings.requestedInApp()
         askForState()
 
-        assertEquals(listOf("state" to null, OPENED), log)
+        assertEquals(listOf("state" to null, REQUESTED_IN_APP), log)
+    }
+
+    @Test
+    fun shouldTellAGestureInsideApolloFromAnOpening() {
+        askForState()
+        openings.opened(resume = false)
+        openings.closed()
+        openings.requestedInApp()
+
+        assertEquals(listOf("state" to null, OPENED, CLOSED, REQUESTED_IN_APP), log)
     }
 
     private companion object {
-        val OPENED = "opened" to mapOf("resume" to false)
-        val RESUMED = "opened" to mapOf("resume" to true)
+        val OPENED = "opened" to mapOf("resume" to false, "open" to true)
+        val RESUMED = "opened" to mapOf("resume" to true, "open" to true)
+        val REQUESTED_IN_APP = "opened" to mapOf("resume" to false, "open" to false)
         val CLOSED = "closed" to null
     }
 }

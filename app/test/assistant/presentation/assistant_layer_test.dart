@@ -243,6 +243,41 @@ void main() {
       expect(stack.gatewayClient.canShowScreen, isFalse);
     });
 
+    testWidgets('should leave with the sheet that closes in the background', (
+      tester,
+    ) async {
+      await launch(tester);
+      await openSheet(tester);
+      moveToBackground(tester);
+
+      platform.emit(const AssistantClosed());
+      await tester.pump();
+
+      expect(sheet, findsNothing);
+    });
+
+    testWidgets('should not be the one in the app when the sheet opens over '
+        'another app', (tester) async {
+      stack.controller.openConversation('trip');
+      await launch(tester);
+      moveToBackground(tester);
+      await reply(tester, answered);
+      expect(stack.gatewayClient.visibleConversation, isNull);
+
+      platform.emit(const AssistantOpened(resume: false));
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+
+      expect(sheet, findsOneWidget);
+      expect(find.text(answered), findsNothing);
+      await settle(tester);
+      expect(stack.gatewayClient.visibleConversation, isNull);
+      expect(stack.gatewayClient.conversationReads, isEmpty);
+    });
+
     testWidgets('should show the screen once Android allows it on return', (
       tester,
     ) async {

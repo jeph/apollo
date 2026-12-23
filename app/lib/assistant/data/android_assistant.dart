@@ -16,7 +16,6 @@ final class AndroidAssistant implements AssistantPlatform {
     },
   );
   var _openingReported = false;
-  var _gestures = 0;
 
   @override
   Stream<AssistantEvent> get events => _events.stream;
@@ -80,39 +79,17 @@ final class AndroidAssistant implements AssistantPlatform {
 
   Future<void> _receive(MethodCall call) async {
     switch ((call.method, call.arguments)) {
-      case ('opened', {'resume': true}):
-        _reportOpening(resume: true);
-      case ('opened', {'resume': false}):
-        await _reportGesture();
+      case ('opened', {'resume': final bool resume, 'open': true}):
+        _reportOpening(resume: resume);
+      case ('opened', {'open': false}):
+        _events.add(const AssistantRequestedInApp());
       case ('closed', null):
-        _gestures++;
         _openingReported = false;
         _events.add(const AssistantClosed());
       case ('tap', null):
         _events.add(const AssistantTapped());
       case ('dismissed', null):
         _events.add(const AssistantDismissed());
-    }
-  }
-
-  Future<void> _reportGesture() async {
-    _openingReported = true;
-    final gesture = ++_gestures;
-    final isSheetOpen = await _isSheetOpen();
-    if (gesture != _gestures) return;
-    if (isSheetOpen) {
-      _reportOpening(resume: false);
-    } else {
-      _openingReported = false;
-      _events.add(const AssistantRequestedInApp());
-    }
-  }
-
-  Future<bool> _isSheetOpen() async {
-    try {
-      return (await state()).open;
-    } on AssistantFailure {
-      return true;
     }
   }
 

@@ -237,7 +237,7 @@ void main() {
     });
 
     test('should deliver sheet events in order', () async {
-      await send('opened', {'resume': true});
+      await send('opened', {'resume': true, 'open': true});
       await send('tap');
       await send('closed');
       await send('dismissed');
@@ -250,13 +250,13 @@ void main() {
       ]);
     });
 
-    test('should tell a gesture over another app from one in Apollo', () async {
-      answer(() => {...closedState, 'open': true});
-      await send('opened', {'resume': false});
-      answer(() => closedState);
-      await send('closed');
-      await send('opened', {'resume': false});
+    test('should tell a gesture over another app from one in Apollo at '
+        'once', () async {
+      unawaited(send('opened', {'resume': false, 'open': true}));
+      unawaited(send('closed'));
+      unawaited(send('opened', {'resume': false, 'open': false}));
 
+      expect(calls, isEmpty);
       expect(events, [
         const AssistantOpened(resume: false),
         isA<AssistantClosed>(),
@@ -265,10 +265,8 @@ void main() {
     });
 
     test('should report a second gesture while the sheet is open', () async {
-      answer(() => {...closedState, 'open': true});
-
-      await send('opened', {'resume': false});
-      await send('opened', {'resume': false});
+      await send('opened', {'resume': false, 'open': true});
+      await send('opened', {'resume': false, 'open': true});
 
       expect(events, const [
         AssistantOpened(resume: false),
@@ -276,29 +274,9 @@ void main() {
       ]);
     });
 
-    test('should drop an opening that closed before it was checked', () async {
-      final state = Completer<Object?>();
-      answer(() => state.future);
-
-      final opened = send('opened', {'resume': false});
-      await send('closed');
-      state.complete(closedState);
-      await opened;
-
-      expect(events, [isA<AssistantClosed>()]);
-    });
-
-    test('should assume the sheet is open when Android cannot say', () async {
-      answer(() => throw PlatformException(code: 'other'));
-
-      await send('opened', {'resume': false});
-
-      expect(events, const [AssistantOpened(resume: false)]);
-    });
-
     test('should ignore malformed and unknown calls', () async {
       await send('opened');
-      await send('opened', {'resume': 'yes'});
+      await send('opened', {'resume': 'yes', 'open': true});
       await send('closed', 1);
       await send('unknown');
 
@@ -317,7 +295,7 @@ void main() {
     test('should not repeat an opening that Android already sent', () async {
       answer(() => {...closedState, 'open': true, 'resume': false});
 
-      await send('opened', {'resume': false});
+      await send('opened', {'resume': false, 'open': true});
       await assistant.state();
 
       expect(events, const [AssistantOpened(resume: false)]);

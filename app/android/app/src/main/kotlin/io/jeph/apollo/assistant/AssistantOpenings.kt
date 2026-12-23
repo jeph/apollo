@@ -29,6 +29,6 @@ internal class AssistantOpenings(private val send: (method: String, arguments: A
     }
 
     private fun announce(resume: Boolean) {
-        if (heard) send("opened", mapOf("resume" to resume)) else missed = resume
+        if (heard) send("opened", mapOf("resume" to resume, "open" to open)) else missed = resume
     }
 }

@@ -63,7 +63,10 @@ class _AssistantLayerState extends State<AssistantLayer> {
   void _changed() {
     final previous = _chat;
     _sync();
-    if (_chat != previous) setState(() {});
+    if (_chat == previous) return;
+    setState(() {});
+    // Android has already paused the app, but the closed sheet still has to go.
+    if (_chat == null) WidgetsBinding.instance.scheduleForcedFrame();
   }
 
   void _sync() {

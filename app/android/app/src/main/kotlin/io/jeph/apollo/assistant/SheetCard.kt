@@ -17,11 +17,14 @@ internal class SheetCard(app: ApolloApplication, context: Context, dismiss: () -
     private val bubbles =
         OverlayHost(context, app.overlayPreferences, flutter.engine.dartExecutor.binaryMessenger)
     val surface = flutter.surface
+    private var covered = false
+    private var drawn = false
 
     init {
         surface.addOnFirstFrameRenderedListener(object : FlutterUiDisplayListener {
             override fun onFlutterUiDisplayed() {
-                surface.alpha = 1f
+                drawn = true
+                show()
             }
 
             override fun onFlutterUiNoLongerDisplayed() = Unit
@@ -30,6 +33,8 @@ internal class SheetCard(app: ApolloApplication, context: Context, dismiss: () -
 
     fun open() {
         stop()
+        covered = false
+        drawn = false
         // The surface keeps its last picture until Flutter draws again.
         surface.alpha = 0f
         surface.translationY = 0f
@@ -37,6 +42,16 @@ internal class SheetCard(app: ApolloApplication, context: Context, dismiss: () -
         // An open sheet stays resumed when a capture or system prompt takes window focus.
         flutter.focusChanged(focused = true)
         flutter.resume()
+    }
+
+    // Dart renders its look only once the sheet covers the app.
+    fun reveal() {
+        covered = true
+        show()
+    }
+
+    private fun show() {
+        if (covered && drawn) surface.alpha = 1f
     }
 
     fun close() = flutter.detach()
