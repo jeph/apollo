@@ -8,6 +8,17 @@ typedef SpeechStatus = ({
   bool interrupt,
 });
 
+enum VoiceGender { female, male }
+
+/// A voice that works offline, in the phone's language. `gender` is null when
+/// nobody has checked what it sounds like.
+typedef SpeechVoice = ({
+  String id,
+  String accent,
+  VoiceGender? gender,
+  bool isInstalled,
+});
+
 enum SpeechFailure implements Exception { unavailable, failed }
 
 enum ListenFailure { silence, permission, language, unavailable, failed }
@@ -96,7 +107,15 @@ abstract interface class SpeechInput {
 }
 
 abstract interface class SpeechOutput {
+  /// Voices of one accent follow each other, the phone's own accent first.
+  Future<List<SpeechVoice>> voices();
+
+  /// Returns [voices] once the voice has arrived, or without it after a while.
+  Future<List<SpeechVoice>> downloadVoice(String id);
+
   /// Starts when subscribed. A newer request closes this stream without a
   /// terminal event.
-  Stream<SpeakEvent> speak(String text);
+  ///
+  /// Uses the automatic voice when [voice] is null or cannot speak.
+  Stream<SpeakEvent> speak(String text, {String? voice});
 }

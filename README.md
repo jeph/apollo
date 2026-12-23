@@ -116,7 +116,7 @@ Needs Android 12 or later.
 Hold the power button, or swipe up from a bottom corner, and ask. If the power button still opens the power menu, change it in Android under **Settings → System → Gestures**. The name varies by phone.
 
 - Apollo sends your message when you pause. Tap the bubble to send it sooner, or tap the keyboard to type.
-- If you asked by voice, Apollo reads the reply aloud. Tap the bubble to interrupt. Some phones also let you talk over it.
+- Replies appear as text. To also hear them when you asked by voice, turn on **Read replies aloud** in **Settings → Assistant**, and pick who reads them under **Voice**. Tap the bubble to interrupt. Some phones also let you talk over it.
 - Hermes can look at the app under Apollo when a question needs it, only while the assistant is open. The chat shows each look, and tapping it opens the picture. The picture goes to your model provider and stays in the chat. Turn off **Hermes can see my screen** in **Settings → Assistant** to prevent this.
 - Close the assistant and the chat floats at the edge of the screen. Tap it to return.
 

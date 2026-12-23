@@ -27,11 +27,9 @@ internal class SpeechHost(application: Application, worker: Executor) {
         ::stopSpeaking,
         ::send
     )
-    private val output = SpeechOutput(
-        AndroidSpeechEngine(application, worker),
-        TextToSpeech.getMaxSpeechInputLength(),
-        ::send
-    )
+    private val engine = AndroidSpeechEngine(application, worker)
+    private val output = SpeechOutput(engine, TextToSpeech.getMaxSpeechInputLength(), ::send)
+    private val voiceDownload = VoiceDownload(engine, schedule)
 
     init {
         application.registerActivityLifecycleCallbacks(ActivityResumed(download::userReturned))
@@ -47,6 +45,7 @@ internal class SpeechHost(application: Application, worker: Executor) {
         channel?.setMethodCallHandler(null)
         channel = null
         download.close()
+        voiceDownload.close()
         input.close()
         output.close()
     }
@@ -65,7 +64,13 @@ internal class SpeechHost(application: Application, worker: Executor) {
 
             "finishListening" -> reply.thenRun(input::finish)
 
-            "speak" -> reply.thenRun { output.speak(call.required("id"), call.required("text")) }
+            "voices" -> engine.voices(reply::sendVoices)
+
+            "downloadVoice" -> voiceDownload.request(call.required("voice"), reply::sendVoices)
+
+            "speak" -> reply.thenRun {
+                output.speak(call.required("id"), call.required("text"), call.argument("voice"))
+            }
 
             "stopSpeaking" -> reply.thenRun(output::stop)
 
@@ -95,12 +100,27 @@ private fun MethodChannel.Result.thenRun(action: () -> Unit) {
     action()
 }
 
+private fun MethodChannel.Result.sendVoices(voices: List<SpeechVoice>?) {
+    if (voices == null) {
+        error("failed", null, null)
+    } else {
+        success(voices.choices(deviceLanguage()).map { it.wire() })
+    }
+}
+
 private fun <T> MethodCall.required(name: String): T = requireNotNull(argument<T>(name))
 
 private fun LanguageStatus.wire() = mapOf(
     "recognition" to recognition.name.lowercase(Locale.ROOT),
     "language" to Locale.forLanguageTag(tag).displayName,
     "interrupt" to (recognition == Recognition.READY && canCancelEcho())
+)
+
+private fun SpeechVoice.wire() = mapOf(
+    "id" to name,
+    "accent" to accent,
+    "gender" to gender?.name?.lowercase(Locale.ROOT),
+    "installed" to installed
 )
 
 private fun SpeechEvent.wire(): Pair<String, Map<String, Any>> = when (this) {

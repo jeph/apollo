@@ -86,6 +86,7 @@ final class AssistantController extends ChangeNotifier {
   bool _isTyping = false;
   AssistantProblem? _problem;
   bool _readAloud = defaultAssistantPreferences.readAloud;
+  String? _replyVoice = defaultAssistantPreferences.voice;
   bool _mayShowScreen = false;
   bool _hasScreenAccess = false;
   bool _offeredScreenAccess = false;
@@ -329,6 +330,7 @@ final class AssistantController extends ChangeNotifier {
   Future<void> _loadPreferences() async {
     final preferences = await _preferences.load();
     _readAloud = preferences.readAloud;
+    _replyVoice = preferences.voice;
     await checkScreenAccess();
     if (!_isOpen) return;
     _mayShowScreen = preferences.screenAccess;
@@ -690,7 +692,9 @@ final class AssistantController extends ChangeNotifier {
     if (text.isEmpty) return;
     _voice = AssistantMood.speaking;
     _spokenReply = (messageId: reply.identity, text: text, start: 0, end: 0);
-    _speech = _output.speak(text).listen(_onSpeakEvent, onDone: _rest);
+    _speech = _output
+        .speak(text, voice: _replyVoice)
+        .listen(_onSpeakEvent, onDone: _rest);
     if (!_canTalkOver || _isTyping) return;
     _overReply = _input
         .listen(overReply: true)

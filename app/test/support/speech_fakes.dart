@@ -46,6 +46,42 @@ final class FakeSpeechInput implements SpeechInput {
 final class FakeSpeechOutput implements SpeechOutput {
   final _requests = _FakeRequests<SpeakEvent>();
   final List<String> texts = [];
+  final List<String?> spokenVoices = [];
+  final List<String> downloads = [];
+  List<SpeechVoice> currentVoices = const [
+    (
+      id: 'en-us-x-iog-local',
+      accent: 'United States',
+      gender: VoiceGender.female,
+      isInstalled: true,
+    ),
+    (
+      id: 'en-gb-x-gba-local',
+      accent: 'United Kingdom',
+      gender: VoiceGender.female,
+      isInstalled: true,
+    ),
+    (
+      id: 'en-gb-x-gbb-local',
+      accent: 'United Kingdom',
+      gender: VoiceGender.male,
+      isInstalled: true,
+    ),
+    (
+      id: 'en-gb-x-new-local',
+      accent: 'United Kingdom',
+      gender: null,
+      isInstalled: true,
+    ),
+    (
+      id: 'en-gb-x-rjs-local',
+      accent: 'United Kingdom',
+      gender: VoiceGender.male,
+      isInstalled: true,
+    ),
+  ];
+  SpeechFailure? voicesFailure;
+  Completer<List<SpeechVoice>>? pendingDownload;
 
   bool get isSpeaking => _requests.isActive;
   int get stops => _requests.stops;
@@ -54,8 +90,24 @@ final class FakeSpeechOutput implements SpeechOutput {
       _requests.emit(event, last: event is! Speaking);
 
   @override
-  Stream<SpeakEvent> speak(String text) =>
-      _requests.open(onStart: () => texts.add(text));
+  Future<List<SpeechVoice>> voices() async {
+    if (voicesFailure case final failure?) throw failure;
+    return currentVoices;
+  }
+
+  @override
+  Future<List<SpeechVoice>> downloadVoice(String id) async {
+    downloads.add(id);
+    return await pendingDownload?.future ?? currentVoices;
+  }
+
+  @override
+  Stream<SpeakEvent> speak(String text, {String? voice}) => _requests.open(
+    onStart: () {
+      texts.add(text);
+      spokenVoices.add(voice);
+    },
+  );
 }
 
 final class _FakeRequests<T> {

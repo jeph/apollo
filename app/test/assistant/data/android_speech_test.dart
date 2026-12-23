@@ -96,6 +96,77 @@ void main() {
       ]);
     });
 
+    test('should report the voices Android offers', () async {
+      answer(
+        () => [
+          {
+            'id': 'en-gb-x-rjs-local',
+            'accent': 'United Kingdom',
+            'gender': 'male',
+            'installed': false,
+          },
+          {
+            'id': 'en-gb-x-new-local',
+            'accent': 'United Kingdom',
+            'gender': null,
+            'installed': true,
+          },
+        ],
+      );
+      const expected = [
+        (
+          id: 'en-gb-x-rjs-local',
+          accent: 'United Kingdom',
+          gender: VoiceGender.male,
+          isInstalled: false,
+        ),
+        (
+          id: 'en-gb-x-new-local',
+          accent: 'United Kingdom',
+          gender: null,
+          isInstalled: true,
+        ),
+      ];
+
+      expect(await speech.voices(), expected);
+      expect(await speech.downloadVoice('en-gb-x-rjs-local'), expected);
+      expect(calls, [
+        isMethodCall('voices', arguments: null),
+        isMethodCall(
+          'downloadVoice',
+          arguments: {'voice': 'en-gb-x-rjs-local'},
+        ),
+      ]);
+    });
+
+    for (final malformed in [
+      null,
+      [
+        {'id': 'en-gb-x-rjs-local'},
+      ],
+    ]) {
+      test('should fail on the malformed voices $malformed', () async {
+        answer(() => malformed);
+
+        await expectLater(speech.voices(), throwsA(SpeechFailure.failed));
+      });
+    }
+
+    test('should name the chosen voice when it speaks', () async {
+      await speech
+          .speak('Hi', voice: 'en-gb-x-rjs-local')
+          .listen(null)
+          .cancel();
+
+      expect(
+        calls.first,
+        isMethodCall(
+          'speak',
+          arguments: {'id': 1, 'text': 'Hi', 'voice': 'en-gb-x-rjs-local'},
+        ),
+      );
+    });
+
     test('should start only when subscribed', () async {
       final heard = speech.listen();
       final spoken = speech.speak('Hi');

@@ -109,18 +109,55 @@ class SpeechOutputTest {
         assertFalse(engine.speaking)
     }
 
+    @Test
+    fun shouldFinishTheReplyInTheAutomaticVoiceWhenTheChosenOneFails() {
+        output(maxLength = 12).speak(1, "It rains. Take a coat.", "en-gb-x-rjs-local")
+        val (first, second) = engine.keys
+        assertEquals("en-gb-x-rjs-local", engine.voice)
+
+        engine.listener.done(first)
+        engine.listener.failed(second)
+        engine.listener.failed(second)
+
+        assertEquals(null, engine.voice)
+        assertEquals(listOf("Take a coat."), engine.texts)
+        engine.listener.progress(engine.keys.single(), 0, 4)
+        engine.listener.done(engine.keys.single())
+        assertEquals(
+            listOf(SpeechEvent.Progress(1, 10, 14), SpeechEvent.Spoken(1)),
+            events
+        )
+    }
+
+    @Test
+    fun shouldFailWhenTheAutomaticVoiceFailsToo() {
+        output().speak(1, "It rains.", "en-gb-x-rjs-local")
+
+        engine.listener.failed(engine.keys.single())
+        engine.listener.failed(engine.keys.single())
+
+        assertEquals(listOf(SpeechEvent.SpeechFailed(1)), events)
+        assertFalse(engine.speaking)
+    }
+
     private fun output(maxLength: Int = 100) = SpeechOutput(engine, maxLength) { events += it }
 }
 
 private class FakeSpeechEngine : SpeechEngine {
     private var utterances = emptyList<Utterance>()
     lateinit var listener: SpeechEngine.Listener
+    var voice: String? = null
     var speaking = false
     val texts get() = utterances.map { it.text }
     val keys get() = utterances.map { it.key }
 
-    override fun speak(utterances: List<Utterance>, listener: SpeechEngine.Listener) {
+    override fun speak(
+        utterances: List<Utterance>,
+        voice: String?,
+        listener: SpeechEngine.Listener
+    ) {
         this.utterances = utterances
+        this.voice = voice
         this.listener = listener
         speaking = true
     }

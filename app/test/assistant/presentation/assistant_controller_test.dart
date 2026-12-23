@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
@@ -45,7 +46,7 @@ void main() {
     input = FakeSpeechInput();
     output = FakeSpeechOutput();
     recorder = FakeVoiceRecorder();
-    preferences = MemoryAssistantPreferencesRepository();
+    preferences = MemoryAssistantPreferencesRepository(readingAloud);
     lastMessageId = 0;
     paired = true;
     assistant = AssistantController(
@@ -830,8 +831,19 @@ void main() {
       expect(output.texts, [reply]);
     });
 
-    test('should stay silent when reading aloud is off', () async {
-      preferences.stored = (screenAccess: true, readAloud: false);
+    test('should use the chosen voice', () async {
+      preferences.stored = (
+        screenAccess: true,
+        readAloud: true,
+        voice: 'en-gb-x-rjs-local',
+      );
+      await ask('Which stop?');
+      await finishTurn('Portas do Sol');
+      expect(output.spokenVoices, ['en-gb-x-rjs-local']);
+    });
+
+    test('should stay silent until reading aloud is turned on', () async {
+      preferences.stored = defaultAssistantPreferences;
       await ask('Which stop?');
       await finishTurn('Portas do Sol');
       expect(output.texts, isEmpty);
@@ -1251,7 +1263,7 @@ void main() {
     test('should follow the setting from the next opening on', () async {
       await ask('What is this?');
       expect(assistant.canShowScreen, isTrue);
-      preferences.stored = (screenAccess: false, readAloud: true);
+      preferences.stored = (screenAccess: false, readAloud: true, voice: null);
       await assistant.checkScreenAccess();
       expect(assistant.canShowScreen, isTrue);
       await close();
@@ -1300,7 +1312,7 @@ void main() {
       expect(assistant.problem, isNull);
 
       androidAllowsScreen(allowed: false);
-      preferences.stored = (screenAccess: false, readAloud: true);
+      preferences.stored = (screenAccess: false, readAloud: true, voice: null);
       await close();
       await open(resume: true);
       expect(assistant.problem, isNull);

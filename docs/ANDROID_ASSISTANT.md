@@ -4,7 +4,7 @@ Needs Android 12 or later. The [README](../README.md#use-apollo-as-the-android-a
 
 [Open the mockups](mockups/assistant.html) · [Try it](mockups/renders/assistant-try.png) · [Talk](mockups/renders/assistant-talk.png) · [Bubble](mockups/renders/assistant-bubble.png) · [Set up](mockups/renders/assistant-setup.png) · [Limits](mockups/renders/assistant-limits.png)
 
-Hold the power button over any app. A small Apollo sheet opens in a new chat and starts listening. Ask a question, hear or read the answer in place, then close the sheet. It shrinks into a bubble that stays on screen.
+Hold the power button over any app. A small Apollo sheet opens in a new chat and starts listening. Ask a question, read the answer in place or hear it, then close the sheet. It shrinks into a bubble that stays on screen.
 
 ![The assistant bubble resting, listening, working, speaking and with a new reply](mockups/renders/assistant-bubble.gif)
 
@@ -15,12 +15,16 @@ Speech runs on the phone in both directions. Hermes receives and sends text, so 
 | Step | What happens |
 | --- | --- |
 | You talk | Android's on-device recognizer shows the words as you speak. The message sends after 1.5 seconds of quiet. On Android 12 the recognizer decides when you have finished. |
-| Hermes answers | The reply appears as text. If you asked by voice, Android's text-to-speech also reads it aloud. |
-| You interrupt | Tap the bubble, or talk over the reply on phones that support it. The voice stops and Apollo listens. The written reply stays. If Hermes is still working, your new message stops that work. |
+| Hermes answers | The reply appears as text. If you turned on **Read replies aloud** and asked by voice, Android's text-to-speech also reads it. |
+| You interrupt | Tap the bubble, or talk over a reply being read aloud on phones that support it. The voice stops and Apollo listens. The written reply stays. If Hermes is still working, your new message stops that work. |
 | The reply ends | The microphone stays off. Tap the bubble to ask something else. |
 
 - **Language download.** The recognizer needs a language pack. Apollo offers it in **Settings → Assistant**. US English was 62 MB in the test.
 - **No recognizer or pack.** Apollo records a voice message and Hermes transcribes it. That audio leaves the phone, and Hermes needs a speech-to-text provider.
+- **Read replies aloud** is off until you turn it on in **Settings → Assistant**.
+- **Choosing a voice.** While that is on, **Voice** lists the voices for your phone's language by accent. Tap one to choose it and hear it. Until you choose, your phone's own accent is used.
+- **Male and Female** labels come from measuring Google's English voices. Android doesn't say what a voice sounds like, so any other voice is only numbered.
+- **Voices that need a download** arrive when you choose them, usually with the rest of their accent. The British, Australian, Indian and Nigerian English downloads were 11 to 17 MB each. Until then, or if your voice is later removed, Apollo uses the automatic one.
 - **Offline voices only.** Android's text-to-speech lists some voices that need the internet. Apollo skips those.
 - **Talking over the reply** needs Android 13 and a phone that can remove its own sound from the microphone. It takes three words, or one such as "wait". Say "stop" to end the reading without sending anything. These words are English only.
 - **Interrupting work.** Apollo stops the current work before sending your message, whatever Hermes's `/busy` mode is.

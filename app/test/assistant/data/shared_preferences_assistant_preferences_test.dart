@@ -1,4 +1,5 @@
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
+import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -16,13 +17,17 @@ void main() {
       );
     });
 
-    test('should allow both features before anything is saved', () async {
-      expect(await repository.load(), (screenAccess: true, readAloud: true));
+    test('should only read aloud once the user turns it on', () async {
+      expect(await repository.load(), (
+        screenAccess: true,
+        readAloud: false,
+        voice: null,
+      ));
     });
 
     for (final preferences in [
-      (screenAccess: false, readAloud: true),
-      (screenAccess: true, readAloud: false),
+      (screenAccess: false, readAloud: true, voice: null),
+      (screenAccess: true, readAloud: false, voice: 'en-gb-x-rjs-local'),
     ]) {
       test('should reload $preferences after saving it', () async {
         await repository.save(preferences);
@@ -30,5 +35,16 @@ void main() {
         expect(await repository.load(), preferences);
       });
     }
+
+    test('should forget the voice when it is automatic again', () async {
+      await repository.save((
+        screenAccess: true,
+        readAloud: true,
+        voice: 'en-gb-x-rjs-local',
+      ));
+      await repository.save(defaultAssistantPreferences);
+
+      expect(await repository.load(), defaultAssistantPreferences);
+    });
   });
 }

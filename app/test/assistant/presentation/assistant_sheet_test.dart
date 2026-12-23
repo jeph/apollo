@@ -49,7 +49,7 @@ void main() {
       input: input,
       output: output,
       recorder: recorder,
-      preferences: MemoryAssistantPreferencesRepository(),
+      preferences: MemoryAssistantPreferencesRepository(readingAloud),
       isPaired: () => true,
     );
     await assistant.initialize();

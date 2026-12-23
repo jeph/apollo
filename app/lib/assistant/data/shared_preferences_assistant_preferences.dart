@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _screenAccessKey = 'apollo.assistant.screen_access';
 const _readAloudKey = 'apollo.assistant.read_aloud';
+const _voiceKey = 'apollo.assistant.voice';
 
 final class SharedPreferencesAssistantPreferences
     implements AssistantPreferencesRepository {
@@ -18,11 +19,17 @@ final class SharedPreferencesAssistantPreferences
     readAloud:
         await _preferences.getBool(_readAloudKey) ??
         defaultAssistantPreferences.readAloud,
+    voice: await _preferences.getString(_voiceKey),
   );
 
   @override
   Future<void> save(AssistantPreferences preferences) async {
     await _preferences.setBool(_screenAccessKey, preferences.screenAccess);
     await _preferences.setBool(_readAloudKey, preferences.readAloud);
+    if (preferences.voice case final voice?) {
+      await _preferences.setString(_voiceKey, voice);
+    } else {
+      await _preferences.remove(_voiceKey);
+    }
   }
 }

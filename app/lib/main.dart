@@ -301,6 +301,7 @@ Future<void> main() async {
     assistant = (
       platform: platform,
       speech: speech,
+      output: speech,
       preferences: assistantPreferences,
     );
     assistantController = AssistantController(

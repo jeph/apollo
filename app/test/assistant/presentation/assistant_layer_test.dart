@@ -49,7 +49,7 @@ void main() {
       input: FakeSpeechInput(),
       output: FakeSpeechOutput(),
       recorder: FakeVoiceRecorder(),
-      preferences: MemoryAssistantPreferencesRepository(),
+      preferences: MemoryAssistantPreferencesRepository(readingAloud),
       isPaired: () => true,
     );
     await assistant.initialize();

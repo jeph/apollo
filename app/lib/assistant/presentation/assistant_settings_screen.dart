@@ -6,11 +6,14 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/speech.dart';
+import 'package:apollo/assistant/presentation/assistant_voice_screen.dart';
+import 'package:apollo/assistant/presentation/voice_labels.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef AssistantSettingsPorts = ({
   AssistantPlatform platform,
   SpeechInput speech,
+  SpeechOutput output,
   AssistantPreferencesRepository preferences,
 });
 
@@ -18,6 +21,7 @@ enum _Request {
   loadState,
   loadSpeech,
   loadPreferences,
+  loadVoices,
   openSettings,
   allowScreen,
   allowMicrophone,
@@ -43,6 +47,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   AssistantState? _state;
   SpeechStatus? _speech;
   AssistantPreferences? _preferences;
+  List<SpeechVoice>? _voices;
 
   @override
   void initState() {
@@ -90,6 +95,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
         return null;
       }, failure: 'Couldn’t check speech on this phone. Try again.'),
     );
+    unawaited(_loadVoices());
     if (_preferences != null) return;
     unawaited(
       _run(_Request.loadPreferences, () async {
@@ -97,6 +103,36 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
         return null;
       }, failure: 'Couldn’t load this setting. Try again.'),
     );
+  }
+
+  Future<void> _loadVoices() => _run(_Request.loadVoices, () async {
+    _voices = await widget.ports.output.voices();
+    return null;
+  }, failure: 'Couldn’t check the voices on this phone. Try again.');
+
+  Future<void> _openVoices() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => AssistantVoiceScreen(
+          output: widget.ports.output,
+          voices: _voices!,
+          selected: _preferences!.voice,
+          onSelected: _saveVoice,
+        ),
+      ),
+    );
+    if (mounted) await _loadVoices();
+  }
+
+  Future<void> _saveVoice(String? voice) async {
+    final (:screenAccess, :readAloud, voice: _) = _preferences!;
+    final next = (
+      screenAccess: screenAccess,
+      readAloud: readAloud,
+      voice: voice,
+    );
+    await widget.ports.preferences.save(next);
+    if (mounted) setState(() => _preferences = next);
   }
 
   Future<void> _openSettings() => _run(
@@ -149,15 +185,22 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   Future<void> _toggleScreen() async {
     await _toggle(
       _Request.saveScreen,
-      (saved) =>
-          (screenAccess: !saved.screenAccess, readAloud: saved.readAloud),
+      (saved) => (
+        screenAccess: !saved.screenAccess,
+        readAloud: saved.readAloud,
+        voice: saved.voice,
+      ),
     );
     if (mounted && _screenNeedsAccess && _state!.selected) await _allowScreen();
   }
 
   Future<void> _toggleReadAloud() => _toggle(
     _Request.saveReadAloud,
-    (saved) => (screenAccess: saved.screenAccess, readAloud: !saved.readAloud),
+    (saved) => (
+      screenAccess: saved.screenAccess,
+      readAloud: !saved.readAloud,
+      voice: saved.voice,
+    ),
   );
 
   bool get _supported => _state?.supported ?? true;
@@ -191,6 +234,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
                 if (_state case AssistantState(microphone: false))
                   _microphoneRow(),
                 _readAloudRow(),
+                if (_preferences?.readAloud ?? false) _voiceRow(),
               ],
             ],
           ),
@@ -313,6 +357,37 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     value: _preferences?.readAloud,
     onToggle: _toggleReadAloud,
   );
+
+  Widget _voiceRow() {
+    final loadError = _errors[_Request.loadVoices];
+    final canChoose = _preferences != null && (_voices?.isNotEmpty ?? false);
+    return _Row(
+      icon: Icons.record_voice_over_outlined,
+      title: 'Voice',
+      description: _voiceDescription(),
+      error: loadError,
+      onTap: canChoose ? _openVoices : null,
+      trailing: canChoose
+          ? Icon(Icons.chevron_right_rounded, color: context.apolloColors.ink2)
+          : null,
+      action: loadError == null
+          ? null
+          : (label: 'Try again', onPressed: _loadVoices),
+    );
+  }
+
+  String _voiceDescription() {
+    final voices = _voices;
+    final preferences = _preferences;
+    if (voices == null || preferences == null) return 'Checking…';
+    if (voices.isEmpty) return 'No offline voices for your phone’s language';
+    final chosen = voices
+        .where((voice) => voice.id == preferences.voice)
+        .firstOrNull;
+    if (chosen == null) return automaticVoiceLabel;
+    final name = '${voiceLabels(voices)[chosen.id]}, ${chosen.accent}';
+    return chosen.isInstalled ? name : '$name. Not downloaded yet.';
+  }
 
   Widget _switchRow({
     required IconData icon,

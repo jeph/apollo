@@ -39,11 +39,18 @@ final class AndroidSpeech implements SpeechInput, SpeechOutput {
   }
 
   @override
-  Stream<SpeakEvent> speak(String text) {
+  Future<List<SpeechVoice>> voices() => _invokeVoices('voices');
+
+  @override
+  Future<List<SpeechVoice>> downloadVoice(String id) =>
+      _invokeVoices('downloadVoice', {'voice': id});
+
+  @override
+  Stream<SpeakEvent> speak(String text, {String? voice}) {
     final id = ++_lastId;
     return _speaking.open(
       id,
-      start: () => _invoke('speak', {'id': id, 'text': text}),
+      start: () => _invoke('speak', {'id': id, 'text': text, 'voice': ?voice}),
       stop: () => _invoke('stopSpeaking'),
       onStartFailed: (_) => const SpeechFailed(),
     );
@@ -93,6 +100,32 @@ final class AndroidSpeech implements SpeechInput, SpeechOutput {
     }
     throw SpeechFailure.failed;
   }
+
+  Future<List<SpeechVoice>> _invokeVoices(
+    String method, [
+    Map<String, Object?>? args,
+  ]) async {
+    if (await _invoke(method, args) case final List<Object?> voices) {
+      return [for (final voice in voices) _voice(voice)];
+    }
+    throw SpeechFailure.failed;
+  }
+
+  SpeechVoice _voice(Object? wire) => switch (wire) {
+    {
+      'id': final String id,
+      'accent': final String accent,
+      'gender': final String? gender,
+      'installed': final bool isInstalled,
+    } =>
+      (
+        id: id,
+        accent: accent,
+        gender: VoiceGender.values.asNameMap()[gender],
+        isInstalled: isInstalled,
+      ),
+    _ => throw SpeechFailure.failed,
+  };
 
   Future<Object?> _invoke(String method, [Map<String, Object?>? args]) async {
     try {

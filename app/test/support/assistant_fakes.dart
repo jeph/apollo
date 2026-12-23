@@ -108,6 +108,12 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   }
 }
 
+const AssistantPreferences readingAloud = (
+  screenAccess: true,
+  readAloud: true,
+  voice: null,
+);
+
 final class MemoryAssistantPreferencesRepository
     implements AssistantPreferencesRepository {
   new([this.stored = defaultAssistantPreferences]);

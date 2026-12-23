@@ -53,11 +53,13 @@ void main() {
   group('AssistantSettingsScreen', () {
     late FakeAssistantPlatform platform;
     late FakeSpeechInput speech;
+    late FakeSpeechOutput output;
     late MemoryAssistantPreferencesRepository preferences;
 
     setUp(() {
       platform = FakeAssistantPlatform();
       speech = FakeSpeechInput();
+      output = FakeSpeechOutput();
       preferences = MemoryAssistantPreferencesRepository();
     });
 
@@ -73,6 +75,7 @@ void main() {
             ports: (
               platform: platform,
               speech: speechInput ?? speech,
+              output: output,
               preferences: repository ?? preferences,
             ),
           ),
@@ -184,13 +187,18 @@ void main() {
     testWidgets('should save screen access off without asking Android', (
       tester,
     ) async {
+      preferences.stored = readingAloud;
       platform.currentState = needing(screenAccess: false);
       await pump(tester);
 
       await tester.tap(find.text('Hermes can see my screen'));
       await tester.pump();
 
-      expect(preferences.stored, (screenAccess: false, readAloud: true));
+      expect(preferences.stored, (
+        screenAccess: false,
+        readAloud: true,
+        voice: null,
+      ));
       expect(platform.screenAccessRequests, 0);
       expect(find.text('Allow'), findsNothing);
     });
@@ -199,7 +207,11 @@ void main() {
       'should ask Android when screen access is turned on and keep a retry '
       'after a refusal',
       (tester) async {
-        preferences.stored = (screenAccess: false, readAloud: true);
+        preferences.stored = (
+          screenAccess: false,
+          readAloud: true,
+          voice: null,
+        );
         platform.currentState = needing(screenAccess: false);
         await pump(tester);
 
@@ -207,7 +219,11 @@ void main() {
         await tester.pump();
         await tester.pump();
 
-        expect(preferences.stored, (screenAccess: true, readAloud: true));
+        expect(preferences.stored, (
+          screenAccess: true,
+          readAloud: true,
+          voice: null,
+        ));
         expect(platform.screenAccessRequests, 1);
         await resume(tester);
         expect(
@@ -242,7 +258,11 @@ void main() {
       'should ask for the assistant role before screen access because Android '
       'refuses other apps',
       (tester) async {
-        preferences.stored = (screenAccess: false, readAloud: true);
+        preferences.stored = (
+          screenAccess: false,
+          readAloud: true,
+          voice: null,
+        );
         platform.currentState = needing(selected: false, screenAccess: false);
         await pump(tester);
 
@@ -362,13 +382,79 @@ void main() {
     testWidgets('should save reading aloud without changing screen access', (
       tester,
     ) async {
-      preferences.stored = (screenAccess: false, readAloud: true);
+      preferences.stored = (screenAccess: false, readAloud: true, voice: null);
       await pump(tester);
 
       await tester.tap(find.byType(ApolloSwitch).last);
       await tester.pump();
 
-      expect(preferences.stored, (screenAccess: false, readAloud: false));
+      expect(preferences.stored, (
+        screenAccess: false,
+        readAloud: false,
+        voice: null,
+      ));
+    });
+
+    testWidgets('should keep the other settings when a voice is chosen', (
+      tester,
+    ) async {
+      preferences.stored = (screenAccess: false, readAloud: true, voice: null);
+      await pump(tester);
+      expect(find.text('Automatic'), findsOneWidget);
+
+      await tester.tap(find.text('Voice'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Male 2'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      expect(preferences.stored, (
+        screenAccess: false,
+        readAloud: true,
+        voice: 'en-gb-x-rjs-local',
+      ));
+      expect(find.text('Male 2, United Kingdom'), findsOneWidget);
+    });
+
+    testWidgets('should offer voices only while replies are read aloud', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(switchIn(tester, 'Read replies aloud'), isFalse);
+      expect(find.text('Voice'), findsNothing);
+
+      await tester.tap(find.text('Read replies aloud'));
+      await tester.pump();
+
+      expect(find.text('Voice'), findsOneWidget);
+    });
+
+    testWidgets('should show the automatic voice when the chosen one is gone', (
+      tester,
+    ) async {
+      preferences.stored = (
+        screenAccess: true,
+        readAloud: true,
+        voice: 'en-gb-x-old-local',
+      );
+      await pump(tester);
+
+      expect(find.text('Automatic'), findsOneWidget);
+    });
+
+    testWidgets('should not open an empty list of voices', (tester) async {
+      preferences.stored = readingAloud;
+      output.currentVoices = [];
+      await pump(tester);
+
+      await tester.tap(find.text('Voice'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('No offline voices for your phone’s language'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('should put a switch back when saving fails', (tester) async {
@@ -377,7 +463,7 @@ void main() {
       await tester.tap(find.text('Read replies aloud'));
       await tester.pump();
 
-      expect(switchIn(tester, 'Read replies aloud'), isTrue);
+      expect(switchIn(tester, 'Read replies aloud'), isFalse);
       expect(
         find.text('Couldn’t save this setting. Try again.'),
         findsOneWidget,
@@ -416,6 +502,7 @@ void main() {
         tester.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        preferences.stored = readingAloud;
         platform.currentState = needing(screenAccess: false, microphone: false);
         await pump(tester);
 
@@ -433,6 +520,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.bySemanticsLabel('Allow, Microphone'), findsOneWidget);
+        expect(find.bySemanticsLabel('Voice\nAutomatic'), findsOneWidget);
         semantics.dispose();
       },
     );
@@ -470,6 +558,7 @@ void main() {
         assistant: (
           platform: FakeAssistantPlatform(),
           speech: FakeSpeechInput(),
+          output: FakeSpeechOutput(),
           preferences: MemoryAssistantPreferencesRepository(),
         ),
       );

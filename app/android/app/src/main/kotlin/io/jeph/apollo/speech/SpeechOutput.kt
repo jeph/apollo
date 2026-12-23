@@ -6,7 +6,7 @@ import java.util.Locale
 internal data class Utterance(val key: String, val text: String)
 
 internal interface SpeechEngine {
-    fun speak(utterances: List<Utterance>, listener: Listener)
+    fun speak(utterances: List<Utterance>, voice: String?, listener: Listener)
 
     fun stop()
 
@@ -33,15 +33,11 @@ internal class SpeechOutput(
 
     val reply get() = current?.reply
 
-    fun speak(id: Int, text: String) {
+    fun speak(id: Int, text: String, voice: String? = null) {
         stop()
-        val passages = passages(text, maxLength).associateBy { "${++issued}" }
-        val reading = Reading(id, text, passages.mapValues { it.value.first })
+        val reading = Reading(id, text, voice)
         current = reading
-        engine.speak(
-            passages.map { (key, range) -> Utterance(key, text.substring(range)) },
-            reading
-        )
+        reading.start(from = 0)
     }
 
     fun stop() {
@@ -58,9 +54,20 @@ internal class SpeechOutput(
     private inner class Reading(
         private val id: Int,
         private val text: String,
-        private val offsets: Map<String, Int>
+        private var voice: String?
     ) : SpeechEngine.Listener {
         val reply = SpokenReply(text)
+        private var offsets = emptyMap<String, Int>()
+
+        fun start(from: Int) {
+            val passages = passages(text, from, maxLength).associateBy { "${++issued}" }
+            offsets = passages.mapValues { it.value.first }
+            engine.speak(
+                passages.map { (key, range) -> Utterance(key, text.substring(range)) },
+                voice,
+                this
+            )
+        }
 
         override fun progress(key: String, start: Int, end: Int) {
             if (current !== this) return
@@ -81,7 +88,14 @@ internal class SpeechOutput(
         }
 
         override fun failed(key: String) {
-            if (key in offsets) unavailable()
+            val offset = offsets[key].takeIf { current === this } ?: return
+            if (voice == null) {
+                unavailable()
+            } else {
+                voice = null
+                engine.stop()
+                start(offset)
+            }
         }
 
         override fun unavailable() = end(SpeechEvent.SpeechFailed(id))
@@ -100,14 +114,14 @@ private fun String.characterBoundary(index: Int, towards: Int): Int {
     return if (splitsSurrogatePair) index + towards else index
 }
 
-private fun passages(text: String, maxLength: Int): List<IntRange> {
+private fun passages(text: String, from: Int, maxLength: Int): List<IntRange> {
     val boundaries = listOf(
         BreakIterator.getSentenceInstance(Locale.ROOT),
         BreakIterator.getWordInstance(Locale.ROOT),
         BreakIterator.getCharacterInstance(Locale.ROOT)
     ).onEach { it.setText(text) }
     val passages = mutableListOf<IntRange>()
-    var start = 0
+    var start = from
     while (text.length - start > maxLength) {
         val end = boundaries.firstNotNullOf { boundary ->
             boundary.preceding(start + maxLength + 1).takeIf { it > start }
