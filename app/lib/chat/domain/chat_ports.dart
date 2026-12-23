@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -710,6 +711,25 @@ final class ChatPromptClosedEvent extends ChatGatewayEvent {
       Object.hash(promptId, conversationId, kind, reason, timestamp);
 }
 
+@immutable
+final class ChatScreenRequestEvent extends ChatGatewayEvent {
+  new({required this.requestId, required String conversationId})
+    : conversationId = validateConversationId(conversationId);
+
+  final String requestId;
+  final String conversationId;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ChatScreenRequestEvent &&
+          other.requestId == requestId &&
+          other.conversationId == conversationId);
+
+  @override
+  int get hashCode => Object.hash(requestId, conversationId);
+}
+
 abstract interface class PushChannel {
   Future<bool> beginPush({required String fid, required String requestId});
 
@@ -726,7 +746,12 @@ abstract interface class ChatGatewayClient {
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
+    bool canShowScreen = false,
   });
+
+  Future<bool> shareScreen(String requestId, ScreenCapture capture);
+
+  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason);
 
   Stream<ChatGatewayEvent> get events;
 

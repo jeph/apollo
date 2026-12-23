@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
@@ -331,14 +332,38 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
 
   String? visibleConversation;
   Set<String> previews = const {};
+  bool canShowScreen = false;
+  final sharedScreens = <({String requestId, ScreenCapture capture})>[];
+  final refusedScreens = <({String requestId, ScreenCaptureFailure reason})>[];
+  bool screenAccepted = true;
+  ChatException? screenError;
 
   @override
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
+    bool canShowScreen = false,
   }) {
     visibleConversation = conversationId;
     this.previews = previews;
+    this.canShowScreen = canShowScreen;
+  }
+
+  @override
+  Future<bool> shareScreen(String requestId, ScreenCapture capture) async {
+    sharedScreens.add((requestId: requestId, capture: capture));
+    if (screenError case final error?) throw error;
+    return screenAccepted;
+  }
+
+  @override
+  Future<bool> refuseScreen(
+    String requestId,
+    ScreenCaptureFailure reason,
+  ) async {
+    refusedScreens.add((requestId: requestId, reason: reason));
+    if (screenError case final error?) throw error;
+    return screenAccepted;
   }
 
   void emitEvent(ChatGatewayEvent event) {

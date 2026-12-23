@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/data/noise_stream_channel.dart';
@@ -52,16 +53,45 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
+    bool canShowScreen = false,
   }) {
     if (_peer.isClosed) return;
     final notification = WireNotification.visibility(
       VisibilityParams(
         conversationId: conversationId,
         previews: previews.toList(growable: false),
+        canShowScreen: canShowScreen,
       ),
     );
     _peer.sendNotification(notification.method, notification.params);
   }
+
+  @override
+  Future<bool> shareScreen(String requestId, ScreenCapture capture) async {
+    if (capture.image.length > maxScreenCaptureBytes) {
+      throw const InvalidRpcParamsException('The screen picture is too large.');
+    }
+    return await _answerScreenRequest(
+      ShareScreenParams(
+        requestId: requestId,
+        app: capture.app,
+        imageBase64: await _encodeChunk(capture.image),
+      ),
+    );
+  }
+
+  @override
+  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
+      _answerScreenRequest(
+        ShareScreenParams(
+          requestId: requestId,
+          error: screenErrorToWire(reason),
+        ),
+      );
+
+  Future<bool> _answerScreenRequest(ShareScreenParams params) => _callTyped(
+    WireRequest.shareScreen(params).map((result) => result.accepted),
+  );
 
   @override
   Future<PairCredentials> pair({required String deviceName}) {

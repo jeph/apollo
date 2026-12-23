@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
@@ -190,10 +191,22 @@ final class ChatService {
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
+    bool canShowScreen = false,
   }) => _gatewayClient.setVisibility(
     conversationId: conversationId,
     previews: previews,
+    canShowScreen: canShowScreen,
   );
+
+  Stream<ChatScreenRequestEvent> get screenRequests => _gatewayClient.events
+      .where((event) => event is ChatScreenRequestEvent)
+      .cast<ChatScreenRequestEvent>();
+
+  Future<bool> shareScreen(String requestId, ScreenCapture capture) =>
+      _gatewayClient.shareScreen(requestId, capture);
+
+  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
+      _gatewayClient.refuseScreen(requestId, reason);
 
   Stream<List<InboxCard>> watchInbox() => _localStore.watchInbox();
 
@@ -1832,6 +1845,8 @@ final class ChatService {
         _applyActivePrompt(prompt);
       case ChatPromptClosedEvent(:final conversationId, :final promptId):
         _clearActivePromptIfMatches(conversationId, promptId);
+      case ChatScreenRequestEvent():
+        return;
     }
   }
 

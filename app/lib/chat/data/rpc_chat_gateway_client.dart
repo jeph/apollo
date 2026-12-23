@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -10,6 +11,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
+import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
@@ -37,18 +39,46 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   Future<void>? _pendingConnect;
   String? _conversationId;
   Set<String> _previews = const {};
+  bool _canShowScreen = false;
 
   @override
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
+    bool canShowScreen = false,
   }) {
     _conversationId = conversationId;
     _previews = previews;
+    _canShowScreen = canShowScreen;
     _session?.client.setVisibility(
       conversationId: conversationId,
       previews: previews,
+      canShowScreen: canShowScreen,
     );
+  }
+
+  @override
+  Future<bool> shareScreen(String requestId, ScreenCapture capture) =>
+      _answerScreenRequest((client) => client.shareScreen(requestId, capture));
+
+  @override
+  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
+      _answerScreenRequest((client) => client.refuseScreen(requestId, reason));
+
+  Future<bool> _answerScreenRequest(
+    Future<bool> Function(ApolloRpcClient client) answer,
+  ) async {
+    if (_session == null) {
+      throw const ChatGatewayUnavailableException('Not connected to Hermes');
+    }
+    return await _runSessionCall((session) async {
+      try {
+        return await answer(session.client);
+      } on RpcTransportException catch (error) {
+        if (error.errorCode == null) rethrow;
+        throw ChatGatewayUnavailableException(error.message);
+      }
+    });
   }
 
   @override
@@ -471,6 +501,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         session.client.setVisibility(
           conversationId: _conversationId,
           previews: _previews,
+          canShowScreen: _canShowScreen,
         );
       }
       _setConnectionState(ChatGatewayConnectionState.connected);
@@ -548,6 +579,13 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
             : null,
       PromptServerEvent() => _mapPromptEvent(event),
       PromptClosedServerEvent() => _mapPromptClosedEvent(event),
+      ScreenRequestServerEvent() =>
+        isValidConversationId(event.conversationId)
+            ? ChatScreenRequestEvent(
+                requestId: event.requestId,
+                conversationId: event.conversationId,
+              )
+            : null,
       UnknownServerEvent() => null,
     };
   }

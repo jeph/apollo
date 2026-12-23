@@ -1409,6 +1409,29 @@ final class PromptClosedServerEvent extends RpcServerEvent {
 }
 
 @immutable
+final class ScreenRequestServerEvent extends RpcServerEvent {
+  const new({required this.requestId, required this.conversationId});
+
+  final String requestId;
+  final String conversationId;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ScreenRequestServerEvent &&
+          other.requestId == requestId &&
+          other.conversationId == conversationId);
+
+  @override
+  int get hashCode => Object.hash(requestId, conversationId);
+
+  @override
+  String toString() =>
+      'ScreenRequestServerEvent(requestId: $requestId, '
+      'conversationId: $conversationId)';
+}
+
+@immutable
 final class UnknownServerEvent extends RpcServerEvent {
   new({required this.method, required Map<String, Object?> params})
     : params = Map<String, Object?>.unmodifiable(params);

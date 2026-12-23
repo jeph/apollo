@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -59,6 +60,19 @@ final class _FakeConnector implements WebSocketTransportConnector {
   }
 }
 
+final class _ServerConnector implements WebSocketTransportConnector {
+  const new(this._serve);
+
+  final void Function(BinaryTransportChannel server) _serve;
+
+  @override
+  Future<BinaryTransportChannel> connect(Uri uri) async {
+    final (client, server) = makeChannelPair();
+    _serve(server);
+    return client;
+  }
+}
+
 Future<({json_rpc_2.Peer peer, Future<void> done})> _startFakeNoiseRpcServer({
   required BinaryTransportChannel transport,
   required Uint8List responderPrivateKey,
@@ -95,19 +109,21 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
 ) async {
   final keyPair = await generateX25519KeyPair();
   final psk = Uint8List(32);
-  final (clientTransport, serverTransport) = makeChannelPair();
-  final serverFuture = _startFakeNoiseRpcServer(
-    transport: serverTransport,
-    responderPrivateKey: keyPair.privateKey,
-    psk: psk,
-    registerHandlers: (peer) {
-      peer.registerMethod('hello', _hello);
-      registerHandlers(peer);
-    },
+  final servers = <Future<({json_rpc_2.Peer peer, Future<void> done})>>[];
+  void serve(BinaryTransportChannel transport) => servers.add(
+    _startFakeNoiseRpcServer(
+      transport: transport,
+      responderPrivateKey: keyPair.privateKey,
+      psk: psk,
+      registerHandlers: (peer) {
+        peer.registerMethod('hello', _hello);
+        registerHandlers(peer);
+      },
+    ),
   );
   final client = RpcChatGatewayClient(
     connectionService: GatewayConnectionService(
-      connector: _FakeConnector(clientTransport),
+      connector: _ServerConnector(serve),
       cipherFactory: CryptographyNoiseCipherFactory(),
       rpcClientFactory: const JsonRpcClientFactory(),
     ),
@@ -121,10 +137,12 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
       pluginPublicKey: keyPair.publicKey,
     ),
   );
-  final server = await serverFuture;
+  final server = await servers.first;
   addTearDown(() async {
     await client.disconnect();
-    await server.done;
+    for (final started in servers) {
+      await (await started).done;
+    }
   });
   return (client: client, peer: server.peer);
 }
@@ -206,6 +224,221 @@ void main() {
       },
     );
   });
+  group('Screen sharing over Noise', () {
+    final jpeg = Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0]);
+
+    test('should offer the screen only while it is allowed', () async {
+      final updates = <Object?>[];
+      final gateway = await _connectChat((peer) {
+        peer
+          ..registerMethod(
+            'visibility',
+            (json_rpc_2.Parameters params) => updates.add(params.value),
+          )
+          ..registerMethod(
+            'commands',
+            (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
+          );
+      });
+
+      gateway.client
+        ..setVisibility(
+          conversationId: 'trip',
+          previews: {},
+          canShowScreen: true,
+        )
+        ..setVisibility(conversationId: 'trip', previews: {});
+      await gateway.client.fetchCommands();
+
+      expect(updates, [
+        {
+          'conversation_id': 'trip',
+          'previews': <String>[],
+          'can_show_screen': true,
+        },
+        {'conversation_id': 'trip', 'previews': <String>[]},
+      ]);
+    });
+
+    test('should offer the screen again after reconnecting', () async {
+      final updates = <Object?>[];
+      final gateway = await _connectChat((peer) {
+        peer
+          ..registerMethod(
+            'visibility',
+            (json_rpc_2.Parameters params) => updates.add(params.value),
+          )
+          ..registerMethod(
+            'commands',
+            (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
+          );
+      });
+      const offer = {
+        'conversation_id': 'trip',
+        'previews': <String>[],
+        'can_show_screen': true,
+      };
+      gateway.client.setVisibility(
+        conversationId: 'trip',
+        previews: {},
+        canShowScreen: true,
+      );
+      await gateway.client.fetchCommands();
+
+      final dropped = gateway.client.connectionStates.firstWhere(
+        (state) => state == ChatGatewayConnectionState.disconnected,
+      );
+      await gateway.peer.close();
+      await dropped;
+      await gateway.client.fetchCommands();
+
+      expect(updates, [offer, offer]);
+    });
+
+    test('should deliver requests and ignore what it cannot read', () async {
+      final gateway = await _connectChat((_) {});
+      final events = gateway.client.events.take(2).toList();
+
+      gateway.peer
+        ..sendNotification('screen_request', {'request_id': 'look-0'})
+        ..sendNotification('screen_request', {
+          'request_id': 'look-1',
+          'conversation_id': 'trip',
+        })
+        ..sendNotification('screen_request', {
+          'request_id': 'look-2',
+          'conversation_id': 'train',
+          'future_field': {'zoom': 2},
+        });
+
+      expect(await events, [
+        ChatScreenRequestEvent(requestId: 'look-1', conversationId: 'trip'),
+        ChatScreenRequestEvent(requestId: 'look-2', conversationId: 'train'),
+      ]);
+      expect(
+        gateway.client.connectionState,
+        ChatGatewayConnectionState.connected,
+      );
+    });
+
+    test('should send pictures and report if Hermes accepted them', () async {
+      final answers = <Object?>[];
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
+          answers.add(params.value);
+          return {
+            'accepted': params['request_id'].asString == 'look-1',
+            'future_field': 'ignored',
+          };
+        });
+      });
+
+      expect(
+        await gateway.client.shareScreen('look-1', (
+          image: jpeg,
+          app: 'Café 🚀',
+        )),
+        isTrue,
+      );
+      expect(
+        await gateway.client.shareScreen('expired', (image: jpeg, app: null)),
+        isFalse,
+      );
+      expect(answers, [
+        {'request_id': 'look-1', 'app': 'Café 🚀', 'image_base64': '/9j/4A=='},
+        {'request_id': 'expired', 'image_base64': '/9j/4A=='},
+      ]);
+    });
+
+    for (final (reason, error) in [
+      (ScreenCaptureFailure.closed, 'closed'),
+      (ScreenCaptureFailure.denied, 'denied'),
+      (ScreenCaptureFailure.blocked, 'blocked'),
+      (ScreenCaptureFailure.failed, 'failed'),
+    ]) {
+      test('should tell Hermes that the look was $error', () async {
+        Object? answer;
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
+            answer = params.value;
+            return {'accepted': true};
+          });
+        });
+
+        expect(await gateway.client.refuseScreen('look-1', reason), isTrue);
+        expect(answer, {'request_id': 'look-1', 'error': error});
+      });
+    }
+
+    test('should refuse a picture over the limit before sending it', () async {
+      final sizes = <int>[];
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
+          sizes.add(base64Decode(params['image_base64'].asString).length);
+          return {'accepted': true};
+        });
+      });
+
+      await expectLater(
+        gateway.client.shareScreen('look-1', (
+          image: Uint8List(1024 * 1024 + 1),
+          app: null,
+        )),
+        throwsA(isA<ChatSendRejectedException>()),
+      );
+      expect(
+        await gateway.client.shareScreen('look-1', (
+          image: Uint8List(1024 * 1024),
+          app: null,
+        )),
+        isTrue,
+      );
+      expect(sizes, [1024 * 1024]);
+    });
+
+    test('should report a dropped connection without reconnecting', () async {
+      var connections = 0;
+      final gateway = await _connectChat((peer) {
+        connections++;
+        peer.registerMethod('share_screen', (json_rpc_2.Parameters _) async {
+          await peer.close();
+          return {'accepted': true};
+        });
+      });
+
+      await expectLater(
+        gateway.client.shareScreen('look-1', (image: jpeg, app: null)),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+      await expectLater(
+        gateway.client.refuseScreen('look-1', ScreenCaptureFailure.failed),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+      expect(connections, 1);
+    });
+
+    test('should stay connected after an unknown error from Hermes', () async {
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('share_screen', (json_rpc_2.Parameters _) {
+          throw json_rpc_2.RpcException(
+            -32099,
+            'Not now',
+            data: {'reason': 'future_reason', 'details': 'Not now'},
+          );
+        });
+      });
+
+      await expectLater(
+        gateway.client.shareScreen('look-1', (image: jpeg, app: null)),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+      expect(
+        gateway.client.connectionState,
+        ChatGatewayConnectionState.connected,
+      );
+    });
+  });
+
   group('Attachments over Noise', () {
     const file = ChatAttachment(
       id: '0123456789abcdef0123456789abcdef',

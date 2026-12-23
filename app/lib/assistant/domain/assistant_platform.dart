@@ -13,6 +13,8 @@ typedef AssistantState = ({
 
 typedef AssistantOrb = ({double centerX, double centerY, double diameter});
 
+const int maxScreenCaptureBytes = 1024 * 1024;
+
 typedef ScreenCapture = ({Uint8List image, String? app});
 
 enum ScreenCaptureFailure implements Exception {

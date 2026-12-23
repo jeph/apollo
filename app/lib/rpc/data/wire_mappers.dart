@@ -1,3 +1,4 @@
+import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
@@ -489,6 +490,15 @@ StepServerEvent stepServerEventFromWire(StepEventParams wire) {
   );
 }
 
+WireScreenError screenErrorToWire(ScreenCaptureFailure reason) {
+  return switch (reason) {
+    ScreenCaptureFailure.closed => WireScreenError.CLOSED,
+    ScreenCaptureFailure.denied => WireScreenError.DENIED,
+    ScreenCaptureFailure.blocked => WireScreenError.BLOCKED,
+    ScreenCaptureFailure.failed => WireScreenError.FAILED,
+  };
+}
+
 Iterable<RpcServerEvent> parseServerEvents({
   required String method,
   required Object? rawParams,
@@ -525,7 +535,12 @@ Iterable<RpcServerEvent> parseServerEvents({
           ],
           prompt: (wire) => [promptServerEventFromWire(wire)],
           promptClosed: (wire) => [promptClosedServerEventFromWire(wire)],
-          screenRequest: (_) => const [],
+          screenRequest: (wire) => [
+            ScreenRequestServerEvent(
+              requestId: wire.requestId,
+              conversationId: wire.conversationId,
+            ),
+          ],
           step: (wire) => [stepServerEventFromWire(wire)],
           stepDelta: (wire) => [
             StepDeltaServerEvent(

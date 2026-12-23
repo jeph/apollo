@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -288,6 +289,83 @@ void main() {
         expect(stack.gatewayClient.conversationReads, isEmpty);
       },
     );
+  });
+
+  group('Screen requests', () {
+    late TestChatStack stack;
+    setUp(() async {
+      stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      await stack.service.connect(_buildTarget());
+    });
+
+    test('should reach current listeners and never late ones', () async {
+      final early = <ChatScreenRequestEvent>[];
+      final late = <ChatScreenRequestEvent>[];
+      final first = ChatScreenRequestEvent(
+        requestId: 'look-1',
+        conversationId: 'trip',
+      );
+      final second = ChatScreenRequestEvent(
+        requestId: 'look-2',
+        conversationId: 'trip',
+      );
+      final earlySub = stack.controller.screenRequests.listen(early.add);
+      addTearDown(earlySub.cancel);
+      stack.gatewayClient.emitEvent(first);
+      await pumpEventQueue();
+
+      final lateSub = stack.controller.screenRequests.listen(late.add);
+      addTearDown(lateSub.cancel);
+      stack.gatewayClient.emitEvent(second);
+      await pumpEventQueue();
+
+      expect(early, [first, second]);
+      expect(late, [second]);
+    });
+
+    test('should report whether Hermes accepted the answer', () async {
+      final capture = (image: Uint8List.fromList([1, 2]), app: 'Chrome');
+
+      expect(await stack.controller.shareScreen('look-1', capture), isTrue);
+      stack.gatewayClient.screenAccepted = false;
+      expect(
+        await stack.controller.refuseScreen(
+          'look-2',
+          ScreenCaptureFailure.blocked,
+        ),
+        isFalse,
+      );
+
+      expect(stack.gatewayClient.sharedScreens, [
+        (requestId: 'look-1', capture: capture),
+      ]);
+      expect(stack.gatewayClient.refusedScreens, [
+        (requestId: 'look-2', reason: ScreenCaptureFailure.blocked),
+      ]);
+    });
+
+    test('should not retry a picture after the connection drops', () async {
+      stack.gatewayClient.screenError = const ChatGatewayUnavailableException(
+        'Connection lost',
+      );
+
+      await expectLater(
+        stack.controller.shareScreen('look-1', (
+          image: Uint8List.fromList([1, 2]),
+          app: null,
+        )),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+      stack.gatewayClient
+        ..screenError = null
+        ..emitConnectionState(ChatGatewayConnectionState.disconnected)
+        ..emitConnectionState(ChatGatewayConnectionState.connected);
+      await pumpEventQueue();
+
+      expect(stack.gatewayClient.sharedScreens, hasLength(1));
+      expect(await stack.outbox.watchAll().first, isEmpty);
+    });
   });
 
   group('Pending follow-ups', () {

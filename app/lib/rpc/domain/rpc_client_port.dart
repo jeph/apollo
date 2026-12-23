@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
@@ -12,7 +13,12 @@ abstract interface class ApolloRpcClient {
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
+    bool canShowScreen = false,
   });
+
+  Future<bool> shareScreen(String requestId, ScreenCapture capture);
+
+  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason);
 
   Future<PairCredentials> pair({required String deviceName});
 

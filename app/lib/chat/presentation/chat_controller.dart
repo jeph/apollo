@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -334,6 +335,14 @@ final class ChatController extends ChangeNotifier {
   );
 
   Stream<Notice> get notices => _service.watchNotices();
+
+  Stream<ChatScreenRequestEvent> get screenRequests => _service.screenRequests;
+
+  Future<bool> shareScreen(String requestId, ScreenCapture capture) =>
+      _service.shareScreen(requestId, capture);
+
+  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
+      _service.refuseScreen(requestId, reason);
 
   Stream<String> get deletedConversations =>
       _service.watchDeletedConversations();

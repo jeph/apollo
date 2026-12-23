@@ -15,15 +15,18 @@ final class ChatVisibility {
   final void Function({
     required String? conversationId,
     required Set<String> previews,
+    required bool canShowScreen,
   })
   _send;
   final _rows = <Object, ({String id, bool bubble})>{};
   String? _primary;
   String? _overlay;
   bool _expanded = false;
+  bool _canShowScreen = false;
   bool _foreground = false;
   String? _sent;
   Set<String> _previews = const {};
+  bool _sentCanShowScreen = false;
   bool _scheduled = false;
 
   void primary(String? id, {required bool foreground}) {
@@ -33,10 +36,19 @@ final class ChatVisibility {
     _schedule();
   }
 
-  void overlay(String? id, {required bool expanded}) {
-    if (_overlay == id && _expanded == expanded) return;
+  void overlay(
+    String? id, {
+    required bool expanded,
+    bool canShowScreen = false,
+  }) {
+    if (_overlay == id &&
+        _expanded == expanded &&
+        _canShowScreen == canShowScreen) {
+      return;
+    }
     _overlay = id;
     _expanded = expanded;
+    _canShowScreen = canShowScreen;
     _schedule();
   }
 
@@ -69,10 +81,20 @@ final class ChatVisibility {
         for (final row in _rows.values)
           if (row.bubble == _expanded && row.id != selected) row.id,
     };
-    if (_sent == selected && setEquals(_previews, previews)) return;
+    final canShowScreen = _canShowScreen && _expanded && selected != null;
+    if (_sent == selected &&
+        _sentCanShowScreen == canShowScreen &&
+        setEquals(_previews, previews)) {
+      return;
+    }
     _sent = selected;
+    _sentCanShowScreen = canShowScreen;
     _previews = previews;
-    _send(conversationId: selected, previews: previews);
+    _send(
+      conversationId: selected,
+      previews: previews,
+      canShowScreen: canShowScreen,
+    );
   }
 }
 
