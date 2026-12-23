@@ -91,6 +91,7 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
         <activity
             android:name=".assistant.UnlockActivity"
+            android:launchMode="singleTop"
             android:enabled="@bool/assistant_supported"
             android:exported="false"
             android:excludeFromRecents="true"

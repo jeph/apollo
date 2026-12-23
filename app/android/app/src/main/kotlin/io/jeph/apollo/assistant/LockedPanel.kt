@@ -3,6 +3,7 @@ package io.jeph.apollo.assistant
 import android.content.Context
 import android.graphics.Typeface
 import android.view.View
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import androidx.core.view.ViewCompat
@@ -12,7 +13,7 @@ import io.jeph.apollo.R
 import io.jeph.apollo.overlay.HomeSwipeLayout
 
 private const val FONTS = "flutter_assets/assets/fonts/PlusJakartaSans"
-private const val RISE_MS = 280L
+private const val SLIDE_MS = 280L
 
 internal abstract class LockedPanel(context: Context) : HomeSwipeLayout(context) {
     private val card: View
@@ -23,6 +24,8 @@ internal abstract class LockedPanel(context: Context) : HomeSwipeLayout(context)
         // Taps beside the buttons must not reach the outside view, which closes the panel.
         card.isClickable = true
         card.isFocusable = false
+        card.alpha = 0f
+        card.doOnLayout { it.translationY = it.height.toFloat() }
         ViewCompat.setAccessibilityPaneTitle(
             card,
             context.getString(R.string.assistant_locked_title)
@@ -50,13 +53,14 @@ internal abstract class LockedPanel(context: Context) : HomeSwipeLayout(context)
             Typeface.createFromAsset(context.assets, "$FONTS-$weight.ttf")
     }
 
-    fun rise() {
-        card.alpha = 0f
-        card.doOnLayout {
-            it.translationY = it.height.toFloat()
-            it.animate().alpha(1f).translationY(0f).setDuration(RISE_MS)
-                .setInterpolator(DecelerateInterpolator()).start()
-        }
+    fun rise() = card.doOnLayout {
+        it.animate().alpha(1f).translationY(0f).setDuration(SLIDE_MS)
+            .setInterpolator(DecelerateInterpolator()).start()
+    }
+
+    fun sink(onGone: () -> Unit) = card.doOnLayout {
+        it.animate().alpha(0f).translationY(it.height.toFloat()).setDuration(SLIDE_MS)
+            .setInterpolator(AccelerateInterpolator()).withEndAction(onGone).start()
     }
 
     override fun onHomeSwipe() = onClose()

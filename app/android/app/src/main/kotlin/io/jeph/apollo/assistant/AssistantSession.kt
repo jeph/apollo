@@ -92,11 +92,11 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
     override fun onHandleScreenshot(screenshot: Bitmap?) = captures.onFrame(screenshot)
 
     override fun onBackPressed() {
-        if (lock.shown) hide() else host.sheet?.back()
+        if (lock.shown) lock.leave() else host.sheet?.back()
     }
 
     override fun onCloseSystemDialogs() {
-        if (lock.shown) hide() else host.sheet?.hide()
+        if (lock.shown) lock.leave() else host.sheet?.hide()
     }
 
     override fun onHide() {
