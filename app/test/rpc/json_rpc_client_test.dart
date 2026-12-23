@@ -100,6 +100,12 @@ Future<({json_rpc_2.Peer peer, Future<void> done})> _startFakeNoiseRpcServer({
   return (peer: peer, done: done);
 }
 
+Future<void> _until(bool Function() condition) async {
+  while (!condition()) {
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+}
+
 Map<String, Object> _hello(json_rpc_2.Parameters _) => const {
   'protocol_version': apolloProtocolVersion,
   'plugin_version': '0.1.0',
@@ -865,6 +871,8 @@ void main() {
 
         expect(requests, [
           ('rejected', 0, 2, 65),
+          ('rejected', 2, rpcAttachmentChunkBytes, 99),
+          {'rejected': manifest},
           ('one', 0, 2, 65),
           ('one', 2, rpcAttachmentChunkBytes, 99),
           {'one': manifest},
@@ -875,18 +883,21 @@ void main() {
       },
     );
 
-    test('should abandon the upload on an unexpected next offset', () async {
-      final requests = <String>[];
+    test('should fail the send on an unexpected next offset', () async {
       final gateway = await _connectChat((peer) {
         peer
-          ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
-            requests.add('chunk at ${params['offset'].asInt}');
-            return {'next_offset': 0};
-          })
-          ..registerMethod('send', (json_rpc_2.Parameters _) {
-            requests.add('send');
-            return <String, Object?>{};
-          });
+          ..registerMethod(
+            'upload_chunk',
+            (json_rpc_2.Parameters _) => {'next_offset': 1},
+          )
+          ..registerMethod(
+            'send',
+            (json_rpc_2.Parameters _) => {
+              'conversation_id': 'thread',
+              'client_message_id': 'post',
+              'deduplicated': false,
+            },
+          );
       });
 
       await expectLater(
@@ -909,8 +920,115 @@ void main() {
         ),
         throwsA(isA<ChatGatewayUnavailableException>()),
       );
-      expect(requests, ['chunk at 0']);
     });
+
+    test('should upload several chunks at once and send without waiting for '
+        'their receipts', () async {
+      const chunks = maxInFlightAttachmentChunks + 2;
+      final receipts = <Completer<Map<String, Object?>>>[];
+      final sent = Completer<void>();
+      final gateway = await _connectChat((peer) {
+        peer
+          ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
+            expect(
+              params['offset'].asInt,
+              receipts.length * rpcAttachmentChunkBytes,
+            );
+            receipts.add(Completer());
+            return receipts.last.future;
+          })
+          ..registerMethod('send', (json_rpc_2.Parameters _) {
+            sent.complete();
+            return {
+              'conversation_id': 'thread',
+              'client_message_id': 'post',
+              'deduplicated': false,
+            };
+          });
+      });
+
+      final receipt = gateway.client.sendMessage(
+        conversationId: 'thread',
+        clientMessageId: 'post',
+        text: '',
+        attachments: [
+          OutgoingAttachment(
+            name: file.name,
+            mimeType: file.mimeType,
+            bytes: Uint8List(chunks * rpcAttachmentChunkBytes),
+          ),
+        ],
+      );
+      await _until(() => receipts.length == maxInFlightAttachmentChunks);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(receipts, hasLength(maxInFlightAttachmentChunks));
+
+      void acknowledge(int index) => receipts[index].complete({
+        'next_offset': (index + 1) * rpcAttachmentChunkBytes,
+      });
+      acknowledge(0);
+      acknowledge(1);
+      await sent.future;
+      for (var index = 2; index < chunks; index++) {
+        acknowledge(index);
+      }
+
+      expect((await receipt).clientMessageId, 'post');
+    });
+
+    test(
+      'should download several chunks at once and write them in order',
+      () async {
+        const chunks = maxInFlightAttachmentChunks + 2;
+        final bytes = Uint8List.fromList([
+          for (var i = 0; i < chunks; i++)
+            ...Uint8List(rpcAttachmentChunkBytes)..first = i,
+          7,
+        ]);
+        final replies = <int, Completer<Map<String, Object?>>>{};
+        final gateway = await _connectChat((peer) {
+          peer.registerMethod(
+            'get_attachment',
+            (json_rpc_2.Parameters params) =>
+                (replies[params['offset'].asInt] = Completer()).future,
+          );
+        });
+
+        final download = gateway.client.downloadAttachment(
+          ChatAttachment(
+            id: file.id,
+            name: file.name,
+            mimeType: file.mimeType,
+            sizeBytes: bytes.length,
+          ),
+        );
+        await _until(() => replies.length == maxInFlightAttachmentChunks);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(replies, hasLength(maxInFlightAttachmentChunks));
+
+        for (var answered = 0; answered <= chunks;) {
+          final waiting = replies.entries
+              .where((entry) => !entry.value.isCompleted)
+              .toList()
+              .reversed;
+          for (final MapEntry(key: offset, :value) in waiting) {
+            final end = (offset + rpcAttachmentChunkBytes).clamp(
+              0,
+              bytes.length,
+            );
+            value.complete({
+              'data_base64': base64Encode(
+                Uint8List.sublistView(bytes, offset, end),
+              ),
+            });
+            answered++;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+
+        expect(await download, bytes);
+      },
+    );
 
     test(
       'should reject a truncated final chunk with valid base64 padding',
