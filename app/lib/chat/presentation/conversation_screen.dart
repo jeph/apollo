@@ -17,8 +17,10 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
+import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
+import 'package:apollo/chat/presentation/sidebar_reflow.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/inbox/presentation/inbox_card_view.dart';
 import 'package:apollo/shared/desktop.dart';
@@ -479,6 +481,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
+        final sidebar = SidebarLayout.maybeOf(context);
         final maxPanelHeight = compactInput
             ? availableHeight
             : math.min<double>(
@@ -487,7 +490,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
               );
         return Column(
           children: [
-            Expanded(child: _buildTimeline(rows, constraints.maxWidth)),
+            Expanded(
+              child: _buildTimeline(
+                rows,
+                sidebar == null
+                    ? constraints.maxWidth
+                    : ChatColumn.paneContentWidth(sidebar.settledPaneWidth),
+                sidebarOpen: sidebar?.open,
+              ),
+            ),
             ChatColumn(child: _buildBottomPanel(maxPanelHeight)),
           ],
         );
@@ -495,7 +506,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
-  Widget _buildTimeline(_ConversationRows rows, double width) {
+  Widget _buildTimeline(
+    _ConversationRows rows,
+    double width, {
+    required bool? sidebarOpen,
+  }) {
     final inset = ChatColumn.gutter(width) + 20;
     final key = switch (widget.timeline.firstOrNull) {
       PersistedMessageEntry(:final message) => _HistoryKey((
@@ -555,7 +570,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
       child: Stack(
         alignment: Alignment.bottomCenter,
         children: [
-          Positioned.fill(child: list),
+          Positioned.fill(
+            child: SidebarReflow(
+              sidebarOpen: sidebarOpen,
+              width: width,
+              child: list,
+            ),
+          ),
           Positioned(
             bottom: 10,
             child: ValueListenableBuilder(
@@ -729,6 +750,14 @@ final class _HistoryKey extends ValueKey<(String, bool)> {
 
 typedef _Bookmark = ({_MessageKey? message, double offset});
 
+typedef _ReadingPosition = ({
+  RenderBox message,
+  double end,
+  double height,
+  double hidden,
+  double width,
+});
+
 class _TopAlignedSliver extends SingleChildRenderObjectWidget {
   const new({required Widget sliver, super.key}) : super(child: sliver);
 
@@ -826,8 +855,7 @@ class _HistorySliver extends RenderSliverList {
 
   final ValueGetter<double> streamingOffset;
 
-  RenderBox? _anchor;
-  double? _offset;
+  _ReadingPosition? _reading;
 
   (int?, double)? restore;
 
@@ -855,9 +883,26 @@ class _HistorySliver extends RenderSliverList {
   }
 
   void keepReadingPosition() {
-    _anchor = _firstVisible;
-    if (_anchor case final anchor?) _offset = _end(anchor);
+    final message = _firstVisible;
+    if (message == null) {
+      _reading = null;
+      return;
+    }
+    final end = _end(message);
+    final viewportTop =
+        constraints.scrollOffset + constraints.remainingPaintExtent;
+    _reading = (
+      message: message,
+      end: end,
+      height: message.size.height,
+      hidden: math.max(0, end - viewportTop),
+      width: constraints.crossAxisExtent,
+    );
   }
+
+  double get _pixels => constraints.scrollOffset == 0
+      ? 0
+      : constraints.scrollOffset + constraints.precedingScrollExtent;
 
   double _restoreCorrection(int? index, double offset) {
     final last = lastChild;
@@ -870,9 +915,7 @@ class _HistorySliver extends RenderSliverList {
     }
     restore = null;
     if (index == null) return offset;
-    final pixels = scrolled == 0
-        ? 0.0
-        : scrolled + constraints.precedingScrollExtent;
+    final pixels = _pixels;
     for (var child = firstChild; child != null; child = childAfter(child)) {
       if (indexOf(child) == index) {
         return math.max(0, _end(child) + offset) - pixels;
@@ -893,12 +936,49 @@ class _HistorySliver extends RenderSliverList {
     final height = reply.size.height;
     reply.layout(constraints.asBoxConstraints(), parentUsesSize: true);
     final delta = reply.size.height - height;
-    if (_offset case final offset?) _offset = offset + delta;
+    if (_reading case final reading?) {
+      _reading = (
+        message: reading.message,
+        end: reading.end + delta,
+        height: reading.height,
+        hidden: reading.hidden,
+        width: reading.width,
+      );
+    }
     return math.max(-pixels, delta);
+  }
+
+  double _rewrapCorrection() {
+    final reading = _reading;
+    if (restore != null ||
+        reading == null ||
+        reading.message.parent != this ||
+        reading.width == constraints.crossAxisExtent) {
+      return 0;
+    }
+    _reading = null;
+
+    // SliverList can discard the message being read while it lays out the new
+    // width. Measure up to that message first so the cache follows the reader.
+    final childConstraints = constraints.asBoxConstraints();
+    var end = childScrollOffset(firstChild!)!;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      child.layout(childConstraints, parentUsesSize: true);
+      end += child.size.height;
+      if (child == reading.message) break;
+    }
+    final growth = reading.message.size.height / reading.height;
+    final moved = end - reading.end - reading.hidden * (growth - 1);
+    return math.max(-_pixels, moved);
   }
 
   @override
   void performLayout() {
+    final rewrapCorrection = _rewrapCorrection();
+    if (rewrapCorrection != 0) {
+      geometry = SliverGeometry(scrollOffsetCorrection: rewrapCorrection);
+      return;
+    }
     final replyCorrection = _replyCorrection();
     if (replyCorrection != 0) {
       geometry = SliverGeometry(scrollOffsetCorrection: replyCorrection);
@@ -912,19 +992,16 @@ class _HistorySliver extends RenderSliverList {
       }
       return;
     }
-    final anchor = _anchor;
-    final offset = _offset;
-    _anchor = null;
-    _offset = null;
-    if (anchor == null ||
-        anchor.parent != this ||
-        offset == null ||
+    final reading = _reading;
+    _reading = null;
+    if (reading == null ||
+        reading.message.parent != this ||
         geometry?.scrollOffsetCorrection != null) {
       return;
     }
-    final next = _end(anchor);
-    if (next == offset) return;
-    geometry = SliverGeometry(scrollOffsetCorrection: next - offset);
+    final moved = _end(reading.message) - reading.end;
+    if (moved == 0) return;
+    geometry = SliverGeometry(scrollOffsetCorrection: moved);
   }
 }
 

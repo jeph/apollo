@@ -13,7 +13,7 @@ class ChatMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sidebar = context.dependOnInheritedWidgetOfExactType<_Sidebar>();
+    final sidebar = SidebarLayout.maybeOf(context);
     if (sidebar?.open == true) return const SizedBox(width: 40);
     return ApolloRoundIconButton(
       tooltip: sidebar?.open == null ? 'Conversations' : 'Expand sidebar',
@@ -23,14 +23,26 @@ class ChatMenuButton extends StatelessWidget {
   }
 }
 
-class _Sidebar extends InheritedWidget {
-  const new({required this.open, required super.child});
+class SidebarLayout extends InheritedWidget {
+  const new({
+    required this.open,
+    required this.settledPaneWidth,
+    required super.child,
+    super.key,
+  });
 
   final bool? open;
+  final double settledPaneWidth;
+
+  static SidebarLayout? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SidebarLayout>();
 
   @override
-  bool updateShouldNotify(_Sidebar oldWidget) => open != oldWidget.open;
+  bool updateShouldNotify(SidebarLayout oldWidget) =>
+      open != oldWidget.open || settledPaneWidth != oldWidget.settledPaneWidth;
 }
+
+typedef _Frame = ({Rect? hinge, bool overlay, double sidebarWidth});
 
 class ChatWorkspace extends StatelessWidget {
   const new({
@@ -78,38 +90,48 @@ class ChatWorkspace extends StatelessWidget {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final phone = usesPhoneMenu(media);
-    return _Sidebar(
+    final frame = _frame(media);
+    return SidebarLayout(
       open: phone ? null : showSidebar,
+      settledPaneWidth:
+          media.size.width - _paneLeft(frame, !phone && showSidebar ? 1 : 0),
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: showSidebar ? 1 : 0),
         duration: media.disableAnimations ? Duration.zero : sidebarDuration,
         curve: Curves.easeInOutCubic,
         child: child,
         builder: (context, value, pane) =>
-            _layout(context, media, phone ? 0 : value, pane!),
+            _layout(context, media, frame, phone ? 0 : value, pane!),
       ),
     );
   }
 
+  static _Frame _frame(MediaQueryData media) {
+    final width = media.size.width;
+    final hinge = isDesktop || width < sidebarBreakpoint ? null : fold(media);
+    return (
+      hinge: hinge,
+      overlay: isDesktop && width < splitBreakpoint,
+      sidebarWidth:
+          hinge?.left ??
+          (width * 0.34).clamp(_minSidebarWidth, 328.0).clamp(0.0, width),
+    );
+  }
+
+  static double _paneLeft(_Frame frame, double value) => frame.overlay
+      ? 0
+      : frame.hinge?.right ?? (frame.sidebarWidth + _dividerWidth) * value;
+
   Widget _layout(
     BuildContext context,
     MediaQueryData media,
+    _Frame frame,
     double value,
     Widget pane,
   ) {
     final size = media.size;
-    final hinge = isDesktop || size.width < sidebarBreakpoint
-        ? null
-        : fold(media);
-    final overlay = isDesktop && size.width < splitBreakpoint;
-    final width =
-        hinge?.left ??
-        (size.width * 0.34)
-            .clamp(_minSidebarWidth, 328.0)
-            .clamp(0.0, size.width);
-    final left = overlay
-        ? 0.0
-        : hinge?.right ?? (width + _dividerWidth) * value;
+    final (:hinge, :overlay, sidebarWidth: width) = frame;
+    final left = _paneLeft(frame, value);
     final content = Rect.fromLTWH(left, 0, size.width - left, size.height);
     final colors = context.apolloColors;
     return ColoredBox(

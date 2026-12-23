@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/presentation/chat_header_icons.dart';
@@ -64,7 +66,7 @@ class ChatPane extends StatelessWidget {
         header,
         Expanded(
           child: SizedBox(
-            width: isDesktop ? double.infinity : ChatWorkspace.columnWidth,
+            width: ChatColumn.paneContentWidth(double.infinity),
             child: MediaQuery(data: column, child: child),
           ),
         ),
@@ -76,6 +78,9 @@ class ChatPane extends StatelessWidget {
 class ChatColumn extends SizedBox {
   new({required super.child, super.key})
     : super(width: isDesktop ? ChatWorkspace.columnWidth : null);
+
+  static double paneContentWidth(double paneWidth) =>
+      isDesktop ? paneWidth : math.min(paneWidth, ChatWorkspace.columnWidth);
 
   static double gutter(double width) =>
       isDesktop && width > ChatWorkspace.columnWidth

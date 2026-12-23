@@ -1031,6 +1031,155 @@ void main() {
       expect(find.text('Table for four'), findsOneWidget);
     });
 
+    group('when the sidebar moves beside an open chat', () {
+      final reply = find.byType(ApolloMarkdownBody);
+      final collapse = find.byTooltip('Collapse sidebar');
+      final expand = find.byTooltip('Expand sidebar');
+
+      Future<void> openReplies(
+        WidgetTester tester,
+        List<String> contents,
+      ) async {
+        await tester.runAsync(
+          () => stack.localStore.recordHistoryBatch([
+            for (final (index, content) in contents.indexed)
+              IncomingChatMessage(
+                conversationId: 'Lease',
+                serverMessageId: index + 1,
+                role: ChatMessageRole.assistant,
+                content: content,
+                createdAt: stack.clock.now(),
+              ),
+          ]),
+        );
+        seedThreads();
+        await launch(tester, const Size(852, 883));
+        await tap(tester, find.byKey(const ValueKey('conversation-row-Lease')));
+      }
+
+      Future<void> openReply(WidgetTester tester, String content) =>
+          openReplies(tester, [content]);
+
+      testWidgets('should wrap messages once at their final width', (
+        tester,
+      ) async {
+        await openReply(tester, 'The landlord has 28 days to reply. ' * 12);
+        final besideSidebar = tester.getSize(reply).width;
+
+        await tester.tap(collapse);
+        final widths = <double>[];
+        for (var frame = 0; frame < 5; frame++) {
+          await tester.pump(ChatWorkspace.sidebarDuration ~/ 5);
+          widths.add(tester.getSize(reply).width);
+        }
+        await tester.pumpAndSettle();
+
+        expect(widths.toSet(), {680.0});
+        expect(tester.getSize(reply).width, 680);
+        expect(besideSidebar, lessThan(680));
+      });
+
+      testWidgets('should return to the same layout when reversed midway', (
+        tester,
+      ) async {
+        await openReply(tester, 'The landlord has 28 days to reply. ' * 12);
+        await tap(tester, collapse);
+        final settled = tester.getRect(reply);
+
+        await tester.tap(expand);
+        await tester.pump();
+        await tester.pump(halfTransition);
+        final opening = tester.getRect(reply);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        final reversed = tester.getRect(reply);
+        await tester.pumpAndSettle();
+
+        expect(opening.left, greaterThan(settled.left));
+        expect(reversed.left, closeTo(opening.left, 0.01));
+        expect(tester.getRect(reply), settled);
+        expect(list, findsNothing);
+      });
+
+      testWidgets('should keep the line being read in a long reply in place', (
+        tester,
+      ) async {
+        await openReply(
+          tester,
+          [
+            for (var clause = 1; clause <= 80; clause++)
+              'Clause $clause. ${'The landlord has 28 days to reply. ' * 6}',
+          ].join('\n\n'),
+        );
+        Scrollable.of(tester.element(reply)).position.jumpTo(3000);
+        await tester.pumpAndSettle();
+        final line = find
+            .textContaining(RegExp(r'^Clause \d+\.'), findRichText: true)
+            .hitTestable()
+            .first;
+        final text = tester.widget<RichText>(line).text.toPlainText();
+        final clause = find.text(text, findRichText: true);
+        final before = tester.getTopLeft(clause).dy;
+        expect(before, lessThan(200));
+
+        await tap(tester, collapse);
+
+        expect(tester.getTopLeft(clause).dy, closeTo(before, 40));
+      });
+
+      testWidgets('should keep a long reply that has just come into view', (
+        tester,
+      ) async {
+        await openReplies(tester, [
+          'Can I sublet? ' * 300,
+          'Opening line.\n\n${'The landlord has 28 days to reply. ' * 200}',
+        ]);
+        final opening = find.text('Opening line.', findRichText: true);
+        final position = Scrollable.of(tester.element(reply.first)).position;
+        final bottom = tester.getRect(find.byType(ChatComposer)).top;
+        position.jumpTo(
+          position.pixels + bottom - 60 - tester.getTopLeft(opening).dy,
+        );
+        await tester.pumpAndSettle();
+        final before = tester.getTopLeft(opening).dy;
+        expect(before, closeTo(bottom - 60, 1));
+
+        await tap(tester, collapse);
+
+        expect(tester.getTopLeft(opening).dy, closeTo(before, 1));
+      });
+
+      testWidgets('should not scroll past the newest line', (tester) async {
+        await openReply(tester, 'The landlord has 28 days to reply. ' * 200);
+        final position = Scrollable.of(tester.element(reply)).position
+          ..jumpTo(40);
+        await tester.pumpAndSettle();
+
+        await tester.tap(collapse);
+        await tester.pump();
+
+        expect(position.pixels, greaterThanOrEqualTo(0));
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('should switch at once with reduced motion', (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        await openReply(tester, 'The landlord has 28 days to reply. ' * 12);
+
+        await tester.tap(collapse);
+        await tester.pump();
+        final switched = tester.getRect(reply);
+        await tester.pumpAndSettle();
+
+        expect(switched.width, 680);
+        expect(tester.getRect(reply), switched);
+      });
+    });
+
     testWidgets('should collapse a reopened wide sidebar on Back', (
       tester,
     ) async {
