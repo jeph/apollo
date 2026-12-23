@@ -105,6 +105,21 @@ On iPhone, choose **Share → Apollo** (under **More** if needed). Tap **Save to
 
 Tap **To** to search recent conversations or choose **New chat**. You can add a question, preview the item or remove it. Nothing goes to Hermes until you tap **Send**.
 
+### Use Apollo as the Android assistant
+
+Needs Android 12 or later.
+
+1. In Apollo, open **Settings → Assistant** and tap **Open settings**. Choose Apollo as the default digital assistant app. Android has no one-tap prompt for this.
+2. Tap **Allow** for the microphone and screen access.
+3. Tap **Download** if your language is not ready. Speech then works without the internet. On phones without on-device speech recognition, Apollo sends a voice message for Hermes to transcribe.
+
+Hold the power button, or swipe up from a bottom corner, and ask. If the power button still opens the power menu, change it in Android under **Settings → System → Gestures**. The name varies by phone.
+
+- Apollo sends your message when you pause. Tap the bubble to send it sooner, or tap the keyboard to type.
+- If you asked by voice, Apollo reads the reply aloud. Tap the bubble to interrupt. Some phones also let you talk over it.
+- Hermes can look at the app under Apollo when a question needs it, only while the assistant is open. The chat shows each look, and tapping it opens the picture. The picture goes to your model provider and stays in the chat. Turn off **Hermes can see my screen** in **Settings → Assistant** to prevent this.
+- Close the assistant and the chat floats at the edge of the screen. Tap it to return.
+
 ### Follow up while Hermes is working
 
 Send a message while Hermes is working to use its current `/busy` mode. Use `/queue` for a separate turn, or `/steer` for text guidance without stopping the current work. **Steering** lists pending messages in send order. Each moves into the chat when Hermes adds it to context.

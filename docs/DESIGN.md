@@ -651,6 +651,12 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 - Drag the collapsed stack or flick it toward either edge. The other bubbles trail behind the front one and peek out toward the edge as the stack settles with a slight rebound.
 - Hold a bubble briefly until the X slides up, then drag it onto the X or flick down. In the expanded row, dragging a chat moves and dismisses only that chat. Dismissing the collapsed stack or the Apollo launcher removes all bubbles. A dismissed stack returns the next time you open Apollo and leave it. Turn off Chat bubbles in Settings to keep it hidden. Saved chats stay in Conversations.
 
+### Assistant
+
+- Android 12 and later. Apollo can be the default assistant, with voice in both directions and a floating bubble of its own.
+- Hermes can look at the screen with the `look_at_screen` tool while the assistant is open.
+- See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
+
 ### Attachments
 
 Chat previews supported images up to 8 MiB automatically, including images sent through **Files**. Tap an image to zoom, open a larger file to preview it, or tap the download arrow to save the original.
