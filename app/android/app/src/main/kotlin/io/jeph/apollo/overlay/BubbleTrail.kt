@@ -101,18 +101,12 @@ internal open class BubbleTrail(context: Context) : View(context) {
         velocity = VelocityTracker.obtain()
     }
 
-    override fun onScreenStateChanged(screenState: Int) {
-        super.onScreenStateChanged(screenState)
-        spinner.screenChanged(screenState)
-    }
-
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
         if (isVisible) invalidate() else spinner.stop()
     }
 
     override fun onDetachedFromWindow() {
-        spinner.detached()
         reset()
         velocity.recycle()
         super.onDetachedFromWindow()

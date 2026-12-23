@@ -21,7 +21,6 @@ internal class AssistantOrb(resources: Resources) {
     } else {
         GradientOrbPainter()
     }
-    private var lastFrame = 0L
 
     var level by motion::level
     var mirrored by motion::mirrored
@@ -31,14 +30,14 @@ internal class AssistantOrb(resources: Resources) {
             if (motion.mood != value) motion.mood = value
         }
 
-    fun draw(canvas: Canvas, place: OrbPlace, now: Long, frames: FrameLoop) {
+    fun draw(canvas: Canvas, place: OrbPlace, now: Long, frames: FrameLoop, idle: OrbIdle) {
         val animate = painter.animated && frames.enabled
-        if (animate) motion.advance(now - lastFrame) else motion.jumpToMood()
-        lastFrame = now
+        motion.idle = if (frames.saving) OrbIdle.STILL else idle
+        if (animate) motion.advance(now) else motion.jumpToMood()
         val side = place.diameter / ORB_BODY_RATIO
         canvas.withTranslation(place.centerX - side / 2, place.centerY - side / 2) {
             painter.draw(this, side, motion)
         }
-        if (animate && !motion.settled) frames.next()
+        if (animate) motion.nextFrameMs?.let(frames::next)
     }
 }

@@ -1,9 +1,11 @@
 package io.jeph.apollo.assistant
 
+import android.app.KeyguardManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.graphics.withScale
 import androidx.core.os.bundleOf
+import io.jeph.apollo.assistant.orb.OrbIdle
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.overlay.ApolloApplication
@@ -76,6 +78,7 @@ internal class AssistantBubble(
 
     private fun createView(): DockedBubble {
         val orb = app.assistant.orb
+        val keyguard = requireNotNull(app.getSystemService(KeyguardManager::class.java))
         val home = DockPlace(rightEdge = chats?.rightEdge != true, START_POSITION)
         return object : DockedBubble(context) {
             init {
@@ -83,7 +86,11 @@ internal class AssistantBubble(
                 drawLeader = { canvas ->
                     val scale = 1 / density
                     val ball = OrbPlace(0f, 0f, BUBBLE_DIAMETER * size * density)
-                    canvas.withScale(scale, scale) { orb.draw(this, ball, drawingTime, frames) }
+                    val locked = keyguard.isKeyguardLocked
+                    val idle = if (locked) OrbIdle.STILL else OrbIdle.SLOSHING
+                    canvas.withScale(scale, scale) {
+                        orb.draw(this, ball, drawingTime, frames, idle)
+                    }
                 }
                 setOnClickListener { service?.showSession(bundleOf(RESUME to true), 0) }
             }

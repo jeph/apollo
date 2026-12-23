@@ -1,15 +1,12 @@
 const vertex = 'attribute vec2 at; void main() { gl_Position = vec4(at, 0., 1.); }';
 const fragment = `
 precision highp float;
-uniform float side, time, flow, swirl, listening, working, speaking, unread;
+uniform float side, time, flow, swirl, sway, listening, working, speaking, unread;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * f * (f * (f * 6. - 15.) + 10.);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
+float pool(vec2 p, vec2 center, float tightness) {
+  vec2 d = p - center;
+  return exp(-tightness * dot(d, d));
 }
-float cloud(vec2 p) { return noise(p) * .74 + noise(p * 1.9 + 7.) * .26; }
 mat2 turn(float a) { return mat2(cos(a), -sin(a), sin(a), cos(a)); }
 float melt(float a, float b, float k) {
   float h = clamp(.5 + .5 * (b - a) / k, 0., 1.);
@@ -19,21 +16,24 @@ float melt(float a, float b, float k) {
 void main() {
   vec2 p = gl_FragCoord.xy / side * 2. - 1.;
   float angle = atan(p.y, p.x);
-  float heard = listening * (.35 + .65 * noise(vec2(time * 4.2, 1.)));
-  float said = speaking * (.3 + .7 * noise(vec2(time * 5.5, 9.)));
-  float edge = .012 * sin(angle * 2. + time * 1.1) + .009 * sin(angle * 3. - time * .8)
-    + heard * (.055 * sin(angle * 2. + time * 3.1) + .04 * sin(angle * 3. - time * 4.3));
-  float radius = .6 * (1. + .015 * sin(time * 1.5) + .07 * heard + .06 * said - .05 * working);
+  float heard = listening * (.35 + .65 * (.5 + .5 * sin(time * 5.9 + 2. * sin(time * 2.3))));
+  float said = speaking * (.65 + .35 * sin(time * 8.3 + 1.9 * sin(time * 3.7)));
+  float edge = heard * (.06 * sin(angle * 2. + time * 3.1) + .045 * sin(angle * 3. - time * 4.3));
+  float radius = .6 * (1. + .07 * heard + .06 * said - .05 * working);
   float d = length(p) - radius * (1. + edge);
   vec2 drop = vec2(.53, .5) * mix(.5, 1., unread) + .015 * vec2(sin(time * 1.3), cos(time * 1.7));
   d = mix(d, melt(d, length(p - drop) - .15 * unread, .09), smoothstep(0., .1, unread));
 
   vec2 q = p / radius;
   float r = length(q);
-  q = turn(swirl + working * (1.3 - r) * 2.4) * q;
-  vec2 warp = vec2(cloud(q * .9 + flow), cloud(q * .9 - flow + 5.));
-  float a = cloud(q * .8 + warp * 2.1 + flow * .5);
-  float b = cloud(q * .95 - warp * 1.9 - flow * .4 + 11.);
+  q = turn(swirl + (sway + 2.3 * working) * (1.3 - r)) * q;
+  vec2 eye = .24 * vec2(sin(flow * 1.1 + 2.), cos(flow));
+  vec2 lean = q - eye;
+  q = eye + turn(2.6 * exp(-1.3 * dot(lean, lean))) * lean;
+  q += .12 * sin(q.yx * vec2(2.2, -2.6) + q * 1.1 + vec2(1.3, -1.7) * flow);
+  float drift = .45 * sin(flow * .4);
+  float a = pool(q, vec2(drift, .74), 3.4) + pool(q, vec2(-.3, -.76), 4.4);
+  float b = pool(q, vec2(.68, -.1), 2.3) + pool(q, vec2(-.74, drift), 3.7);
   vec3 color = mix(vec3(.33, .52, .98), vec3(.72, .49, .97), smoothstep(.24, .74, a));
   color = mix(color, vec3(.99, .71, .88), smoothstep(.4, .82, b));
   color = mix(color, vec3(.25, .17, .58), .55 * smoothstep(.6, .3, b) * smoothstep(1.1, .2, r));
@@ -53,13 +53,26 @@ void main() {
 }`;
 
 const moods = {
-  resting: { speed: .16, spin: .05 },
-  listening: { listening: 1, speed: .45, spin: .15 },
-  working: { working: 1, speed: .5, spin: 2.6 },
-  speaking: { speaking: 1, speed: .4, spin: .2 },
-  unread: { unread: 1, speed: .16, spin: .05 },
+  resting: { calm: 1, speed: .22, spin: .18 },
+  listening: { listening: 1, speed: .45, spin: .37 },
+  working: { working: 1, speed: .5, spin: 2.85 },
+  speaking: { speaking: 1, speed: .4, spin: .4 },
+  unread: { unread: 1, calm: 1, speed: .22, spin: .18 },
 };
-const channels = ['listening', 'working', 'speaking', 'unread', 'speed', 'spin'];
+const turn = 2 * Math.PI;
+// The shader multiplies time and flow by tenths only, so all its waves meet again here.
+const loop = 10 * turn;
+const pause = 8.4;
+const slosh = 2.6;
+const smooth = x => (1 - Math.cos(Math.min(1, Math.max(0, x)) * Math.PI)) / 2;
+function sloshing(time) {
+  const cycle = pause + slosh;
+  const at = Math.max(0, time % cycle - pause) / slosh;
+  const swell = smooth(at / .3) * smooth((1 - at) / .7);
+  const side = Math.floor(time / cycle) % 2 ? -1 : 1;
+  return { surge: 1.8 * swell, sway: side * .85 * swell * Math.sin(1.5 * turn * at) };
+}
+const channels = ['listening', 'working', 'speaking', 'unread', 'calm', 'speed', 'spin'];
 const glass = document.createElement('canvas');
 glass.width = glass.height = 512;
 const gl = glass.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -80,13 +93,14 @@ gl.bindAttribLocation(program, 0, 'at');
 gl.linkProgram(program);
 gl.useProgram(program);
 gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-const uniforms = Object.fromEntries(['side', 'time', 'flow', 'swirl', 'listening', 'working', 'speaking', 'unread']
+const uniforms = Object.fromEntries(['side', 'time', 'flow', 'swirl', 'sway', 'listening', 'working', 'speaking', 'unread']
   .map(name => [name, gl.getUniformLocation(program, name)]));
 const motion = new WeakMap();
 
 function drawOrbs(time, elapsed) {
+  const { surge, sway } = sloshing(time);
   document.querySelectorAll('canvas.orb').forEach(canvas => {
-    const target = { listening: 0, working: 0, speaking: 0, unread: 0, ...moods[canvas.dataset.mood] };
+    const target = { listening: 0, working: 0, speaking: 0, unread: 0, calm: 0, ...moods[canvas.dataset.mood] };
     let state = motion.get(canvas);
     if (!state) {
       state = { ...target, flow: 3, swirl: .6 };
@@ -94,14 +108,16 @@ function drawOrbs(time, elapsed) {
     }
     const ease = 1 - Math.exp(-elapsed * 7);
     channels.forEach(name => { state[name] += (target[name] - state[name]) * ease; });
-    state.flow += state.speed * elapsed;
-    state.swirl += state.spin * elapsed;
+    const step = elapsed * (1 + surge * state.calm);
+    state.flow = (state.flow + state.speed * step) % loop;
+    state.swirl = (state.swirl + state.spin * step) % turn;
     const side = Math.min(glass.width, Math.round(canvas.clientWidth * 2));
     if (!side) return;
     if (canvas.width !== side) canvas.width = canvas.height = side;
     gl.viewport(0, 0, side, side);
     gl.uniform1f(uniforms.side, side);
-    gl.uniform1f(uniforms.time, time);
+    gl.uniform1f(uniforms.time, time % loop);
+    gl.uniform1f(uniforms.sway, sway * state.calm);
     ['flow', 'swirl', 'listening', 'working', 'speaking', 'unread'].forEach(name => gl.uniform1f(uniforms[name], state[name]));
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

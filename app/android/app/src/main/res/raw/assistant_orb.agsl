@@ -3,27 +3,16 @@ uniform float bodyRatio;
 uniform float time;
 uniform float flow;
 uniform float swirl;
+uniform float sway;
 uniform float heard;
 uniform float working;
 uniform float speaking;
 uniform float unread;
 uniform float facing;
 
-float hash(float2 p) {
-    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(float2 p) {
-    float2 i = floor(p);
-    float2 f = fract(p);
-    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    float top = mix(hash(i), hash(i + float2(1.0, 0.0)), f.x);
-    float bottom = mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), f.x);
-    return mix(top, bottom, f.y);
-}
-
-float cloud(float2 p) {
-    return noise(p) * 0.74 + noise(p * 1.9 + 7.0) * 0.26;
+float pool(float2 p, float2 center, float tightness) {
+    float2 d = p - center;
+    return exp(-tightness * dot(d, d));
 }
 
 float2x2 turn(float a) {
@@ -42,11 +31,9 @@ float fall(float full, float gone, float x) {
 half4 main(float2 position) {
     float2 p = float2(position.x, side - position.y) / side * 2.0 - 1.0;
     float angle = atan(p.y, p.x);
-    float said = speaking * (0.3 + 0.7 * noise(float2(time * 5.5, 9.0)));
-    float edge = 0.012 * sin(angle * 2.0 + time * 1.1) + 0.009 * sin(angle * 3.0 - time * 0.8)
-        + heard * (0.055 * sin(angle * 2.0 + time * 3.1) + 0.04 * sin(angle * 3.0 - time * 4.3));
-    float radius = bodyRatio
-        * (1.0 + 0.015 * sin(time * 1.5) + 0.07 * heard + 0.06 * said - 0.05 * working);
+    float said = speaking * (0.65 + 0.35 * sin(time * 8.3 + 1.9 * sin(time * 3.7)));
+    float edge = heard * (0.06 * sin(angle * 2.0 + time * 3.1) + 0.045 * sin(angle * 3.0 - time * 4.3));
+    float radius = bodyRatio * (1.0 + 0.07 * heard + 0.06 * said - 0.05 * working);
     float d = length(p) - radius * (1.0 + edge);
     float2 drop = float2(0.53 * facing, 0.5) * mix(0.5, 1.0, unread)
         + 0.015 * float2(sin(time * 1.3), cos(time * 1.7));
@@ -63,10 +50,14 @@ half4 main(float2 position) {
 
     float2 q = p / radius;
     float r = length(q);
-    q = turn(swirl + working * (1.3 - r) * 2.4) * q;
-    float2 warp = float2(cloud(q * 0.9 + flow), cloud(q * 0.9 - flow + 5.0));
-    float a = cloud(q * 0.8 + warp * 2.1 + flow * 0.5);
-    float b = cloud(q * 0.95 - warp * 1.9 - flow * 0.4 + 11.0);
+    q = turn(swirl + (sway + 2.3 * working) * (1.3 - r)) * q;
+    float2 eye = 0.24 * float2(sin(flow * 1.1 + 2.0), cos(flow));
+    float2 lean = q - eye;
+    q = eye + turn(2.6 * exp(-1.3 * dot(lean, lean))) * lean;
+    q += 0.12 * sin(q.yx * float2(2.2, -2.6) + q * 1.1 + float2(1.3, -1.7) * flow);
+    float drift = 0.45 * sin(flow * 0.4);
+    float a = pool(q, float2(drift, 0.74), 3.4) + pool(q, float2(-0.3, -0.76), 4.4);
+    float b = pool(q, float2(0.68, -0.1), 2.3) + pool(q, float2(-0.74, drift), 3.7);
     float3 color = mix(float3(0.33, 0.52, 0.98), float3(0.72, 0.49, 0.97), smoothstep(0.24, 0.74, a));
     color = mix(color, float3(0.99, 0.71, 0.88), smoothstep(0.4, 0.82, b));
     color = mix(color, float3(0.25, 0.17, 0.58), 0.55 * fall(0.3, 0.6, b) * fall(0.2, 1.1, r));

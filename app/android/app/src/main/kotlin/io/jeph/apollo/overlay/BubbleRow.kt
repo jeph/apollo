@@ -187,19 +187,9 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
         invalidate()
     }
 
-    override fun onScreenStateChanged(screenState: Int) {
-        super.onScreenStateChanged(screenState)
-        spinner.screenChanged(screenState)
-    }
-
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
         if (isVisible) invalidate() else spinner.stop()
-    }
-
-    override fun onDetachedFromWindow() {
-        spinner.detached()
-        super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {

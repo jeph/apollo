@@ -14,22 +14,12 @@ internal abstract class OrbView(context: Context, attributes: AttributeSet? = nu
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        orb.draw(canvas, seat, drawingTime, frames)
-    }
-
-    override fun onScreenStateChanged(screenState: Int) {
-        super.onScreenStateChanged(screenState)
-        frames.screenChanged(screenState)
+        orb.draw(canvas, seat, drawingTime, frames, OrbIdle.ROLLING)
     }
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
         if (isVisible) invalidate() else frames.stop()
-    }
-
-    override fun onDetachedFromWindow() {
-        frames.detached()
-        super.onDetachedFromWindow()
     }
 }
 

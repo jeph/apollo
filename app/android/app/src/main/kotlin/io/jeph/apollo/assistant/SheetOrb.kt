@@ -8,6 +8,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
+import androidx.core.view.isInvisible
+import androidx.core.view.isVisible
 import io.jeph.apollo.assistant.orb.AssistantOrb
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.assistant.orb.OrbView
@@ -89,7 +91,10 @@ internal class SheetOrb(context: Context, orb: AssistantOrb, onTap: () -> Unit) 
     }
 
     private fun fade(alpha: Float, duration: Long, delay: Long = 0) {
-        view.animate().alpha(alpha).setDuration(duration).setStartDelay(delay).start()
+        if (alpha > 0f) view.isVisible = true
+        view.animate().alpha(alpha).setDuration(duration).setStartDelay(delay)
+            .withEndAction { if (alpha == 0f) view.isInvisible = true }
+            .start()
     }
 
     private fun prepareFlight(target: () -> OrbPlace, onEnd: () -> Unit) {

@@ -27,8 +27,4 @@ internal class BubbleSpinner(private val view: View, scale: Float) {
     }
 
     fun stop() = frames.stop()
-
-    fun detached() = frames.detached()
-
-    fun screenChanged(state: Int) = frames.screenChanged(state)
 }

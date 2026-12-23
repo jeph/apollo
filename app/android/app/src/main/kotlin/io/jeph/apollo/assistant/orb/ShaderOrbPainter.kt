@@ -24,6 +24,7 @@ internal class ShaderOrbPainter(resources: Resources) : OrbPainter {
         shader.setFloatUniform("time", motion.time)
         shader.setFloatUniform("flow", motion.flow)
         shader.setFloatUniform("swirl", motion.swirl)
+        shader.setFloatUniform("sway", motion.sway)
         shader.setFloatUniform("heard", motion.heard)
         shader.setFloatUniform("working", motion.working)
         shader.setFloatUniform("speaking", motion.speaking)

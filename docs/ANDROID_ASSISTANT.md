@@ -58,8 +58,8 @@ The assistant gets one animated bubble in the logo's colours. Chat bubbles keep 
 
 | Mood | Looks like | Tap |
 | --- | --- | --- |
-| Resting | Drifts slowly | Talk |
-| Listening | Moves with your voice | Send now |
+| Resting | Stays round while its colours roll slowly, with a soft slosh now and then | Talk |
+| Listening | Glows and moves with your voice | Send now |
 | Working | Swirls | Stop |
 | Speaking | Sends out ripples | Interrupt |
 | New reply | A droplet splits off | Read it |
@@ -67,7 +67,8 @@ The assistant gets one animated bubble in the logo's colours. Chat bubbles keep 
 Those taps apply inside the sheet. On the edge of the screen, a tap opens the sheet.
 
 - Android 13 and later draw the bubble with a shader. Android 12 gets a simpler one.
-- It stops moving when the screen is off, when the phone's animations are off, and after a few seconds of resting.
+- On the edge of the screen, a resting bubble stays still between sloshes, which come about every 11 seconds.
+- A resting bubble stops moving in Battery Saver. Every bubble stops when the screen is off or the phone's animations are off.
 - The assistant role allows the bubble. It needs no notification and no "Display over other apps" permission.
 
 ## Tested
@@ -81,7 +82,7 @@ Run on 2026-12-23 on Android 17 emulators, with a real Hermes, scripted model re
 | Pausing | A sentence with a 0.9-second pause arrived whole in five of six runs. One run on a busy machine lost the ending |
 | Screen | Hermes looked at Chrome in 0.2 seconds. Apollo was not in the picture. An app that blocks screenshots was reported as blocked |
 | Locked phone | No chat, microphone or screen capture was available before unlocking |
-| Animation | Recordings ran at about 60 frames per second. In 10 openings in a row the sheet followed the same smooth curve. The first opening after installing Apollo stuttered briefly. The bubble drew nothing while resting |
+| Animation | Recordings ran at about 60 frames per second. In 10 openings in a row the sheet followed the same smooth curve. The first opening after installing Apollo stuttered briefly. At rest, the bubble drew about 480 frames a minute on the edge of the screen and 1,280 in the open sheet. It drew none in Battery Saver |
 
 ## How Android behaves
 

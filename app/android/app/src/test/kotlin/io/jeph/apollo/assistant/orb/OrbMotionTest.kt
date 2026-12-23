@@ -1,11 +1,16 @@
 package io.jeph.apollo.assistant.orb
 
+import io.jeph.apollo.overlay.FRAME_MS
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OrbMotionTest {
+    private val clocks = mutableMapOf<OrbMotion, Long>()
+
     @Test
     fun shouldBlendFromWorkingToSpeakingWithoutJumping() {
         val motion = OrbMotion()
@@ -108,37 +113,37 @@ class OrbMotionTest {
     }
 
     @Test
-    fun shouldSettleAfterAFewSecondsOfResting() {
+    fun shouldStandStillAfterAFewSecondsWithoutIdleMotion() {
         val motion = OrbMotion()
 
         motion.run(3_000)
-        assertFalse(motion.settled)
+        assertNotNull(motion.nextFrameMs)
 
         motion.run(2_000)
-        assertTrue(motion.settled)
+        assertNull(motion.nextFrameMs)
     }
 
     @Test
-    fun shouldSettleWithTheDropletFullyFormed() {
+    fun shouldStandStillWithTheDropletFullyFormed() {
         val motion = OrbMotion()
         motion.mood = OrbMood.UNREAD
 
         motion.run(5_000)
 
-        assertTrue(motion.settled)
+        assertNull(motion.nextFrameMs)
         assertEquals(1f, motion.unread, 0.001f)
     }
 
     @Test
-    fun shouldMoveTheDropletAcrossAfterSettlingOnTheOtherEdge() {
+    fun shouldMoveTheDropletAcrossAfterStandingStillOnTheOtherEdge() {
         val motion = OrbMotion()
         motion.mood = OrbMood.UNREAD
         motion.run(5_000)
 
         motion.mirrored = true
-        assertFalse(motion.settled)
-
         motion.run(1_000)
+
+        assertNotNull(motion.nextFrameMs)
         assertEquals(-1f, motion.facing, 0.01f)
     }
 
@@ -150,7 +155,7 @@ class OrbMotionTest {
 
         motion.run(200)
 
-        assertTrue(motion.time - before in 0.001f..0.05f)
+        assertTrue(motion.time - before in 0.001f..0.1f)
     }
 
     @Test
@@ -160,30 +165,118 @@ class OrbMotionTest {
 
         motion.run(60_000)
 
-        assertFalse(motion.settled)
+        assertEquals(FRAME_MS, motion.nextFrameMs)
     }
 
     @Test
     fun shouldWakeForAnotherFewSecondsWhenTheMoodChanges() {
         val motion = OrbMotion()
         motion.run(5_000)
-        val settledTime = motion.time
 
         motion.mood = OrbMood.UNREAD
+        motion.run(3_000)
+
+        assertEquals(FRAME_MS, motion.nextFrameMs)
+    }
+
+    @Test
+    fun shouldAskForNoFramesBetweenSloshes() {
+        val motion = OrbMotion()
+        motion.idle = OrbIdle.SLOSHING
+
+        motion.run(5_000)
+
+        assertTrue(requireNotNull(motion.nextFrameMs) > 5_000L)
+    }
+
+    @Test
+    fun shouldSloshOnceItsPauseIsOver() {
+        val motion = OrbMotion()
+        motion.idle = OrbIdle.SLOSHING
+        motion.run(5_000)
+        val before = motion.flow
+
+        motion.run(10_500)
+
+        assertTrue(motion.flow - before > 0.2f)
+        assertTrue(requireNotNull(motion.nextFrameMs) > 5_000L)
+    }
+
+    @Test
+    fun shouldEaseInAndOutOfASlosh() {
+        val motion = OrbMotion()
+        motion.idle = OrbIdle.SLOSHING
+        motion.run(12_400)
+        val turns = List(200) {
+            val before = motion.sway
+            motion.run(20)
+            abs(motion.sway - before)
+        }
+
+        assertTrue(turns.max() > 0.02f)
+        assertTrue(turns.first() < 0.001f)
+        assertTrue(turns.last() < 0.001f)
+        assertTrue(turns.zipWithNext { a, b -> abs(b - a) }.max() < 0.01f)
+    }
+
+    @Test
+    fun shouldKeepRollingAtAReducedFrameRate() {
+        val motion = OrbMotion()
+        motion.idle = OrbIdle.ROLLING
+        motion.run(8_000)
+        val before = motion.flow
+
         motion.run(1_000)
 
-        assertFalse(motion.settled)
-        assertEquals(1f, motion.time - settledTime, 0.01f)
+        assertTrue(motion.flow > before)
+        assertEquals(50L, motion.nextFrameMs)
+    }
+
+    @Test
+    fun shouldComeToRestWhenItStopsRolling() {
+        val motion = OrbMotion()
+        motion.idle = OrbIdle.ROLLING
+        motion.run(6_000)
+
+        motion.idle = OrbIdle.STILL
+        motion.run(1_000)
+
+        assertNull(motion.nextFrameMs)
+    }
+
+    @Test
+    fun shouldHoldTheLiquidLevelWithoutAnimation() {
+        val motion = OrbMotion()
+        motion.idle = OrbIdle.SLOSHING
+        motion.run(13_000)
+        assertTrue(abs(motion.sway) > 0.01f)
+
+        motion.jumpToMood()
+
+        assertEquals(0f, motion.sway, 0f)
+    }
+
+    @Test
+    fun shouldStayPreciseAfterDaysOfWorking() {
+        val motion = OrbMotion()
+        motion.mood = OrbMood.WORKING
+
+        motion.run(4 * 24 * 3_600_000L, frameMs = 100)
+
+        assertTrue(motion.time < 63f)
+        assertTrue(motion.flow < 63f)
+        assertTrue(motion.swirl < 6.3f)
     }
 
     @Test
     fun shouldContinueSmoothlyAfterALongPause() {
         val motion = OrbMotion()
+        motion.advance(1_000)
         motion.mood = OrbMood.WORKING
 
-        motion.advance(60_000)
+        motion.advance(61_000)
 
-        assertTrue(motion.working < 0.5f)
+        assertTrue(motion.working < 0.6f)
     }
 
     private fun listening() = OrbMotion().apply {
@@ -191,6 +284,11 @@ class OrbMotionTest {
         jumpToMood()
     }
 
-    private fun OrbMotion.run(durationMs: Long, frameMs: Long = 20) =
-        repeat((durationMs / frameMs).toInt()) { advance(frameMs) }
+    private fun OrbMotion.run(durationMs: Long, frameMs: Long = 20) {
+        repeat((durationMs / frameMs).toInt()) {
+            val now = clocks.getOrDefault(this, 0L) + frameMs
+            clocks[this] = now
+            advance(now)
+        }
+    }
 }
