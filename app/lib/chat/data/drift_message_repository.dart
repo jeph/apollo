@@ -95,29 +95,53 @@ final class DriftMessageRepository implements MessageRepository {
   Future<List<ChatMessage>> listPage(
     String conversationId, {
     int? beforeServerMessageId,
+    int? afterServerMessageId,
     int limit = defaultMessagePageSize,
   }) async {
     final validatedId = validateConversationId(conversationId);
     if (limit <= 0) {
       throw ArgumentError.value(limit, 'limit', 'must be positive');
     }
+    if (beforeServerMessageId != null && afterServerMessageId != null) {
+      throw ArgumentError(
+        'beforeServerMessageId and afterServerMessageId '
+        'cannot be used together',
+      );
+    }
+    final readsForward = afterServerMessageId != null;
     final query = _db.select(_db.messagesTable)
-      ..where((table) {
-        final inConversation = table.conversationId.equals(validatedId);
-        final hasServerId = table.serverMessageId.isNotNull();
-        if (beforeServerMessageId == null) {
-          return inConversation & hasServerId;
-        }
-        return inConversation &
-            hasServerId &
-            table.serverMessageId.isSmallerThanValue(beforeServerMessageId);
-      })
-      ..orderBy([(table) => OrderingTerm.desc(table.serverMessageId)])
+      ..where(
+        (table) => Expression.and([
+          table.conversationId.equals(validatedId),
+          table.serverMessageId.isNotNull(),
+          if (beforeServerMessageId != null)
+            table.serverMessageId.isSmallerThanValue(beforeServerMessageId),
+          if (afterServerMessageId != null)
+            table.serverMessageId.isBiggerThanValue(afterServerMessageId),
+        ]),
+      )
+      ..orderBy([
+        (table) => OrderingTerm(
+          expression: table.serverMessageId,
+          mode: readsForward ? OrderingMode.asc : OrderingMode.desc,
+        ),
+      ])
       ..limit(limit);
     return await _db.transaction(() async {
-      final descendingRows = await query.get();
-      return await _withSteps(descendingRows.reversed);
+      final rows = await query.get();
+      return await _withSteps(readsForward ? rows : rows.reversed);
     });
+  }
+
+  @override
+  Future<int?> oldestServerMessageId(String conversationId) {
+    final validatedId = validateConversationId(conversationId);
+    final messages = _db.messagesTable;
+    final oldestId = messages.serverMessageId.min();
+    final query = _db.selectOnly(messages)
+      ..addColumns([oldestId])
+      ..where(messages.conversationId.equals(validatedId));
+    return query.map((row) => row.read(oldestId)).getSingle();
   }
 
   @override

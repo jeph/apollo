@@ -43,8 +43,11 @@ abstract interface class MessageRepository {
   Future<List<ChatMessage>> listPage(
     String conversationId, {
     int? beforeServerMessageId,
+    int? afterServerMessageId,
     int limit = defaultMessagePageSize,
   });
+
+  Future<int?> oldestServerMessageId(String conversationId);
 
   Future<List<MessageMatch>> search(String query);
 

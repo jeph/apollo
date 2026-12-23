@@ -304,6 +304,170 @@ void main() {
       expect(oldestPage.map((m) => m.serverMessageId), equals([1]));
     });
 
+    group('reading saved history forward', () {
+      IncomingChatMessage incoming(
+        int? id, {
+        String conversationId = 'trip',
+        int? sentAt,
+        List<ActivityStep> steps = const [],
+        List<ChatAttachment> attachments = const [],
+      }) => IncomingChatMessage(
+        conversationId: conversationId,
+        serverMessageId: id,
+        role: ChatMessageRole.assistant,
+        content: 'Reply $id',
+        createdAt: _utc(sentAt ?? id!),
+        steps: steps,
+        attachments: attachments,
+      );
+
+      test('should return the messages closest after the cursor, oldest first, '
+          'with their steps and attachments', () async {
+        final steps = [
+          ActivityStep(
+            stepId: 'tool-1',
+            kind: ActivityStepKind.tool,
+            status: ActivityStepStatus.completed,
+            timestamp: _utc(29),
+            durationMs: 1200,
+            toolName: 'web_search',
+            result: '{"total":2}',
+          ),
+        ];
+        const attachments = [
+          ChatAttachment(
+            id: '0123456789abcdef0123456789abcdef',
+            name: 'route.png',
+            mimeType: 'image/png',
+            sizeBytes: 42,
+          ),
+        ];
+        await messages.upsertAll([incoming(50), incoming(40)]);
+        final third = await messages.upsert(
+          incoming(30, steps: steps, attachments: attachments),
+        );
+        final second = await messages.upsert(incoming(20));
+        await messages.upsert(incoming(10));
+
+        final page = await messages.listPage(
+          'trip',
+          afterServerMessageId: 10,
+          limit: 2,
+        );
+
+        expect(page, [
+          ChatMessage(
+            localId: second.localId,
+            conversationId: 'trip',
+            serverMessageId: 20,
+            role: ChatMessageRole.assistant,
+            content: 'Reply 20',
+            createdAt: _utc(20),
+          ),
+          ChatMessage(
+            localId: third.localId,
+            conversationId: 'trip',
+            serverMessageId: 30,
+            role: ChatMessageRole.assistant,
+            content: 'Reply 30',
+            createdAt: _utc(30),
+            steps: steps,
+            attachments: attachments,
+          ),
+        ]);
+      });
+
+      test('should return a short page when fewer messages remain', () async {
+        await messages.upsertAll([incoming(10), incoming(20), incoming(30)]);
+
+        final page = await messages.listPage(
+          'trip',
+          afterServerMessageId: 10,
+          limit: 3,
+        );
+
+        expect(page.map((message) => message.serverMessageId), [20, 30]);
+      });
+
+      test('should return an empty page after the newest message', () async {
+        await messages.upsertAll([incoming(10), incoming(20)]);
+
+        final page = await messages.listPage('trip', afterServerMessageId: 20);
+
+        expect(page, isEmpty);
+      });
+
+      test('should leave out messages from other chats', () async {
+        await messages.upsertAll([
+          incoming(10),
+          incoming(20, conversationId: 'work'),
+          incoming(30),
+        ]);
+
+        final page = await messages.listPage('trip', afterServerMessageId: 10);
+
+        expect(page.map((message) => message.serverMessageId), [30]);
+      });
+
+      test('should leave out messages Hermes has not recorded', () async {
+        await messages.upsertAll([
+          incoming(10),
+          incoming(null, sentAt: 15),
+          incoming(20),
+          incoming(null, sentAt: 25),
+        ]);
+
+        final page = await messages.listPage('trip', afterServerMessageId: 10);
+
+        expect(page.map((message) => message.serverMessageId), [20]);
+      });
+
+      test('should reject a cursor in both directions', () async {
+        await expectLater(
+          messages.listPage(
+            'trip',
+            beforeServerMessageId: 30,
+            afterServerMessageId: 10,
+          ),
+          throwsArgumentError,
+        );
+      });
+    });
+
+    group('oldest saved message', () {
+      IncomingChatMessage incoming(int? id, {String conversationId = 'trip'}) =>
+          IncomingChatMessage(
+            conversationId: conversationId,
+            serverMessageId: id,
+            role: ChatMessageRole.user,
+            content: 'Hello',
+            createdAt: _utc(5),
+          );
+
+      test('should be the lowest server ID saved for the chat', () async {
+        await messages.upsertAll([
+          incoming(30),
+          incoming(20),
+          incoming(null),
+          incoming(10, conversationId: 'work'),
+        ]);
+
+        expect(await messages.oldestServerMessageId('trip'), 20);
+      });
+
+      test('should be null when the chat has nothing saved', () async {
+        await messages.upsert(incoming(10, conversationId: 'work'));
+
+        expect(await messages.oldestServerMessageId('trip'), isNull);
+      });
+
+      test('should be null when Hermes has recorded nothing yet', () async {
+        await messages.upsert(incoming(null));
+
+        expect(await messages.oldestServerMessageId('trip'), isNull);
+      });
+    });
+
     test('should replace a server ID range and truncate after undo while '
         'preserving the shared read position', () async {
       await messages.upsertAll([
