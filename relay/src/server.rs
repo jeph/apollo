@@ -1,4 +1,5 @@
 use std::io;
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -67,7 +68,7 @@ where
                 Ok(HttpOutcome::Timeout) => http_timeouts += 1,
                 Ok(HttpOutcome::Failed) | Err(_) => http_errors += 1,
             },
-            incoming = listener.accept() => {
+            incoming = accept(&listener) => {
                 let (stream, address) = match incoming {
                     Ok(incoming) => incoming,
                     Err(error) => {
@@ -86,6 +87,14 @@ where
     while tasks.join_next().await.is_some() {}
     admission.report(http_timeouts, http_errors);
     Ok(())
+}
+
+async fn accept(listener: &TcpListener) -> io::Result<(TcpStream, SocketAddr)> {
+    let (stream, address) = listener.accept().await?;
+    if let Err(error) = stream.set_nodelay(true) {
+        tracing::debug!(%error, "failed to disable packet coalescing");
+    }
+    Ok((stream, address))
 }
 
 enum HttpOutcome {
@@ -168,7 +177,7 @@ mod server_lifecycle {
     use tokio::sync::oneshot;
     use tokio::time;
 
-    use super::{build_router, serve};
+    use super::{accept, build_router, serve};
     use crate::admission::Limits;
     use crate::health::domain::StaticHealthReporter;
     use crate::health::http;
@@ -222,6 +231,18 @@ mod server_lifecycle {
         );
         stop.send(()).map_err(|()| "server stopped unexpectedly")?;
         server.await??;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn should_send_small_frames_without_waiting_for_acknowledgements()
+    -> Result<(), Box<dyn Error>> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let _client = TcpStream::connect(listener.local_addr()?).await?;
+
+        let (accepted, _) = accept(&listener).await?;
+
+        assert!(accepted.nodelay()?);
         Ok(())
     }
 
