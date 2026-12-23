@@ -110,5 +110,8 @@ abstract interface class ApolloRpcClientFactory {
 }
 
 abstract interface class WebSocketTransportConnector {
-  Future<BinaryTransportChannel> connect(Uri uri);
+  Future<BinaryTransportChannel> connect(
+    Uri uri, {
+    required Uint8List handshake,
+  });
 }

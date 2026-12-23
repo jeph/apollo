@@ -67,8 +67,13 @@ void main() {
   group('WebSocketBinaryChannel and WebSocketChannelConnector', () {
     test('should send and receive binary frames and close cleanly', () async {
       final fakeWs = _FakeWebSocketChannel();
-      final connector = WebSocketChannelConnector(opener: (_) => fakeWs);
-      final channel = await connector.connect(Uri.parse('ws://127.0.0.1:8080'));
+      final connector = WebSocketChannelConnector(
+        opener: (_, {headers = const {}}) => fakeWs,
+      );
+      final channel = await connector.connect(
+        Uri.parse('ws://127.0.0.1:8080'),
+        handshake: Uint8List(1),
+      );
 
       final outbound = Uint8List.fromList([1, 2, 3]);
       await channel.sendBytes(outbound);
@@ -84,6 +89,25 @@ void main() {
 
       await channel.close();
       expect(fakeWs.fakeSink.closed, isTrue);
+    });
+
+    test('should send the handshake with the connection request', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final request = server.first.then((request) async {
+        await WebSocketTransformer.upgrade(request);
+        return request;
+      });
+
+      final channel = await WebSocketChannelConnector().connect(
+        Uri.parse('ws://127.0.0.1:${server.port}/v2/app/mbx?device_id=dev'),
+        handshake: Uint8List.fromList([0xfb, 0xff, 0x01, 0x02]),
+      );
+
+      final received = await request;
+      expect(received.headers.value('authorization'), 'Noise -_8BAg');
+      expect(received.uri.toString(), '/v2/app/mbx?device_id=dev');
+      await channel.close();
+      await server.close(force: true);
     });
 
     test('should reject unexpected text frames on binary channel', () async {
@@ -104,10 +128,15 @@ void main() {
         final fakeWs = _FakeWebSocketChannel(
           ready: Future<void>.error(WebSocketChannelException('refused')),
         );
-        final connector = WebSocketChannelConnector(opener: (_) => fakeWs);
+        final connector = WebSocketChannelConnector(
+          opener: (_, {headers = const {}}) => fakeWs,
+        );
 
         await expectLater(
-          connector.connect(Uri.parse('ws://127.0.0.1:8080')),
+          connector.connect(
+            Uri.parse('ws://127.0.0.1:8080'),
+            handshake: Uint8List(1),
+          ),
           throwsA(isA<RpcTransportException>()),
         );
         expect(fakeWs.fakeSink.closed, isTrue);
@@ -126,7 +155,10 @@ void main() {
 
       await expectLater(
         connector
-            .connect(Uri.parse('ws://127.0.0.1:$unusedPort/v1/app/mbx'))
+            .connect(
+              Uri.parse('ws://127.0.0.1:$unusedPort/v2/app/mbx'),
+              handshake: Uint8List(1),
+            )
             .timeout(const Duration(seconds: 3)),
         throwsA(isA<RpcTransportException>()),
       );

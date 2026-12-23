@@ -321,13 +321,14 @@ void main() {
           ),
         );
 
+        final handshake = await InitiatorHandshake.start(
+          cipher: initCipher,
+          compressor: const ZlibMessageCompressor(),
+          initialPayload: Uint8List.fromList(utf8.encode('client-hello')),
+        );
+        await initTransport.sendBytes(handshake.firstMessage);
         final (initResult, responder) = await (
-          performInitiatorHandshake(
-            transport: initTransport,
-            cipher: initCipher,
-            compressor: const ZlibMessageCompressor(),
-            initialPayload: Uint8List.fromList(utf8.encode('client-hello')),
-          ),
+          handshake.complete(initTransport),
           performResponderHandshake(
             transport: respTransport,
             cipher: respCipher,

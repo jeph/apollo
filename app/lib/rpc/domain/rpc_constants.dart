@@ -3,7 +3,7 @@ const lastProtocolVersionWithoutHandshakeHello = 2;
 const int rpcAttachmentChunkBytes = 256 * 1024;
 const maxInFlightAttachmentChunks = 4;
 
-const relayAppPathPrefix = '/v1/app';
+const relayAppPathPrefix = '/v2/app';
 const relayDeviceIdQueryParam = 'device_id';
 const relayChallengeIdQueryParam = 'challenge_id';
 const defaultRelayConnectTimeout = Duration(seconds: 10);

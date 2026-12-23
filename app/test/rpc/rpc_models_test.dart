@@ -17,7 +17,7 @@ void main() {
         target.toWebSocketUri(),
         equals(
           Uri.parse(
-            'wss://relay.example.com/apollo/v1/app/mbx-123?device_id=dev-456',
+            'wss://relay.example.com/apollo/v2/app/mbx-123?device_id=dev-456',
           ),
         ),
       );
@@ -34,7 +34,7 @@ void main() {
         target.toWebSocketUri(),
         equals(
           Uri.parse(
-            'ws://127.0.0.1:8080/v1/app/mbx-local'
+            'ws://127.0.0.1:8080/v2/app/mbx-local'
             '?challenge_id=q83vEjRWeJCrze8SNFZ4kA',
           ),
         ),

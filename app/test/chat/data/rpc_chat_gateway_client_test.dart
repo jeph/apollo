@@ -24,7 +24,10 @@ final class _FakeConnector implements WebSocketTransportConnector {
   final Future<BinaryTransportChannel> Function(Uri uri) _connect;
 
   @override
-  Future<BinaryTransportChannel> connect(Uri uri) => _connect(uri);
+  Future<BinaryTransportChannel> connect(
+    Uri uri, {
+    required Uint8List handshake,
+  }) => _connect(uri);
 }
 
 ChatGatewayTarget _buildGatewayTarget(Uint8List publicKey) {

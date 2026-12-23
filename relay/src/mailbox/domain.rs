@@ -13,8 +13,7 @@ pub const MAX_IDENTIFIER_LEN: usize = 128;
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub const DEFAULT_MAX_PENDING_SESSIONS_PER_MAILBOX: usize = 8;
 pub const DEFAULT_CONTROL_CHANNEL_CAPACITY: usize = 64;
-pub const DEFAULT_MAX_EARLY_APP_FRAMES: usize = 16;
-pub const DEFAULT_MAX_EARLY_APP_BYTES: usize = 256 * 1024;
+pub const MAX_APP_HANDSHAKE_BYTES: usize = 1024;
 pub const DEFAULT_MAX_CONTROL_MESSAGE_BYTES: usize = 64 * 1024;
 pub const DEFAULT_MAX_DATA_MESSAGE_BYTES: usize = 65_535;
 
@@ -31,8 +30,6 @@ pub struct MailboxConfig {
     pub max_sessions_per_mailbox: usize,
     pub max_pending_sessions_per_mailbox: usize,
     pub control_channel_capacity: usize,
-    pub max_early_app_frames: usize,
-    pub max_early_app_bytes: usize,
     pub max_control_message_bytes: usize,
     pub max_data_message_bytes: usize,
 }
@@ -48,8 +45,6 @@ impl Default for MailboxConfig {
             max_sessions_per_mailbox: 16,
             max_pending_sessions_per_mailbox: DEFAULT_MAX_PENDING_SESSIONS_PER_MAILBOX,
             control_channel_capacity: DEFAULT_CONTROL_CHANNEL_CAPACITY,
-            max_early_app_frames: DEFAULT_MAX_EARLY_APP_FRAMES,
-            max_early_app_bytes: DEFAULT_MAX_EARLY_APP_BYTES,
             max_control_message_bytes: DEFAULT_MAX_CONTROL_MESSAGE_BYTES,
             max_data_message_bytes: DEFAULT_MAX_DATA_MESSAGE_BYTES,
         }

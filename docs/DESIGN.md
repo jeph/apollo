@@ -275,8 +275,9 @@ Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told whe
 - The plugin has a permanent key pair. The app learns the public key from the pairing code (QR or pasted) and accepts no other.
 - A secret is mixed into every handshake: a one-time pairing secret from the pairing code on the first connection, and the phone's own secret on every later one. A caller without it is refused.
 - Every connection uses fresh keys, agreed with X25519. Each message is then encrypted with ChaCha20-Poly1305 and a counter.
-- This provides confidentiality, integrity, replay protection and forward secrecy. The handshake takes one round trip.
-- The app's `hello` and its reply travel inside the two handshake messages, which saves a round trip on every connection. The app's handshake message has neither replay protection nor forward secrecy, so it carries only the protocol version and nothing that changes state.
+- This provides confidentiality, integrity, replay protection and forward secrecy.
+- The app's handshake message travels in the request that opens the WebSocket, so the handshake adds no round trip of its own.
+- The app's `hello` and its reply travel inside the two handshake messages, which saves a round trip on every connection. The app's handshake message has neither replay protection nor forward secrecy, so it carries only the protocol version. Someone who replays one can open a session but cannot read it or call anything.
 - No cryptography of our own design: the protocol is a published standard, and the key exchange, cipher and hashing come from libraries.
 
 | Job | Library |
@@ -337,7 +338,9 @@ Why the app's handshake is written by us:
 **Routing.**
 
 - The mailbox ID is derived from the plugin's public key.
-- The app connects to the relay's address with the mailbox ID in the URL and exactly one identifier in the query: its device ID, or the challenge ID while pairing. The relay refuses anything else before the WebSocket upgrade and joins the rest to the plugin registered under that mailbox ID.
+- The app connects to `/v2/app/` followed by the mailbox ID. The query holds exactly one identifier: its device ID, or the challenge ID while pairing. The `Authorization` header holds `Noise` and the app's handshake message in base64url. The relay refuses anything else before the WebSocket upgrade and joins the rest to the plugin registered under that mailbox ID.
+- The relay passes the handshake message to the plugin as the first frame. The app has nothing else to send until the reply arrives, so the relay closes an app that sends a frame before the plugin has connected.
+- Not chosen: the handshake message in the URL. Proxies often log URLs, and a logged message could be replayed to take up a phone's sessions. Caddy redacts `Authorization` in its logs and nginx leaves it out by default.
 - The relay needs one DNS record and port 443. Stock Caddy passes the connections to the relay on the same machine.
 
 **Plugin-to-relay link.**

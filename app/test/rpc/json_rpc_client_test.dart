@@ -56,8 +56,12 @@ final class _FakeConnector implements WebSocketTransportConnector {
   Uri? connectedUri;
 
   @override
-  Future<BinaryTransportChannel> connect(Uri uri) async {
+  Future<BinaryTransportChannel> connect(
+    Uri uri, {
+    required Uint8List handshake,
+  }) async {
     connectedUri = uri;
+    await _channel.sendBytes(handshake);
     return _channel;
   }
 }
@@ -68,9 +72,13 @@ final class _ServerConnector implements WebSocketTransportConnector {
   final void Function(BinaryTransportChannel server) _serve;
 
   @override
-  Future<BinaryTransportChannel> connect(Uri uri) async {
+  Future<BinaryTransportChannel> connect(
+    Uri uri, {
+    required Uint8List handshake,
+  }) async {
     final (client, server) = makeChannelPair();
     _serve(server);
+    await client.sendBytes(handshake);
     return client;
   }
 }
@@ -1249,7 +1257,7 @@ void main() {
       expect(
         connector.connectedUri,
         Uri.parse(
-          'wss://relay.example.com/base/v1/app/paired-mailbox'
+          'wss://relay.example.com/base/v2/app/paired-mailbox'
           '?device_id=old-device',
         ),
       );
@@ -1680,7 +1688,7 @@ void main() {
         expect(
           connector.connectedUri,
           equals(
-            Uri.parse('wss://relay.example.com/v1/app/mbx-abc?device_id=dev-1'),
+            Uri.parse('wss://relay.example.com/v2/app/mbx-abc?device_id=dev-1'),
           ),
         );
         expect(

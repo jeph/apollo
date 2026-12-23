@@ -17,9 +17,12 @@ use axum::extract::ws::WebSocket;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
+use axum::http::header::AUTHORIZATION;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::get;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use futures_util::stream::FuturesUnordered;
 use futures_util::stream::SplitSink;
 use futures_util::stream::SplitStream;
@@ -35,6 +38,7 @@ use crate::mailbox::control_rpc::ControlAction;
 use crate::mailbox::domain::AppIdentity;
 use crate::mailbox::domain::AppSessionError;
 use crate::mailbox::domain::DeviceId;
+use crate::mailbox::domain::MAX_APP_HANDSHAKE_BYTES;
 use crate::mailbox::domain::MailboxConfig;
 use crate::mailbox::domain::MailboxId;
 use crate::mailbox::domain::MailboxRegistry;
@@ -59,9 +63,10 @@ pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(20);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 const CLOSE_CODE_AUTHENTICATION_FAILED: u16 = 1008;
 const MAX_CONCURRENT_PUSHES: usize = 64;
+const HANDSHAKE_SCHEME: &str = "Noise ";
 
+pub const CLOSE_CODE_PROTOCOL_ERROR: u16 = 1002;
 pub const CLOSE_CODE_UNSUPPORTED_DATA: u16 = 1003;
-pub const CLOSE_CODE_MESSAGE_TOO_BIG: u16 = 1009;
 pub const CLOSE_CODE_APP_REFUSED: u16 = 4403;
 pub const CLOSE_CODE_PLUGIN_OFFLINE: u16 = 4404;
 pub const CLOSE_CODE_PLUGIN_CONNECT_TIMEOUT: u16 = 4408;
@@ -105,7 +110,7 @@ pub(super) enum RelayClose {
     ControlBackpressure,
     UnsupportedDataFrame,
     UnsupportedControlFrame,
-    EarlyBufferExceeded,
+    PrematureFrame,
     AppRefused,
     PluginOffline,
     PluginConnectTimeout,
@@ -123,7 +128,7 @@ impl RelayClose {
             Self::AuthenticationFailed => CLOSE_CODE_AUTHENTICATION_FAILED,
             Self::Unresponsive => 1001,
             Self::ControlBackpressure => 1013,
-            Self::EarlyBufferExceeded => CLOSE_CODE_MESSAGE_TOO_BIG,
+            Self::PrematureFrame => CLOSE_CODE_PROTOCOL_ERROR,
             Self::AppRefused => CLOSE_CODE_APP_REFUSED,
             Self::PluginOffline => CLOSE_CODE_PLUGIN_OFFLINE,
             Self::PluginConnectTimeout => CLOSE_CODE_PLUGIN_CONNECT_TIMEOUT,
@@ -143,7 +148,7 @@ impl RelayClose {
             Self::Unresponsive => "heartbeat timeout",
             Self::SessionLimit => "mailbox session limit reached",
             Self::ControlBackpressure => "control queue full",
-            Self::EarlyBufferExceeded => "early message buffer exceeded",
+            Self::PrematureFrame => "frame sent before the handshake reply",
             Self::AppRefused => "plugin refused the connection",
             Self::PluginOffline => "plugin not registered",
             Self::PluginConnectTimeout => "plugin did not connect in time",
@@ -163,36 +168,9 @@ impl RelayClose {
 
 #[derive(Debug)]
 enum RendezvousOutcome {
-    Paired {
-        plugin_socket: Box<WebSocket>,
-        early_frames: Vec<Bytes>,
-    },
+    Paired(Box<WebSocket>),
     CloseApp(RelayClose),
     AppDisconnected,
-}
-
-#[derive(Debug, Default)]
-struct EarlyFrameBuffer {
-    frames: Vec<Bytes>,
-    total_bytes: usize,
-}
-
-impl EarlyFrameBuffer {
-    fn try_push(&mut self, payload: Bytes, config: MailboxConfig) -> Result<(), RelayClose> {
-        let next_bytes = self.total_bytes.saturating_add(payload.len());
-        if self.frames.len() >= config.max_early_app_frames
-            || next_bytes > config.max_early_app_bytes
-        {
-            return Err(RelayClose::EarlyBufferExceeded);
-        }
-        self.total_bytes = next_bytes;
-        self.frames.push(payload);
-        Ok(())
-    }
-
-    fn into_frames(self) -> Vec<Bytes> {
-        self.frames
-    }
 }
 
 #[derive(Debug)]
@@ -403,7 +381,7 @@ pub fn router(registry: Arc<MailboxRegistry<WebSocket>>, push: Option<PushServic
             get(upgrade_plugin_control).with_state(control),
         )
         .route("/v2/plugin/data", get(upgrade_plugin_data))
-        .route("/v1/app/{mailbox_id}", get(upgrade_app_data))
+        .route("/v2/app/{mailbox_id}", get(upgrade_app_data))
         .with_state(registry)
 }
 
@@ -476,6 +454,9 @@ async fn upgrade_app_data(
         Ok(id) => id,
         Err(error) => return bad_request_response(&error.to_string()),
     };
+    let Some(handshake) = app_handshake(&headers) else {
+        return bad_request_response("a Noise handshake is required");
+    };
     let identity = match query.identity() {
         Ok(identity) => identity,
         Err(response) => return response,
@@ -483,8 +464,20 @@ async fn upgrade_app_data(
     let max_bytes = registry.config().max_data_message_bytes;
 
     bounded_socket(ws, max_bytes).on_upgrade(move |socket| {
-        handle_app_data(socket, mailbox_id, identity, registry, connection)
+        handle_app_data(
+            socket, mailbox_id, identity, handshake, registry, connection,
+        )
     })
+}
+
+fn app_handshake(headers: &HeaderMap) -> Option<Bytes> {
+    let credentials = headers.get(AUTHORIZATION)?.to_str().ok()?;
+    let message = URL_SAFE_NO_PAD
+        .decode(credentials.strip_prefix(HANDSHAKE_SCHEME)?)
+        .ok()?;
+    (1..=MAX_APP_HANDSHAKE_BYTES)
+        .contains(&message.len())
+        .then(|| message.into())
 }
 
 fn bad_request_response(message: &str) -> Response {
@@ -667,6 +660,7 @@ async fn handle_app_data(
     mut app_socket: WebSocket,
     mailbox_id: MailboxId,
     identity: AppIdentity,
+    handshake: Bytes,
     registry: Arc<MailboxRegistry<WebSocket>>,
     connection: Connection,
 ) {
@@ -693,11 +687,8 @@ async fn handle_app_data(
     tracing::debug!("app session waiting for plugin data websocket");
 
     let outcome = wait_for_plugin_peer(&mut app_socket, pending, registry.config()).await;
-    let (mut plugin_socket, early_frames) = match outcome {
-        RendezvousOutcome::Paired {
-            plugin_socket,
-            early_frames,
-        } => (*plugin_socket, early_frames),
+    let mut plugin_socket = match outcome {
+        RendezvousOutcome::Paired(plugin_socket) => *plugin_socket,
         RendezvousOutcome::CloseApp(reason) => {
             registry.cancel_pending_session(&session_id).await;
             close_socket(&mut app_socket, reason).await;
@@ -714,11 +705,9 @@ async fn handle_app_data(
         close_socket(&mut app_socket, RelayClose::PluginOffline).await;
         return;
     }
-    for frame in early_frames {
-        if !send_frame(&mut plugin_socket, Message::Binary(frame)).await {
-            let _ = time::timeout(CLOSE_TIMEOUT, app_socket.send(Message::Close(None))).await;
-            return;
-        }
+    if !send_frame(&mut plugin_socket, Message::Binary(handshake)).await {
+        let _ = time::timeout(CLOSE_TIMEOUT, app_socket.send(Message::Close(None))).await;
+        return;
     }
 
     bridge_binary_sockets(app_socket, plugin_socket, registry.config()).await;
@@ -733,17 +722,12 @@ async fn wait_for_plugin_peer(
     let timeout = time::sleep(config.connect_timeout);
     tokio::pin!(timeout);
 
-    let mut early_buffer = EarlyFrameBuffer::default();
-
     loop {
         tokio::select! {
             biased;
             peer_result = &mut peer_rx => {
                 return match peer_result {
-                    Ok(Ok(plugin_socket)) => RendezvousOutcome::Paired {
-                        plugin_socket: Box::new(plugin_socket),
-                        early_frames: early_buffer.into_frames(),
-                    },
+                    Ok(Ok(plugin_socket)) => RendezvousOutcome::Paired(Box::new(plugin_socket)),
                     Ok(Err(PendingSessionFailure::PluginOffline)) | Err(_) => {
                         RendezvousOutcome::CloseApp(RelayClose::PluginOffline)
                     }
@@ -760,13 +744,8 @@ async fn wait_for_plugin_peer(
             }
             maybe_message = app_socket.recv() => {
                 match maybe_message {
-                    Some(Ok(Message::Binary(payload))) => {
-                        if let Err(close_reason) = early_buffer.try_push(payload, config) {
-                            return RendezvousOutcome::CloseApp(close_reason);
-                        }
-                    }
-                    Some(Ok(Message::Text(_))) => {
-                        return RendezvousOutcome::CloseApp(RelayClose::UnsupportedDataFrame);
+                    Some(Ok(Message::Binary(_) | Message::Text(_))) => {
+                        return RendezvousOutcome::CloseApp(RelayClose::PrematureFrame);
                     }
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
                     Some(Ok(Message::Close(_)) | Err(_)) | None => {
@@ -895,6 +874,7 @@ mod mailbox_ws {
     use std::time::Duration;
 
     use axum::extract::ws::WebSocket;
+    use axum::http::header::AUTHORIZATION;
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use futures_util::SinkExt;
@@ -911,6 +891,8 @@ mod mailbox_ws {
     use tokio_tungstenite::tungstenite::Bytes as TungsteniteBytes;
     use tokio_tungstenite::tungstenite::Error as WsError;
     use tokio_tungstenite::tungstenite::Message as ClientMessage;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::handshake::client::Request;
     use tokio_tungstenite::tungstenite::protocol::CloseFrame as ClientCloseFrame;
     use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode as ClientCloseCode;
 
@@ -953,6 +935,7 @@ mod mailbox_ws {
     }
 
     const PHONE: &str = "?device_id=phone-1";
+    const HANDSHAKE: &[u8] = &[0xde, 0xad, 0xbe, 0xef];
     const NOISE: &str = "Noise_NK_25519_ChaChaPoly_SHA256";
     const CONTROL: &str = "control";
     const DATA: &str = "data";
@@ -1054,9 +1037,24 @@ mod mailbox_ws {
             format!("ws://{}{path}", self.addr)
         }
 
+        fn app_request(
+            &self,
+            mailbox_and_identity: &str,
+            handshake: &[u8],
+        ) -> Result<Request, Box<dyn Error>> {
+            let mut request = self
+                .ws_url(&format!("/v2/app/{mailbox_and_identity}"))
+                .into_client_request()?;
+            let credentials = format!("Noise {}", URL_SAFE_NO_PAD.encode(handshake));
+            request
+                .headers_mut()
+                .insert(AUTHORIZATION, credentials.parse()?);
+            Ok(request)
+        }
+
         async fn app(&self, query: &str) -> Result<ClientWs, Box<dyn Error>> {
-            let (ws, _) =
-                connect_async(self.ws_url(&format!("/v1/app/{}{query}", self.mailbox))).await?;
+            let request = self.app_request(&format!("{}{query}", self.mailbox), HANDSHAKE)?;
+            let (ws, _) = connect_async(request).await?;
             Ok(ws)
         }
 
@@ -1096,6 +1094,10 @@ mod mailbox_ws {
         async fn data(&self, session: &str) -> Result<ClientWs, Box<dyn Error>> {
             let mut ws = self.prove(&self.keys, DATA, session.as_bytes()).await?;
             assert_ready(&mut ws).await?;
+            assert_eq!(
+                next_message(&mut ws).await?,
+                ClientMessage::binary(HANDSHAKE)
+            );
             Ok(ws)
         }
 
@@ -1218,10 +1220,9 @@ mod mailbox_ws {
         relay.stop().await
     }
     #[tokio::test]
-    async fn should_free_pending_capacity_after_exceeding_the_early_byte_limit()
+    async fn should_free_pending_capacity_after_closing_an_app_that_sends_before_the_reply()
     -> Result<(), Box<dyn Error>> {
         let relay = TestRelay::start(MailboxConfig {
-            max_early_app_bytes: 3,
             max_pending_sessions_per_mailbox: 1,
             ..MailboxConfig::default()
         })
@@ -1229,17 +1230,14 @@ mod mailbox_ws {
         let mut control = relay.control().await?;
         let mut app = relay.app(PHONE).await?;
         let _ticket = next_session(&mut control).await?;
-        app.send(ClientMessage::binary(b"four".as_slice())).await?;
+        app.send(ClientMessage::binary(b"early".as_slice())).await?;
         assert_eq!(
             read_close_code(&mut app).await?,
-            super::CLOSE_CODE_MESSAGE_TOO_BIG
+            super::CLOSE_CODE_PROTOCOL_ERROR
         );
-        let mut next = relay.app(PHONE).await?;
+        let _next = relay.app(PHONE).await?;
         let ticket = next_session(&mut control).await?;
-        let exact = ClientMessage::binary(b"one".as_slice());
-        next.send(exact.clone()).await?;
-        let mut peer = relay.data(&ticket).await?;
-        assert_eq!(next_message(&mut peer).await?, exact);
+        let _peer = relay.data(&ticket).await?;
         relay.stop().await
     }
 
@@ -1309,7 +1307,8 @@ mod mailbox_ws {
         let relay = TestRelay::start(MailboxConfig::default()).await?;
 
         let (mut app_ws, _) =
-            connect_async(relay.ws_url(&format!("/v1/app/missing-mailbox{PHONE}"))).await?;
+            connect_async(relay.app_request(&format!("missing-mailbox{PHONE}"), HANDSHAKE)?)
+                .await?;
         let close_code = read_close_code(&mut app_ws).await?;
 
         assert_eq!(close_code, CLOSE_CODE_PLUGIN_OFFLINE);
@@ -1517,40 +1516,58 @@ mod mailbox_ws {
     }
 
     #[tokio::test]
-    async fn should_deliver_early_app_binary_frames_sent_before_plugin_attaches()
+    async fn should_deliver_the_app_handshake_as_the_first_frame_to_the_plugin()
     -> Result<(), Box<dyn Error>> {
         let relay = TestRelay::start(MailboxConfig::default()).await?;
-
-        let mut control_ws = relay.control().await?;
-        let mut app_ws = relay.app(PHONE).await?;
-
-        let first_frame = vec![0xde, 0xad, 0xbe, 0xef];
-        let second_frame = vec![0x01, 0x02, 0x03];
-        app_ws
-            .send(ClientMessage::Binary(TungsteniteBytes::from(
-                first_frame.clone(),
-            )))
-            .await?;
-        app_ws
-            .send(ClientMessage::Binary(TungsteniteBytes::from(
-                second_frame.clone(),
-            )))
-            .await?;
-
-        let session_id = next_session(&mut control_ws).await?;
-        let mut plugin_ws = relay.data(&session_id).await?;
+        let mut control = relay.control().await?;
+        let largest = vec![0xa5; super::MAX_APP_HANDSHAKE_BYTES];
+        let request = relay.app_request(&format!("{}{PHONE}", relay.mailbox), &largest)?;
+        let (mut app, _) = connect_async(request).await?;
+        let session = next_session(&mut control).await?;
+        let mut plugin = relay.prove(&relay.keys, DATA, session.as_bytes()).await?;
+        assert_ready(&mut plugin).await?;
 
         assert_eq!(
-            next_message(&mut plugin_ws).await?,
-            ClientMessage::Binary(TungsteniteBytes::from(first_frame))
+            next_message(&mut plugin).await?,
+            ClientMessage::binary(largest)
         );
-        assert_eq!(
-            next_message(&mut plugin_ws).await?,
-            ClientMessage::Binary(TungsteniteBytes::from(second_frame))
+        let reply = ClientMessage::binary(b"reply".as_slice());
+        plugin.send(reply.clone()).await?;
+        assert_eq!(next_message(&mut app).await?, reply);
+        relay.stop().await
+    }
+
+    #[tokio::test]
+    async fn should_reject_a_missing_or_invalid_handshake_before_upgrade()
+    -> Result<(), Box<dyn Error>> {
+        let relay = TestRelay::start(MailboxConfig::default()).await?;
+        let oversized = format!(
+            "Noise {}",
+            URL_SAFE_NO_PAD.encode(vec![0; super::MAX_APP_HANDSHAKE_BYTES + 1])
         );
 
-        relay.stop().await?;
-        Ok(())
+        for credentials in [
+            None,
+            Some("Noise "),
+            Some("Noise not*base64"),
+            Some("Noise 3q2-7w=="),
+            Some("Bearer 3q2-7w"),
+            Some(oversized.as_str()),
+        ] {
+            let mut request = relay
+                .ws_url(&format!("/v2/app/{}{PHONE}", relay.mailbox))
+                .into_client_request()?;
+            if let Some(credentials) = credentials {
+                request
+                    .headers_mut()
+                    .insert(AUTHORIZATION, credentials.parse()?);
+            }
+            let Err(WsError::Http(response)) = connect_async(request).await else {
+                return Err(format!("expected HTTP 400 for {credentials:?}").into());
+            };
+            assert_eq!(response.status().as_u16(), 400);
+        }
+        relay.stop().await
     }
 
     #[tokio::test]
@@ -2526,8 +2543,8 @@ mod mailbox_ws {
         let mut app = relay.app(PHONE).await?;
         let ticket = next_session(&mut control).await?;
         let mut peer = relay.data(&ticket).await?;
-        let url = relay.ws_url(&format!("/v1/app/{}{PHONE}", relay.mailbox));
-        let Err(WsError::Http(response)) = connect_async(url).await else {
+        let request = relay.app_request(&format!("{}{PHONE}", relay.mailbox), HANDSHAKE)?;
+        let Err(WsError::Http(response)) = connect_async(request).await else {
             return Err("expected refusal before upgrade".into());
         };
         assert!(matches!(response.status().as_u16(), 429 | 503));
@@ -2566,11 +2583,12 @@ mod mailbox_ws {
     }
 
     #[tokio::test]
-    async fn should_refuse_legacy_plugin_routes_before_upgrade() -> Result<(), Box<dyn Error>> {
+    async fn should_refuse_legacy_routes_before_upgrade() -> Result<(), Box<dyn Error>> {
         let relay = TestRelay::start(MailboxConfig::default()).await?;
         for path in [
             "/v1/plugin/control/mailbox",
             "/v1/plugin/data/mailbox/session",
+            "/v1/app/mailbox?device_id=phone-1",
         ] {
             let Err(WsError::Http(response)) = connect_async(relay.ws_url(path)).await else {
                 return Err(format!("expected HTTP rejection for {path}").into());
@@ -2586,11 +2604,12 @@ mod mailbox_ws {
         let relay = TestRelay::start(MailboxConfig::default()).await?;
 
         for path in [
-            "/v1/app/bad.mailbox?device_id=phone-1",
-            "/v1/app/good-mailbox?device_id=bad%20id",
-            "/v1/app/good-mailbox?challenge_id=bad%20id",
+            "bad.mailbox?device_id=phone-1",
+            "good-mailbox?device_id=bad%20id",
+            "good-mailbox?challenge_id=bad%20id",
         ] {
-            let Err(WsError::Http(response)) = connect_async(relay.ws_url(path)).await else {
+            let request = relay.app_request(path, HANDSHAKE)?;
+            let Err(WsError::Http(response)) = connect_async(request).await else {
                 return Err(format!("expected HTTP 400 for {path}").into());
             };
             assert_eq!(
@@ -2616,8 +2635,8 @@ mod mailbox_ws {
             "?device_id=phone-1&challenge_id=code-1",
             "?device=phone-1",
         ] {
-            let url = relay.ws_url(&format!("/v1/app/{}{query}", relay.mailbox));
-            let Err(WsError::Http(response)) = connect_async(url).await else {
+            let request = relay.app_request(&format!("{}{query}", relay.mailbox), HANDSHAKE)?;
+            let Err(WsError::Http(response)) = connect_async(request).await else {
                 return Err(format!("expected HTTP 400 for '{query}'").into());
             };
             assert_eq!(

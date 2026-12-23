@@ -136,30 +136,40 @@ final class HandshakeResult {
   final Uint8List remotePayload;
 }
 
-Future<HandshakeResult> performInitiatorHandshake({
-  required BinaryTransportChannel transport,
-  required NoiseCipherState cipher,
-  required MessageCompressor compressor,
-  FramingConfig? framingConfig,
-  Uint8List? initialPayload,
-}) async {
-  final session = NoiseSession(
-    cipher: cipher,
-    compressor: compressor,
-    framingConfig: framingConfig,
-  );
-  final firstMessage = await session.writeHandshakeMessage(initialPayload);
-  await transport.sendBytes(firstMessage);
+final class InitiatorHandshake {
+  const new _({required this._session, required this.firstMessage});
 
-  final replyMessage = await _receiveHandshakeFrame(
-    transport,
-    'peer closed before completing Noise handshake',
-  );
-  final remotePayload = await session.readHandshakeMessage(replyMessage);
-  return HandshakeResult(
-    channel: NoiseEncryptedChannel(transport: transport, session: session),
-    remotePayload: remotePayload,
-  );
+  static Future<InitiatorHandshake> start({
+    required NoiseCipherState cipher,
+    required MessageCompressor compressor,
+    FramingConfig? framingConfig,
+    Uint8List? initialPayload,
+  }) async {
+    final session = NoiseSession(
+      cipher: cipher,
+      compressor: compressor,
+      framingConfig: framingConfig,
+    );
+    return InitiatorHandshake._(
+      session: session,
+      firstMessage: await session.writeHandshakeMessage(initialPayload),
+    );
+  }
+
+  final NoiseSession _session;
+  final Uint8List firstMessage;
+
+  Future<HandshakeResult> complete(BinaryTransportChannel transport) async {
+    final replyMessage = await _receiveHandshakeFrame(
+      transport,
+      'peer closed before completing Noise handshake',
+    );
+    final remotePayload = await _session.readHandshakeMessage(replyMessage);
+    return HandshakeResult(
+      channel: NoiseEncryptedChannel(transport: transport, session: _session),
+      remotePayload: remotePayload,
+    );
+  }
 }
 
 Future<NoiseEncryptedChannel> performResponderHandshake({

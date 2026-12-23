@@ -1,13 +1,19 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
+import 'package:apollo/shared/base64url.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-typedef WebSocketChannelOpener = WebSocketChannel Function(Uri uri);
+typedef WebSocketChannelOpener = WebSocketChannel Function(
+  Uri uri, {
+  Map<String, String> headers,
+});
 
 final class WebSocketBinaryChannel implements BinaryTransportChannel {
   new(this._channel) : _iterator = StreamIterator<Object?>(_channel.stream);
@@ -66,14 +72,23 @@ final class WebSocketChannelConnector implements WebSocketTransportConnector {
   new({
     WebSocketChannelOpener? opener,
     this.connectTimeout = defaultRelayConnectTimeout,
-  }) : _opener = opener ?? WebSocketChannel.connect;
+  }) : _opener = opener ?? IOWebSocketChannel.connect;
 
   final WebSocketChannelOpener _opener;
   final Duration connectTimeout;
 
   @override
-  Future<BinaryTransportChannel> connect(Uri uri) async {
-    final channel = _opener(uri);
+  Future<BinaryTransportChannel> connect(
+    Uri uri, {
+    required Uint8List handshake,
+  }) async {
+    final channel = _opener(
+      uri,
+      headers: {
+        HttpHeaders.authorizationHeader:
+            'Noise ${encodeBase64UrlNoPad(handshake)}',
+      },
+    );
     try {
       await channel.ready.timeout(connectTimeout);
     } on Object catch (error) {
