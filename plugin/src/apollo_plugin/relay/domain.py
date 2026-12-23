@@ -73,7 +73,7 @@ class RelayLimits:
     proof_timeout_seconds: float = 5.0
     noise_handshake_timeout_seconds: float = 10.0
     push_timeout_seconds: float = 20.0
-    write_timeout_seconds: float = 5.0
+    write_timeout_seconds: float = 20.0
     close_timeout_seconds: float = 2.0
     ping_interval_seconds: float = 30.0
     read_timeout_seconds: float = 90.0

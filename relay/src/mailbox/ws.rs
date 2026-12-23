@@ -55,7 +55,7 @@ use crate::push::domain::{Delivery, Push};
 
 const CONTROL_QUEUE_CAPACITY: usize = 32;
 const DELIVERY_BUDGET: Duration = Duration::from_secs(15);
-pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(20);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 const CLOSE_CODE_AUTHENTICATION_FAILED: u16 = 1008;
 const MAX_CONCURRENT_PUSHES: usize = 64;
