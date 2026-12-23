@@ -8,17 +8,53 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:material_ui/material_ui.dart';
 
+class ChatConnectionOverlay extends StatelessWidget {
+  const new({
+    required this.snapshot,
+    required this.now,
+    required this.child,
+    super.key,
+  });
+
+  final ChatConnectionSnapshot snapshot;
+  final DateTime? now;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(child: child),
+      Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        child: IgnorePointer(
+          child: Center(
+            child: ChatConnectionBanner(
+              snapshot: snapshot,
+              now: now,
+              floating: true,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 class ChatConnectionBanner extends StatelessWidget {
   const new({
     required this.snapshot,
     required this.now,
     this.onRetry,
+    this.floating = false,
     super.key,
   });
 
   final ChatConnectionSnapshot snapshot;
   final DateTime? now;
   final VoidCallback? onRetry;
+  final bool floating;
 
   @override
   Widget build(BuildContext context) {
@@ -26,16 +62,27 @@ class ChatConnectionBanner extends StatelessWidget {
         snapshot.state != ChatGatewayConnectionState.connecting) {
       return const SizedBox.shrink();
     }
-    return _ConnectionNotice(snapshot: snapshot, now: now, onRetry: onRetry);
+    return _ConnectionNotice(
+      snapshot: snapshot,
+      now: now,
+      onRetry: onRetry,
+      floating: floating,
+    );
   }
 }
 
 class _ConnectionNotice extends StatefulWidget {
-  const new({required this.snapshot, required this.now, required this.onRetry});
+  const new({
+    required this.snapshot,
+    required this.now,
+    required this.onRetry,
+    required this.floating,
+  });
 
   final ChatConnectionSnapshot snapshot;
   final DateTime? now;
   final VoidCallback? onRetry;
+  final bool floating;
 
   @override
   State<_ConnectionNotice> createState() => _ConnectionNoticeState();
@@ -70,6 +117,7 @@ class _ConnectionNoticeState extends State<_ConnectionNotice> {
     final connecting = _timer != null;
     final tint = connecting ? colors.accent : colors.alert;
     final snapshot = widget.snapshot;
+    final floating = widget.floating;
     final label = ApolloTypography.sectionLabel(colors)
         .copyWith(color: connecting ? colors.ink : colors.alert);
     return Semantics(
@@ -80,8 +128,11 @@ class _ConnectionNoticeState extends State<_ConnectionNotice> {
         decoration: BoxDecoration(
           color: Color.alphaBlend(tint.withValues(alpha: 0.1), colors.bg),
           borderRadius: ApolloRadii.segmentBorder,
+          border: floating ? Border.all(color: colors.line2) : null,
+          boxShadow: floating ? kElevationToShadow[3] : null,
         ),
         child: Row(
+          mainAxisSize: floating ? MainAxisSize.min : MainAxisSize.max,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (connecting)
@@ -95,7 +146,8 @@ class _ConnectionNoticeState extends State<_ConnectionNotice> {
             if (connecting)
               Flexible(child: Text('Connecting…', style: label))
             else
-              Expanded(
+              Flexible(
+                fit: floating ? FlexFit.loose : FlexFit.tight,
                 child: Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,

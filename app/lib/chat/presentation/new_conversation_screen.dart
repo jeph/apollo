@@ -50,21 +50,13 @@ class NewConversationScreen extends StatelessWidget {
               ),
               ChatPane(
                 header: ChatTopBar(onOpenMenu: onOpenMenu),
-                child: Column(
-                  children: [
-                    ChatColumn(
-                      child: ChatConnectionBanner(
-                        snapshot: connectionSnapshot,
-                        now: now,
-                      ),
-                    ),
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) =>
-                            _buildContent(constraints, 112 - shift),
-                      ),
-                    ),
-                  ],
+                child: ChatConnectionOverlay(
+                  snapshot: connectionSnapshot,
+                  now: now,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) =>
+                        _buildContent(constraints, 112 - shift),
+                  ),
                 ),
               ),
             ],

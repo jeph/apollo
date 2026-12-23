@@ -632,9 +632,17 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 
   Widget _buildBody(_ConversationRows rows, {bool compactInput = false}) {
+    final thread = _buildThread(rows, compactInput: compactInput);
+    if (!_fitsContent) {
+      return ChatConnectionOverlay(
+        snapshot: widget.connectionSnapshot,
+        now: widget.now,
+        child: thread,
+      );
+    }
     final onReconnect = widget.onReconnect;
     return Column(
-      mainAxisSize: _columnSize,
+      mainAxisSize: MainAxisSize.min,
       children: [
         _resizing(
           widget.resizeKeys?.banner,
@@ -649,10 +657,7 @@ class _ConversationScreenState extends State<ConversationScreen>
             ),
           ),
         ),
-        Flexible(
-          fit: _threadFit,
-          child: _buildThread(rows, compactInput: compactInput),
-        ),
+        Flexible(child: thread),
       ],
     );
   }

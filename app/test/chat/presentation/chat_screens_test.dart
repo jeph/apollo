@@ -137,6 +137,80 @@ void main() {
     });
 
     testWidgets(
+      'should float connection notices without moving the new chat screen',
+      (tester) async {
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester);
+        final greeting = find.text('Good evening');
+        final greetingRect = tester.getRect(greeting);
+        final composerRect = tester.getRect(find.byType(ChatComposer));
+
+        stack.gatewayClient.emitConnectionState(
+          ChatGatewayConnectionState.disconnected,
+        );
+        await settleLiveStreams(tester, settleAnimations: false);
+
+        expect(find.text('Connecting…'), findsOneWidget);
+        expect(tester.getRect(greeting), greetingRect);
+        expect(tester.getRect(find.byType(ChatComposer)), composerRect);
+
+        await tester.pump(const Duration(seconds: 5));
+
+        expect(find.text('Hermes is out of reach'), findsOneWidget);
+        expect(tester.getRect(greeting), greetingRect);
+        expect(tester.getRect(find.byType(ChatComposer)), composerRect);
+      },
+    );
+
+    testWidgets(
+      'should float connection notices over a thread and let it scroll '
+      'underneath',
+      (tester) async {
+        await _cacheThread(tester, stack, 'conv-long', messageCount: 24);
+        stack.gatewayClient
+          ..syncedConversations = [
+            ChatConversationSummary(
+              conversationId: 'conv-long',
+              title: 'Long thread',
+              titleSource: ChatConversationTitleSource.derived,
+              latestMessageId: 24,
+              createdAt: DateTime(2026, 12, 10, 18),
+              updatedAt: DateTime(2026, 12, 10, 18, 24),
+            ),
+          ]
+          ..onFetchHistory = (request) async => ChatHistoryPage(
+            conversationId: 'conv-long',
+            unchanged: true,
+            hasMore: false,
+            fingerprint: request.fingerprint ?? 'v1:newest',
+            messages: const [],
+          );
+        await tester.pumpWidget(_buildShell(stack: stack));
+        await settleLiveStreams(tester);
+        stack.controller.openConversation('conv-long');
+        await settleLiveStreams(tester);
+        final newest = find.textContaining('Message #24', findRichText: true);
+        final threadRect = tester.getRect(find.byType(CustomScrollView));
+        final newestRect = tester.getRect(newest.first);
+
+        stack.gatewayClient.emitConnectionState(
+          ChatGatewayConnectionState.disconnected,
+        );
+        await settleLiveStreams(tester, settleAnimations: false);
+
+        final notice = find.text('Connecting…');
+        expect(threadRect.contains(tester.getCenter(notice)), isTrue);
+        expect(tester.getRect(find.byType(CustomScrollView)), threadRect);
+        expect(tester.getRect(newest.first), newestRect);
+
+        await tester.dragFrom(tester.getCenter(notice), const Offset(0, 200));
+        await tester.pump();
+
+        expect(_historyPosition(tester).extentBefore, greaterThan(0));
+      },
+    );
+
+    testWidgets(
       'should count a slow first connection and retries as one outage',
       (tester) async {
         final attempt = Completer<void>();
