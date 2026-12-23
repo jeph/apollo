@@ -61,7 +61,8 @@ class BubbleService : Service() {
 
     private fun refreshBubble(): CollapsedBubble? {
         preferences.collapsedBubble = null
-        if (preferences.activityVisible || !preferences.enabled) {
+        val covered = preferences.activityVisible || app.assistant.sheet?.visible == true
+        if (covered || !preferences.enabled) {
             bubble?.hide()
             return null
         }

@@ -16,7 +16,8 @@ import io.jeph.apollo.overlay.openLink
 internal class AssistantSheet(
     private val app: ApolloApplication,
     private val session: VoiceInteractionSession,
-    private val window: Window
+    private val window: Window,
+    val captures: AssistantCaptures<*>
 ) {
     private val assistant = app.assistant
     private val context = session.context
@@ -56,7 +57,11 @@ internal class AssistantSheet(
         container.afterFrame {
             if (!assistant.openings.open) return@afterFrame
             visible = true
-            assistant.bubble.refresh()
+            app.refreshBubbles()
+            // The window manager takes a removed bubble off the screen a few frames later.
+            container.afterFrames(LATCHING_FRAMES) {
+                if (assistant.openings.open) captures.onSheetReady()
+            }
             orb.takeSeat()
             if (cold) openCard()
         }
@@ -88,7 +93,7 @@ internal class AssistantSheet(
         card?.drop()
         orb.leave(dock) {
             visible = false
-            assistant.bubble.refresh()
+            app.refreshBubbles()
             assistant.bubble.afterFrame { if (!assistant.openings.open) session.hide() }
         }
     }
@@ -113,11 +118,12 @@ internal class AssistantSheet(
         card?.stop()
         visible = false
         if (assistant.openings.open) endOpening()
-        assistant.bubble.refresh()
+        app.refreshBubbles()
     }
 
     private fun endOpening() {
         assistant.openings.closed()
+        captures.close()
         prompts.end()
         card?.close()
     }
@@ -128,6 +134,11 @@ internal class AssistantSheet(
         card?.dispose()
         assistant.sheet = null
     }
+}
+
+private fun ApolloApplication.refreshBubbles() {
+    val _ = overlayPreferences.refreshBubble?.invoke()
+    assistant.bubble.refresh()
 }
 
 private fun Window.matchBarsToTheme(context: Context) {

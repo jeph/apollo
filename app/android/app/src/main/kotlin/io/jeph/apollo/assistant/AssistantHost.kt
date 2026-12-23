@@ -83,7 +83,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 reply.success(null)
             }
 
-            "capture" -> reply.error("failed", "Screen capture is unavailable", null)
+            "capture" -> openSheet.capture(access.screen, reply)
 
             else -> reply.notImplemented()
         }
@@ -133,5 +133,21 @@ internal class AssistantHost(private val app: ApolloApplication) {
     )
 }
 
+private fun AssistantSheet?.capture(allowed: Boolean, reply: MethodChannel.Result) = when {
+    this == null -> reply.failed(CaptureFailure.CLOSED)
+
+    !allowed -> reply.failed(CaptureFailure.DENIED)
+
+    else -> captures.request { image, app ->
+        when (image) {
+            is Jpeg -> reply.success(mapOf("image" to image.bytes, "app" to app))
+            is CaptureFailure -> reply.failed(image)
+        }
+    }
+}
+
 private fun MethodChannel.Result.unavailable() =
     error("unavailable", "Android has no screen for this request", null)
+
+private fun MethodChannel.Result.failed(failure: CaptureFailure) =
+    error(failure.name.lowercase(), failure.message, null)
