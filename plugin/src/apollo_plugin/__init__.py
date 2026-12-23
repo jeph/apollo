@@ -55,12 +55,16 @@ from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.relay import status_store, ws_adapter
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import jsonrpc_adapter, session_handler
+from apollo_plugin.screen import domain as screen_domain
+from apollo_plugin.screen import rpc_adapter as screen_rpc
 from apollo_plugin.status import domain as status_domain
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Mapping
+
+    from apollo_plugin.chat import attachments as media
 
 
 PLUGIN_METADATA = lifecycle_domain.PluginMetadata(
@@ -128,6 +132,21 @@ def _build_inbox(
     )
 
 
+def _build_attachments(
+    engine: sqlalchemy.Engine, event_hub: event_broadcaster.SessionEventHub
+) -> tuple[media.Store, screen_domain.ScreenService]:
+    attachments = attachment_store.SqlAlchemyAttachmentStore(
+        engine, id_factory=lambda: uuid.uuid4().hex
+    )
+    screens = screen_domain.ScreenService(
+        requester=screen_rpc.HubScreenRequester(event_hub),
+        attachments=attachments,
+        next_id=lambda: uuid.uuid4().hex,
+    )
+    event_hub.set_screen_observer(screens)
+    return attachments, screens
+
+
 def _build_pushes(
     devices: credentials_domain.SecretsService,
     conversation_store: conversations.ConversationStore,
@@ -193,7 +212,6 @@ def _build_platform_runtime(
     engine = sqlalchemy_db.create_sqlite_engine(ctx.runtime_config.database_path)
     dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
     history_store = message_store.SqlAlchemyMessageStore(engine)
-    inbox_store = inbox_storage.SqlAlchemyInboxStore(engine)
     conversation_store = hermes_conversation_store.HermesConversationStore(
         ctx.hermes_home,
         persistence=ctx.api.persistence,
@@ -239,7 +257,9 @@ def _build_platform_runtime(
             ),
         ),
     )
-    inbox = _build_inbox(inbox_store, event_hub, conversation_store)
+    inbox = _build_inbox(
+        inbox_storage.SqlAlchemyInboxStore(engine), event_hub, conversation_store
+    )
     bridge = inbox_bridge.InboxBridge(inbox)
 
     def _on_conversation_deleted(conv_id: str) -> None:
@@ -265,15 +285,14 @@ def _build_platform_runtime(
             on_conversation_deleted=_on_conversation_deleted,
         ),
     )
+    attachments, screens = _build_attachments(engine, event_hub)
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
             dedup_store=dedup_store,
             dispatcher=dispatcher,
             event_publisher=event_publisher,
             messages=history_store,
-            attachment_store=attachment_store.SqlAlchemyAttachmentStore(
-                engine, id_factory=lambda: uuid.uuid4().hex
-            ),
+            attachment_store=attachments,
             create_delta_filter=hermes_media.MediaDeltaFilter,
             clock=_utc_now,
             flush_scheduler=flush_scheduler,
@@ -336,6 +355,7 @@ def _build_platform_runtime(
                 push_handler=push_rpc.PushRpcAdapter(
                     context.authenticated_device, registrations, pushes.acknowledge
                 ),
+                share_screen_handler=screen_rpc.ScreenRpcAdapter(screens),
             )
             observer = event_hub
         rpc_service = rpc_domain.CoreRpcService(
@@ -382,6 +402,7 @@ def _build_platform_runtime(
         on_disconnected=_disconnected,
         close_resources=_close_resources,
         suggest_emoji=conversation_service.suggest_emoji,
+        screens=screens,
     )
 
 

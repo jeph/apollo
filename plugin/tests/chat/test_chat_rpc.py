@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import dataclasses
 import datetime as dt
 import json
@@ -34,6 +35,8 @@ from apollo_plugin.pairing import file_store as pairing_file_store
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import jsonrpc_adapter, session_handler, wire_models
+from apollo_plugin.screen import domain as screen_domain
+from apollo_plugin.screen import rpc_adapter as screen_rpc
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
@@ -192,6 +195,7 @@ class _RpcHarness:
     flush_scheduler: event_broadcaster.AsyncioDeltaFlushScheduler
     dedup_store: sqlalchemy_store.SqlAlchemyClientMessageDedupStore
     handler: session_handler.NoiseRpcSessionHandler
+    screens: screen_domain.ScreenService
 
 
 def _device_store(tmp_path: pathlib.Path) -> credentials_domain.SecretsService:
@@ -283,12 +287,19 @@ def _build_rpc_harness(
         ),
     )
     history_store = message_store.SqlAlchemyMessageStore(engine)
+    files = attachment_store.SqlAlchemyAttachmentStore(
+        engine, id_factory=lambda: "1" * 32
+    )
+    screens = screen_domain.ScreenService(
+        requester=screen_rpc.HubScreenRequester(hub),
+        attachments=files,
+        next_id=lambda: "look",
+    )
+    hub.set_screen_observer(screens)
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
             dedup_store=dedup_store,
-            attachment_store=attachment_store.SqlAlchemyAttachmentStore(
-                engine, id_factory=lambda: "1" * 32
-            ),
+            attachment_store=files,
             dispatcher=dispatcher,
             event_publisher=publisher,
             messages=history_store,
@@ -359,6 +370,9 @@ def _build_rpc_harness(
                 read_inbox_handler=inbox_rpc.InboxRpcAdapter(inbox)
                 if observer
                 else None,
+                share_screen_handler=screen_rpc.ScreenRpcAdapter(screens)
+                if observer
+                else None,
             ),
         )
         return jsonrpc_adapter.JsonRpcNoiseServer(
@@ -385,6 +399,7 @@ def _build_rpc_harness(
         flush_scheduler=flush_scheduler,
         dedup_store=dedup_store,
         handler=handler,
+        screens=screens,
     )
 
 
@@ -703,6 +718,96 @@ class TestIncrementalSync:
                 await _close_sessions(harness, [phone])
 
         asyncio.run(scenario())
+
+
+class TestScreenOverNoise:
+    def test_should_keep_a_picture_out_of_chat_and_delete_it_with_the_conversation(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            harness.conversation_store.items["trip"] = (
+                conversations.ConversationSummary("trip", "Trip", None, 1, 100, 200)
+            )
+            harness.history_store.save(
+                chat_domain.ChatMessageEvent(
+                    "trip", chat_domain.MessageRole.USER, "What is this?", 100
+                )
+            )
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            history_params = {"conversation_id": "trip"}
+            sync_params = {"inbox_revision": 0}
+            download = {"id": "1" * 32}
+            jpeg = b"\xff\xd8\xff" + b"\x00" * (screen_domain.MAX_JPEG_BYTES - 3)
+            try:
+                history_before = await _request(phone[0], "history", history_params)
+                sync_before = await _request(phone[0], "sync", sync_params)
+                await _request(
+                    phone[0],
+                    "visibility",
+                    {
+                        "conversation_id": "trip",
+                        "previews": [],
+                        "can_show_screen": True,
+                    },
+                )
+                look = asyncio.create_task(harness.screens.look("trip"))
+                assert await _recv_json(phone[0]) == {
+                    "jsonrpc": "2.0",
+                    "method": "screen_request",
+                    "params": {"request_id": "look", "conversation_id": "trip"},
+                }
+                reply = await _request(
+                    phone[0],
+                    "share_screen",
+                    {
+                        "request_id": "look",
+                        "app": "Café 🚆",
+                        "image_base64": base64.b64encode(jpeg).decode(),
+                    },
+                )
+                assert reply["result"] == {"accepted": True}
+                assert await look == screen_domain.Picture("Café 🚆", "1" * 32, jpeg)
+
+                saved = await _request(phone[0], "get_attachment", download)
+                assert base64.b64decode(saved["result"]["data_base64"]) == jpeg
+                assert (
+                    await _request(phone[0], "history", history_params)
+                    == history_before
+                )
+                assert await _request(phone[0], "sync", sync_params) == sync_before
+
+                deleted = await _request(phone[0], "delete", history_params)
+                assert deleted["params"]["action"] == "deleted"
+                assert (await _recv_json(phone[0]))["result"]["deleted"] is True
+                missing = await _request(phone[0], "get_attachment", download)
+                assert missing["error"]["data"]["reason"] == "not_found"
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+
+    def test_should_refuse_a_picture_from_an_unpaired_phone(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            unpaired = await _connect_client(
+                harness, psk=harness.pairing_psk, device_id=None, session_id="pairing"
+            )
+            try:
+                reply = await _request(
+                    unpaired[0],
+                    "share_screen",
+                    {"request_id": "look", "error": "closed"},
+                )
+                assert reply["error"]["data"]["reason"] == "unauthorized"
+            finally:
+                await _close_sessions(harness, [unpaired])
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=5))
 
 
 class TestInboxReplies:

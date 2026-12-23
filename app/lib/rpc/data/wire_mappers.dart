@@ -525,6 +525,7 @@ Iterable<RpcServerEvent> parseServerEvents({
           ],
           prompt: (wire) => [promptServerEventFromWire(wire)],
           promptClosed: (wire) => [promptClosedServerEventFromWire(wire)],
+          screenRequest: (_) => const [],
           step: (wire) => [stepServerEventFromWire(wire)],
           stepDelta: (wire) => [
             StepDeltaServerEvent(

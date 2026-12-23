@@ -12,6 +12,7 @@ from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.rpc import domain as rpc_domain
+from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.shared import schema
 
 PAGE_BUDGET = noise_domain.DEFAULT_MAX_MESSAGE_BYTES - 1024
@@ -104,9 +105,19 @@ class WirePromptCloseReason(enum.StrEnum):
     CANCELLED = "cancelled"
 
 
+class WireScreenError(enum.StrEnum):
+    CLOSED = "closed"
+    DENIED = "denied"
+    BLOCKED = "blocked"
+    FAILED = "failed"
+
+
 class VisibilityParams(ApolloWireModel):
     conversation_id: str | None
     previews: list[str]
+    can_show_screen: bool = pydantic.Field(
+        default=False, exclude_if=lambda value: not value
+    )
 
     def to_domain(self) -> rpc_domain.SessionVisibility:
         try:
@@ -117,7 +128,9 @@ class VisibilityParams(ApolloWireModel):
             )
         except chat_domain.InvalidChatParamsError as exc:
             raise rpc_domain.InvalidParamsError(exc.details) from exc
-        return rpc_domain.SessionVisibility(self.conversation_id, previews)
+        return rpc_domain.SessionVisibility(
+            self.conversation_id, previews, self.can_show_screen
+        )
 
 
 class VisibilityResult(ApolloWireModel):
@@ -183,7 +196,13 @@ class AckResult(ApolloWireModel):
 
 
 _AttachmentId: TypeAlias = Annotated[str, pydantic.Field(pattern="^[0-9a-f]{32}$")]
-_MAX_BASE64_LENGTH = 4 * ((media.CHUNK_BYTES + 2) // 3)
+
+
+def _base64_length(size_bytes: int) -> int:
+    return 4 * ((size_bytes + 2) // 3)
+
+
+_MAX_BASE64_LENGTH = _base64_length(media.CHUNK_BYTES)
 _Offset: TypeAlias = Annotated[int, pydantic.Field(ge=0, lt=media.MAX_BYTES)]
 
 
@@ -464,6 +483,33 @@ class SlashCommandWire(ApolloWireModel):
 
 class CommandsResult(ApolloWireModel):
     commands: list[SlashCommandWire] = pydantic.Field(default_factory=list)
+
+
+class ScreenRequestEventParams(ApolloWireModel):
+    request_id: str
+    conversation_id: str
+
+
+class ShareScreenParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
+    request_id: str
+    app: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    image_base64: str | None = pydantic.Field(
+        default=None,
+        min_length=4,
+        max_length=_base64_length(screen_domain.MAX_JPEG_BYTES),
+        repr=False,
+        exclude_if=lambda value: value is None,
+    )
+    error: WireScreenError | None = pydantic.Field(
+        default=None, strict=False, exclude_if=lambda value: value is None
+    )
+
+
+class ShareScreenResult(ApolloWireModel):
+    accepted: bool
 
 
 class InboxCardWire(_AcknowledgableEvent):
@@ -750,13 +796,17 @@ def get_attachment_result_from_domain(
 
 
 def decode_chunk(encoded: str) -> bytes:
+    return _decode_base64(encoded, media.CHUNK_BYTES)
+
+
+def _decode_base64(encoded: str, max_bytes: int) -> bytes:
     try:
         data = base64.b64decode(encoded, validate=True)
     except ValueError as exc:
         msg = "invalid attachment encoding"
         raise rpc_domain.InvalidParamsError(msg) from exc
-    if not 0 < len(data) <= media.CHUNK_BYTES:
-        msg = "invalid chunk size"
+    if not 0 < len(data) <= max_bytes:
+        msg = "invalid attachment size"
         raise rpc_domain.InvalidParamsError(msg)
     return data
 
@@ -1080,6 +1130,25 @@ def commands_result_from_domain(
             for command in response.commands
         ],
     )
+
+
+def share_screen_params_to_domain(
+    params: ShareScreenParams,
+) -> rpc_domain.ShareScreenRequest:
+    answer: screen_domain.Answer
+    match params.image_base64, params.error:
+        case str(encoded), None:
+            jpeg = _decode_base64(encoded, screen_domain.MAX_JPEG_BYTES)
+            if not screen_domain.is_jpeg(jpeg):
+                msg = "image must be a JPEG"
+                raise rpc_domain.InvalidParamsError(msg)
+            answer = screen_domain.Capture(params.app, jpeg)
+        case None, WireScreenError(value=reason):
+            answer = screen_domain.Failure(screen_domain.FailureReason(reason))
+        case _:
+            msg = "exactly one of image_base64 and error is required"
+            raise rpc_domain.InvalidParamsError(msg)
+    return rpc_domain.ShareScreenRequest(params.request_id, answer)
 
 
 def rename_params_to_domain(params: RenameParams) -> rpc_domain.RenameRequest:

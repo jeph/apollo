@@ -54,6 +54,9 @@ DELETE = Method(domain.METHOD_DELETE, wire.DeleteParams, wire.DeleteResult)
 HISTORY = Method(domain.METHOD_HISTORY, wire.HistoryParams, wire.HistoryResult)
 RESPOND = Method(domain.METHOD_RESPOND, wire.RespondParams, wire.RespondResult)
 COMMANDS = Method(domain.METHOD_COMMANDS, wire.CommandsParams, wire.CommandsResult)
+SHARE_SCREEN = Method(
+    domain.METHOD_SHARE_SCREEN, wire.ShareScreenParams, wire.ShareScreenResult
+)
 VISIBILITY = Method(
     domain.METHOD_VISIBILITY, wire.VisibilityParams, wire.VisibilityResult
 )
@@ -78,6 +81,7 @@ METHODS = (
     HISTORY,
     RESPOND,
     COMMANDS,
+    SHARE_SCREEN,
 )
 
 NOTIFICATIONS = (VISIBILITY,)
@@ -95,4 +99,5 @@ EVENTS = {
     domain.EVENT_INBOX: wire.InboxCardWire,
     domain.EVENT_PROMPT: wire.PromptEventParams,
     domain.EVENT_PROMPT_CLOSED: wire.PromptClosedEventParams,
+    domain.EVENT_SCREEN_REQUEST: wire.ScreenRequestEventParams,
 }

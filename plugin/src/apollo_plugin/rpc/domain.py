@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from apollo_plugin.chat import attachments as media
+    from apollo_plugin.screen import domain as screen_domain
 
 PROTOCOL_VERSION = 2
 MAX_DEVICE_NAME_LENGTH = 128
@@ -33,6 +34,7 @@ METHOD_DELETE = "delete"
 METHOD_HISTORY = "history"
 METHOD_RESPOND = "respond"
 METHOD_COMMANDS = "commands"
+METHOD_SHARE_SCREEN = "share_screen"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
@@ -46,6 +48,7 @@ EVENT_CONVERSATION_READ = "conversation_read"
 EVENT_INBOX = "inbox"
 EVENT_PROMPT = "prompt"
 EVENT_PROMPT_CLOSED = "prompt_closed"
+EVENT_SCREEN_REQUEST = "screen_request"
 
 
 class ConversationTitleSource(enum.StrEnum):
@@ -417,6 +420,17 @@ class CommandsResponse:
 
 
 @dataclasses.dataclass(frozen=True)
+class ShareScreenRequest:
+    request_id: str
+    answer: screen_domain.Answer
+
+
+@dataclasses.dataclass(frozen=True)
+class ShareScreenResponse:
+    accepted: bool
+
+
+@dataclasses.dataclass(frozen=True)
 class RenameRequest:
     conversation_id: str
     title: str
@@ -659,10 +673,27 @@ class EventSender(Protocol):
     ) -> None: ...
 
 
+class ShareScreenHandler(Protocol):
+    async def handle_share_screen(
+        self, session: EventSender, request: ShareScreenRequest
+    ) -> ShareScreenResponse: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class SessionVisibility:
     conversation_id: str | None = None
     previews: frozenset[str] = frozenset()
+    can_show_screen: bool = False
+
+    @property
+    def screen_conversation_id(self) -> str | None:
+        return self.conversation_id if self.can_show_screen else None
+
+
+class ScreenObserver(Protocol):
+    def withdraw(self, session: EventSender) -> None: ...
+
+    def disconnect(self, session: EventSender) -> None: ...
 
 
 class SessionEventObserver(Protocol):
@@ -695,6 +726,7 @@ class RpcHandlers:
     read_inbox_handler: ReadInboxHandler | None = None
     read_conversation_handler: ReadConversationHandler | None = None
     push_handler: PushHandler | None = None
+    share_screen_handler: ShareScreenHandler | None = None
 
 
 class CoreRpcService:
@@ -720,6 +752,7 @@ class CoreRpcService:
         self._history_handler = resolved.history_handler
         self._respond_handler = resolved.respond_handler
         self._commands_handler = resolved.commands_handler
+        self._share_screen_handler = resolved.share_screen_handler
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if request.protocol_version != PROTOCOL_VERSION:
@@ -821,6 +854,13 @@ class CoreRpcService:
         if self._commands_handler is None:
             raise UnauthorizedError
         return await self._commands_handler.handle_commands(request)
+
+    async def handle_share_screen(
+        self, session: EventSender, request: ShareScreenRequest
+    ) -> ShareScreenResponse:
+        if self._share_screen_handler is None:
+            raise UnauthorizedError
+        return await self._share_screen_handler.handle_share_screen(session, request)
 
 
 def _normalize_device_name(raw_name: str) -> str:

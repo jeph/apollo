@@ -1572,6 +1572,28 @@ final class RpcErrorData {
   };
 }
 
+final class ScreenRequestEventParams {
+  ScreenRequestEventParams({
+    required this.conversationId,
+    required this.requestId,
+  });
+
+  final String conversationId;
+  final String requestId;
+
+  factory ScreenRequestEventParams.fromJson(Map<String, dynamic> json) {
+    return ScreenRequestEventParams(
+      conversationId: json['conversation_id'] as String,
+      requestId: json['request_id'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'request_id': requestId,
+  };
+}
+
 final class SendParams {
   SendParams({
     this.attachments,
@@ -1656,6 +1678,57 @@ final class SendResult {
     'deduplicated': deduplicated,
     if (pending == true) 'pending': pending,
   };
+}
+
+final class ShareScreenParams {
+  ShareScreenParams({
+    this.app,
+    this.error,
+    this.imageBase64,
+    required this.requestId,
+  });
+
+  final String? app;
+  final WireScreenError? error;
+  final String? imageBase64;
+  final String requestId;
+
+  factory ShareScreenParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any(
+      (key) =>
+          !const {'app', 'error', 'image_base64', 'request_id'}.contains(key),
+    ))
+      throw const FormatException('Unexpected field in ShareScreenParams');
+    return ShareScreenParams(
+      app: json['app'] == null ? null : json['app'] as String,
+      error: json['error'] == null
+          ? null
+          : WireScreenError.fromJson(json['error']),
+      imageBase64: json['image_base64'] == null
+          ? null
+          : json['image_base64'] as String,
+      requestId: json['request_id'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (app != null) 'app': app,
+    if (error != null) 'error': error?.toJson(),
+    if (imageBase64 != null) 'image_base64': imageBase64,
+    'request_id': requestId,
+  };
+}
+
+final class ShareScreenResult {
+  ShareScreenResult({required this.accepted});
+
+  final bool accepted;
+
+  factory ShareScreenResult.fromJson(Map<String, dynamic> json) {
+    return ShareScreenResult(accepted: json['accepted'] as bool);
+  }
+
+  Map<String, dynamic> toJson() => {'accepted': accepted};
 }
 
 final class SlashCommandWire {
@@ -2120,13 +2193,21 @@ final class UploadWire {
 }
 
 final class VisibilityParams {
-  VisibilityParams({required this.conversationId, required this.previews});
+  VisibilityParams({
+    this.canShowScreen,
+    required this.conversationId,
+    required this.previews,
+  });
 
+  final bool? canShowScreen;
   final String? conversationId;
   final List<String> previews;
 
   factory VisibilityParams.fromJson(Map<String, dynamic> json) {
     return VisibilityParams(
+      canShowScreen: json['can_show_screen'] == null
+          ? null
+          : json['can_show_screen'] as bool,
       conversationId: json['conversation_id'] == null
           ? null
           : json['conversation_id'] as String,
@@ -2137,6 +2218,7 @@ final class VisibilityParams {
   }
 
   Map<String, dynamic> toJson() => {
+    if (canShowScreen == true) 'can_show_screen': canShowScreen,
     'conversation_id': conversationId,
     'previews': previews,
   };
@@ -2236,6 +2318,24 @@ enum WirePromptKind {
   };
 }
 
+enum WireScreenError {
+  CLOSED('closed'),
+  DENIED('denied'),
+  BLOCKED('blocked'),
+  FAILED('failed');
+
+  const WireScreenError(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireScreenError.fromJson(Object? json) => switch (json) {
+    'closed' => WireScreenError.CLOSED,
+    'denied' => WireScreenError.DENIED,
+    'blocked' => WireScreenError.BLOCKED,
+    'failed' => WireScreenError.FAILED,
+    _ => throw const FormatException('Invalid WireScreenError'),
+  };
+}
+
 enum WireStepKind {
   THOUGHT('thought'),
   TOOL('tool');
@@ -2316,6 +2416,7 @@ const rpcMethodReadInbox = 'read_inbox';
 const rpcMethodRename = 'rename';
 const rpcMethodRespond = 'respond';
 const rpcMethodSend = 'send';
+const rpcMethodShareScreen = 'share_screen';
 const rpcMethodStop = 'stop';
 const rpcMethodSync = 'sync';
 const rpcMethodUploadChunk = 'upload_chunk';
@@ -2330,6 +2431,7 @@ const rpcEventMessage = 'message';
 const rpcEventPendingMessage = 'pending_message';
 const rpcEventPrompt = 'prompt';
 const rpcEventPromptClosed = 'prompt_closed';
+const rpcEventScreenRequest = 'screen_request';
 const rpcEventStep = 'step';
 const rpcEventStepDelta = 'step_delta';
 const rpcEventTurn = 'turn';
@@ -2445,6 +2547,13 @@ final class WireRequest<T> {
   static WireRequest<SendResult> send(SendParams params) =>
       WireRequest._(rpcMethodSend, params.toJson(), SendResult.fromJson);
 
+  static WireRequest<ShareScreenResult> shareScreen(ShareScreenParams params) =>
+      WireRequest._(
+        rpcMethodShareScreen,
+        params.toJson(),
+        ShareScreenResult.fromJson,
+      );
+
   static WireRequest<StopResult> stop(StopParams params) =>
       WireRequest._(rpcMethodStop, params.toJson(), StopResult.fromJson);
 
@@ -2482,6 +2591,7 @@ T? dispatchWireEvent<T>(
   required T Function(PendingMessageParams) pendingMessage,
   required T Function(PromptEventParams) prompt,
   required T Function(PromptClosedEventParams) promptClosed,
+  required T Function(ScreenRequestEventParams) screenRequest,
   required T Function(StepEventParams) step,
   required T Function(StepDeltaEventParams) stepDelta,
   required T Function(TurnEventParams) turn,
@@ -2505,6 +2615,10 @@ T? dispatchWireEvent<T>(
     json == null ? null : prompt(PromptEventParams.fromJson(json)),
   rpcEventPromptClosed =>
     json == null ? null : promptClosed(PromptClosedEventParams.fromJson(json)),
+  rpcEventScreenRequest =>
+    json == null
+        ? null
+        : screenRequest(ScreenRequestEventParams.fromJson(json)),
   rpcEventStep => json == null ? null : step(StepEventParams.fromJson(json)),
   rpcEventStepDelta =>
     json == null ? null : stepDelta(StepDeltaEventParams.fromJson(json)),

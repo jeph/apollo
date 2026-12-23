@@ -394,6 +394,7 @@ Calls from the app:
 | `confirm_push` | Prove receipt for the outstanding request on this pairing. |
 | `clear_push` | Cancel pending enrollment and forget this device's grant. |
 | `rename`, `delete` | Manage a conversation |
+| `share_screen` | The picture Hermes asked for with `screen_request`, or why there is none. Only the connection that was asked can answer |
 | `commands` | Hermes's commands with their descriptions, for the list shown when the user types `/` |
 
 Events from the plugin:
@@ -408,6 +409,7 @@ Events from the plugin:
 | `prompt_closed` | It was answered, skipped or timed out |
 | `turn` | Hermes started, finished, was stopped or failed |
 | `conversation` | Created, retitled or deleted |
+| `screen_request` | Hermes wants to see the screen. Sent only to the phone showing the assistant on that conversation |
 | `inbox` | Something Hermes sent unprompted, with its title |
 
 Rules:

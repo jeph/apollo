@@ -60,6 +60,10 @@ def assistant_key(first_attachment_id: str) -> str:
     return f"assistant:{first_attachment_id}"
 
 
+def screen_key(request_id: str) -> str:
+    return f"screen:{request_id}"
+
+
 def fits_message(
     uploads: tuple[Upload, ...], existing: tuple[Attachment, ...] = ()
 ) -> bool:

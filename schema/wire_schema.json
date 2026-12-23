@@ -1881,6 +1881,24 @@
       "title": "RpcErrorData",
       "type": "object"
     },
+    "ScreenRequestEventParams": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "conversation_id"
+      ],
+      "title": "ScreenRequestEventParams",
+      "type": "object"
+    },
     "SendParams": {
       "properties": {
         "attachments": {
@@ -1961,6 +1979,70 @@
         "deduplicated"
       ],
       "title": "SendResult",
+      "type": "object"
+    },
+    "ShareScreenParams": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireScreenError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "image_base64": {
+          "anyOf": [
+            {
+              "maxLength": 1398104,
+              "minLength": 4,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Base64"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "title": "ShareScreenParams",
+      "type": "object"
+    },
+    "ShareScreenResult": {
+      "properties": {
+        "accepted": {
+          "title": "Accepted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "accepted"
+      ],
+      "title": "ShareScreenResult",
       "type": "object"
     },
     "SlashCommandWire": {
@@ -2548,6 +2630,11 @@
     },
     "VisibilityParams": {
       "properties": {
+        "can_show_screen": {
+          "default": false,
+          "title": "Can Show Screen",
+          "type": "boolean"
+        },
         "conversation_id": {
           "anyOf": [
             {
@@ -2624,6 +2711,16 @@
         "slash_confirm"
       ],
       "title": "WirePromptKind",
+      "type": "string"
+    },
+    "WireScreenError": {
+      "enum": [
+        "closed",
+        "denied",
+        "blocked",
+        "failed"
+      ],
+      "title": "WireScreenError",
       "type": "string"
     },
     "WireStepKind": {
@@ -2784,11 +2881,20 @@
     "rpc_error_data": {
       "$ref": "#/$defs/RpcErrorData"
     },
+    "screen_request_event_params": {
+      "$ref": "#/$defs/ScreenRequestEventParams"
+    },
     "send_params": {
       "$ref": "#/$defs/SendParams"
     },
     "send_result": {
       "$ref": "#/$defs/SendResult"
+    },
+    "share_screen_params": {
+      "$ref": "#/$defs/ShareScreenParams"
+    },
+    "share_screen_result": {
+      "$ref": "#/$defs/ShareScreenResult"
     },
     "step_delta_event_params": {
       "$ref": "#/$defs/StepDeltaEventParams"
@@ -2864,6 +2970,8 @@
     "respond_result",
     "commands_params",
     "commands_result",
+    "share_screen_params",
+    "share_screen_result",
     "visibility_params",
     "visibility_result",
     "turn_event_params",
@@ -2877,7 +2985,8 @@
     "conversation_read_event_params",
     "inbox_event_params",
     "prompt_event_params",
-    "prompt_closed_event_params"
+    "prompt_closed_event_params",
+    "screen_request_event_params"
   ],
   "title": "ApolloWireSchema",
   "type": "object",
@@ -2901,6 +3010,7 @@
       "pending_message": "PendingMessageParams",
       "prompt": "PromptEventParams",
       "prompt_closed": "PromptClosedEventParams",
+      "screen_request": "ScreenRequestEventParams",
       "step": "StepEventParams",
       "step_delta": "StepDeltaEventParams",
       "turn": "TurnEventParams"
@@ -2969,6 +3079,10 @@
       "send": {
         "params": "SendParams",
         "result": "SendResult"
+      },
+      "share_screen": {
+        "params": "ShareScreenParams",
+        "result": "ShareScreenResult"
       },
       "stop": {
         "params": "StopParams",

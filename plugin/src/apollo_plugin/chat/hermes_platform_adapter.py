@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
 
     from apollo_plugin.chat import hermes_turn_hooks
+    from apollo_plugin.screen import domain as screen_domain
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -113,6 +114,7 @@ class PlatformAdapterRuntime:
     on_disconnected: Callable[[], None] | None = None
     close_resources: Callable[[], None] | None = None
     suggest_emoji: Callable[[str, str], None] | None = None
+    screens: screen_domain.ScreenService | None = None
 
 
 @dataclasses.dataclass(frozen=True)

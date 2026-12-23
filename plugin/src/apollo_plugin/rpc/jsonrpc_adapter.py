@@ -331,6 +331,7 @@ class JsonRpcNoiseSession:
     ) -> None:
         self._max_pending_pushes = max_pending_pushes
         self._channel = channel
+        self._service = service
         self._uploads = upload_buffer.UploadBuffer()
         self._event_observer = event_observer
         self._methods = build_rpc_methods(
@@ -338,6 +339,8 @@ class JsonRpcNoiseSession:
             self._uploads,
             on_hello=self._on_hello if event_observer is not None else None,
         )
+        name, handler = _make_typed_method(contract.SHARE_SCREEN, self._share_screen)
+        self._methods[name] = handler
         self._send_lock = asyncio.Lock()
         self._push_tasks: set[asyncio.Task[None]] = set()
         self._pending_registration = False
@@ -357,6 +360,14 @@ class JsonRpcNoiseSession:
             raise rpc_domain.UnauthorizedError(message)
         await self._event_observer.set_visibility(self, params.to_domain())
         return wire_models.VisibilityResult()
+
+    async def _share_screen(
+        self, params: wire_models.ShareScreenParams
+    ) -> wire_models.ShareScreenResult:
+        response = await self._service.handle_share_screen(
+            self, wire_models.share_screen_params_to_domain(params)
+        )
+        return wire_models.ShareScreenResult(accepted=response.accepted)
 
     async def handle_raw_message(
         self, raw_message: bytes, *, defer_push: bool = False

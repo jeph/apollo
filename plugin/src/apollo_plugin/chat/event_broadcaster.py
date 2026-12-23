@@ -98,6 +98,11 @@ class SessionEventHub:
         self._stream_snapshot: Callable[[str], chat_domain.DeltaEvent | None] | None = (
             None
         )
+        self._screen_observer: rpc_domain.ScreenObserver | None = None
+        self._screen_requests: set[asyncio.Task[None]] = set()
+
+    def set_screen_observer(self, observer: rpc_domain.ScreenObserver) -> None:
+        self._screen_observer = observer
 
     def set_catchup_events_factory(
         self,
@@ -134,6 +139,8 @@ class SessionEventHub:
         self._slots.remove(slot)
         for preview in slot.previews.values():
             preview.cancel()
+        if self._screen_observer is not None:
+            self._screen_observer.disconnect(sender)
 
     async def set_visibility(
         self, sender: rpc_domain.EventSender, visibility: rpc_domain.SessionVisibility
@@ -143,6 +150,7 @@ class SessionEventHub:
             return
         previous = slot.visibility
         slot.visibility = visibility
+        self._withdraw_screen(sender, previous, visibility)
         for key in slot.previews.keys() - visibility.previews:
             slot.previews.pop(key).cancel()
         selected = visibility.conversation_id
@@ -166,6 +174,21 @@ class SessionEventHub:
                 )
         if events:
             await asyncio.create_task(self._deliver(slot, events))
+
+    def _withdraw_screen(
+        self,
+        sender: rpc_domain.EventSender,
+        previous: rpc_domain.SessionVisibility,
+        current: rpc_domain.SessionVisibility,
+    ) -> None:
+        shown = previous.screen_conversation_id
+        if (
+            self._screen_observer is None
+            or shown is None
+            or shown == current.screen_conversation_id
+        ):
+            return
+        self._screen_observer.withdraw(sender)
 
     def notify(self, notice: push_service.Notice) -> str | None:
         if self._pushes is None:
@@ -209,6 +232,24 @@ class SessionEventHub:
                 deliveries.append(self._deliver(slot, events))
         if deliveries:
             await asyncio.gather(*deliveries)
+
+    def send_to_screen(
+        self, conversation_id: str, method: str, params: Mapping[str, object]
+    ) -> rpc_domain.EventSender | None:
+        slot = next(
+            (
+                item
+                for item in reversed(self._slots)
+                if item.visibility.screen_conversation_id == conversation_id
+            ),
+            None,
+        )
+        if slot is None:
+            return None
+        task = asyncio.create_task(self._deliver(slot, ((method, params),)))
+        self._screen_requests.add(task)
+        task.add_done_callback(self._screen_requests.discard)
+        return slot.sender
 
     async def broadcast_step_delta(
         self,
