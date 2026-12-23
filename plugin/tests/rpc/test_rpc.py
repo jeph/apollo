@@ -699,6 +699,30 @@ class TestJsonRpcNoiseSession:
 
         asyncio.run(_scenario())
 
+    def test_should_keep_version_errors_readable_by_apps_without_compression(
+        self,
+    ) -> None:
+        async def _scenario() -> None:
+            _, resp_ch = await _open_noise_pair()
+            session = jsonrpc_adapter.JsonRpcNoiseSession(
+                resp_ch, rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            )
+            request = {
+                "jsonrpc": "2.0",
+                "method": rpc_domain.METHOD_HELLO,
+                "params": {"protocol_version": 2**31},
+                "id": 2**31,
+            }
+
+            reply = await session.handle_raw_message(json.dumps(request).encode())
+
+            assert reply is not None
+            assert noise_domain.encode_message(reply) == noise_domain.encode_chunks(
+                reply
+            )
+
+        asyncio.run(_scenario())
+
     @pytest.mark.parametrize(
         ("method", "params"),
         [

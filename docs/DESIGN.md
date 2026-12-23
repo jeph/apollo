@@ -299,6 +299,15 @@ Why the app's handshake is written by us:
 - **Each other.** The app's code completes a handshake with the plugin's code and exchanges messages both ways.
 - **Refusals.** A wrong secret, a wrong plugin key and an altered message must each fail.
 
+**Compression.** Each message of 512 bytes or more is compressed with raw deflate before it is encrypted, because encrypted bytes don't compress.
+
+- Synthetic history pages shrank by 65% with text only and by 92% with tool output. Attachment chunks lose nearly all of the base64 overhead (measured 2026-12-23).
+- Every encrypted frame starts with one flag byte: `0x00` for the last frame, `0x01` when more follow and `0x02` for the last frame of a compressed message. A message that would not shrink is sent as it is.
+- The receiver stops expanding a message at the 16 MB limit that applies to every message.
+- Messages are compressed one by one. Sharing a dictionary between them would shrink the small streaming updates further, but would let the size of one message reveal text from another. The parts of a single history page, sync page or tool result still share one stream (see "Accepted risks" below).
+- The version check at the start of a connection stays below 512 bytes, so an app or plugin from before compression can still read the reply that asks for an update.
+- Not chosen: a binary format such as Protocol Buffers or MessagePack. MessagePack made the same history pages only 4% smaller.
+
 **Post-quantum.**
 
 - The secret mixed into every handshake protects recorded traffic against a future quantum computer. It relies only on symmetric encryption. WireGuard offers the same option.
@@ -345,7 +354,7 @@ Why the app's handshake is written by us:
 - The app's handshake code is ours. A mistake could weaken the end-to-end layer; the tests above guard against that, and HTTPS still protects against everyone but the relay.
 - `noiseprotocol` was last released in 2020. If a future Python or `cryptography` version breaks it, the replacement is a handshake like the app's, checked against the same test vector.
 - Anyone can create a plugin identity and request rate-limited silent challenges. Only a matching installation proof authorizes visible pushes. A malicious paired plugin can still send unwanted alerts to its authorized phone within the limits.
-- The relay sees timing, sizes, IP addresses, mailbox IDs, device IDs, challenge IDs and the FID during enrollment and delivery. Firebase sees the destination, pairing marker, notification kind, conversation ID and ciphertext.
+- The relay sees timing, sizes, IP addresses, mailbox IDs, device IDs, challenge IDs and the FID during enrollment and delivery. Someone who watches sizes there and can also put text into a chat, for example by email, could test guesses about other text in the same message. Firebase sees the destination, pairing marker, notification kind, conversation ID and ciphertext.
 - Whoever learns a mailbox ID can make the relay ask the plugin about connections, within the relay's per-address limits. The plugin answers each with one small control message and opens nothing.
 
 **Tested on 2026-12-11.** Throwaway code on a Mac, not kept in this repository. Python 3.14 with `noiseprotocol` 0.3.1, `websockets` 15.0.1 and `cryptography` 50.0.2; Dart 3.14.3 with `cryptography` 2.9.0 and `web_socket_channel` 3.0.3.
@@ -373,7 +382,7 @@ Why the app's handshake is written by us:
 How the app and the plugin talk inside the encrypted channel.
 
 - **Layers:** a secure WebSocket to the relay, then Noise, then JSON-RPC 2.0. One JSON object per Noise message, sent as one binary WebSocket message.
-- **Size limit:** a Noise message holds at most 65,535 bytes. A longer JSON object, such as a page of history, is split across several. How is settled when building.
+- **Size limit:** a Noise message holds at most 65,535 bytes. A longer JSON object, such as a page of history, is split across several frames.
 - **Why:** every layer is a standard with Dart and Python libraries. Only the list of calls and events below is ours.
 - **Direction:** the app makes calls and gets replies. The plugin sends events as notifications, which need no reply.
 - **Connection:** open only while the app is in use, kept alive by WebSocket pings.

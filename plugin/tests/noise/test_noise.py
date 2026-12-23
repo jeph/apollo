@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import pathlib
 
@@ -267,7 +268,7 @@ class TestFramingAndChunking:
         expected_frame_count: int,
     ) -> None:
         initiator, responder = make_completed_sessions()
-        payload = bytes(index % 256 for index in range(payload_size))
+        payload = hashlib.shake_256(b"apollo").digest(payload_size)
 
         encrypted_frames = initiator.encrypt_message(payload)
 
@@ -291,7 +292,7 @@ class TestFramingAndChunking:
         "bad_frame",
         [
             b"",
-            b"\x02abc",
+            b"\x03abc",
             b"\xff",
             bytes([domain.FRAME_FLAG_MORE]),
         ],
@@ -317,6 +318,91 @@ class TestFramingAndChunking:
         with pytest.raises(domain.MessageTooLargeError):
             reassembler.feed(bytes([domain.FRAME_FLAG_FINAL]) + b"c")
         assert reassembler.has_pending is False
+
+
+class TestMessageCompression:
+    def test_should_shrink_repetitive_text_and_restore_it_exactly(self) -> None:
+        initiator, responder = make_completed_sessions()
+        message = ("🚀 chat history — 日本語 & café\n" * 9_000).encode()
+
+        frames = initiator.encrypt_message(message)
+
+        assert len(message) > domain.NOISE_MAX_MESSAGE_BYTES * 5
+        assert len(frames) == 1
+        assert len(frames[0]) < len(message) // 50
+        assert responder.decrypt_frame(frames[0]) == message
+
+    def test_should_restore_compressed_messages_split_across_frames(self) -> None:
+        message = hashlib.shake_256(b"apollo").hexdigest(200_000).encode()
+
+        frames = domain.encode_message(message)
+
+        reassembler = domain.FrameReassembler()
+        assert [frame[0] for frame in frames] == [
+            domain.FRAME_FLAG_MORE,
+            domain.FRAME_FLAG_MORE,
+            domain.FRAME_FLAG_MORE,
+            domain.FRAME_FLAG_FINAL_COMPRESSED,
+        ]
+        assert [reassembler.feed(frame) for frame in frames] == [
+            None,
+            None,
+            None,
+            message,
+        ]
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            b"a" * (domain.MIN_COMPRESSIBLE_BYTES - 1),
+            hashlib.shake_256(b"apollo").digest(4_096),
+        ],
+        ids=["short", "incompressible"],
+    )
+    def test_should_send_short_and_incompressible_messages_unchanged(
+        self, message: bytes
+    ) -> None:
+        assert domain.encode_message(message) == [
+            bytes([domain.FRAME_FLAG_FINAL]) + message
+        ]
+
+    def test_should_accept_a_message_that_expands_to_the_exact_limit(self) -> None:
+        config = domain.FramingConfig(
+            max_chunk_payload_bytes=1_024, max_message_bytes=100_000
+        )
+        message = bytes(100_000)
+
+        (frame,) = domain.encode_message(message, config)
+
+        assert domain.FrameReassembler(config).feed(frame) == message
+
+    def test_should_reject_a_message_that_expands_past_the_limit(self) -> None:
+        reassembler = domain.FrameReassembler(
+            domain.FramingConfig(
+                max_chunk_payload_bytes=1_024, max_message_bytes=100_000
+            )
+        )
+        bomb = domain.compress(bytes(100_001))
+
+        with pytest.raises(domain.MessageTooLargeError):
+            reassembler.feed(bytes([domain.FRAME_FLAG_FINAL_COMPRESSED]) + bomb)
+        assert reassembler.has_pending is False
+
+    @pytest.mark.parametrize(
+        "damaged",
+        [
+            b"",
+            b"\xff\xff",
+            domain.compress(b"history " * 1_000)[:-4],
+            domain.compress(b"history " * 1_000) + b"extra",
+        ],
+        ids=["empty", "corrupt", "truncated", "trailing"],
+    )
+    def test_should_reject_damaged_compressed_messages(self, damaged: bytes) -> None:
+        reassembler = domain.FrameReassembler()
+
+        with pytest.raises(domain.InvalidFrameError):
+            reassembler.feed(bytes([domain.FRAME_FLAG_FINAL_COMPRESSED]) + damaged)
 
 
 async def _open_encrypted_channel_pair(

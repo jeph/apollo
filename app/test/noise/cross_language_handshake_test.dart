@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
+import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
@@ -77,6 +79,7 @@ _completeHandshakeWithPeer(
 }) async {
   final factory = CryptographyNoiseCipherFactory();
   final session = NoiseSession(
+    compressor: const ZlibMessageCompressor(),
     cipher: await factory.create(
       NoiseHandshakeConfig(
         role: NoiseRole.initiator,
@@ -183,6 +186,7 @@ void main() {
       'should exchange chunk-boundary and 250KB payloads with Python plugin',
       () async {
         final psk = Uint8List.fromList(List<int>.generate(32, (i) => i + 3));
+        final random = Random(7);
         final peer = await _PythonNoisePeer.start(mode: 'echo', psk: psk);
 
         try {
@@ -199,6 +203,14 @@ void main() {
             ),
             Uint8List.fromList(
               List<int>.generate(250000, (i) => (i * 31) & 0xff),
+            ),
+            Uint8List.fromList(
+              List<int>.generate(250000, (_) => random.nextInt(256)),
+            ),
+            utf8.encode(
+              base64Encode(
+                List<int>.generate(250000, (_) => random.nextInt(256)),
+              ),
             ),
           ]) {
             final reply = await _roundTripPayload(
@@ -229,6 +241,7 @@ void main() {
         try {
           final factory = CryptographyNoiseCipherFactory();
           final session = NoiseSession(
+            compressor: const ZlibMessageCompressor(),
             cipher: await factory.create(
               NoiseHandshakeConfig(
                 role: NoiseRole.initiator,

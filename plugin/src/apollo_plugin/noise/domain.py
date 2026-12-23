@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import zlib
 from typing import TYPE_CHECKING, NoReturn, Protocol
 
 from apollo_plugin.credentials import domain as credentials_domain
@@ -19,6 +20,9 @@ NOISE_MAX_PLAINTEXT_BYTES = NOISE_MAX_MESSAGE_BYTES - NOISE_AEAD_TAG_BYTES
 FRAME_HEADER_BYTES = 1
 FRAME_FLAG_FINAL = 0x00
 FRAME_FLAG_MORE = 0x01
+FRAME_FLAG_FINAL_COMPRESSED = 0x02
+MIN_COMPRESSIBLE_BYTES = 512
+_RAW_DEFLATE_WINDOW_BITS = -15
 MAX_CHUNK_PAYLOAD_BYTES = NOISE_MAX_PLAINTEXT_BYTES - FRAME_HEADER_BYTES
 DEFAULT_MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 
@@ -125,9 +129,44 @@ class NoiseHandshakeConfig:
             raise ValueError(msg)
 
 
+def compress(message: bytes) -> bytes:
+    compressor = zlib.compressobj(wbits=_RAW_DEFLATE_WINDOW_BITS)
+    return compressor.compress(message) + compressor.flush()
+
+
+def decompress(compressed: bytes, *, max_message_bytes: int) -> bytes:
+    decompressor = zlib.decompressobj(wbits=_RAW_DEFLATE_WINDOW_BITS)
+    try:
+        message = decompressor.decompress(compressed, max_message_bytes + 1)
+    except zlib.error as exc:
+        msg = "compressed message is corrupt"
+        raise InvalidFrameError(msg) from exc
+    if len(message) > max_message_bytes:
+        msg = f"decompressed message exceeds maximum {max_message_bytes} bytes"
+        raise MessageTooLargeError(msg)
+    if not decompressor.eof or decompressor.unused_data:
+        msg = "compressed message has an invalid length"
+        raise InvalidFrameError(msg)
+    return message
+
+
+def encode_message(
+    payload: bytes,
+    config: FramingConfig = DEFAULT_FRAMING_CONFIG,
+) -> list[bytes]:
+    if not MIN_COMPRESSIBLE_BYTES <= len(payload) <= config.max_message_bytes:
+        return encode_chunks(payload, config)
+    compressed = compress(payload)
+    if len(compressed) >= len(payload):
+        return encode_chunks(payload, config)
+    return encode_chunks(compressed, config, final_flag=FRAME_FLAG_FINAL_COMPRESSED)
+
+
 def encode_chunks(
     payload: bytes,
     config: FramingConfig = DEFAULT_FRAMING_CONFIG,
+    *,
+    final_flag: int = FRAME_FLAG_FINAL,
 ) -> list[bytes]:
     if len(payload) > config.max_message_bytes:
         msg = (
@@ -137,14 +176,14 @@ def encode_chunks(
         raise MessageTooLargeError(msg)
 
     if not payload:
-        return [bytes([FRAME_FLAG_FINAL])]
+        return [bytes([final_flag])]
 
     chunk_size = config.max_chunk_payload_bytes
     total_len = len(payload)
     frames: list[bytes] = []
     for offset in range(0, total_len, chunk_size):
         end = offset + chunk_size
-        flag = FRAME_FLAG_MORE if end < total_len else FRAME_FLAG_FINAL
+        flag = FRAME_FLAG_MORE if end < total_len else final_flag
         frames.append(bytes([flag]) + payload[offset:end])
     return frames
 
@@ -166,7 +205,11 @@ class FrameReassembler:
             self._fail(InvalidFrameError, "received empty framed Noise plaintext")
 
         flag = frame[0]
-        if flag not in (FRAME_FLAG_FINAL, FRAME_FLAG_MORE):
+        if flag not in (
+            FRAME_FLAG_FINAL,
+            FRAME_FLAG_MORE,
+            FRAME_FLAG_FINAL_COMPRESSED,
+        ):
             self._fail(InvalidFrameError, f"unsupported chunk frame flag: 0x{flag:02x}")
 
         chunk_size = len(frame) - FRAME_HEADER_BYTES
@@ -196,7 +239,9 @@ class FrameReassembler:
 
         assembled = bytes(self._buffer)
         self.reset()
-        return assembled
+        if flag == FRAME_FLAG_FINAL:
+            return assembled
+        return decompress(assembled, max_message_bytes=self._config.max_message_bytes)
 
     def _fail(self, error_cls: type[NoiseSessionError], message: str) -> NoReturn:
         self.reset()
@@ -252,7 +297,7 @@ class NoiseSession:
 
     def encrypt_message(self, payload: bytes) -> list[bytes]:
         self._require_handshake_finished()
-        chunks = encode_chunks(payload, self._framing_config)
+        chunks = encode_message(payload, self._framing_config)
         return [self._cipher.encrypt(chunk) for chunk in chunks]
 
     def decrypt_frame(self, ciphertext: bytes) -> bytes | None:

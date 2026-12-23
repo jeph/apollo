@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/noise/domain/message_compressor.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_framing.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
@@ -26,12 +27,14 @@ final class GatewayConnectionService {
   const new({
     required this._connector,
     required this._cipherFactory,
+    required this._compressor,
     required this._rpcClientFactory,
     this._framingConfig,
   });
 
   final WebSocketTransportConnector _connector;
   final NoiseCipherFactory _cipherFactory;
+  final MessageCompressor _compressor;
   final ApolloRpcClientFactory _rpcClientFactory;
   final FramingConfig? _framingConfig;
 
@@ -54,6 +57,7 @@ final class GatewayConnectionService {
       handshake = await performInitiatorHandshake(
         transport: transport,
         cipher: cipher,
+        compressor: _compressor,
         framingConfig: _framingConfig,
       );
     } on Object {

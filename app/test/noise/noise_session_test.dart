@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
+import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
@@ -83,6 +84,7 @@ Future<NoiseSession> _makePendingResponderSession() async {
   final keyPair = await _generateX25519KeyPair();
   final factory = CryptographyNoiseCipherFactory();
   return NoiseSession(
+    compressor: const ZlibMessageCompressor(),
     cipher: await factory.create(
       NoiseHandshakeConfig(
         role: NoiseRole.responder,
@@ -100,6 +102,7 @@ _makeCompletedSessions({FramingConfig? framingConfig}) async {
   final factory = CryptographyNoiseCipherFactory();
 
   final initiator = NoiseSession(
+    compressor: const ZlibMessageCompressor(),
     cipher: await factory.create(
       NoiseHandshakeConfig(
         role: NoiseRole.initiator,
@@ -110,6 +113,7 @@ _makeCompletedSessions({FramingConfig? framingConfig}) async {
     framingConfig: framingConfig,
   );
   final responder = NoiseSession(
+    compressor: const ZlibMessageCompressor(),
     cipher: await factory.create(
       NoiseHandshakeConfig(
         role: NoiseRole.responder,
@@ -321,11 +325,13 @@ void main() {
           performInitiatorHandshake(
             transport: initTransport,
             cipher: initCipher,
+            compressor: const ZlibMessageCompressor(),
             initialPayload: Uint8List.fromList(utf8.encode('client-hello')),
           ),
           performResponderHandshake(
             transport: respTransport,
             cipher: respCipher,
+            compressor: const ZlibMessageCompressor(),
             responsePayload: Uint8List.fromList(utf8.encode('server-hello')),
           ),
         ]);

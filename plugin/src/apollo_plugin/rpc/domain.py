@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from apollo_plugin.chat import search
     from apollo_plugin.screen import domain as screen_domain
 
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 MAX_DEVICE_NAME_LENGTH = 128
 
 METHOD_HELLO = "hello"
