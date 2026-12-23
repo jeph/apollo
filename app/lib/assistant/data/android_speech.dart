@@ -19,11 +19,12 @@ final class AndroidSpeech implements SpeechInput, SpeechOutput {
   Future<SpeechStatus> downloadLanguage() => _invokeStatus('downloadLanguage');
 
   @override
-  Stream<ListenEvent> listen() {
+  Stream<ListenEvent> listen({bool overReply = false}) {
     final id = ++_lastId;
     return _listening.open(
       id,
-      start: () => _invoke('listen', {'id': id}),
+      start: () =>
+          _invoke('listen', {'id': id, if (overReply) 'overReply': true}),
       stop: () => _invoke('stopListening'),
       onStartFailed: (failure) => ListenFailed(switch (failure) {
         SpeechFailure.unavailable => ListenFailure.unavailable,

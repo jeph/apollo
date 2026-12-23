@@ -31,6 +31,8 @@ internal class SpeechOutput(
     private var current: Reading? = null
     private var issued = 0
 
+    val reply get() = current?.reply
+
     fun speak(id: Int, text: String) {
         stop()
         val passages = passages(text, maxLength).associateBy { "${++issued}" }
@@ -58,14 +60,18 @@ internal class SpeechOutput(
         private val text: String,
         private val offsets: Map<String, Int>
     ) : SpeechEngine.Listener {
+        val reply = SpokenReply(text)
+
         override fun progress(key: String, start: Int, end: Int) {
             if (current !== this) return
             val offset = offsets[key] ?: return
+            val spokenTo = text.characterBoundary(offset + end, towards = 1)
+            reply.progress(spokenTo)
             emit(
                 SpeechEvent.Progress(
                     id,
                     text.characterBoundary(offset + start, towards = -1),
-                    text.characterBoundary(offset + end, towards = 1)
+                    spokenTo
                 )
             )
         }

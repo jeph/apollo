@@ -147,7 +147,10 @@ class AssistantSheetControls extends StatelessWidget {
   String get _hint => switch (controller.mood) {
     AssistantMood.listening => 'Listening',
     AssistantMood.working => 'Tap to stop',
-    AssistantMood.speaking => 'Tap to interrupt',
+    AssistantMood.speaking =>
+      controller.canTalkOverReply
+          ? 'Talk or tap to interrupt'
+          : 'Tap to interrupt',
     AssistantMood.resting || AssistantMood.unread => 'Tap to talk',
   };
 

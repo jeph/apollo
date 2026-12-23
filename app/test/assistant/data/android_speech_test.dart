@@ -112,6 +112,15 @@ void main() {
       ]);
     });
 
+    test('should tell Android when it listens over a reply', () async {
+      await speech.listen(overReply: true).listen(null).cancel();
+
+      expect(
+        calls.first,
+        isMethodCall('listen', arguments: {'id': 1, 'overReply': true}),
+      );
+    });
+
     test(
       'should close after the final text without stopping Android',
       () async {

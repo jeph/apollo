@@ -885,6 +885,107 @@ void main() {
     });
   });
 
+  group('Talking over a reply', () {
+    Future<void> hearReply() async {
+      input.currentStatus = (
+        recognition: SpeechRecognition.ready,
+        language: 'English (United States)',
+        interrupt: true,
+      );
+      await ask('Which stop?');
+      await finishTurn('Portas do Sol');
+    }
+
+    test('should be off when the phone cannot remove its own voice', () async {
+      await ask('Which stop?');
+      await finishTurn('Portas do Sol');
+      expect(output.isSpeaking, isTrue);
+      expect(input.isListening, isFalse);
+      expect(assistant.canTalkOverReply, isFalse);
+    });
+
+    test('should stop the voice, keep listening and send every word', () async {
+      await hearReply();
+      expect(input.isOverReply, isTrue);
+      expect(assistant.canTalkOverReply, isTrue);
+      expect(assistant.mood, AssistantMood.speaking);
+
+      await hear(const HeardPartial('And how do'));
+      expect(output.isSpeaking, isFalse);
+      expect(input.isListening, isTrue);
+      expect(assistant.mood, AssistantMood.listening);
+      expect(assistant.liveWords, 'And how do');
+      expect(assistant.spokenReply, isNull);
+
+      await hear(const Heard('And how do I get there?'));
+      expect(sentTexts(), ['Which stop?', 'And how do I get there?']);
+      expect(assistant.mood, AssistantMood.working);
+      await startTurn();
+      await finishTurn('By tram');
+      expect(output.texts, ['Portas do Sol', 'By tram']);
+    });
+
+    test('should rest without sending when only told to stop', () async {
+      await hearReply();
+      await hear(const HeardPartial('Stop'));
+      expect(output.isSpeaking, isFalse);
+      await hear(const ListenFailed(ListenFailure.silence));
+      expect(assistant.mood, AssistantMood.resting);
+      expect(assistant.liveWords, isEmpty);
+      expect(sentTexts(), ['Which stop?']);
+    });
+
+    test('should turn the microphone off when the reply ends', () async {
+      await hearReply();
+      output.emit(const Spoken());
+      await pumpEventQueue();
+      expect(input.isListening, isFalse);
+      expect(assistant.canTalkOverReply, isFalse);
+      expect(assistant.mood, AssistantMood.resting);
+    });
+
+    test('should turn the microphone off when the sheet closes', () async {
+      await hearReply();
+      await close();
+      expect(input.isListening, isFalse);
+      expect(output.isSpeaking, isFalse);
+    });
+
+    test('should listen normally after a tap', () async {
+      await hearReply();
+      await tap();
+      expect(output.isSpeaking, isFalse);
+      expect(input.isListening, isTrue);
+      expect(input.isOverReply, isFalse);
+      expect(assistant.mood, AssistantMood.listening);
+    });
+
+    for (final reason in ListenFailure.values) {
+      test('should let the reply go on when listening fails with '
+          '${reason.name}', () async {
+        await hearReply();
+        await hear(ListenFailed(reason));
+        expect(output.isSpeaking, isTrue);
+        expect(assistant.mood, AssistantMood.speaking);
+        expect(assistant.canTalkOverReply, isFalse);
+        expect(assistant.problem, isNull);
+      });
+    }
+
+    test('should stay off while the user is typing', () async {
+      input.currentStatus = (
+        recognition: SpeechRecognition.ready,
+        language: 'English (United States)',
+        interrupt: true,
+      );
+      await ask('Which stop?');
+      assistant.startTyping();
+      await finishTurn('Portas do Sol');
+      expect(output.isSpeaking, isTrue);
+      expect(input.isListening, isFalse);
+    });
+  });
+
   group('Closing the sheet', () {
     test('should discard words that arrive late', () async {
       await open();

@@ -12,6 +12,7 @@ final class FakeSpeechInput implements SpeechInput {
   SpeechFailure? failure;
   int downloads = 0;
   int finishes = 0;
+  bool isOverReply = false;
 
   bool get isListening => _requests.isActive;
   int get starts => _requests.starts;
@@ -33,7 +34,8 @@ final class FakeSpeechInput implements SpeechInput {
   }
 
   @override
-  Stream<ListenEvent> listen() => _requests.open();
+  Stream<ListenEvent> listen({bool overReply = false}) =>
+      _requests.open(onStart: () => isOverReply = overReply);
 
   @override
   Future<void> finish() async {

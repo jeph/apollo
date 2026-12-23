@@ -31,7 +31,7 @@ final class _PendingDownload implements SpeechInput {
   Future<SpeechStatus> downloadLanguage() => result.future;
 
   @override
-  Stream<ListenEvent> listen() => const Stream.empty();
+  Stream<ListenEvent> listen({bool overReply = false}) => const Stream.empty();
 
   @override
   Future<void> finish() async {}

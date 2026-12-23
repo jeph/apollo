@@ -239,6 +239,25 @@ void main() {
     });
   });
 
+  group('The hint while a reply is read', () {
+    testWidgets('should offer talking only while Apollo listens', (
+      tester,
+    ) async {
+      input.currentStatus = (
+        recognition: SpeechRecognition.ready,
+        language: 'English (United States)',
+        interrupt: true,
+      );
+      await open(tester);
+      await ask(tester, 'Which stop?');
+      await answer(tester, 'Portas do Sol');
+      expect(find.text('Talk or tap to interrupt'), findsOneWidget);
+
+      await hear(tester, const ListenFailed(ListenFailure.failed));
+      expect(find.text('Tap to interrupt'), findsOneWidget);
+    });
+  });
+
   group('The conversation', () {
     testWidgets('should show words live and then as a message', (tester) async {
       await open(tester);

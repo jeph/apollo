@@ -87,7 +87,10 @@ abstract interface class SpeechInput {
 
   /// Starts when subscribed. A newer request closes this stream without a
   /// terminal event.
-  Stream<ListenEvent> listen();
+  ///
+  /// With [overReply] it reports nothing until the user talks over the reply
+  /// being spoken, which also stops the reply.
+  Stream<ListenEvent> listen({bool overReply = false});
 
   Future<void> finish();
 }

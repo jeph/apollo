@@ -95,6 +95,8 @@ final class AssistantController extends ChangeNotifier {
   AssistantMood? _voice;
   int _voiceAttempt = 0;
   StreamSubscription<Object>? _speech;
+  bool _canTalkOver = false;
+  StreamSubscription<ListenEvent>? _overReply;
   VoiceRecording? _recording;
   Timer? _recordingLimit;
   String _heardText = '';
@@ -116,6 +118,8 @@ final class AssistantController extends ChangeNotifier {
   bool get isTyping => _isTyping;
 
   bool get isRecording => _recording != null;
+
+  bool get canTalkOverReply => _overReply != null;
 
   AssistantProblem? get problem => _problem;
 
@@ -420,6 +424,8 @@ final class AssistantController extends ChangeNotifier {
     _voice = null;
     unawaited(_speech?.cancel());
     _speech = null;
+    unawaited(_overReply?.cancel());
+    _overReply = null;
     unawaited(_recording?.cancel());
     _recording = null;
     _recordingLimit?.cancel();
@@ -439,8 +445,11 @@ final class AssistantController extends ChangeNotifier {
 
   Future<SpeechRecognition> _recognition() async {
     try {
-      return (await _input.status()).recognition;
+      final status = await _input.status();
+      _canTalkOver = status.interrupt;
+      return status.recognition;
     } on SpeechFailure {
+      _canTalkOver = false;
       return SpeechRecognition.unsupported;
     }
   }
@@ -681,6 +690,28 @@ final class AssistantController extends ChangeNotifier {
     _voice = AssistantMood.speaking;
     _spokenReply = (messageId: reply.identity, text: text, start: 0, end: 0);
     _speech = _output.speak(text).listen(_onSpeakEvent, onDone: _rest);
+    if (!_canTalkOver || _isTyping) return;
+    _overReply = _input
+        .listen(overReply: true)
+        .listen(_onOverReplyEvent, onDone: _stopListeningOverReply);
+  }
+
+  void _onOverReplyEvent(ListenEvent event) {
+    if (event is ListenFailed) return;
+    final listening = _overReply;
+    _overReply = null;
+    _silence();
+    _problem = null;
+    _voice = AssistantMood.listening;
+    _speech = listening
+      ?..onData(_onListenEvent)
+      ..onDone(_rest);
+    _onListenEvent(event);
+  }
+
+  void _stopListeningOverReply() {
+    _overReply = null;
+    _changed();
   }
 
   void _onSpeakEvent(SpeakEvent event) {

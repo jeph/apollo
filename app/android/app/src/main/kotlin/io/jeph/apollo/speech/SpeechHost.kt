@@ -21,9 +21,10 @@ internal class SpeechHost(application: Application, worker: Executor) {
     private val language = RecognitionLanguage(application, recognition, schedule)
     private val download = LanguageDownload(language, schedule)
     private val input = SpeechInput(
-        OnDeviceRecognizer(recognition, language),
+        OnDeviceRecognizer(application, recognition, language),
         schedule,
         { onLevel?.invoke(it) },
+        ::stopSpeaking,
         ::send
     )
     private val output = SpeechOutput(
@@ -53,15 +54,35 @@ internal class SpeechHost(application: Application, worker: Executor) {
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
             "status" -> language.status { reply.success(it.wire()) }
+
             "downloadLanguage" -> download.request { reply.success(it.wire()) }
-            "listen" -> reply.thenRun { input.listen(call.required("id")) }
+
+            "listen" -> reply.thenRun {
+                listen(call.required("id"), call.argument("overReply") ?: false)
+            }
+
             "stopListening" -> reply.thenRun(input::stop)
+
             "finishListening" -> reply.thenRun(input::finish)
+
             "speak" -> reply.thenRun { output.speak(call.required("id"), call.required("text")) }
+
             "stopSpeaking" -> reply.thenRun(output::stop)
+
             else -> reply.notImplemented()
         }
     }
+
+    private fun listen(id: Int, overReply: Boolean) {
+        val reply = output.reply
+        if (overReply && reply == null) {
+            input.stop()
+        } else {
+            input.listen(id, reply.takeIf { overReply })
+        }
+    }
+
+    private fun stopSpeaking() = output.stop()
 
     private fun send(event: SpeechEvent) {
         val (method, arguments) = event.wire()
@@ -79,7 +100,7 @@ private fun <T> MethodCall.required(name: String): T = requireNotNull(argument<T
 private fun LanguageStatus.wire() = mapOf(
     "recognition" to recognition.name.lowercase(Locale.ROOT),
     "language" to Locale.forLanguageTag(tag).displayName,
-    "interrupt" to false
+    "interrupt" to (recognition == Recognition.READY && canCancelEcho())
 )
 
 private fun SpeechEvent.wire(): Pair<String, Map<String, Any>> = when (this) {
