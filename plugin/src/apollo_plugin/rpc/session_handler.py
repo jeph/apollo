@@ -161,13 +161,12 @@ class NoiseRpcSessionHandler:
         )
         try:
             async with asyncio.timeout(self._limits.noise_handshake_timeout_seconds):
-                encrypted_channel, _ = await noise_domain.perform_responder_handshake(
+                return await noise_domain.perform_responder_handshake(
                     data_channel, cipher
                 )
         except (noise_domain.NoiseSessionError, TimeoutError) as exc:
             _LOGGER.warning("Noise handshake failed: %s", type(exc).__name__)
             return None
-        return encrypted_channel
 
     def _resolve_auth(
         self,

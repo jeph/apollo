@@ -316,20 +316,31 @@ class NoiseEncryptedChannel:
         self,
         transport: relay_domain.DataChannel,
         session: NoiseSession,
+        *,
+        handshake_message: bytes = b"",
     ) -> None:
         self._transport = transport
         self._session = session
+        self._handshake_message = handshake_message
 
     @property
     def handshake_hash(self) -> bytes:
         return self._session.handshake_hash()
 
     async def send_message(self, payload: bytes) -> None:
+        if not self._session.handshake_finished:
+            await self._transport.send_bytes(
+                self._session.write_handshake_message(payload)
+            )
+            return
         encrypted_frames = self._session.encrypt_message(payload)
         for frame in encrypted_frames:
             await self._transport.send_bytes(frame)
 
     async def recv_message(self) -> bytes | None:
+        if self._handshake_message:
+            message, self._handshake_message = self._handshake_message, b""
+            return message
         while (ciphertext := await self._transport.recv_bytes()) is not None:
             assembled = self._session.decrypt_frame(ciphertext)
             if assembled is not None:
@@ -348,18 +359,20 @@ async def perform_responder_handshake(
     cipher: NoiseCipherState,
     *,
     framing_config: FramingConfig = DEFAULT_FRAMING_CONFIG,
-    response_payload: bytes = b"",
-) -> tuple[NoiseEncryptedChannel, bytes]:
+) -> NoiseEncryptedChannel:
     session = NoiseSession(cipher, framing_config)
     initial_message = await transport.recv_bytes()
     if initial_message is None:
         msg = "peer closed before sending Noise handshake message"
         raise NoiseHandshakeFailedError(msg)
 
-    received_payload = session.read_handshake_message(initial_message)
-    reply_message = session.write_handshake_message(response_payload)
-    await transport.send_bytes(reply_message)
-    return NoiseEncryptedChannel(transport, session), received_payload
+    handshake_message = session.read_handshake_message(initial_message)
+    channel = NoiseEncryptedChannel(
+        transport, session, handshake_message=handshake_message
+    )
+    if not handshake_message:
+        await channel.send_message(b"")
+    return channel
 
 
 async def perform_initiator_handshake(

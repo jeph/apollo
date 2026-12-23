@@ -45,7 +45,6 @@ final class GatewayConnectionService {
     int protocolVersion = apolloProtocolVersion,
   }) async {
     final transport = await _connector.connect(target.toWebSocketUri());
-    final HandshakeResult handshake;
     try {
       final cipher = await _cipherFactory.create(
         NoiseHandshakeConfig(
@@ -54,11 +53,19 @@ final class GatewayConnectionService {
           remoteStaticPublicKey: remoteStaticPublicKey,
         ),
       );
-      handshake = await performInitiatorHandshake(
+      final handshake = await performInitiatorHandshake(
         transport: transport,
         cipher: cipher,
         compressor: _compressor,
         framingConfig: _framingConfig,
+        initialPayload: _rpcClientFactory.encodeHello(
+          protocolVersion: protocolVersion,
+        ),
+      );
+      return ConnectedGateway(
+        helloInfo: _rpcClientFactory.decodeHello(handshake.remotePayload),
+        client: _rpcClientFactory.create(handshake.channel),
+        handshakeHash: handshake.channel.handshakeHash,
       );
     } on Object {
       final closeCode = transport.closeCode;
@@ -69,19 +76,6 @@ final class GatewayConnectionService {
           errorCode: closeCode,
         );
       }
-      rethrow;
-    }
-
-    final client = _rpcClientFactory.create(handshake.channel);
-    try {
-      final helloInfo = await client.hello(protocolVersion: protocolVersion);
-      return ConnectedGateway(
-        client: client,
-        helloInfo: helloInfo,
-        handshakeHash: handshake.channel.handshakeHash,
-      );
-    } catch (_) {
-      await client.close();
       rethrow;
     }
   }

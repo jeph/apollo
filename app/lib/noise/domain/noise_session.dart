@@ -81,14 +81,23 @@ final class NoiseSession {
 }
 
 final class NoiseEncryptedChannel {
-  new({required this._transport, required this._session});
+  new({
+    required this._transport,
+    required this._session,
+    this._handshakeMessage,
+  });
 
   final BinaryTransportChannel _transport;
   final NoiseSession _session;
+  Uint8List? _handshakeMessage;
 
   Uint8List get handshakeHash => _session.handshakeHash();
 
   Future<void> sendMessage(Uint8List payload) async {
+    if (!_session.handshakeFinished) {
+      await _transport.sendBytes(await _session.writeHandshakeMessage(payload));
+      return;
+    }
     final frames = await _session.encryptMessage(payload);
     for (final frame in frames) {
       await _transport.sendBytes(frame);
@@ -96,6 +105,10 @@ final class NoiseEncryptedChannel {
   }
 
   Future<Uint8List?> receiveMessage() async {
+    if (_handshakeMessage case final message?) {
+      _handshakeMessage = null;
+      return message;
+    }
     while (true) {
       final ciphertext = await _transport.receiveBytes();
       if (ciphertext == null) {
@@ -149,12 +162,11 @@ Future<HandshakeResult> performInitiatorHandshake({
   );
 }
 
-Future<HandshakeResult> performResponderHandshake({
+Future<NoiseEncryptedChannel> performResponderHandshake({
   required BinaryTransportChannel transport,
   required NoiseCipherState cipher,
   required MessageCompressor compressor,
   FramingConfig? framingConfig,
-  Uint8List? responsePayload,
 }) async {
   final session = NoiseSession(
     cipher: cipher,
@@ -165,13 +177,14 @@ Future<HandshakeResult> performResponderHandshake({
     transport,
     'peer closed before sending Noise handshake message',
   );
-  final remotePayload = await session.readHandshakeMessage(initialMessage);
-  final replyMessage = await session.writeHandshakeMessage(responsePayload);
-  await transport.sendBytes(replyMessage);
-  return HandshakeResult(
-    channel: NoiseEncryptedChannel(transport: transport, session: session),
-    remotePayload: remotePayload,
+  final message = await session.readHandshakeMessage(initialMessage);
+  final channel = NoiseEncryptedChannel(
+    transport: transport,
+    session: session,
+    handshakeMessage: message.isEmpty ? null : message,
   );
+  if (message.isEmpty) await channel.sendMessage(Uint8List(0));
+  return channel;
 }
 
 Future<Uint8List> _receiveHandshakeFrame(

@@ -5,6 +5,7 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
@@ -321,6 +322,54 @@ void main() {
         expect(scheduler.pending, isEmpty);
       },
     );
+
+    test('should send queued messages while the sync is running', () async {
+      final sync = client.pendingSync = Completer<ChatSyncSnapshot>();
+      await stack.service.enqueueNewConversation('Written offline');
+
+      final connected = stack.service.connect(_target());
+      await pumpEventQueue();
+
+      expect(client.syncCount, 1);
+      expect(client.sentMessages.single.text, 'Written offline');
+      sync.complete(ChatSyncSnapshot(conversations: const []));
+      await connected;
+      expect(client.sentMessages, hasLength(1));
+      expect(await stack.outbox.listPending(), isEmpty);
+    });
+
+    test('should keep a queued message when its chat was deleted elsewhere '
+        'before the sync finishes', () async {
+      await stack.service.connect(_target());
+      await stack.controller.submitMessage('Hello');
+      await stack.service.waitForOutboxFlush();
+      await stack.service.disconnect();
+      await stack.service.enqueueMessage(
+        conversationId: 'conv-1',
+        rawText: 'Written offline',
+      );
+      final receipt = Completer<ChatSendReceipt>();
+      client
+        ..onSendMessage = ((_) => receipt.future)
+        ..onSync = (_, _, _, _) async => ChatSyncSnapshot(
+          conversations: const [],
+          deletedConversationIds: const ['conv-1'],
+        );
+
+      final connected = stack.service.connect(_target());
+      await pumpEventQueue();
+      receipt.complete(
+        ChatSendReceipt(
+          conversationId: 'conv-1',
+          clientMessageId: 'msg-2',
+          deduplicated: false,
+        ),
+      );
+      await connected;
+
+      expect(client.sentMessages.last.text, 'Written offline');
+      expect(await stack.conversations.findById('conv-1'), isNotNull);
+    });
 
     test('should cancel a pending send retry on disconnect', () async {
       await stack.service.connect(_target());

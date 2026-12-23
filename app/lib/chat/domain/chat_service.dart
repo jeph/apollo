@@ -1315,13 +1315,7 @@ final class ChatService {
       _setConnectionSnapshot(const ChatConnectionSnapshot.connected());
       await _outbox.resetInFlightToPending(updatedAt: _clock.now());
       if (_isTargetStale(target) || !_isGatewayConnected) return;
-      await syncConversations();
-      if (_isTargetStale(target) || !_isGatewayConnected) {
-        return;
-      }
-      _reconnectAttempt = 0;
-      unawaited(refreshCommands());
-      await flushOutbox();
+      await _catchUp();
     } on ChatGatewayUnavailableException catch (error) {
       if (_isTargetStale(target)) {
         return;
@@ -1343,6 +1337,17 @@ final class ChatService {
         reason: ChatUnreachableReason.hermes,
         detail: error.message,
       );
+    }
+  }
+
+  Future<void> _catchUp() async {
+    final flushed = flushOutbox();
+    try {
+      await syncConversations();
+      if (_isGatewayConnected) _reconnectAttempt = 0;
+    } finally {
+      if (_isGatewayConnected) unawaited(refreshCommands());
+      await flushed;
     }
   }
 
@@ -1484,27 +1489,34 @@ final class ChatService {
     required int connectionGeneration,
     required int backgroundGeneration,
   }) async {
-    for (final summary in summaries) {
-      if (!_isBackgroundSyncCurrent(
-        connectionGeneration,
-        backgroundGeneration,
-      )) {
-        return;
-      }
-      try {
-        await _syncSingleSummaryInBackground(
-          summary,
-          connectionGeneration: connectionGeneration,
-          backgroundGeneration: backgroundGeneration,
-        );
-      } on ChatGatewayUnavailableException {
-        return;
-      } on ChatUnauthorizedException {
-        return;
-      } on ChatException {
-        continue;
+    final remaining = summaries.iterator;
+    var stopped = false;
+    Future<void> syncRemaining() async {
+      while (!stopped &&
+          _isBackgroundSyncCurrent(
+            connectionGeneration,
+            backgroundGeneration,
+          ) &&
+          remaining.moveNext()) {
+        try {
+          await _syncSingleSummaryInBackground(
+            remaining.current,
+            connectionGeneration: connectionGeneration,
+            backgroundGeneration: backgroundGeneration,
+          );
+        } on ChatGatewayUnavailableException {
+          stopped = true;
+        } on ChatUnauthorizedException {
+          stopped = true;
+        } on ChatException {
+          continue;
+        }
       }
     }
+
+    await Future.wait([
+      for (var i = 0; i < maxConcurrentHistorySyncs; i++) syncRemaining(),
+    ]);
   }
 
   Future<void> _syncSingleSummaryInBackground(
@@ -1849,12 +1861,10 @@ final class ChatService {
   Future<void> _flushAfterExternalReconnect() async {
     await _outbox.resetInFlightToPending(updatedAt: _clock.now());
     try {
-      await syncConversations();
+      await _catchUp();
     } on ChatException {
-      if (!_isGatewayConnected) return;
+      return;
     }
-    unawaited(refreshCommands());
-    await flushOutbox();
   }
 
   void _markUnreachable({

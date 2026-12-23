@@ -89,12 +89,12 @@ Future<({json_rpc_2.Peer peer, Future<void> done})> _startFakeNoiseRpcServer({
       localStaticPrivateKey: responderPrivateKey,
     ),
   );
-  final handshake = await performResponderHandshake(
+  final channel = await performResponderHandshake(
     transport: transport,
     cipher: responderCipher,
     compressor: const ZlibMessageCompressor(),
   );
-  final peer = json_rpc_2.Peer(NoiseStringStreamChannel(handshake.channel));
+  final peer = json_rpc_2.Peer(NoiseStringStreamChannel(channel));
   registerHandlers(peer);
   final done = peer.listen();
   return (peer: peer, done: done);
@@ -1802,7 +1802,7 @@ void main() {
         psk: psk,
         registerHandlers: (peer) {
           peer.registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
-            scheduleMicrotask(() {
+            Timer.run(() {
               peer
                 ..sendNotification(rpcEventTurn, {
                   'conversation_id': 'conv-catchup',
@@ -1938,6 +1938,64 @@ void main() {
       await server.done;
       expect(clientTransport.closed, isTrue);
     });
+
+    test('should report an older plugin that leaves the handshake reply '
+        'empty', () async {
+      final keyPair = await generateX25519KeyPair();
+      final psk = Uint8List.fromList(List<int>.filled(32, 0x55));
+      final (clientTransport, serverTransport) = makeChannelPair();
+      final cipher = await CryptographyNoiseCipherFactory().create(
+        NoiseHandshakeConfig(
+          role: NoiseRole.responder,
+          psk: psk,
+          localStaticPrivateKey: keyPair.privateKey,
+        ),
+      );
+      unawaited(
+        serverTransport.receiveBytes().then((message) async {
+          await cipher.readHandshakeMessage(message!);
+          await serverTransport.sendBytes(await cipher.writeHandshakeMessage());
+        }),
+      );
+      final service = GatewayConnectionService(
+        connector: _FakeConnector(clientTransport),
+        cipherFactory: CryptographyNoiseCipherFactory(),
+        compressor: const ZlibMessageCompressor(),
+        rpcClientFactory: const JsonRpcClientFactory(),
+      );
+
+      await expectLater(
+        service.connectAndNegotiate(
+          target: RelayConnectionTarget.device(
+            relayUri: Uri.parse('ws://127.0.0.1:8080'),
+            mailboxId: 'mbx-abc',
+            deviceId: 'dev-1',
+          ),
+          psk: psk,
+          remoteStaticPublicKey: keyPair.publicKey,
+        ),
+        throwsA(
+          isA<UnsupportedProtocolVersionException>()
+              .having((e) => e.minProtocolVersion, 'minProtocolVersion', 2)
+              .having((e) => e.maxProtocolVersion, 'maxProtocolVersion', 2),
+        ),
+      );
+      expect(clientTransport.closed, isTrue);
+    });
+
+    for (final (reason, reply) in [
+      ('not JSON', '{'),
+      ('not an object', '[]'),
+      ('without a result or an error', '{"id":0}'),
+      ('with a malformed result', '{"id":0,"result":{"protocol_version":"x"}}'),
+    ]) {
+      test('should refuse a hello reply that is $reason', () {
+        expect(
+          () => const JsonRpcClientFactory().decodeHello(utf8.encode(reply)),
+          throwsA(isA<RpcTransportException>()),
+        );
+      });
+    }
 
     test('should exchange sync, rename, delete, conversation events, and map '
         'not_found and conflict errors over Noise', () async {

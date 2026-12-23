@@ -321,7 +321,7 @@ void main() {
           ),
         );
 
-        final results = await Future.wait([
+        final (initResult, responder) = await (
           performInitiatorHandshake(
             transport: initTransport,
             cipher: initCipher,
@@ -332,17 +332,18 @@ void main() {
             transport: respTransport,
             cipher: respCipher,
             compressor: const ZlibMessageCompressor(),
-            responsePayload: Uint8List.fromList(utf8.encode('server-hello')),
-          ),
-        ]);
+          ).then((channel) async {
+            final message = await channel.receiveMessage();
+            expect(utf8.decode(message!), 'client-hello');
+            await channel.sendMessage(utf8.encode('server-hello'));
+            return channel;
+          }),
+        ).wait;
 
-        final initResult = results[0];
-        final respResult = results[1];
-        expect(utf8.decode(respResult.remotePayload), equals('client-hello'));
         expect(utf8.decode(initResult.remotePayload), equals('server-hello'));
         expect(
           initResult.channel.handshakeHash,
-          equals(respResult.channel.handshakeHash),
+          equals(responder.handshakeHash),
         );
 
         final largePayload = Uint8List.fromList(
@@ -351,17 +352,17 @@ void main() {
         expect(largePayload.length, greaterThan(noiseMaxMessageBytes * 3));
 
         await initResult.channel.sendMessage(largePayload);
-        final received = await respResult.channel.receiveMessage();
+        final received = await responder.receiveMessage();
         expect(received, equals(largePayload));
         for (final frame in initTransport.sentFrames) {
           expect(frame.length, lessThanOrEqualTo(noiseMaxMessageBytes));
         }
 
-        await respResult.channel.sendMessage(Uint8List(0));
+        await responder.sendMessage(Uint8List(0));
         expect(await initResult.channel.receiveMessage(), equals(Uint8List(0)));
 
         await initResult.channel.close();
-        expect(await respResult.channel.receiveMessage(), isNull);
+        expect(await responder.receiveMessage(), isNull);
       },
     );
 

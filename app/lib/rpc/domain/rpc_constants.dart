@@ -1,4 +1,5 @@
 const apolloProtocolVersion = 3;
+const lastProtocolVersionWithoutHandshakeHello = 2;
 const int rpcAttachmentChunkBytes = 1024 * 1024;
 
 const relayAppPathPrefix = '/v1/app';

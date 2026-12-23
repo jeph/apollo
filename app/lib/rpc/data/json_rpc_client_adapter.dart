@@ -44,13 +44,6 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   Stream<RpcServerEvent> get events => _eventsController.stream;
 
   @override
-  Future<HelloInfo> hello({int protocolVersion = apolloProtocolVersion}) =>
-      _callTyped(
-        WireRequest.hello(HelloParams(protocolVersion: protocolVersion))
-            .map(helloInfoFromWire),
-      );
-
-  @override
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
@@ -469,19 +462,11 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       );
     }
 
-    final normalized = tryAsStringKeyedMap(rawResult);
-    if (normalized == null) {
-      throw RpcTransportException('expected JSON object result for $method');
-    }
-    try {
-      return request.decode(normalized);
-    } on Object catch (error) {
-      throw RpcTransportException(
-        invalidResponseMessage ??
-            failureMessage ??
-            'invalid $method response payload: $error',
-      );
-    }
+    return await _decodeResult(
+      request,
+      rawResult,
+      invalidMessage: invalidResponseMessage ?? failureMessage,
+    );
   }
 
   void _handleServerNotification(json_rpc_2.Parameters parameters) {
@@ -569,8 +554,78 @@ Future<Uint8List> _decodeDownload(String encoded, int expectedSize) =>
       }
     });
 
+T _decodeResult<T>(
+  WireRequest<T> request,
+  Object? rawResult, {
+  String? invalidMessage,
+}) {
+  final method = request.method;
+  final normalized = tryAsStringKeyedMap(rawResult);
+  if (normalized == null) {
+    throw RpcTransportException('expected JSON object result for $method');
+  }
+  try {
+    return request.decode(normalized);
+  } on Object catch (error) {
+    throw RpcTransportException(
+      invalidMessage ?? 'invalid $method response payload: $error',
+    );
+  }
+}
+
 final class JsonRpcClientFactory implements ApolloRpcClientFactory {
   const new();
+
+  @override
+  Uint8List encodeHello({required int protocolVersion}) {
+    final request = _helloRequest(protocolVersion);
+    return utf8.encode(
+      jsonEncode({
+        'jsonrpc': '2.0',
+        'method': request.method,
+        'params': request.params,
+        'id': 0,
+      }),
+    );
+  }
+
+  @override
+  HelloInfo decodeHello(Uint8List reply) {
+    if (reply.isEmpty) {
+      throw const UnsupportedProtocolVersionException(
+        'The Hermes plugin is too old for this version of Apollo.',
+        minProtocolVersion: lastProtocolVersionWithoutHandshakeHello,
+        maxProtocolVersion: lastProtocolVersionWithoutHandshakeHello,
+      );
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(reply));
+    } on FormatException catch (error) {
+      throw RpcTransportException('invalid hello reply: $error');
+    }
+    return switch (decoded) {
+      {
+        'error':
+            {'code': final int code, 'message': final String message} &&
+            final Map<String, dynamic> error,
+      } =>
+        throw mapRpcErrorToDomain(
+          code: code,
+          message: message,
+          data: error['data'],
+        ),
+      {'result': final result} => _decodeResult(
+        _helloRequest(apolloProtocolVersion),
+        result,
+      ),
+      _ => throw const RpcTransportException('invalid hello reply'),
+    };
+  }
+
+  static WireRequest<HelloInfo> _helloRequest(int protocolVersion) =>
+      WireRequest.hello(HelloParams(protocolVersion: protocolVersion))
+          .map(helloInfoFromWire);
 
   @override
   ApolloRpcClient create(NoiseEncryptedChannel channel) {

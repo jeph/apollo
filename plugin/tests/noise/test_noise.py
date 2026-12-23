@@ -408,12 +408,10 @@ class TestMessageCompression:
 async def _open_encrypted_channel_pair(
     *,
     initial_payload: bytes = b"",
-    response_payload: bytes = b"",
 ) -> tuple[
     domain.NoiseEncryptedChannel,
     domain.NoiseEncryptedChannel,
     PairedMemoryChannel,
-    bytes,
     bytes,
 ]:
     keypair = crypto_adapter.X25519KeyPairGenerator().generate()
@@ -436,23 +434,27 @@ async def _open_encrypted_channel_pair(
         )
     )
 
-    (init_ch, init_rx_hs), (resp_ch, resp_rx_hs) = await asyncio.gather(
+    async def _respond() -> domain.NoiseEncryptedChannel:
+        channel = await domain.perform_responder_handshake(resp_transport, resp_cipher)
+        if initial_payload:
+            message = await channel.recv_message()
+            assert message is not None
+            await channel.send_message(b"re: " + message)
+        return channel
+
+    (init_ch, init_rx_hs), resp_ch = await asyncio.gather(
         domain.perform_initiator_handshake(
             init_transport,
             init_cipher,
             initial_payload=initial_payload,
         ),
-        domain.perform_responder_handshake(
-            resp_transport,
-            resp_cipher,
-            response_payload=response_payload,
-        ),
+        _respond(),
     )
-    return init_ch, resp_ch, init_transport, init_rx_hs, resp_rx_hs
+    return init_ch, resp_ch, init_transport, init_rx_hs
 
 
 class TestNoiseEncryptedChannel:
-    def test_should_exchange_handshake_payloads_and_agree_on_handshake_hash(
+    def test_should_answer_a_message_sent_with_the_handshake_in_its_reply(
         self,
     ) -> None:
         async def _scenario() -> None:
@@ -460,16 +462,13 @@ class TestNoiseEncryptedChannel:
                 init_ch,
                 resp_ch,
                 _,
-                init_rx_hs,
-                resp_rx_hs,
-            ) = await _open_encrypted_channel_pair(
-                initial_payload=b"client-hello",
-                response_payload=b"server-hello",
-            )
+                handshake_reply,
+            ) = await _open_encrypted_channel_pair(initial_payload=b"client-hello")
 
-            assert resp_rx_hs == b"client-hello"
-            assert init_rx_hs == b"server-hello"
+            assert handshake_reply == b"re: client-hello"
             assert init_ch.handshake_hash == resp_ch.handshake_hash
+            await init_ch.send_message(b"next")
+            assert await resp_ch.recv_message() == b"next"
 
         asyncio.run(_scenario())
 
@@ -481,7 +480,6 @@ class TestNoiseEncryptedChannel:
                 init_ch,
                 resp_ch,
                 init_transport,
-                _,
                 _,
             ) = await _open_encrypted_channel_pair()
             large_unicode_payload = (
@@ -504,7 +502,7 @@ class TestNoiseEncryptedChannel:
         self,
     ) -> None:
         async def _scenario() -> None:
-            init_ch, resp_ch, _, _, _ = await _open_encrypted_channel_pair()
+            init_ch, resp_ch, _, _ = await _open_encrypted_channel_pair()
 
             await resp_ch.send_message(b"")
             assert await init_ch.recv_message() == b""

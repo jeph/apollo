@@ -10,6 +10,7 @@ import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/updates/data/native_updates.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
@@ -644,8 +645,8 @@ void main() {
             onPair: (_, _) => Future.error(
               const UnsupportedProtocolVersionException(
                 'upgrade required',
-                minProtocolVersion: 4,
-                maxProtocolVersion: 4,
+                minProtocolVersion: apolloProtocolVersion + 1,
+                maxProtocolVersion: apolloProtocolVersion + 1,
               ),
             ),
           ),
@@ -661,8 +662,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Update Apollo to keep talking'), findsOneWidget);
-        expect(find.text('protocol 2'), findsOneWidget);
-        expect(find.text('protocol 4'), findsOneWidget);
+        expect(find.text('protocol $apolloProtocolVersion'), findsOneWidget);
+        expect(
+          find.text('protocol ${apolloProtocolVersion + 1}'),
+          findsOneWidget,
+        );
       },
     );
 
