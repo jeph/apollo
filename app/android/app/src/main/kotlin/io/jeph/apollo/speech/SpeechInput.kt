@@ -31,6 +31,7 @@ private class Transcript {
     private var settled = ""
     var text = ""
         private set
+    val isSettled get() = text == settled
 
     fun hear(words: String?): Boolean {
         val whole = "$settled ${words.orEmpty().trim()}".trim()
@@ -61,7 +62,7 @@ private class Request(val id: Int, reply: SpokenReply?) {
 
     fun outcome(): SpeechEvent {
         val text = text
-        val nothingToSend = text.isEmpty() || (interruption != null && isStop(text))
+        val nothingToSend = text.isEmpty() || interruption?.onlyStops(text) == true
         return if (nothingToSend) {
             SpeechEvent.ListenFailed(id, ListenFailure.SILENCE)
         } else {
@@ -144,8 +145,9 @@ internal class SpeechInput(
             onInterrupted()
         } else {
             quiet.start(QUIET_MS) {
+                // The recognizer repeats an unsettled phrase from its first word.
+                if (request.transcript.isSettled) interruption.forget()
                 request.transcript.keep("")
-                interruption.forget()
             }
         }
         return !interrupted

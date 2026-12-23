@@ -303,6 +303,41 @@ class SpeechInputTest {
     }
 
     @Test
+    fun shouldIgnoreAnEchoThatTheRecognizerCorrectsAfterAPause() {
+        val text = "Yes, but only in snapshots. I can take one picture of what's on your phone " +
+            "screen at a time, not watch it live. I haven't looked at anything yet."
+        val reply = SpokenReply(text)
+        input.listen(1, reply)
+        reports.ready()
+        reply.progress(text.indexOf(" at a time"))
+        reports.partial("Yes but only in snapshots I can take one picture of what's on your phone")
+        timers.last()()
+
+        reply.progress(text.length)
+        reports.partial(
+            "Yes but only in snapshots I can take one picture of what's on your phone screen anytime"
+        )
+        reports.segment(
+            "Yes but only in snapshots I can take one picture of what's on your phone screen anytime"
+        )
+
+        assertEquals(0, interruptions)
+        assertEquals(emptyList<SpeechEvent>(), events)
+    }
+
+    @Test
+    fun shouldHearTheUserAfterAnEchoAndAPause() {
+        input.listen(1, riverReply())
+        reports.ready()
+        reports.partial("the river is wide")
+        timers.last()()
+
+        reports.partial("the river is wide and how deep is that thing really")
+
+        assertEquals(1, interruptions)
+    }
+
+    @Test
     fun shouldStopTheReplyWithoutSendingStop() {
         input.listen(1, riverReply())
         reports.ready()

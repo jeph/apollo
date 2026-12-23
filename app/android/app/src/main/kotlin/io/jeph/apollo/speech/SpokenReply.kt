@@ -32,7 +32,9 @@ internal class SpokenReply(text: String) {
         get() = spokenTo?.let { end -> words.binarySearchBy(end) { it.start } }
             ?.let { if (it < 0) -it - 1 else it }
 
-    val recentWord: Int get() = ((nextWord ?: 0) - RECENT_WORDS).coerceAtLeast(0)
+    /** Where in the reply the first of [heardWords] just heard may have been spoken. */
+    fun recentWord(heardWords: Int): Int =
+        ((nextWord ?: 0) - RECENT_WORDS - heardWords).coerceAtLeast(0)
 
     fun progress(end: Int) {
         spokenTo = end

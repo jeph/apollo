@@ -20,8 +20,6 @@ private class Echo(val start: Int, val words: Int)
 
 private class Heard(val userStart: Int, val userWords: List<String>, val newWords: Int)
 
-internal fun isStop(text: String) = words(text).singleOrNull()?.text == STOP
-
 internal class Interruption(private val reply: SpokenReply) {
     private var replyStart: Int? = null
     private var userStart: Int? = null
@@ -30,8 +28,9 @@ internal class Interruption(private val reply: SpokenReply) {
     val started get() = userStart != null
 
     fun hear(text: String): Boolean {
-        val spoken = spokenMeanwhile()
-        val heard = split(words(text), spoken)
+        val words = words(text)
+        val spoken = spokenMeanwhile(words.size)
+        val heard = split(words, spoken)
         if (heard.userStart > 0) newWordsNeeded = NEW_WORDS_BESIDE_ECHO
         if (heard.newWords >= newWordsNeeded || heard.userWords.haveCommand(spoken)) {
             userStart = heard.userStart
@@ -41,8 +40,15 @@ internal class Interruption(private val reply: SpokenReply) {
 
     fun userWords(text: String): String = userStart?.let { text.fromWord(it) }.orEmpty()
 
+    fun onlyStops(text: String): Boolean {
+        val words = words(text)
+        val heard = split(words, spokenMeanwhile(words.size))
+        return heard.newWords == 1 && heard.userWords.last() == STOP
+    }
+
     fun withoutEcho(text: String): String {
-        val rest = text.fromWord(split(words(text), spokenMeanwhile()).userStart)
+        val words = words(text)
+        val rest = text.fromWord(split(words, spokenMeanwhile(words.size)).userStart)
         if (rest.isEmpty()) forget()
         return rest
     }
@@ -51,8 +57,8 @@ internal class Interruption(private val reply: SpokenReply) {
         replyStart = null
     }
 
-    private fun spokenMeanwhile(): List<String> {
-        val start = replyStart ?: reply.recentWord.also { replyStart = it }
+    private fun spokenMeanwhile(heardWords: Int): List<String> {
+        val start = replyStart ?: reply.recentWord(heardWords).also { replyStart = it }
         return reply.wordsAround(start)
     }
 }

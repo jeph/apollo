@@ -34,6 +34,14 @@ class InterruptionTest {
     }
 
     @Test
+    fun shouldIgnoreALongEchoThatArrivesAllAtOnce() {
+        val spoken = TRAM.substringBefore(" The last one")
+        val interruption = interruption(spokenTo = "and the bridge.")
+
+        assertFalse(interruption.hear(spoken))
+    }
+
+    @Test
     fun shouldIgnoreAnEchoWithSmallRecognitionMistakes() {
         val interruption = interruption(spokenTo = "walk up the hill")
 
@@ -148,9 +156,15 @@ class InterruptionTest {
     }
 
     @Test
-    fun shouldRecognizeStopOnlyOnItsOwn() {
-        assertTrue(isStop(" Stop. "))
-        listOf("", "stop it", "Which stop?", "wait").forEach { assertFalse(it, isStop(it)) }
+    fun shouldRecognizeStopOnItsOwnOrAfterAnEcho() {
+        val interruption = interruption(spokenTo = "see the whole river")
+
+        listOf(" Stop. ", "From there you can stop").forEach {
+            assertTrue(it, interruption.onlyStops(it))
+        }
+        listOf("", "stop it", "Which stop?", "wait", "From there you can").forEach {
+            assertFalse(it, interruption.onlyStops(it))
+        }
     }
 }
 
