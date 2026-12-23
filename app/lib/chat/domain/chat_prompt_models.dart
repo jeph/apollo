@@ -62,6 +62,10 @@ final class ChatQuestionPrompt {
   final bool allowFreeText;
   final bool allowSkip;
 
+  bool get isMultipleChoice => multiSelect && choices.isNotEmpty;
+
+  bool get acceptsText => allowFreeText && !isMultipleChoice;
+
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||

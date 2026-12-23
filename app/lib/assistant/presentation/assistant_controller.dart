@@ -1,0 +1,634 @@
+import 'dart:async';
+
+import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/speech.dart';
+import 'package:apollo/assistant/presentation/spoken_text.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_commands.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/domain/voice_recorder.dart';
+import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:flutter/foundation.dart';
+
+enum AssistantProblem { microphone, language, speech, recordingTooLong }
+
+/// The UTF-16 range `start..end` of `text` is being spoken. `text` is the reply
+/// without Markdown, so the range does not index the message's own content.
+typedef SpokenReply = ({int messageId, String text, int start, int end});
+
+typedef _Frame = ({
+  AssistantMood mood,
+  bool dark,
+  String? title,
+  AssistantOrb? orb,
+});
+
+final class _Question {
+  new({
+    required this.chat,
+    required this.earlierIds,
+    required this.readReplyAloud,
+  });
+
+  final ChatController chat;
+  final Set<String> earlierIds;
+  bool readReplyAloud;
+  bool started = false;
+  String unsentText = '';
+}
+
+final class AssistantController extends ChangeNotifier {
+  new({
+    required this._createChat,
+    required this._platform,
+    required this._input,
+    required this._output,
+    required this._recorder,
+    required this._preferences,
+  }) {
+    _chat = _createChat()..addListener(_scheduleUpdate);
+  }
+
+  final ChatController Function() _createChat;
+  final AssistantPlatform _platform;
+  final SpeechInput _input;
+  final SpeechOutput _output;
+  final VoiceRecorder _recorder;
+  final AssistantPreferencesRepository _preferences;
+
+  StreamSubscription<AssistantEvent>? _events;
+  late ChatController _chat;
+  Future<void> _delivery = Future.value();
+  bool _updateScheduled = false;
+  bool _isDisposed = false;
+
+  bool _isOpen = false;
+  bool _isTyping = false;
+  AssistantProblem? _problem;
+  bool _readAloud = defaultAssistantPreferences.readAloud;
+  ({bool dark, AssistantOrb? orb})? _look;
+  _Frame? _rendered;
+
+  AssistantMood? _voice;
+  int _voiceAttempt = 0;
+  StreamSubscription<Object>? _speech;
+  VoiceRecording? _recording;
+  Timer? _recordingLimit;
+  String _heardText = '';
+  SpokenReply? _spokenReply;
+
+  final _questions = <_Question>[];
+  bool _wasWorking = false;
+  bool _isStopping = false;
+  Object? _seen;
+
+  /// Replaced for every new chat. The old one is disposed.
+  ChatController get chat => _chat;
+
+  bool get isOpen => _isOpen;
+
+  bool get isTyping => _isTyping;
+
+  bool get isRecording => _recording != null;
+
+  AssistantProblem? get problem => _problem;
+
+  String get liveWords =>
+      _heardText.isEmpty ? _question?.unsentText ?? '' : _heardText;
+
+  SpokenReply? get spokenReply => _spokenReply;
+
+  AssistantMood get mood {
+    if (_voice case final voice?) return voice;
+    if (_chat.activePrompt == null && _isWorking) return AssistantMood.working;
+    return _isUnread ? AssistantMood.unread : AssistantMood.resting;
+  }
+
+  bool get needsConnection {
+    final question = _question;
+    if (_chat.isActiveConversationWorking) return true;
+    return question != null &&
+        !_hasFailed(question) &&
+        (!question.started || !_chat.connectionSnapshot.isConnected);
+  }
+
+  _Question? get _question => _questions.lastOrNull;
+
+  bool get _awaitsTurn {
+    final question = _question;
+    return question != null && !question.started && !_hasFailed(question);
+  }
+
+  bool get _isWorking {
+    if (_isStopping) return false;
+    return _chat.isActiveConversationWorking ||
+        (_awaitsTurn && !_chat.connectionSnapshot.isUnreachable);
+  }
+
+  bool get _isUnread {
+    final id = _chat.activeConversationId;
+    return !_isOpen &&
+        id != null &&
+        _news != _seen &&
+        _chat.isConversationUnread(id);
+  }
+
+  Object? get _news =>
+      _chat.activePrompt?.promptId ??
+      _chat.activeFailedTurn ??
+      _chat.activeConversation?.latestMessageId;
+
+  String? get _title => _chat.activeConversationId == null && _question == null
+      ? null
+      : resolveConversationDisplayTitle(_chat.activeConversation);
+
+  Future<void> initialize() async {
+    _events = _platform.events.listen(_receive);
+    try {
+      await _platform.state();
+    } on AssistantFailure {
+      return;
+    }
+  }
+
+  void layout({required bool dark, required AssistantOrb? orb}) {
+    _look = (dark: dark, orb: orb);
+    _render();
+  }
+
+  Future<void> talk() async {
+    _silence();
+    _isTyping = false;
+    _problem = null;
+    _voice = AssistantMood.listening;
+    final attempt = _voiceAttempt;
+    _changed();
+    final recognition = await _recognition();
+    if (attempt != _voiceAttempt) return;
+    if (recognition != SpeechRecognition.ready) {
+      await _record(attempt);
+      return;
+    }
+    _speech = _input.listen().listen(_onListenEvent, onDone: _rest);
+  }
+
+  void startTyping() {
+    _silence();
+    _problem = null;
+    _isTyping = true;
+    _changed();
+  }
+
+  Future<bool> submit(
+    String text, {
+    List<OutgoingAttachment> attachments = const [],
+  }) => _send(_ask(aloud: false), text, attachments);
+
+  void openConversation(String id) {
+    if (_chat.activeConversationId == id) return;
+    _showChat(_createChat()..openConversation(id));
+    _changed();
+  }
+
+  Future<void> resolveProblem() async {
+    final attempt = _voiceAttempt;
+    try {
+      final resolved = switch (_problem) {
+        null => false,
+        AssistantProblem.microphone =>
+          (await _platform.requestMicrophone()).microphone,
+        AssistantProblem.language =>
+          (await _input.downloadLanguage()).recognition ==
+              SpeechRecognition.ready,
+        AssistantProblem.speech || AssistantProblem.recordingTooLong => true,
+      };
+      if (!resolved || attempt != _voiceAttempt) return;
+    } on AssistantFailure {
+      return;
+    } on SpeechFailure {
+      return;
+    }
+    await talk();
+  }
+
+  void _receive(AssistantEvent event) {
+    switch (event) {
+      case AssistantOpened(:final resume):
+        _open(resume: resume);
+      case AssistantClosed():
+        _isOpen = false;
+        _problem = null;
+        _rest();
+      case AssistantTapped():
+        if (_isOpen) _tap();
+      case AssistantDismissed():
+        _showChat(_createChat());
+        _changed();
+    }
+  }
+
+  void _open({required bool resume}) {
+    _isOpen = true;
+    unawaited(_loadPreferences());
+    if (!resume) {
+      _showChat(_createChat());
+      unawaited(talk());
+      return;
+    }
+    _isTyping = _chat.page.draft.isNotEmpty;
+    _chat.setAtBottom(_chat.page, atBottom: true);
+    _update();
+  }
+
+  Future<void> _loadPreferences() async {
+    _readAloud = (await _preferences.load()).readAloud;
+  }
+
+  void _tap() {
+    switch (mood) {
+      case AssistantMood.listening:
+        unawaited(_finishTalking());
+      case AssistantMood.working:
+        unawaited(_stop());
+      case AssistantMood.speaking ||
+          AssistantMood.resting ||
+          AssistantMood.unread:
+        unawaited(talk());
+    }
+  }
+
+  void _showChat(ChatController next) {
+    _silence();
+    _isTyping = false;
+    _problem = null;
+    _questions.clear();
+    _isStopping = false;
+    _seen = null;
+    _wasWorking = next.isActiveConversationWorking;
+    final previous = _chat..removeListener(_scheduleUpdate);
+    unawaited(_delivery.whenComplete(previous.dispose));
+    _delivery = Future.value();
+    _chat = next..addListener(_scheduleUpdate);
+  }
+
+  void _silence() {
+    _voiceAttempt++;
+    _voice = null;
+    unawaited(_speech?.cancel());
+    _speech = null;
+    unawaited(_recording?.cancel());
+    _recording = null;
+    _recordingLimit?.cancel();
+    _heardText = '';
+    _spokenReply = null;
+  }
+
+  void _rest() {
+    _silence();
+    _changed();
+  }
+
+  void _fail(AssistantProblem problem) {
+    _problem = problem;
+    _rest();
+  }
+
+  Future<SpeechRecognition> _recognition() async {
+    try {
+      return (await _input.status()).recognition;
+    } on SpeechFailure {
+      return SpeechRecognition.unsupported;
+    }
+  }
+
+  void _onListenEvent(ListenEvent event) {
+    switch (event) {
+      case HeardPartial(:final text):
+        _heardText = text;
+        _changed();
+      case Heard(:final text):
+        unawaited(_send(_ask(aloud: true), text, const []));
+      case ListenFailed(reason: ListenFailure.silence):
+        _rest();
+      case ListenFailed(reason: ListenFailure.permission):
+        _fail(AssistantProblem.microphone);
+      case ListenFailed(reason: ListenFailure.language):
+        _fail(AssistantProblem.language);
+      case ListenFailed(
+        reason: ListenFailure.unavailable || ListenFailure.failed,
+      ):
+        _fail(AssistantProblem.speech);
+    }
+  }
+
+  Future<void> _record(int attempt) async {
+    try {
+      var result = await _recorder.start();
+      final justAllowed =
+          result.recording == null && result.access == MicrophoneAccess.enabled;
+      if (justAllowed && attempt == _voiceAttempt) {
+        result = await _recorder.start();
+      }
+      final recording = result.recording;
+      if (attempt != _voiceAttempt) {
+        await recording?.cancel();
+        return;
+      }
+      if (recording == null) {
+        _fail(AssistantProblem.microphone);
+        return;
+      }
+      _recording = recording;
+      _recordingLimit = Timer(
+        maxVoiceMessageDuration,
+        () => _fail(AssistantProblem.recordingTooLong),
+      );
+      _changed();
+    } on Exception {
+      if (attempt == _voiceAttempt) _fail(AssistantProblem.speech);
+    }
+  }
+
+  Future<void> _finishTalking() async {
+    final recording = _recording;
+    if (recording == null) {
+      await _input.finish();
+      return;
+    }
+    _recording = null;
+    await _send(_ask(aloud: true), '', const [], recording: recording);
+  }
+
+  Future<OutgoingAttachment?> _save(VoiceRecording recording) async {
+    try {
+      return await recording.finish();
+    } on Exception {
+      return null;
+    }
+  }
+
+  _Question _ask({required bool aloud}) {
+    _silence();
+    _problem = null;
+    _isStopping = false;
+    final question = _Question(
+      chat: _chat,
+      earlierIds: _chat.activeTimeline.map(_questionId).nonNulls.toSet(),
+      readReplyAloud: aloud,
+    );
+    _questions.add(question);
+    return question;
+  }
+
+  Future<bool> _send(
+    _Question question,
+    String text,
+    List<OutgoingAttachment> attachments, {
+    VoiceRecording? recording,
+  }) async {
+    if (question.readReplyAloud) question.unsentText = text;
+    question.started = isSlashCommandText(text);
+    _changed();
+    final files = [...attachments];
+    final saving = recording == null ? null : _save(recording);
+    final delivery = _delivery.then((_) async {
+      if (saving != null) {
+        final clip = await saving;
+        if (clip == null) return false;
+        files.add(clip);
+      }
+      return await _deliver(question, text, files);
+    });
+    _delivery = delivery;
+    final sent = await delivery;
+    question.unsentText = '';
+    if (sent) {
+      _forgetQuestionsBefore(question);
+      _changed();
+      return true;
+    }
+    _keepAsDraft(question.chat.page, text, files);
+    final isLatest = _question == question;
+    _questions.remove(question);
+    if (isLatest && _voice == null) {
+      final wasSaved = recording == null || files.isNotEmpty;
+      _isTyping = wasSaved;
+      if (!wasSaved) _problem = AssistantProblem.speech;
+    }
+    _update();
+    return false;
+  }
+
+  void _forgetQuestionsBefore(_Question question) {
+    final index = _questions.indexOf(question);
+    if (index > 0) _questions.removeRange(0, index);
+  }
+
+  Future<bool> _deliver(
+    _Question question,
+    String text,
+    List<OutgoingAttachment> attachments,
+  ) async {
+    final chat = question.chat;
+    final isCommand = isSlashCommandText(text);
+    if (chat.activePrompt case final prompt? when !isCommand) {
+      final canAnswer =
+          attachments.isEmpty && (prompt.question?.acceptsText ?? false);
+      if (!canAnswer ||
+          !await chat.respondToActivePrompt(ChatFreeTextResponse(text))) {
+        return false;
+      }
+      question
+        ..earlierIds.clear()
+        ..started = true
+        ..readReplyAloud = _questions.any((asked) => asked.readReplyAloud);
+      return true;
+    }
+    if (chat.isActiveConversationWorking && !isCommand) {
+      await _stopTurn(chat);
+    }
+    return await chat.submitMessage(text, attachments: attachments);
+  }
+
+  void _keepAsDraft(
+    ChatPage page,
+    String text,
+    List<OutgoingAttachment> attachments,
+  ) {
+    page
+      ..draft = [page.draft, text].where((part) => part.isNotEmpty).join('\n')
+      ..draftAttachments = [...page.draftAttachments, ...attachments];
+  }
+
+  Future<void> _stop() async {
+    _isStopping = true;
+    for (final question in _questions) {
+      question.readReplyAloud = false;
+    }
+    _changed();
+    if (_chat.isActiveConversationWorking) await _stopRunningTurn();
+  }
+
+  Future<void> _stopRunningTurn() async {
+    final chat = _chat;
+    final stopped = await _stopTurn(chat);
+    if (stopped || chat != _chat || _awaitsTurn) return;
+    _isStopping = false;
+    _changed();
+  }
+
+  Future<bool> _stopTurn(ChatController chat) async {
+    final running = _questions
+        .where((question) => question.chat == chat && question.started)
+        .lastOrNull;
+    final stopped = await chat.stopActiveTurn();
+    if (stopped) _questions.remove(running);
+    return stopped;
+  }
+
+  void _scheduleUpdate() {
+    if (_updateScheduled) return;
+    _updateScheduled = true;
+    scheduleMicrotask(_update);
+  }
+
+  void _update() {
+    _updateScheduled = false;
+    if (_isDisposed) return;
+    _followTurn();
+    if (_isOpen) {
+      _seen = _news;
+      _chat.markVisibleConversationRead();
+    }
+    if (_voice == AssistantMood.speaking && _chat.activePrompt != null) {
+      _silence();
+    }
+    _takeReply();
+    _changed();
+  }
+
+  void _followTurn() {
+    final isWorking = _chat.isActiveConversationWorking;
+    if (isWorking && !_wasWorking) {
+      _questions.where((question) => !question.started).firstOrNull?.started =
+          true;
+      if (_isStopping) unawaited(_stopRunningTurn());
+    }
+    if (!isWorking && !_awaitsTurn) _isStopping = false;
+    _wasWorking = isWorking;
+  }
+
+  void _takeReply() {
+    final question = _question;
+    if (question == null || _chat.isActiveConversationWorking) return;
+    final reply = _answerTo(question).reply;
+    if (reply == null) return;
+    _questions.clear();
+    if (!question.readReplyAloud ||
+        !_isOpen ||
+        !_readAloud ||
+        _voice != null ||
+        _chat.activePrompt != null) {
+      return;
+    }
+    final text = spokenText(reply.content);
+    if (text.isEmpty) return;
+    _voice = AssistantMood.speaking;
+    _spokenReply = (messageId: reply.localId, text: text, start: 0, end: 0);
+    _speech = _output.speak(text).listen(_onSpeakEvent, onDone: _rest);
+  }
+
+  void _onSpeakEvent(SpeakEvent event) {
+    switch (event) {
+      case Speaking(:final start, :final end):
+        final (:messageId, :text, start: _, end: _) = _spokenReply!;
+        _spokenReply = (
+          messageId: messageId,
+          text: text,
+          start: start,
+          end: end,
+        );
+        _changed();
+      case Spoken() || SpeechFailed():
+        _rest();
+    }
+  }
+
+  bool _hasFailed(_Question question) => _answerTo(question).failed;
+
+  ({bool failed, ChatMessage? reply}) _answerTo(_Question question) {
+    ChatMessage? reply;
+    for (final entry in _chat.activeTimeline.reversed) {
+      final id = _questionId(entry);
+      final isEarlier = question.earlierIds.contains(id);
+      switch (entry) {
+        case OutboxMessageEntry() when isEarlier:
+          continue;
+        case OutboxMessageEntry(:final outboxMessage):
+          return (
+            failed: outboxMessage.status == OutboxMessageStatus.failed,
+            reply: null,
+          );
+        case PersistedMessageEntry(:final message) when id == null:
+          if (message.serverMessageId != null) reply ??= message;
+        case PersistedMessageEntry():
+          return (failed: false, reply: isEarlier ? null : reply);
+      }
+    }
+    return (failed: false, reply: null);
+  }
+
+  void _changed() {
+    if (_isDisposed) return;
+    _render();
+    notifyListeners();
+  }
+
+  void _render() {
+    final look = _look;
+    if (look == null) return;
+    final frame = (
+      mood: mood,
+      dark: look.dark,
+      title: _title,
+      orb: _isTyping ? null : look.orb,
+    );
+    if (frame == _rendered) return;
+    _rendered = frame;
+    unawaited(_showFrame(frame));
+  }
+
+  Future<void> _showFrame(_Frame frame) async {
+    try {
+      await _platform.render(
+        mood: frame.mood,
+        dark: frame.dark,
+        title: frame.title,
+        orb: frame.orb,
+      );
+    } on AssistantFailure {
+      _rendered = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    unawaited(_events?.cancel());
+    _silence();
+    _chat.removeListener(_scheduleUpdate);
+    unawaited(_delivery.whenComplete(_chat.dispose));
+    super.dispose();
+  }
+}
+
+String? _questionId(ChatTimelineEntry entry) => switch (entry) {
+  OutboxMessageEntry(:final outboxMessage) => outboxMessage.clientMessageId,
+  PersistedMessageEntry(:final message)
+      when message.role == ChatMessageRole.user =>
+    message.clientMessageId ?? entry.stableKey,
+  PersistedMessageEntry() => null,
+};

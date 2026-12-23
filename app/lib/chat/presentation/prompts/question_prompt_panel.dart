@@ -128,8 +128,7 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final question = widget.question;
-    final isMultiSelect = question.multiSelect && question.choices.isNotEmpty;
-    final showFreeText = !isMultiSelect && question.allowFreeText;
+    final isMultiSelect = question.isMultipleChoice;
 
     return Column(
       key: const ValueKey<String>('question-prompt-panel'),
@@ -188,7 +187,7 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
                 ? null
                 : () => unawaited(_submitMultiChoices()),
           ),
-        ] else if (showFreeText) ...[
+        ] else if (question.acceptsText) ...[
           const SizedBox(height: 8),
           _QuestionFreeTextField(
             controller: _textController,

@@ -28,7 +28,6 @@ enum _CaptureState { idle, active, stopping }
 
 class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
   static const _minimum = Duration(milliseconds: 500);
-  static const _maximum = Duration(minutes: 10);
   static const _cancelDistance = 64.0;
   final _tooltip = GlobalKey<TooltipState>();
   int? _pointer;
@@ -105,11 +104,11 @@ class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
       if (event != null) {
         _minimumHold = Timer(_minimum, () => setState(() => _armed = true));
       }
-      _limit = Timer(_maximum, () {
+      _limit = Timer(maxVoiceMessageDuration, () {
         _cancel();
         widget.onError(
           'Recording discarded. Keep voice messages under '
-          '${_maximum.inMinutes} minutes.',
+          '${maxVoiceMessageDuration.inMinutes} minutes.',
         );
       });
     } on Exception {

@@ -1,5 +1,7 @@
 import 'package:apollo/chat/domain/chat_attachment.dart';
 
+const maxVoiceMessageDuration = Duration(minutes: 10);
+
 enum MicrophoneAccess { enabled, denied }
 
 abstract interface class VoiceRecorder {
