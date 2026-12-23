@@ -7,7 +7,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.Typeface
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -306,7 +305,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
             typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
         }
-        private val glyphBounds = Rect()
+        private val glyphPainter = GlyphPainter(BubbleFace.GLYPH_SIZE)
         private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 1f
@@ -329,17 +328,8 @@ internal open class BubbleTrail(context: Context) : View(context) {
         private fun drawContent(canvas: Canvas, face: BubbleFace) {
             when (face.id) {
                 "" -> logo.draw(canvas)
-
                 null -> compose.draw(canvas)
-
-                else -> {
-                    text.color = face.ink(dark)
-                    text.typeface = Typeface.DEFAULT
-                    text.textSize = BubbleFace.GLYPH_SIZE
-                    text.getTextBounds(face.glyph, 0, face.glyph.length, glyphBounds)
-                    val baseline = -(glyphBounds.top + glyphBounds.bottom) / 2f
-                    canvas.drawText(face.glyph, 0f, baseline, text)
-                }
+                else -> glyphPainter.draw(canvas, face.glyph, face.ink(dark), 0f, 0f)
             }
         }
 

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
@@ -158,12 +157,9 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
     private var rightEdge = false
     private var dark = false
     private var glyph = ""
+    private var ink = 0
     private val density = resources.displayMetrics.density
-    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        textSize = BubbleFace.GLYPH_SIZE * density
-    }
-    private val glyphBounds = Rect()
+    private val glyphPainter = GlyphPainter(BubbleFace.GLYPH_SIZE * density)
     private val indicator = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = badgeFill(false)
     }
@@ -179,7 +175,7 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
 
     fun bind(face: BubbleFace) {
         glyph = face.glyph
-        glyphPaint.color = face.ink(dark)
+        ink = face.ink(dark)
         text = null
         status = face.status
         if (status != BubbleStatus.WORKING) spinner.stop()
@@ -208,11 +204,7 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (glyph.isNotEmpty()) {
-            glyphPaint.getTextBounds(glyph, 0, glyph.length, glyphBounds)
-            val baseline = height / 2f - (glyphBounds.top + glyphBounds.bottom) / 2f
-            canvas.drawText(glyph, width / 2f, baseline, glyphPaint)
-        }
+        glyphPainter.draw(canvas, glyph, ink, width / 2f, height / 2f)
         when (status) {
             BubbleStatus.IDLE -> return
             BubbleStatus.WORKING -> spinner.draw(canvas, width / 2f, height / 2f, width / 2f)
