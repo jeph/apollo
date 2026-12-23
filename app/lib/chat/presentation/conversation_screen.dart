@@ -53,6 +53,10 @@ class ConversationScreen extends StatefulWidget {
     this.isLoadingOlderHistory = false,
     this.canLoadOlderHistory = false,
     this.onLoadOlderHistory,
+    this.reachesNewest = true,
+    this.isLoadingNewerHistory = false,
+    this.onLoadNewerHistory,
+    this.onJumpToNewest,
     this.onStopTurn,
     this.onRespondToPrompt,
     this.onRetryOutboxMessage,
@@ -137,6 +141,10 @@ class ConversationScreen extends StatefulWidget {
   final bool isLoadingOlderHistory;
   final bool canLoadOlderHistory;
   final Future<void> Function()? onLoadOlderHistory;
+  final bool reachesNewest;
+  final bool isLoadingNewerHistory;
+  final Future<void> Function()? onLoadNewerHistory;
+  final Future<void> Function()? onJumpToNewest;
   final VoidCallback? onOpenMenu;
   final VoidCallback onStartNewConversation;
   final SubmitChatMessage onSubmitMessage;
@@ -163,13 +171,16 @@ class ConversationScreen extends StatefulWidget {
 
 class _ConversationScreenState extends State<ConversationScreen>
     with SingleTickerProviderStateMixin {
-  static const double _loadOlderThreshold = 120;
+  static const double _loadThreshold = 120;
   static const _focusHighlightDuration = Duration(milliseconds: 2800);
 
-  final _scrollController = ScrollController(keepScrollOffset: false);
-  final ValueNotifier<bool> _showJumpButton = ValueNotifier(false);
+  final _scrollController = _HistoryScrollController();
+  late final ValueNotifier<bool> _showJumpButton;
   bool _scrollScheduled = false;
   bool _olderLoadInFlight = false;
+  bool _newerLoadInFlight = false;
+  bool _newerLoadAttempted = false;
+  Object? _pendingJump;
   final GlobalKey<State<StatefulWidget>> _timelineKey = GlobalKey();
   double? _loadingOffset;
   ChatActivePrompt? _interruptedPrompt;
@@ -194,7 +205,8 @@ class _ConversationScreenState extends State<ConversationScreen>
       duration: _focusHighlightDuration,
     );
     if (widget.focus != null) _focusFade.forward();
-    _showJumpButton.addListener(_reportPosition);
+    _showJumpButton = ValueNotifier(!widget.reachesNewest)
+      ..addListener(_reportPosition);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _reportPosition();
     });
@@ -210,12 +222,22 @@ class _ConversationScreenState extends State<ConversationScreen>
     } else if (widget.connectionSnapshot.isUnreachable) {
       _interruptedPrompt ??= oldWidget.activePrompt;
     }
+    final newestChanged =
+        widget.timeline.lastOrNull?.stableKey !=
+        oldWidget.timeline.lastOrNull?.stableKey;
+    if (newestChanged) _newerLoadAttempted = false;
+    if (!widget.reachesNewest || !oldWidget.reachesNewest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _updateNewestEnd());
+    }
     if (switchedConversation) {
       _olderLoadInFlight = false;
+      _newerLoadInFlight = false;
+      _pendingJump = null;
       _loadingOffset = null;
       return;
     }
     if (widget.focus != null && widget.focus != oldWidget.focus) {
+      _pendingJump = null;
       _loadingOffset = null;
       _focusFade.forward(from: 0);
       return;
@@ -226,6 +248,12 @@ class _ConversationScreenState extends State<ConversationScreen>
         !widget.isLoadingOlderHistory &&
         _scrollController.hasClients) {
       _loadingOffset = _scrollController.offset;
+    }
+    if (!oldWidget.reachesNewest && (newestChanged || widget.reachesNewest)) {
+      _loadingOffset = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollController.stopAnimating();
+      });
     }
     if (_didPrependTimeline(oldWidget.timeline, widget.timeline)) {
       final offset = _loadingOffset;
@@ -278,8 +306,17 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 
   bool _isAtBottom() {
-    return !_scrollController.hasClients ||
-        _scrollController.position.extentBefore == 0;
+    return widget.reachesNewest &&
+        (!_scrollController.hasClients ||
+            _scrollController.position.extentBefore == 0);
+  }
+
+  void _updateNewestEnd() {
+    if (!mounted || !_scrollController.hasClients) return;
+    _showJumpButton.value = !_isAtBottom();
+    final position = _scrollController.position;
+    if (position.maxScrollExtent > position.minScrollExtent) return;
+    _triggerLoadNewerHistory();
   }
 
   void _scheduleScrollToBottom() {
@@ -289,20 +326,24 @@ class _ConversationScreenState extends State<ConversationScreen>
     _scrollScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollScheduled = false;
-      if (!mounted || !_scrollController.hasClients) {
-        return;
-      }
-      final position = _scrollController.position;
-      if (position.pixels != position.minScrollExtent) {
-        _scrollController.jumpTo(position.minScrollExtent);
-      }
+      _scrollToBottom();
     });
+  }
+
+  void _scrollToBottom() {
+    if (!mounted || !_scrollController.hasClients) {
+      return;
+    }
+    final position = _scrollController.position;
+    if (position.pixels != position.minScrollExtent) {
+      _scrollController.jumpTo(position.minScrollExtent);
+    }
   }
 
   void _savePosition(_ConversationRows rows, _HistoryKey key, double offset) {
     PageStorage.maybeOf(context)?.writeState(
       context,
-      offset > 0 ? _list?.bookmark(rows, offset) : null,
+      widget.reachesNewest && offset > 0 ? _list?.bookmark(rows, offset) : null,
       identifier: key,
     );
   }
@@ -322,7 +363,7 @@ class _ConversationScreenState extends State<ConversationScreen>
   ) {
     if (notification.depth != 0) return false;
     final metrics = notification.metrics;
-    _showJumpButton.value = metrics.extentBefore > 0;
+    _showJumpButton.value = !_isAtBottom();
     if (notification is ScrollEndNotification && key != null) {
       final layingOut =
           WidgetsBinding.instance.schedulerPhase ==
@@ -333,37 +374,72 @@ class _ConversationScreenState extends State<ConversationScreen>
         _savePosition(rows, key, metrics.extentBefore);
       }
     }
-    if (notification is ScrollStartNotification &&
-        notification.dragDetails != null) {
-      _loadingOffset = null;
-    }
-    if (_olderLoadInFlight ||
-        widget.isLoadingOlderHistory ||
-        !widget.canLoadOlderHistory ||
-        widget.onLoadOlderHistory == null) {
-      return false;
+    if (notification is ScrollStartNotification) {
+      _newerLoadAttempted = false;
+      if (notification.dragDetails != null) _loadingOffset = null;
     }
     final delta = switch (notification) {
       ScrollUpdateNotification(:final scrollDelta) => scrollDelta ?? 0.0,
       OverscrollNotification(:final overscroll) => overscroll,
       _ => 0.0,
     };
-    if (delta <= 0 || notification.metrics.extentAfter > _loadOlderThreshold) {
-      return false;
+    if (delta > 0 && metrics.extentAfter <= _loadThreshold) {
+      _triggerLoadOlderHistory();
     }
-    _triggerLoadOlderHistory();
+    if (delta < 0 && metrics.extentBefore <= _loadThreshold) {
+      _triggerLoadNewerHistory();
+    }
     return false;
   }
 
   void _triggerLoadOlderHistory() {
     final callback = widget.onLoadOlderHistory;
-    if (callback == null || _olderLoadInFlight) {
+    if (callback == null ||
+        _olderLoadInFlight ||
+        widget.isLoadingOlderHistory ||
+        !widget.canLoadOlderHistory) {
       return;
     }
     _olderLoadInFlight = true;
     unawaited(
       callback().whenComplete(() {
         _olderLoadInFlight = false;
+      }),
+    );
+  }
+
+  void _triggerLoadNewerHistory() {
+    final callback = widget.onLoadNewerHistory;
+    if (callback == null ||
+        widget.reachesNewest ||
+        widget.isLoadingNewerHistory ||
+        _newerLoadInFlight ||
+        _newerLoadAttempted) {
+      return;
+    }
+    _newerLoadInFlight = true;
+    _newerLoadAttempted = true;
+    unawaited(
+      callback().whenComplete(() {
+        _newerLoadInFlight = false;
+        _updateNewestEnd();
+      }),
+    );
+  }
+
+  void _jumpToNewest(Future<void> Function() loadNewest) {
+    if (_pendingJump != null) return;
+    final jump = _pendingJump = Object();
+    unawaited(
+      loadNewest().whenComplete(() {
+        if (!mounted) return;
+        WidgetsBinding.instance
+          ..addPostFrameCallback((_) {
+            if (_pendingJump != jump) return;
+            _pendingJump = null;
+            _scrollToBottom();
+          })
+          ..ensureVisualUpdate();
       }),
     );
   }
@@ -407,9 +483,9 @@ class _ConversationScreenState extends State<ConversationScreen>
 
   Widget _buildRow(_ConversationListRow row) {
     return switch (row) {
-      _OlderHistoryRow() => const _OlderHistoryLoadingIndicator(),
+      _OlderHistoryRow() => _olderHistoryIndicator,
       _InboxSeedRow(:final card) => Column(
-        key: const ValueKey<String>('inbox-thread-seed'),
+        key: _inboxSeedKey,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InboxDayHeader(createdAt: card.createdAt, now: widget.now),
@@ -507,6 +583,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       failedTurn: widget.failedTurn,
       isWorking: widget.isWorking,
       isLoadingOlderHistory: widget.isLoadingOlderHistory,
+      reachesNewest: widget.reachesNewest,
     );
 
     final onOpenMenu = widget.onOpenMenu;
@@ -609,7 +686,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     required bool? sidebarOpen,
   }) {
     if (widget.isLocatingFocus) {
-      return const Center(child: _OlderHistoryLoadingIndicator());
+      return const Center(child: _olderHistoryIndicator);
     }
     final inset = ChatColumn.gutter(width) + 20;
     final key = switch (widget.timeline.firstOrNull) {
@@ -621,9 +698,13 @@ class _ConversationScreenState extends State<ConversationScreen>
     };
     final focus = widget.focus;
     final listKey = focus == null ? key : ObjectKey(focus);
+    final jumpToNewest = widget.reachesNewest ? null : widget.onJumpToNewest;
     final history = CustomScrollView(
       key: listKey,
       controller: _scrollController,
+      physics: widget.reachesNewest
+          ? null
+          : const AlwaysScrollableScrollPhysics(),
       reverse: true,
       shrinkWrap: _fitsContent,
       slivers: [
@@ -636,6 +717,8 @@ class _ConversationScreenState extends State<ConversationScreen>
               key: listKey,
               rows: rows,
               reveal: focus == null ? null : _focusIndex(rows),
+              reachesNewest: widget.reachesNewest,
+              spaceBelow: () => _timeline?.geometry?.paintOrigin ?? 0,
               streamingOffset: _streamingOffset,
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
@@ -667,9 +750,9 @@ class _ConversationScreenState extends State<ConversationScreen>
     );
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (event) {
-        if (event.depth == 0) {
-          _showJumpButton.value = event.metrics.extentBefore > 0;
-        }
+        if (event.depth != 0) return false;
+        if (!widget.reachesNewest && key != null) _savePosition(rows, key, 0);
+        _updateNewestEnd();
         return false;
       },
       child: Stack(
@@ -687,11 +770,27 @@ class _ConversationScreenState extends State<ConversationScreen>
             ),
           Positioned(
             bottom: 10,
-            child: ValueListenableBuilder(
-              valueListenable: _showJumpButton,
-              builder: (context, visible, child) =>
-                  visible ? child! : const SizedBox.shrink(),
-              child: _JumpToBottomButton(controller: _scrollController),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.isLoadingNewerHistory)
+                  const IgnorePointer(
+                    child: _HistoryLoadingIndicator(
+                      key: ValueKey<String>('loading-newer-history'),
+                    ),
+                  ),
+                ValueListenableBuilder(
+                  valueListenable: _showJumpButton,
+                  builder: (context, visible, child) =>
+                      visible ? child! : const SizedBox.shrink(),
+                  child: _JumpToBottomButton(
+                    controller: _scrollController,
+                    onJumpToNewest: jumpToNewest == null
+                        ? null
+                        : () => _jumpToNewest(jumpToNewest),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -757,10 +856,39 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 }
 
+class _HistoryScrollController extends ScrollController {
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _HistoryScrollPosition(
+    physics: physics,
+    context: context,
+    oldPosition: oldPosition,
+  );
+
+  /// Animations aim at a fixed offset, so one that outlives a change below the
+  /// reader would carry them away from what they are reading.
+  void stopAnimating() {
+    if (hasClients) (position as _HistoryScrollPosition).stopAnimating();
+  }
+}
+
+class _HistoryScrollPosition extends ScrollPositionWithSingleContext {
+  new({required super.physics, required super.context, super.oldPosition})
+    : super(keepScrollOffset: false);
+
+  void stopAnimating() {
+    if (activity is DrivenScrollActivity) goIdle();
+  }
+}
+
 class _JumpToBottomButton extends StatelessWidget {
-  const new({required this.controller});
+  const new({required this.controller, required this.onJumpToNewest});
 
   final ScrollController controller;
+  final VoidCallback? onJumpToNewest;
 
   @override
   Widget build(BuildContext context) {
@@ -773,6 +901,7 @@ class _JumpToBottomButton extends StatelessWidget {
         tooltip: 'Jump to bottom',
         transparent: true,
         onPressed: () async {
+          if (onJumpToNewest case final jumpToNewest?) return jumpToNewest();
           final bottom = controller.position.minScrollExtent;
           if (MediaQuery.disableAnimationsOf(context)) {
             controller.jumpTo(bottom);
@@ -874,6 +1003,14 @@ typedef _ReadingPosition = ({
   double width,
 });
 
+typedef _NewerRows = ({
+  int count,
+  RenderBox firstOld,
+  double firstOldStart,
+  RenderBox lastOld,
+  double spaceBelow,
+});
+
 class _TopAlignedSliver extends SingleChildRenderObjectWidget {
   const new({required this.fillsViewport, required Widget sliver, super.key})
     : super(child: sliver);
@@ -949,20 +1086,26 @@ class _HistoryList extends SliverList {
     required super.delegate,
     required this.rows,
     required this.reveal,
+    required this.reachesNewest,
+    required this.spaceBelow,
     required this.streamingOffset,
     super.key,
   });
 
   final _ConversationRows rows;
   final int? reveal;
+  final bool reachesNewest;
+  final ValueGetter<double> spaceBelow;
   final ValueGetter<double> streamingOffset;
+
+  _MessageKey? get _windowEnd => reachesNewest ? null : rows.newestMessage;
 
   @override
   RenderSliverList createRenderObject(BuildContext context) {
     final list = _HistorySliver(
       childManager: context as SliverMultiBoxAdaptorElement,
       streamingOffset: streamingOffset,
-    );
+    )..windowEnd = _windowEnd;
     if (reveal != null) return list..reveal = reveal;
     if (key == null) return list;
     final saved = PageStorage.maybeOf(context)
@@ -972,6 +1115,19 @@ class _HistoryList extends SliverList {
     final index = message == null ? null : rows.findIndex(message);
     if (message == null || index != null) list.restore = (index, saved.offset);
     return list;
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, _HistorySliver renderObject) {
+    if (renderObject.windowEnd case final end?) {
+      final added = rows.findIndex(end);
+      if (added == null) {
+        renderObject.lostWindowEnd = true;
+      } else if (added > 0) {
+        renderObject.holdAbove(added, spaceBelow());
+      }
+    }
+    renderObject.windowEnd = _windowEnd;
   }
 }
 
@@ -983,7 +1139,10 @@ class _HistorySliver extends RenderSliverList {
   static const _revealMargin = 24.0;
 
   _ReadingPosition? _reading;
+  _NewerRows? _newerRows;
 
+  _MessageKey? windowEnd;
+  bool lostWindowEnd = false;
   (int?, double)? restore;
   int? reveal;
 
@@ -1031,6 +1190,88 @@ class _HistorySliver extends RenderSliverList {
       hidden: math.max(0, end - viewportTop),
       width: constraints.crossAxisExtent,
     );
+  }
+
+  void _shiftReadingPosition(double delta) {
+    final reading = _reading;
+    if (reading == null) return;
+    _reading = (
+      message: reading.message,
+      end: reading.end + delta,
+      height: reading.height,
+      hidden: reading.hidden,
+      width: reading.width,
+    );
+  }
+
+  void holdAbove(int newerRows, double spaceBelow) {
+    final firstOld = firstChild;
+    if (firstOld == null) return;
+    keepReadingPosition();
+    _newerRows = (
+      count: newerRows,
+      firstOld: firstOld,
+      firstOldStart: childScrollOffset(firstOld)!,
+      lastOld: lastChild!,
+      spaceBelow: spaceBelow,
+    );
+  }
+
+  double _replacedWindowCorrection() {
+    if (!lostWindowEnd) return 0;
+    lostWindowEnd = false;
+    if (_reading?.message.parent == this) return 0;
+    _reading = null;
+    collectGarbage(childCount, 0);
+    return -_pixels;
+  }
+
+  double _newerRowsCorrection() {
+    final newer = _newerRows;
+    _newerRows = null;
+    if (newer == null || newer.firstOld.parent != this) return 0;
+    while (firstChild != newer.firstOld) {
+      collectGarbage(1, 0);
+    }
+    if (newer.lastOld.parent == this) {
+      while (lastChild != newer.lastOld) {
+        collectGarbage(0, 1);
+      }
+    }
+
+    // SliverList would discard every row the reader has on screen and guess
+    // where they went. Measure only the new rows, then move the old ones up.
+    final childConstraints = constraints.asBoxConstraints();
+    invokeLayoutCallback<SliverConstraints>(
+      (_) => childManager.createChild(0, after: null),
+    );
+    var row = firstChild!..layout(childConstraints, parentUsesSize: true);
+    var added = row.size.height;
+    for (var index = 1; index < newer.count; index++) {
+      row = insertAndLayoutChild(
+        childConstraints,
+        after: row,
+        parentUsesSize: true,
+      )!;
+      added += row.size.height;
+    }
+
+    var start = 0.0;
+    if (indexOf(newer.firstOld) > newer.count) {
+      collectGarbage(newer.count, 0);
+      start = newer.firstOldStart + added;
+    }
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      (child.parentData! as SliverMultiBoxAdaptorParentData).layoutOffset =
+          start;
+      start += child.size.height;
+    }
+    if (_reading?.width == constraints.crossAxisExtent) {
+      _reading = null;
+    } else {
+      _shiftReadingPosition(added);
+    }
+    return math.max(0, added - newer.spaceBelow);
   }
 
   double get _pixels => constraints.scrollOffset == 0
@@ -1084,15 +1325,7 @@ class _HistorySliver extends RenderSliverList {
     final height = reply.size.height;
     reply.layout(constraints.asBoxConstraints(), parentUsesSize: true);
     final delta = reply.size.height - height;
-    if (_reading case final reading?) {
-      _reading = (
-        message: reading.message,
-        end: reading.end + delta,
-        height: reading.height,
-        hidden: reading.hidden,
-        width: reading.width,
-      );
-    }
+    _shiftReadingPosition(delta);
     return math.max(-pixels, delta);
   }
 
@@ -1122,6 +1355,12 @@ class _HistorySliver extends RenderSliverList {
 
   @override
   void performLayout() {
+    final windowCorrection =
+        _replacedWindowCorrection() + _newerRowsCorrection();
+    if (windowCorrection != 0) {
+      geometry = SliverGeometry(scrollOffsetCorrection: windowCorrection);
+      return;
+    }
     final rewrapCorrection = _rewrapCorrection();
     if (rewrapCorrection != 0) {
       geometry = SliverGeometry(scrollOffsetCorrection: rewrapCorrection);
@@ -1176,6 +1415,7 @@ final class _UsageLimitRow extends _ConversationListRow {
 }
 
 const _liveActivityKey = ValueKey<String>('live-activity-tail');
+const _inboxSeedKey = ValueKey<String>('inbox-thread-seed');
 
 final class _MessageKey extends ValueKey<String> {
   const new(super.value, this.fromEnd);
@@ -1234,12 +1474,18 @@ final class _ConversationRows {
   int get length => timeline.length + _insertions.length;
   bool get isEmpty => length == 0;
 
+  _MessageKey? get newestMessage {
+    final newest = timeline.lastOrNull;
+    return newest == null ? null : _MessageKey(newest.stableKey, 0);
+  }
+
   void insert(int index, _ConversationListRow row) =>
       _insertions.add((index, row));
   void add(_ConversationListRow row) => insert(length, row);
 
   int? findIndex(Key key) {
-    if (key == _liveActivityKey) return _liveActivityIndex();
+    if (key == _liveActivityKey) return _insertedIndex<_LiveActivityTailRow>();
+    if (key == _inboxSeedKey) return _insertedIndex<_InboxSeedRow>();
     if (key is! _MessageKey) return null;
     var index = timeline.length - 1 - key.fromEnd;
     if (index < 0 || timeline[index].stableKey != key.value) {
@@ -1252,9 +1498,9 @@ final class _ConversationRows {
     return length - 1 - index;
   }
 
-  int? _liveActivityIndex() {
+  int? _insertedIndex<T extends _ConversationListRow>() {
     for (final (position, row) in _insertions) {
-      if (row is _LiveActivityTailRow) return length - 1 - position;
+      if (row is T) return length - 1 - position;
     }
     return null;
   }
@@ -1289,6 +1535,7 @@ _ConversationRows _buildConversationRows({
   required FailedTurnState? failedTurn,
   required bool isWorking,
   required bool isLoadingOlderHistory,
+  required bool reachesNewest,
 }) {
   final rows = _ConversationRows(timeline, seed);
   if (isLoadingOlderHistory) {
@@ -1296,6 +1543,7 @@ _ConversationRows _buildConversationRows({
   } else if (seed != null) {
     rows.insert(0, _InboxSeedRow(seed));
   }
+  if (!reachesNewest) return rows;
   final lastEntry = timeline.lastOrNull;
   final hasAssistantFailureText =
       lastEntry is PersistedMessageEntry &&
@@ -1352,14 +1600,17 @@ bool _didPrependTimeline(
   return current.any((entry) => entry.stableKey == oldFirstKey);
 }
 
-class _OlderHistoryLoadingIndicator extends StatelessWidget {
-  const new();
+const _olderHistoryIndicator = _HistoryLoadingIndicator(
+  key: ValueKey<String>('loading-older-history'),
+);
+
+class _HistoryLoadingIndicator extends StatelessWidget {
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     return Padding(
-      key: const ValueKey<String>('loading-older-history'),
       padding: const EdgeInsets.only(bottom: 14),
       child: Center(
         child: SizedBox(
