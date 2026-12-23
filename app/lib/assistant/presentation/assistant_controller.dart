@@ -17,7 +17,7 @@ enum AssistantProblem { microphone, language, speech, recordingTooLong }
 
 /// The UTF-16 range `start..end` of `text` is being spoken. `text` is the reply
 /// without Markdown, so the range does not index the message's own content.
-typedef SpokenReply = ({int messageId, String text, int start, int end});
+typedef SpokenReply = ({String messageId, String text, int start, int end});
 
 typedef _Frame = ({
   AssistantMood mood,
@@ -585,7 +585,7 @@ final class AssistantController extends ChangeNotifier {
     final text = spokenText(reply.content);
     if (text.isEmpty) return;
     _voice = AssistantMood.speaking;
-    _spokenReply = (messageId: reply.localId, text: text, start: 0, end: 0);
+    _spokenReply = (messageId: reply.identity, text: text, start: 0, end: 0);
     _speech = _output.speak(text).listen(_onSpeakEvent, onDone: _rest);
   }
 

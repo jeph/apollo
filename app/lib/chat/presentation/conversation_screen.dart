@@ -29,7 +29,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-typedef SpokenText = ({int messageId, String text, int start, int end});
+typedef SpokenText = ({String messageId, String text, int start, int end});
 
 class ConversationScreen extends StatefulWidget {
   const new({
@@ -400,7 +400,7 @@ class _ConversationScreenState extends State<ConversationScreen>
 
   SpokenText? _spokenIn(ChatTimelineEntry entry) => switch (entry) {
     PersistedMessageEntry(:final message)
-        when message.localId == widget.spokenReply?.messageId =>
+        when message.identity == widget.spokenReply?.messageId =>
       widget.spokenReply,
     _ => null,
   };
@@ -1538,7 +1538,7 @@ class _PersistedMessageBlock extends StatelessWidget {
         ? null
         : SelectionContainer.disabled(
             child: CompletedActivityFold(
-              key: PageStorageKey((message.conversationId, message.localId)),
+              key: PageStorageKey((message.conversationId, message.identity)),
               steps: message.steps,
             ),
           );

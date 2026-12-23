@@ -1082,12 +1082,12 @@ final class ChatController extends ChangeNotifier {
 
   void _handleRecordedMessage(ChatMessage recorded) {
     if (recorded.conversationId != _activeConversationId ||
-        _activeMessages.any((message) => message.localId == recorded.localId)) {
+        _activeMessages.any(recorded.isSameMessageAs)) {
       return;
     }
     _pendingRecordedMessages = [
       for (final existing in _pendingRecordedMessages)
-        if (existing.localId != recorded.localId) existing,
+        if (!existing.isSameMessageAs(recorded)) existing,
       recorded,
     ];
     _rebuildTimeline();
@@ -1098,12 +1098,9 @@ final class ChatController extends ChangeNotifier {
     if (_pendingRecordedMessages.isEmpty) {
       return;
     }
-    final persistedIds = <int>{
-      for (final message in _activeMessages) message.localId,
-    };
     _pendingRecordedMessages = [
       for (final pending in _pendingRecordedMessages)
-        if (!persistedIds.contains(pending.localId)) pending,
+        if (!_activeMessages.any(pending.isSameMessageAs)) pending,
     ];
   }
 

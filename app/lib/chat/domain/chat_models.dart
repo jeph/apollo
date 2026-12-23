@@ -171,12 +171,12 @@ final class Conversation {
 @immutable
 final class ChatMessage {
   new({
-    required this.localId,
     required String conversationId,
     required this.role,
     required this.content,
     required DateTime createdAt,
     List<String> steeringParts = const [],
+    this.localId,
     this.serverMessageId,
     String? clientMessageId,
     List<ActivityStep> steps = const [],
@@ -190,9 +190,13 @@ final class ChatMessage {
            ? null
            : validateClientMessageId(clientMessageId),
        createdAt = createdAt.toUtc(),
-       steps = List<ActivityStep>.unmodifiable(steps);
+       steps = List<ActivityStep>.unmodifiable(steps) {
+    if (localId == null && serverMessageId == null) {
+      throw ArgumentError('A message needs a localId or a serverMessageId');
+    }
+  }
 
-  final int localId;
+  final int? localId;
   final String conversationId;
   final int? serverMessageId;
   final String? clientMessageId;
@@ -202,6 +206,13 @@ final class ChatMessage {
   final DateTime createdAt;
   final List<ChatAttachment> attachments;
   final List<ActivityStep> steps;
+
+  String get identity =>
+      serverMessageId == null ? 'local:$localId' : 'server:$serverMessageId';
+
+  bool isSameMessageAs(ChatMessage other) =>
+      identity == other.identity ||
+      (localId != null && localId == other.localId);
 
   @override
   bool operator ==(Object other) {
@@ -300,6 +311,21 @@ final class IncomingChatMessage {
   final List<ChatAttachment> attachments;
   final List<ActivityStep>? steps;
   final List<String> mergedClientMessageIds;
+
+  ChatMessage toMessage({int? localId}) {
+    return ChatMessage(
+      localId: localId,
+      conversationId: conversationId,
+      serverMessageId: serverMessageId,
+      clientMessageId: clientMessageId,
+      role: role,
+      content: content,
+      steeringParts: steeringParts,
+      createdAt: createdAt,
+      steps: steps ?? const [],
+      attachments: attachments,
+    );
+  }
 
   IncomingChatMessage withSteps(List<ActivityStep>? nextSteps) {
     return IncomingChatMessage(
@@ -535,7 +561,10 @@ final class PersistedMessageEntry extends ChatTimelineEntry {
   DateTime get createdAt => message.createdAt;
 
   @override
-  String get stableKey => 'msg:${message.localId}';
+  String get stableKey => switch (message.clientMessageId) {
+    final id? => 'msg:client:$id',
+    null => 'msg:${message.identity}',
+  };
 
   @override
   bool operator ==(Object other) {

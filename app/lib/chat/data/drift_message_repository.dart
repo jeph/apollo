@@ -307,18 +307,7 @@ final class DriftMessageRepository implements MessageRepository {
     if (initialSteps.isNotEmpty) {
       await _insertMessageSteps(insertedLocalId, initialSteps);
     }
-    return ChatMessage(
-      localId: insertedLocalId,
-      conversationId: message.conversationId,
-      serverMessageId: message.serverMessageId,
-      clientMessageId: message.clientMessageId,
-      role: message.role,
-      content: message.content,
-      steeringParts: message.steeringParts,
-      createdAt: message.createdAt,
-      steps: initialSteps,
-      attachments: message.attachments,
-    );
+    return message.toMessage(localId: insertedLocalId);
   }
 
   Future<ChatMessage> _updateExistingRow({
@@ -703,7 +692,7 @@ final class _Timeline {
 
   static int _byTime(ChatMessage a, ChatMessage b) {
     final order = a.createdAt.compareTo(b.createdAt);
-    return order == 0 ? a.localId.compareTo(b.localId) : order;
+    return order == 0 ? a.localId!.compareTo(b.localId!) : order;
   }
 }
 

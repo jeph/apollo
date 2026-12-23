@@ -795,7 +795,7 @@ void main() {
       final spoken = assistant.spokenReply!;
       final message =
           (assistant.chat.activeTimeline.last as PersistedMessageEntry).message;
-      expect(spoken.messageId, message.localId);
+      expect(spoken.messageId, message.identity);
       expect(spoken.text.substring(spoken.start, spoken.end), 'Portas do Sol');
       output.emit(const Spoken());
       await pumpEventQueue();

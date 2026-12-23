@@ -1679,6 +1679,63 @@ void main() {
       );
     });
 
+    testWidgets('should keep the reading position when a message gains its '
+        'server ID as a reply arrives', (tester) async {
+      final offline = await _openStack(
+        tester,
+        historyPageSize: 20,
+        connectError: _relayOffline,
+      );
+      _useShortPhone(tester);
+      await _cacheThread(tester, offline, 'conv-gain', messageCount: 8);
+      final sentAt = DateTime(2026, 12, 10, 19);
+      IncomingChatMessage question({int? serverMessageId}) =>
+          IncomingChatMessage(
+            conversationId: 'conv-gain',
+            clientMessageId: 'resent',
+            serverMessageId: serverMessageId,
+            role: ChatMessageRole.user,
+            content: 'Resent question\n${'more detail\n' * 20}',
+            createdAt: sentAt,
+          );
+      await tester.runAsync(
+        () => offline.localStore.recordServerMessage(question()),
+      );
+      await tester.pumpWidget(_buildShell(stack: offline));
+      offline.controller.openConversation('conv-gain');
+      await settleLiveStreams(tester);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 100));
+      await tester.pumpAndSettle();
+      final row = find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.textContaining('Resent question'),
+      );
+      final before = tester.getTopLeft(row.first);
+
+      await tester.runAsync(
+        () => offline.localStore.recordHistoryBatch([
+          question(serverMessageId: 9),
+          IncomingChatMessage(
+            conversationId: 'conv-gain',
+            serverMessageId: 10,
+            role: ChatMessageRole.assistant,
+            content: 'First line\n\nSecond line\n\nThird line',
+            createdAt: sentAt.add(const Duration(minutes: 1)),
+          ),
+        ]),
+      );
+      await settleLiveStreams(tester);
+
+      final messages = [
+        for (final entry
+            in offline.controller.activeTimeline
+                .whereType<PersistedMessageEntry>())
+          entry.message.serverMessageId,
+      ];
+      expect(messages, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(tester.getTopLeft(row.first), before);
+    });
+
     testWidgets('should reopen a thread that was left at its newest message '
         'on the newest page only', (tester) async {
       final offline = await _openStack(
