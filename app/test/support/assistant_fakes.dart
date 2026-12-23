@@ -1,0 +1,110 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/assistant_preferences.dart';
+
+typedef AssistantRender = ({
+  AssistantMood mood,
+  bool dark,
+  String? title,
+  AssistantOrb? orb,
+});
+
+final class FakeAssistantPlatform implements AssistantPlatform {
+  final _events = StreamController<AssistantEvent>.broadcast(sync: true);
+  final List<AssistantRender> renders = [];
+  AssistantState currentState = (
+    selected: true,
+    screenAccess: true,
+    microphone: true,
+    open: false,
+  );
+  ScreenCapture screen = (image: Uint8List.fromList([1]), app: 'Chrome');
+  AssistantFailure? failure;
+  ScreenCaptureFailure? captureFailure;
+  int settingsOpenings = 0;
+  int screenAccessRequests = 0;
+  int microphoneRequests = 0;
+  int closes = 0;
+  int appOpenings = 0;
+  int captures = 0;
+
+  void emit(AssistantEvent event) => _events.add(event);
+
+  @override
+  Stream<AssistantEvent> get events => _events.stream;
+
+  @override
+  Future<AssistantState> state() async {
+    _throwFailure();
+    return currentState;
+  }
+
+  @override
+  Future<AssistantState> openAssistantSettings() {
+    settingsOpenings++;
+    return state();
+  }
+
+  @override
+  Future<AssistantState> requestScreenAccess() {
+    screenAccessRequests++;
+    return state();
+  }
+
+  @override
+  Future<AssistantState> requestMicrophone() {
+    microphoneRequests++;
+    return state();
+  }
+
+  @override
+  Future<void> render({
+    required AssistantMood mood,
+    required bool dark,
+    required String? title,
+    required AssistantOrb? orb,
+  }) async {
+    _throwFailure();
+    renders.add((mood: mood, dark: dark, title: title, orb: orb));
+  }
+
+  @override
+  Future<void> close() async {
+    _throwFailure();
+    closes++;
+  }
+
+  @override
+  Future<void> openApp() async {
+    _throwFailure();
+    appOpenings++;
+  }
+
+  @override
+  Future<ScreenCapture> capture() async {
+    captures++;
+    if (captureFailure case final failure?) throw failure;
+    return screen;
+  }
+
+  void _throwFailure() {
+    if (failure case final failure?) throw failure;
+  }
+}
+
+final class MemoryAssistantPreferencesRepository
+    implements AssistantPreferencesRepository {
+  new([this.stored = defaultAssistantPreferences]);
+
+  AssistantPreferences stored;
+
+  @override
+  Future<AssistantPreferences> load() async => stored;
+
+  @override
+  Future<void> save(AssistantPreferences preferences) async {
+    stored = preferences;
+  }
+}

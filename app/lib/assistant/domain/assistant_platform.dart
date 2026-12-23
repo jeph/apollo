@@ -1,0 +1,74 @@
+import 'dart:typed_data';
+
+import 'package:meta/meta.dart';
+
+enum AssistantMood { resting, listening, working, speaking, unread }
+
+typedef AssistantState = ({
+  bool selected,
+  bool screenAccess,
+  bool microphone,
+  bool open,
+});
+
+typedef AssistantOrb = ({double centerX, double centerY, double diameter});
+
+typedef ScreenCapture = ({Uint8List image, String? app});
+
+enum ScreenCaptureFailure implements Exception {
+  closed,
+  denied,
+  blocked,
+  failed,
+}
+
+enum AssistantFailure implements Exception { unavailable, failed }
+
+@immutable
+sealed class AssistantEvent {
+  const new();
+}
+
+final class AssistantOpened extends AssistantEvent {
+  const new({required this.resume});
+
+  final bool resume;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AssistantOpened && resume == other.resume;
+
+  @override
+  int get hashCode => resume.hashCode;
+}
+
+final class AssistantClosed extends AssistantEvent {
+  const new();
+}
+
+final class AssistantTapped extends AssistantEvent {
+  const new();
+}
+
+final class AssistantDismissed extends AssistantEvent {
+  const new();
+}
+
+abstract interface class AssistantPlatform {
+  /// Listen before calling [state], which can report an earlier opening here.
+  Stream<AssistantEvent> get events;
+
+  Future<AssistantState> state();
+  Future<AssistantState> openAssistantSettings();
+  Future<AssistantState> requestScreenAccess();
+  Future<AssistantState> requestMicrophone();
+  Future<void> render({
+    required AssistantMood mood,
+    required bool dark,
+    required String? title,
+    required AssistantOrb? orb,
+  });
+  Future<void> close();
+  Future<void> openApp();
+  Future<ScreenCapture> capture();
+}

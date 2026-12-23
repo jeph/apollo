@@ -1,0 +1,278 @@
+import 'package:apollo/assistant/data/android_assistant.dart';
+import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('AndroidAssistant', () {
+    const channel = MethodChannel('apollo/assistant');
+    const closedState = {
+      'selected': true,
+      'screenAccess': 'granted',
+      'microphone': 'needed',
+      'open': false,
+    };
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late AndroidAssistant assistant;
+    late List<MethodCall> calls;
+    late List<AssistantEvent> events;
+
+    void answer(Object? Function() result) {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return result();
+      });
+    }
+
+    Future<void> send(String method, [Object? arguments]) =>
+        messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(MethodCall(method, arguments)),
+          null,
+        );
+
+    setUp(() {
+      calls = [];
+      events = [];
+      assistant = AndroidAssistant(channel);
+      final subscription = assistant.events.listen(events.add);
+      addTearDown(subscription.cancel);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    });
+
+    for (final (method, invoke) in [
+      ('state', () => assistant.state()),
+      ('openAssistantSettings', () => assistant.openAssistantSettings()),
+      ('requestScreenAccess', () => assistant.requestScreenAccess()),
+      ('requestMicrophone', () => assistant.requestMicrophone()),
+    ]) {
+      test('should return the state reported by $method', () async {
+        answer(() => closedState);
+
+        expect(await invoke(), (
+          selected: true,
+          screenAccess: true,
+          microphone: false,
+          open: false,
+        ));
+        expect(calls, [isMethodCall(method, arguments: null)]);
+      });
+    }
+
+    for (final malformed in [
+      null,
+      {...closedState, 'selected': 'yes'},
+      {...closedState, 'screenAccess': 'maybe'},
+      {...closedState, 'microphone': true},
+      {...closedState, 'open': null},
+    ]) {
+      test('should fail on the malformed state $malformed', () async {
+        answer(() => malformed);
+
+        await expectLater(assistant.state(), throwsA(AssistantFailure.failed));
+      });
+    }
+
+    test(
+      'should send the orb geometry and chat title when rendering',
+      () async {
+        answer(() => null);
+
+        await assistant.render(
+          mood: AssistantMood.speaking,
+          dark: true,
+          title: 'Trip',
+          orb: (centerX: 540, centerY: 900.5, diameter: 320),
+        );
+
+        expect(calls, [
+          isMethodCall(
+            'render',
+            arguments: {
+              'mood': 'speaking',
+              'dark': true,
+              'title': 'Trip',
+              'orb': {'centerX': 540.0, 'centerY': 900.5, 'diameter': 320.0},
+            },
+          ),
+        ]);
+      },
+    );
+
+    test('should send null for a hidden orb and a missing chat', () async {
+      answer(() => null);
+
+      await assistant.render(
+        mood: AssistantMood.unread,
+        dark: false,
+        title: null,
+        orb: null,
+      );
+
+      expect(calls, [
+        isMethodCall(
+          'render',
+          arguments: {
+            'mood': 'unread',
+            'dark': false,
+            'title': null,
+            'orb': null,
+          },
+        ),
+      ]);
+    });
+
+    test('should ask Android to close the sheet and open the app', () async {
+      answer(() => null);
+
+      await assistant.close();
+      await assistant.openApp();
+
+      expect(calls, [
+        isMethodCall('close', arguments: null),
+        isMethodCall('openApp', arguments: null),
+      ]);
+    });
+
+    for (final (code, failure) in [
+      ('unavailable', AssistantFailure.unavailable),
+      ('other', AssistantFailure.failed),
+    ]) {
+      test('should report $failure for the error code $code', () async {
+        answer(() => throw PlatformException(code: code));
+
+        await expectLater(assistant.openAssistantSettings(), throwsA(failure));
+        await expectLater(assistant.close(), throwsA(failure));
+      });
+    }
+
+    test('should be unavailable when Android has no assistant host', () async {
+      await expectLater(
+        assistant.state(),
+        throwsA(AssistantFailure.unavailable),
+      );
+    });
+
+    for (final app in ['Chrome', null]) {
+      test('should return a picture of the app named $app', () async {
+        answer(
+          () => {
+            'image': Uint8List.fromList([255, 216]),
+            'app': app,
+          },
+        );
+
+        final capture = await assistant.capture();
+
+        expect(capture.image, [255, 216]);
+        expect(capture.app, app);
+      });
+    }
+
+    for (final (code, failure) in [
+      ('closed', ScreenCaptureFailure.closed),
+      ('denied', ScreenCaptureFailure.denied),
+      ('blocked', ScreenCaptureFailure.blocked),
+      ('failed', ScreenCaptureFailure.failed),
+      ('other', ScreenCaptureFailure.failed),
+    ]) {
+      test('should report $failure for the capture error $code', () async {
+        answer(() => throw PlatformException(code: code));
+
+        await expectLater(assistant.capture(), throwsA(failure));
+      });
+    }
+
+    for (final malformed in [
+      null,
+      {'image': Uint8List(0), 'app': 'Chrome'},
+      {'image': 'jpeg', 'app': 'Chrome'},
+      {
+        'image': Uint8List.fromList([1]),
+        'app': 7,
+      },
+    ]) {
+      test('should fail on the malformed capture $malformed', () async {
+        answer(() => malformed);
+
+        await expectLater(
+          assistant.capture(),
+          throwsA(ScreenCaptureFailure.failed),
+        );
+      });
+    }
+
+    test('should fail a capture when Android has no assistant host', () async {
+      await expectLater(
+        assistant.capture(),
+        throwsA(ScreenCaptureFailure.failed),
+      );
+    });
+
+    test('should deliver sheet events in order', () async {
+      await send('opened', {'resume': true});
+      await send('tap');
+      await send('closed');
+      await send('dismissed');
+
+      expect(events, const [
+        AssistantOpened(resume: true),
+        AssistantTapped(),
+        AssistantClosed(),
+        AssistantDismissed(),
+      ]);
+    });
+
+    test('should ignore malformed and unknown calls', () async {
+      await send('opened');
+      await send('opened', {'resume': 'yes'});
+      await send('closed', 1);
+      await send('unknown');
+
+      expect(events, isEmpty);
+    });
+
+    test('should report an opening from before Dart started once', () async {
+      answer(() => {...closedState, 'open': true, 'resume': true});
+
+      await assistant.state();
+      await assistant.state();
+
+      expect(events, const [AssistantOpened(resume: true)]);
+    });
+
+    test('should not repeat an opening that Android already sent', () async {
+      answer(() => {...closedState, 'open': true, 'resume': false});
+
+      await send('opened', {'resume': false});
+      await assistant.state();
+
+      expect(events, const [AssistantOpened(resume: false)]);
+    });
+
+    test('should report the next opening after the sheet closes', () async {
+      answer(() => {...closedState, 'open': true, 'resume': false});
+      await assistant.state();
+
+      await send('closed');
+      await assistant.state();
+
+      expect(events, const [
+        AssistantOpened(resume: false),
+        AssistantClosed(),
+        AssistantOpened(resume: false),
+      ]);
+    });
+
+    test('should not report an opening when resume is absent', () async {
+      answer(() => {...closedState, 'open': true});
+
+      await assistant.state();
+
+      expect(events, isEmpty);
+    });
+  });
+}
