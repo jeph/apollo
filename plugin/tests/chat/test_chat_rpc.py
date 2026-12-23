@@ -780,7 +780,10 @@ class TestScreenOverNoise:
                 assert await look == screen_domain.Picture("Café 🚆", "1" * 32, jpeg)
 
                 saved = await _request(phone[0], "get_attachment", download)
-                assert base64.b64decode(saved["result"]["data_base64"]) == jpeg
+                assert (
+                    base64.b64decode(saved["result"]["data_base64"])
+                    == jpeg[: attachments.CHUNK_BYTES]
+                )
                 assert (
                     await _request(phone[0], "history", history_params)
                     == history_before

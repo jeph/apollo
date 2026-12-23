@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -164,55 +165,60 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     _stagedSends = done.future;
     try {
       await previous;
-      final uploads = await _stageUploads(clientMessageId, files);
-      return await submit(uploads);
+      final chunks = await _uploadChunks(clientMessageId, files);
+      final receipt = submit([
+        for (final file in files)
+          UploadWire(
+            name: file.name,
+            mimeType: file.mimeType,
+            sizeBytes: file.bytes.length,
+            inlineImage: file.inlineImage,
+          ),
+      ])..ignore();
+      await Future.wait(chunks);
+      return await receipt;
     } finally {
       done.complete();
     }
   }
 
-  Future<List<UploadWire>> _stageUploads(
+  Future<Iterable<Future<void>>> _uploadChunks(
     String clientMessageId,
     List<OutgoingAttachment> files,
   ) async {
+    final inFlight = Queue<Future<void>>();
     var offset = 0;
-    final uploads = <UploadWire>[];
-    for (final file in files) {
-      final bytes = file.bytes;
-      for (
-        var start = 0;
-        start < bytes.length;
-        start += rpcAttachmentChunkBytes
-      ) {
-        final end = (start + rpcAttachmentChunkBytes).clamp(0, bytes.length);
-        final chunk = Uint8List.sublistView(bytes, start, end);
-        final result = await _callTyped(
-          WireRequest.uploadChunk(
-            UploadChunkParams(
-              clientMessageId: clientMessageId,
-              offset: offset,
-              dataBase64: await _encodeChunk(chunk),
-            ),
-          ),
-          failureMessage: _sendAttachmentsFailure,
-        );
-        offset += chunk.length;
-        if (result.nextOffset != offset) {
-          throw const RpcTransportException(
-            'Invalid attachment upload offset.',
-          );
-        }
+    for (final chunk in files.expand(_chunksOf)) {
+      final encoded = await _encodeChunk(chunk);
+      if (inFlight.length == maxInFlightAttachmentChunks) {
+        await inFlight.removeFirst();
       }
-      uploads.add(
-        UploadWire(
-          name: file.name,
-          mimeType: file.mimeType,
-          sizeBytes: bytes.length,
-          inlineImage: file.inlineImage,
-        ),
+      inFlight.add(
+        _uploadChunk(
+          UploadChunkParams(
+            clientMessageId: clientMessageId,
+            offset: offset,
+            dataBase64: encoded,
+          ),
+          nextOffset: offset + chunk.length,
+        )..ignore(),
       );
+      offset += chunk.length;
     }
-    return uploads;
+    return inFlight;
+  }
+
+  Future<void> _uploadChunk(
+    UploadChunkParams params, {
+    required int nextOffset,
+  }) async {
+    final result = await _callTyped(
+      WireRequest.uploadChunk(params),
+      failureMessage: _sendAttachmentsFailure,
+    );
+    if (result.nextOffset != nextOffset) {
+      throw const RpcTransportException('Invalid attachment upload offset.');
+    }
   }
 
   @override
@@ -223,11 +229,19 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     if (!attachment.isValid) {
       throw const InvalidRpcParamsException('Invalid attachment.');
     }
-    var offset = 0;
-    while (offset < attachment.sizeBytes) {
-      final chunk = await _downloadChunk(attachment, offset);
-      await write(chunk);
-      offset += chunk.length;
+    final inFlight = Queue<Future<Uint8List>>();
+    for (
+      var offset = 0;
+      offset < attachment.sizeBytes;
+      offset += rpcAttachmentChunkBytes
+    ) {
+      if (inFlight.length == maxInFlightAttachmentChunks) {
+        await write(await inFlight.removeFirst());
+      }
+      inFlight.add(_downloadChunk(attachment, offset)..ignore());
+    }
+    while (inFlight.isNotEmpty) {
+      await write(await inFlight.removeFirst());
     }
   }
 
@@ -534,6 +548,14 @@ Future<List<UploadWire>> _encodeUploads(List<OutgoingAttachment> files) {
         ),
     ],
   );
+}
+
+Iterable<Uint8List> _chunksOf(OutgoingAttachment file) sync* {
+  final bytes = file.bytes;
+  for (var start = 0; start < bytes.length; start += rpcAttachmentChunkBytes) {
+    final end = (start + rpcAttachmentChunkBytes).clamp(0, bytes.length);
+    yield Uint8List.sublistView(bytes, start, end);
+  }
 }
 
 Future<String> _encodeChunk(Uint8List chunk) {

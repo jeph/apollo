@@ -5,7 +5,7 @@ import re
 import unicodedata
 from typing import Protocol
 
-CHUNK_BYTES = 1024 * 1024
+CHUNK_BYTES = 256 * 1024
 MAX_BYTES = 128 * 1024 * 1024
 MAX_COUNT = 25
 MAX_NAME_BYTES = 255

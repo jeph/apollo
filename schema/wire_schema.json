@@ -837,7 +837,7 @@
     "GetAttachmentResult": {
       "properties": {
         "data_base64": {
-          "maxLength": 1398104,
+          "maxLength": 349528,
           "title": "Data Base64",
           "type": "string"
         }
@@ -2646,7 +2646,7 @@
           "type": "string"
         },
         "data_base64": {
-          "maxLength": 1398104,
+          "maxLength": 349528,
           "minLength": 4,
           "title": "Data Base64",
           "type": "string"
@@ -2687,7 +2687,7 @@
         "data_base64": {
           "anyOf": [
             {
-              "maxLength": 1398104,
+              "maxLength": 349528,
               "minLength": 4,
               "type": "string"
             },
