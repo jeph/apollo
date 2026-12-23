@@ -34,6 +34,7 @@ _BROADCAST_DELIVERY_ERRORS = (
 _Event: TypeAlias = tuple[str, Mapping[str, object]]
 _PREVIEW_INTERVAL = 0.5
 _ACTIVITY_BATCH_SIZE = 16
+_LAG_THRESHOLD_SECONDS = 0.25
 
 
 @dataclasses.dataclass
@@ -69,6 +70,17 @@ class _SessionSlot:
         self.visibility = rpc_domain.SessionVisibility()
         self.previews: dict[str, _Preview] = {}
         self.missed: dict[str, dict[str, Mapping[str, object]]] = {}
+        self.deliveries: set[asyncio.Task[None]] = set()
+        self.is_lagging = False
+
+    def track(self, delivery: asyncio.Task[None]) -> None:
+        self.deliveries.add(delivery)
+        delivery.add_done_callback(self._delivered)
+
+    def _delivered(self, delivery: asyncio.Task[None]) -> None:
+        self.deliveries.discard(delivery)
+        if not self.deliveries:
+            self.is_lagging = False
 
     def clear(self, conversation_id: str) -> None:
         self.missed.pop(conversation_id, None)
@@ -91,8 +103,14 @@ class _SessionSlot:
 
 
 class SessionEventHub:
-    def __init__(self, *, pushes: push_service.PushService | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        pushes: push_service.PushService | None = None,
+        lag_threshold_seconds: float = _LAG_THRESHOLD_SECONDS,
+    ) -> None:
         self._pushes = pushes
+        self._lag_threshold_seconds = lag_threshold_seconds
         self._slots: list[_SessionSlot] = []
         self._catchup_events_factory: Callable[[], Sequence[_Event]] | None = None
         self._stream_snapshot: Callable[[str], chat_domain.DeltaEvent | None] | None = (
@@ -225,13 +243,12 @@ class SessionEventHub:
         method: str,
         params: Mapping[str, object],
     ) -> None:
-        deliveries: list[Coroutine[object, object, None]] = []
+        batches: list[tuple[_SessionSlot, Sequence[_Event]]] = []
         for slot in self._slots:
             events = self._route(slot, method, params)
             if events:
-                deliveries.append(self._deliver(slot, events))
-        if deliveries:
-            await asyncio.gather(*deliveries)
+                batches.append((slot, events))
+        await self._deliver_to_all(batches)
 
     def send_to_screen(
         self, conversation_id: str, method: str, params: Mapping[str, object]
@@ -256,16 +273,30 @@ class SessionEventHub:
         params: Mapping[str, object],
         step: Mapping[str, object],
     ) -> None:
-        deliveries: list[Coroutine[object, object, None]] = []
+        batches: list[tuple[_SessionSlot, Sequence[_Event]]] = []
         for slot in self._slots:
             if params["conversation_id"] != slot.visibility.conversation_id:
                 self._route(slot, rpc_domain.EVENT_STEP, step)
                 continue
-            deliveries.append(
-                self._deliver(slot, ((rpc_domain.EVENT_STEP_DELTA, params),))
-            )
-        if deliveries:
-            await asyncio.gather(*deliveries)
+            batches.append((slot, ((rpc_domain.EVENT_STEP_DELTA, params),)))
+        await self._deliver_to_all(batches)
+
+    async def _deliver_to_all(
+        self, batches: Sequence[tuple[_SessionSlot, Sequence[_Event]]]
+    ) -> None:
+        awaited: dict[asyncio.Task[None], _SessionSlot] = {}
+        for slot, events in batches:
+            delivery = asyncio.create_task(self._deliver(slot, events))
+            slot.track(delivery)
+            if not slot.is_lagging:
+                awaited[delivery] = slot
+        if not awaited:
+            return
+        done, late = await asyncio.wait(awaited, timeout=self._lag_threshold_seconds)
+        for delivery in late:
+            awaited[delivery].is_lagging = True
+        for delivery in done:
+            delivery.result()
 
     def _route(
         self, slot: _SessionSlot, method: str, params: Mapping[str, object]

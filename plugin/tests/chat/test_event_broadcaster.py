@@ -29,6 +29,7 @@ class _RecordingEventSender:
 class _SlowEventSender:
     def __init__(self, first_event_gate: asyncio.Event) -> None:
         self.events: list[tuple[str, dict[str, object]]] = []
+        self.delivered: asyncio.Queue[tuple[str, dict[str, object]]] = asyncio.Queue()
         self._first_event_gate = first_event_gate
         self._delayed_once = False
 
@@ -41,6 +42,7 @@ class _SlowEventSender:
             self._delayed_once = True
             await self._first_event_gate.wait()
         self.events.append((method, dict(params)))
+        self.delivered.put_nowait((method, dict(params)))
 
 
 class TestSessionEventHubAndPublisher:
@@ -423,6 +425,65 @@ class TestSessionEventHubAndPublisher:
             ),
         ]
         assert hub.active_session_count == 2
+
+    def test_should_not_hold_up_other_devices_while_one_is_stalled(self) -> None:
+        async def run() -> None:
+            hub = event_broadcaster.SessionEventHub(lag_threshold_seconds=0.01)
+            connection_recovers = asyncio.Event()
+            stalled = _SlowEventSender(connection_recovers)
+            healthy = _RecordingEventSender()
+            await hub.register(stalled)
+            await hub.register(healthy)
+
+            async with asyncio.timeout(1):
+                for number in range(200):
+                    await hub.broadcast("tick", {"number": number})
+
+            expected = [("tick", {"number": number}) for number in range(200)]
+            assert healthy.events == expected
+            assert stalled.events == []
+
+            connection_recovers.set()
+            async with asyncio.timeout(1):
+                caught_up = [await stalled.delivered.get() for _ in expected]
+            assert caught_up == expected
+
+        asyncio.run(run())
+
+    def test_should_wait_for_a_device_again_once_it_has_caught_up(self) -> None:
+        async def run() -> None:
+            hub = event_broadcaster.SessionEventHub(lag_threshold_seconds=0.01)
+            connection_recovers = asyncio.Event()
+            phone = _SlowEventSender(connection_recovers)
+            await hub.register(phone)
+            await hub.broadcast("tick", {"number": 1})
+            connection_recovers.set()
+            async with asyncio.timeout(1):
+                await phone.delivered.get()
+            await asyncio.sleep(0.01)
+
+            await hub.broadcast("tick", {"number": 2})
+
+            assert phone.events == [("tick", {"number": 1}), ("tick", {"number": 2})]
+
+        asyncio.run(run())
+
+    def test_should_drop_waiting_events_when_a_stalled_device_disconnects(self) -> None:
+        async def run() -> None:
+            hub = event_broadcaster.SessionEventHub(lag_threshold_seconds=0.01)
+            connection_ends = asyncio.Event()
+            phone = _SlowEventSender(connection_ends)
+            await hub.register(phone)
+            for number in range(3):
+                await hub.broadcast("tick", {"number": number})
+
+            hub.unregister(phone)
+            connection_ends.set()
+            await asyncio.sleep(0.01)
+
+            assert phone.events == [("tick", {"number": 0})]
+
+        asyncio.run(run())
 
     def test_should_deliver_catchup_before_live_deltas_when_reopening_a_chat(
         self,
