@@ -354,13 +354,20 @@ final class ChatController extends ChangeNotifier {
 
   Stream<void> get conversationSyncChanges => _service.conversationSyncChanges;
 
-  ChatController createView() => ChatController._(
-    _service,
-    _transientUnread,
-    _seenPrompts,
-    null,
-    visibility,
-  );
+  /// Starts with the chats this one already knows, so its lists never flash
+  /// empty.
+  ChatController createView() =>
+      ChatController._(
+          _service,
+          _transientUnread,
+          _seenPrompts,
+          null,
+          visibility,
+        )
+        .._conversations = _conversations
+        .._unread = _unread
+        .._inboxCards = _inboxCards
+        .._threadCards = _threadCards;
 
   Stream<Notice> get notices => _service.watchNotices();
 

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
@@ -115,7 +116,7 @@ class BubblePanel extends StatelessWidget {
   Widget _content() {
     if (switcher) {
       return ConversationsScreen(
-        bubble: true,
+        surface: ChatSurface.bubble,
         chatController: controller,
         onSelectConversation: onSelect,
         onOpenInbox: onOpenInbox,

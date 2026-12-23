@@ -16,6 +16,7 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_header_icons.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
+import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_search_results.dart';
 import 'package:apollo/chat/presentation/message_search_controller.dart';
@@ -42,7 +43,7 @@ typedef SelectConversationCallback = void Function(
   int? messageId,
 });
 
-enum ConversationListLayout { page, sidebar, overlay }
+enum ConversationListLayout { page, sidebar, overlay, card }
 
 class ConversationsScreen extends StatefulWidget {
   const new({
@@ -52,20 +53,23 @@ class ConversationsScreen extends StatefulWidget {
     this.onOpenSettings,
     this.onOpenInbox,
     this.searchFocus,
-    this.bubble = false,
+    this.surface = ChatSurface.app,
     this.onCloseMenu,
     this.layout = ConversationListLayout.page,
     super.key,
   });
 
   final ChatController chatController;
-  final bool bubble;
+  final ChatSurface surface;
   final SelectConversationCallback onSelectConversation;
   final VoidCallback? onOpenInbox;
   final FocusNode? searchFocus;
   final VoidCallback? onCloseMenu;
   final ConversationListLayout layout;
-  bool get sidebar => layout != ConversationListLayout.page;
+  bool get sidebar =>
+      layout == ConversationListLayout.sidebar ||
+      layout == ConversationListLayout.overlay;
+  bool get card => layout == ConversationListLayout.card;
   final VoidCallback onStartNewConversation;
   final VoidCallback? onOpenSettings;
 
@@ -76,7 +80,7 @@ class ConversationsScreen extends StatefulWidget {
 class _ConversationsScreenState extends State<ConversationsScreen> {
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey<State<StatefulWidget>> _controlsKey = GlobalKey();
-  final ScrollController _sidebarScroll = ScrollController();
+  final ScrollController _ownScroll = ScrollController();
   String _searchQuery = '';
   late final MessageSearchController _messageSearch;
   late bool _isConnected;
@@ -115,7 +119,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       _handleConnectionChanged,
     );
     _messageSearch.dispose();
-    _sidebarScroll.dispose();
+    _ownScroll.dispose();
     _searchController
       ..removeListener(_handleSearchChanged)
       ..dispose();
@@ -131,9 +135,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 
   void _scrollToTop() {
-    final scroll = widget.sidebar
-        ? _sidebarScroll
-        : PrimaryScrollController.maybeOf(context);
+    final scroll = widget.layout == ConversationListLayout.page
+        ? PrimaryScrollController.maybeOf(context)
+        : _ownScroll;
     if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
   }
 
@@ -289,75 +293,91 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final list = VisibleChatBuilder(
+      listenable: Listenable.merge([
+        widget.chatController.conversationListChanges,
+        _messageSearch,
+      ]),
+      builder: (context) {
+        final allConversations = widget.chatController.conversations;
+        final now = widget.chatController.now();
+        final content = _buildContent(
+          allConversations: allConversations,
+          items: _listEntries(conversations: allConversations, now: now),
+          now: now,
+        );
+        return _buildLayout(_buildControls(), content);
+      },
+    );
+    if (widget.card) return list;
     return Scaffold(
       backgroundColor: isDesktop ? context.desktopRailColor : null,
-      body: SafeArea(
-        bottom: false,
-        child: VisibleChatBuilder(
-          listenable: Listenable.merge([
-            widget.chatController.conversationListChanges,
-            _messageSearch,
-          ]),
-          builder: (context) {
-            final allConversations = widget.chatController.conversations;
-            final now = widget.chatController.now();
+      body: SafeArea(bottom: false, child: list),
+    );
+  }
 
-            final controls = Column(
-              key: _controlsKey,
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ConversationsHeader(
-                  onStartNewConversation: widget.onStartNewConversation,
-                  onOpenSettings: widget.onOpenSettings,
-                  onCloseMenu: widget.onCloseMenu,
-                  layout: widget.layout,
-                ),
-                SizedBox(height: isDesktop ? 16 : 6),
-                _ConversationsSearchBar(
-                  controller: _searchController,
-                  focusNode: widget.searchFocus,
-                  hasQuery: _searchQuery.isNotEmpty,
-                  onClear: _clearSearch,
-                ),
-                if (widget.onOpenInbox case final open?)
-                  _InboxTile(
-                    cards: widget.chatController.inboxCards,
-                    selected: widget.sidebar
-                        ? widget.chatController.showingInbox
-                        : null,
-                    onTap: open,
-                  ),
-                const SizedBox(height: 6),
-              ],
-            );
-            final content = _buildContent(
-              allConversations: allConversations,
-              items: _listEntries(conversations: allConversations, now: now),
-              now: now,
-            );
-            return _buildLayout(controls, content);
-          },
-        ),
+  Widget _buildControls() {
+    final search = _ConversationsSearchBar(
+      controller: _searchController,
+      focusNode: widget.searchFocus,
+      hasQuery: _searchQuery.isNotEmpty,
+      onClear: _clearSearch,
+    );
+    final inbox = switch (widget.onOpenInbox) {
+      final open? => _InboxTile(
+        cards: widget.chatController.inboxCards,
+        selected: widget.sidebar ? widget.chatController.showingInbox : null,
+        onTap: open,
       ),
+      null => null,
+    };
+    return Column(
+      key: _controlsKey,
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.card) ...[
+          ?inbox,
+          const SizedBox(height: 12),
+          search,
+        ] else ...[
+          _ConversationsHeader(
+            onStartNewConversation: widget.onStartNewConversation,
+            onOpenSettings: widget.onOpenSettings,
+            onCloseMenu: widget.onCloseMenu,
+            layout: widget.layout,
+          ),
+          SizedBox(height: isDesktop ? 16 : 6),
+          search,
+          ?inbox,
+        ],
+        const SizedBox(height: 6),
+      ],
     );
   }
 
   Widget _buildLayout(Widget controls, Widget content) {
     final colors = context.apolloColors;
+    // Search results come and go, so a card keeps its height meanwhile.
+    final fitsContent = widget.card && _searchQuery.isEmpty;
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 360;
         return Column(
+          mainAxisSize: fitsContent ? MainAxisSize.min : MainAxisSize.max,
           children: [
             if (!compact) controls,
-            Expanded(
+            Flexible(
+              fit: fitsContent ? FlexFit.loose : FlexFit.tight,
               child: RefreshIndicator(
                 color: colors.accent,
                 backgroundColor: colors.raise,
                 onRefresh: _handleRefresh,
                 child: CustomScrollView(
-                  controller: widget.sidebar ? _sidebarScroll : null,
+                  controller: widget.layout == ConversationListLayout.page
+                      ? null
+                      : _ownScroll,
+                  shrinkWrap: fitsContent,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     if (compact) SliverToBoxAdapter(child: controls),
@@ -387,6 +407,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }) {
     if (items.isEmpty) {
       final message = _emptyMessage(allConversations);
+      if (widget.card && _searchQuery.isEmpty) {
+        return SliverPadding(
+          padding: const EdgeInsets.fromLTRB(0, 18, 0, 28),
+          sliver: SliverToBoxAdapter(child: message),
+        );
+      }
       return SliverLayoutBuilder(
         builder: (_, constraints) {
           final remaining =
@@ -410,6 +436,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         ? 12.0
         : sidebar
         ? 10.0
+        : widget.card
+        ? 8.0
         : 24.0;
     final activeId = widget.chatController.activeConversationId;
     return SliverPadding(
@@ -425,7 +453,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           _SectionHeaderEntry(:final label) => Padding(
             padding: isDesktop
                 ? const EdgeInsets.fromLTRB(16, 14, 0, 6)
-                : EdgeInsets.fromLTRB(sidebar ? 12 : 0, 22, 0, 6),
+                : EdgeInsets.fromLTRB(
+                    sidebar
+                        ? 12
+                        : widget.card
+                        ? 8
+                        : 0,
+                    widget.card ? 12 : 22,
+                    0,
+                    6,
+                  ),
             child: Text(
               label,
               style: isDesktop
@@ -453,7 +490,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             _ConversationListTile(
               key: ValueKey<String>('conversation-row-${conversation.id}'),
               visibility: widget.chatController.visibility,
-              bubble: widget.bubble,
+              surface: widget.surface,
+              showAvatar: widget.card,
               conversation: conversation,
               words: words,
               match: match,
@@ -949,7 +987,8 @@ class _InboxTile extends StatelessWidget {
 class _ConversationListTile extends StatelessWidget {
   const new({
     required this.visibility,
-    required this.bubble,
+    required this.surface,
+    required this.showAvatar,
     required this.conversation,
     required this.now,
     required this.selected,
@@ -970,7 +1009,8 @@ class _ConversationListTile extends StatelessWidget {
   final WordQuery? words;
   final MessageMatch? match;
   final ChatVisibility visibility;
-  final bool bubble;
+  final ChatSurface surface;
+  final bool showAvatar;
   final Conversation conversation;
   final DateTime now;
   final bool? selected;
@@ -1074,11 +1114,14 @@ class _ConversationListTile extends StatelessWidget {
             padding: EdgeInsets.symmetric(
               horizontal: isDesktop
                   ? 16
+                  : showAvatar
+                  ? 8
                   : selected == null
                   ? 0
                   : 12,
             ),
             child: _ConversationTileContent(
+              showAvatar: showAvatar,
               conversation: conversation,
               words: words,
               preview: _buildPreview(prompt),
@@ -1094,7 +1137,7 @@ class _ConversationListTile extends StatelessWidget {
     return PreviewVisibility(
       visibility: visibility,
       conversationId: conversation.id,
-      bubble: bubble,
+      surface: surface,
       child: tile,
     );
   }
@@ -1102,6 +1145,7 @@ class _ConversationListTile extends StatelessWidget {
 
 class _ConversationTileContent extends StatelessWidget {
   const new({
+    required this.showAvatar,
     required this.conversation,
     required this.preview,
     required this.timestamp,
@@ -1110,6 +1154,7 @@ class _ConversationTileContent extends StatelessWidget {
     this.words,
   });
 
+  final bool showAvatar;
   final Conversation conversation;
   final WordQuery? words;
   final Widget? preview;
@@ -1119,9 +1164,18 @@ class _ConversationTileContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final details = _details(context.apolloColors);
     return Padding(
       padding: EdgeInsets.symmetric(vertical: isDesktop ? 9 : 11),
-      child: _details(context.apolloColors),
+      child: !showAvatar
+          ? details
+          : Row(
+              children: [
+                ConversationAvatar(conversation: conversation, diameter: 42),
+                const SizedBox(width: 12),
+                Expanded(child: details),
+              ],
+            ),
     );
   }
 

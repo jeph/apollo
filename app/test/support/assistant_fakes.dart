@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 
@@ -126,6 +127,18 @@ final class MemoryAssistantPreferencesRepository
   @override
   Future<void> save(AssistantPreferences preferences) async {
     stored = preferences;
+  }
+}
+
+final class MemoryRemovedChatsRepository implements RemovedChatsRepository {
+  Map<String, int?> stored = {};
+
+  @override
+  Future<Map<String, int?>> load() async => Map.of(stored);
+
+  @override
+  Future<void> save(Map<String, int?> latestMessageIds) async {
+    stored = latestMessageIds;
   }
 }
 

@@ -12,17 +12,27 @@ class InboxScreen extends StatefulWidget {
   const new({
     required this.cards,
     required this.now,
-    required this.onOpenMenu,
+    required VoidCallback this.onOpenMenu,
     required this.onStartNewConversation,
     required this.onOpenCard,
     required this.onRead,
     super.key,
   });
 
+  /// Only the messages, as tall as they are.
+  const new list({
+    required this.cards,
+    required this.now,
+    required this.onOpenCard,
+    required this.onRead,
+    super.key,
+  }) : onOpenMenu = null,
+       onStartNewConversation = null;
+
   final List<InboxCard> cards;
   final DateTime now;
-  final VoidCallback onOpenMenu;
-  final VoidCallback onStartNewConversation;
+  final VoidCallback? onOpenMenu;
+  final VoidCallback? onStartNewConversation;
   final ValueChanged<InboxCard> onOpenCard;
   final ValueChanged<int> onRead;
 
@@ -126,29 +136,42 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     if (ModalRoute.isCurrentOf(context) != false) {
       _scheduleRead();
     }
+    final openMenu = widget.onOpenMenu;
+    if (openMenu == null) {
+      return widget.cards.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(24, 32, 24, 56),
+              child: _buildEmpty(),
+            )
+          : _buildList(20, fitsContent: true);
+    }
     return Scaffold(
       body: ChatPane(
         header: ChatTopBar(
           title: 'Inbox',
-          onOpenMenu: widget.onOpenMenu,
+          onOpenMenu: openMenu,
           onStartNewConversation: widget.onStartNewConversation,
         ),
         child: SafeArea(
           top: false,
           child: widget.cards.isEmpty
-              ? Center(
-                  child: Text(
-                    'No messages from Hermes yet',
-                    style: ApolloTypography.rowValue(context.apolloColors),
-                  ),
-                )
+              ? Center(child: _buildEmpty())
               : LayoutBuilder(
-                  builder: (_, constraints) => _buildList(constraints.maxWidth),
+                  builder: (_, constraints) => _buildList(
+                    ChatColumn.gutter(constraints.maxWidth) + 20,
+                    fitsContent: false,
+                  ),
                 ),
         ),
       ),
     );
   }
+
+  Widget _buildEmpty() => Text(
+    'No messages from Hermes yet',
+    textAlign: TextAlign.center,
+    style: ApolloTypography.rowValue(context.apolloColors),
+  );
 
   int _cardIndex(int row) => widget.cards.length - 1 - row ~/ 2;
 
@@ -173,8 +196,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildList(double width) {
-    final inset = ChatColumn.gutter(width) + 20;
+  Widget _buildList(double inset, {required bool fitsContent}) {
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification.depth == 0) {
@@ -185,6 +207,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
       child: CustomScrollView(
         key: const ValueKey<String>('inbox-list'),
         reverse: true,
+        shrinkWrap: fitsContent,
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(inset, 10, inset, isDesktop ? 32 : 16),

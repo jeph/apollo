@@ -9,6 +9,8 @@ bool isChatVisible(AppLifecycleState? state) =>
     state == AppLifecycleState.resumed ||
     (isDesktop && state == AppLifecycleState.inactive);
 
+enum ChatSurface { app, bubble, assistant }
+
 final class ChatVisibility {
   new(this._send);
 
@@ -18,7 +20,7 @@ final class ChatVisibility {
     required String? screenConversationId,
   })
   _send;
-  final _rows = <Object, ({String id, bool bubble})>{};
+  final _rows = <Object, ({String id, ChatSurface surface})>{};
   String? _primary;
   String? _overlay;
   bool _expanded = false;
@@ -55,11 +57,11 @@ final class ChatVisibility {
     _schedule();
   }
 
-  void _row(Object owner, String? id, {required bool bubble}) {
+  void _row(Object owner, String? id, ChatSurface surface) {
     if (id == null) {
       if (_rows.remove(owner) == null) return;
     } else {
-      final row = (id: id, bubble: bubble);
+      final row = (id: id, surface: surface);
       if (_rows[owner] == row) return;
       _rows[owner] = row;
     }
@@ -81,10 +83,15 @@ final class ChatVisibility {
         : _expanded
         ? _overlay
         : _primary;
+    final surface = _assistantOpen
+        ? ChatSurface.assistant
+        : _expanded
+        ? ChatSurface.bubble
+        : ChatSurface.app;
     final previews = <String>{
-      if (_foreground && !_assistantOpen)
+      if (_foreground)
         for (final row in _rows.values)
-          if (row.bubble == _expanded && row.id != selected) row.id,
+          if (row.surface == surface && row.id != selected) row.id,
     };
     // Without the sheet, a visible Apollo is itself what the screen shows.
     final screen = _assistantOpen || !_foreground ? _screen : null;
@@ -108,14 +115,14 @@ class PreviewVisibility extends StatefulWidget {
   const new({
     required this.visibility,
     required this.conversationId,
-    required this.bubble,
+    required this.surface,
     required this.child,
     super.key,
   });
 
   final ChatVisibility visibility;
   final String conversationId;
-  final bool bubble;
+  final ChatSurface surface;
   final Widget child;
 
   @override
@@ -140,7 +147,7 @@ class _PreviewVisibilityState extends State<PreviewVisibility> {
   void didUpdateWidget(PreviewVisibility oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.visibility != widget.visibility) {
-      oldWidget.visibility._row(this, null, bubble: oldWidget.bubble);
+      oldWidget.visibility._row(this, null, oldWidget.surface);
     }
     _schedule();
   }
@@ -161,7 +168,7 @@ class _PreviewVisibilityState extends State<PreviewVisibility> {
       widget.visibility._row(
         this,
         visible ? widget.conversationId : null,
-        bubble: widget.bubble,
+        widget.surface,
       );
     });
   }
@@ -169,7 +176,7 @@ class _PreviewVisibilityState extends State<PreviewVisibility> {
   @override
   void dispose() {
     _position?.removeListener(_schedule);
-    widget.visibility._row(this, null, bubble: widget.bubble);
+    widget.visibility._row(this, null, widget.surface);
     super.dispose();
   }
 
