@@ -199,6 +199,9 @@ final class ChatService {
   bool _outboxFlushPending = false;
   int _connectionGeneration = 0;
   int _backgroundSyncGeneration = 0;
+  int _liveMessageCount = 0;
+  final _liveArrivals = <(String, int), int>{};
+  final _liveMessagesBeforeFetch = Expando<int>();
   bool _disposed = false;
 
   void setVisibility({
@@ -794,7 +797,15 @@ final class ChatService {
     if (current != null && current.isLoadingOlder) {
       return;
     }
-    await _loadOlderPage(validatedId, limit: _historyPageSize);
+    final generation = _connectionGeneration;
+    await _runSerializedHistoryOp(
+      validatedId,
+      () => _reconcileHistoryPage(
+        validatedId,
+        generation: generation,
+        loadOlder: true,
+      ),
+    );
   }
 
   Future<MessageWindow?> openWindowAround(
@@ -893,6 +904,7 @@ final class ChatService {
   _WindowPageLoader _fetchedPages(String conversationId, int generation) =>
       (cursor, {required isNewer, required limit}) async {
         _ensureHistoryLoadCurrent(conversationId, generation);
+        final liveMessagesBefore = _liveMessageCount;
         final page = await _gatewayClient.fetchHistory(
           conversationId: conversationId,
           beforeId: isNewer ? null : cursor,
@@ -900,6 +912,9 @@ final class ChatService {
           limit: limit,
         );
         _ensureHistoryLoadCurrent(conversationId, generation);
+        for (final message in page.messages) {
+          _liveMessagesBeforeFetch[message] = liveMessagesBefore;
+        }
         return (
           messages: [for (final message in page.messages) message.toMessage()],
           fetched: page.messages,
@@ -931,7 +946,10 @@ final class ChatService {
   ) async {
     if (window.hasNewer) return window;
     _ensureHistoryLoadCurrent(conversationId, generation);
-    await _recordHistoryExceptLive(conversationId, window.fetched);
+    await _localStore.recordHistoryBatch([
+      for (final message in window.fetched)
+        if (!_arrivedLiveSinceFetch(message)) message,
+    ]);
     _ensureHistoryLoadCurrent(conversationId, generation);
     if (window.fetched.length == window.messages.length) {
       _setConversationHistoryState(
@@ -946,6 +964,12 @@ final class ChatService {
     return MessageWindow(messages: window.messages, hasOlder: window.hasOlder);
   }
 
+  bool _arrivedLiveSinceFetch(IncomingChatMessage message) {
+    final arrival =
+        _liveArrivals[(message.conversationId, message.serverMessageId!)];
+    return arrival != null && arrival > _liveMessagesBeforeFetch[message]!;
+  }
+
   bool _isHistoryClosed(String conversationId) =>
       _disposed || _inFlightHistoryOps[conversationId]!.deleted;
 
@@ -954,48 +978,6 @@ final class ChatService {
         !_isSyncGenerationCurrent(generation)) {
       throw const ChatGatewayUnavailableException('Not connected');
     }
-  }
-
-  Future<ChatMessage?> loadHistoryAround(
-    String conversationId,
-    int serverMessageId,
-  ) async {
-    final validatedId = validateConversationId(conversationId);
-    while (true) {
-      final start = await _cachedContextStart(validatedId, serverMessageId);
-      if (start != null || _disposed || !_isGatewayConnected) return start;
-      final reached = _historyStates[validatedId];
-      final oldest = reached?.oldestVerifiedServerMessageId;
-      if (oldest != null && oldest <= serverMessageId) return null;
-      await _loadOlderPage(validatedId, limit: maxMessagePageSize);
-      if (_historyStates[validatedId] == reached) return null;
-    }
-  }
-
-  Future<ChatMessage?> _cachedContextStart(
-    String conversationId,
-    int serverMessageId,
-  ) async {
-    final page = await _messages.listPage(
-      conversationId,
-      beforeServerMessageId: serverMessageId + 1,
-      limit: focusedMessageContext,
-    );
-    final isCached = page.lastOrNull?.serverMessageId == serverMessageId;
-    return isCached ? page.first : null;
-  }
-
-  Future<void> _loadOlderPage(String conversationId, {required int limit}) {
-    final generation = _connectionGeneration;
-    return _runSerializedHistoryOp(
-      conversationId,
-      () => _reconcileHistoryPage(
-        conversationId,
-        generation: generation,
-        loadOlder: true,
-        limit: limit,
-      ),
-    );
   }
 
   Future<MessageSearchResult> searchMessages(String query) async {
@@ -1596,9 +1578,7 @@ final class ChatService {
     required int generation,
     int? backgroundGeneration,
     bool loadOlder = false,
-    int? limit,
   }) async {
-    final pageSize = limit ?? _historyPageSize;
     if (!_isSyncGenerationCurrent(generation)) return;
     final current =
         _historyStates[conversationId] ?? const ConversationHistoryState();
@@ -1610,7 +1590,7 @@ final class ChatService {
     final cached = await _messages.listPage(
       conversationId,
       beforeServerMessageId: beforeId,
-      limit: pageSize,
+      limit: _historyPageSize,
     );
     if (!_isSyncGenerationCurrent(generation)) return;
     if (beforeId != null) {
@@ -1629,7 +1609,7 @@ final class ChatService {
       final page = await _fetchHistoryPageOrNull(
         conversationId: conversationId,
         beforeId: beforeId,
-        limit: pageSize,
+        limit: _historyPageSize,
         fingerprint: fingerprint,
       );
       final queue = _inFlightHistoryOps[conversationId]!;
@@ -1651,11 +1631,16 @@ final class ChatService {
         );
         if (queue.deleted || !_isSyncGenerationCurrent(generation)) return;
       }
+      final verifiedId = _oldestVerifiedId(page, cached);
+      if (!loadOlder &&
+          current.oldestVerifiedServerMessageId != null &&
+          verifiedId == cached.firstOrNull?.serverMessageId) {
+        return;
+      }
       _setConversationHistoryState(
         conversationId,
         ConversationHistoryState(
-          oldestVerifiedServerMessageId:
-              _oldestVerifiedId(page, cached) ?? beforeId,
+          oldestVerifiedServerMessageId: verifiedId ?? beforeId,
           hasMoreOlder: page.hasMore,
           hasVerifiedNewestPage: true,
         ),
@@ -2007,6 +1992,7 @@ final class ChatService {
         _conversationUpdatesDuringSync?.add(message.conversationId);
         if (message.serverMessageId case final id?) {
           _inFlightHistoryOps[message.conversationId]?.liveIds.add(id);
+          _liveArrivals[(message.conversationId, id)] = ++_liveMessageCount;
         }
         final liveSteps = message.role == ChatMessageRole.assistant
             ? _liveActivitySteps[message.conversationId]

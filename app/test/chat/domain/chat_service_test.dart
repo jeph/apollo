@@ -81,20 +81,6 @@ void main() {
       ],
     );
 
-    void serveHistory(int newest) {
-      stack.gatewayClient.onFetchHistory = (request) async {
-        final before = request.beforeId ?? newest + 1;
-        final first = max(1, before - request.limit!);
-        return ChatHistoryPage(
-          conversationId: 'lease',
-          unchanged: false,
-          messages: [for (var id = first; id < before; id++) message(id)],
-          hasMore: first > 1,
-          fingerprint: 'v2:$first',
-        );
-      };
-    }
-
     setUp(() async {
       stack = await TestChatStack.open();
     });
@@ -169,51 +155,6 @@ void main() {
 
       expect(result.reach, MessageSearchReach.interrupted);
       expect(result.matches, [match(9)]);
-    });
-
-    test('should load an old message with the ones before it', () async {
-      await stack.service.connect(_buildTarget());
-      serveHistory(1000);
-
-      final start = await stack.service.loadHistoryAround('lease', 450);
-
-      expect(start?.content, 'Notice 441');
-      expect(
-        (await stack.messages.listByConversation('lease')).first.content,
-        'Notice 401',
-      );
-      expect(stack.gatewayClient.historyRequests, hasLength(3));
-    });
-
-    test('should give up on a message that is gone', () async {
-      await stack.service.connect(_buildTarget());
-      serveHistory(300);
-      final served = stack.gatewayClient.onFetchHistory!;
-      stack.gatewayClient.onFetchHistory = (request) async {
-        final page = await served(request);
-        return ChatHistoryPage(
-          conversationId: 'lease',
-          unchanged: false,
-          messages: [
-            for (final item in page.messages)
-              if (item.serverMessageId != 250) item,
-          ],
-          hasMore: page.hasMore,
-          fingerprint: page.fingerprint,
-        );
-      };
-
-      expect(await stack.service.loadHistoryAround('lease', 250), isNull);
-      expect(stack.gatewayClient.historyRequests, hasLength(1));
-    });
-
-    test('should give up when history stops loading', () async {
-      await stack.service.connect(_buildTarget());
-      stack.gatewayClient.historyError = const ChatGatewayUnavailableException(
-        'Relay closed',
-      );
-
-      expect(await stack.service.loadHistoryAround('lease', 5), isNull);
     });
   });
 
