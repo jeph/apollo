@@ -1020,4 +1020,170 @@ void main() {
       expect(output.texts, ['Done']);
     });
   });
+
+  group('Looks at the screen', () {
+    void androidAllowsScreen({required bool allowed}) =>
+        platform.currentState = (
+          supported: true,
+          selected: true,
+          screenAccess: allowed,
+          microphone: true,
+          open: true,
+        );
+
+    Future<void> look(String id, {String chat = 'conv-1'}) =>
+        hermes(ChatScreenRequestEvent(requestId: id, conversationId: chat));
+
+    Future<void> failToLook() => hermes(
+      ChatStepEvent(
+        conversationId: 'conv-1',
+        step: ActivityStep(
+          stepId: 'look',
+          kind: ActivityStepKind.tool,
+          status: ActivityStepStatus.completed,
+          timestamp: stack.clock.now(),
+          toolName: 'look_at_screen',
+          result: '{"error": "Its screen access is turned off."}',
+        ),
+      ),
+    );
+
+    test('should share a fresh picture for the open chat', () async {
+      await ask('What is this?');
+      await look('look-1');
+      expect(stack.gatewayClient.sharedScreens, [
+        (requestId: 'look-1', capture: platform.screen),
+      ]);
+      expect(stack.gatewayClient.refusedScreens, isEmpty);
+    });
+
+    test('should each be answered when they come in quickly', () async {
+      await ask('What is this?');
+      stack.gatewayClient
+        ..emitEvent(
+          ChatScreenRequestEvent(requestId: 'a', conversationId: 'conv-1'),
+        )
+        ..emitEvent(
+          ChatScreenRequestEvent(requestId: 'b', conversationId: 'conv-1'),
+        );
+      await pumpEventQueue();
+      expect(
+        [
+          for (final shared in stack.gatewayClient.sharedScreens)
+            shared.requestId,
+        ],
+        ['a', 'b'],
+      );
+      expect(platform.captures, 2);
+    });
+
+    for (final reason in ScreenCaptureFailure.values) {
+      test('should report that Android answered ${reason.name}', () async {
+        await ask('What is this?');
+        platform.captureFailure = reason;
+        await look('look-1');
+        expect(stack.gatewayClient.refusedScreens, [
+          (requestId: 'look-1', reason: reason),
+        ]);
+        expect(stack.gatewayClient.sharedScreens, isEmpty);
+      });
+    }
+
+    test('should be refused for another chat or a closed sheet', () async {
+      await ask('What is this?');
+      await look('elsewhere', chat: 'trip');
+      await close();
+      await look('late');
+      expect(stack.gatewayClient.refusedScreens, [
+        (requestId: 'elsewhere', reason: ScreenCaptureFailure.closed),
+        (requestId: 'late', reason: ScreenCaptureFailure.closed),
+      ]);
+      expect(platform.captures, 0);
+    });
+
+    test('should drop a picture when the sheet closes meanwhile', () async {
+      await ask('What is this?');
+      final picture = platform.pendingCapture = Completer();
+      await look('look-1');
+      await close();
+      picture.complete(platform.screen);
+      await pumpEventQueue();
+      expect(stack.gatewayClient.sharedScreens, isEmpty);
+      expect(stack.gatewayClient.refusedScreens, [
+        (requestId: 'look-1', reason: ScreenCaptureFailure.closed),
+      ]);
+    });
+
+    test('should go on after the connection dropped during one', () async {
+      await ask('What is this?');
+      stack.gatewayClient.screenError = const ChatGatewayUnavailableException(
+        'Connection lost',
+      );
+      await look('look-1');
+      platform.captureFailure = ScreenCaptureFailure.blocked;
+      await look('look-2');
+      stack.gatewayClient.screenError = null;
+      platform.captureFailure = null;
+      await look('look-3');
+      expect(stack.gatewayClient.sharedScreens.last.requestId, 'look-3');
+    });
+
+    test('should follow the setting from the next opening on', () async {
+      await ask('What is this?');
+      expect(assistant.canShowScreen, isTrue);
+      preferences.stored = (screenAccess: false, readAloud: true);
+      await assistant.checkScreenAccess();
+      expect(assistant.canShowScreen, isTrue);
+      await close();
+      expect(assistant.canShowScreen, isFalse);
+      await open(resume: true);
+      expect(assistant.canShowScreen, isFalse);
+      await look('look-1');
+      expect(stack.gatewayClient.refusedScreens, [
+        (requestId: 'look-1', reason: ScreenCaptureFailure.denied),
+      ]);
+      expect(platform.captures, 0);
+    });
+
+    test('should wait for access when Android cannot tell', () async {
+      platform.failure = AssistantFailure.failed;
+      await open();
+      expect(assistant.canShowScreen, isFalse);
+    });
+
+    test('should offer missing access once per opening', () async {
+      androidAllowsScreen(allowed: false);
+      await ask('What is this?');
+      expect(assistant.problem, isNull);
+      await failToLook();
+      expect(assistant.problem, AssistantProblem.screenAccess);
+
+      await assistant.talk();
+      assistant.stopTalking();
+      await failToLook();
+      expect(assistant.problem, isNull);
+
+      await close();
+      await open(resume: true);
+      expect(assistant.problem, AssistantProblem.screenAccess);
+      androidAllowsScreen(allowed: true);
+      await assistant.resolveProblem();
+      expect(platform.screenAccessRequests, 1);
+      expect(assistant.problem, isNull);
+      expect(assistant.canShowScreen, isTrue);
+      expect(input.isListening, isFalse);
+    });
+
+    test('should not offer access that is allowed or switched off', () async {
+      await ask('What is this?');
+      await failToLook();
+      expect(assistant.problem, isNull);
+
+      androidAllowsScreen(allowed: false);
+      preferences.stored = (screenAccess: false, readAloud: true);
+      await close();
+      await open(resume: true);
+      expect(assistant.problem, isNull);
+    });
+  });
 }

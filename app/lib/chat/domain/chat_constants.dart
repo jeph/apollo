@@ -20,6 +20,7 @@ const networkChangeDelay = Duration(milliseconds: 350);
 const retryTurnCommandText = '/retry';
 const clarifyToolName = 'clarify';
 const approvalToolName = 'approval';
+const lookAtScreenToolName = 'look_at_screen';
 const clarifyPromptIdPrefix = 'clarify:';
 const skippedPromptAnswerLabel = 'Skipped';
 const denyApprovalChoice = 'deny';

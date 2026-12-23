@@ -734,22 +734,26 @@ class TestHermesTurnHookBridge:
                         {"type": "text", "text": "The user's screen."},
                         {"type": "image_url", "image_url": {"url": _IMAGE_URL}},
                     ],
-                    "text_summary": '{"app": "Karten 🗺", "attachment_id": "picture-1"}',
+                    "text_summary": (
+                        '{"app": "Karten 🗺", "attachment_id": "picture-1", '
+                        '"size_bytes": 11}'
+                    ),
                 },
-                '{"app": "Karten 🗺", "attachment_id": "picture-1"}',
+                '{"app": "Karten 🗺", "attachment_id": "picture-1", "size_bytes": 11}',
                 id="picture given to the model",
             ),
             pytest.param(
                 "look_at_screen",
-                '{"app": null, "attachment_id": "picture-1", '
+                '{"app": null, "attachment_id": "picture-1", "size_bytes": 11, '
                 '"image_path": "/opt/data/cache/images/img_1.jpg", "next": "Look."}',
-                '{"app": null, "attachment_id": "picture-1"}',
+                '{"app": null, "attachment_id": "picture-1", "size_bytes": 11}',
                 id="picture saved for the image tool",
             ),
             pytest.param(
                 "look_at_screen",
-                '{"error": "The app hides its screen.", "_warning": "why: unknown"}',
-                '{"error": "The app hides its screen."}',
+                '{"error": "The app hides its screen.", "reason": "blocked", '
+                '"_warning": "why: unknown"}',
+                '{"error": "The app hides its screen.", "reason": "blocked"}',
                 id="failed look",
             ),
             pytest.param(

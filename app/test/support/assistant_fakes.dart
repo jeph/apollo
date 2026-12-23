@@ -26,6 +26,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   ScreenCapture screen = (image: Uint8List.fromList([1]), app: 'Chrome');
   AssistantFailure? failure;
   ScreenCaptureFailure? captureFailure;
+  Completer<ScreenCapture>? pendingCapture;
   int settingsOpenings = 0;
   int screenAccessRequests = 0;
   int microphoneRequests = 0;
@@ -98,6 +99,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   Future<ScreenCapture> capture() async {
     captures++;
     if (captureFailure case final failure?) throw failure;
+    if (pendingCapture case final pending?) return await pending.future;
     return screen;
   }
 

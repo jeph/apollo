@@ -6,14 +6,23 @@ import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/spoken_text.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
+import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:flutter/foundation.dart';
 
-enum AssistantProblem { microphone, language, speech, recordingTooLong }
+enum AssistantProblem {
+  microphone,
+  language,
+  speech,
+  recordingTooLong,
+  screenAccess,
+}
 
 /// The UTF-16 range `start..end` of `text` is being spoken. `text` is the reply
 /// without Markdown, so the range does not index the message's own content.
@@ -51,6 +60,9 @@ final class AssistantController extends ChangeNotifier {
     required this._isPaired,
   }) {
     _chat = _createChat()..addListener(_scheduleUpdate);
+    _screenRequests = _chat.screenRequests.listen((request) {
+      _screenAnswers = _screenAnswers.then((_) => _answer(request));
+    });
   }
 
   final ChatController Function() _createChat;
@@ -63,6 +75,8 @@ final class AssistantController extends ChangeNotifier {
   final _appRequests = StreamController<void>.broadcast(sync: true);
 
   StreamSubscription<AssistantEvent>? _events;
+  late final StreamSubscription<ChatScreenRequestEvent> _screenRequests;
+  Future<void> _screenAnswers = Future.value();
   late ChatController _chat;
   Future<void> _delivery = Future.value();
   bool _updateScheduled = false;
@@ -72,6 +86,9 @@ final class AssistantController extends ChangeNotifier {
   bool _isTyping = false;
   AssistantProblem? _problem;
   bool _readAloud = defaultAssistantPreferences.readAloud;
+  bool _mayShowScreen = false;
+  bool _hasScreenAccess = false;
+  bool _offeredScreenAccess = false;
   ({bool dark, AssistantOrb? orb})? _look;
   _Frame? _rendered;
 
@@ -101,6 +118,9 @@ final class AssistantController extends ChangeNotifier {
   bool get isRecording => _recording != null;
 
   AssistantProblem? get problem => _problem;
+
+  /// Whether Hermes may look at the screen behind the sheet.
+  bool get canShowScreen => _isOpen && _mayShowScreen && _hasScreenAccess;
 
   String get liveWords =>
       _heardText.isEmpty ? _question?.unsentText ?? '' : _heardText;
@@ -224,11 +244,19 @@ final class AssistantController extends ChangeNotifier {
     _changed();
   }
 
+  Future<void> checkScreenAccess() async {
+    if (_isOpen) await _updateScreenAccess(_platform.state);
+  }
+
   Future<void> resolveProblem() async {
+    if (_problem == AssistantProblem.screenAccess) {
+      await _updateScreenAccess(_platform.requestScreenAccess);
+      return;
+    }
     final attempt = _voiceAttempt;
     try {
       final resolved = switch (_problem) {
-        null => false,
+        null || AssistantProblem.screenAccess => false,
         AssistantProblem.microphone =>
           (await _platform.requestMicrophone()).microphone,
         AssistantProblem.language =>
@@ -251,6 +279,7 @@ final class AssistantController extends ChangeNotifier {
         _open(resume: resume);
       case AssistantClosed():
         _isOpen = false;
+        _mayShowScreen = false;
         _problem = null;
         _rest();
       case AssistantTapped():
@@ -273,6 +302,7 @@ final class AssistantController extends ChangeNotifier {
       return;
     }
     _isOpen = true;
+    _offeredScreenAccess = false;
     unawaited(_loadPreferences());
     if (!resume) {
       startNewChat();
@@ -292,7 +322,70 @@ final class AssistantController extends ChangeNotifier {
   }
 
   Future<void> _loadPreferences() async {
-    _readAloud = (await _preferences.load()).readAloud;
+    final preferences = await _preferences.load();
+    _readAloud = preferences.readAloud;
+    await checkScreenAccess();
+    if (!_isOpen) return;
+    _mayShowScreen = preferences.screenAccess;
+    _update();
+  }
+
+  Future<void> _updateScreenAccess(
+    Future<AssistantState> Function() request,
+  ) async {
+    try {
+      _hasScreenAccess = (await request()).screenAccess;
+    } on AssistantFailure {
+      _hasScreenAccess = false;
+    }
+    if (_hasScreenAccess && _problem == AssistantProblem.screenAccess) {
+      _problem = null;
+    }
+    _changed();
+  }
+
+  void _offerScreenAccess() {
+    if (!_mayShowScreen ||
+        _hasScreenAccess ||
+        _offeredScreenAccess ||
+        _isTyping ||
+        _problem != null) {
+      return;
+    }
+    final wasRefused = _chat.activeLiveActivitySteps.any(
+      (step) => resolveScreenLook(step)?.status == ActivityStepStatus.failed,
+    );
+    if (!wasRefused) return;
+    _offeredScreenAccess = true;
+    _problem = AssistantProblem.screenAccess;
+  }
+
+  Future<void> _answer(ChatScreenRequestEvent request) async {
+    try {
+      await _shareScreen(request);
+    } on ChatException {
+      return;
+    }
+  }
+
+  Future<void> _shareScreen(ChatScreenRequestEvent request) async {
+    final ScreenCapture capture;
+    try {
+      _checkCanShow(request.conversationId);
+      capture = await _platform.capture();
+      _checkCanShow(request.conversationId);
+    } on ScreenCaptureFailure catch (reason) {
+      await _chat.refuseScreen(request.requestId, reason);
+      return;
+    }
+    await _chat.shareScreen(request.requestId, capture);
+  }
+
+  void _checkCanShow(String conversationId) {
+    if (!_isOpen || _chat.activeConversationId != conversationId) {
+      throw ScreenCaptureFailure.closed;
+    }
+    if (!canShowScreen) throw ScreenCaptureFailure.denied;
   }
 
   void tap() {
@@ -555,6 +648,7 @@ final class AssistantController extends ChangeNotifier {
       _silence();
     }
     _takeReply();
+    _offerScreenAccess();
     _changed();
   }
 
@@ -666,6 +760,7 @@ final class AssistantController extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     unawaited(_events?.cancel());
+    unawaited(_screenRequests.cancel());
     unawaited(_appRequests.close());
     _silence();
     _chat.removeListener(_scheduleUpdate);

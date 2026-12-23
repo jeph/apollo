@@ -338,6 +338,14 @@ class _ProblemLineState extends State<_ProblemLine> {
       message: 'Apollo couldn’t hear you',
       action: 'Try again',
     ),
+    AssistantProblem.screenAccess when _failed => (
+      message: 'Android didn’t allow Hermes to see your screen',
+      action: 'Try again',
+    ),
+    AssistantProblem.screenAccess => (
+      message: 'Hermes can’t see your screen yet',
+      action: 'Allow',
+    ),
     AssistantProblem.recordingTooLong => (
       message:
           'Keep voice messages under ${maxVoiceMessageDuration.inMinutes} '

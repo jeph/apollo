@@ -858,4 +858,132 @@ void main() {
       },
     );
   });
+
+  group('Looks at the screen', () {
+    final time = DateTime.utc(2026, 12, 22);
+
+    ActivityStep look({
+      String? result,
+      ActivityStepStatus status = ActivityStepStatus.completed,
+    }) => ActivityStep(
+      stepId: 'look',
+      kind: ActivityStepKind.tool,
+      status: status,
+      timestamp: time,
+      toolName: 'look_at_screen',
+      arguments: '{}',
+      result: result,
+    );
+
+    final thought = ActivityStep(
+      stepId: 'thought',
+      kind: ActivityStepKind.thought,
+      status: ActivityStepStatus.completed,
+      timestamp: time,
+      text: 'I need to see it.',
+    );
+
+    Future<void> show(WidgetTester tester, List<ActivityStep> steps) =>
+        tester.pumpWidget(
+          _wrapTestApp(
+            disableAnimations: false,
+            ConversationScreen(
+              conversation: null,
+              timeline: [
+                PersistedMessageEntry(
+                  ChatMessage(
+                    localId: 1,
+                    conversationId: 'trip',
+                    role: ChatMessageRole.assistant,
+                    content: 'Get off at Portas do Sol.',
+                    createdAt: time,
+                    steps: steps,
+                  ),
+                ),
+              ],
+              isWorking: false,
+              onOpenMenu: () {},
+              onStartNewConversation: () {},
+              onSubmitMessage: (_, {required attachments}) async => true,
+            ),
+          ),
+        );
+
+    final done = look(
+      result:
+          '{"app": "Chrome", "size_bytes": 2048, '
+          '"attachment_id": "d39bf9ce67dd4a5ca8a35c6ab346ea15"}',
+    );
+
+    testWidgets('should stay in sight while other steps are folded', (
+      tester,
+    ) async {
+      await show(tester, [thought, done]);
+      final summary = find.text('Done · 2 steps');
+      expect(find.text('Looked at Chrome'), findsOneWidget);
+      expect(find.text('Thought'), findsNothing);
+      final position = tester.getTopLeft(summary);
+
+      await tester.tap(summary);
+      await tester.pumpAndSettle();
+      expect(find.text('Looked at Chrome'), findsOneWidget);
+      expect(find.text('Thought'), findsOneWidget);
+      expect(tester.getTopLeft(summary), position);
+
+      await tester.tap(summary);
+      await tester.pumpAndSettle();
+      expect(find.text('Thought'), findsNothing);
+      expect(tester.getTopLeft(summary), position);
+    });
+
+    testWidgets('should need no summary when nothing else happened', (
+      tester,
+    ) async {
+      await show(tester, [done]);
+      expect(find.text('Looked at Chrome'), findsOneWidget);
+      expect(find.textContaining('Done'), findsNothing);
+    });
+
+    testWidgets('should show text without its details when the picture cannot '
+        'be opened', (tester) async {
+      await show(tester, [
+        look(
+          result:
+              '{"app": null, '
+              '"attachment_id": "d39bf9ce67dd4a5ca8a35c6ab346ea15"}',
+        ),
+      ]);
+      await tester.tap(find.text('Looked at your screen'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ActivityStepDetailSheet), findsOneWidget);
+      expect(find.textContaining('attachment_id'), findsNothing);
+    });
+
+    testWidgets('should give the reason for a failure in the details', (
+      tester,
+    ) async {
+      const reason = 'This app hides its contents from screenshots.';
+      await show(tester, [
+        look(result: '{"error": "Tell the user.", "reason": "blocked"}'),
+      ]);
+      await tester.tap(find.text('Done · 1 step'));
+      await tester.pumpAndSettle();
+      expect(find.text(reason), findsNothing);
+      await tester.tap(find.text('Couldn’t see your screen'));
+      await tester.pumpAndSettle();
+      expect(find.text(reason), findsOneWidget);
+      expect(find.textContaining('Tell the user'), findsNothing);
+      expect(find.text('Result'), findsNothing);
+    });
+
+    testWidgets('should not move or claim success after a stopped turn', (
+      tester,
+    ) async {
+      await show(tester, [look(status: ActivityStepStatus.running)]);
+      await tester.tap(find.text('Done · 1 step'));
+      await tester.pumpAndSettle();
+      expect(find.text('Looking at your screen'), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+  });
 }

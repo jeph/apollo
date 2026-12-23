@@ -93,10 +93,11 @@ async def _call(
     return await asyncio.to_thread(tool.handle, {})
 
 
-def _error(result: str | dict[str, object]) -> str:
+def _error(result: str | dict[str, object], reason: str | None = None) -> str:
     assert isinstance(result, str)
     payload = json.loads(result)
-    assert list(payload) == ["error"]
+    assert payload.keys() <= {"error", "reason"}
+    assert payload.get("reason") == reason
     return str(payload["error"])
 
 
@@ -123,7 +124,9 @@ class TestLookAtScreenTool:
                     "image_url": {"url": "data:image/jpeg;base64,/9j/4HBpY3R1cmU="},
                 },
             ],
-            "text_summary": '{"app": "Karten 🗺", "attachment_id": "picture-1"}',
+            "text_summary": (
+                '{"app": "Karten 🗺", "attachment_id": "picture-1", "size_bytes": 11}'
+            ),
         }
 
     def test_should_save_the_picture_for_a_model_that_cannot_read_images(
@@ -143,6 +146,7 @@ class TestLookAtScreenTool:
         assert result == {
             "app": None,
             "attachment_id": "picture-1",
+            "size_bytes": 11,
             "image_path": "/cache/images/11.jpg",
         }
 
@@ -162,7 +166,7 @@ class TestLookAtScreenTool:
             gateway = _Gateway(engine, answer=domain.Failure(reason))
             return await _call(gateway, _hermes())
 
-        assert advice in _error(asyncio.run(scenario()))
+        assert advice in _error(asyncio.run(scenario()), reason.value)
 
     def test_should_ask_for_the_assistant_when_no_phone_shows_the_chat(
         self, engine: sqlalchemy.Engine
@@ -173,7 +177,7 @@ class TestLookAtScreenTool:
 
         elsewhere, disconnected = asyncio.run(scenario())
 
-        assert "not open over another app" in _error(elsewhere)
+        assert "not open over another app" in _error(elsewhere, "unavailable")
         assert disconnected == elsewhere
 
     def test_should_say_the_phone_did_not_answer(
@@ -182,7 +186,7 @@ class TestLookAtScreenTool:
         async def scenario() -> str | dict[str, object]:
             return await _call(_Gateway(engine, timeout_seconds=0), _hermes())
 
-        assert "did not answer" in _error(asyncio.run(scenario()))
+        assert "did not answer" in _error(asyncio.run(scenario()), "timed_out")
 
     @pytest.mark.parametrize(
         "session",

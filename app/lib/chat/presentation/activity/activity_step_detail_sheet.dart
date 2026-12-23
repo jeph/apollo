@@ -22,6 +22,7 @@ IconData activityStepIconDataForKind(ActivityStepIconKind kind) {
     ActivityStepIconKind.file => Icons.description_outlined,
     ActivityStepIconKind.memory => Icons.psychology_alt_outlined,
     ActivityStepIconKind.image => Icons.image_outlined,
+    ActivityStepIconKind.screen => Icons.center_focus_weak_rounded,
     ActivityStepIconKind.question => Icons.help_outline_rounded,
     ActivityStepIconKind.tool => Icons.build_outlined,
   };
@@ -173,7 +174,7 @@ class _DetailSheetHeader extends StatelessWidget {
     final colors = context.apolloColors;
     final title = formatCompletedStepTitle(step);
     final subtitle = formatStepDetailSubtitle(step);
-    final iconColor = switch (step.status) {
+    final iconColor = switch (resolveActivityStepStatus(step)) {
       ActivityStepStatus.failed => colors.alert,
       ActivityStepStatus.running => colors.accent,
       ActivityStepStatus.completed => colors.ink,
@@ -273,17 +274,18 @@ class _ToolDetailBody extends StatelessWidget {
     final inputSection = extractStepInputSection(step);
     final approvalReason = extractStepApprovalReason(step);
     final promptOutcome = extractStepPromptOutcomeSection(step);
-    final hasError = hasNonEmptyText(step.error);
-    final hasResult = hasNonEmptyText(step.result);
-    final structuredResults = hasResult && promptOutcome == null
-        ? extractStructuredResults(step.result)
+    final error = extractStepError(step);
+    final result = extractStepResult(step);
+    final hasError = error != null;
+    final structuredResults = promptOutcome == null
+        ? extractStructuredResults(result)
         : null;
 
     final hasPrecedingSection = inputSection != null || approvalReason != null;
     if (!hasPrecedingSection &&
         promptOutcome == null &&
         !hasError &&
-        !hasResult) {
+        result == null) {
       return Text(
         step.status == ActivityStepStatus.running
             ? 'Running…'
@@ -310,14 +312,14 @@ class _ToolDetailBody extends StatelessWidget {
           if (hasPrecedingSection) const SizedBox(height: 16),
           _SectionHeading(label: 'Error', color: colors.alert),
           const SizedBox(height: 7),
-          _PopupCodeBox(text: step.error!.trim(), textColor: colors.alert),
+          _PopupCodeBox(text: error, textColor: colors.alert),
         ],
         if (promptOutcome != null) ...[
           if (hasPrecedingSection || hasError) const SizedBox(height: 16),
           _SectionHeading(label: promptOutcome.label),
           const SizedBox(height: 7),
           _PopupCodeBox(text: promptOutcome.content),
-        ] else if (hasResult) ...[
+        ] else if (result != null) ...[
           if (hasPrecedingSection || hasError) const SizedBox(height: 16),
           if (structuredResults != null) ...[
             _SectionHeading(
@@ -328,7 +330,7 @@ class _ToolDetailBody extends StatelessWidget {
           ] else ...[
             const _SectionHeading(label: 'Result'),
             const SizedBox(height: 7),
-            _PopupCodeBox(text: formatPrettyJsonOrRaw(step.result!)),
+            _PopupCodeBox(text: formatPrettyJsonOrRaw(result)),
           ],
         ],
       ],

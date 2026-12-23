@@ -236,10 +236,35 @@ void main() {
       await openTrip(tester);
       expect(stack.gatewayClient.visibleConversation, 'trip');
       expect(stack.gatewayClient.previews, isEmpty);
-      expect(stack.gatewayClient.canShowScreen, isFalse);
+      expect(stack.gatewayClient.canShowScreen, isTrue);
 
       await closeSheet(tester);
       expect(stack.gatewayClient.visibleConversation, 'ferry');
+      expect(stack.gatewayClient.canShowScreen, isFalse);
+    });
+
+    testWidgets('should show the screen once Android allows it on return', (
+      tester,
+    ) async {
+      AssistantState access({required bool allowed}) => (
+        supported: true,
+        selected: true,
+        screenAccess: allowed,
+        microphone: true,
+        open: true,
+      );
+      platform.currentState = access(allowed: false);
+      await launch(tester);
+      await openTrip(tester);
+      expect(stack.gatewayClient.visibleConversation, 'trip');
+      expect(stack.gatewayClient.canShowScreen, isFalse);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      platform.currentState = access(allowed: true);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+
+      expect(stack.gatewayClient.canShowScreen, isTrue);
     });
 
     testWidgets('should still follow the bubble panel without the sheet', (

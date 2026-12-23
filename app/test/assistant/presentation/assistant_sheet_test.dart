@@ -499,6 +499,44 @@ void main() {
       );
     });
 
+    testWidgets('should offer screen access after Hermes tried to look', (
+      tester,
+    ) async {
+      platform.currentState = (
+        supported: true,
+        selected: true,
+        screenAccess: false,
+        microphone: true,
+        open: true,
+      );
+      await open(tester);
+      await ask(tester, 'What is this?');
+      await hermes(
+        tester,
+        ChatStepEvent(
+          conversationId: 'conv-1',
+          step: ActivityStep(
+            stepId: 'look',
+            kind: ActivityStepKind.tool,
+            status: ActivityStepStatus.completed,
+            timestamp: stack.clock.now(),
+            toolName: 'look_at_screen',
+            result: '{"error": "Its screen access is turned off."}',
+          ),
+        ),
+      );
+      expect(find.text('Hermes can’t see your screen yet'), findsOneWidget);
+
+      await tester.tap(find.text('Allow'));
+      await settle(tester);
+
+      expect(platform.screenAccessRequests, 1);
+      expect(
+        find.text('Android didn’t allow Hermes to see your screen'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('should download a missing language and listen', (
       tester,
     ) async {

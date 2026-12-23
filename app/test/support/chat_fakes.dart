@@ -438,6 +438,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   final downloads = <String, Uint8List>{};
+  ChatException? downloadError;
 
   @override
   Future<bool> cancelQueued({
@@ -450,6 +451,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
 
   @override
   Future<Uint8List> downloadAttachment(ChatAttachment attachment) async {
+    if (downloadError case final error?) throw error;
     final bytes = downloads[attachment.id];
     if (bytes == null) {
       throw const ChatGatewayUnavailableException('Attachment unavailable');

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
@@ -17,6 +18,7 @@ enum ActivityStepIconKind {
   file,
   memory,
   image,
+  screen,
   question,
   tool,
 }
@@ -89,6 +91,14 @@ final class ActivityStepStructuredResults {
   int get displayCount => totalCount ?? items.length;
 }
 
+/// `picture` is null when Hermes shared none or its details are unusable.
+typedef ScreenLook = ({
+  ActivityStepStatus status,
+  String? app,
+  ChatAttachment? picture,
+  String? error,
+});
+
 const int _maxDisplayedResultItems = 8;
 
 bool hasNonEmptyText(String? value) => value != null && value.trim().isNotEmpty;
@@ -102,10 +112,46 @@ ActivityStep? resolveCurrentLiveActivityStep(List<ActivityStep> steps) {
   return steps.lastOrNull;
 }
 
+ScreenLook? resolveScreenLook(ActivityStep step) {
+  if (step.toolName != lookAtScreenToolName) return null;
+  final result = _tryDecodeJsonMap(step.result) ?? const {};
+  if (step.status == ActivityStepStatus.running) {
+    return (status: step.status, app: null, picture: null, error: null);
+  }
+  if (result.containsKey('error') || step.status == ActivityStepStatus.failed) {
+    return (
+      status: ActivityStepStatus.failed,
+      app: null,
+      picture: null,
+      error: _describeLookFailure(result['reason']),
+    );
+  }
+  final app = result['app'];
+  final id = result['attachment_id'];
+  if (id is! String || app is! String?) return null;
+  final size = result['size_bytes'];
+  final picture = ChatAttachment(
+    id: id,
+    name: 'Screenshot.jpg',
+    mimeType: 'image/jpeg',
+    sizeBytes: size is int ? size : 0,
+  );
+  return (
+    status: step.status,
+    app: _collapseWhitespace(app),
+    picture: picture.isValid ? picture : null,
+    error: null,
+  );
+}
+
+ActivityStepStatus resolveActivityStepStatus(ActivityStep step) =>
+    resolveScreenLook(step)?.status ?? step.status;
+
 ActivityStepIconKind resolveActivityStepIconKind(ActivityStep step) {
   if (step.kind == ActivityStepKind.thought) {
     return ActivityStepIconKind.thought;
   }
+  if (resolveScreenLook(step) != null) return ActivityStepIconKind.screen;
   return switch (_classifyTool(step.toolName)) {
     _ToolCategory.webSearch ||
     _ToolCategory.searchFiles => ActivityStepIconKind.search,
@@ -150,6 +196,7 @@ String formatLiveActivityLabel(ActivityStep step) {
     }
     return _collapseWhitespace(step.text) ?? defaultLiveActivityLabel;
   }
+  if (resolveScreenLook(step) case final look?) return _formatScreenLook(look);
 
   final parsedArgs = _tryDecodeJsonMap(step.arguments);
   final detail = extractStepSummaryDetail(step);
@@ -188,6 +235,7 @@ String formatCompletedStepTitle(ActivityStep step) {
         ? defaultLiveActivityLabel
         : 'Thought';
   }
+  if (resolveScreenLook(step) case final look?) return _formatScreenLook(look);
   final parsedArgs = _tryDecodeJsonMap(step.arguments);
 
   return switch (_classifyTool(step.toolName)) {
@@ -215,6 +263,7 @@ String? extractStepSummaryDetail(ActivityStep step) {
   if (step.kind == ActivityStepKind.thought) {
     return _collapseWhitespace(step.text);
   }
+  if (step.toolName == lookAtScreenToolName) return null;
   if (step.status == ActivityStepStatus.failed) {
     final errorSummary = _collapseWhitespace(step.error);
     if (errorSummary != null) {
@@ -290,9 +339,10 @@ String formatStepDetailSubtitle(ActivityStep step) {
   if (step.kind == ActivityStepKind.tool && hasNonEmptyText(step.toolName)) {
     parts.add(step.toolName!.trim());
   }
-  if (step.status == ActivityStepStatus.running) {
+  final status = resolveActivityStepStatus(step);
+  if (status == ActivityStepStatus.running) {
     parts.add('running');
-  } else if (step.status == ActivityStepStatus.failed) {
+  } else if (status == ActivityStepStatus.failed) {
     parts.add('failed');
   }
   final duration = formatStepDuration(step.durationMs);
@@ -302,7 +352,21 @@ String formatStepDetailSubtitle(ActivityStep step) {
   return parts.join(' · ');
 }
 
+String? extractStepError(ActivityStep step) {
+  if (step.toolName == lookAtScreenToolName) {
+    return resolveScreenLook(step)?.error;
+  }
+  return hasNonEmptyText(step.error) ? step.error!.trim() : null;
+}
+
+/// The result text worth showing. A look's result only describes its picture.
+String? extractStepResult(ActivityStep step) =>
+    step.toolName != lookAtScreenToolName && hasNonEmptyText(step.result)
+    ? step.result
+    : null;
+
 ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
+  if (step.toolName == lookAtScreenToolName) return null;
   final rawArgs = step.arguments?.trim();
   if (!hasNonEmptyText(rawArgs)) {
     return null;
@@ -458,8 +522,8 @@ String buildStepCopyPayload(ActivityStep step) {
   if (input != null) {
     lines.add('\n${input.label}:\n${input.content}');
   }
-  if (hasNonEmptyText(step.error)) {
-    lines.add('\nError:\n${step.error!.trim()}');
+  if (extractStepError(step) case final error?) {
+    lines.add('\nError:\n$error');
   }
   final reason = extractStepApprovalReason(step);
   if (reason != null) {
@@ -468,8 +532,8 @@ String buildStepCopyPayload(ActivityStep step) {
   final outcome = extractStepPromptOutcomeSection(step);
   if (outcome != null) {
     lines.add('\n${outcome.label}:\n${outcome.content}');
-  } else if (hasNonEmptyText(step.result)) {
-    lines.add(_formatResultForCopy(step.result!));
+  } else if (extractStepResult(step) case final result?) {
+    lines.add(_formatResultForCopy(result));
   }
   return lines.join('\n');
 }
@@ -529,6 +593,26 @@ _ToolCategory _classifyTool(String? toolName) {
   }
   return _ToolCategory.other;
 }
+
+String _formatScreenLook(ScreenLook look) => switch (look.status) {
+  ActivityStepStatus.running => 'Looking at your screen',
+  ActivityStepStatus.completed => 'Looked at ${look.app ?? 'your screen'}',
+  ActivityStepStatus.failed => 'Couldn’t see your screen',
+};
+
+/// A look's own error text is advice for the model, not for the user.
+String _describeLookFailure(Object? reason) => switch (reason) {
+  'closed' || 'unavailable' =>
+    'Hermes can only look while the assistant is open and allowed to see your '
+        'screen.',
+  'denied' =>
+    'Apollo isn’t allowed to see your screen. You can change that in '
+        'Settings, under Assistant.',
+  'blocked' => 'This app hides its contents from screenshots.',
+  'failed' || 'timed_out' =>
+    'Your phone couldn’t take the picture. Ask Hermes to try again.',
+  _ => 'Hermes didn’t get to see your screen.',
+};
 
 String _formatFallbackLiveLabel({
   required String? toolName,

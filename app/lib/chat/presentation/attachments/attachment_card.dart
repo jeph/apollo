@@ -43,7 +43,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
       key: ValueKey(_remote?.id ?? name),
       playback: scope.playback,
       load: () => _load(scope),
-      onOpen: () => _open(context),
+      onOpen: () => open(context),
     );
   }
 
@@ -52,7 +52,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     return remote == null ? _bytes! : await scope.download(remote);
   }
 
-  Future<void> _open(BuildContext context, {Future<Uint8List>? download}) {
+  Future<void> open(BuildContext context, {Future<Uint8List>? download}) {
     final scope = AttachmentScope.of(context);
     return Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -109,7 +109,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
     final colors = context.apolloColors;
     final draft = onRemove != null;
     final description = _fileSize(size);
-    final open = viewVideo ?? () => _open(context, download: download);
+    final view = viewVideo ?? () => open(context, download: download);
     final footer = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -118,7 +118,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
             button: true,
             label: 'View $name, $description',
             child: ApolloInkWell(
-              onTap: open,
+              onTap: view,
               child: ExcludeSemantics(
                 child: _details(
                   colors,
@@ -173,7 +173,7 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
                   children: [
                     ExcludeSemantics(
                       child: ApolloInkWell(
-                        onTap: open,
+                        onTap: view,
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxHeight: 360),
                           child: Center(heightFactor: 1, child: image),

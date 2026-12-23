@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/voice_playback.dart';
@@ -956,5 +957,93 @@ void main() {
         expect(files.saved, [binary]);
       },
     );
+
+    group('of a look at the screen', () {
+      ActivityStep look() => ActivityStep(
+        stepId: 'look',
+        kind: ActivityStepKind.tool,
+        status: ActivityStepStatus.completed,
+        timestamp: stack.clock.now(),
+        toolName: 'look_at_screen',
+        result: jsonEncode({
+          'app': 'Chrome',
+          'attachment_id': inline.id,
+          'size_bytes': photo.bytes.length,
+        }),
+      );
+
+      Future<void> receiveLook(WidgetTester tester) async {
+        stack.controller.openConversation('calendar');
+        stack.gatewayClient.emitEvent(
+          ChatIncomingMessageEvent(
+            IncomingChatMessage(
+              conversationId: 'calendar',
+              serverMessageId: 1,
+              role: ChatMessageRole.assistant,
+              content: 'It is a tram.',
+              createdAt: stack.clock.now(),
+              steps: [look()],
+            ),
+          ),
+        );
+        await settleLiveStreams(tester, settleAnimations: false);
+      }
+
+      testWidgets(
+        'should open from an answered chat',
+        (tester) async {
+          stack.gatewayClient.downloads[inline.id] = photo.bytes;
+          await launch(tester);
+          await receiveLook(tester);
+          await tester.tap(find.text('Looked at Chrome'));
+          await tester.pumpAndSettle();
+          expect(find.byType(InteractiveViewer), findsOneWidget);
+          await tester.tap(find.byTooltip('Save file'));
+          await tester.pumpAndSettle();
+          expect(files.saved.single.name, 'Screenshot.jpg');
+          expect(files.saved.single.bytes, photo.bytes);
+        },
+        variant: const TargetPlatformVariant({
+          TargetPlatform.android,
+          TargetPlatform.iOS,
+          TargetPlatform.macOS,
+          TargetPlatform.windows,
+        }),
+      );
+
+      testWidgets('should open while Hermes still works', (tester) async {
+        stack.gatewayClient.downloads[inline.id] = photo.bytes;
+        await launch(tester);
+        stack.controller.openConversation('calendar');
+        stack.gatewayClient
+          ..emitEvent(
+            ChatTurnEvent(
+              conversationId: 'calendar',
+              status: ChatTurnStatus.started,
+              timestamp: stack.clock.now(),
+            ),
+          )
+          ..emitEvent(ChatStepEvent(conversationId: 'calendar', step: look()));
+        await settleLiveStreams(tester, settleAnimations: false);
+        await tester.tap(find.text('Looked at Chrome'));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.byKey(const ValueKey('activity-step-row-look')));
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+      });
+
+      testWidgets('should explain when it is gone', (tester) async {
+        stack.gatewayClient.downloadError =
+            const ChatAttachmentUnavailableException('Attachment not found.');
+        await launch(tester);
+        await receiveLook(tester);
+        await tester.tap(find.text('Looked at Chrome'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Hermes can no longer provide this file.'),
+          findsOneWidget,
+        );
+      });
+    });
   });
 }

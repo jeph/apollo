@@ -11,7 +11,6 @@ class AssistantLayer extends StatefulWidget {
     required this.controller,
     required this.primary,
     required this.builder,
-    this.canShowScreen = false,
     super.key,
   });
 
@@ -21,18 +20,21 @@ class AssistantLayer extends StatefulWidget {
   /// Builds the app underneath. It receives the sheet's chat while the sheet
   /// covers it, and stays alive but hidden during that time.
   final Widget Function(ChatController? assistantChat) builder;
-  final bool canShowScreen;
 
   @override
   State<AssistantLayer> createState() => _AssistantLayerState();
 }
 
 class _AssistantLayerState extends State<AssistantLayer> {
+  late final AppLifecycleListener _lifecycle;
   ChatController? _chat;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(widget.controller.checkScreenAccess()),
+    );
     widget.controller.addListener(_changed);
     _sync();
   }
@@ -52,6 +54,7 @@ class _AssistantLayerState extends State<AssistantLayer> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     widget.controller.removeListener(_changed);
     widget.primary.visibility.assistant(null, open: false);
     super.dispose();
@@ -69,7 +72,7 @@ class _AssistantLayerState extends State<AssistantLayer> {
     widget.primary.visibility.assistant(
       chat?.activeConversationId,
       open: chat != null,
-      canShowScreen: widget.canShowScreen,
+      canShowScreen: controller.canShowScreen,
     );
     if (chat == _chat) return;
     _chat = chat;

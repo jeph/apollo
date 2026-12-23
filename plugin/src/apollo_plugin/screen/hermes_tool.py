@@ -105,7 +105,7 @@ class LookAtScreenTool:
         if look is None:
             return tool_result.failure(_INTERRUPTED)
         if isinstance(look, domain.Failure):
-            return tool_result.failure(_FAILURES[look.reason])
+            return tool_result.failure(_FAILURES[look.reason], look.reason)
         return self._show(look)
 
     def _apollo_conversation(self) -> str | None:
@@ -134,6 +134,7 @@ class LookAtScreenTool:
                 {
                     "app": picture.app,
                     "attachment_id": picture.attachment_id,
+                    "size_bytes": len(picture.jpeg),
                     "image_path": self._hermes.save_image(picture.jpeg),
                     "next": (
                         "Call vision_analyze with image_path to see the screen. If you "
@@ -161,5 +162,7 @@ class LookAtScreenTool:
                     "image_url": {"url": f"data:image/jpeg;base64,{encoded}"},
                 },
             ],
-            "text_summary": tool_result.success(picture.app, picture.attachment_id),
+            "text_summary": tool_result.success(
+                picture.app, picture.attachment_id, len(picture.jpeg)
+            ),
         }

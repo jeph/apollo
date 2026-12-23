@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,7 +35,10 @@ class LiveActivityLine extends StatelessWidget {
       );
     } else {
       icon = activityStepIconDataFor(currentStep);
-      iconColor = currentStep?.status == ActivityStepStatus.failed
+      iconColor =
+          currentStep != null &&
+              resolveActivityStepStatus(currentStep) ==
+                  ActivityStepStatus.failed
           ? colors.alert
           : colors.accent;
       label = currentStep == null
@@ -183,6 +187,11 @@ class CompletedActivityFold extends StatelessWidget {
     return _ExpandableActivitySection(
       key: const ValueKey<String>('completed-activity-fold'),
       steps: steps,
+      alwaysShown: [
+        for (final step in steps)
+          if (resolveScreenLook(step)?.status == ActivityStepStatus.completed)
+            step,
+      ],
       expandHeader: false,
       header: Row(
         mainAxisSize: MainAxisSize.min,
@@ -219,10 +228,12 @@ class _ExpandableActivitySection extends StatefulWidget {
     required this.steps,
     required this.header,
     required this.expandHeader,
+    this.alwaysShown = const [],
     super.key,
   });
 
   final List<ActivityStep> steps;
+  final List<ActivityStep> alwaysShown;
   final Widget header;
   final bool expandHeader;
 
@@ -269,8 +280,18 @@ class _ExpandableActivitySectionState
       () => _expandedStepId = _expanded ? null : widget.steps.first.stepId,
     );
     PageStorage.maybeOf(context)?.writeState(context, _expandedStepId);
-    final height = _ActivityStepRow.height * widget.steps.length;
+    final hidden = widget.steps.length - widget.alwaysShown.length;
+    final height = _ActivityStepRow.height * hidden;
     ActivityResizeNotification(_expanded ? height : -height).dispatch(context);
+  }
+
+  void _openStep(ActivityStep step) {
+    final picture = resolveScreenLook(step)?.picture;
+    unawaited(
+      picture == null
+          ? _openStepDetail(step)
+          : AttachmentCard.remote(picture).open(context),
+    );
   }
 
   Future<void> _openStepDetail(ActivityStep step) async {
@@ -288,41 +309,47 @@ class _ExpandableActivitySectionState
     }
   }
 
+  Widget _buildHeader(ApolloColors colors) => _ActivityRow(
+    height: 32,
+    onTap: widget.steps.isNotEmpty ? _toggleExpanded : null,
+    child: Row(
+      children: [
+        if (widget.expandHeader)
+          Expanded(child: widget.header)
+        else
+          Flexible(child: widget.header),
+        if (widget.steps.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Icon(
+            _expanded
+                ? Icons.keyboard_arrow_up_rounded
+                : Icons.keyboard_arrow_down_rounded,
+            size: 16,
+            color: colors.ink3,
+          ),
+        ],
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final canExpand = widget.steps.isNotEmpty;
+    final hasHeader =
+        !canExpand || widget.alwaysShown.length < widget.steps.length;
+    final shown = _expanded ? widget.steps : widget.alwaysShown;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ActivityRow(
-          height: 32,
-          onTap: canExpand ? _toggleExpanded : null,
-          child: Row(
-            children: [
-              if (widget.expandHeader)
-                Expanded(child: widget.header)
-              else
-                Flexible(child: widget.header),
-              if (canExpand) ...[
-                const SizedBox(width: 8),
-                Icon(
-                  _expanded
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  size: 16,
-                  color: colors.ink3,
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (_expanded)
+        if (hasHeader) _buildHeader(colors),
+        if (shown.isNotEmpty)
           ActivityStepList(
-            steps: widget.steps,
+            steps: shown,
+            followsHeader: hasHeader,
             selectedStepId: _selectedStep?.value.stepId,
-            onSelectStep: (step) => unawaited(_openStepDetail(step)),
+            onSelectStep: _openStep,
           ),
       ],
     );
@@ -377,11 +404,13 @@ class ActivityStepList extends StatelessWidget {
   const new({
     required this.steps,
     required this.onSelectStep,
+    this.followsHeader = true,
     this.selectedStepId,
     super.key,
   });
 
   final List<ActivityStep> steps;
+  final bool followsHeader;
   final String? selectedStepId;
   final ValueChanged<ActivityStep> onSelectStep;
 
@@ -393,7 +422,7 @@ class ActivityStepList extends StatelessWidget {
       children: [
         Positioned(
           left: 7.5,
-          top: -4,
+          top: followsHeader ? -4 : _ActivityStepRow.height / 2,
           bottom: 20,
           width: 1,
           child: ColoredBox(color: colors.line2),
@@ -435,7 +464,9 @@ class _ActivityStepRow extends StatelessWidget {
     final title = formatCompletedStepTitle(step);
     final detail = extractStepSummaryDetail(step);
     final duration = formatStepDuration(step.durationMs);
-    final iconColor = switch (step.status) {
+    final opensPicture = resolveScreenLook(step)?.picture != null;
+    final status = resolveActivityStepStatus(step);
+    final iconColor = switch (status) {
       ActivityStepStatus.running => colors.accent,
       ActivityStepStatus.failed => colors.alert,
       ActivityStepStatus.completed => colors.ink2,
@@ -447,9 +478,7 @@ class _ActivityStepRow extends StatelessWidget {
         fontSize: 15,
         height: 20 / 15,
         fontWeight: FontWeight.w500,
-        color: step.status == ActivityStepStatus.failed
-            ? colors.alert
-            : colors.ink,
+        color: status == ActivityStepStatus.failed ? colors.alert : colors.ink,
       ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -473,7 +502,21 @@ class _ActivityStepRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          if (detail == null)
+          if (opensPicture)
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(child: titleText),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: colors.ink3,
+                  ),
+                ],
+              ),
+            )
+          else if (detail == null)
             Expanded(child: titleText)
           else ...[
             ConstrainedBox(

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
@@ -423,6 +424,152 @@ void main() {
         result: jsonEncode({'decision': 'Deny', 'choice': 'deny'}),
       );
       expect(formatCompletedStepTitle(deniedStep), equals('Denied command'));
+    });
+  });
+
+  group('Looks at the screen', () {
+    const attachmentId = 'd39bf9ce67dd4a5ca8a35c6ab346ea15';
+
+    ActivityStep look({
+      String? result,
+      String? error,
+      ActivityStepStatus status = ActivityStepStatus.completed,
+    }) => _step(
+      toolName: 'look_at_screen',
+      arguments: '{}',
+      status: status,
+      result: result,
+      error: error,
+    );
+
+    void expectTitle(ActivityStep step, String title) {
+      expect(formatCompletedStepTitle(step), title);
+      expect(formatLiveActivityLabel(step), title);
+      expect(resolveActivityStepIconKind(step), ActivityStepIconKind.screen);
+      expect(extractStepSummaryDetail(step), isNull);
+      expect(extractStepInputSection(step), isNull);
+    }
+
+    test('should say what Hermes is looking at', () {
+      expectTitle(
+        look(status: ActivityStepStatus.running),
+        'Looking at your screen',
+      );
+      for (final (app, title) in [
+        ('Chrome', 'Looked at Chrome'),
+        ('Karten 🗺', 'Looked at Karten 🗺'),
+        (' ', 'Looked at your screen'),
+        (null, 'Looked at your screen'),
+      ]) {
+        final step = look(
+          result: jsonEncode({
+            'app': app,
+            'attachment_id': attachmentId,
+            'size_bytes': 2048,
+          }),
+        );
+        expectTitle(step, title);
+        expect(
+          resolveScreenLook(step)?.picture,
+          const ChatAttachment(
+            id: attachmentId,
+            name: 'Screenshot.jpg',
+            mimeType: 'image/jpeg',
+            sizeBytes: 2048,
+          ),
+        );
+      }
+    });
+
+    test('should name the app without a picture that cannot be opened', () {
+      for (final size in [null, 0, -1, '2048', 2.5]) {
+        final step = look(
+          result: jsonEncode({
+            'app': 'Chrome',
+            'attachment_id': attachmentId,
+            'size_bytes': size,
+          }),
+        );
+        expectTitle(step, 'Looked at Chrome');
+        expect(resolveScreenLook(step)?.picture, isNull);
+        expect(buildStepCopyPayload(step), 'Looked at Chrome\nlook_at_screen');
+      }
+    });
+
+    const advice = 'Tell the user to describe what they see.';
+    const unknown = 'Hermes didn’t get to see your screen.';
+    for (final (reason, explanation) in [
+      (
+        'closed',
+        'Hermes can only look while the assistant is open and allowed to see '
+            'your screen.',
+      ),
+      (
+        'unavailable',
+        'Hermes can only look while the assistant is open and allowed to see '
+            'your screen.',
+      ),
+      (
+        'denied',
+        'Apollo isn’t allowed to see your screen. You can change that in '
+            'Settings, under Assistant.',
+      ),
+      ('blocked', 'This app hides its contents from screenshots.'),
+      (
+        'failed',
+        'Your phone couldn’t take the picture. Ask Hermes to try again.',
+      ),
+      (
+        'timed_out',
+        'Your phone couldn’t take the picture. Ask Hermes to try again.',
+      ),
+      ('future_reason', unknown),
+      (7, unknown),
+      (null, unknown),
+    ]) {
+      test('should explain a look that failed with $reason to the user', () {
+        for (final status in [
+          ActivityStepStatus.completed,
+          ActivityStepStatus.failed,
+        ]) {
+          final step = look(
+            status: status,
+            result: jsonEncode({'error': advice, 'reason': reason}),
+            error: advice,
+          );
+          expectTitle(step, 'Couldn’t see your screen');
+          expect(resolveActivityStepStatus(step), ActivityStepStatus.failed);
+          expect(extractStepError(step), explanation);
+          expect(
+            buildStepCopyPayload(step),
+            'Couldn’t see your screen\nlook_at_screen · failed\n\n'
+            'Error:\n$explanation',
+          );
+        }
+      });
+    }
+
+    test('should keep advice for the model out of a failure without a '
+        'result', () {
+      final step = look(status: ActivityStepStatus.failed, error: advice);
+      expectTitle(step, 'Couldn’t see your screen');
+      expect(extractStepError(step), unknown);
+    });
+
+    test('should be a plain step when the result makes no sense', () {
+      for (final result in [
+        null,
+        'not json',
+        '[]',
+        '{"app": "Chrome"}',
+        '{"app": 7, "attachment_id": "$attachmentId", "size_bytes": 2048}',
+        '{"app": "Chrome", "attachment_id": 7}',
+      ]) {
+        final step = look(result: result);
+        expect(formatCompletedStepTitle(step), 'Look at screen');
+        expect(resolveActivityStepIconKind(step), ActivityStepIconKind.tool);
+        expect(buildStepCopyPayload(step), 'Look at screen\nlook_at_screen');
+      }
     });
   });
 }
