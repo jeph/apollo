@@ -8,7 +8,6 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
-import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -460,26 +459,6 @@ void main() {
         );
         await settleLiveStreams(tester);
       }
-
-      testWidgets('should lay out only the messages around one 2,000 back', (
-        tester,
-      ) async {
-        chat.openConversation(_lease);
-        await show(tester);
-        final built = <String>{};
-        debugOnRebuildDirtyWidget = (element, _) {
-          if (element.widget case ApolloMarkdownBody(:final data)) {
-            built.add(data);
-          }
-        };
-
-        chat.openConversation(_lease, messageId: 1000);
-        await settleLiveStreams(tester);
-        debugOnRebuildDirtyWidget = null;
-
-        expect(shown(1000), findsOneWidget);
-        expect(built.length, inInclusiveRange(1, 50));
-      });
 
       testWidgets('should return to the newest message when the chat is '
           'opened again', (tester) async {

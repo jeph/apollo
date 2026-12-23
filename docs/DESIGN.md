@@ -78,6 +78,13 @@ Apollo assigns increasing message IDs. Sync uses these IDs because timestamps ca
    A conversation already on the phone opens on its newest page too. Scrolling up shows the older pages it holds, also offline.
 5. While connected, new messages arrive live and go straight into the cache.
 
+A chat shows a window of its history, not all of it, and scrolling extends the window a page at a time. Normally the window reaches the newest message, and the chat is live. Opening an old search result starts a window around that message instead:
+
+- **While reading old messages.** Scrolling loads pages in both directions. Replies being written, queued messages and new messages stay out of view, and nothing is marked as read. A question or an approval from Hermes still shows.
+- **Becoming the live chat.** This happens once scrolling down reaches the newest message. "Jump to bottom", sending a message and picking the chat in the list again go straight there. A chat left while reading old messages opens on its newest page next time.
+- **Saving.** Pages fetched from Hermes stay in memory until the window reaches the newest message. The app then saves them together, so they never leave a gap in the saved history.
+- **Offline.** A window opened from Hermes stays as it is and can grow again after reconnecting. One opened offline uses the messages on the phone, and continues from Hermes once connected.
+
 Changes to older messages. Asking for "everything after" misses a change to a message the app already holds, so two more things cover it:
 
 - While connected, the plugin sends the changed message again under its ID, and the app replaces its copy.
@@ -93,7 +100,7 @@ Search covers titles and the text of every message, but not activity steps or In
 - **Offline, the phone answers it.** The app searches the messages it holds and says that older ones may be missing. It does the same if the plugin cannot search.
 - **Matching.** Every word must appear in the same message. A word matches from its beginning, so "run" finds "running" but "running" does not find "run". Case and punctuation are ignored. The plugin also ignores accents. Languages written without spaces match only from the start of a phrase.
 - **Results.** Each conversation appears once, with its newest matching message and the number of matches. Conversations with a matching title come first, then the rest from newest to oldest match. Hermes returns 50 at a time, and scrolling loads the next page from before the oldest match shown.
-- **Opening a result.** The app loads history back to that message, so the conversation has no gaps, then scrolls to it.
+- **Opening a result.** The app loads about 50 messages around the match and scrolls to it, so an old match opens as quickly as a recent one. From there the chat works as described under [Syncing](#syncing). If the message is no longer there, the chat opens on its newest page.
 
 ### Messages from the app
 
@@ -395,7 +402,7 @@ Calls from the app:
 | `pair` | First connection only: name the phone and receive its device ID, its secret and its preview key |
 | `hello` | Every connection: protocol version |
 | `sync` | Pages of changes to conversation summaries, Inbox cards and pending prompts since the app last synced |
-| `history` | One conversation's messages and steps. Either everything after a given message, or one page with the app's fingerprint of it, answered with "nothing changed" or the fresh page |
+| `history` | One conversation's messages and steps. Either a page before or after a given message, or the newest page. The app can send its fingerprint of a page it holds, answered with "nothing changed" or the fresh page |
 | `search` | A page of conversations with their newest matching message and a short excerpt marking the matched words |
 | `send` | A message for a conversation |
 | `respond` | The answer to a question, an approval or a menu, including Skip and Cancel |
