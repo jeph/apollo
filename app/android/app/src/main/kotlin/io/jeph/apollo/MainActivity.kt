@@ -14,6 +14,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.systemchannels.PlatformChannel
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformPlugin
+import io.jeph.apollo.assistant.AssistantPrompts
 import io.jeph.apollo.attachments.StoragePermission
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.OverlayHost
@@ -61,13 +62,14 @@ class MainActivity :
     FlutterEngineConfigurator {
     private val app get() = application as ApolloApplication
     private val storage = StoragePermission(this)
+    private val assistantPrompts = AssistantPrompts(this)
     private var attachments: MethodChannel? = null
     private var overlay: OverlayHost? = null
     private var updates: UpdateHost? = null
     private var pendingIntent: Intent? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        app.bubbleWindow?.dispose()
+        app.disposeWindows()
         if (savedInstanceState == null) pendingIntent = intent
         super.onCreate(savedInstanceState)
     }
@@ -78,6 +80,7 @@ class MainActivity :
         app.detachChat = { fragment?.detachFromFlutterEngine() }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         attachments = app.attachments.attach(messenger, storage::request)
+        app.assistant.prompts = assistantPrompts
         updates = (app as? UpdateHost.Factory)?.attachUpdates(this, messenger)
         overlay = OverlayHost(this, app.overlayPreferences, messenger)
     }
@@ -87,6 +90,8 @@ class MainActivity :
         attachments?.setMethodCallHandler(null)
         attachments = null
         storage.cancel()
+        app.assistant.prompts = null
+        assistantPrompts.cancel()
         overlay?.dispose()
         overlay = null
         updates?.dispose()
@@ -94,7 +99,7 @@ class MainActivity :
     }
 
     override fun onStart() {
-        app.bubbleWindow?.dispose()
+        app.disposeWindows()
         super.onStart()
         val warm = app.chatEngine != null
         if (fragment == null) attachChat()

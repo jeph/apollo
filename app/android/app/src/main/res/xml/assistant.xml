@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:recognitionService="io.jeph.apollo.assistant.AssistantRecognitionService"
+    android:sessionService="io.jeph.apollo.assistant.AssistantSessionService"
+    android:supportsAssist="true"
+    android:usesAssistData="true"
+    android:usesAssistScreenshots="true"
+    tools:targetApi="37" />

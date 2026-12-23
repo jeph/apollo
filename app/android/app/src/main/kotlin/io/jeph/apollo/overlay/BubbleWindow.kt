@@ -1,10 +1,7 @@
 package io.jeph.apollo.overlay
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -13,21 +10,13 @@ import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
-import android.view.MotionEvent
-import android.view.SoundEffectConstants
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams as WindowParams
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import io.flutter.embedding.android.FlutterTextureView
-import io.flutter.embedding.android.FlutterView
-import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
@@ -44,22 +33,23 @@ internal class BubbleWindow(
     ).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             setFitInsetsTypes(0)
-            layoutInDisplayCutoutMode = WindowParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            layoutInDisplayCutoutMode = WindowParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+        coverCutout()
     }
-    private val engine = app.engine()
-    private val clipboard by lazy {
-        requireNotNull(context.getSystemService(ClipboardManager::class.java))
-    }
+    private val flutter = FlutterPanel(
+        app,
+        context,
+        requestStorage = { startAction(STORAGE, it) },
+        dismiss = { host.dismiss() }
+    )
+    private val engine = flutter.engine
     private val systemDialogs = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             host.dismiss()
         }
     }
-    val container: FrameLayout = object : FrameLayout(context) {
-        private var touchBeganInGestureZone = false
+    val container: FrameLayout = object : HomeSwipeLayout(context) {
+        override fun onHomeSwipe() = host.dismiss()
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
@@ -71,24 +61,6 @@ internal class BubbleWindow(
             }
         }
 
-        // Android delivers the close broadcast to apps about half a second after Home and
-        // Recents swipes begin, but cancels the touch it takes over as soon as they do.
-        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    touchBeganInGestureZone = event.y >= height - bottomGestureInset()
-                }
-
-                MotionEvent.ACTION_CANCEL -> if (touchBeganInGestureZone) host.dismiss()
-            }
-            return super.dispatchTouchEvent(event)
-        }
-
-        private fun bottomGestureInset(): Int {
-            val insets = ViewCompat.getRootWindowInsets(this) ?: return 0
-            return insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom
-        }
-
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) back()
@@ -97,13 +69,11 @@ internal class BubbleWindow(
 
         override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
             super.onWindowFocusChanged(hasWindowFocus)
-            val lifecycle = engine.lifecycleChannel
-            if (hasWindowFocus) lifecycle.aWindowIsFocused() else lifecycle.noWindowsAreFocused()
+            flutter.focusChanged(hasWindowFocus)
         }
     }
-    val surface = FlutterView(context, FlutterTextureView(context).apply { isOpaque = false })
+    val surface = flutter.surface
     private val host: OverlayHost
-    private val attachments: MethodChannel
     var pendingAction: BubbleAction? = null
         private set
     val busy get() = pendingAction != null
@@ -112,11 +82,6 @@ internal class BubbleWindow(
         container.windowVisibility == View.VISIBLE
 
     init {
-        app.detachChat?.invoke()
-        attachments = app.attachments.attach(engine.dartExecutor.binaryMessenger) {
-            startAction(STORAGE, it)
-        }
-        surface.isScrollContainer = true
         container.addView(surface)
         host = OverlayHost(
             context,
@@ -124,7 +89,6 @@ internal class BubbleWindow(
             engine.dartExecutor.binaryMessenger,
             this
         )
-        engine.platformChannel.channel.setMethodCallHandler(::platform)
     }
 
     fun show() {
@@ -135,13 +99,9 @@ internal class BubbleWindow(
             IntentFilter(SYSTEM_DIALOGS_CLOSED),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        surface.attachToFlutterEngine(engine)
-        surface.requestFocus()
+        flutter.attach()
         host.start()
-        if (!engine.dartExecutor.isExecutingDart) {
-            engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
-        }
-        engine.lifecycleChannel.appIsResumed()
+        flutter.resume()
     }
 
     private fun back() {
@@ -157,16 +117,14 @@ internal class BubbleWindow(
         if (container.parent == null) return
         context.unregisterReceiver(systemDialogs)
         pendingAction?.close()
-        engine.lifecycleChannel.appIsPaused()
-        surface.detachFromFlutterEngine()
+        flutter.detach()
         windows.removeViewImmediate(container)
     }
 
     fun dispose() {
         host.dispose()
-        attachments.setMethodCallHandler(null)
         hide()
-        engine.platformChannel.channel.setMethodCallHandler(null)
+        flutter.dispose()
         app.bubbleWindow = null
     }
 
@@ -197,51 +155,9 @@ internal class BubbleWindow(
     }
 
     fun launch(uri: Uri): Boolean {
-        val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            return false
-        }
-        collapse()
-        return true
-    }
-
-    private fun platform(call: MethodCall, reply: MethodChannel.Result) {
-        var response: Map<String, Any>? = null
-        when (call.method) {
-            "Clipboard.getData" -> {
-                val text = clipboard.primaryClip?.getItemAt(0)?.text
-                response = text?.let { mapOf("text" to it.toString()) }
-            }
-
-            "Clipboard.hasStrings" -> {
-                val text = clipboard.primaryClipDescription?.hasMimeType("text/*") == true
-                response = mapOf("value" to text)
-            }
-
-            "Clipboard.setData" -> clipboard.setPrimaryClip(
-                ClipData.newPlainText("text", call.argument<String>("text"))
-            )
-
-            "SystemNavigator.setFrameworkHandlesBack" -> {
-                app.frameworkHandlesBack = call.arguments == true
-            }
-
-            "SystemNavigator.pop" -> host.dismiss()
-
-            "SystemSound.play" -> container.playSoundEffect(SoundEffectConstants.CLICK)
-
-            "HapticFeedback.vibrate" -> {
-                container.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            }
-
-            else -> {
-                // The underlying app owns system bar styling while the panel is open.
-                if (!call.method.startsWith("SystemChrome.")) return reply.notImplemented()
-            }
-        }
-        reply.success(response)
+        val opened = context.openLink(uri)
+        if (opened) collapse()
+        return opened
     }
 }
 

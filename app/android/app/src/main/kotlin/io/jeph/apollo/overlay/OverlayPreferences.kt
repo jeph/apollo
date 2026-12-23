@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.graphics.PointF
 import androidx.core.content.edit
 import io.flutter.embedding.engine.FlutterEngine
+import io.jeph.apollo.assistant.AssistantHost
 import io.jeph.apollo.attachments.AttachmentHost
 import io.jeph.apollo.share.ShareHost
 import java.util.concurrent.Executors
@@ -17,16 +18,30 @@ open class ApolloApplication : Application() {
     internal var frameworkHandlesBack = false
     internal val attachments by lazy { AttachmentHost(this, Executors.newSingleThreadExecutor()) }
     internal val shares by lazy { ShareHost(this, Executors.newSingleThreadExecutor()) }
+    internal val assistant by lazy { AssistantHost(this) }
     val overlayPreferences by lazy { OverlayPreferences(this) }
 
     internal fun engine(): FlutterEngine = chatEngine ?: FlutterEngine(this).also {
         chatEngine = it
         shares.attach(it.dartExecutor.binaryMessenger)
+        assistant.attach(it.dartExecutor.binaryMessenger)
+    }
+
+    internal fun claimEngine(): FlutterEngine {
+        detachChat?.invoke()
+        disposeWindows()
+        return engine()
+    }
+
+    internal fun disposeWindows() {
+        bubbleWindow?.dispose()
+        assistant.sheet?.dispose()
     }
 
     internal fun releaseEngine() {
-        if (detachChat != null || bubbleWindow != null) return
+        if (detachChat != null || bubbleWindow != null || assistant.sheet != null) return
         shares.detach()
+        assistant.detach()
         chatEngine?.destroy()
         chatEngine = null
         frameworkHandlesBack = false

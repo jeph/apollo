@@ -1,0 +1,124 @@
+package io.jeph.apollo.assistant
+
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.net.toUri
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import io.jeph.apollo.MainActivity
+
+internal class AssistantHost(private val context: Context) {
+    private val access = AssistantAccess(context)
+    private var channel: MethodChannel? = null
+    var openings = AssistantOpenings(::send)
+        private set
+    var look: AssistantLook? = null
+        private set
+    var sheet: AssistantSheet? = null
+    var prompts: AssistantPrompts? = null
+    private val openSheet get() = sheet?.takeIf { openings.open }
+    val inApp get() = prompts?.visible == true
+
+    fun attach(messenger: BinaryMessenger) {
+        channel = MethodChannel(messenger, "apollo/assistant").also {
+            it.setMethodCallHandler(::handle)
+        }
+    }
+
+    fun detach() {
+        channel?.setMethodCallHandler(null)
+        channel = null
+        openings = AssistantOpenings(::send)
+        look = null
+    }
+
+    private fun send(method: String, arguments: Any?) {
+        channel?.invokeMethod(method, arguments)
+    }
+
+    private fun handle(call: MethodCall, reply: MethodChannel.Result) {
+        when (call.method) {
+            "state" -> openings.report { resume ->
+                reply.success(if (resume == null) state() else state() + (RESUME to resume))
+            }
+
+            "openAssistantSettings" -> openSettings(reply)
+
+            "requestScreenAccess" -> request(access.screenPrompt(), reply)
+
+            "requestMicrophone" -> request(access.microphonePrompt(), reply)
+
+            "openLink" -> openLink((call.arguments as String).toUri(), reply)
+
+            "render" -> {
+                look = call.assistantLook()
+                reply.success(null)
+            }
+
+            "close" -> {
+                sheet?.hide()
+                reply.success(null)
+            }
+
+            "openApp" -> {
+                openApp()
+                reply.success(null)
+            }
+
+            "capture" -> reply.error("failed", "Screen capture is unavailable", null)
+
+            else -> reply.notImplemented()
+        }
+    }
+
+    private fun openSettings(reply: MethodChannel.Result) {
+        try {
+            access.openSettings()
+            reply.success(state())
+        } catch (_: ActivityNotFoundException) {
+            reply.unavailable()
+        }
+    }
+
+    private fun request(prompt: Intent?, reply: MethodChannel.Result) {
+        val answer = { available: Boolean ->
+            if (available) reply.success(state()) else reply.unavailable()
+        }
+        val prompts = prompts
+        val sheet = openSheet
+        when {
+            prompt == null -> answer(true)
+            prompts != null -> prompts.show(prompt, answer)
+            sheet != null -> sheet.ask(prompt, answer)
+            else -> answer(false)
+        }
+    }
+
+    private fun openLink(uri: Uri, reply: MethodChannel.Result) {
+        val sheet = openSheet ?: return reply.unavailable()
+        reply.success(sheet.launch(uri))
+    }
+
+    private fun openApp() {
+        sheet?.hide()
+        context.startActivity(
+            Intent.makeMainActivity(ComponentName(context, MainActivity::class.java))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
+    private fun state(): Map<String, Any> = mapOf(
+        "supported" to access.supported,
+        "selected" to access.selected,
+        "screenAccess" to if (access.screen) "granted" else "needed",
+        "microphone" to if (access.microphone) "granted" else "needed",
+        "open" to openings.open
+    )
+}
+
+private fun MethodChannel.Result.unavailable() =
+    error("unavailable", "Android has no screen for this request", null)
