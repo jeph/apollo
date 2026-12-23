@@ -70,8 +70,10 @@ void main() {
     await stack.dispose();
   });
 
-  Future<void> settle(WidgetTester tester) =>
-      settleLiveStreams(tester, settleAnimations: false);
+  Future<void> settle(WidgetTester tester) async {
+    await settleLiveStreams(tester, settleAnimations: false);
+    await tester.pump(const Duration(milliseconds: 500));
+  }
 
   Future<void> open(WidgetTester tester, {bool resume = false}) async {
     platform.emit(AssistantOpened(resume: resume));
@@ -573,6 +575,7 @@ void main() {
         ..emitConnectionState(ChatGatewayConnectionState.disconnected);
       await open(tester);
       await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
       expect(find.text('Hermes is out of reach'), findsOneWidget);
       stack.gatewayClient.connectError = null;
       await tester.tap(find.text('Try again'));
@@ -672,6 +675,156 @@ void main() {
       expect(find.byTooltip('Send voice message'), findsOneWidget);
       assistant.stopTalking();
       await settle(tester);
+    });
+  });
+
+  group('The height', () {
+    const frame = Duration(milliseconds: 16);
+
+    Future<List<double>> tops(WidgetTester tester, {int frames = 40}) async {
+      final tops = <double>[];
+      for (var i = 0; i < frames; i++) {
+        await tester.pump(frame);
+        tops.add(tester.getRect(sheet).top);
+        expect(tester.getRect(sheet).bottom, 836);
+      }
+      return tops;
+    }
+
+    void expectSoft(List<double> tops, {required double maxStep}) {
+      final moved = tops.last - tops.first;
+      for (var i = 1; i < tops.length; i++) {
+        final step = (tops[i] - tops[i - 1]) * moved.sign;
+        expect(step, inInclusiveRange(-0.5, maxStep));
+      }
+    }
+
+    /// Delivers what is due without letting any time pass.
+    Future<void> deliver(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      }
+      await tester.pump();
+    }
+
+    void receive(String text) => stack.gatewayClient.emitEvent(
+      ChatIncomingMessageEvent(
+        IncomingChatMessage(
+          conversationId: 'conv-1',
+          serverMessageId: ++lastMessageId,
+          role: ChatMessageRole.assistant,
+          content: text,
+          createdAt: stack.clock.now(),
+        ),
+      ),
+    );
+
+    final stops = List.filled(4, 'Get off at Portas do Sol.').join('\n\n');
+
+    testWidgets('should rise softly with a reply while the orb stays still', (
+      tester,
+    ) async {
+      await open(tester);
+      await ask(tester, 'Which stop?');
+      final before = tester.getRect(sheet).top;
+      final orb = platform.renders.last.orb;
+
+      receive(stops);
+      await deliver(tester);
+      expect(tester.getRect(sheet).top, closeTo(before, 1));
+      final question = tester.getTopLeft(inThread(find.text('Which stop?')));
+      final heights = await tops(tester);
+
+      expect(heights.last, lessThan(before - 60));
+      expectSoft([before, ...heights], maxStep: 25);
+      final moved = tester.getTopLeft(inThread(find.text('Which stop?')));
+      expect(moved.dy - question.dy, closeTo(heights.last - before, 1));
+      expect(platform.renders.last.orb, orb);
+      await settle(tester);
+    });
+
+    testWidgets('should keep rising when more arrives halfway', (tester) async {
+      await open(tester);
+      await ask(tester, 'Which stop?');
+      receive(stops);
+      await deliver(tester);
+      final first = await tops(tester, frames: 6);
+      receive(stops);
+      await deliver(tester);
+      final second = await tops(tester);
+
+      expectSoft([...first, ...second], maxStep: 35);
+      await settle(tester);
+    });
+
+    testWidgets('should change softly from the first question to its thread', (
+      tester,
+    ) async {
+      await open(tester);
+      await hear(tester, const HeardPartial('Which stop?'));
+      final before = tester.getRect(sheet).top;
+      final orb = platform.renders.last.orb;
+
+      input.emit(const Heard('Which stop?'));
+      await deliver(tester);
+      final heights = [before, ...await tops(tester)];
+
+      expect(assistant.chat.activeConversationId, isNotNull);
+      expectSoft(heights, maxStep: 8);
+      expect(platform.renders.last.orb, orb);
+      await settle(tester);
+    });
+
+    testWidgets('should shrink softly for a new chat', (tester) async {
+      await open(tester);
+      await ask(tester, 'Which stop?');
+      await answer(tester, stops);
+      final before = tester.getRect(sheet).top;
+
+      platform.emit(const AssistantOpened(resume: false));
+      await deliver(tester);
+      expect(tester.getRect(sheet).top, closeTo(before, 1));
+      final heights = await tops(tester);
+
+      expect(heights.last, greaterThan(before + 60));
+      expectSoft([before, ...heights], maxStep: 35);
+    });
+
+    testWidgets('should stay above a rising keyboard', (tester) async {
+      await open(tester);
+      await ask(tester, 'Which stop?');
+      await answer(tester, List.filled(12, stops).join('\n\n'));
+      await tester.tap(find.byTooltip('Type instead'));
+      for (var inset = 0.0; inset <= 320; inset += 20) {
+        tester.view.viewInsets = FakeViewPadding(bottom: inset);
+        await tester.pump(frame);
+        final rect = tester.getRect(sheet);
+        expect(rect.bottom, 836 - inset);
+        expect(rect.top, greaterThanOrEqualTo(8));
+      }
+      await settle(tester);
+    });
+
+    testWidgets('should change at once when animations are off', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await open(tester);
+      await ask(tester, 'Which stop?');
+      final before = tester.getRect(sheet).top;
+
+      receive(stops);
+      await deliver(tester);
+      final changed = tester.getRect(sheet).top;
+      await settle(tester);
+
+      expect(changed, lessThan(before - 60));
+      expect(tester.getRect(sheet).top, changed);
     });
   });
 }

@@ -21,6 +21,7 @@ import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:apollo/chat/presentation/sidebar_reflow.dart';
+import 'package:apollo/chat/presentation/smooth_height.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/inbox/presentation/inbox_card_view.dart';
 import 'package:apollo/shared/desktop.dart';
@@ -30,6 +31,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef SpokenText = ({String messageId, String text, int start, int end});
+
+/// The parts that change height, kept while the sheet around them switches to
+/// another chat so that it resizes softly instead of jumping.
+typedef ResizeKeys = ({GlobalKey banner, GlobalKey thread, GlobalKey panel});
 
 class ConversationScreen extends StatefulWidget {
   const new({
@@ -69,6 +74,7 @@ class ConversationScreen extends StatefulWidget {
     this.focus,
     this.isLocatingFocus = false,
     this.controls,
+    this.resizeKeys,
     this.onReconnect,
     this.spokenReply,
     super.key,
@@ -78,6 +84,7 @@ class ConversationScreen extends StatefulWidget {
     required ChatController controller,
     required VoidCallback? onOpenMenu,
     Widget? controls,
+    ResizeKeys? resizeKeys,
     SpokenText? spokenReply,
   }) {
     final card = controller.activeInboxCard;
@@ -122,6 +129,7 @@ class ConversationScreen extends StatefulWidget {
       focus: controller.focus,
       isLocatingFocus: controller.isLocatingFocus,
       controls: controls,
+      resizeKeys: resizeKeys,
       onReconnect: controls == null ? null : controller.reconnectNow,
       spokenReply: spokenReply,
     );
@@ -166,6 +174,7 @@ class ConversationScreen extends StatefulWidget {
   /// Replaces the composer. The conversation is then only as tall as its
   /// messages instead of filling the space it gets.
   final Widget? controls;
+  final ResizeKeys? resizeKeys;
   final Future<void> Function()? onReconnect;
   final SpokenText? spokenReply;
 
@@ -627,13 +636,17 @@ class _ConversationScreenState extends State<ConversationScreen>
     return Column(
       mainAxisSize: _columnSize,
       children: [
-        ChatColumn(
-          child: ChatConnectionBanner(
-            snapshot: widget.connectionSnapshot,
-            now: widget.now,
-            onRetry: onReconnect == null
-                ? null
-                : () => unawaited(onReconnect()),
+        _resizing(
+          widget.resizeKeys?.banner,
+          Alignment.topCenter,
+          ChatColumn(
+            child: ChatConnectionBanner(
+              snapshot: widget.connectionSnapshot,
+              now: widget.now,
+              onRetry: onReconnect == null
+                  ? null
+                  : () => unawaited(onReconnect()),
+            ),
           ),
         ),
         Flexible(
@@ -643,6 +656,15 @@ class _ConversationScreenState extends State<ConversationScreen>
       ],
     );
   }
+
+  Widget _resizing(GlobalKey? key, Alignment alignment, Widget child) =>
+      key == null
+      ? child
+      : SmoothHeight(
+          key: key,
+          alignment: alignment,
+          child: KeyedSubtree(key: ObjectKey(this), child: child),
+        );
 
   MainAxisSize get _columnSize =>
       _fitsContent ? MainAxisSize.min : MainAxisSize.max;
@@ -669,12 +691,16 @@ class _ConversationScreenState extends State<ConversationScreen>
           children: [
             Flexible(
               fit: _threadFit,
-              child: _buildTimeline(
-                rows,
-                sidebar == null
-                    ? constraints.maxWidth
-                    : ChatColumn.paneContentWidth(sidebar.settledPaneWidth),
-                sidebarOpen: sidebar?.open,
+              child: _resizing(
+                widget.resizeKeys?.thread,
+                Alignment.topCenter,
+                _buildTimeline(
+                  rows,
+                  sidebar == null
+                      ? constraints.maxWidth
+                      : ChatColumn.paneContentWidth(sidebar.settledPaneWidth),
+                  sidebarOpen: sidebar?.open,
+                ),
               ),
             ),
             ChatColumn(child: _buildBottomPanel(maxPanelHeight)),
@@ -808,33 +834,37 @@ class _ConversationScreenState extends State<ConversationScreen>
     final showPrompt = widget.activePrompt != null && onRespond != null;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!_fitsContent)
-            Visibility(
-              visible: !showPrompt,
-              maintainState: true,
-              child: _buildComposer(maxHeight),
-            ),
-          if (prompt != null && onRespond != null)
-            Flexible(
-              child: Visibility(
-                visible: showPrompt,
+      child: _resizing(
+        widget.resizeKeys?.panel,
+        Alignment.bottomCenter,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!_fitsContent)
+              Visibility(
+                visible: !showPrompt,
                 maintainState: true,
-                child: PromptPanel(
-                  prompt: prompt,
-                  connectionSnapshot: widget.connectionSnapshot,
-                  isSubmitting: widget.isRespondingToPrompt,
-                  errorText: widget.promptError,
-                  maxHeight: maxHeight,
-                  onRespond: onRespond,
+                child: _buildComposer(maxHeight),
+              ),
+            if (prompt != null && onRespond != null)
+              Flexible(
+                child: Visibility(
+                  visible: showPrompt,
+                  maintainState: true,
+                  child: PromptPanel(
+                    prompt: prompt,
+                    connectionSnapshot: widget.connectionSnapshot,
+                    isSubmitting: widget.isRespondingToPrompt,
+                    errorText: widget.promptError,
+                    maxHeight: maxHeight,
+                    onRespond: onRespond,
+                  ),
                 ),
               ),
-            ),
-          if (widget.controls case final controls?)
-            Flexible(flex: showPrompt ? 0 : 1, child: controls),
-        ],
+            if (widget.controls case final controls?)
+              Flexible(flex: showPrompt ? 0 : 1, child: controls),
+          ],
+        ),
       ),
     );
   }

@@ -35,6 +35,11 @@ class _AssistantSheetState extends State<AssistantSheet>
 
   final GlobalKey _card = GlobalKey();
   final GlobalKey _seat = GlobalKey();
+  final ResizeKeys _resizeKeys = (
+    banner: GlobalKey(),
+    thread: GlobalKey(),
+    panel: GlobalKey(),
+  );
   late final _position = AnimationController(vsync: this);
   bool _covered = false;
 
@@ -249,6 +254,7 @@ class _AssistantSheetState extends State<AssistantSheet>
                       controller: chat,
                       onOpenMenu: null,
                       spokenReply: _controller.spokenReply,
+                      resizeKeys: _resizeKeys,
                       controls: AssistantSheetControls(
                         controller: _controller,
                         seatKey: _seat,
