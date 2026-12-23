@@ -1,13 +1,16 @@
 package io.jeph.apollo.assistant
 
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
 import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import io.jeph.apollo.R
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.coverCutout
@@ -20,28 +23,51 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
     private val host = app.assistant
     private val keyguard = requireNotNull(context.getSystemService(KeyguardManager::class.java))
     private val captures = AssistantCaptures(SessionStage(this))
+    private var target = GestureTarget.SHEET
+    private val lock = SessionLock(this)
+    private val onScreenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = hide()
+    }
 
     init {
         setTheme(R.style.AssistantTheme)
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        val panel = requireNotNull(window.window)
+        panel.attributes = panel.attributes.apply { coverCutout() }
+        ContextCompat.registerReceiver(
+            context,
+            onScreenOff,
+            IntentFilter(Intent.ACTION_SCREEN_OFF),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
     override fun onPrepareShow(args: Bundle?, showFlags: Int) {
         if (args.isCapture) return
-        setUiEnabled(!host.inApp && !keyguard.isDeviceLocked)
+        target = keyguard.phoneLock.gestureTarget(host.inApp)
+        setUiEnabled(target != GestureTarget.APP)
     }
 
     override fun onShow(args: Bundle?, showFlags: Int) = when {
         args.isCapture -> continueCapture(showFlags)
 
-        host.inApp -> {
+        target == GestureTarget.UNLOCK -> {
+            host.sheet?.close()
+            lock.ask()
+        }
+
+        target == GestureTarget.APP -> {
             host.openings.requestedInApp()
             hide()
         }
 
-        keyguard.isDeviceLocked -> hide()
-
         else -> {
+            lock.close()
             val sheet = host.sheet ?: createSheet()
+            if (sheet.container.parent == null) setContentView(sheet.container)
             sheet.open(resume = args?.getBoolean(RESUME) == true)
         }
     }
@@ -55,14 +81,8 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
         }
     }
 
-    private fun createSheet(): AssistantSheet {
-        val panel = requireNotNull(window.window)
-        panel.attributes = panel.attributes.apply { coverCutout() }
-        return AssistantSheet(app, this, panel, captures).also {
-            host.sheet = it
-            setContentView(it.container)
-        }
-    }
+    private fun createSheet() =
+        AssistantSheet(app, this, requireNotNull(window.window), captures).also { host.sheet = it }
 
     override fun onHandleAssist(state: AssistState) {
         if (state.index > 0) return
@@ -72,18 +92,21 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
     override fun onHandleScreenshot(screenshot: Bitmap?) = captures.onFrame(screenshot)
 
     override fun onBackPressed() {
-        host.sheet?.back()
+        if (lock.shown) hide() else host.sheet?.back()
     }
 
     override fun onCloseSystemDialogs() {
-        host.sheet?.hide()
+        if (lock.shown) hide() else host.sheet?.hide()
     }
 
     override fun onHide() {
+        lock.close()
         host.sheet?.close()
     }
 
     override fun onDestroy() {
+        context.unregisterReceiver(onScreenOff)
+        lock.close()
         host.sheet?.dispose()
         app.releaseEngine()
     }

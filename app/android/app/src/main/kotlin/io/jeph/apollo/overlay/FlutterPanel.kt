@@ -33,6 +33,10 @@ internal class FlutterPanel(
 
     init {
         surface.isScrollContainer = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // Android would tint the whole window grey when a key press opens it.
+            surface.defaultFocusHighlightEnabled = false
+        }
         engine.platformChannel.channel.setMethodCallHandler(::platform)
     }
 

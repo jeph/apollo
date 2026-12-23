@@ -4,14 +4,13 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Canvas
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import io.jeph.apollo.assistant.orb.AssistantOrb
 import io.jeph.apollo.assistant.orb.OrbPlace
-import io.jeph.apollo.overlay.FrameLoop
+import io.jeph.apollo.assistant.orb.OrbView
 
 private const val TRAVEL_MS = 500L
 private const val SHOW_MS = 120L
@@ -20,7 +19,7 @@ private const val UNSEATED_MS = 100L
 private const val AWAY_DROP = 58f
 private const val AWAY_SCALE = 0.4f
 
-internal class SheetOrb(context: Context, private val orb: AssistantOrb, onTap: () -> Unit) {
+internal class SheetOrb(context: Context, orb: AssistantOrb, onTap: () -> Unit) {
     private val density = context.resources.displayMetrics.density
     private val across = PathInterpolator(0.3f, 1.25f, 0.5f, 1f)
     private val along = PathInterpolator(0.35f, 1f, 0.4f, 1f)
@@ -32,8 +31,9 @@ internal class SheetOrb(context: Context, private val orb: AssistantOrb, onTap: 
             view.invalidate()
         }
 
-    val view: View = object : View(context) {
-        private val frames = FrameLoop(this)
+    val view: View = object : OrbView(context) {
+        override val orb = orb
+        override val seat get() = place
 
         init {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -41,30 +41,10 @@ internal class SheetOrb(context: Context, private val orb: AssistantOrb, onTap: 
             isFocusable = false
         }
 
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            orb.draw(canvas, place, drawingTime, frames)
-        }
-
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
             val starts = event.actionMasked == MotionEvent.ACTION_DOWN
             if (starts && !(isEnabled && place.contains(event.x, event.y))) return false
             return super.dispatchTouchEvent(event)
-        }
-
-        override fun onScreenStateChanged(screenState: Int) {
-            super.onScreenStateChanged(screenState)
-            frames.screenChanged(screenState)
-        }
-
-        override fun onVisibilityAggregated(isVisible: Boolean) {
-            super.onVisibilityAggregated(isVisible)
-            if (isVisible) invalidate() else frames.stop()
-        }
-
-        override fun onDetachedFromWindow() {
-            frames.detached()
-            super.onDetachedFromWindow()
         }
     }
 

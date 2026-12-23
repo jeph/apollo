@@ -89,6 +89,15 @@
             android:taskAffinity=""
             android:theme="@style/BubbleTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
+        <activity
+            android:name=".assistant.UnlockActivity"
+            android:enabled="@bool/assistant_supported"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/AssistantTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            tools:targetApi="31" />
         <service
             android:name=".assistant.AssistantService"
             android:enabled="@bool/assistant_supported"

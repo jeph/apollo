@@ -51,7 +51,7 @@ internal class AssistantSheet(
         val current = assistant.bubble.place ?: orb.place.takeIf { visible }
         // Starting Flutter blocks the main thread, so the orb is drawn first, already in its seat.
         val cold = app.chatEngine == null
-        setTouchable(true)
+        window.setTouchable(true)
         window.matchBarsToTheme(app)
         orb.enter(from = if (cold) rest else current, rest, stale = assistant.bubble.look?.orb)
         container.afterFrame {
@@ -89,18 +89,13 @@ internal class AssistantSheet(
     private fun leave() {
         val dock = if (assistant.bubble.kept) assistant.bubble.dock else null
         endOpening()
-        setTouchable(false)
+        window.setTouchable(false)
         card?.drop()
         orb.leave(dock) {
             visible = false
             app.refreshBubbles()
             assistant.bubble.afterFrame { if (!assistant.openings.open) session.hide() }
         }
-    }
-
-    private fun setTouchable(touchable: Boolean) {
-        val mask = LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_NOT_FOCUSABLE
-        window.setFlags(if (touchable) 0 else mask, mask)
     }
 
     fun back() {
@@ -139,6 +134,11 @@ internal class AssistantSheet(
 private fun ApolloApplication.refreshBubbles() {
     val _ = overlayPreferences.refreshBubble?.invoke()
     assistant.bubble.refresh()
+}
+
+internal fun Window.setTouchable(touchable: Boolean) {
+    val mask = LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_NOT_FOCUSABLE
+    setFlags(if (touchable) 0 else mask, mask)
 }
 
 private fun Window.matchBarsToTheme(context: Context) {
