@@ -160,6 +160,8 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     (saved) => (screenAccess: saved.screenAccess, readAloud: !saved.readAloud),
   );
 
+  bool get _supported => _state?.supported ?? true;
+
   bool get _screenNeedsAccess =>
       (_preferences?.screenAccess ?? false) && !(_state?.screenAccess ?? true);
 
@@ -183,22 +185,25 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
           ApolloGroupedCard(
             rows: [
               _assistantRow(),
-              _screenRow(),
-              _speechRow(),
-              if (_state case AssistantState(microphone: false))
-                _microphoneRow(),
-              _readAloudRow(),
+              if (_supported) ...[
+                _screenRow(),
+                _speechRow(),
+                if (_state case AssistantState(microphone: false))
+                  _microphoneRow(),
+                _readAloudRow(),
+              ],
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
-            child: Text(
-              'Android doesn’t let apps ask for this role. Apollo opens the '
-              'right settings page and you pick it there.',
-              textAlign: TextAlign.center,
-              style: _captionStyle(context.apolloColors),
+          if (_supported)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+              child: Text(
+                'Android doesn’t let apps ask for this role. Apollo opens the '
+                'right settings page and you pick it there.',
+                textAlign: TextAlign.center,
+                style: _captionStyle(context.apolloColors),
+              ),
             ),
-          ),
         ],
       ),
     ),
@@ -210,12 +215,14 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     return _Row(
       icon: Icons.chat_bubble_outline_rounded,
       title: 'Default assistant',
-      description: 'Hold the power button to ask Hermes',
+      description: _supported
+          ? 'Hold the power button to ask Hermes'
+          : 'Needs Android 12 or later.',
       error: loadError ?? (selected ? null : _errors[_Request.openSettings]),
       value: selected ? 'On' : null,
       action: loadError != null
           ? (label: 'Try again', onPressed: _refresh)
-          : _state != null && !selected
+          : _state != null && _supported && !selected
           ? (label: 'Open settings', onPressed: _openSettings)
           : null,
     );

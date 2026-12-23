@@ -481,6 +481,7 @@ void main() {
       tester,
     ) async {
       platform.currentState = (
+        supported: true,
         selected: true,
         screenAccess: true,
         microphone: false,

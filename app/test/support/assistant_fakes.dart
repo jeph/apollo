@@ -17,6 +17,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   final _events = StreamController<AssistantEvent>.broadcast(sync: true);
   final List<AssistantRender> renders = [];
   AssistantState currentState = (
+    supported: true,
     selected: true,
     screenAccess: true,
     microphone: true,

@@ -362,6 +362,7 @@ void main() {
 
     test('should keep the problem when the microphone stays blocked', () async {
       platform.currentState = (
+        supported: true,
         selected: true,
         screenAccess: true,
         microphone: false,

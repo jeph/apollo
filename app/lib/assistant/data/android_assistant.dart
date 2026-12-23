@@ -124,6 +124,7 @@ final class AndroidAssistant implements AssistantPlatform {
   Future<AssistantState> _invokeState(String method) async {
     final result = await _invoke(method);
     if (result case {
+      'supported': final bool supported,
       'selected': final bool selected,
       'screenAccess': final String screenAccess && ('granted' || 'needed'),
       'microphone': final String microphone && ('granted' || 'needed'),
@@ -134,6 +135,7 @@ final class AndroidAssistant implements AssistantPlatform {
         _reportOpening(resume: resume);
       }
       return (
+        supported: supported,
         selected: selected,
         screenAccess: screenAccess == 'granted',
         microphone: microphone == 'granted',
