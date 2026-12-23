@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/noise/domain/message_compressor.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:meta/meta.dart';
@@ -44,7 +45,32 @@ final class FramingConfig {
 
 final defaultFramingConfig = FramingConfig();
 
-List<Uint8List> encodeChunks(Uint8List payload, {FramingConfig? config}) {
+Future<List<Uint8List>> encodeMessage(
+  Uint8List payload, {
+  required MessageCompressor compressor,
+  FramingConfig? config,
+}) async {
+  final effectiveConfig = config ?? defaultFramingConfig;
+  if (payload.length < noiseMinCompressibleBytes ||
+      payload.length > effectiveConfig.maxMessageBytes) {
+    return encodeChunks(payload, config: effectiveConfig);
+  }
+  final compressed = await compressor.compress(payload);
+  if (compressed.length >= payload.length) {
+    return encodeChunks(payload, config: effectiveConfig);
+  }
+  return encodeChunks(
+    compressed,
+    config: effectiveConfig,
+    finalFlag: frameFlagFinalCompressed,
+  );
+}
+
+List<Uint8List> encodeChunks(
+  Uint8List payload, {
+  FramingConfig? config,
+  int finalFlag = frameFlagFinal,
+}) {
   final effectiveConfig = config ?? defaultFramingConfig;
   if (payload.length > effectiveConfig.maxMessageBytes) {
     throw MessageTooLargeException(
@@ -55,7 +81,7 @@ List<Uint8List> encodeChunks(Uint8List payload, {FramingConfig? config}) {
 
   if (payload.isEmpty) {
     return [
-      Uint8List.fromList(const [frameFlagFinal]),
+      Uint8List.fromList([finalFlag]),
     ];
   }
 
@@ -67,7 +93,7 @@ List<Uint8List> encodeChunks(Uint8List payload, {FramingConfig? config}) {
     final end = offset + chunkSize < totalLength
         ? offset + chunkSize
         : totalLength;
-    final flag = end < totalLength ? frameFlagMore : frameFlagFinal;
+    final flag = end < totalLength ? frameFlagMore : finalFlag;
     final sliceLength = end - offset;
     final frame = Uint8List(frameHeaderBytes + sliceLength);
     frame[0] = flag;
@@ -79,8 +105,10 @@ List<Uint8List> encodeChunks(Uint8List payload, {FramingConfig? config}) {
 }
 
 final class FrameReassembler {
-  new({FramingConfig? config}) : _config = config ?? defaultFramingConfig;
+  new({required this._compressor, FramingConfig? config})
+    : _config = config ?? defaultFramingConfig;
 
+  final MessageCompressor _compressor;
   final FramingConfig _config;
   final BytesBuilder _buffer = BytesBuilder(copy: false);
   bool _hasPending = false;
@@ -100,7 +128,9 @@ final class FrameReassembler {
     }
 
     final flag = frame[0];
-    if (flag != frameFlagFinal && flag != frameFlagMore) {
+    if (flag != frameFlagFinal &&
+        flag != frameFlagMore &&
+        flag != frameFlagFinalCompressed) {
       _fail(
         InvalidFrameException(
           'unsupported chunk frame flag: 0x${flag.toRadixString(16)}',
@@ -145,7 +175,8 @@ final class FrameReassembler {
 
     final assembled = _buffer.takeBytes();
     _hasPending = false;
-    return assembled;
+    if (flag == frameFlagFinal) return assembled;
+    return _compressor.decompress(assembled, maxBytes: _config.maxMessageBytes);
   }
 
   Never _fail(NoiseSessionException exception) {

@@ -34,6 +34,7 @@ import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
+import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
 import 'package:apollo/notifications/data/android_push_handler.dart';
 import 'package:apollo/notifications/data/firebase_push_messaging.dart';
@@ -133,6 +134,7 @@ Future<void> main() async {
   final gatewayConnectionService = GatewayConnectionService(
     connector: WebSocketChannelConnector(),
     cipherFactory: CryptographyNoiseCipherFactory(),
+    compressor: const ZlibMessageCompressor(),
     rpcClientFactory: const JsonRpcClientFactory(),
   );
   final previewGroup = defaultTargetPlatform == TargetPlatform.iOS

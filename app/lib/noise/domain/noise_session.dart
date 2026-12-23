@@ -1,27 +1,38 @@
 import 'dart:typed_data';
 
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
+import 'package:apollo/noise/domain/message_compressor.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/noise/domain/noise_framing.dart';
 
 final class NoiseSession {
-  factory({required NoiseCipherState cipher, FramingConfig? framingConfig}) {
+  factory({
+    required NoiseCipherState cipher,
+    required MessageCompressor compressor,
+    FramingConfig? framingConfig,
+  }) {
     final resolvedConfig = framingConfig ?? defaultFramingConfig;
     return NoiseSession._(
       cipher: cipher,
+      compressor: compressor,
       framingConfig: resolvedConfig,
-      reassembler: FrameReassembler(config: resolvedConfig),
+      reassembler: FrameReassembler(
+        compressor: compressor,
+        config: resolvedConfig,
+      ),
     );
   }
 
   new _({
     required this._cipher,
+    required this._compressor,
     required this._framingConfig,
     required this._reassembler,
   });
 
   final NoiseCipherState _cipher;
+  final MessageCompressor _compressor;
   final FramingConfig _framingConfig;
   final FrameReassembler _reassembler;
 
@@ -44,7 +55,11 @@ final class NoiseSession {
 
   Future<List<Uint8List>> encryptMessage(Uint8List payload) async {
     _requireHandshakeFinished();
-    final chunks = encodeChunks(payload, config: _framingConfig);
+    final chunks = await encodeMessage(
+      payload,
+      compressor: _compressor,
+      config: _framingConfig,
+    );
     final encryptedFrames = <Uint8List>[];
     for (final chunk in chunks) {
       encryptedFrames.add(await _cipher.encrypt(chunk));
@@ -111,10 +126,15 @@ final class HandshakeResult {
 Future<HandshakeResult> performInitiatorHandshake({
   required BinaryTransportChannel transport,
   required NoiseCipherState cipher,
+  required MessageCompressor compressor,
   FramingConfig? framingConfig,
   Uint8List? initialPayload,
 }) async {
-  final session = NoiseSession(cipher: cipher, framingConfig: framingConfig);
+  final session = NoiseSession(
+    cipher: cipher,
+    compressor: compressor,
+    framingConfig: framingConfig,
+  );
   final firstMessage = await session.writeHandshakeMessage(initialPayload);
   await transport.sendBytes(firstMessage);
 
@@ -132,10 +152,15 @@ Future<HandshakeResult> performInitiatorHandshake({
 Future<HandshakeResult> performResponderHandshake({
   required BinaryTransportChannel transport,
   required NoiseCipherState cipher,
+  required MessageCompressor compressor,
   FramingConfig? framingConfig,
   Uint8List? responsePayload,
 }) async {
-  final session = NoiseSession(cipher: cipher, framingConfig: framingConfig);
+  final session = NoiseSession(
+    cipher: cipher,
+    compressor: compressor,
+    framingConfig: framingConfig,
+  );
   final initialMessage = await _receiveHandshakeFrame(
     transport,
     'peer closed before sending Noise handshake message',

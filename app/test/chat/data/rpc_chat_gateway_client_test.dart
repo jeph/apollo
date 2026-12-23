@@ -5,6 +5,7 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
+import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
@@ -46,6 +47,7 @@ void main() {
             (uri) async => throw RpcTransportException('Failed to reach $uri'),
           ),
           cipherFactory: CryptographyNoiseCipherFactory(),
+          compressor: const ZlibMessageCompressor(),
           rpcClientFactory: const JsonRpcClientFactory(),
         ),
       );
@@ -81,6 +83,7 @@ void main() {
             ),
           ),
           cipherFactory: CryptographyNoiseCipherFactory(),
+          compressor: const ZlibMessageCompressor(),
           rpcClientFactory: const JsonRpcClientFactory(),
         ),
       );
@@ -115,6 +118,7 @@ void main() {
                 return clientChannel;
               }),
               cipherFactory: CryptographyNoiseCipherFactory(),
+              compressor: const ZlibMessageCompressor(),
               rpcClientFactory: const JsonRpcClientFactory(),
             ),
           );

@@ -11,6 +11,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
+import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
@@ -91,6 +92,7 @@ Future<({json_rpc_2.Peer peer, Future<void> done})> _startFakeNoiseRpcServer({
   final handshake = await performResponderHandshake(
     transport: transport,
     cipher: responderCipher,
+    compressor: const ZlibMessageCompressor(),
   );
   final peer = json_rpc_2.Peer(NoiseStringStreamChannel(handshake.channel));
   registerHandlers(peer);
@@ -126,6 +128,7 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
     connectionService: GatewayConnectionService(
       connector: _ServerConnector(serve),
       cipherFactory: CryptographyNoiseCipherFactory(),
+      compressor: const ZlibMessageCompressor(),
       rpcClientFactory: const JsonRpcClientFactory(),
     ),
   );
@@ -1118,6 +1121,7 @@ void main() {
         connectionService: GatewayConnectionService(
           connector: connector,
           cipherFactory: CryptographyNoiseCipherFactory(),
+          compressor: const ZlibMessageCompressor(),
           rpcClientFactory: const JsonRpcClientFactory(),
         ),
       );
@@ -1540,6 +1544,7 @@ void main() {
         final service = GatewayConnectionService(
           connector: connector,
           cipherFactory: CryptographyNoiseCipherFactory(),
+          compressor: const ZlibMessageCompressor(),
           rpcClientFactory: const JsonRpcClientFactory(),
         );
 
@@ -1648,6 +1653,7 @@ void main() {
       final service = GatewayConnectionService(
         connector: _FakeConnector(clientTransport),
         cipherFactory: CryptographyNoiseCipherFactory(),
+        compressor: const ZlibMessageCompressor(),
         rpcClientFactory: const JsonRpcClientFactory(),
       );
 
@@ -1825,6 +1831,7 @@ void main() {
       final service = GatewayConnectionService(
         connector: _FakeConnector(clientTransport),
         cipherFactory: CryptographyNoiseCipherFactory(),
+        compressor: const ZlibMessageCompressor(),
         rpcClientFactory: const JsonRpcClientFactory(),
       );
 
@@ -1905,6 +1912,7 @@ void main() {
       final service = GatewayConnectionService(
         connector: _FakeConnector(clientTransport),
         cipherFactory: CryptographyNoiseCipherFactory(),
+        compressor: const ZlibMessageCompressor(),
         rpcClientFactory: const JsonRpcClientFactory(),
       );
 
@@ -2018,6 +2026,7 @@ void main() {
       final service = GatewayConnectionService(
         connector: _FakeConnector(clientTransport),
         cipherFactory: CryptographyNoiseCipherFactory(),
+        compressor: const ZlibMessageCompressor(),
         rpcClientFactory: const JsonRpcClientFactory(),
       );
       final connected = await service.connectAndNegotiate(
@@ -2196,6 +2205,7 @@ void main() {
       final service = GatewayConnectionService(
         connector: connector,
         cipherFactory: CryptographyNoiseCipherFactory(),
+        compressor: const ZlibMessageCompressor(),
         rpcClientFactory: const JsonRpcClientFactory(),
       );
 
@@ -2363,6 +2373,7 @@ void main() {
       final service = GatewayConnectionService(
         connector: connector,
         cipherFactory: CryptographyNoiseCipherFactory(),
+        compressor: const ZlibMessageCompressor(),
         rpcClientFactory: const JsonRpcClientFactory(),
       );
       final connected = await service.connectAndNegotiate(
@@ -2594,6 +2605,7 @@ void main() {
       final service = GatewayConnectionService(
         connector: _FakeConnector(clientTransport),
         cipherFactory: CryptographyNoiseCipherFactory(),
+        compressor: const ZlibMessageCompressor(),
         rpcClientFactory: const JsonRpcClientFactory(),
       );
 
