@@ -35,6 +35,7 @@ class ApolloMarkdownBody extends StatelessWidget {
   final ApolloCodeHighlighter? highlighter;
 
   static const _blockSpacing = 10.0;
+  static const paragraphPadding = EdgeInsets.only(bottom: 8);
 
   @override
   Widget build(BuildContext context) {
@@ -225,7 +226,7 @@ class _MarkdownSection extends StatelessWidget {
 
     return MarkdownStyleSheet(
       p: body,
-      pPadding: const EdgeInsets.only(bottom: 8),
+      pPadding: ApolloMarkdownBody.paragraphPadding,
       a: body.copyWith(
         color: colors.accent,
         decoration: TextDecoration.underline,

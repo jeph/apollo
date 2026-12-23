@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/voice_playback.dart';
+import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:material_ui/material_ui.dart';
 
 class VoiceMemo extends StatefulWidget {
@@ -159,7 +160,7 @@ class _VoiceMemoState extends State<VoiceMemo> with WidgetsBindingObserver {
       ),
       const SizedBox(width: 12),
       Text(
-        track == null ? '–:––' : _clock(time),
+        track == null ? '–:––' : formatVoiceDuration(time),
         style: ApolloTypography.message(colors).copyWith(
           color: colors.ink2,
           fontSize: 16,
@@ -208,11 +209,6 @@ class _VoiceMemoState extends State<VoiceMemo> with WidgetsBindingObserver {
       ),
     );
   }
-}
-
-String _clock(Duration time) {
-  final seconds = time.inSeconds.remainder(60).toString().padLeft(2, '0');
-  return '${time.inMinutes}:$seconds';
 }
 
 class _Waveform extends StatelessWidget {

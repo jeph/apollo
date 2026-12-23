@@ -18,40 +18,12 @@ import '../../support/speech_fakes.dart';
 
 const AssistantOrb _orb = (centerX: 540.0, centerY: 1900.0, diameter: 220.0);
 
-final class _FakeRecorder implements VoiceRecorder, VoiceRecording {
-  final clip = OutgoingAttachment(
-    name: voiceMemoName(DateTime.utc(2026, 12, 22)),
-    mimeType: voiceMemoMimeType,
-    bytes: Uint8List.fromList([1, 2, 3]),
-  );
-  MicrophoneAccess access = MicrophoneAccess.enabled;
-  int discarded = 0;
-  Future<void>? saving;
-
-  @override
-  Future<({VoiceRecording? recording, MicrophoneAccess access})> start() async {
-    return (
-      recording: access == MicrophoneAccess.enabled ? this : null,
-      access: access,
-    );
-  }
-
-  @override
-  Future<OutgoingAttachment> finish() async {
-    await saving;
-    return clip;
-  }
-
-  @override
-  Future<void> cancel() async => discarded++;
-}
-
 void main() {
   late TestChatStack stack;
   late FakeAssistantPlatform platform;
   late FakeSpeechInput input;
   late FakeSpeechOutput output;
-  late _FakeRecorder recorder;
+  late FakeVoiceRecorder recorder;
   late MemoryAssistantPreferencesRepository preferences;
   late AssistantController assistant;
   late int lastMessageId;
@@ -71,7 +43,7 @@ void main() {
     platform = FakeAssistantPlatform();
     input = FakeSpeechInput();
     output = FakeSpeechOutput();
-    recorder = _FakeRecorder();
+    recorder = FakeVoiceRecorder();
     preferences = MemoryAssistantPreferencesRepository();
     lastMessageId = 0;
     assistant = AssistantController(

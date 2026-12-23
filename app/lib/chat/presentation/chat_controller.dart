@@ -966,8 +966,8 @@ final class ChatController extends ChangeNotifier {
       if (origin._isNew && history != null && history.isEmpty) {
         history.add(ChatPage._());
       }
-      final thread = ChatPage._(conversationId: enqueued.conversationId);
-      if (origin.submittingText.value != null) thread._restoreDraft(origin);
+      final thread = ChatPage._(conversationId: enqueued.conversationId)
+        .._restoreDraft(origin);
       _show(thread, reconcileOnOpen: false);
     }
     return true;

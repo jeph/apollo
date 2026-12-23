@@ -29,6 +29,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+typedef SpokenText = ({int messageId, String text, int start, int end});
+
 class ConversationScreen extends StatefulWidget {
   const new({
     required this.conversation,
@@ -62,12 +64,17 @@ class ConversationScreen extends StatefulWidget {
     this.onBottomChanged,
     this.focus,
     this.isLocatingFocus = false,
+    this.controls,
+    this.onReconnect,
+    this.spokenReply,
     super.key,
   });
 
   factory fromController({
     required ChatController controller,
     required VoidCallback? onOpenMenu,
+    Widget? controls,
+    SpokenText? spokenReply,
   }) {
     final card = controller.activeInboxCard;
     final page = controller.page;
@@ -106,6 +113,9 @@ class ConversationScreen extends StatefulWidget {
       onTakeQueuedMessage: controller.takeQueuedMessage,
       focus: controller.focus,
       isLocatingFocus: controller.isLocatingFocus,
+      controls: controls,
+      onReconnect: controls == null ? null : controller.reconnectNow,
+      spokenReply: spokenReply,
     );
   }
 
@@ -141,6 +151,12 @@ class ConversationScreen extends StatefulWidget {
   final MessageFocus? focus;
   final bool isLocatingFocus;
 
+  /// Replaces the composer. The conversation is then only as tall as its
+  /// messages instead of filling the space it gets.
+  final Widget? controls;
+  final Future<void> Function()? onReconnect;
+  final SpokenText? spokenReply;
+
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
 }
@@ -160,6 +176,8 @@ class _ConversationScreenState extends State<ConversationScreen>
   late final AnimationController _focusFade;
 
   bool get _inOverlay => widget.onOpenMenu == null;
+
+  bool get _fitsContent => widget.controls != null;
 
   _RenderTopAlignedSliver? get _timeline =>
       _timelineKey.currentContext?.findRenderObject()
@@ -223,7 +241,22 @@ class _ConversationScreenState extends State<ConversationScreen>
       }
       return;
     }
+    if (_fitsContent && _askedSince(oldWidget)) {
+      _scheduleScrollToBottom();
+      return;
+    }
     if (!_isAtBottom()) _list?.keepReadingPosition();
+  }
+
+  bool _askedSince(ConversationScreen oldWidget) {
+    final last = widget.timeline.lastOrNull;
+    return last?.stableKey != oldWidget.timeline.lastOrNull?.stableKey &&
+        switch (last) {
+          OutboxMessageEntry() => true,
+          PersistedMessageEntry(:final message) =>
+            message.role == ChatMessageRole.user,
+          null => false,
+        };
   }
 
   double _streamingOffset() {
@@ -365,6 +398,13 @@ class _ConversationScreenState extends State<ConversationScreen>
     );
   }
 
+  SpokenText? _spokenIn(ChatTimelineEntry entry) => switch (entry) {
+    PersistedMessageEntry(:final message)
+        when message.localId == widget.spokenReply?.messageId =>
+      widget.spokenReply,
+    _ => null,
+  };
+
   Widget _buildRow(_ConversationListRow row) {
     return switch (row) {
       _OlderHistoryRow() => const _OlderHistoryLoadingIndicator(),
@@ -399,7 +439,8 @@ class _ConversationScreenState extends State<ConversationScreen>
         key: _MessageKey(row.entry.stableKey, row.fromEnd),
         entry: row.entry,
         isFirst: row.isFirst,
-        showDaySeparator: row.showDaySeparator,
+        showDaySeparator: row.showDaySeparator && !_fitsContent,
+        spokenReply: _spokenIn(row.entry),
         onRetryOutboxMessage: widget.connectionSnapshot.isRelayUnreachable
             ? null
             : widget.onRetryOutboxMessage,
@@ -471,7 +512,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     final onOpenMenu = widget.onOpenMenu;
     if (onOpenMenu == null) {
       return Padding(
-        padding: const EdgeInsets.only(top: 16),
+        padding: EdgeInsets.only(top: _fitsContent ? 0 : 16),
         child: _buildBody(rows),
       );
     }
@@ -501,33 +542,52 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 
   Widget _buildBody(_ConversationRows rows, {bool compactInput = false}) {
+    final onReconnect = widget.onReconnect;
     return Column(
+      mainAxisSize: _columnSize,
       children: [
         ChatColumn(
           child: ChatConnectionBanner(
             snapshot: widget.connectionSnapshot,
             now: widget.now,
+            onRetry: onReconnect == null
+                ? null
+                : () => unawaited(onReconnect()),
           ),
         ),
-        Expanded(child: _buildThread(rows, compactInput: compactInput)),
+        Flexible(
+          fit: _threadFit,
+          child: _buildThread(rows, compactInput: compactInput),
+        ),
       ],
     );
   }
+
+  MainAxisSize get _columnSize =>
+      _fitsContent ? MainAxisSize.min : MainAxisSize.max;
+
+  FlexFit get _threadFit => _fitsContent ? FlexFit.loose : FlexFit.tight;
 
   Widget _buildThread(_ConversationRows rows, {required bool compactInput}) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
         final sidebar = SidebarLayout.maybeOf(context);
+        final withThread =
+            availableHeight - math.min(48.0, availableHeight * 0.25);
         final maxPanelHeight = compactInput
             ? availableHeight
+            : _fitsContent
+            ? withThread
             : math.min<double>(
-                availableHeight - math.min(48.0, availableHeight * 0.25),
+                withThread,
                 math.max<double>(availableHeight * 0.72, 380),
               );
         return Column(
+          mainAxisSize: _columnSize,
           children: [
-            Expanded(
+            Flexible(
+              fit: _threadFit,
               child: _buildTimeline(
                 rows,
                 sidebar == null
@@ -565,9 +625,11 @@ class _ConversationScreenState extends State<ConversationScreen>
       key: listKey,
       controller: _scrollController,
       reverse: true,
+      shrinkWrap: _fitsContent,
       slivers: [
         _TopAlignedSliver(
           key: _timelineKey,
+          fillsViewport: !_fitsContent,
           sliver: SliverPadding(
             padding: EdgeInsets.fromLTRB(inset, _inOverlay ? 0 : 10, inset, 16),
             sliver: _HistoryList(
@@ -613,13 +675,16 @@ class _ConversationScreenState extends State<ConversationScreen>
       child: Stack(
         alignment: Alignment.bottomCenter,
         children: [
-          Positioned.fill(
-            child: SidebarReflow(
-              sidebarOpen: sidebarOpen,
-              width: width,
-              child: list,
+          if (_fitsContent)
+            list
+          else
+            Positioned.fill(
+              child: SidebarReflow(
+                sidebarOpen: sidebarOpen,
+                width: width,
+                child: list,
+              ),
             ),
-          ),
           Positioned(
             bottom: 10,
             child: ValueListenableBuilder(
@@ -638,28 +703,36 @@ class _ConversationScreenState extends State<ConversationScreen>
     final prompt = widget.activePrompt ?? _interruptedPrompt;
     final onRespond = widget.onRespondToPrompt;
     final showPrompt = widget.activePrompt != null && onRespond != null;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Visibility(
-          visible: !showPrompt,
-          maintainState: true,
-          child: _buildComposer(maxHeight),
-        ),
-        if (prompt != null && onRespond != null)
-          Visibility(
-            visible: showPrompt,
-            maintainState: true,
-            child: PromptPanel(
-              prompt: prompt,
-              connectionSnapshot: widget.connectionSnapshot,
-              isSubmitting: widget.isRespondingToPrompt,
-              errorText: widget.promptError,
-              maxHeight: maxHeight,
-              onRespond: onRespond,
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!_fitsContent)
+            Visibility(
+              visible: !showPrompt,
+              maintainState: true,
+              child: _buildComposer(maxHeight),
             ),
-          ),
-      ],
+          if (prompt != null && onRespond != null)
+            Flexible(
+              child: Visibility(
+                visible: showPrompt,
+                maintainState: true,
+                child: PromptPanel(
+                  prompt: prompt,
+                  connectionSnapshot: widget.connectionSnapshot,
+                  isSubmitting: widget.isRespondingToPrompt,
+                  errorText: widget.promptError,
+                  maxHeight: maxHeight,
+                  onRespond: onRespond,
+                ),
+              ),
+            ),
+          if (widget.controls case final controls?)
+            Flexible(flex: showPrompt ? 0 : 1, child: controls),
+        ],
+      ),
     );
   }
 
@@ -802,14 +875,20 @@ typedef _ReadingPosition = ({
 });
 
 class _TopAlignedSliver extends SingleChildRenderObjectWidget {
-  const new({required Widget sliver, super.key}) : super(child: sliver);
+  const new({required this.fillsViewport, required Widget sliver, super.key})
+    : super(child: sliver);
+
+  final bool fillsViewport;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderTopAlignedSliver();
+      _RenderTopAlignedSliver(fillsViewport: fillsViewport);
 }
 
 class _RenderTopAlignedSliver extends RenderProxySliver {
+  new({required this.fillsViewport});
+
+  final bool fillsViewport;
   double _activityDelta = 0;
 
   void adjustForActivity(double heightChange) {
@@ -838,7 +917,7 @@ class _RenderTopAlignedSliver extends RenderProxySliver {
     }
     final slack =
         constraints.viewportMainAxisExtent - childGeometry.scrollExtent;
-    if (slack <= 0) {
+    if (!fillsViewport || slack <= 0) {
       geometry = childGeometry;
       return;
     }
@@ -1298,6 +1377,7 @@ class _TimelineItem extends StatefulWidget {
     required this.entry,
     required this.isFirst,
     required this.showDaySeparator,
+    this.spokenReply,
     this.onRetryOutboxMessage,
     this.onTapLink,
     this.highlight,
@@ -1308,6 +1388,7 @@ class _TimelineItem extends StatefulWidget {
   final bool isFirst;
   final bool showDaySeparator;
   final Animation<double>? highlight;
+  final SpokenText? spokenReply;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final ApolloMarkdownLinkHandler? onTapLink;
 
@@ -1323,10 +1404,12 @@ class _TimelineItemState extends State<_TimelineItem> {
     final cached = _content;
     if (cached == null ||
         cached.entry != widget.entry ||
+        cached.spokenReply != widget.spokenReply ||
         cached.onRetryOutboxMessage != widget.onRetryOutboxMessage ||
         cached.onTapLink != widget.onTapLink) {
       _content = _TimelineEntryWidget(
         entry: widget.entry,
+        spokenReply: widget.spokenReply,
         onRetryOutboxMessage: widget.onRetryOutboxMessage,
         onTapLink: widget.onTapLink,
       );
@@ -1393,9 +1476,15 @@ class _FocusHighlightPainter extends CustomPainter {
 }
 
 class _TimelineEntryWidget extends StatelessWidget {
-  const new({required this.entry, this.onRetryOutboxMessage, this.onTapLink});
+  const new({
+    required this.entry,
+    this.spokenReply,
+    this.onRetryOutboxMessage,
+    this.onTapLink,
+  });
 
   final ChatTimelineEntry entry;
+  final SpokenText? spokenReply;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final ApolloMarkdownLinkHandler? onTapLink;
 
@@ -1404,6 +1493,7 @@ class _TimelineEntryWidget extends StatelessWidget {
     return switch (entry) {
       PersistedMessageEntry(:final message) => _PersistedMessageBlock(
         message: message,
+        spokenReply: spokenReply,
         onTapLink: onTapLink,
       ),
       OutboxMessageEntry(:final outboxMessage) => _UserMessageBubble(
@@ -1423,12 +1513,17 @@ class _TimelineEntryWidget extends StatelessWidget {
 }
 
 class _PersistedMessageBlock extends StatelessWidget {
-  const new({required this.message, this.onTapLink});
+  const new({required this.message, this.spokenReply, this.onTapLink});
 
   final ChatMessage message;
+  final SpokenText? spokenReply;
   final ApolloMarkdownLinkHandler? onTapLink;
 
   Widget _reply() {
+    if (spokenReply case SpokenText(:final text, :final end)
+        when end > 0 && text == message.content) {
+      return _ReplyReadAloud(text: text, end: end);
+    }
     final body = ApolloMarkdownBody(
       data: message.content,
       onTapLink: onTapLink,
@@ -1477,6 +1572,33 @@ class _PersistedMessageBlock extends StatelessWidget {
         ],
       ),
     };
+  }
+}
+
+class _ReplyReadAloud extends StatelessWidget {
+  const new({required this.text, required this.end});
+
+  final String text;
+  final int end;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ApolloTypography.message(context.apolloColors);
+    return Padding(
+      padding: ApolloMarkdownBody.paragraphPadding,
+      child: Text.rich(
+        TextSpan(
+          text: text.substring(0, end),
+          children: [
+            TextSpan(
+              text: text.substring(end),
+              style: TextStyle(color: style.color!.withValues(alpha: 0.5)),
+            ),
+          ],
+        ),
+        style: style,
+      ),
+    );
   }
 }
 

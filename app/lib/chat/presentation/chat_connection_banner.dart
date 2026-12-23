@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -8,10 +9,16 @@ import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ChatConnectionBanner extends StatelessWidget {
-  const new({required this.snapshot, required this.now, super.key});
+  const new({
+    required this.snapshot,
+    required this.now,
+    this.onRetry,
+    super.key,
+  });
 
   final ChatConnectionSnapshot snapshot;
   final DateTime? now;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -19,15 +26,16 @@ class ChatConnectionBanner extends StatelessWidget {
         snapshot.state != ChatGatewayConnectionState.connecting) {
       return const SizedBox.shrink();
     }
-    return _ConnectionNotice(snapshot: snapshot, now: now);
+    return _ConnectionNotice(snapshot: snapshot, now: now, onRetry: onRetry);
   }
 }
 
 class _ConnectionNotice extends StatefulWidget {
-  const new({required this.snapshot, required this.now});
+  const new({required this.snapshot, required this.now, required this.onRetry});
 
   final ChatConnectionSnapshot snapshot;
   final DateTime? now;
+  final VoidCallback? onRetry;
 
   @override
   State<_ConnectionNotice> createState() => _ConnectionNoticeState();
@@ -99,7 +107,19 @@ class _ConnectionNoticeState extends State<_ConnectionNotice> {
                           : 'Hermes is out of reach',
                       style: label,
                     ),
-                    if (snapshot.disconnectedSince case final since?)
+                    if (widget.onRetry case final retry?)
+                      ApolloInkWell(
+                        onTap: retry,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Text(
+                            'Try again',
+                            style: label.copyWith(color: colors.ink),
+                          ),
+                        ),
+                      )
+                    else if (snapshot.disconnectedSince case final since?)
                       Text(
                         'Since ${formatClockTime(since.toLocal())}',
                         style: ApolloTypography.barSubtitle(colors)

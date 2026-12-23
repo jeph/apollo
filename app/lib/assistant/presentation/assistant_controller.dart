@@ -175,6 +175,8 @@ final class AssistantController extends ChangeNotifier {
     _speech = _input.listen().listen(_onListenEvent, onDone: _rest);
   }
 
+  void stopTalking() => _rest();
+
   void startTyping() {
     _silence();
     _problem = null;
@@ -186,6 +188,13 @@ final class AssistantController extends ChangeNotifier {
     String text, {
     List<OutgoingAttachment> attachments = const [],
   }) => _send(_ask(aloud: false), text, attachments);
+
+  Future<void> close() => _request(_platform.close);
+
+  void startNewChat() {
+    _showChat(_createChat());
+    unawaited(talk());
+  }
 
   void openConversation(String id) {
     if (_chat.activeConversationId == id) return;
@@ -223,7 +232,7 @@ final class AssistantController extends ChangeNotifier {
         _problem = null;
         _rest();
       case AssistantTapped():
-        if (_isOpen) _tap();
+        if (_isOpen) tap();
       case AssistantDismissed():
         _showChat(_createChat());
         _changed();
@@ -234,8 +243,7 @@ final class AssistantController extends ChangeNotifier {
     _isOpen = true;
     unawaited(_loadPreferences());
     if (!resume) {
-      _showChat(_createChat());
-      unawaited(talk());
+      startNewChat();
       return;
     }
     _isTyping = _chat.page.draft.isNotEmpty;
@@ -243,11 +251,19 @@ final class AssistantController extends ChangeNotifier {
     _update();
   }
 
+  Future<void> _request(Future<void> Function() action) async {
+    try {
+      await action();
+    } on AssistantFailure {
+      return;
+    }
+  }
+
   Future<void> _loadPreferences() async {
     _readAloud = (await _preferences.load()).readAloud;
   }
 
-  void _tap() {
+  void tap() {
     switch (mood) {
       case AssistantMood.listening:
         unawaited(_finishTalking());

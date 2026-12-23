@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/voice_recorder.dart';
 
 typedef AssistantRender = ({
   AssistantMood mood,
@@ -107,4 +109,32 @@ final class MemoryAssistantPreferencesRepository
   Future<void> save(AssistantPreferences preferences) async {
     stored = preferences;
   }
+}
+
+final class FakeVoiceRecorder implements VoiceRecorder, VoiceRecording {
+  final clip = OutgoingAttachment(
+    name: voiceMemoName(DateTime.utc(2026, 12, 22)),
+    mimeType: voiceMemoMimeType,
+    bytes: Uint8List.fromList([1, 2, 3]),
+  );
+  MicrophoneAccess access = MicrophoneAccess.enabled;
+  int discarded = 0;
+  Future<void>? saving;
+
+  @override
+  Future<({VoiceRecording? recording, MicrophoneAccess access})> start() async {
+    return (
+      recording: access == MicrophoneAccess.enabled ? this : null,
+      access: access,
+    );
+  }
+
+  @override
+  Future<OutgoingAttachment> finish() async {
+    await saving;
+    return clip;
+  }
+
+  @override
+  Future<void> cancel() async => discarded++;
 }

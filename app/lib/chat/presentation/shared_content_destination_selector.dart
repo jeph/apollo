@@ -6,6 +6,20 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Returns the chosen conversation id, an empty string for a new chat, or null
+/// when dismissed.
+Future<String?> pickConversation(
+  BuildContext context,
+  ChatController controller, {
+  required String title,
+}) => showModalBottomSheet<String>(
+  context: context,
+  useSafeArea: true,
+  isScrollControlled: true,
+  backgroundColor: context.apolloColors.bg,
+  builder: (_) => _Picker(controller: controller, title: title),
+);
+
 class ShareDestinationButton extends StatelessWidget {
   const new({
     required this.share,
@@ -20,12 +34,10 @@ class ShareDestinationButton extends StatelessWidget {
   Future<void> _choose(BuildContext context) async {
     final controller = share.controller;
     final page = controller.page;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      backgroundColor: context.apolloColors.bg,
-      builder: (context) => _Picker(controller: controller),
+    final choice = await pickConversation(
+      context,
+      controller,
+      title: 'Send to',
     );
     if (choice == null || !context.mounted || page.share != share) return;
     final error = controller.moveShare(page, choice.isEmpty ? null : choice);
@@ -77,8 +89,9 @@ class ShareDestinationButton extends StatelessWidget {
 }
 
 class _Picker extends StatefulWidget {
-  const new({required this.controller});
+  const new({required this.controller, required this.title});
   final ChatController controller;
+  final String title;
   @override
   State<_Picker> createState() => _PickerState();
 }
@@ -143,10 +156,13 @@ class _PickerState extends State<_Picker> {
         Row(
           children: [
             const SizedBox(width: 8),
-            const Expanded(
+            Expanded(
               child: Text(
-                'Send to',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                widget.title,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             IconButton(

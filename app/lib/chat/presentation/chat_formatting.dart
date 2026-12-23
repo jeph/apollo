@@ -171,6 +171,11 @@ String formatClockTime(DateTime localTime) {
   return '$hour12:$minute $period';
 }
 
+String formatVoiceDuration(Duration time) {
+  final seconds = time.inSeconds.remainder(60).toString().padLeft(2, '0');
+  return '${time.inMinutes}:$seconds';
+}
+
 bool isSameLocalDay(DateTime a, DateTime b) {
   final localA = a.toLocal();
   final localB = b.toLocal();

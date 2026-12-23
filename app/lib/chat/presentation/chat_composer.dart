@@ -60,6 +60,7 @@ class ChatComposer extends StatefulWidget {
     this.pendingMessages = const [],
     this.onTakeQueuedMessage,
     this.errorText,
+    this.onTalk,
     this.autofocus = false,
     super.key,
   });
@@ -74,6 +75,9 @@ class ChatComposer extends StatefulWidget {
   final List<PendingChatMessage> pendingMessages;
   final TakeQueuedMessage? onTakeQueuedMessage;
   final String? errorText;
+
+  /// Offers talking instead of attachments and recorded voice messages.
+  final VoidCallback? onTalk;
   final bool autofocus;
 
   @override
@@ -470,6 +474,24 @@ class _ChatComposerState extends State<ChatComposer> {
     );
   }
 
+  Widget _attachmentControl(BuildContext context) => SizedBox.square(
+    dimension: 40,
+    child: _picking
+        ? const Padding(
+            padding: EdgeInsets.all(10),
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : AttachmentButton(
+            enabled: _canAttach,
+            allowScreenshot:
+                context
+                    .dependOnInheritedWidgetOfExactType<ChatDraftScope>()
+                    ?.allowScreenshot ??
+                false,
+            onSelected: _pick,
+          ),
+  );
+
   Widget _buildInput(BuildContext context, double maxHeight) {
     final colors = context.apolloColors;
     final canStop =
@@ -485,24 +507,8 @@ class _ChatComposerState extends State<ChatComposer> {
     final input = Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        SizedBox.square(
-          dimension: 40,
-          child: _picking
-              ? const Padding(
-                  padding: EdgeInsets.all(10),
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : AttachmentButton(
-                  enabled: _canAttach,
-                  allowScreenshot:
-                      context
-                          .dependOnInheritedWidgetOfExactType<ChatDraftScope>()
-                          ?.allowScreenshot ??
-                      false,
-                  onSelected: _pick,
-                ),
-        ),
-        const SizedBox(width: 6),
+        if (widget.onTalk == null) _attachmentControl(context),
+        SizedBox(width: widget.onTalk == null ? 6 : 10),
         Expanded(
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
@@ -546,6 +552,12 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
         ),
         const SizedBox(width: 10),
+        if (widget.onTalk case final talk? when _hasDraft || widget.isWorking)
+          IconButton(
+            tooltip: 'Talk',
+            onPressed: talk,
+            icon: const Icon(Icons.mic_none_rounded, size: 22),
+          ),
         if (_hasDraft)
           _SendButton(
             enabled: _canSend,
@@ -555,6 +567,12 @@ class _ChatComposerState extends State<ChatComposer> {
           _StopButton(
             enabled: canStop,
             onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
+          )
+        else if (widget.onTalk case final talk?)
+          IconButton.filled(
+            tooltip: 'Talk',
+            onPressed: talk,
+            icon: const Icon(Icons.mic_none_rounded, size: 22),
           )
         else
           VoiceButton(
