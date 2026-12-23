@@ -22,24 +22,24 @@ void main() {
       sent.clear();
     });
 
-    test('should offer the screen of the open overlay chat', () async {
-      visibility.overlay('trip', expanded: true, canShowScreen: true);
+    test('should offer the screen of the open assistant chat', () async {
+      visibility.assistant('trip', open: true, canShowScreen: true);
       await pumpEventQueue();
 
       expect(sent, [(conversationId: 'trip', canShowScreen: true)]);
     });
 
     test('should keep the screen private unless it is offered', () async {
-      visibility.overlay('trip', expanded: true);
+      visibility.assistant('trip', open: true);
       await pumpEventQueue();
 
       expect(sent, [(conversationId: 'trip', canShowScreen: false)]);
     });
 
-    test('should withdraw the screen when the overlay closes', () async {
-      visibility.overlay('trip', expanded: true, canShowScreen: true);
+    test('should withdraw the screen when the assistant closes', () async {
+      visibility.assistant('trip', open: true, canShowScreen: true);
       await pumpEventQueue();
-      visibility.overlay('trip', expanded: false, canShowScreen: true);
+      visibility.assistant('trip', open: false, canShowScreen: true);
       await pumpEventQueue();
 
       expect(sent, [
@@ -49,9 +49,9 @@ void main() {
     });
 
     test('should withdraw the screen when the chat changes', () async {
-      visibility.overlay('trip', expanded: true, canShowScreen: true);
+      visibility.assistant('trip', open: true, canShowScreen: true);
       await pumpEventQueue();
-      visibility.overlay('train', expanded: true);
+      visibility.assistant('train', open: true);
       await pumpEventQueue();
 
       expect(sent, [
@@ -61,9 +61,9 @@ void main() {
     });
 
     test('should withdraw the screen when the setting turns off', () async {
-      visibility.overlay('trip', expanded: true, canShowScreen: true);
+      visibility.assistant('trip', open: true, canShowScreen: true);
       await pumpEventQueue();
-      visibility.overlay('trip', expanded: true);
+      visibility.assistant('trip', open: true);
       await pumpEventQueue();
 
       expect(sent, [
@@ -73,7 +73,7 @@ void main() {
     });
 
     test('should withdraw the screen when Apollo is hidden', () async {
-      visibility.overlay('trip', expanded: true, canShowScreen: true);
+      visibility.assistant('trip', open: true, canShowScreen: true);
       await pumpEventQueue();
       visibility.primary('main', foreground: false);
       await pumpEventQueue();
@@ -84,8 +84,24 @@ void main() {
       ]);
     });
 
+    test('should show the assistant chat over an expanded bubble', () async {
+      visibility
+        ..overlay('train', expanded: true)
+        ..assistant('trip', open: true);
+      await pumpEventQueue();
+      visibility.overlay('ferry', expanded: true);
+      await pumpEventQueue();
+      visibility.assistant('trip', open: false);
+      await pumpEventQueue();
+
+      expect(sent, [
+        (conversationId: 'trip', canShowScreen: false),
+        (conversationId: 'ferry', canShowScreen: false),
+      ]);
+    });
+
     test('should not offer the screen before a chat exists', () async {
-      visibility.overlay(null, expanded: true, canShowScreen: true);
+      visibility.assistant(null, open: true, canShowScreen: true);
       await pumpEventQueue();
 
       expect(sent.where((update) => update.canShowScreen), isEmpty);

@@ -1,0 +1,344 @@
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_sheet.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/notifications/presentation/in_app_banner.dart';
+import 'package:apollo/overlay/data/android_bubbles.dart';
+import 'package:apollo/overlay/presentation/bubble_controller.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/appearance_fakes.dart';
+import '../../support/assistant_fakes.dart';
+import '../../support/chat_fakes.dart';
+import '../../support/chat_widget_helpers.dart';
+import '../../support/pairing_fakes.dart';
+import '../../support/speech_fakes.dart';
+
+void main() {
+  const channel = MethodChannel('apollo/bubbles');
+  const answered = 'Get off at Portas do Sol.';
+  late TestChatStack stack;
+  late FakeAssistantPlatform platform;
+  late AssistantController assistant;
+  late BubbleController bubbles;
+  late bool expanded;
+
+  final sheet = find.byType(AssistantSheet);
+  final input = find.byKey(const ValueKey('chat-composer-input'));
+
+  setUp(usePhoneSize);
+  setUp(() async {
+    expanded = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          return {'enabled': true, 'expanded': expanded};
+        });
+    stack = await TestChatStack.open();
+    platform = FakeAssistantPlatform();
+    bubbles = BubbleController(const AndroidBubbles(channel));
+    await bubbles.initialize();
+    assistant = AssistantController(
+      createChat: stack.controller.createView,
+      platform: platform,
+      input: FakeSpeechInput(),
+      output: FakeSpeechOutput(),
+      recorder: FakeVoiceRecorder(),
+      preferences: MemoryAssistantPreferencesRepository(),
+      isPaired: () => true,
+    );
+    await assistant.initialize();
+  });
+  tearDown(() async {
+    assistant.dispose();
+    bubbles.dispose();
+    await pumpEventQueue();
+    await stack.dispose();
+  });
+
+  Future<void> settle(WidgetTester tester) =>
+      settleLiveStreams(tester, settleAnimations: false);
+
+  Future<void> launch(WidgetTester tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final appearance = AppearanceController(
+      repository: MemoryAppearanceRepository(),
+    );
+    addTearDown(appearance.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ApolloTheme.dark(),
+        home: ChatShell(
+          appearanceController: appearance,
+          chatController: stack.controller,
+          gateway: buildTestPairedGateway(),
+          onCheckConnection: () {},
+          onPairDifferentGateway: () {},
+          onUnpair: () {},
+          bubbles: bubbles,
+          assistantController: assistant,
+        ),
+      ),
+    );
+    await settle(tester);
+  }
+
+  Future<void> emit(WidgetTester tester, AssistantEvent event) async {
+    platform.emit(event);
+    await settle(tester);
+  }
+
+  Future<void> openSheet(WidgetTester tester, {bool resume = false}) =>
+      emit(tester, AssistantOpened(resume: resume));
+
+  Future<void> closeSheet(WidgetTester tester) =>
+      emit(tester, const AssistantClosed());
+
+  Future<void> bubble(WidgetTester tester, String method, Object? value) async {
+    if (method == 'visibility') expanded = value == true;
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(MethodCall(method, value)),
+      null,
+    );
+    await settle(tester);
+  }
+
+  Future<void> reply(WidgetTester tester, String text) async {
+    stack.gatewayClient.emitEvent(
+      ChatIncomingMessageEvent(
+        IncomingChatMessage(
+          conversationId: 'trip',
+          serverMessageId: 7,
+          role: ChatMessageRole.assistant,
+          content: text,
+          createdAt: stack.clock.now(),
+        ),
+        eventId: 'reply-7',
+      ),
+    );
+    await settle(tester);
+  }
+
+  Future<void> openTrip(WidgetTester tester) async {
+    await openSheet(tester);
+    assistant.chat.openConversation('trip');
+    await settle(tester);
+  }
+
+  void moveToBackground(WidgetTester tester) {
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+  }
+
+  group('The assistant over the app', () {
+    testWidgets('should hide the app and give it back as it was', (
+      tester,
+    ) async {
+      await launch(tester);
+      await tester.enterText(input, 'Half a thought');
+
+      await openSheet(tester);
+      expect(sheet, findsOneWidget);
+      expect(find.text('Half a thought'), findsNothing);
+
+      await closeSheet(tester);
+      expect(sheet, findsNothing);
+      expect(find.text('Half a thought'), findsOneWidget);
+    });
+
+    testWidgets('should start each gesture without leftover pages', (
+      tester,
+    ) async {
+      await launch(tester);
+      await openSheet(tester);
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('New chat')),
+      );
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsOneWidget);
+
+      await openSheet(tester);
+
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(sheet, findsOneWidget);
+    });
+
+    testWidgets('should be closed by back instead of the app changing page', (
+      tester,
+    ) async {
+      stack.controller.openConversation('trip');
+      await launch(tester);
+      await openSheet(tester);
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+
+      expect(platform.closes, 1);
+      expect(stack.controller.activeConversationId, 'trip');
+    });
+
+    testWidgets('should continue in the app with the chat and the draft', (
+      tester,
+    ) async {
+      await launch(tester);
+      await openTrip(tester);
+      assistant.chat.page.draft = 'And the way back?';
+
+      await tester.tap(find.byTooltip('Open in Apollo'));
+      expect(platform.appOpenings, 1);
+      await closeSheet(tester);
+
+      expect(stack.controller.activeConversationId, 'trip');
+      expect(stack.controller.page.draft, 'And the way back?');
+      expect(assistant.chat.page.draft, isEmpty);
+    });
+
+    testWidgets('should start a new chat in the app when used there', (
+      tester,
+    ) async {
+      stack.controller.openConversation('trip');
+      await launch(tester);
+      final page = MaterialPageRoute<void>(builder: (_) => const Placeholder());
+      tester.state<NavigatorState>(find.byType(Navigator)).push(page);
+      await tester.pumpAndSettle();
+      expect(page.isCurrent, isTrue);
+
+      await emit(tester, const AssistantRequestedInApp());
+      await tester.pumpAndSettle();
+
+      expect(page.isActive, isFalse);
+      expect(sheet, findsNothing);
+      expect(stack.controller.activeConversationId, isNull);
+    });
+  });
+
+  group('The visible chat', () {
+    testWidgets('should be the one in the sheet until it closes', (
+      tester,
+    ) async {
+      stack.controller.openConversation('ferry');
+      await launch(tester);
+      expect(stack.gatewayClient.visibleConversation, 'ferry');
+
+      await openTrip(tester);
+      expect(stack.gatewayClient.visibleConversation, 'trip');
+      expect(stack.gatewayClient.previews, isEmpty);
+      expect(stack.gatewayClient.canShowScreen, isFalse);
+
+      await closeSheet(tester);
+      expect(stack.gatewayClient.visibleConversation, 'ferry');
+    });
+
+    testWidgets('should still follow the bubble panel without the sheet', (
+      tester,
+    ) async {
+      await launch(tester);
+      await bubble(tester, 'visibility', true);
+      await bubble(tester, 'select', 'ferry');
+      expect(stack.gatewayClient.visibleConversation, 'ferry');
+
+      await bubble(tester, 'visibility', false);
+      expect(stack.gatewayClient.visibleConversation, isNull);
+    });
+
+    for (final sheetFirst in [true, false]) {
+      testWidgets('should stay right when the '
+          '${sheetFirst ? 'sheet' : 'bubble panel'} closes first', (
+        tester,
+      ) async {
+        await launch(tester);
+        await bubble(tester, 'visibility', true);
+        await bubble(tester, 'select', 'ferry');
+        await openTrip(tester);
+        expect(stack.gatewayClient.visibleConversation, 'trip');
+
+        if (sheetFirst) {
+          await closeSheet(tester);
+          expect(stack.gatewayClient.visibleConversation, 'ferry');
+          await bubble(tester, 'visibility', false);
+        } else {
+          await bubble(tester, 'visibility', false);
+          expect(stack.gatewayClient.visibleConversation, 'trip');
+          await closeSheet(tester);
+        }
+        expect(stack.gatewayClient.visibleConversation, isNull);
+      });
+    }
+
+    testWidgets('should read a reply seen in the sheet without a banner', (
+      tester,
+    ) async {
+      await launch(tester);
+      await openTrip(tester);
+
+      await reply(tester, answered);
+
+      expect(find.text(answered), findsWidgets);
+      expect(find.byType(InAppBanner), findsNothing);
+      expect(stack.gatewayClient.conversationReads, [
+        (conversationId: 'trip', throughId: 7),
+      ]);
+    });
+  });
+
+  group('The connection in the background', () {
+    testWidgets('should stay while the sheet is open and end afterwards', (
+      tester,
+    ) async {
+      await launch(tester);
+      await openSheet(tester);
+
+      moveToBackground(tester);
+      await settle(tester);
+      expect(stack.delayScheduler.pending, isEmpty);
+
+      await closeSheet(tester);
+      expect(stack.delayScheduler.pending, hasLength(1));
+    });
+
+    testWidgets('should stay until the last question is answered', (
+      tester,
+    ) async {
+      await launch(tester);
+      await openTrip(tester);
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'trip',
+          status: ChatTurnStatus.started,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await settle(tester);
+      moveToBackground(tester);
+      await closeSheet(tester);
+      expect(assistant.needsConnection, isTrue);
+      expect(stack.delayScheduler.pending, isEmpty);
+
+      await reply(tester, answered);
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'trip',
+          status: ChatTurnStatus.finished,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await settle(tester);
+
+      expect(assistant.needsConnection, isFalse);
+      expect(stack.delayScheduler.pending, hasLength(1));
+    });
+  });
+}

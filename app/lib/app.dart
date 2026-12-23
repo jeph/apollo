@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -35,6 +36,7 @@ class ApolloApp extends StatefulWidget {
     this.push,
     this.bubbles,
     this.assistant,
+    this.assistantController,
     this.updates,
     this.windowBuilder,
     this.scannerViewBuilder,
@@ -49,6 +51,7 @@ class ApolloApp extends StatefulWidget {
   final PushService? push;
   final BubbleController? bubbles;
   final AssistantSettingsPorts? assistant;
+  final AssistantController? assistantController;
   final UpdatePlatform? updates;
   final TransitionBuilder? windowBuilder;
   final PairingScannerViewBuilder? scannerViewBuilder;
@@ -166,6 +169,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
         state is PairingSuccess ||
         state is PairingVersionMismatchState) {
       unawaited(widget.bubbles?.disable());
+      widget.assistantController?.unpair();
     }
     _askingPermission = false;
     _checkedDisconnection = false;
@@ -362,6 +366,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
       PairingReady(:final gateway) => ChatShell(
         bubbles: widget.bubbles,
         assistant: widget.assistant,
+        assistantController: widget.assistantController,
         appearanceController: widget.appearanceController,
         chatController: widget.chatController,
         sharedContentReceiver: widget.sharedContentReceiver,

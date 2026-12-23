@@ -7,6 +7,8 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/android_speech.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
+import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/data/dart_chat_delay_scheduler.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
@@ -244,13 +246,6 @@ Future<void> main() async {
   final bubbles = android
       ? BubbleController(const AndroidBubbles(bubbleChannel))
       : null;
-  final assistant = android
-      ? (
-          platform: AndroidAssistant(const MethodChannel('apollo/assistant')),
-          speech: AndroidSpeech(const MethodChannel('apollo/speech')),
-          preferences: SharedPreferencesAssistantPreferences(preferences),
-        )
-      : null;
   final voiceDirectory = isDesktop
       ? getApplicationCacheDirectory
       : getTemporaryDirectory;
@@ -285,8 +280,46 @@ Future<void> main() async {
   );
   await bubbles?.initialize();
 
+  NativeVoiceRecorder recorder({
+    Future<void> Function(bool)? onMicrophoneUse,
+  }) => NativeVoiceRecorder(
+    pausePlayback: playback.pause,
+    clock: const SystemChatClock(),
+    temporaryDirectory: voiceDirectory,
+    createRecorder: AudioRecorder.new,
+    onMicrophoneUse: onMicrophoneUse,
+  );
+
+  AssistantSettingsPorts? assistant;
+  AssistantController? assistantController;
+  if (android) {
+    final platform = AndroidAssistant(const MethodChannel('apollo/assistant'));
+    final speech = AndroidSpeech(const MethodChannel('apollo/speech'));
+    final assistantPreferences = SharedPreferencesAssistantPreferences(
+      preferences,
+    );
+    assistant = (
+      platform: platform,
+      speech: speech,
+      preferences: assistantPreferences,
+    );
+    assistantController = AssistantController(
+      createChat: chatController.createView,
+      platform: platform,
+      input: speech,
+      output: speech,
+      recorder: recorder(),
+      preferences: assistantPreferences,
+      isPaired: () => pairingController.state is PairingReady,
+    );
+    await assistantController.initialize();
+  }
+
   const window = MethodChannel('apollo/window');
   Future<bool> launch(Uri uri) async {
+    if (assistantController != null && assistantController.isOpen) {
+      return await assistantController.openLink(uri);
+    }
     if (bubbles != null && bubbles.expanded) {
       final opened = await bubbleChannel.invokeMethod<bool>(
         'openLink',
@@ -330,11 +363,7 @@ Future<void> main() async {
         temporaryDirectory: getTemporaryDirectory,
       ),
       playback: playback,
-      recorder: NativeVoiceRecorder(
-        pausePlayback: playback.pause,
-        clock: const SystemChatClock(),
-        temporaryDirectory: voiceDirectory,
-        createRecorder: AudioRecorder.new,
+      recorder: recorder(
         onMicrophoneUse: android
             ? (active) => bubbleChannel.invokeMethod<void>('microphone', active)
             : null,
@@ -351,6 +380,7 @@ Future<void> main() async {
           push: push,
           bubbles: bubbles,
           assistant: assistant,
+          assistantController: assistantController,
           updates: updates,
         ),
       ),

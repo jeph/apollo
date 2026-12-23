@@ -44,6 +44,11 @@ final class AssistantOpened extends AssistantEvent {
   int get hashCode => resume.hashCode;
 }
 
+/// The assistant gesture was used while Apollo itself was in front.
+final class AssistantRequestedInApp extends AssistantEvent {
+  const new();
+}
+
 final class AssistantClosed extends AssistantEvent {
   const new();
 }
@@ -72,5 +77,9 @@ abstract interface class AssistantPlatform {
   });
   Future<void> close();
   Future<void> openApp();
+
+  /// Works only while the sheet is open. Android closes the sheet when it opens
+  /// the link. The result is false when no app can.
+  Future<bool> openLink(Uri uri);
   Future<ScreenCapture> capture();
 }

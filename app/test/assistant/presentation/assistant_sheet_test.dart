@@ -50,6 +50,7 @@ void main() {
       output: output,
       recorder: recorder,
       preferences: MemoryAssistantPreferencesRepository(),
+      isPaired: () => true,
     );
     await assistant.initialize();
     await stack.service.connect(

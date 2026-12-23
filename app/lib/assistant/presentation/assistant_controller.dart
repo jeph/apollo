@@ -48,6 +48,7 @@ final class AssistantController extends ChangeNotifier {
     required this._output,
     required this._recorder,
     required this._preferences,
+    required this._isPaired,
   }) {
     _chat = _createChat()..addListener(_scheduleUpdate);
   }
@@ -58,6 +59,8 @@ final class AssistantController extends ChangeNotifier {
   final SpeechOutput _output;
   final VoiceRecorder _recorder;
   final AssistantPreferencesRepository _preferences;
+  final bool Function() _isPaired;
+  final _appRequests = StreamController<void>.broadcast(sync: true);
 
   StreamSubscription<AssistantEvent>? _events;
   late ChatController _chat;
@@ -87,6 +90,9 @@ final class AssistantController extends ChangeNotifier {
 
   /// Replaced for every new chat. The old one is disposed.
   ChatController get chat => _chat;
+
+  /// The assistant gesture was used in Apollo, which should start a new chat.
+  Stream<void> get appRequests => _appRequests.stream;
 
   bool get isOpen => _isOpen;
 
@@ -191,6 +197,22 @@ final class AssistantController extends ChangeNotifier {
 
   Future<void> close() => _request(_platform.close);
 
+  Future<void> openApp() => _request(_platform.openApp);
+
+  Future<bool> openLink(Uri uri) async {
+    try {
+      return await _platform.openLink(uri);
+    } on AssistantFailure {
+      return false;
+    }
+  }
+
+  /// Drops everything that belongs to the gateway Apollo was paired with.
+  void unpair() {
+    _forgetChat();
+    if (_isOpen) unawaited(openApp());
+  }
+
   void startNewChat() {
     _showChat(_createChat());
     unawaited(talk());
@@ -234,12 +256,22 @@ final class AssistantController extends ChangeNotifier {
       case AssistantTapped():
         if (_isOpen) tap();
       case AssistantDismissed():
-        _showChat(_createChat());
-        _changed();
+        _forgetChat();
+      case AssistantRequestedInApp():
+        _appRequests.add(null);
     }
   }
 
+  void _forgetChat() {
+    _showChat(_createChat());
+    _changed();
+  }
+
   void _open({required bool resume}) {
+    if (!_isPaired()) {
+      unawaited(openApp());
+      return;
+    }
     _isOpen = true;
     unawaited(_loadPreferences());
     if (!resume) {
@@ -634,6 +666,7 @@ final class AssistantController extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     unawaited(_events?.cancel());
+    unawaited(_appRequests.close());
     _silence();
     _chat.removeListener(_scheduleUpdate);
     unawaited(_delivery.whenComplete(_chat.dispose));

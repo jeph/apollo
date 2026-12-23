@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_layer.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/shared_content.dart';
@@ -41,6 +43,7 @@ class ChatShell extends StatefulWidget {
     this.sharedContentReceiver,
     this.bubbles,
     this.assistant,
+    this.assistantController,
     super.key,
   });
 
@@ -49,6 +52,7 @@ class ChatShell extends StatefulWidget {
   final PairedGateway gateway;
   final BubbleController? bubbles;
   final AssistantSettingsPorts? assistant;
+  final AssistantController? assistantController;
   final SharedContentReceiver? sharedContentReceiver;
   final VoidCallback onCheckConnection;
   final VoidCallback onPairDifferentGateway;
@@ -71,6 +75,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   final _bubbleShares = StreamController<SharedContent>.broadcast(sync: true);
   Timer? _destinationUpdate;
   StreamSubscription<SharedContent>? _sharedContentSub;
+  StreamSubscription<void>? _assistantRequests;
   ChatPage? _currentPage;
   bool _onScreen = false;
 
@@ -118,6 +123,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     widget.bubbles?.addListener(_syncBubbleNavigation);
     widget.chatController.addListener(_onChatChanged);
     _listenForSharedContent();
+    _listenToAssistant();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncHistory();
     });
@@ -134,10 +140,13 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   void _updateForeground() {
     final state = WidgetsBinding.instance.lifecycleState;
-    final active = _bubbleOpen || state == null || isChatVisible(state);
+    final assistant = widget.assistantController;
+    final overlayOpen = _bubbleOpen || (assistant?.isOpen ?? false);
+    final active = overlayOpen || state == null || isChatVisible(state);
     final suspendConnection =
         !isDesktop &&
-        !_bubbleOpen &&
+        !overlayOpen &&
+        !(assistant?.needsConnection ?? false) &&
         (state == AppLifecycleState.paused ||
             state == AppLifecycleState.hidden);
     widget.chatController.setForeground(
@@ -159,6 +168,11 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncBubbleNavigation();
       });
+    }
+    if (oldWidget.assistantController != widget.assistantController) {
+      oldWidget.assistantController?.removeListener(_updateForeground);
+      unawaited(_assistantRequests?.cancel());
+      _listenToAssistant();
     }
     if (oldWidget.chatController != widget.chatController) {
       oldWidget.chatController.removeListener(_onChatChanged);
@@ -194,6 +208,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     widget.chatController.removeListener(_onChatChanged);
     widget.chatController.visibility.primary(null, foreground: false);
     widget.bubbles?.removeListener(_syncBubbleNavigation);
+    widget.assistantController?.removeListener(_updateForeground);
+    unawaited(_assistantRequests?.cancel());
     unawaited(_sharedContentSub?.cancel());
     unawaited(_bubbleShares.close());
     _destinationUpdate?.cancel();
@@ -227,6 +243,16 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
             .showSnackBar(SnackBar(content: Text(message)));
       },
     );
+  }
+
+  void _listenToAssistant() {
+    final assistant = widget.assistantController
+      ?..addListener(_updateForeground);
+    _assistantRequests = assistant?.appRequests.listen((_) {
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      _selectPage(widget.chatController.startNewConversation);
+    });
   }
 
   void _publishDestinations() {
@@ -559,12 +585,20 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     );
     final bubbles = widget.bubbles;
     if (bubbles != null) {
-      return BubbleLayer(
+      Widget layer([ChatController? assistantChat]) => BubbleLayer(
         key: ValueKey(widget.gateway.deviceId),
         controller: bubbles,
         primary: widget.chatController,
         sharedContent: _bubbleShares.stream,
+        assistantChat: assistantChat,
         child: workspace,
+      );
+      final assistant = widget.assistantController;
+      if (assistant == null) return layer();
+      return AssistantLayer(
+        controller: assistant,
+        primary: widget.chatController,
+        builder: layer,
       );
     }
     final notices = NoticeHost(

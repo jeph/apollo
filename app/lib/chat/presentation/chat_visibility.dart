@@ -22,6 +22,8 @@ final class ChatVisibility {
   String? _primary;
   String? _overlay;
   bool _expanded = false;
+  String? _assistant;
+  bool _assistantOpen = false;
   bool _canShowScreen = false;
   bool _foreground = false;
   String? _sent;
@@ -36,18 +38,22 @@ final class ChatVisibility {
     _schedule();
   }
 
-  void overlay(
-    String? id, {
-    required bool expanded,
-    bool canShowScreen = false,
-  }) {
-    if (_overlay == id &&
-        _expanded == expanded &&
+  void overlay(String? id, {required bool expanded}) {
+    if (_overlay == id && _expanded == expanded) return;
+    _overlay = id;
+    _expanded = expanded;
+    _schedule();
+  }
+
+  /// An open assistant covers both the app and the bubble panel.
+  void assistant(String? id, {required bool open, bool canShowScreen = false}) {
+    if (_assistant == id &&
+        _assistantOpen == open &&
         _canShowScreen == canShowScreen) {
       return;
     }
-    _overlay = id;
-    _expanded = expanded;
+    _assistant = id;
+    _assistantOpen = open;
     _canShowScreen = canShowScreen;
     _schedule();
   }
@@ -73,15 +79,17 @@ final class ChatVisibility {
     _scheduled = false;
     final selected = !_foreground
         ? null
+        : _assistantOpen
+        ? _assistant
         : _expanded
         ? _overlay
         : _primary;
     final previews = <String>{
-      if (_foreground)
+      if (_foreground && !_assistantOpen)
         for (final row in _rows.values)
           if (row.bubble == _expanded && row.id != selected) row.id,
     };
-    final canShowScreen = _canShowScreen && _expanded && selected != null;
+    final canShowScreen = _canShowScreen && _assistantOpen && selected != null;
     if (_sent == selected &&
         _sentCanShowScreen == canShowScreen &&
         setEquals(_previews, previews)) {

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
@@ -16,14 +18,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/appearance_fakes.dart';
+import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
+import '../../support/speech_fakes.dart';
 
 Widget _buildApp({
   required PairingController pairingController,
   required TestChatStack chatStack,
   UpdatePlatform? updates,
+  AssistantController? assistant,
   ValueChanged<String>? Function(ValueChanged<String> onDetect)? onScannerMount,
 }) {
   final config = AppConfig.forEnvironment(
@@ -40,6 +45,7 @@ Widget _buildApp({
     pairingController: pairingController,
     chatController: chatStack.controller,
     updates: updates,
+    assistantController: assistant,
     scannerViewBuilder: (context, onDetect) {
       onScannerMount?.call(onDetect);
       return Center(
@@ -135,6 +141,51 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Settings'), findsOneWidget);
       expect(tester.getRect(settings), position);
+    });
+
+    testWidgets('should send the assistant to the app once Hermes unpairs it', (
+      tester,
+    ) async {
+      final pairing = PairingController(
+        initialState: PairingReady(buildTestPairedGateway()),
+        service: buildTestPairingService(
+          connector: StubPairingGatewayConnector(
+            onVerify: (_) async => const GatewayRevoked(),
+          ),
+        ),
+      );
+      final platform = FakeAssistantPlatform();
+      final assistant = AssistantController(
+        createChat: chatStack.controller.createView,
+        platform: platform,
+        input: FakeSpeechInput(),
+        output: FakeSpeechOutput(),
+        recorder: FakeVoiceRecorder(),
+        preferences: MemoryAssistantPreferencesRepository(),
+        isPaired: () => pairing.state is PairingReady,
+      );
+      addTearDown(assistant.dispose);
+      await assistant.initialize();
+      await tester.pumpWidget(
+        _buildApp(
+          pairingController: pairing,
+          chatStack: chatStack,
+          assistant: assistant,
+        ),
+      );
+      platform.emit(const AssistantOpened(resume: false));
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(platform.appOpenings, 0);
+
+      await pairing.recheckConnection();
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(platform.appOpenings, 1);
+
+      platform
+        ..emit(const AssistantClosed())
+        ..emit(const AssistantOpened(resume: false));
+      expect(assistant.isOpen, isFalse);
+      expect(platform.appOpenings, 2);
     });
 
     group('Desktop pairing', () {

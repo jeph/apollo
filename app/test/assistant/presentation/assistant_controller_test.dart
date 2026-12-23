@@ -27,6 +27,7 @@ void main() {
   late MemoryAssistantPreferencesRepository preferences;
   late AssistantController assistant;
   late int lastMessageId;
+  late bool paired;
 
   Future<void> connect() => stack.service.connect(
     ChatGatewayTarget(
@@ -46,6 +47,7 @@ void main() {
     recorder = FakeVoiceRecorder();
     preferences = MemoryAssistantPreferencesRepository();
     lastMessageId = 0;
+    paired = true;
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
@@ -53,6 +55,7 @@ void main() {
       output: output,
       recorder: recorder,
       preferences: preferences,
+      isPaired: () => paired,
     )..layout(dark: true, orb: _orb);
     await assistant.initialize();
     await connect();
@@ -267,6 +270,40 @@ void main() {
     });
   });
 
+  group('Without a paired gateway', () {
+    test('should open the app instead of listening', () async {
+      paired = false;
+      await open();
+      expect(platform.appOpenings, 1);
+      expect(assistant.isOpen, isFalse);
+      expect(input.starts, 0);
+    });
+
+    test('should forget the chat and leave the sheet once unpaired', () async {
+      await ask('Which stop?');
+      assistant.unpair();
+      expect(assistant.chat.activeConversationId, isNull);
+      expect(platform.renders.last.title, isNull);
+      expect(platform.appOpenings, 1);
+    });
+  });
+
+  group('Links', () {
+    final link = Uri.parse('https://example.com/tram');
+
+    test('should be opened by Android', () async {
+      expect(await assistant.openLink(link), isTrue);
+      expect(platform.links, [link]);
+      platform.opensLinks = false;
+      expect(await assistant.openLink(link), isFalse);
+    });
+
+    test('should count as unopened when Android refuses', () async {
+      platform.failure = AssistantFailure.unavailable;
+      expect(await assistant.openLink(link), isFalse);
+    });
+  });
+
   group('Talking', () {
     test('should show the words live and send them once heard', () async {
       await open();
@@ -428,6 +465,7 @@ void main() {
         output: output,
         recorder: recorder,
         preferences: preferences,
+        isPaired: () => paired,
       );
       unawaited(assistant.talk());
       await tester.pump();

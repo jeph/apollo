@@ -17,12 +17,16 @@ class BubbleLayer extends StatefulWidget {
     required this.primary,
     required this.child,
     this.sharedContent,
+    this.assistantChat,
     super.key,
   });
   final BubbleController controller;
   final ChatController primary;
   final Widget child;
   final Stream<SharedContent>? sharedContent;
+
+  /// The chat in the assistant sheet while the sheet covers this layer.
+  final ChatController? assistantChat;
 
   @override
   State<BubbleLayer> createState() => _BubbleLayerState();
@@ -214,8 +218,9 @@ final class _BubbleLayerState extends State<BubbleLayer>
     final origin = box?.localToGlobal(Offset.zero);
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final showingChat = foreground && !_covered && (!_visible || !_switcher);
-    final reading = showingChat && _chat.atBottom
-        ? _chat.activeConversationId
+    final readable = widget.assistantChat ?? (showingChat ? _chat : null);
+    final reading = foreground && (readable?.atBottom ?? false)
+        ? readable!.activeConversationId
         : null;
     final unread = (
       inbox: _chat.inboxCards.where((c) => !c.isRead).length,
@@ -260,7 +265,8 @@ final class _BubbleLayerState extends State<BubbleLayer>
 
   @override
   Widget build(BuildContext context) {
-    _covered = ModalRoute.isCurrentOf(context) == false;
+    final assistantOpen = widget.assistantChat != null;
+    _covered = assistantOpen || ModalRoute.isCurrentOf(context) == false;
     widget.primary.visibility.overlay(
       _covered ? null : _overlay?.activeConversationId,
       expanded: _visible,
@@ -274,13 +280,14 @@ final class _BubbleLayerState extends State<BubbleLayer>
           maintainState: true,
           child: widget.child,
         ),
-        NoticeHost(
-          key: ValueKey((_chat, _visible)),
-          controller: _chat,
-          showingChat: !_visible || !_switcher,
-          showBanners: !_visible,
-          child: const SizedBox.shrink(),
-        ),
+        if (!assistantOpen)
+          NoticeHost(
+            key: ValueKey((_chat, _visible)),
+            controller: _chat,
+            showingChat: !_visible || !_switcher,
+            showBanners: !_visible,
+            child: const SizedBox.shrink(),
+          ),
         if (_visible)
           BubblePanel(
             key: ValueKey(_switcher ? '' : _chat.activeConversationId),

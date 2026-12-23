@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:flutter/services.dart';
@@ -20,10 +22,10 @@ void main() {
     late List<MethodCall> calls;
     late List<AssistantEvent> events;
 
-    void answer(Object? Function() result) {
+    void answer(FutureOr<Object?> Function() result) {
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
-        return result();
+        return await result();
       });
     }
 
@@ -137,6 +139,25 @@ void main() {
       ]);
     });
 
+    for (final opened in [true, false]) {
+      test('should say whether Android opened a link: '
+          '$opened', () async {
+        answer(() => opened);
+
+        final result = await assistant.openLink(
+          Uri.parse('https://example.com/tram?stop=28'),
+        );
+
+        expect(result, opened);
+        expect(calls, [
+          isMethodCall(
+            'openLink',
+            arguments: 'https://example.com/tram?stop=28',
+          ),
+        ]);
+      });
+    }
+
     for (final (code, failure) in [
       ('unavailable', AssistantFailure.unavailable),
       ('other', AssistantFailure.failed),
@@ -224,6 +245,52 @@ void main() {
         AssistantClosed(),
         AssistantDismissed(),
       ]);
+    });
+
+    test('should tell a gesture over another app from one in Apollo', () async {
+      answer(() => {...closedState, 'open': true});
+      await send('opened', {'resume': false});
+      answer(() => closedState);
+      await send('closed');
+      await send('opened', {'resume': false});
+
+      expect(events, [
+        const AssistantOpened(resume: false),
+        isA<AssistantClosed>(),
+        isA<AssistantRequestedInApp>(),
+      ]);
+    });
+
+    test('should report a second gesture while the sheet is open', () async {
+      answer(() => {...closedState, 'open': true});
+
+      await send('opened', {'resume': false});
+      await send('opened', {'resume': false});
+
+      expect(events, const [
+        AssistantOpened(resume: false),
+        AssistantOpened(resume: false),
+      ]);
+    });
+
+    test('should drop an opening that closed before it was checked', () async {
+      final state = Completer<Object?>();
+      answer(() => state.future);
+
+      final opened = send('opened', {'resume': false});
+      await send('closed');
+      state.complete(closedState);
+      await opened;
+
+      expect(events, [isA<AssistantClosed>()]);
+    });
+
+    test('should assume the sheet is open when Android cannot say', () async {
+      answer(() => throw PlatformException(code: 'other'));
+
+      await send('opened', {'resume': false});
+
+      expect(events, const [AssistantOpened(resume: false)]);
     });
 
     test('should ignore malformed and unknown calls', () async {
