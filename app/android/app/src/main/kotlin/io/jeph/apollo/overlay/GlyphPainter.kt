@@ -11,22 +11,23 @@ private const val SAMPLE_TEXT_SIZE = 128
 private const val SAMPLE_MARGIN = SAMPLE_TEXT_SIZE / 2
 private const val SAMPLE_HEIGHT = SAMPLE_TEXT_SIZE + 2 * SAMPLE_MARGIN
 private const val SAMPLE_BASELINE = SAMPLE_TEXT_SIZE + SAMPLE_MARGIN
-private const val CACHED_GLYPHS = 16
+private const val CACHED_GLYPHS = 64
 
 internal data class GlyphCenter(val x: Float, val y: Float)
 
 internal class GlyphPainter(private val textSize: Float) {
     private val paint = glyphPaint(textSize)
-    private val centers = object : LruCache<String, GlyphCenter>(CACHED_GLYPHS) {
-        override fun create(glyph: String) = measureCenter(glyph)
-    }
 
     fun draw(canvas: Canvas, glyph: String, color: Int, x: Float, y: Float) {
         if (glyph.isEmpty()) return
-        val center = centers.get(glyph)
+        val center = GlyphCenters.get(glyph)
         paint.color = color
         canvas.drawText(glyph, x - center.x * textSize, y - center.y * textSize, paint)
     }
+}
+
+private object GlyphCenters : LruCache<String, GlyphCenter>(CACHED_GLYPHS) {
+    override fun create(glyph: String) = measureCenter(glyph)
 }
 
 private fun glyphPaint(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size }
