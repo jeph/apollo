@@ -8,16 +8,10 @@ import android.view.ContextThemeWrapper
 import android.view.WindowManager
 import io.jeph.apollo.R
 import io.jeph.apollo.assistant.orb.OrbPlace
-import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 import io.jeph.apollo.overlay.OVERLAY_TYPE
 import io.jeph.apollo.overlay.fitSafeArea
 import io.jeph.apollo.overlay.floatingWindow
 import kotlin.math.roundToInt
-
-private const val MAX_WIDTH = 320f
-private const val LEAST_MAX_HEIGHT = 480f
-private const val MAX_HEIGHT_SHARE = 0.75f
-private const val MARGIN = 8f
 
 /** Where the [bubble] is on the screen, and the [area] of the screen that may be used. */
 internal class CardSpot(
@@ -36,8 +30,7 @@ internal class ApprovalCard(
     private data class Look(
         val approval: LiveApproval,
         val dark: Boolean,
-        val width: Int,
-        val maxHeight: Int,
+        val room: CardRoom,
         val density: Int,
         val fontScale: Float
     )
@@ -54,41 +47,38 @@ internal class ApprovalCard(
     val window get() = frame.takeIf { it.isAttachedToWindow }
 
     fun show(approval: LiveApproval, dark: Boolean, spot: CardSpot) {
-        val density = context.resources.displayMetrics.density
-        val margin = MARGIN * density
-        val bubbleWidth = BUBBLE_DIAMETER * density
-        val room = spot.area.width() - bubbleWidth - 2 * margin
-        val maxHeight =
-            (spot.area.height() * MAX_HEIGHT_SHARE).coerceAtLeast(LEAST_MAX_HEIGHT * density)
         val look = Look(
             approval,
             dark,
-            width = (MAX_WIDTH * density).coerceAtMost(room).roundToInt(),
-            maxHeight = maxHeight.coerceAtMost(spot.area.height() - 2 * margin).roundToInt(),
+            CardRoom(
+                spot.area.width(),
+                spot.area.height(),
+                context.resources.displayMetrics.density
+            ),
             context.resources.configuration.densityDpi,
             context.resources.configuration.fontScale
         )
         if (look != shown) render(look)
-        val height = requireNotNull(content).height.coerceAtMost(look.maxHeight)
         if (frame.parent == null) frame.alpha = spot.alpha
-        val x = if (spot.onRight) room - look.width + margin else bubbleWidth + margin
-        val y = (spot.bubble.centerY - spot.area.top - height / 2f)
-            .coerceIn(margin, spot.area.height() - margin - height)
-        place(x.roundToInt(), y.roundToInt(), look.width, height)
+        val height = height(look.room)
+        val wanted = spot.bubble.centerY.roundToInt() - spot.area.top - height / 2
+        place(look.room, look.room.left(spot.onRight), wanted, height)
     }
+
+    private fun height(room: CardRoom) = requireNotNull(content).height.coerceAtMost(room.maxHeight)
 
     private fun render(look: Look) {
         shown = look
         val whole = content(look, notWhole = null)
-        val fits = whole.height <= look.maxHeight
+        val fits = whole.height <= look.room.maxHeight
         put(if (fits) whole else content(look, R.string.live_approval_too_long))
     }
 
     private fun showCovered(look: Look) {
         if (content?.isWhole != true) return
         put(content(look, R.string.live_approval_covered))
-        val height = requireNotNull(content).height.coerceAtMost(look.maxHeight)
-        place(params.x, params.y + params.height - height, look.width, height)
+        val height = height(look.room)
+        place(look.room, params.x, params.y + params.height - height, height)
     }
 
     private fun put(content: ApprovalContent) {
@@ -110,19 +100,20 @@ internal class ApprovalCard(
             frame,
             look.approval,
             notWhole,
-            look.width,
+            look.room.width,
             onChoice = { frame.choose { onChoice(look.approval.id, it.id) } },
             onOpenChat = { frame.choose(onOpenChat) }
         )
     }
 
-    private fun place(x: Int, y: Int, width: Int, height: Int) {
+    private fun place(room: CardRoom, x: Int, wantedY: Int, height: Int) {
+        val y = room.top(wantedY, height)
         val isPlaced = params.x == x && params.y == y &&
-            params.width == width && params.height == height
+            params.width == room.width && params.height == height
         if (isPlaced && frame.parent != null) return
         params.x = x
         params.y = y
-        params.width = width
+        params.width = room.width
         params.height = height
         params.fitSafeArea()
         if (frame.parent != null) return windows.updateViewLayout(frame, params)
