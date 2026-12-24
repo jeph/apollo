@@ -106,6 +106,8 @@ Hermes's own Live prompt hands over every question, so Apollo needs its own.
 
 **The voice has no tools.** It can talk, hand a request to Hermes and ask to see the screen. Everything else, including [phone control](ANDROID_ASSISTANT.md#phone-control), is Hermes's work. A request spoken in Live gives Hermes the same access as one typed in the assistant, under the same settings and limits.
 
+GPT-Live can't call tools itself. It hands work either to the app, which is how Apollo reaches Hermes, or to a second OpenAI model that can call tools. A call uses one or the other. The second way starts with the ChatGPT sign-in too: in one test call, the second model answered about a second after the hand-off. Its tools weren't tested. If small things feel slow with Hermes (T21), it could take quick tools and use Hermes as one of them.
+
 ### Asking for something while Hermes works
 
 - A new request steers the current work, whatever Hermes's `/busy` mode is. A separate request is passed on as "also do this", so it doesn't replace the first.
@@ -390,7 +392,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T13 Microphone service.** Keeps the microphone while another app is open, and gives way to phone calls and voice messages.
 - [x] **T14 Bubble looks.** Circling droplet, droplet falling in and muted. Size and shape stay the same.
 - [x] **T15 Bubble touch.** Bottom corner, tap to mute, tap twice for the chat, X to hang up and TalkBack actions.
-- [ ] **T16 Approvals.** The question and two buttons on the inner side of the bubble.
+- [ ] **T16 Approvals.** The question and its buttons on the inner side of the bubble.
 
 **Screen sharing** (only if T27 passes)
 
@@ -405,7 +407,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [ ] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
 - [ ] **T19 Settings.** Sign-in status, voice, **Open in Live** and hanging up when quiet.
 - [ ] **T20 Emulator, fake voice.** Every flow in this plan, start to end, including phone control during a call and the failures. Screenshots and a recording.
-- [ ] **T21 Emulator, real voice.** The same main flows with real calls and the `dev/` stack's Hermes. The bridge adds the sign-in here, not the plugin.
+- [ ] **T21 Emulator, real voice.** The same main flows with real calls and the `dev/` stack's Hermes. Measures how long you wait for an answer. The bridge adds the sign-in here, not the plugin.
 
 **Replace and finish**
 
