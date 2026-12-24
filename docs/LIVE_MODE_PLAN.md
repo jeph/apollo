@@ -112,7 +112,8 @@ GPT-Live can't call tools itself. It hands work either to the app, which is how 
 
 - A new request steers the current work, whatever Hermes's `/busy` mode is. A separate request is passed on as "also do this", so it doesn't replace the first.
 - It runs as the next message instead when there is no turn to steer: Hermes is just starting or finishing, is busy with a background result, or the request has a file.
-- "Stop everything" ends all work through the existing stop request. "Forget the restaurant" is an ordinary request.
+- "Stop everything" ends all work through the existing stop request. The voice confirms it with exactly "Hermes, stop.", and that is what the app acts on. "Forget the restaurant" is an ordinary request.
+- **The voice can't word a request.** A hand-off holds only the user's last words, so after a spoken confirmation it would be just "Yes." The app adds what both said since the previous hand-off. Hermes sees who said what, and the chat shows only the user's words.
 - Answers to Hermes's questions go through `respond`. A steer would cancel the question.
 
 ### Which result belongs to which request
@@ -497,6 +498,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Live screen sharing dropped. The voice can't see it.
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
 - **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
+- **2026-12-24.** The voice can't choose the text of a hand-off (T8). The app now adds the conversation before it, and recognises "stop" by the voice's own words.
 - **2026-12-24.** T1's method depends on wording, so its cases become a command (T31).
 - **2026-12-24.** Live screen sharing is back as T27 to T30. OpenAI documents video for this model, and our first test may have used the wrong settings.
 - **2026-12-24.** T17 was too big. Its link to the chat is now T26.
