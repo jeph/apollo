@@ -319,7 +319,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 **Test tools** (`dev/`)
 
-- [ ] **T2 Fake voice.** A small service that takes a real WebRTC call and follows a script, with audio and OpenAI's messages. It can refuse a call, lose a result and drop the connection. Starts from the recorded calls.
+- [x] **T2 Fake voice.** A small service that takes a real WebRTC call and follows a script, with audio and OpenAI's messages. It can refuse a call, lose a result and drop the connection. Starts from the recorded calls.
 - [ ] **T3 Fake in the stack.** Add it to Docker Compose, with `apollo-dev voice` commands to script and inspect it.
 - [ ] **T4 Real-call bridge.** The same start request as the fake, but it starts a real call with the Mac mini's login. Checks the allowance first and always ends the call after a set time. Sends exactly what the plugin sends, including Hermes's own headers, to prove that OpenAI accepts them.
 
