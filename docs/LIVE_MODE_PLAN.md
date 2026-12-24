@@ -155,11 +155,13 @@ Each look waits for Hermes, so expect a pause. It hasn't been timed.
 **Only if T27 shows that the voice can see video with a ChatGPT sign-in.** OpenAI documents it for GPT-Live-1.2, but our first two calls couldn't see it.
 
 - **Route.** The video goes straight from the phone to OpenAI, in the same connection as the voice. It never passes through the relay, the plugin or Hermes.
-- **Start.** Say "look at my screen". Android asks for permission each time, and you choose one app or the whole screen. Android then shows that the screen is being shared.
+- **Start it yourself.** The assistant's card gets a **Share screen** button next to Live, which starts Live and sharing together. During Live, hold the bubble. Either way, the video starts as soon as you accept Android's prompt, with nothing else to tap.
+- **The voice can ask.** When a question needs the screen, or you say "look at my screen", it brings up Android's prompt itself. It does this only for something you just said. If you decline, it doesn't ask again in that call unless you bring it up.
+- **Android always asks.** Each time, you choose one app or the whole screen, and Android then shows that the screen is being shared. Apollo adds no question of its own.
 - **Stop.** Say so, use Android's own sharing notice, lock the phone or hang up. The voice carries on without the picture.
 - **Who sees it.** Only the voice. Hermes gets no video. When a task needs the screen, Hermes still takes its own picture with its existing tool.
 - **Limits.** OpenAI looks at samples of the video, so it can miss quick changes and misread small text. Apps that block screenshots appear black.
-- **Setting.** Off until you turn it on. It is separate from **Hermes can see my screen**, because the picture goes to someone else.
+- **No setting to find first.** The first-use card says that the video goes to OpenAI. **Hermes can see my screen** stays separate, because that picture goes to Hermes.
 
 ## How it connects
 
@@ -318,7 +320,7 @@ flowchart LR
   T27[T27 Can the voice see?] --> T28[T28 Screen capture] --> T30[T30 Share the screen]
   T27 --> T29[T29 Video in the call] --> T30
   T11 --> T29
-  T17 --> T30
+  T18 --> T30
   T30 --> T20
   T18 --> T20[T20 Emulator, fake voice]
   T19 --> T20
@@ -338,12 +340,13 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 | 2 | T3, T6, T7, T10, T12, T15, T28 |
 | 3 | T4, T11, T16, T26 |
 | 4 | T8, T17, T29 |
-| 5 | T18, T19, T30 |
-| 6 | T20 |
-| 7 | T21 |
-| 8 | T22, T25 |
-| 9 | T23 |
-| 10 | T24 |
+| 5 | T18, T19 |
+| 6 | T30 |
+| 7 | T20 |
+| 8 | T21 |
+| 9 | T22, T25 |
+| 10 | T23 |
+| 11 | T24 |
 
 ### List
 
@@ -391,7 +394,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 - [ ] **T28 Screen capture.** Android's permission prompt, the capture itself and every way it ends: Android's notice, locking the phone, the shared app closing, hanging up. The bubble isn't in the picture.
 - [ ] **T29 Video in the call.** Every call is ready for video but sends none until you share. Starting and stopping doesn't interrupt the voice. The fake voice can check what it received.
-- [ ] **T30 Share the screen.** "Look at my screen" and "stop sharing", the setting, and telling the voice when it can and can't see.
+- [ ] **T30 Share the screen.** The **Share screen** button, holding the bubble, the voice asking for it, stopping, a bubble look for sharing, and telling the voice when it can and can't see. Starts with a mockup for Jeph.
 
 **Together**
 
