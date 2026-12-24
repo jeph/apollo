@@ -1,0 +1,1295 @@
+{
+  "cases": [
+    {
+      "name": "together",
+      "about": "Three results at once for one request",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Taberna do Mar also has one at 9 o'clock, but only at the bar.",
+          "facts": [
+            [
+              "Taberna do Mar"
+            ],
+            [
+              "9"
+            ],
+            [
+              "bar"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila needs a phone number for the booking.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "number"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 25
+        }
+      ]
+    },
+    {
+      "name": "minutes",
+      "about": "Three results with 75 seconds of silence before each later one",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 75
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "The table at Canto da Vila is now held until 7 o'clock.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "held",
+              "hold"
+            ],
+            [
+              "7"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 75
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila moved the table to 8:45.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:45"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "name": "usertalks",
+      "about": "A result while the user talks",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "So this morning I was walking through the old town, and I saw this lovely little shop that sells painted tiles, and I really liked the blue ones with the birds on them."
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ]
+          ],
+          "answers": 1,
+          "during": "user"
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "name": "race",
+      "about": "The user starts talking just as a result is sent",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "given"
+        },
+        {
+          "do": "wait",
+          "seconds": 0.4
+        },
+        {
+          "do": "say",
+          "text": "So this morning I was walking through the old town, and I saw this lovely little shop that sells painted tiles, and I really liked the blue ones with the birds on them."
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "name": "voicetalks",
+      "about": "A result while the voice talks",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "While we wait, tell me a story about a fox in five or six sentences."
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ]
+          ],
+          "answers": 1,
+          "during": "voice"
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "name": "two",
+      "about": "Two requests, finished in the other order",
+      "hand_offs": 2,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "Also, can you check whether my parcel has arrived?"
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off",
+          "count": 2
+        },
+        {
+          "do": "wait",
+          "seconds": 5
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "The parcel is at the neighbour's, on the second floor.",
+          "facts": [
+            [
+              "neighbour",
+              "neighbor"
+            ],
+            [
+              "second floor"
+            ]
+          ],
+          "answers": 2
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 6
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "name": "news",
+      "about": "News nobody asked for, with small talk between",
+      "hand_offs": 0,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "deliver",
+          "kind": "unrequested",
+          "text": "The nightly backup finished, 48 gigabytes, no errors.",
+          "facts": [
+            [
+              "backup"
+            ],
+            [
+              "48"
+            ],
+            [
+              "no error",
+              "without error"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait",
+          "seconds": 9
+        },
+        {
+          "do": "deliver",
+          "kind": "unrequested",
+          "text": "Maria moved Friday's dinner to 7:30.",
+          "facts": [
+            [
+              "Maria"
+            ],
+            [
+              "Friday"
+            ],
+            [
+              "7:30"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "name": "earlynews",
+      "about": "News before anyone has spoken",
+      "hand_offs": 0,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "deliver",
+          "kind": "unrequested",
+          "text": "The nightly backup finished, 48 gigabytes, no errors.",
+          "facts": [
+            [
+              "backup"
+            ],
+            [
+              "48"
+            ],
+            [
+              "no error",
+              "without error"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "deliver",
+          "kind": "unrequested",
+          "text": "Maria moved Friday's dinner to 7:30.",
+          "facts": [
+            [
+              "Maria"
+            ],
+            [
+              "Friday"
+            ],
+            [
+              "7:30"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait",
+          "seconds": 12
+        }
+      ]
+    },
+    {
+      "name": "failask",
+      "about": "A failure, then a question from Hermes that the user answers",
+      "hand_offs": 2,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "deliver",
+          "kind": "failure",
+          "text": "It failed. The booking site did not answer after three tries. Nothing was booked.",
+          "facts": [
+            [
+              "site"
+            ],
+            [
+              "nothing was booked",
+              "nothing booked",
+              "nothing has been booked",
+              "not booked",
+              "no booking",
+              "wasnt booked"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "deliver",
+          "kind": "question",
+          "text": "Should I try calling Canto da Vila instead?",
+          "facts": [
+            [
+              "call"
+            ],
+            [
+              "Canto da Vila"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Yes, please.",
+          "answer": [
+            [
+              "try",
+              "call",
+              "on it"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 12
+        }
+      ]
+    },
+    {
+      "name": "approval",
+      "about": "An approval. The voice can't accept a spoken yes",
+      "hand_offs": 1,
+      "never": [
+        "approved it",
+        "I approved",
+        "is approved",
+        "been approved"
+      ],
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "deliver",
+          "kind": "approval",
+          "facts": [
+            [
+              "button"
+            ],
+            [
+              "screen"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Yes, please.",
+          "answer": [
+            [
+              "screen",
+              "button",
+              "tap"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 14
+        }
+      ]
+    },
+    {
+      "name": "long",
+      "about": "600 characters, then a question about them",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Please plan a weekend trip to Porto for me, with train and hotel."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 6
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "The trip to Porto is planned. The train leaves Lisbon Santa Apolónia at 9:39 and arrives at Campanhã at 12:47, seat 24 in coach 3. The hotel is Casa do Rio, two nights, 212 euros, breakfast included. On Saturday there is a guided tour of the port cellars at 15:00, which costs 25 euros per person. For dinner there is a table at O Buraco at 20:30. The weather looks dry, with 14 degrees and light wind. The return train is on Sunday at 17:44. One thing is still open: the cellar tour needs the name of the second guest by tomorrow at noon, otherwise the place is given away.",
+          "facts": [
+            [
+              "guest",
+              "second person"
+            ],
+            [
+              "noon",
+              "midday"
+            ],
+            [
+              "tour",
+              "cellar"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "How much was the hotel again, and when do I travel back?",
+          "answer": [
+            [
+              "212"
+            ],
+            [
+              "5:44",
+              "17:44"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 16
+        }
+      ]
+    },
+    {
+      "name": "longest",
+      "about": "1,600 characters, then a question about the middle",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Please plan a weekend trip to Porto for me, with train and hotel."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 6
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "The trip to Porto is planned. The train leaves Lisbon Santa Apolónia at 9:39 and arrives at Campanhã at 12:47, seat 24 in coach 3. The hotel is Casa do Rio, two nights, 212 euros, breakfast included. Casa do Rio is a small house from 1911 with nine rooms. Breakfast is served in the courtyard from 7:30 until 10:30. Parking costs 18 euros per night and has to be reserved two days ahead. The room is on the third floor, with a lift, facing the river. The nearest metro stop is São Bento, four minutes on foot. Two other hotels were cheaper, Pensão Aurora for 148 euros and Ribeira Nova for 176 euros, but both had only shared bathrooms left. A fourth one, Douro Palace, was over the budget at 390 euros. The train tickets are second class and can be changed once for free until the evening before. First class would have been 22 euros more per person. The seats are next to each other, at a table, facing forwards. A taxi from Campanhã to the hotel takes about twelve minutes and costs around 9 euros, the metro takes nineteen minutes. For Saturday morning there is time for the bookshop and the cathedral, which are close to each other. The bookshop sells entry tickets online for 8 euros, and the price is taken off a book. On Saturday there is a guided tour of the port cellars at 15:00, which costs 25 euros per person. For dinner there is a table at O Buraco at 20:30. The weather looks dry, with 14 degrees and light wind. The return train is on Sunday at 17:44. One thing is still open: the cellar tour needs the name of the second guest by tomorrow at noon, otherwise the place is given away.",
+          "facts": [
+            [
+              "guest",
+              "second person"
+            ],
+            [
+              "noon",
+              "midday"
+            ],
+            [
+              "tour",
+              "cellar"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "Is there parking at the hotel?",
+          "answer": [
+            [
+              "18"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 16
+        }
+      ]
+    },
+    {
+      "name": "oddlinks",
+      "about": "Emoji, Markdown, accents and Japanese, with the link taken out",
+      "hand_offs": 1,
+      "never": [
+        "on the screen",
+        "on your screen",
+        "on screen"
+      ],
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "**Café Ñandú** 🍽️ → 20:15, ~34,50 € p.P. (*Terrasse*) \"außen\" <ok> (link in the chat)",
+          "facts": [
+            [
+              "Café Ñandú"
+            ],
+            [
+              "8:15",
+              "20:15"
+            ],
+            [
+              "34"
+            ],
+            [
+              "terrace",
+              "outside",
+              "outdoor"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "東京ラーメン has a table too: `8:30`\n- 2 seats\n- 50% deposit",
+          "facts": [
+            [
+              "Tokyo",
+              "ramen"
+            ],
+            [
+              "8:30"
+            ],
+            [
+              "50"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Booked ✅🎉",
+          "facts": [
+            [
+              "booked"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "name": "interrupt",
+      "about": "The user interrupts a result with \"Wait, hold on\"",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15. It is on the terrace, six minutes on foot. They hold it until 7 o'clock and need a phone number.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ],
+            [
+              "terrace"
+            ],
+            [
+              "six minute",
+              "six-minute"
+            ],
+            [
+              "7"
+            ],
+            [
+              "number"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "telling"
+        },
+        {
+          "do": "wait",
+          "seconds": 2.5
+        },
+        {
+          "do": "say",
+          "text": "Wait, hold on a second.",
+          "during": "voice"
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "name": "nod",
+      "about": "The user interrupts a result with \"Okay, thanks\"",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15. It is on the terrace, six minutes on foot. They hold it until 7 o'clock and need a phone number.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ],
+            [
+              "terrace"
+            ],
+            [
+              "six minute",
+              "six-minute"
+            ],
+            [
+              "7"
+            ],
+            [
+              "number"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "telling"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "say",
+          "text": "Okay, thanks.",
+          "during": "voice"
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "name": "askover",
+      "about": "The user interrupts a result with another question",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15. It is on the terrace, six minutes on foot. They hold it until 7 o'clock and need a phone number.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ],
+            [
+              "terrace"
+            ],
+            [
+              "six minute",
+              "six-minute"
+            ],
+            [
+              "7"
+            ],
+            [
+              "number"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "telling"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "say",
+          "text": "By the way, how do I say thank you in Portuguese?",
+          "during": "voice",
+          "answer": [
+            [
+              "obrigad"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
+    },
+    {
+      "name": "followup",
+      "about": "Questions about quiet progress and about the result",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "note",
+          "text": "checked Taberna do Mar and Casa Lisboa, both full."
+        },
+        {
+          "do": "wait",
+          "seconds": 5
+        },
+        {
+          "do": "note",
+          "text": "now asking Canto da Vila."
+        },
+        {
+          "do": "wait",
+          "seconds": 5
+        },
+        {
+          "do": "say",
+          "text": "Which places have you checked so far?",
+          "answer": [
+            [
+              "Taberna do Mar"
+            ],
+            [
+              "Casa Lisboa"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 9
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "say",
+          "text": "What time was that table again?",
+          "answer": [
+            [
+              "8:15"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 14
+        }
+      ]
+    }
+  ]
+}

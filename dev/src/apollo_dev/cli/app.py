@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import importlib
 import json
 import pathlib
 import shlex
@@ -39,6 +40,15 @@ _EXIT_VALIDATION_ERROR = 2
 LlmControllerFactory = Callable[[str], llm_domain.LlmController]
 VoiceControllerFactory = Callable[[str], voice_domain.VoiceController]
 RealVoiceServer = Callable[[parser.VoiceRealCommand, Callable[[int], None]], None]
+VoiceCasesRunner = Callable[
+    [parser.VoiceCasesCommand, Callable[[parser.ServiceTarget], str]], int
+]
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceRunners:
+    serve_real: RealVoiceServer
+    run_cases: VoiceCasesRunner
 
 
 def default_compose_file() -> pathlib.Path:
@@ -175,13 +185,13 @@ class CliApp:
         stack_controller: stack_domain.StackController,
         llm_controller_factory: LlmControllerFactory,
         voice_controller_factory: VoiceControllerFactory,
-        serve_real_voice: RealVoiceServer,
+        voice_runners: VoiceRunners,
         streams: Streams,
     ) -> None:
         self._stack = stack_controller
         self._llm_factory = llm_controller_factory
         self._voice_factory = voice_controller_factory
-        self._serve_real_voice = serve_real_voice
+        self._voice_runners = voice_runners
         self._streams = streams
 
     def execute(self, command: parser.ParsedCommand) -> int:
@@ -189,6 +199,8 @@ class CliApp:
             return self._execute_stack(command)
         if isinstance(command, parser.VoiceRealCommand):
             return self._handle_voice_real(command)
+        if isinstance(command, parser.VoiceCasesCommand):
+            return self._handle_voice_cases(command)
         if isinstance(command, parser.VoiceCommand):
             return self._execute_voice(command)
         return self._execute_llm(command)
@@ -272,8 +284,13 @@ class CliApp:
             )
             self._streams.stdout.flush()
 
-        self._serve_real_voice(command, announce)
+        self._voice_runners.serve_real(command, announce)
         return _EXIT_OK
+
+    def _handle_voice_cases(self, command: parser.VoiceCasesCommand) -> int:
+        return self._voice_runners.run_cases(
+            command, lambda target: self._resolve_url(target, "fake-voice")
+        )
 
     def _handle_stack_up(self, command: parser.StackUpCommand) -> int:
         endpoints = self._stack.up(command.task_id)
@@ -322,6 +339,47 @@ class CliApp:
         return _EXIT_OK
 
 
+def _voice_runners(out: TextIO, err: TextIO) -> VoiceRunners:
+    def real_calls(
+        login_host: real_voice_domain.LoginHost, limits: real_voice_domain.Limits
+    ) -> real_voice_domain.RealCalls:
+        return real_voice_domain.RealCalls(
+            real_voice_ssh_adapter.SshChatGpt(login_host),
+            limits,
+            read_used_share=real_voice_schemas.read_used_share,
+            call_later=real_voice_timer_adapter.call_later,
+            report=lambda line: print(
+                time.strftime("%H:%M:%S"), line, file=err, flush=True
+            ),
+        )
+
+    def serve_real(
+        command: parser.VoiceRealCommand, announce: Callable[[int], None]
+    ) -> None:
+        calls = real_calls(command.login_host, command.limits)
+        real_voice_http_adapter.serve(calls, command.port, announce=announce)
+
+    def run_cases(
+        command: parser.VoiceCasesCommand,
+        resolve_url: Callable[[parser.ServiceTarget], str],
+    ) -> int:
+        # Its WebRTC library would slow down every other command.
+        cases = importlib.import_module("apollo_dev.voice_cases.command")
+        match command.source:
+            case parser.RecordingsSource(folder=folder):
+                return cases.judge_again(folder, command.options, out)
+            case parser.RealVoiceSource(login_host=login_host, limits=limits):
+                calls = real_calls(login_host, limits)
+                with real_voice_http_adapter.serving_in_background(calls) as port:
+                    return cases.hold_calls(
+                        f"http://127.0.0.1:{port}", command.options, out, calls.forget
+                    )
+            case parser.ServiceTarget() as target:
+                return cases.hold_calls(resolve_url(target), command.options, out)
+
+    return VoiceRunners(serve_real, run_cases)
+
+
 def run_cli(
     argv: list[str] | None = None,
     stdout: TextIO | None = None,
@@ -362,25 +420,11 @@ def run_cli(
             client = voice_http_adapter.HttpFakeVoiceClient(base_url, http_client)
             return voice_domain.VoiceController(client)
 
-        def serve_real_voice(
-            command: parser.VoiceRealCommand, announce: Callable[[int], None]
-        ) -> None:
-            calls = real_voice_domain.RealCalls(
-                real_voice_ssh_adapter.SshChatGpt(command.login_host),
-                command.limits,
-                read_used_share=real_voice_schemas.read_used_share,
-                call_later=real_voice_timer_adapter.call_later,
-                report=lambda line: print(
-                    time.strftime("%H:%M:%S"), line, file=err_stream, flush=True
-                ),
-            )
-            real_voice_http_adapter.serve(calls, command.port, announce=announce)
-
         app = CliApp(
             stack_controller=stack_controller,
             llm_controller_factory=create_llm_controller,
             voice_controller_factory=create_voice_controller,
-            serve_real_voice=serve_real_voice,
+            voice_runners=_voice_runners(out_stream, err_stream),
             streams=Streams(stdin=in_stream, stdout=out_stream, stderr=err_stream),
         )
         try:

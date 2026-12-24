@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import pathlib
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,11 +10,12 @@ import pytest
 from apollo_dev.cli import app, parser
 from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
+from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.stack import domain as stack_domain
 from apollo_dev.voice import domain as voice_domain
+from apollo_dev.voice_cases import domain as voice_cases_domain
 
 if TYPE_CHECKING:
-    import pathlib
     from collections.abc import Callable, Mapping
 
 
@@ -192,7 +194,7 @@ def _run_voice(
         stack_controller=_stack_controller(compose),
         llm_controller_factory=lambda _: llm_domain.LlmController(FakeLlmClient()),
         voice_controller_factory=voice_factory,
-        serve_real_voice=_serve_no_calls,
+        voice_runners=app.VoiceRunners(_serve_no_calls, lambda _, __: 0),
         streams=app.Streams(io.StringIO(stdin_text), stdout, io.StringIO()),
     )
     assert cli_app.execute(parser.parse_args(["voice", *arguments])) == 0
@@ -244,7 +246,7 @@ def _build_harness(
         voice_controller_factory=lambda _: voice_domain.VoiceController(
             FakeVoiceClient()
         ),
-        serve_real_voice=_serve_no_calls,
+        voice_runners=app.VoiceRunners(_serve_no_calls, lambda _, __: 0),
         streams=app.Streams(io.StringIO(stdin_text), stdout, stderr),
     )
     return cli_app, compose, llm_client, resolved_urls, stdout, stderr
@@ -591,3 +593,84 @@ class TestVoiceCommands:
     def test_should_name_an_unknown_call(self) -> None:
         with pytest.raises(voice_domain.UnknownCallError, match="rtc_9"):
             _run_voice("inspect", "smoke", "--call", "rtc_9")
+
+
+class TestVoiceCasesCommand:
+    @pytest.mark.parametrize(
+        ("arguments", "source"),
+        [
+            (["smoke"], parser.ServiceTarget(task_id="smoke", url=None)),
+            (
+                ["--login-host", "my-hermes", "--max-used-percent", "40"],
+                parser.RealVoiceSource(
+                    real_voice_domain.LoginHost("my-hermes"),
+                    real_voice_domain.Limits(
+                        voice_cases_domain.MAX_CALL_SECONDS, max_used_percent=40
+                    ),
+                ),
+            ),
+            (
+                ["--recordings", "calls"],
+                parser.RecordingsSource(pathlib.Path("calls")),
+            ),
+        ],
+    )
+    def test_should_choose_where_the_calls_come_from(
+        self,
+        arguments: list[str],
+        source: parser.ServiceTarget | parser.RealVoiceSource | parser.RecordingsSource,
+    ) -> None:
+        command = parser.parse_args(
+            ["voice", "cases", *arguments, "--case", "nod", "--case", "two"]
+        )
+
+        assert command == parser.VoiceCasesCommand(
+            compose_file=None,
+            source=source,
+            options=voice_cases_domain.Options(names=("nod", "two")),
+        )
+
+    def test_should_pass_on_everything_to_try(self) -> None:
+        command = parser.parse_args(
+            [
+                "voice",
+                "cases",
+                "--url",
+                "http://127.0.0.1:1",
+                "--runs",
+                "3",
+                "--cases-file",
+                "mine.json",
+                "--instructions",
+                "prompt.txt",
+                "--model",
+                "other",
+                "--voice",
+                "ember",
+                "--speaker",
+                "Daniel",
+                "--output",
+                "kept",
+            ]
+        )
+
+        assert command == parser.VoiceCasesCommand(
+            compose_file=None,
+            source=parser.ServiceTarget(task_id=None, url="http://127.0.0.1:1"),
+            options=voice_cases_domain.Options(
+                runs=3,
+                cases_file=pathlib.Path("mine.json"),
+                instructions=pathlib.Path("prompt.txt"),
+                model="other",
+                voice="ember",
+                speaker="Daniel",
+                output=pathlib.Path("kept"),
+            ),
+        )
+
+    @pytest.mark.parametrize(
+        "arguments", [[], ["smoke", "--login-host", "h"], ["--url", "u", "smoke"]]
+    )
+    def test_should_ask_for_exactly_one_source(self, arguments: list[str]) -> None:
+        with pytest.raises(parser.UsageError, match="exactly one"):
+            parser.parse_args(["voice", "cases", *arguments])

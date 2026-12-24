@@ -491,6 +491,19 @@ class TestEndingACall:
         hang_ups = [path for path in openai.paths if path.startswith("/v1/live/")]
         assert hang_ups == ["/v1/live/rtc_first", "/v1/live/rtc_second"]
 
+    def test_should_leave_alone_what_the_caller_ended(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        bridge.start()
+        openai.location = "/v1/live/rtc_second"
+        bridge.start()
+
+        bridge.calls.forget("rtc_first")
+        bridge.calls.hang_up_all()
+
+        hang_ups = [path for path in openai.paths if path.startswith("/v1/live/")]
+        assert hang_ups == ["/v1/live/rtc_second"]
+
     @pytest.mark.usefixtures("own_signals")
     @pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM])
     def test_should_hang_up_when_stopped_while_a_connection_is_idle(

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal
 
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.stack import domain as stack_domain
+from apollo_dev.voice_cases import domain as voice_cases_domain
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -176,6 +177,24 @@ class VoiceRealCommand:
     port: int
 
 
+@dataclasses.dataclass(frozen=True)
+class RealVoiceSource:
+    login_host: real_voice_domain.LoginHost
+    limits: real_voice_domain.Limits
+
+
+@dataclasses.dataclass(frozen=True)
+class RecordingsSource:
+    folder: pathlib.Path
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceCasesCommand:
+    compose_file: pathlib.Path | None
+    source: ServiceTarget | RealVoiceSource | RecordingsSource
+    options: voice_cases_domain.Options
+
+
 StackCommand = (
     StackUpCommand
     | StackInfoCommand
@@ -200,7 +219,9 @@ VoiceCommand = (
     | VoiceInspectCommand
     | VoiceAudioCommand
 )
-ParsedCommand = StackCommand | LlmCommand | VoiceCommand | VoiceRealCommand
+ParsedCommand = (
+    StackCommand | LlmCommand | VoiceCommand | VoiceRealCommand | VoiceCasesCommand
+)
 
 _TARGET_ONLY_VOICE_COMMANDS = {
     "health": VoiceHealthCommand,
@@ -405,19 +426,79 @@ def _build_voice_subcommands(
             help="Start calls with OpenAI's real voice, using a ChatGPT login.",
         )
     )
+    _add_voice_cases_args(
+        voice_sub.add_parser(
+            "cases",
+            help="Hold calls and judge whether the voice tells what it is sent.",
+        )
+    )
 
 
-def _add_real_voice_args(real_parser: argparse.ArgumentParser) -> None:
-    real_parser.add_argument(
+def _add_login_args(parser: argparse.ArgumentParser, *, is_required: bool) -> None:
+    parser.add_argument(
         "--login-host",
-        required=True,
+        required=is_required,
         help="SSH host with a Hermes that is signed in to ChatGPT.",
     )
-    real_parser.add_argument(
+    parser.add_argument(
         "--login-path",
         default=real_voice_domain.DEFAULT_LOGIN_PATH,
         help="Where that Hermes keeps its login (default: %(default)s).",
     )
+    parser.add_argument(
+        "--max-used-percent",
+        type=_percent,
+        default=real_voice_domain.DEFAULT_MAX_USED_PERCENT,
+        help="Refuse calls once this much of the allowance is used "
+        "(default: %(default)s).",
+    )
+
+
+def _add_voice_cases_args(cases_parser: argparse.ArgumentParser) -> None:
+    _add_target_args(cases_parser, "voice")
+    _add_login_args(cases_parser, is_required=False)
+    cases_parser.add_argument(
+        "--recordings",
+        type=pathlib.Path,
+        help="Judge the recordings in this folder again instead of calling.",
+    )
+    cases_parser.add_argument(
+        "--case",
+        dest="names",
+        action="append",
+        default=[],
+        help="Name of a case. Repeat it for more (default: all).",
+    )
+    cases_parser.add_argument(
+        "--runs",
+        type=_positive_int,
+        default=1,
+        help="Calls per case (default: %(default)s).",
+    )
+    cases_parser.add_argument(
+        "--cases-file", type=pathlib.Path, help="JSON file with your own cases."
+    )
+    cases_parser.add_argument(
+        "--instructions",
+        type=pathlib.Path,
+        help="Text file to try instead of the plugin's instructions.",
+    )
+    cases_parser.add_argument("--model", help="Model to try instead of the plugin's.")
+    cases_parser.add_argument("--voice", help="Voice to try instead of the plugin's.")
+    cases_parser.add_argument(
+        "--speaker",
+        default=voice_cases_domain.DEFAULT_SPEAKER,
+        help="macOS voice that speaks for the user (default: %(default)s).",
+    )
+    cases_parser.add_argument(
+        "--output",
+        type=pathlib.Path,
+        help="Folder for the recordings (default: a new temporary one).",
+    )
+
+
+def _add_real_voice_args(real_parser: argparse.ArgumentParser) -> None:
+    _add_login_args(real_parser, is_required=True)
     real_parser.add_argument(
         "--port",
         type=int,
@@ -429,13 +510,6 @@ def _add_real_voice_args(real_parser: argparse.ArgumentParser) -> None:
         type=_positive_int,
         default=real_voice_domain.DEFAULT_MAX_SECONDS,
         help="Hang up after this time (default: %(default)s).",
-    )
-    real_parser.add_argument(
-        "--max-used-percent",
-        type=_percent,
-        default=real_voice_domain.DEFAULT_MAX_USED_PERCENT,
-        help="Refuse calls once this much of the allowance is used "
-        "(default: %(default)s).",
     )
 
 
@@ -616,12 +690,55 @@ def _parse_real_voice_command(namespace: argparse.Namespace) -> VoiceRealCommand
     )
 
 
+def _parse_voice_cases_command(namespace: argparse.Namespace) -> VoiceCasesCommand:
+    return VoiceCasesCommand(
+        compose_file=namespace.compose_file,
+        source=_voice_cases_source(namespace),
+        options=voice_cases_domain.Options(
+            names=tuple(namespace.names),
+            runs=namespace.runs,
+            cases_file=namespace.cases_file,
+            instructions=namespace.instructions,
+            model=namespace.model,
+            voice=namespace.voice,
+            speaker=namespace.speaker,
+            output=namespace.output,
+        ),
+    )
+
+
+def _voice_cases_source(
+    namespace: argparse.Namespace,
+) -> ServiceTarget | RealVoiceSource | RecordingsSource:
+    sources = (
+        namespace.task_id,
+        namespace.url,
+        namespace.login_host,
+        namespace.recordings,
+    )
+    if sum(source is not None for source in sources) != 1:
+        msg = "Provide exactly one of <task-id>, --url, --login-host or --recordings."
+        raise UsageError(msg)
+    if namespace.recordings is not None:
+        return RecordingsSource(namespace.recordings)
+    if namespace.login_host is not None:
+        return RealVoiceSource(
+            real_voice_domain.LoginHost(namespace.login_host, namespace.login_path),
+            real_voice_domain.Limits(
+                voice_cases_domain.MAX_CALL_SECONDS, namespace.max_used_percent
+            ),
+        )
+    return _extract_target(namespace)
+
+
 def parse_args(argv: Sequence[str] | None = None) -> ParsedCommand:
     namespace = build_parser().parse_args(argv)
     if namespace.group == "stack":
         return _parse_stack_command(namespace)
     if namespace.group == "voice" and namespace.voice_action == "real":
         return _parse_real_voice_command(namespace)
+    if namespace.group == "voice" and namespace.voice_action == "cases":
+        return _parse_voice_cases_command(namespace)
     if namespace.group == "voice":
         return _parse_voice_command(namespace)
     return _parse_llm_command(namespace)

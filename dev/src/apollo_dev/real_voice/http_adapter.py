@@ -6,13 +6,14 @@ import http
 import http.server
 import json
 import signal
+import threading
 from typing import TYPE_CHECKING, Any, override
 
 from apollo_dev.real_voice import domain, ssh_adapter
 
 if TYPE_CHECKING:
     import socket
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Generator, Mapping
 
 _LOOPBACK = "127.0.0.1"
 _OWN_NAMES = {_LOOPBACK, "localhost", "host.docker.internal"}
@@ -133,6 +134,19 @@ def _limit_reached(used: domain.UsedShare) -> domain.Reply:
 
 def _json_reply(status: http.HTTPStatus, payload: object) -> domain.Reply:
     return domain.Reply(status, "application/json", json.dumps(payload).encode())
+
+
+@contextlib.contextmanager
+def serving_in_background(calls: domain.RealCalls) -> Generator[int]:
+    with BridgeServer(0, calls) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield server.server_port
+        finally:
+            server.shutdown()
+            thread.join()
+            calls.hang_up_all()
 
 
 def serve(

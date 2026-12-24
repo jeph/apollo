@@ -470,6 +470,39 @@ Keep the first command running while you test. It prints when a call starts and 
 - If you see `MAY STILL BE RUNNING`, or if the command was killed or lost its connection, end the call on the phone yourself.
 - Never save or share recordings of real calls that contain addresses, account details or private speech.
 
+### Check what the real voice says
+
+`voice cases` holds whole calls by itself and judges them. Run it after changing the voice's instructions, the model, or how the app hands over results. Each case plays a user's speech, sends results in the middle of it, and checks the transcript.
+
+```bash
+uv run --project dev apollo-dev voice cases --login-host my-hermes
+uv run --project dev apollo-dev voice cases --login-host my-hermes \
+  --case interrupt --case nod --runs 5 --instructions prompt.txt
+uv run --project dev apollo-dev voice cases --recordings /path/to/recordings
+```
+
+It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. All 17 cases take about ten minutes, two calls at a time. The command exits with `1` unless every call passed.
+
+| Option | Meaning |
+| --- | --- |
+| `--login-host` | Call the real voice, as in [Call the real voice](#call-the-real-voice). `--login-path` and `--max-used-percent` work the same |
+| `<task-id>` or `--url` | Call a stack's `fake-voice` or a running `voice real` instead. The fake knows nothing about the cases, so queue a script for it first |
+| `--recordings` | Judge the recordings in a folder again without calling, for example after changing a case |
+| `--case` | Name of a case. Repeat it for more (default: all) |
+| `--runs` | Calls per case (default `1`) |
+| `--cases-file` | Your own cases, in the format of `dev/src/apollo_dev/voice_cases/cases.json` |
+| `--instructions`, `--model`, `--voice` | Try these instead of what the plugin uses |
+| `--speaker` | macOS voice that speaks for the user (default `Samantha`) |
+| `--output` | Folder for the recordings (default: a new temporary one) |
+
+| Verdict | Meaning |
+| --- | --- |
+| `pass` | Every fact was told once, questions were answered and nothing else went wrong |
+| `FAIL` | Something was left out, repeated or made up, the voice spoke without a reason, or requests were handed over wrongly |
+| `broken` | The call says nothing about the voice, because it was lost or a step missed its moment |
+
+Each call leaves a `.json` recording and a `.txt` transcript that ends with the reasons. The judge finds invented numbers and the phrases a case forbids, but no other invention, so read some transcripts of passed calls too.
+
 ### Pair a simulator or emulator
 
 Use a debug `dev` build and load the shell variables from [the local stack](#local-docker-stack). The iOS Simulator shares the Mac's loopback address. On Android, run `adb reverse tcp:$RELAY_PORT tcp:$RELAY_PORT` for the emulator first.

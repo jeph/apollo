@@ -129,6 +129,13 @@ class RealCalls:
         )
         return reply
 
+    def forget(self, call_id: str) -> None:
+        with self._lock:
+            for number, running in tuple(self._running.items()):
+                if running.call.id == call_id:
+                    running.timer.cancel()
+                    del self._running[number]
+
     def hang_up_all(self) -> None:
         with self._lock:
             numbers = tuple(self._running)
