@@ -141,10 +141,51 @@ One reply covers every request in its turn. The phone sees:
 Apollo's plugin already sends the phone every step, reply and question as it happens. Live passes them to the voice.
 
 1. Hermes finishes, or posts anything else in the chat, such as a background job's result.
-2. The phone waits for a gap in the conversation, then gives the voice one result to say. Progress goes in as a quiet note.
-3. The voice's transcript shows whether it said it. If it didn't, Apollo tries again, then leaves the result as unread in the chat.
+2. The phone waits for a gap in the conversation, then gives the voice one result to say. The next one waits until this one is settled. Progress goes in at once, as a quiet note.
+3. The voice's transcript shows whether it said it. If it didn't, Apollo tries once more, then leaves the result as unread in the chat.
 
-**How to make the voice say every result is still open (T1).** OpenAI confirms each one, but that doesn't mean it is spoken. In real calls the voice skipped results sent together, and also results sent later for the same request, one at a time and in silence. The same class of bug is in [hermes-talk #283](https://github.com/TheSmokeDev/hermes-talk/issues/283).
+**The wording decides whether it is spoken.** Given only the bare text, the voice may treat a later result as background and stay silent, on any channel. Told that it is new and to say it now, it says it. OpenAI's confirmation (`…context.appended`) never means that it was spoken.
+
+#### Messages
+
+Everything is a `session.context.append` with one `input_text`. It needs no hand-off ID, so late results and news work the same way. `<request>` is the user's own words, shortened to about 120 bytes. Leave out `for "<request>"` when there is none.
+
+| What | Channel | Text |
+| --- | --- | --- |
+| Result or failure | `speakable` | `New result from Hermes for "<request>". Tell the user now: <text>` |
+| The same, over 300 characters | `speakable` | `New result from Hermes for "<request>". Tell the user now the outcome in at most 30 words, and anything they must decide or do. Keep the details for questions: <text>` |
+| News nobody asked for | `speakable` | `News from Hermes, not something the user just asked for. Tell the user now: <text>` |
+| Question from Hermes | `speakable` | `Hermes needs an answer from the user for "<request>". Ask the user now: <text>` |
+| Approval | `speakable` | `Hermes needs the user to approve something for "<request>". You cannot approve it and do not know more. Tell the user now to look at the buttons on the screen.` |
+| Again, after it was skipped | `speakable` | `The user has not heard this yet. Tell them now: <text>` |
+| Again, after it was cut off | `speakable` | `The user interrupted you while you told them this. Tell them only what you have not said yet, or say nothing if you have said it all: <text>` |
+| Progress | `commentary` | `Progress, only for when the user asks: <text>` |
+
+- **The voice's instructions need these lines too:** "Tell the user every result, news item and question from Hermes as soon as it arrives, without adding anything that is not in it. Say each one once, then wait. Never repeat it or remind the user by yourself. Keep progress notes to yourself until the user asks. When the user asks about something Hermes has already told you, answer from that and do not hand it over again." Without "never repeat", it asked for a missing phone number again and again.
+- **Send one message, not parts.** Split into parts, the voice read all of them aloud, for 34 to 43 seconds. In one message it needed 10 to 18 seconds and still knew the details.
+- **Limit: 500 tokens per message**, on either message type and channel. Over it, OpenAI answers with an `error` ("Context append text must not exceed 500 tokens.") and the voice gets nothing. Keep the whole message within 1,000 bytes, which fits normal text in any language. Tables, long numbers and hashes need more tokens, so on that error send it again within 500 bytes, which always fits.
+- **Longer than that:** send the beginning and the end with `[…]` between them, because the end often says what is still needed. Once it is told, send the middle on `commentary` as `More of the last result, only for questions: <text>`, again up to 1,000 bytes each.
+
+#### Gap
+
+All of these, measured on the microphone and speaker levels as well as the transcripts:
+
+- The voice has been silent for 0.7 seconds and its turn is done.
+- The user has been silent for 3 seconds, or the voice has answered them since.
+- After an interruption, 3 seconds of silence from both.
+
+Don't wait for the user's `turn.done`. It only comes when the voice next speaks, once after 13 seconds.
+
+#### Was it heard?
+
+| Outcome | How the app sees it | Then |
+| --- | --- | --- |
+| Spoken | An assistant turn starts after the message, normally within 0.8 to 1.3 seconds, and its `turn.done` comes with no user turn inside it | Done |
+| Cut off | `turn.done` for the assistant and `turn.created` for the user arrive together, and the user's `start_ms` lies before the assistant's `end_ms`. The transcript stops where the voice did, often on a comma or a dash | Wait for the gap. The voice often finishes by itself. If its turns since the message hold 60% of the result's longer words, it is done. Otherwise send the "cut off" text once |
+| Skipped | No assistant turn within 6 seconds of silence | Send the "skipped" text once, then leave it as unread |
+| Unclear | The user spoke between the message and the voice's turn, so that turn may answer them instead | Done if it holds enough of the result's words, otherwise treat it as skipped |
+
+Sending the "skipped" text for something the voice has already said is safe. It stays silent.
 
 The result stays in the chat either way.
 
@@ -201,7 +242,8 @@ This comes from the source of Codex and Hermes and from other projects. OpenAI d
 | Session | `model`, `instructions`, `audio.output.voice`, `delegation: {type: client}`, `initial_items` |
 | Answer | The SDP is the body. The call ID is in `Location` |
 | Hand-off | `delegation.created` arrives on the data channel |
-| Results | `delegation.context.append` or `session.context.append`, at most 500 bytes each. The `speakable` channel is said aloud, `commentary` is not |
+| Results | `session.context.append`, or `delegation.context.append` with the hand-off's ID, at most 500 tokens each. [Wording](#messages) matters more than the channel. `commentary` stays quiet |
+| Muting | `input_audio.pause` and `input_audio.resume`, confirmed by `input_audio.paused` and `input_audio.resumed`. Muting the track works too |
 | Heard | `output_transcript.added` |
 | Allowance left | `GET https://chatgpt.com/backend-api/wham/usage` gives the percentage used and the reset time. It uses none of the allowance |
 | Used up | The start returns 429 with `usage_limit_reached`, `resets_at` and a `voice_limit_message` |
