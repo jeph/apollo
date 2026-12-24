@@ -104,6 +104,8 @@ After that, the assistant can't be spoken to without a ChatGPT sign-in or withou
 
 Hermes's own Live prompt hands over every question, so Apollo needs its own.
 
+**The voice has no tools.** It can talk, hand a request to Hermes and ask to see the screen. Everything else, including [phone control](ANDROID_ASSISTANT.md#phone-control), is Hermes's work. A request spoken in Live gives Hermes the same access as one typed in the assistant, under the same settings and limits.
+
 ### Asking for something while Hermes works
 
 - A new request steers the current work, whatever Hermes's `/busy` mode is. A separate request is passed on as "also do this", so it doesn't replace the first.
@@ -398,11 +400,11 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 **Together**
 
-- [ ] **T26 Live and the chat.** Sends the voice's requests to Hermes and turns Hermes's events into news for the voice, by [these rules](#which-result-belongs-to-which-request). A request keeps its Live mark through a retry or restart.
+- [ ] **T26 Live and the chat.** Sends the voice's requests to Hermes and turns Hermes's events into news for the voice, by [these rules](#which-result-belongs-to-which-request). A request keeps its Live mark through a retry or restart, and lets Hermes see the screen and control the phone as a typed one does.
 - [ ] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases. Dropping the bubble on the X always ends the call on screen, even if hanging up fails.
 - [ ] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
 - [ ] **T19 Settings.** Sign-in status, voice, **Open in Live** and hanging up when quiet.
-- [ ] **T20 Emulator, fake voice.** Every flow in this plan, start to end, including the failures. Screenshots and a recording.
+- [ ] **T20 Emulator, fake voice.** Every flow in this plan, start to end, including phone control during a call and the failures. Screenshots and a recording.
 - [ ] **T21 Emulator, real voice.** The same main flows with real calls and the `dev/` stack's Hermes. The bridge adds the sign-in here, not the plugin.
 
 **Replace and finish**
