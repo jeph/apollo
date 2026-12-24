@@ -303,7 +303,7 @@ final class IncomingChatMessage {
     required DateTime createdAt,
     List<String> steeringParts = const [],
     this.serverMessageId,
-    String? clientMessageId,
+    this.clientMessageId,
     List<String> mergedClientMessageIds = const [],
     List<ActivityStep>? steps,
     List<ChatAttachment> attachments = const [],
@@ -312,9 +312,6 @@ final class IncomingChatMessage {
            ? const []
            : List.unmodifiable(steeringParts),
        conversationId = validateConversationId(conversationId),
-       clientMessageId = clientMessageId == null
-           ? null
-           : validateClientMessageId(clientMessageId),
        createdAt = createdAt.toUtc(),
        mergedClientMessageIds = List.unmodifiable(mergedClientMessageIds),
        steps = steps == null ? null : List<ActivityStep>.unmodifiable(steps);
@@ -520,11 +517,10 @@ final class OutboxMessage {
 @immutable
 final class StreamingDraft {
   new({
-    required String conversationId,
+    required this.conversationId,
     required this.text,
     required DateTime updatedAt,
-  }) : conversationId = validateConversationId(conversationId),
-       updatedAt = updatedAt.toUtc();
+  }) : updatedAt = updatedAt.toUtc();
 
   final String conversationId;
   final String text;
@@ -551,15 +547,11 @@ final class StreamingDraft {
 @immutable
 final class FailedTurnState {
   new({
-    required String conversationId,
+    required this.conversationId,
     required DateTime failedAt,
-    String? clientMessageId,
+    this.clientMessageId,
     this.error,
-  }) : conversationId = validateConversationId(conversationId),
-       failedAt = failedAt.toUtc(),
-       clientMessageId = clientMessageId == null
-           ? null
-           : validateClientMessageId(clientMessageId);
+  }) : failedAt = failedAt.toUtc();
 
   final String conversationId;
   final DateTime failedAt;

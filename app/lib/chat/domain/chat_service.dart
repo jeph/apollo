@@ -892,23 +892,22 @@ final class ChatService implements PhoneRequests {
     String conversationId,
     int serverMessageId,
   ) {
-    final validatedId = validateConversationId(conversationId);
     final generation = _connectionGeneration;
-    return _runSerializedHistoryOp(validatedId, () async {
+    return _runSerializedHistoryOp(conversationId, () async {
       try {
         final window = await _loadWindowAround(
           serverMessageId,
-          _fetchedPages(validatedId, generation),
+          _fetchedPages(conversationId, generation),
         );
         if (window == null) return null;
-        return await _saveOnceNewest(validatedId, generation, window);
+        return await _saveOnceNewest(conversationId, generation, window);
       } on ChatConversationNotFoundException {
         return null;
       } on ChatException {
-        if (_isHistoryClosed(validatedId)) return null;
+        if (_isHistoryClosed(conversationId)) return null;
         return await _loadWindowAround(
           serverMessageId,
-          _savedPages(validatedId),
+          _savedPages(conversationId),
         );
       }
     });
@@ -1096,28 +1095,26 @@ final class ChatService implements PhoneRequests {
     required String conversationId,
     required String rawTitle,
   }) async {
-    final validatedId = validateConversationId(conversationId);
     final normalizedTitle = validateConversationTitle(rawTitle);
     final receipt = await _gatewayClient.renameConversation(
-      conversationId: validatedId,
+      conversationId: conversationId,
       title: normalizedTitle,
     );
-    _conversationUpdatesDuringSync?.add(validatedId);
-    await _conversations.updateTitle(validatedId, title: receipt.title);
+    _conversationUpdatesDuringSync?.add(conversationId);
+    await _conversations.updateTitle(conversationId, title: receipt.title);
     return receipt;
   }
 
   Future<bool> deleteConversation(String conversationId) async {
-    final validatedId = validateConversationId(conversationId);
     final receipt = await _gatewayClient.deleteConversation(
-      conversationId: validatedId,
+      conversationId: conversationId,
     );
-    _invalidateConversationHistory(validatedId);
-    await _localStore.deleteConversation(validatedId);
-    _clearConversationLiveState(validatedId, clearPrompts: true);
-    _clearFailedTurn(validatedId);
-    _clearConversationHistoryState(validatedId);
-    _emitDeletedConversation(validatedId);
+    _invalidateConversationHistory(conversationId);
+    await _localStore.deleteConversation(conversationId);
+    _clearConversationLiveState(conversationId, clearPrompts: true);
+    _clearFailedTurn(conversationId);
+    _clearConversationHistoryState(conversationId);
+    _emitDeletedConversation(conversationId);
     return receipt.deleted;
   }
 
@@ -1158,11 +1155,8 @@ final class ChatService implements PhoneRequests {
     bool canControlPhone = false,
   }) {
     final text = validateOutgoingMessageText(rawText, attachments: attachments);
-    final conversationId = validateConversationId(
-      _idGenerator.nextConversationId(),
-    );
     return _enqueueValidatedMessage(
-      conversationId: conversationId,
+      conversationId: _idGenerator.nextConversationId(),
       text: text,
       inboxCardId: inboxCardId,
       attachments: attachments,
@@ -1896,13 +1890,10 @@ final class ChatService implements PhoneRequests {
     bool fromLive = false,
     List<SpokenTurn> callContext = const [],
   }) async {
-    final clientMessageId = validateClientMessageId(
-      _idGenerator.nextClientMessageId(),
-    );
     final timestamp = _clock.now().toUtc();
     final outboxMessage = OutboxMessage(
       inboxCardId: inboxCardId,
-      clientMessageId: clientMessageId,
+      clientMessageId: _idGenerator.nextClientMessageId(),
       conversationId: conversationId,
       attachments: attachments,
       canShowScreen: canShowScreen,

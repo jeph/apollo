@@ -375,8 +375,8 @@ final class ChatSlashConfirmPrompt {
 @immutable
 final class ChatActivePrompt {
   new({
-    required String promptId,
-    required String conversationId,
+    required this.promptId,
+    required this.conversationId,
     required this.kind,
     required DateTime timestamp,
     this.question,
@@ -384,9 +384,7 @@ final class ChatActivePrompt {
     this.modelPicker,
     this.choicePicker,
     this.slashConfirm,
-  }) : promptId = validatePromptId(promptId),
-       conversationId = validateConversationId(conversationId),
-       timestamp = timestamp.toUtc();
+  }) : timestamp = timestamp.toUtc();
 
   final String promptId;
   final String conversationId;

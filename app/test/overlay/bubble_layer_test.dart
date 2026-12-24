@@ -679,7 +679,7 @@ void main() {
       expect(unreadFrames.last, ['trip']);
 
       stack.gatewayClient.emitEvent(
-        ChatConversationReadEvent(conversationId: 'trip', throughId: 9),
+        const ChatConversationReadEvent(conversationId: 'trip', throughId: 9),
       );
       await settleLiveStreams(tester);
 

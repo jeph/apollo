@@ -446,21 +446,21 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatStepDeltaEvent(
+          const ChatStepDeltaEvent(
             conversationId: 'conv-1',
             stepId: 'reasoning-1',
             delta: ' both routes\n\n',
           ),
         )
         ..emitEvent(
-          ChatStepDeltaEvent(
+          const ChatStepDeltaEvent(
             conversationId: 'conv-1',
             stepId: 'missing',
             delta: 'Dropped',
           ),
         )
         ..emitEvent(
-          ChatStepDeltaEvent(
+          const ChatStepDeltaEvent(
             conversationId: 'conv-1',
             stepId: 'reasoning-1',
             delta: '日本 🚆',

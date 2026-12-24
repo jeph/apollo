@@ -421,7 +421,7 @@ void main() {
       await launch(tester);
       messaging.replies.addAll({'trip': 42, 'home': 3});
       client.emitEvent(
-        ChatConversationReadEvent(conversationId: 'trip', throughId: 42),
+        const ChatConversationReadEvent(conversationId: 'trip', throughId: 42),
       );
       await settleLiveStreams(tester);
       expect(messaging.replies, {'home': 3});

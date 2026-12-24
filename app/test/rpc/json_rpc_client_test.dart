@@ -420,8 +420,11 @@ void main() {
         });
 
       expect(await events, [
-        ChatScreenRequestEvent(requestId: 'look-1', conversationId: 'trip'),
-        ChatScreenRequestEvent(
+        const ChatScreenRequestEvent(
+          requestId: 'look-1',
+          conversationId: 'trip',
+        ),
+        const ChatScreenRequestEvent(
           requestId: 'look-2',
           conversationId: 'train',
           picture: false,
@@ -1936,7 +1939,7 @@ void main() {
         });
       expect(
         await event,
-        ChatConversationReadEvent(conversationId: 'trip', throughId: 42),
+        const ChatConversationReadEvent(conversationId: 'trip', throughId: 42),
       );
     });
 

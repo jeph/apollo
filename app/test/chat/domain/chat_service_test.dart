@@ -691,7 +691,7 @@ void main() {
         (p) => p['trip'] == 12,
       );
       stack.gatewayClient.emitEvent(
-        ChatConversationReadEvent(conversationId: 'trip', throughId: 12),
+        const ChatConversationReadEvent(conversationId: 'trip', throughId: 12),
       );
       await read;
       retry.callback();
@@ -734,10 +734,16 @@ void main() {
         final arrived = stack.service.watchRecordedMessages().first;
         stack.gatewayClient
           ..emitEvent(
-            ChatConversationReadEvent(conversationId: 'trip', throughId: 12),
+            const ChatConversationReadEvent(
+              conversationId: 'trip',
+              throughId: 12,
+            ),
           )
           ..emitEvent(
-            ChatConversationReadEvent(conversationId: 'trip', throughId: 6),
+            const ChatConversationReadEvent(
+              conversationId: 'trip',
+              throughId: 6,
+            ),
           )
           ..emitEvent(
             ChatIncomingMessageEvent(
@@ -805,14 +811,14 @@ void main() {
     test('should reach current listeners and never late ones', () async {
       final early = <ChatPhoneRequestEvent>[];
       final late = <ChatPhoneRequestEvent>[];
-      final first = ChatScreenRequestEvent(
+      const first = ChatScreenRequestEvent(
         requestId: 'look-1',
         conversationId: 'trip',
       );
-      final second = ChatPhoneActionEvent(
+      const second = ChatPhoneActionEvent(
         requestId: 'action-1',
         conversationId: 'trip',
-        action: const PressKeyAction(PhoneKey.back),
+        action: PressKeyAction(PhoneKey.back),
       );
       final earlySub = stack.service.phoneRequests.listen(early.add);
       addTearDown(earlySub.cancel);

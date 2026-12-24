@@ -1845,10 +1845,16 @@ void main() {
       await ask('What is this?');
       stack.gatewayClient
         ..emitEvent(
-          ChatScreenRequestEvent(requestId: 'a', conversationId: 'conv-1'),
+          const ChatScreenRequestEvent(
+            requestId: 'a',
+            conversationId: 'conv-1',
+          ),
         )
         ..emitEvent(
-          ChatScreenRequestEvent(requestId: 'b', conversationId: 'conv-1'),
+          const ChatScreenRequestEvent(
+            requestId: 'b',
+            conversationId: 'conv-1',
+          ),
         );
       await pumpEventQueue();
       expect(

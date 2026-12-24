@@ -244,7 +244,7 @@ final class ChatStopReceipt {
 @immutable
 final class ChatConversationSummary {
   new({
-    required String conversationId,
+    required this.conversationId,
     required DateTime createdAt,
     required DateTime updatedAt,
     this.title,
@@ -253,8 +253,7 @@ final class ChatConversationSummary {
     this.latestMessageId,
     this.lastReadMessageId,
     this.latestMessagePreview,
-  }) : conversationId = validateConversationId(conversationId),
-       createdAt = createdAt.toUtc(),
+  }) : createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc();
 
   final String conversationId;
@@ -473,17 +472,13 @@ final class ChatInboxEvent extends ChatGatewayEvent {
 @immutable
 final class ChatTurnEvent extends ChatGatewayEvent {
   new({
-    required String conversationId,
+    required this.conversationId,
     required this.status,
     required DateTime timestamp,
-    String? clientMessageId,
+    this.clientMessageId,
     this.error,
     super.eventId,
-  }) : conversationId = validateConversationId(conversationId),
-       timestamp = timestamp.toUtc(),
-       clientMessageId = clientMessageId == null
-           ? null
-           : validateClientMessageId(clientMessageId);
+  }) : timestamp = timestamp.toUtc();
 
   final String conversationId;
   final ChatTurnStatus status;
@@ -535,12 +530,11 @@ final class ChatIncomingMessageEvent extends ChatGatewayEvent {
 @immutable
 final class ChatDeltaEvent extends ChatGatewayEvent {
   new({
-    required String conversationId,
+    required this.conversationId,
     required this.delta,
     required DateTime timestamp,
     this.reset = false,
-  }) : conversationId = validateConversationId(conversationId),
-       timestamp = timestamp.toUtc();
+  }) : timestamp = timestamp.toUtc();
 
   final String conversationId;
   final String delta;
@@ -563,8 +557,7 @@ final class ChatDeltaEvent extends ChatGatewayEvent {
 
 @immutable
 final class ChatStepEvent extends ChatGatewayEvent {
-  new({required String conversationId, required this.step})
-    : conversationId = validateConversationId(conversationId);
+  const new({required this.conversationId, required this.step});
 
   final String conversationId;
   final ActivityStep step;
@@ -583,11 +576,11 @@ final class ChatStepEvent extends ChatGatewayEvent {
 
 @immutable
 final class ChatStepDeltaEvent extends ChatGatewayEvent {
-  new({
-    required String conversationId,
+  const new({
+    required this.conversationId,
     required this.stepId,
     required this.delta,
-  }) : conversationId = validateConversationId(conversationId);
+  });
 
   final String conversationId;
   final String stepId;
@@ -608,8 +601,7 @@ final class ChatStepDeltaEvent extends ChatGatewayEvent {
 
 @immutable
 final class ChatConversationReadEvent extends ChatGatewayEvent {
-  new({required String conversationId, required this.throughId})
-    : conversationId = validateConversationId(conversationId);
+  const new({required this.conversationId, required this.throughId});
 
   final String conversationId;
   final int throughId;
@@ -628,7 +620,7 @@ final class ChatConversationReadEvent extends ChatGatewayEvent {
 @immutable
 final class ChatConversationEvent extends ChatGatewayEvent {
   new({
-    required String conversationId,
+    required this.conversationId,
     required this.action,
     required DateTime timestamp,
     this.title,
@@ -637,8 +629,7 @@ final class ChatConversationEvent extends ChatGatewayEvent {
     this.latestMessageId,
     DateTime? createdAt,
     DateTime? updatedAt,
-  }) : conversationId = validateConversationId(conversationId),
-       timestamp = timestamp.toUtc(),
+  }) : timestamp = timestamp.toUtc(),
        createdAt = createdAt?.toUtc(),
        updatedAt = updatedAt?.toUtc();
 
@@ -710,14 +701,12 @@ final class ChatPromptEvent extends ChatGatewayEvent {
 @immutable
 final class ChatPromptClosedEvent extends ChatGatewayEvent {
   new({
-    required String promptId,
-    required String conversationId,
+    required this.promptId,
+    required this.conversationId,
     required this.kind,
     required this.reason,
     required DateTime timestamp,
-  }) : promptId = validatePromptId(promptId),
-       conversationId = validateConversationId(conversationId),
-       timestamp = timestamp.toUtc();
+  }) : timestamp = timestamp.toUtc();
 
   final String promptId;
   final String conversationId;
@@ -743,8 +732,7 @@ final class ChatPromptClosedEvent extends ChatGatewayEvent {
 
 /// Something Hermes wants from the phone and waits for.
 sealed class ChatPhoneRequestEvent extends ChatGatewayEvent {
-  new({required this.requestId, required String conversationId})
-    : conversationId = validateConversationId(conversationId);
+  const new({required this.requestId, required this.conversationId});
 
   final String requestId;
   final String conversationId;
@@ -752,7 +740,7 @@ sealed class ChatPhoneRequestEvent extends ChatGatewayEvent {
 
 @immutable
 final class ChatScreenRequestEvent extends ChatPhoneRequestEvent {
-  new({
+  const new({
     required super.requestId,
     required super.conversationId,
     this.picture = true,
@@ -776,7 +764,7 @@ final class ChatScreenRequestEvent extends ChatPhoneRequestEvent {
 }
 
 final class ChatPhoneActionEvent extends ChatPhoneRequestEvent {
-  new({
+  const new({
     required super.requestId,
     required super.conversationId,
     required this.action,

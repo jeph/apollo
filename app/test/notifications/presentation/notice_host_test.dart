@@ -204,7 +204,7 @@ void main() {
         expect(banner, findsOneWidget);
         expect(stack.controller.isConversationUnread('trip'), isTrue);
         stack.gatewayClient.emitEvent(
-          ChatConversationReadEvent(conversationId: 'trip', throughId: 9),
+          const ChatConversationReadEvent(conversationId: 'trip', throughId: 9),
         );
         await settleLiveStreams(tester);
         expect(banner, findsNothing);
@@ -231,7 +231,10 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatConversationReadEvent(conversationId: 'trip', throughId: 7),
+            const ChatConversationReadEvent(
+              conversationId: 'trip',
+              throughId: 7,
+            ),
           );
         await settleLiveStreams(tester);
         final row = find.byKey(const ValueKey('conversation-row-trip'));
@@ -246,7 +249,10 @@ void main() {
         stack.gatewayClient
           ..emitEvent(reply(9))
           ..emitEvent(
-            ChatConversationReadEvent(conversationId: 'trip', throughId: 9),
+            const ChatConversationReadEvent(
+              conversationId: 'trip',
+              throughId: 9,
+            ),
           );
         await settleLiveStreams(tester);
         expect(row, findsOneWidget);

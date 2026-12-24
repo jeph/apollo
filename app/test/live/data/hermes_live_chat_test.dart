@@ -644,7 +644,7 @@ There is a file in the chat: times.csv.''',
       final withdrawn = await call.news;
       await call.hear([
         _message(_answered(4, 'Booked.')),
-        ChatConversationReadEvent(conversationId: _chat, throughId: 4),
+        const ChatConversationReadEvent(conversationId: _chat, throughId: 4),
         _finished(second),
       ]);
 
