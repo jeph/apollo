@@ -69,7 +69,6 @@ class ConversationScreen extends StatefulWidget {
     this.focus,
     this.isLocatingFocus = false,
     this.hugsMessages = false,
-    this.onReconnect,
     this.spokenReply,
     super.key,
   });
@@ -122,7 +121,6 @@ class ConversationScreen extends StatefulWidget {
       focus: controller.focus,
       isLocatingFocus: controller.isLocatingFocus,
       hugsMessages: hugsMessages,
-      onReconnect: hugsMessages ? controller.reconnectNow : null,
       spokenReply: spokenReply,
     );
   }
@@ -166,7 +164,6 @@ class ConversationScreen extends StatefulWidget {
   /// Makes the conversation only as tall as its messages instead of filling the
   /// space it gets, and leaves the composer to the parent.
   final bool hugsMessages;
-  final Future<void> Function()? onReconnect;
   final SpokenText? spokenReply;
 
   @override
@@ -619,28 +616,11 @@ class _ConversationScreenState extends State<ConversationScreen>
 
   Widget _buildBody(_ConversationRows rows, {bool compactInput = false}) {
     final thread = _buildThread(rows, compactInput: compactInput);
-    if (!widget.hugsMessages) {
-      return ChatConnectionOverlay(
-        snapshot: widget.connectionSnapshot,
-        now: widget.now,
-        child: thread,
-      );
-    }
-    final onReconnect = widget.onReconnect;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ChatColumn(
-          child: ChatConnectionBanner(
-            snapshot: widget.connectionSnapshot,
-            now: widget.now,
-            onRetry: onReconnect == null
-                ? null
-                : () => unawaited(onReconnect()),
-          ),
-        ),
-        Flexible(child: thread),
-      ],
+    if (widget.hugsMessages) return thread;
+    return ChatConnectionOverlay(
+      snapshot: widget.connectionSnapshot,
+      now: widget.now,
+      child: thread,
     );
   }
 

@@ -60,6 +60,14 @@ final class ChatConnectionSnapshot {
 
   bool get isUnreachable => !isConnected && unreachableReason != null;
 
+  /// Whether Apollo is not connected and wants to be.
+  bool get isInterrupted =>
+      isUnreachable || state == ChatGatewayConnectionState.connecting;
+
+  /// Whether it is known that connecting doesn't work. A connection that was
+  /// only lost may be back in a moment.
+  bool get hasFailed => isUnreachable && detail != null;
+
   bool get isRelayUnreachable =>
       isUnreachable && unreachableReason == ChatUnreachableReason.relay;
 

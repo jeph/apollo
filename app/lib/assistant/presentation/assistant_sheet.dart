@@ -9,11 +9,13 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_all_chats.dart';
 import 'package:apollo/assistant/presentation/assistant_card_content.dart';
 import 'package:apollo/assistant/presentation/assistant_chat_row.dart';
+import 'package:apollo/assistant/presentation/assistant_connection_notice.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_row_circle.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet_controls.dart';
 import 'package:apollo/assistant/presentation/living_bubble.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
@@ -47,6 +49,7 @@ class _AssistantSheetState extends State<AssistantSheet>
 
   final GlobalKey _moving = GlobalKey();
   final GlobalKey _seat = GlobalKey();
+  final LayerLink _top = LayerLink();
   FocusNode _focus = FocusNode();
   late final _position = AnimationController(vsync: this);
   late final _flight = AnimationController(vsync: this, duration: _flightTime)
@@ -215,6 +218,8 @@ class _AssistantSheetState extends State<AssistantSheet>
 
   void _close() => unawaited(_controller.close());
 
+  void _reconnect() => unawaited(_controller.chat.reconnectNow());
+
   void _followDrag(DragUpdateDetails details) {
     _position.value -= details.primaryDelta! / _slideDistance;
   }
@@ -281,8 +286,37 @@ class _AssistantSheetState extends State<AssistantSheet>
                   ),
                   child: ListenableBuilder(
                     listenable: _controller,
-                    builder: (_, _) =>
-                        _buildSheet(size, keyboardOpen: keyboard > 0),
+                    builder: (_, _) => CompositedTransformTarget(
+                      link: _top,
+                      child: _buildSheet(size, keyboardOpen: keyboard > 0),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Align(
+              alignment: Alignment.topLeft,
+              child: CompositedTransformFollower(
+                link: _top,
+                showWhenUnlinked: false,
+                targetAnchor: Alignment.topCenter,
+                followerAnchor: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: size.width),
+                  child: FadeTransition(
+                    // The sheet starts below the screen, but its top doesn't.
+                    opacity: _position.drive(
+                      CurveTween(curve: const Interval(0.7, 1)),
+                    ),
+                    child: ListenableBuilder(
+                      listenable: _controller,
+                      builder: (_, _) => _isNewChat
+                          ? AssistantConnectionNotice(
+                              snapshot: _controller.chat.connectionSnapshot,
+                              onRetry: _reconnect,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),
@@ -391,6 +425,8 @@ class _AssistantSheetState extends State<AssistantSheet>
                           AssistantPlace.inbox => 'Inbox',
                         },
                         conversation: chat.activeConversation,
+                        connection: chat.connectionSnapshot,
+                        onReconnect: _reconnect,
                         onOpenApp: widget.onOpenApp,
                         onClose: _close,
                       ),
@@ -443,6 +479,8 @@ class _Header extends StatelessWidget {
   const new({
     required this.title,
     required this.conversation,
+    required this.connection,
+    required this.onReconnect,
     required this.onOpenApp,
     required this.onClose,
   });
@@ -450,6 +488,8 @@ class _Header extends StatelessWidget {
   /// Null for the title of the [conversation].
   final String? title;
   final Conversation? conversation;
+  final ChatConnectionSnapshot connection;
+  final VoidCallback onReconnect;
   final VoidCallback onOpenApp;
   final VoidCallback onClose;
 
@@ -464,16 +504,20 @@ class _Header extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Semantics(
-              header: true,
-              child: title == null && conversation != null
-                  ? ConversationPreview.title(conversation, style: style)
-                  : Text(
-                      title ?? 'New chat',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: style,
-                    ),
+            child: AssistantConnectionNotice(
+              snapshot: connection,
+              onRetry: onReconnect,
+              title: Semantics(
+                header: true,
+                child: title == null && conversation != null
+                    ? ConversationPreview.title(conversation, style: style)
+                    : Text(
+                        title ?? 'New chat',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style,
+                      ),
+              ),
             ),
           ),
           const SizedBox(width: 8),

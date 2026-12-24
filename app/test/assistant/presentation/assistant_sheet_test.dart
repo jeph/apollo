@@ -13,6 +13,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
+import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -641,6 +642,67 @@ void main() {
       expect(input.downloads, 1);
       expect(input.isListening, isTrue);
     });
+
+    for (final inChat in [false, true]) {
+      final place = inChat ? 'an open chat' : 'a new chat';
+
+      Future<Rect> disconnect(WidgetTester tester) async {
+        await open(tester);
+        if (inChat) {
+          await ask(tester, 'Hello');
+          await answer(tester, 'Hi');
+        }
+        final card = tester.getRect(sheet);
+        stack.gatewayClient.emitConnectionState(
+          ChatGatewayConnectionState.disconnected,
+        );
+        await settleLiveStreams(tester, settleAnimations: false);
+        return card;
+      }
+
+      testWidgets('should not mention a short wait for Hermes in $place', (
+        tester,
+      ) async {
+        final card = await disconnect(tester);
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(ChatConnectionLabel), findsNothing);
+        expect(tester.getRect(sheet), card);
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 5));
+        expect(find.byType(ChatConnectionLabel), findsNothing);
+      });
+
+      testWidgets('should tell about a longer wait in $place without moving '
+          'the card', (tester) async {
+        final card = await disconnect(tester);
+        await tester.pump(const Duration(milliseconds: 1100));
+        await settle(tester);
+        expect(find.text('Connecting…').hitTestable(), findsOneWidget);
+        expect(tester.getRect(sheet), card);
+        await tester.pump(const Duration(seconds: 4));
+        await settle(tester);
+        expect(find.text('Connecting…'), findsNothing);
+        expect(find.text('Hermes is out of reach'), findsOneWidget);
+        expect(tester.getRect(sheet), card);
+      });
+
+      testWidgets('should tell about a failed connection at once in $place', (
+        tester,
+      ) async {
+        final card = await disconnect(tester);
+        stack.gatewayClient.connectError =
+            const ChatGatewayUnavailableException(
+              'Offline',
+              reason: ChatUnreachableReason.relay,
+            );
+        expect(stack.delayScheduler.fireNext(), isTrue);
+        await settleLiveStreams(tester, settleAnimations: false);
+        expect(find.text("Can't reach the relay"), findsOneWidget);
+        await settle(tester);
+        expect(tester.getRect(sheet), card);
+      });
+    }
 
     testWidgets('should reconnect when Hermes is out of reach', (tester) async {
       stack.gatewayClient

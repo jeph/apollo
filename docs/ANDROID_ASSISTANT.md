@@ -52,6 +52,7 @@ The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a 
 - Above the card is a row. Apollo's bubble starts a new chat, next to it are your recent chats, and the last button opens all chats and the Inbox.
 - A turning ring means Hermes is working in that chat, a dot means there is a new reply, and an outline marks the open chat.
 - Text and attachments you haven't sent wait in their own chat, also in a new one, until Apollo restarts. The power button opens a new chat with whatever is waiting there.
+- If the connection takes longer than a second, the sheet says "Connecting…" in place of the chat's title, or above the row in a new chat. It tells you at once when Hermes or the relay can't be reached.
 - To take a chat out of the row, hold it and drag it onto the X. It stays in All chats and comes back when it gets a new message or you open it.
 - Closing the sheet stops listening and reading aloud. Hermes finishes its work, and the bubble changes when the reply arrives.
 - With Apollo itself on screen, the power button starts a new chat in the app.
