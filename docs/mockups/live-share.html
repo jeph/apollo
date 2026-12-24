@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Apollo · Sharing the screen in Live</title>
+  <link rel="stylesheet" href="mockups.css">
+  <link rel="stylesheet" href="assistant.css">
+  <link rel="stylesheet" href="live.css">
+  <link rel="stylesheet" href="live-share.css">
+  <script defer src="assistant-orb.js"></script>
+  <script defer src="live-parts.js"></script>
+  <script defer src="live-share.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="share" viewBox="0 0 24 24"><rect x="2.500" y="4" width="19" height="16" rx="3"/><path d="M12 16V8.500m-3.500 3.300L12 8.300l3.500 3.500"/></symbol>
+    <symbol id="unshare" viewBox="0 0 24 24"><rect x="2.500" y="4" width="19" height="16" rx="3"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+    <symbol id="screen" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3q2 0 2 2v3M3 16v3q0 2 2 2h3m8 0h3q2 0 2-2v-3"/><circle cx="12" cy="12" r="4"/></symbol>
+    <symbol id="talk" viewBox="0 0 24 24"><path d="M20.5 11.5a8.5 8.5 0 0 1-12 7.8L3 21l1.5-5.4a8.5 8.5 0 1 1 16-4.1Z"/><path d="M9 10h6m-6 4h4"/></symbol>
+    <symbol id="notes" viewBox="0 0 24 24"><path stroke-width="2" d="M4 7h16M4 12h16M4 17h10"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="more" viewBox="0 0 24 24"><path stroke-width="3.5" d="M12 5v.1m0 7v.1m0 7v.1"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path stroke-width="2" d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path stroke-width="2.200" d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="wave" viewBox="0 0 24 24"><path stroke-width="2.4" d="M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4"/></symbol>
+    <symbol id="micoff" viewBox="0 0 24 24"><path d="M9 9v3a3 3 0 0 0 5 2.200M15 11V5a3 3 0 0 0-5.700-1.300M5 11a7 7 0 0 0 11.500 5.400M19 11a7 7 0 0 1-.6 2.800M12 18v4M3 3l18 18"/></symbol>
+    <symbol id="done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+  </svg>
+  <header>
+    <img src="../../app/assets/branding/apollo_dark.png" alt="">
+    <div><small>APOLLO &nbsp; / &nbsp; LIVE MODE</small><h1>Share screen</h1></div>
+    <nav aria-label="Scenario">
+      <button data-mode="overview">Overview</button>
+      <button data-mode="card">Card</button>
+      <button data-mode="hold">Hold</button>
+      <button data-mode="bubble">Bubble</button>
+      <button data-mode="ask">Ask</button>
+      <button data-mode="first">First use</button>
+      <button data-mode="dark">Dark</button>
+      <button data-mode="large">Large text</button>
+    </nav>
+  </header>
+  <main></main>
+  <footer></footer>
+</body>
+</html>
