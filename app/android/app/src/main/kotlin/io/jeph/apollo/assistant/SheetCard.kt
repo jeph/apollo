@@ -10,8 +10,8 @@ import io.jeph.apollo.overlay.FlutterPanel
 import io.jeph.apollo.overlay.OverlayHost
 
 private const val DROP = 0.4f
-private const val DROP_MS = 380L
-private const val FADE_MS = 250L
+private const val DROP_MS = 260L
+private const val FADE_MS = 180L
 
 // As large as Dart shows it, so that the picture stays sharp.
 private const val BUBBLE = 52f

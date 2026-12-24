@@ -12,11 +12,11 @@ Speech runs on the phone in both directions. Hermes receives and sends text, so 
 
 | Step | What happens |
 | --- | --- |
-| You tap the microphone | Android's on-device recognizer writes the words into the text field as you speak. |
+| You tap the microphone | Above the text field, Apollo says when the microphone is on and shows "Hearing you" with moving bars while you speak. Android's on-device recognizer writes the words into the text field. |
 | You stop | After 1.5 seconds of quiet the microphone turns off and the words wait, so you can fix or add something. Tap the microphone to turn it off sooner. On Android 12 the recognizer decides when you have finished. |
 | You send | Tap the arrow. It also works while you talk, and your last words still make it into the message, even if you close the sheet right after. |
 | Hermes answers | The reply appears as text. If you turned on **Read replies aloud** and asked by voice, Android's text-to-speech also reads it. |
-| You interrupt | Tap the microphone, or talk over a reply being read aloud on phones that support it. The voice stops and Apollo listens. The written reply stays. If Hermes is still working, your new message stops that work. |
+| You interrupt | Tap the microphone. The voice stops and Apollo listens. The written reply stays. If Hermes is still working, your new message stops that work. |
 
 - **Send when I stop talking** in **Settings → Assistant** sends your words after the quiet moment instead of letting them wait. It is off at first.
 - **Typing while Apollo listens** turns the microphone off and keeps the words.
@@ -27,7 +27,7 @@ Speech runs on the phone in both directions. Hermes receives and sends text, so 
 - **Male and Female** labels come from measuring Google's English voices. Android doesn't say what a voice sounds like, so any other voice is only numbered.
 - **Voices that need a download** arrive when you choose them, usually with the rest of their accent. The British, Australian, Indian and Nigerian English downloads were 11 to 17 MB each. Until then, or if your voice is later removed, Apollo uses the automatic one.
 - **Offline voices only.** Android's text-to-speech lists some voices that need the internet. Apollo skips those.
-- **Talking over a reply** needs Android 13 and a phone that can remove its own sound from the microphone. It takes three words, or one such as "wait". Say "stop" to end the reading and nothing else. These words are English only.
+- **The microphone is off while Apollo reads a reply**, so that Apollo can't take its own voice for yours. You can't talk over a reply.
 - **Interrupting work.** Apollo stops the current work before sending your message, whatever Hermes's `/busy` mode is.
 - **Questions from Hermes.** If Hermes asked a question that takes text, your next message answers it. Approvals and choices need a tap. A message you send meanwhile stays in the text field.
 
@@ -51,11 +51,15 @@ The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a 
 
 ## Chats
 
-- Above the card is a row. Apollo's bubble starts a new chat, next to it are your recent chats, and the last button opens all chats and the Inbox.
+- Above the card is a row. Apollo's bubble starts a new chat, and the last button opens all chats and the Inbox. Tap either again to close the sheet.
+- Between them are the chats you started or opened in the assistant, like chat bubbles. Drag the row sideways to see more of them.
 - A turning ring means Hermes is working in that chat, a dot means there is a new reply, and an outline marks the open chat.
 - Text and attachments you haven't sent wait in their own chat, also in a new one, until Apollo restarts. The power button opens a new chat with whatever is waiting there.
 - If the connection takes longer than a second, the sheet says "Connecting…" in place of the chat's title, or above the row in a new chat. It tells you at once when Hermes or the relay can't be reached.
-- To take a chat out of the row, hold it and drag it onto the X. It stays in All chats and comes back when it gets a new message or you open it.
+- To take a chat out of the row, drag it down onto the X. It stays in All chats and comes back when you open it there. News in a chat outside the row shows as a dot on the last button.
+- To add a picture of the app below, tap **+** and choose **Screenshot**. Apollo isn't in the picture. This also works with **Hermes can see my screen** turned off.
+- Images, GIFs and stickers from your keyboard are attached like files.
+- The button with two arrows opens the same chat, or the list of chats, in Apollo itself.
 - Closing the sheet stops listening and reading aloud. Hermes finishes its work, and the bubble changes when the reply arrives.
 - With Apollo itself on screen, the power button starts a new chat in the app.
 - On a locked phone, Apollo asks you to unlock before showing chats or taking a question. A swipe-only lock screen counts as locked.
@@ -63,7 +67,7 @@ The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a 
 
 ## Bubble
 
-The assistant has one animated bubble in the logo's colours. Chat bubbles keep their logo or emoji. In the sheet it is the first button of the row, and tapping it always starts a new chat. Its look follows the open chat:
+The assistant has one animated bubble in the logo's colours. Chat bubbles keep their logo or emoji. In the sheet it is the first button of the row. Its look follows the open chat:
 
 | Look | Meaning |
 | --- | --- |
@@ -77,7 +81,7 @@ When you close the assistant, the bubble waits at the edge of the screen.
 - There it swirls while Hermes works on your last question. A small droplet means that one of your chats has something new, or that Hermes still waits for your answer in your last chat. That one stays until the question is answered, here or on another device.
 - Tap it to open the newest of those chats, or your last chat when there is nothing new.
 - **Always show the bubble** in **Settings → Assistant** keeps it there whenever you leave Apollo, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
-- Drag it onto the X to hide it until the next time you open Apollo and leave it.
+- Drag it onto the X to hide it until the next time you open the assistant or Apollo.
 
 - Android 13 and later draw the bubble with a shader. Android 12 gets a simpler one.
 - On the edge of the screen, a resting bubble stays still between sloshes, which come about every 11 seconds.
@@ -86,7 +90,7 @@ When you close the assistant, the bubble waits at the edge of the screen.
 
 ## Tested
 
-Run on 2026-12-23 on Android 17 emulators, with a real Hermes, scripted model replies and recorded speech. Screen capture also ran on Android 16, and the locked-phone panel on Android 12. An earlier build also ran on a physical phone. There, Apollo sometimes took its own reply for the user's words. That is fixed, but not yet tried again on a phone.
+Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes, scripted model replies and recorded speech. Screen capture also ran on Android 16, and the locked-phone panel on Android 12. Earlier builds also ran on a physical phone.
 
 | Area | Result |
 | --- | --- |
@@ -97,6 +101,8 @@ Run on 2026-12-23 on Android 17 emulators, with a real Hermes, scripted model re
 | Screen, from the bubble | On Android 16 and 17, Hermes looked at the home screen and at Chrome with its keyboard open in about 0.1 seconds. No Apollo bubble was in the picture and typing went on. Nothing was shared with the phone locked, the screen off, the bubble dismissed or Apollo in front |
 | Locked phone | No chat, microphone or screen capture was available before unlocking |
 | Chats | Switching between chats, All chats and the Inbox, and removing the open chat, all worked over other apps with no chats, one and 50, also at the size of an unfolded phone, with large text and with animations off |
+| Row of chats | With eight chats, the row scrolled sideways. Dragging a chat onto the X took it out, also the open one. The card did not move by a pixel while switching between long chats |
+| Pictures | A screenshot from the **+** menu, and a sticker and a GIF from Google's keyboard, were attached and sent |
 | Unsent messages | Text and a photo from the photo picker stayed in their chat after switching away and back, and after closing the sheet |
 | Voice messages | Without a language pack, the microphone recorded a voice message and sent it to Hermes |
 | Both bubbles | The chat bubble and the assistant's bubble stayed on opposite edges. A reply that arrived with the sheet closed showed on both, and a tap opened that chat |
@@ -114,7 +120,7 @@ Run on 2026-12-23 on Android 17 emulators, with a real Hermes, scripted model re
 
 ## Still to test
 
-- Talking over a reply on a physical phone. Emulators have no echo cancellation, so only the logic was tested.
+- Reading replies aloud on a physical phone, where the microphone can hear the speaker.
 - Real voices, accents and background noise, and whether 1.5 seconds of quiet feels right.
 - Holding the power button on Pixel, Samsung and OnePlus phones. The emulator tests sent the assistant key directly.
 - Speech, the full sheet and looking from the bubble on Android 12 to 15.

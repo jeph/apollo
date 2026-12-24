@@ -14,6 +14,7 @@ class AssistantLayer extends StatefulWidget {
     required this.controller,
     required this.primary,
     required this.bubble,
+    required this.onOpenList,
     required this.builder,
     super.key,
   });
@@ -21,6 +22,9 @@ class AssistantLayer extends StatefulWidget {
   final AssistantController controller;
   final ChatController primary;
   final AssistantBubbleRepository bubble;
+
+  /// Shows the list of chats in the app, once the sheet is gone.
+  final VoidCallback onOpenList;
 
   /// Builds the app underneath. It receives the sheet's chat while the sheet
   /// covers it, and stays alive but hidden during that time.
@@ -34,6 +38,7 @@ class _AssistantLayerState extends State<AssistantLayer> {
   late final AppLifecycleListener _lifecycle;
   late AssistantBubbleReporter _reporter;
   ChatController? _chat;
+  bool _opensList = false;
 
   @override
   void initState() {
@@ -88,6 +93,9 @@ class _AssistantLayerState extends State<AssistantLayer> {
     setState(() {});
     // Android has already paused the app, but the closed sheet still has to go.
     if (_chat == null) WidgetsBinding.instance.scheduleForcedFrame();
+    final opensList = _opensList && _chat == null;
+    _opensList = false;
+    if (opensList) widget.onOpenList();
   }
 
   void _sync() {
@@ -133,7 +141,7 @@ class _AssistantLayerState extends State<AssistantLayer> {
       case AssistantPlace.inbox:
         to.openInbox();
       case AssistantPlace.allChats:
-        break;
+        _opensList = true;
       case AssistantPlace.chat:
         _takeAlong(from, to);
     }

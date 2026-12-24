@@ -1,6 +1,5 @@
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
-import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_chat_row.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -10,14 +9,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 
 void main() {
   late TestChatStack stack;
-  late ChatShelf shelf;
+  late List<String> openIds;
   late List<String> opened;
+  late List<String> closed;
   late AssistantPlace place;
 
   final remove = find.byKey(const ValueKey('assistant-row-remove'));
@@ -26,8 +25,9 @@ void main() {
   setUp(usePhoneSize);
   setUp(() async {
     stack = await TestChatStack.open();
-    shelf = await ChatShelf.load(MemoryRemovedChatsRepository());
+    openIds = [];
     opened = [];
+    closed = [];
     place = AssistantPlace.chat;
   });
   tearDown(() => stack.dispose());
@@ -66,8 +66,13 @@ void main() {
     await settleLiveStreams(tester);
   }
 
-  Future<void> connectMany(WidgetTester tester, int count) =>
-      connect(tester, [for (var i = 0; i < count; i++) summary('$i', age: i)]);
+  /// Opens all chats but the last one.
+  Future<void> connectMany(WidgetTester tester, int count) {
+    openIds = [for (var i = 0; i < count; i++) '$i'];
+    return connect(tester, [
+      for (var i = 0; i <= count; i++) summary('$i', age: i),
+    ]);
+  }
 
   Future<void> show(
     WidgetTester tester, {
@@ -87,7 +92,7 @@ void main() {
             alignment: const Alignment(0, 0.4),
             child: AssistantChatRow(
               chat: stack.controller,
-              shelf: shelf,
+              openIds: openIds,
               bubble: const ColoredBox(color: Colors.purple),
               bubbleLanded: true,
               place: place,
@@ -100,6 +105,11 @@ void main() {
                 stack.controller.openConversation(id);
                 setState(() => place = AssistantPlace.chat);
               },
+              onCloseChat: (id) => setState(() {
+                closed.add(id);
+                openIds.remove(id);
+              }),
+              onClose: () => opened.add('close'),
               onOpenAll: () {
                 opened.add('all');
                 setState(() => place = AssistantPlace.allChats);
@@ -132,54 +142,105 @@ void main() {
   }
 
   group('AssistantChatRow', () {
-    for (final (width, count, expected) in [
-      (390.0, 0, 0),
-      (390.0, 1, 1),
-      (390.0, 50, 4),
-      (320.0, 50, 3),
-      (840.0, 50, 11),
-    ]) {
-      testWidgets('should show $expected of $count chats at $width dp', (
-        tester,
-      ) async {
-        tester.view.physicalSize = Size(width, 844);
-        await connectMany(tester, count);
-        await show(tester);
+    for (final width in [320.0, 390.0, 840.0]) {
+      for (final count in [0, 1, 50]) {
+        testWidgets('should have $count open chats between its buttons at '
+            '$width dp', (tester) async {
+          tester.view.physicalSize = Size(width, 844);
+          await connectMany(tester, count);
+          await show(tester);
 
-        expect(visible(tester), [for (var i = 0; i < expected; i++) '$i']);
-        expect(find.bySemanticsLabel('New chat'), findsOneWidget);
-        expect(
-          tester.getTopRight(find.bySemanticsLabel(RegExp('^All chats'))).dx,
-          width - 4,
-        );
-      });
+          expect(visible(tester), openIds);
+          expect(tester.getTopLeft(find.bySemanticsLabel('New chat')).dx, 4);
+          expect(
+            tester.getTopRight(find.bySemanticsLabel(RegExp('^All chats'))).dx,
+            width - 4,
+          );
+        });
+      }
     }
 
-    testWidgets('should open a new chat, a chat and all chats', (tester) async {
+    testWidgets('should bring more chats into sight when dragged sideways', (
+      tester,
+    ) async {
+      await connectMany(tester, 8);
+      await show(tester);
+      expect(circle('7').hitTestable(), findsNothing);
+
+      await tester.drag(circle('2'), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      expect(circle('7').hitTestable(), findsOneWidget);
+      expect(circle('0').hitTestable(), findsNothing);
+
+      await tester.drag(circle('6'), const Offset(400, 0));
+      await tester.pumpAndSettle();
+      expect(circle('0').hitTestable(), findsOneWidget);
+      expect(opened, isEmpty);
+      expect(closed, isEmpty);
+    });
+
+    testWidgets('should bring the open chat into sight', (tester) async {
+      await connectMany(tester, 8);
+      stack.controller.openConversation('6');
+      await show(tester);
+      expect(circle('6').hitTestable(), findsOneWidget);
+
+      openIds.add('8');
+      stack.controller.openConversation('8');
+      await show(tester);
+      await tester.pumpAndSettle();
+
+      expect(circle('8').hitTestable(), findsOneWidget);
+      expect(
+        tester.getTopRight(circle('8')).dx,
+        lessThan(tester.getTopLeft(find.bySemanticsLabel('All chats')).dx),
+      );
+    });
+
+    testWidgets('should open a new chat, a chat and all chats, and close with '
+        'a second tap', (tester) async {
       await connectMany(tester, 3);
+      stack.controller.openConversation('0');
       await show(tester);
 
       SemanticsNode node(Pattern label) =>
           tester.getSemantics(find.bySemanticsLabel(label));
-      expect(node('New chat'), isSemantics(isSelected: true));
 
       await tester.tap(circle('1'));
       await settleLiveStreams(tester);
       expect(node('Chat 1'), isSemantics(isSelected: true));
       expect(node('New chat'), isSemantics(isSelected: false));
 
-      await tester.tap(find.bySemanticsLabel(RegExp('^All chats')));
+      await tester.tap(find.bySemanticsLabel('All chats'));
       await settleLiveStreams(tester);
-      expect(node(RegExp('^All chats')), isSemantics(isSelected: true));
+      expect(node('All chats'), isSemantics(isSelected: true));
       expect(node('Chat 1'), isSemantics(isSelected: false));
+      await tester.tap(find.bySemanticsLabel('All chats'));
+      expect(opened, ['1', 'all', 'close']);
 
+      await tester.tap(circle('1'));
+      await settleLiveStreams(tester);
       await tester.tap(find.bySemanticsLabel('New chat'));
-      expect(opened, ['1', 'all', 'new']);
+      await settleLiveStreams(tester);
+      expect(node('New chat'), isSemantics(isSelected: true));
+      await tester.tap(find.bySemanticsLabel('New chat'));
+      expect(opened.skip(3), ['1', 'new', 'close']);
+    });
+
+    testWidgets('should go back from the Inbox to all chats', (tester) async {
+      await connectMany(tester, 1);
+      place = AssistantPlace.inbox;
+      await show(tester);
+
+      await tester.tap(find.bySemanticsLabel('All chats'));
+
+      expect(opened, ['all']);
     });
 
     testWidgets('should say which chats work and which have a new reply', (
       tester,
     ) async {
+      openIds = ['0', '1'];
       await connect(tester, [
         summary('0', title: 'رحلة إلى إسطنبول'),
         summary('1'),
@@ -213,6 +274,28 @@ void main() {
       expect(find.bySemanticsLabel('All chats'), findsOneWidget);
     });
 
+    testWidgets('should point to All chats for news in a chat without a '
+        'circle', (tester) async {
+      openIds = ['0'];
+      await connect(tester, [summary('0'), summary('1')]);
+      await show(tester);
+
+      stack.gatewayClient.emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: '1',
+            serverMessageId: 2,
+            role: ChatMessageRole.assistant,
+            content: 'Done',
+            createdAt: stack.clock.now(),
+          ),
+        ),
+      );
+      await settleLiveStreams(tester);
+
+      expect(find.bySemanticsLabel('All chats, something new'), findsOneWidget);
+    });
+
     testWidgets('should point to All chats for an unread Inbox', (
       tester,
     ) async {
@@ -235,7 +318,7 @@ void main() {
       expect(find.bySemanticsLabel('All chats, something new'), findsOneWidget);
     });
 
-    testWidgets('should remove a chat dropped on the X and fill its place', (
+    testWidgets('should close a chat dropped on the X and fill its place', (
       tester,
     ) async {
       await connectMany(tester, 6);
@@ -250,8 +333,27 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(remove, findsNothing);
-      expect(visible(tester), ['0', '2', '3', '4']);
+      expect(visible(tester), ['0', '2', '3', '4', '5']);
+      expect(closed, ['1']);
       expect(opened, isEmpty);
+    });
+
+    testWidgets('should close a chat dragged straight down to the X', (
+      tester,
+    ) async {
+      await connectMany(tester, 3);
+      await show(tester);
+
+      final gesture = await tester.startGesture(tester.getCenter(circle('1')));
+      await gesture.moveBy(const Offset(0, 30));
+      await tester.pump();
+      await gesture.moveTo(tester.getCenter(remove));
+      await tester.pump(const Duration(milliseconds: 200));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(visible(tester), ['0', '2']);
+      expect(closed, ['1']);
     });
 
     testWidgets('should put a chat back that is dropped elsewhere', (
@@ -286,20 +388,23 @@ void main() {
       expect(visible(tester), ['0', '1']);
     });
 
-    testWidgets('should start a new chat when the open one is removed', (
+    testWidgets('should close a chat that was out of sight at first', (
       tester,
     ) async {
-      await connectMany(tester, 3);
-      stack.controller.openConversation('0');
-      await show(tester, animations: false);
+      await connectMany(tester, 8);
+      await show(tester);
+      await tester.drag(circle('2'), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      final last = tester.getCenter(circle('7'));
 
-      final gesture = await hold(tester, '0');
+      final gesture = await hold(tester, '6');
       await gesture.moveTo(tester.getCenter(remove));
+      await tester.pump(const Duration(milliseconds: 200));
       await gesture.up();
-      await settleLiveStreams(tester);
+      await tester.pumpAndSettle();
 
-      expect(opened, ['new']);
-      expect(visible(tester), ['1', '2']);
+      expect(closed, ['6']);
+      expect(tester.getCenter(circle('7')).dx, closeTo(last.dx, 0.1));
     });
 
     testWidgets('should keep the X above the keyboard', (tester) async {
@@ -312,7 +417,7 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('should let TalkBack remove a chat', (tester) async {
+    testWidgets('should let TalkBack close a chat', (tester) async {
       await connectMany(tester, 2);
       await show(tester);
 

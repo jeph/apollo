@@ -537,6 +537,64 @@ void main() {
       ]);
     });
 
+    Future<void> insertFromKeyboard(
+      WidgetTester tester, {
+      required String mimeType,
+      required List<int>? bytes,
+    }) async {
+      await tester.showKeyboard(input);
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.textInput.name,
+        SystemChannels.textInput.codec.encodeMethodCall(
+          MethodCall('TextInputClient.performAction', [
+            -1,
+            'TextInputAction.commitContent',
+            {
+              'mimeType': mimeType,
+              'uri': 'content://keyboard/1',
+              'data': ?bytes,
+            },
+          ]),
+        ),
+        null,
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+    }
+
+    testWidgets('should attach images and GIFs from the keyboard', (
+      tester,
+    ) async {
+      final gif = [...ascii.encode('GIF89a'), 1, 0, 1, 0, 0, 0, 0];
+      await launch(tester);
+      await insertFromKeyboard(
+        tester,
+        mimeType: 'image/png',
+        bytes: photo.bytes,
+      );
+      await insertFromKeyboard(tester, mimeType: 'image/gif', bytes: gif);
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      final sent = stack.gatewayClient.sentMessages.single.attachments;
+      expect(
+        [for (final file in sent) (file.name, file.mimeType, file.inlineImage)],
+        [('image.png', 'image/png', true), ('image.gif', 'image/gif', true)],
+      );
+      expect(sent.first.bytes, photo.bytes);
+    });
+
+    testWidgets('should say when the keyboard has no image to give', (
+      tester,
+    ) async {
+      await launch(tester);
+      await insertFromKeyboard(tester, mimeType: 'image/gif', bytes: null);
+
+      expect(
+        find.text('Couldn’t get this image from the keyboard. Try again.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('should offer camera, photos and files on mobile', (
       tester,
     ) async {

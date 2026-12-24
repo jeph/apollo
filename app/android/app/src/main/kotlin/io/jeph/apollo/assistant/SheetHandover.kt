@@ -36,13 +36,16 @@ internal class SheetHandover(private val container: View, private val orb: Sheet
 
     fun giveBack(card: SheetCard, place: OrbPlace, onGiven: () -> Unit) {
         orb.hold(place)
-        card.bubble.clear()
         val turn = Any()
         giving = turn
-        container.afterFrames(TAKEOVER_FRAMES) {
+        container.afterFrames(1) {
             if (giving !== turn) return@afterFrames
-            giving = null
-            onGiven()
+            card.bubble.clear()
+            container.afterFrames(TAKEOVER_FRAMES) {
+                if (giving !== turn) return@afterFrames
+                giving = null
+                onGiven()
+            }
         }
     }
 

@@ -6,6 +6,7 @@ import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/spoken_text.dart';
+import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -90,6 +91,10 @@ final class _Errand {
   void dispose() => unawaited(delivery.whenComplete(chat.dispose));
 }
 
+/// Speakers still play the end of a reply after it was stopped, and Bluetooth
+/// ones for longest. The microphone would take that for the user.
+const _replyFadesWithin = Duration(milliseconds: 300);
+
 final _queueCommand = RegExp(r'^\s*/queue\s');
 
 final class AssistantController extends ChangeNotifier {
@@ -107,6 +112,7 @@ final class AssistantController extends ChangeNotifier {
     _screenRequests = _chat.screenRequests.listen((request) {
       _screenAnswers = _screenAnswers.then((_) => _answer(request));
     });
+    _deletions = _chat.deletedConversations.listen(shelf.remove);
   }
 
   final ChatController Function() _createChat;
@@ -121,6 +127,7 @@ final class AssistantController extends ChangeNotifier {
 
   StreamSubscription<AssistantEvent>? _events;
   late final StreamSubscription<ChatScreenRequestEvent> _screenRequests;
+  late final StreamSubscription<String> _deletions;
   Future<void> _screenAnswers = Future.value();
   late ChatController _chat;
   String? _lastId;
@@ -149,9 +156,8 @@ final class AssistantController extends ChangeNotifier {
   /// Listening, speaking or, when neither, null.
   AssistantMood? _voice;
   int _voiceAttempt = 0;
+  final _soundLevel = ValueNotifier<double?>(null);
   StreamSubscription<Object>? _speech;
-  bool _canTalkOver = false;
-  StreamSubscription<ListenEvent>? _overReply;
   VoiceRecording? _recording;
   Timer? _recordingLimit;
   SpokenReply? _spokenReply;
@@ -209,8 +215,16 @@ final class AssistantController extends ChangeNotifier {
 
   bool get isRecording => _recording != null;
 
+  /// The user is talking into the text field, or is about to.
+  bool get isDictating =>
+      _voice == AssistantMood.listening && !isRecording && !isFinishing;
+
   /// The user is done talking, but the last words are not heard yet.
   bool get isFinishing => _sendsWords != null;
+
+  /// How loud the microphone finds it, from 0 to 1. Null while it is off, also
+  /// when it has yet to turn on.
+  ValueListenable<double?> get soundLevel => _soundLevel;
 
   AssistantProblem? get problem => _problem;
 
@@ -341,12 +355,14 @@ final class AssistantController extends ChangeNotifier {
 
   /// Adds what the user says to the draft.
   Future<void> talk() async {
+    final interruptsReply = _voice == AssistantMood.speaking;
     _silence();
     _problem = null;
     _startDictation();
     final attempt = _voiceAttempt;
     _changed();
     final recognition = await _recognition();
+    if (interruptsReply) await Future<void>.delayed(_replyFadesWithin);
     if (attempt != _voiceAttempt) return;
     if (recognition != SpeechRecognition.ready) {
       await _record(attempt);
@@ -375,11 +391,7 @@ final class AssistantController extends ChangeNotifier {
   /// Reports what the user made of the draft by hand.
   void edited(String text) {
     if (text.isEmpty) _dictated = false;
-    if (_voice == AssistantMood.listening) {
-      _rest();
-    } else if (_overReply != null) {
-      _stopListeningOverReply();
-    }
+    if (_voice == AssistantMood.listening) _rest();
   }
 
   Future<bool> submit(
@@ -443,11 +455,22 @@ final class AssistantController extends ChangeNotifier {
 
   void openConversation(String id, {int? messageId}) {
     if (_chat.activeConversationId == id && messageId == null) {
+      _shelve(_chat);
       showPlace(AssistantPlace.chat);
       return;
     }
     _showChat(_createChat()..openConversation(id, messageId: messageId));
     _changed();
+  }
+
+  /// Takes a chat out of the row, which leaves the chat itself as it is.
+  void closeChat(String id) {
+    shelf.remove(id);
+    if (_place == AssistantPlace.chat && _chat.activeConversationId == id) {
+      startNewChat();
+    } else {
+      _changed();
+    }
   }
 
   void openInboxCard(InboxCard card) {
@@ -461,6 +484,22 @@ final class AssistantController extends ChangeNotifier {
     _leaveVoice();
     _place = place;
     _update();
+  }
+
+  /// A picture the user wants to attach, whatever Hermes itself may see.
+  Future<Uint8List> takeScreenshot() async {
+    try {
+      await _readScreenAccess(_platform.requestScreenAccess);
+      return (await _platform.capture()).image;
+    } on ScreenCaptureFailure catch (reason) {
+      throw AttachmentSelectionException(switch (reason) {
+        ScreenCaptureFailure.denied =>
+          'Allow Apollo to see your screen to take a screenshot.',
+        ScreenCaptureFailure.blocked => 'This app doesn’t allow screenshots.',
+        ScreenCaptureFailure.closed ||
+        ScreenCaptureFailure.failed => 'Couldn’t take a screenshot. Try again.',
+      });
+    }
   }
 
   Future<void> checkScreenAccess() async {
@@ -532,7 +571,6 @@ final class AssistantController extends ChangeNotifier {
     }
     if (!_isOpen) {
       _openings++;
-      shelf.reset();
     }
     _isOpen = true;
     _rendered = null;
@@ -546,6 +584,8 @@ final class AssistantController extends ChangeNotifier {
     if (conversationId != null &&
         conversationId != _chat.activeConversationId) {
       _showChat(_createChat()..openConversation(conversationId));
+    } else {
+      _shelve(_chat);
     }
     _chat.setAtBottom(_chat.page, atBottom: true);
     _update();
@@ -659,7 +699,12 @@ final class AssistantController extends ChangeNotifier {
     _wasWorking = next.isActiveConversationWorking;
     _delivery = Future.value();
     _chat = next..addListener(_scheduleUpdate);
+    _shelve(next);
     _restoreDraft();
+  }
+
+  void _shelve(ChatController chat) {
+    if (chat.activeConversationId case final id?) shelf.add(id);
   }
 
   Object? _draftKey(ChatController chat) =>
@@ -729,8 +774,7 @@ final class AssistantController extends ChangeNotifier {
     _sendsWords = null;
     unawaited(_speech?.cancel());
     _speech = null;
-    unawaited(_overReply?.cancel());
-    _overReply = null;
+    _soundLevel.value = null;
     unawaited(_recording?.cancel());
     _recording = null;
     _recordingLimit?.cancel();
@@ -749,17 +793,16 @@ final class AssistantController extends ChangeNotifier {
 
   Future<SpeechRecognition> _recognition() async {
     try {
-      final status = await _input.status();
-      _canTalkOver = status.interrupt;
-      return status.recognition;
+      return (await _input.status()).recognition;
     } on SpeechFailure {
-      _canTalkOver = false;
       return SpeechRecognition.unsupported;
     }
   }
 
   void _onListenEvent(ListenEvent event) {
     switch (event) {
+      case SoundLevel(:final value):
+        _soundLevel.value = value;
       case HeardPartial(:final text):
         _dictate(text);
         _changed();
@@ -973,6 +1016,7 @@ final class AssistantController extends ChangeNotifier {
     if (chat.isActiveConversationWorking && !isCommand) {
       await _stopTurn(chat);
     }
+    final isNew = chat.activeConversationId == null;
     final id = await chat.enqueueMessage(
       text,
       attachments: attachments,
@@ -982,7 +1026,10 @@ final class AssistantController extends ChangeNotifier {
     if (id == null) return false;
     final isDismissed =
         chat != _chat && !_errands.any((errand) => errand.chat == chat);
-    if (!isDismissed && !joinsOtherTurn) _askedMessageIds.add(id);
+    if (!isDismissed) {
+      if (isNew) _shelve(chat);
+      if (!joinsOtherTurn) _askedMessageIds.add(id);
+    }
     return true;
   }
 
@@ -1097,29 +1144,6 @@ final class AssistantController extends ChangeNotifier {
     _speech = _output
         .speak(text, voice: _replyVoice)
         .listen(_onSpeakEvent, onDone: _rest);
-    if (!_canTalkOver || _chat.page.draft.isNotEmpty) return;
-    _overReply = _input
-        .listen(overReply: true)
-        .listen(_onOverReplyEvent, onDone: _stopListeningOverReply);
-  }
-
-  void _onOverReplyEvent(ListenEvent event) {
-    if (event is ListenFailed) return;
-    final listening = _overReply;
-    _overReply = null;
-    _silence();
-    _problem = null;
-    _startDictation();
-    _speech = listening
-      ?..onData(_onListenEvent)
-      ..onDone(_rest);
-    _onListenEvent(event);
-  }
-
-  void _stopListeningOverReply() {
-    unawaited(_overReply?.cancel());
-    _overReply = null;
-    _changed();
   }
 
   void _onSpeakEvent(SpeakEvent event) {
@@ -1195,6 +1219,7 @@ final class AssistantController extends ChangeNotifier {
     _isDisposed = true;
     unawaited(_events?.cancel());
     unawaited(_screenRequests.cancel());
+    unawaited(_deletions.cancel());
     unawaited(_appRequests.close());
     _silence();
     for (final errand in _errands) {
@@ -1202,6 +1227,7 @@ final class AssistantController extends ChangeNotifier {
     }
     _chat.removeListener(_scheduleUpdate);
     unawaited(_delivery.whenComplete(_chat.dispose));
+    _soundLevel.dispose();
     super.dispose();
   }
 }

@@ -18,8 +18,10 @@ import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
 import 'package:apollo/chat/presentation/voice_button.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mime/mime.dart';
 
 class ChatDraftScope extends InheritedWidget {
   const new({
@@ -81,9 +83,11 @@ class ChatComposer extends StatefulWidget {
 
   /// Offers dictation in place of recorded voice messages. A non-null `onSend`
   /// takes the place of [onSubmit] while there may be more words to come.
+  /// `soundLevel` goes from 0 to 1 and is null while the microphone is off.
   final ({
     String label,
     bool active,
+    ValueListenable<double?> soundLevel,
     VoidCallback onPressed,
     Future<void> Function()? onSend,
   })?
@@ -253,6 +257,31 @@ class _ChatComposerState extends State<ChatComposer> {
   void _pick(AttachmentSource source) {
     final files = AttachmentScope.of(context).files;
     unawaited(_attach((existing) => files.pick(source, existing)));
+  }
+
+  void _attachFromKeyboard(KeyboardInsertedContent content) {
+    unawaited(
+      _attach((existing) async {
+        final bytes = content.data;
+        if (bytes == null || bytes.isEmpty) {
+          throw const AttachmentSelectionException(
+            'Couldn’t get this image from the keyboard. Try again.',
+          );
+        }
+        final extension = extensionFromMime(content.mimeType);
+        return await readAttachments(
+          [
+            (
+              name: ['image', ?extension].join('.'),
+              length: () async => bytes.length,
+              readAsBytes: () async => bytes,
+            ),
+          ],
+          existing,
+          source: AttachmentSource.photos,
+        );
+      }),
+    );
   }
 
   Future<void> _attach(AttachmentLoader load) async {
@@ -571,6 +600,9 @@ class _ChatComposerState extends State<ChatComposer> {
                 maxLines: 5,
                 keyboardType: TextInputType.multiline,
                 textCapitalization: TextCapitalization.sentences,
+                contentInsertionConfiguration: ContentInsertionConfiguration(
+                  onContentInserted: _attachFromKeyboard,
+                ),
                 style: inputStyle,
                 cursorColor: colors.accent,
                 decoration: InputDecoration(
@@ -601,6 +633,7 @@ class _ChatComposerState extends State<ChatComposer> {
           _TalkButton(
             label: talk.label,
             active: talk.active,
+            soundLevel: talk.soundLevel,
             onPressed: talk.onPressed,
           ),
           _ActionSlot(child: _sendOrStop(canStop)),
@@ -649,25 +682,45 @@ class _TalkButton extends StatelessWidget {
   const new({
     required this.label,
     required this.active,
+    required this.soundLevel,
     required this.onPressed,
   });
 
+  static const _halo = 6.0;
+
   final String label;
   final bool active;
+  final ValueListenable<double?> soundLevel;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.apolloColors.accent;
-    return SizedBox.square(
-      dimension: 40,
+    final colors = context.apolloColors;
+    final still = MediaQuery.disableAnimationsOf(context);
+    return ValueListenableBuilder(
+      valueListenable: soundLevel,
+      builder: (_, level, child) => AnimatedContainer(
+        duration: still ? Duration.zero : const Duration(milliseconds: 120),
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: colors.accent.withValues(alpha: active ? 0.3 : 0),
+              spreadRadius: active ? _halo * (level ?? 0) : 0,
+            ),
+          ],
+        ),
+        child: child,
+      ),
       child: IconButton(
         tooltip: label,
         isSelected: active,
         onPressed: onPressed,
         style: IconButton.styleFrom(
-          foregroundColor: accent,
-          backgroundColor: accent.withValues(alpha: active ? 0.18 : 0),
+          foregroundColor: active ? colors.accentInk : colors.accent,
+          backgroundColor: active ? colors.accent : Colors.transparent,
         ),
         selectedIcon: const Icon(Icons.mic_rounded, size: 24),
         icon: const Icon(Icons.mic_none_rounded, size: 24),

@@ -14,7 +14,7 @@ import io.jeph.apollo.assistant.orb.AssistantOrb
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.assistant.orb.OrbView
 
-private const val TRAVEL_MS = 500L
+private const val TRAVEL_MS = 350L
 private const val SHOW_MS = 120L
 private const val AWAY_DROP = 58f
 private const val AWAY_SCALE = 0.4f

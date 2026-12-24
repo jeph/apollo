@@ -4,7 +4,7 @@ private const val QUIET_MS = 1500L
 private const val CANCEL_TIMEOUT_MS = 300L
 
 internal interface Recognizer {
-    fun start(listener: Listener, cancelEcho: Boolean)
+    fun start(listener: Listener)
 
     fun finish()
 
@@ -31,7 +31,6 @@ private class Transcript {
     private var settled = ""
     var text = ""
         private set
-    val isSettled get() = text == settled
 
     fun hear(words: String?): Boolean {
         val whole = "$settled ${words.orEmpty().trim()}".trim()
@@ -45,29 +44,17 @@ private class Transcript {
         settled = text
         return changed
     }
-
-    fun keep(words: String) {
-        settled = words
-        text = words
-    }
 }
 
-private class Request(val id: Int, reply: SpokenReply?) {
-    val interruption = reply?.let(::Interruption)
+private class Request(val id: Int) {
     val transcript = Transcript()
     var ready = false
     var finishing = false
 
-    val text get() = interruption?.userWords(transcript.text) ?: transcript.text
-
-    fun outcome(): SpeechEvent {
-        val text = text
-        val nothingToSend = text.isEmpty() || interruption?.onlyStops(text) == true
-        return if (nothingToSend) {
-            SpeechEvent.ListenFailed(id, ListenFailure.SILENCE)
-        } else {
-            SpeechEvent.Heard(id, text)
-        }
+    fun outcome(): SpeechEvent = if (transcript.text.isEmpty()) {
+        SpeechEvent.ListenFailed(id, ListenFailure.SILENCE)
+    } else {
+        SpeechEvent.Heard(id, transcript.text)
     }
 }
 
@@ -75,7 +62,6 @@ internal class SpeechInput(
     private val recognizer: Recognizer,
     schedule: Schedule,
     private val onLevel: (Float) -> Unit,
-    private val onInterrupted: () -> Unit,
     private val emit: (SpeechEvent) -> Unit
 ) {
     private val reports = Reports()
@@ -88,12 +74,10 @@ internal class SpeechInput(
 
     private val active get() = current.takeIf { !cancellation.running }
 
-    /** Reports nothing until the user talks over [reply], if there is one. */
-    fun listen(id: Int, reply: SpokenReply? = null) {
+    fun listen(id: Int) {
         stop()
-        val request = Request(id, reply)
-        current = request
-        if (!cancellation.running) start(request)
+        current = Request(id)
+        if (!cancellation.running) recognizer.start(reports)
     }
 
     fun finish() {
@@ -125,32 +109,13 @@ internal class SpeechInput(
         recognizer.close()
     }
 
-    private fun start(request: Request) =
-        recognizer.start(reports, cancelEcho = request.interruption != null)
-
     private fun heard(request: Request) {
-        if (onlyReplyHeard(request)) return
-        emit(SpeechEvent.Partial(request.id, request.text))
+        emit(SpeechEvent.Partial(request.id, request.transcript.text))
         if (request.finishing) return
         quiet.start(QUIET_MS) {
             stop()
             emit(request.outcome())
         }
-    }
-
-    private fun onlyReplyHeard(request: Request): Boolean {
-        val interruption = request.interruption?.takeIf { !it.started } ?: return false
-        val interrupted = interruption.hear(request.transcript.text)
-        if (interrupted) {
-            onInterrupted()
-        } else {
-            quiet.start(QUIET_MS) {
-                // The recognizer repeats an unsettled phrase from its first word.
-                if (request.transcript.isSettled) interruption.forget()
-                request.transcript.keep("")
-            }
-        }
-        return !interrupted
     }
 
     private fun end(event: SpeechEvent) {
@@ -162,17 +127,20 @@ internal class SpeechInput(
 
     private fun cancelled() {
         cancellation.cancel()
-        current?.let(::start)
+        if (current != null) recognizer.start(reports)
     }
 
     private inner class Reports : Recognizer.Listener {
         override fun ready() {
-            active?.ready = true
+            val request = active ?: return
+            request.ready = true
+            emit(SpeechEvent.Level(request.id, 0f))
         }
 
         override fun level(value: Float) {
-            val request = active ?: return
-            if (request.interruption?.started != false) onLevel(value)
+            val request = active?.takeIf { it.ready } ?: return
+            onLevel(value)
+            emit(SpeechEvent.Level(request.id, value))
         }
 
         override fun partial(text: String?) {
@@ -183,8 +151,6 @@ internal class SpeechInput(
         override fun segment(text: String?) {
             val request = active?.takeIf { it.ready } ?: return
             if (request.transcript.settle(text)) heard(request)
-            val interruption = request.interruption?.takeIf { !it.started } ?: return
-            request.transcript.keep(interruption.withoutEcho(request.transcript.text))
         }
 
         override fun result(text: String?) {

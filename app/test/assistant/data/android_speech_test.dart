@@ -43,14 +43,8 @@ void main() {
       ('unsupported', SpeechRecognition.unsupported),
     ]) {
       test('should report $name recognition', () async {
-        answer(
-          () => {'recognition': name, 'language': 'Deutsch', 'interrupt': true},
-        );
-        final expected = (
-          recognition: recognition,
-          language: 'Deutsch',
-          interrupt: true,
-        );
+        answer(() => {'recognition': name, 'language': 'Deutsch'});
+        final expected = (recognition: recognition, language: 'Deutsch');
 
         expect(await speech.status(), expected);
         expect(await speech.downloadLanguage(), expected);
@@ -63,9 +57,9 @@ void main() {
 
     for (final malformed in [
       null,
-      {'recognition': 'other', 'language': 'Deutsch', 'interrupt': true},
-      {'recognition': 'ready', 'language': 1, 'interrupt': true},
-      {'recognition': 'ready', 'language': 'Deutsch'},
+      {'recognition': 'other', 'language': 'Deutsch'},
+      {'recognition': 'ready', 'language': 1},
+      {'recognition': 'ready'},
     ]) {
       test('should fail on the malformed status $malformed', () async {
         answer(() => malformed);
@@ -183,13 +177,14 @@ void main() {
       ]);
     });
 
-    test('should tell Android when it listens over a reply', () async {
-      await speech.listen(overReply: true).listen(null).cancel();
+    test('should tell how loud it is once the microphone is on', () async {
+      final heard = speech.listen().take(2).toList();
 
-      expect(
-        calls.first,
-        isMethodCall('listen', arguments: {'id': 1, 'overReply': true}),
-      );
+      await send('level', {'id': 1, 'value': 0.0});
+      await send('level', {'id': 9, 'value': 1.0});
+      await send('level', {'id': 1, 'value': 0.5});
+
+      expect(await heard, const [SoundLevel(0), SoundLevel(0.5)]);
     });
 
     test(

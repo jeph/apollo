@@ -455,16 +455,16 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     );
   }
 
-  void _openConversations(BuildContext context) {
+  void _openConversations(BuildContext context, {bool animated = true}) {
     if (!_phone) {
       _setSidebar(open: true);
       return;
     }
     if (_listRoute != null) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : ChatWorkspace.sidebarDuration;
+    final duration = animated && !MediaQuery.disableAnimationsOf(context)
+        ? ChatWorkspace.sidebarDuration
+        : Duration.zero;
     final route = PageRouteBuilder<void>(
       transitionDuration: duration,
       reverseTransitionDuration: duration,
@@ -600,6 +600,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         controller: assistant,
         primary: widget.chatController,
         bubble: ports.bubble,
+        onOpenList: () => _openConversations(context, animated: false),
         builder: layer,
       );
     }

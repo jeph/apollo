@@ -8,7 +8,7 @@ import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/android_speech.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
-import 'package:apollo/assistant/data/shared_preferences_removed_chats.dart';
+import 'package:apollo/assistant/data/shared_preferences_chat_shelf.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
@@ -269,6 +269,14 @@ Future<void> main() async {
     await native.clearInterruptedPlayback();
     playback = native;
   }
+  AssistantController? assistantController;
+  Future<Uint8List?> takeScreenshot() async {
+    final assistant = assistantController;
+    return assistant != null && assistant.isOpen
+        ? await assistant.takeScreenshot()
+        : await bubbleChannel.invokeMethod<Uint8List>('screenshot');
+  }
+
   final files = NativeAttachmentFiles(
     FilePickerPlatform.instance,
     camera: ImagePicker(),
@@ -280,9 +288,7 @@ Future<void> main() async {
             MethodChannel('apollo/attachments'),
             getTemporaryDirectory,
           ),
-    screenshot: android
-        ? () => bubbleChannel.invokeMethod<Uint8List>('screenshot')
-        : null,
+    screenshot: android ? takeScreenshot : null,
     onPickerVisibility: android
         ? (visible) => bubbleChannel.invokeMethod<void>('filePicker', visible)
         : null,
@@ -300,7 +306,6 @@ Future<void> main() async {
   );
 
   AssistantSettingsPorts? assistant;
-  AssistantController? assistantController;
   if (android) {
     final platform = AndroidAssistant(const MethodChannel('apollo/assistant'));
     final speech = AndroidSpeech(const MethodChannel('apollo/speech'));
@@ -322,7 +327,7 @@ Future<void> main() async {
       recorder: recorder(),
       preferences: assistantPreferences,
       isPaired: () => pairingController.state is PairingReady,
-      shelf: await ChatShelf.load(SharedPreferencesRemovedChats(preferences)),
+      shelf: await ChatShelf.load(SharedPreferencesChatShelf(preferences)),
     );
     await assistantController.initialize();
   }

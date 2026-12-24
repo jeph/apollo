@@ -92,9 +92,9 @@ internal class AssistantBubble(
     }
 
     fun refresh() {
-        val covered =
-            app.assistant.sheet?.visible == true || app.overlayPreferences.activityVisible
-        if (covered || !kept) {
+        val sheet = app.assistant.sheet
+        val behindSheet = sheet?.visible == true && !sheet.landing
+        if (behindSheet || app.overlayPreferences.activityVisible || !kept) {
             view?.hide()
             return
         }
@@ -120,7 +120,8 @@ internal class AssistantBubble(
         return object : DockedBubble(context) {
             init {
                 dock = BubbleDock(OVERLAY_TYPE, home, dismissAll = false, ::dismiss, ::chats)
-                drawLeader = { canvas ->
+                drawLeader = draw@{ canvas ->
+                    if (app.assistant.sheet?.landing == true) return@draw
                     val scale = 1 / density
                     val ball = OrbPlace(0f, 0f, BUBBLE_DIAMETER * size * density)
                     val locked = keyguard.isKeyguardLocked

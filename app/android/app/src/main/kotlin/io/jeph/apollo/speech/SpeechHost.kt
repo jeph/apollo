@@ -21,10 +21,9 @@ internal class SpeechHost(application: Application, worker: Executor) {
     private val language = RecognitionLanguage(application, recognition, schedule)
     private val download = LanguageDownload(language, schedule)
     private val input = SpeechInput(
-        OnDeviceRecognizer(application, recognition, language),
+        OnDeviceRecognizer(recognition, language),
         schedule,
         { onLevel?.invoke(it) },
-        ::stopSpeaking,
         ::send
     )
     private val engine = AndroidSpeechEngine(application, worker)
@@ -56,9 +55,7 @@ internal class SpeechHost(application: Application, worker: Executor) {
 
             "downloadLanguage" -> download.request { reply.success(it.wire()) }
 
-            "listen" -> reply.thenRun {
-                listen(call.required("id"), call.argument("overReply") ?: false)
-            }
+            "listen" -> reply.thenRun { input.listen(call.required("id")) }
 
             "stopListening" -> reply.thenRun(input::stop)
 
@@ -77,17 +74,6 @@ internal class SpeechHost(application: Application, worker: Executor) {
             else -> reply.notImplemented()
         }
     }
-
-    private fun listen(id: Int, overReply: Boolean) {
-        val reply = output.reply
-        if (overReply && reply == null) {
-            input.stop()
-        } else {
-            input.listen(id, reply.takeIf { overReply })
-        }
-    }
-
-    private fun stopSpeaking() = output.stop()
 
     private fun send(event: SpeechEvent) {
         val (method, arguments) = event.wire()
@@ -112,8 +98,7 @@ private fun <T> MethodCall.required(name: String): T = requireNotNull(argument<T
 
 private fun LanguageStatus.wire() = mapOf(
     "recognition" to recognition.name.lowercase(Locale.ROOT),
-    "language" to Locale.forLanguageTag(tag).displayName,
-    "interrupt" to (recognition == Recognition.READY && canCancelEcho())
+    "language" to Locale.forLanguageTag(tag).displayName
 )
 
 private fun SpeechVoice.wire() = mapOf(
@@ -124,6 +109,8 @@ private fun SpeechVoice.wire() = mapOf(
 )
 
 private fun SpeechEvent.wire(): Pair<String, Map<String, Any>> = when (this) {
+    is SpeechEvent.Level -> "level" to mapOf("id" to id, "value" to value.toDouble())
+
     is SpeechEvent.Partial -> "partial" to mapOf("id" to id, "text" to text)
 
     is SpeechEvent.Heard -> "heard" to mapOf("id" to id, "text" to text)

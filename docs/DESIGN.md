@@ -679,7 +679,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 ### Assistant
 
-- Android 12 and later. Apollo can be the default assistant. It opens in a small sheet over any app, with the text field ready, recent chats in a row above it, voice in both directions and a floating bubble of its own.
+- Android 12 and later. Apollo can be the default assistant. It opens in a small sheet over any app, with the text field ready, its open chats in a row above it, voice in both directions and a floating bubble of its own.
 - Hermes can look at the screen with the `look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or its bubble floating.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
 
@@ -689,7 +689,7 @@ Chat previews supported images up to 8 MiB automatically, including images sent 
 
 On desktop, the download arrow saves photos and files to **Downloads**. On mobile, it saves photos to the device’s photo library and other files, including videos, to **Downloads**. On iPhone and iPad, choose **Downloads** in Files the first time you save a file. Apollo remembers the folder you choose.
 
-On Android and iOS, tap **+** and choose **Take photo** to open the camera. Confirm the photo to add it to the draft. Apollo only saves it to your photo library if you tap the download arrow. You can preview or remove it before tapping **Send**.
+On Android, you can also insert an image, GIF or sticker from the keyboard. On Android and iOS, tap **+** and choose **Take photo** to open the camera. Confirm the photo to add it to the draft. Apollo only saves it to your photo library if you tap the download arrow. You can preview or remove it before tapping **Send**.
 
 Open an MP4 or MOV to download it for playback. Press Play to start, drag the timeline to seek, or switch to fullscreen. After playback starts, chat can show a preview frame. The download arrow saves the original even if the device cannot play its codec.
 

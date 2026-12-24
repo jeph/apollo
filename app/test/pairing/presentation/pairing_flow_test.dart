@@ -173,7 +173,7 @@ void main() {
         );
         await pumpEventQueue();
       });
-      final removed = MemoryRemovedChatsRepository()..stored = {'trip': 7};
+      final removed = MemoryChatShelfRepository()..stored = ['trip'];
       final pairing = PairingController(
         initialState: PairingReady(buildTestPairedGateway()),
         service: buildTestPairingService(

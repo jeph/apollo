@@ -1,6 +1,5 @@
 package io.jeph.apollo.speech
 
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -32,16 +31,14 @@ private fun Intent.listenThroughPauses(): Intent = putExtra(
 )
 
 internal class OnDeviceRecognizer(
-    private val context: Context,
     private val connection: RecognizerConnection,
     private val language: RecognitionLanguage
 ) : Recognizer {
     private class Start(val listener: Recognizer.Listener)
 
     private var starting: Start? = null
-    private var stopRecording = {}
 
-    override fun start(listener: Recognizer.Listener, cancelEcho: Boolean) {
+    override fun start(listener: Recognizer.Listener) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !connection.available) {
             listener.failure(ListenFailure.UNAVAILABLE)
             return
@@ -52,7 +49,7 @@ internal class OnDeviceRecognizer(
             if (starting !== start) return@status
             starting = null
             when (status.recognition) {
-                Recognition.READY -> start(status.tag, listener, cancelEcho)
+                Recognition.READY -> start(status.tag, listener)
                 Recognition.DOWNLOAD -> listener.failure(ListenFailure.LANGUAGE)
                 Recognition.UNSUPPORTED -> listener.failure(ListenFailure.UNAVAILABLE)
             }
@@ -61,39 +58,25 @@ internal class OnDeviceRecognizer(
 
     override fun finish() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || abandonStart()) return
-        stopRecording()
         connection.open().stopListening()
     }
 
     override fun cancel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || abandonStart()) return
-        stopRecording()
         connection.open().cancel()
     }
 
     override fun close() {
         starting = null
-        stopRecording()
         connection.close()
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun start(tag: String, listener: Recognizer.Listener, cancelEcho: Boolean) {
+    private fun start(tag: String, listener: Recognizer.Listener) {
         val intent = recognitionIntent(tag)
-        stopRecording = {}
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (cancelEcho) {
-                val microphone = EchoCancelledMicrophone(context)
-                microphone.addTo(intent)
-                stopRecording = microphone::close
-            } else {
-                intent.listenThroughPauses()
-            }
-        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) intent.listenThroughPauses()
         val recognizer = connection.open()
-        recognizer.setRecognitionListener(
-            Callbacks(EndOfRecording(listener, stopRecording), connection)
-        )
+        recognizer.setRecognitionListener(Callbacks(listener, connection))
         recognizer.startListening(intent)
     }
 
@@ -102,21 +85,6 @@ internal class OnDeviceRecognizer(
         starting = null
         start.listener.failure(ListenFailure.SILENCE)
         return true
-    }
-}
-
-private class EndOfRecording(
-    private val listener: Recognizer.Listener,
-    private val stopRecording: () -> Unit
-) : Recognizer.Listener by listener {
-    override fun result(text: String?) {
-        stopRecording()
-        listener.result(text)
-    }
-
-    override fun failure(reason: ListenFailure) {
-        stopRecording()
-        listener.failure(reason)
     }
 }
 

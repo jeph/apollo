@@ -9,15 +9,14 @@ import 'package:flutter/widgets.dart';
 class AssistantCardContent extends StatefulWidget {
   const new({
     required this.id,
-    required this.holdsHeight,
+    required this.held,
     required this.child,
     super.key,
   });
 
   final Object id;
 
-  /// Waits with following the height of the child.
-  final bool holdsHeight;
+  final HeightHold? held;
   final Widget child;
 
   @override
@@ -70,7 +69,7 @@ class _AssistantCardContentState extends State<AssistantCardContent>
         key: _shown,
         child: SmoothHeight(
           alignment: Alignment.topCenter,
-          held: widget.holdsHeight,
+          held: widget.held,
           child: FadeTransition(
             opacity: _fade,
             child: KeyedSubtree(key: ValueKey(widget.id), child: widget.child),

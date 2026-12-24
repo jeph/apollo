@@ -10,6 +10,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/notifications/presentation/in_app_banner.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
@@ -59,7 +60,7 @@ void main() {
       recorder: FakeVoiceRecorder(),
       preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
-      shelf: await ChatShelf.load(MemoryRemovedChatsRepository()),
+      shelf: await ChatShelf.load(MemoryChatShelfRepository()),
     );
     await assistant.initialize();
   });
@@ -252,6 +253,22 @@ void main() {
       expect(stack.controller.activeConversationId, 'trip');
       expect(stack.controller.page.draft, 'And the way back?');
       expect(assistant.chat.page.draft, isEmpty);
+    });
+
+    testWidgets('should continue in the app with all chats, also over the '
+        'Inbox', (tester) async {
+      stack.controller.openInbox();
+      await launch(tester);
+      await openSheet(tester);
+      await tester.tap(find.bySemanticsLabel('All chats'));
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Open in Apollo'));
+      await settle(tester);
+      expect(platform.appOpenings, 1);
+      await closeSheet(tester);
+
+      expect(find.byType(ConversationsScreen).hitTestable(), findsOneWidget);
     });
 
     testWidgets('should take half-spoken words along and stop listening', (

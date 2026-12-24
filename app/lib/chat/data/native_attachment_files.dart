@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:mime/mime.dart';
 import 'package:pdfx/pdfx.dart' as pdfx;
 
 final class NativeAttachmentFiles implements AttachmentFiles {
@@ -95,10 +96,13 @@ final class NativeAttachmentFiles implements AttachmentFiles {
     }
     final bytes = image;
     if (bytes == null) return const [];
+    final isJpeg = lookupMimeType('', headerBytes: bytes) == 'image/jpeg';
     return await readAttachments(
       [
         (
-          name: 'screenshot-${clock.now().millisecondsSinceEpoch}.png',
+          name:
+              'screenshot-${clock.now().millisecondsSinceEpoch}'
+              '.${isJpeg ? 'jpg' : 'png'}',
           length: () async => bytes.length,
           readAsBytes: () async => bytes,
         ),

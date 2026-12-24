@@ -2,6 +2,9 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// What a [SmoothHeight] can wait for before it follows its child again.
+enum HeightHold { keyboard, content }
+
 /// Follows the height of its child softly, without rebuilding the child.
 ///
 /// Unlike [AnimatedSize], it keeps its speed when the child changes again
@@ -10,15 +13,14 @@ class SmoothHeight extends StatefulWidget {
   const new({
     required this.alignment,
     required this.child,
-    this.held = false,
+    this.held,
     super.key,
   });
 
   final Alignment alignment;
 
-  /// Keeps the height as it is until this is false again, for as long as the
-  /// keyboard is on its way.
-  final bool held;
+  /// Keeps the height as it is until this is null again.
+  final HeightHold? held;
   final Widget child;
 
   @override
@@ -57,7 +59,7 @@ class _SmoothHeightBox extends SingleChildRenderObjectWidget {
   final AnimationController height;
   final bool animate;
   final Alignment alignment;
-  final bool held;
+  final HeightHold? held;
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderSmoothHeight(
@@ -103,11 +105,11 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
   double? _target;
   double? _width;
   bool _full = false;
-  bool _held;
-  bool _wasHeld = false;
+  HeightHold? _held;
+  bool _waitedForKeyboard = false;
 
-  bool get held => _held;
-  set held(bool held) {
+  HeightHold? get held => _held;
+  set held(HeightHold? held) {
     if (_held == held) return;
     _held = held;
     markNeedsLayout();
@@ -128,9 +130,9 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
   @override
   void performLayout() {
     final child = this.child!..layout(constraints, parentUsesSize: true);
-    if (_held && _target != null) {
+    if (_held case final held? when _target != null) {
       _height.stop();
-      _wasHeld = true;
+      _waitedForKeyboard |= held == HeightHold.keyboard;
       size = constraints.constrain(Size(child.size.width, size.height));
       alignChild();
       return;
@@ -145,10 +147,12 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
           : size.height;
       _height.animateWith(
         SpringSimulation(
-          _wasHeld ? _keyboardSpring : _spring,
+          _waitedForKeyboard ? _keyboardSpring : _spring,
           start,
           target,
-          _wasHeld ? (target - start) * _keyboardRate : _height.velocity,
+          _waitedForKeyboard
+              ? (target - start) * _keyboardRate
+              : _height.velocity,
           tolerance: _tolerance,
           snapToEnd: true,
         ),
@@ -158,7 +162,7 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
       Size(child.size.width, _height.isAnimating ? _height.value : target),
     );
     _target = target;
-    _wasHeld = false;
+    _waitedForKeyboard = false;
     _width = constraints.maxWidth;
     _full = full && size.height >= constraints.maxHeight;
     alignChild();

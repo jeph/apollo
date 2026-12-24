@@ -19,12 +19,11 @@ final class AndroidSpeech implements SpeechInput, SpeechOutput {
   Future<SpeechStatus> downloadLanguage() => _invokeStatus('downloadLanguage');
 
   @override
-  Stream<ListenEvent> listen({bool overReply = false}) {
+  Stream<ListenEvent> listen() {
     final id = ++_lastId;
     return _listening.open(
       id,
-      start: () =>
-          _invoke('listen', {'id': id, if (overReply) 'overReply': true}),
+      start: () => _invoke('listen', {'id': id}),
       stop: () => _invoke('stopListening'),
       onStartFailed: (failure) => ListenFailed(switch (failure) {
         SpeechFailure.unavailable => ListenFailure.unavailable,
@@ -58,6 +57,8 @@ final class AndroidSpeech implements SpeechInput, SpeechOutput {
 
   Future<void> _receive(MethodCall call) async {
     switch ((call.method, call.arguments)) {
+      case ('level', {'id': final int id, 'value': final double value}):
+        _listening.add(id, SoundLevel(value));
       case ('partial', {'id': final int id, 'text': final String text}):
         _listening.add(id, HeardPartial(text));
       case ('heard', {'id': final int id, 'text': final String text})
@@ -88,14 +89,9 @@ final class AndroidSpeech implements SpeechInput, SpeechOutput {
     if (await _invoke(method) case {
       'recognition': final String name,
       'language': final String language,
-      'interrupt': final bool interrupt,
     }) {
       if (SpeechRecognition.values.asNameMap()[name] case final recognition?) {
-        return (
-          recognition: recognition,
-          language: language,
-          interrupt: interrupt,
-        );
+        return (recognition: recognition, language: language);
       }
     }
     throw SpeechFailure.failed;

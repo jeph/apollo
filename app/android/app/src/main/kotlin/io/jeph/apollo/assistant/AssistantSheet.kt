@@ -27,6 +27,10 @@ internal class AssistantSheet(
     val picker = SheetPicker(session) { assistant.openings.open }
     var visible = false
         private set
+
+    /** The bubble's window is already up, but stays empty until the bubble has flown there. */
+    var landing = false
+        private set
     val shown get() = visible || assistant.openings.open
     val container = object : HomeSwipeLayout(context) {
         override fun onHomeSwipe() = hide()
@@ -52,6 +56,7 @@ internal class AssistantSheet(
     }
 
     private fun appear(resume: Boolean) {
+        landing = false
         val waiting = orb.place ?: assistant.bubble.place
         val rest = restingSeat(assistant.bubble.screen, density)
         // Starting Flutter blocks the main thread, so the bubble sets off first.
@@ -108,6 +113,8 @@ internal class AssistantSheet(
         handover.giveBack(card, from) {
             endOpening()
             card.drop {}
+            landing = true
+            assistant.bubble.refresh()
             orb.fly(dock, ::left)
         }
     }
@@ -122,6 +129,7 @@ internal class AssistantSheet(
     private fun left() {
         window.setTouchable(false)
         visible = false
+        landing = false
         app.refreshBubbles()
         assistant.bubble.afterFrame {
             if (assistant.openings.open) return@afterFrame
@@ -140,6 +148,7 @@ internal class AssistantSheet(
         handover.cancel()
         card?.stop()
         visible = false
+        landing = false
         if (assistant.openings.open) endOpening()
         app.refreshBubbles()
     }

@@ -69,7 +69,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
         if (orb.mood != look.mood) handover?.card?.bubble?.redraw()
         bubble.look = look
         orb.mood = if (openSheet == null) bubble.mood else look.mood
-        if (openSheet != null && look.title != null) bubble.dismissed = false
+        if (openSheet != null) bubble.dismissed = false
     }
 
     private fun send(method: String, arguments: Any?) {

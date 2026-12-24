@@ -19,6 +19,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
+import 'package:apollo/chat/presentation/smooth_height.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,8 +40,8 @@ class _AssistantSheetState extends State<AssistantSheet>
   static const _closingVelocity = 700.0;
   static const _closingPosition = 0.6;
   static const _drag = 0.135;
-  static const _slide = Duration(milliseconds: 280);
-  static const _flightTime = Duration(milliseconds: 500);
+  static const _slide = Duration(milliseconds: 200);
+  static const _flightTime = Duration(milliseconds: 350);
   static const _minCardHeight = 120.0;
   static const _maxControlsShare = 0.6;
 
@@ -352,7 +353,7 @@ class _AssistantSheetState extends State<AssistantSheet>
               padding: const EdgeInsets.only(bottom: _rowGap),
               child: AssistantChatRow(
                 chat: _controller.chat,
-                shelf: _controller.shelf,
+                openIds: _controller.shelf.ids,
                 bubble: BubbleFlight(
                   key: _seat,
                   flight: _flight,
@@ -369,7 +370,9 @@ class _AssistantSheetState extends State<AssistantSheet>
                 place: _controller.place,
                 onNewChat: _controller.startNewChat,
                 onOpenChat: _controller.openConversation,
+                onCloseChat: _controller.closeChat,
                 onOpenAll: () => _controller.showPlace(AssistantPlace.allChats),
+                onClose: _close,
               ),
             ),
           ConstrainedBox(
@@ -412,7 +415,11 @@ class _AssistantSheetState extends State<AssistantSheet>
             Flexible(
               child: AssistantCardContent(
                 id: (chat, place),
-                holdsHeight: _waitingForKeyboard != null,
+                held: _waitingForKeyboard != null
+                    ? HeightHold.keyboard
+                    : chat.isLoadingMessages
+                    ? HeightHold.content
+                    : null,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -428,7 +435,6 @@ class _AssistantSheetState extends State<AssistantSheet>
                         connection: chat.connectionSnapshot,
                         onReconnect: _reconnect,
                         onOpenApp: widget.onOpenApp,
-                        onClose: _close,
                       ),
                     Flexible(
                       child: place == AssistantPlace.chat
@@ -482,7 +488,6 @@ class _Header extends StatelessWidget {
     required this.connection,
     required this.onReconnect,
     required this.onOpenApp,
-    required this.onClose,
   });
 
   /// Null for the title of the [conversation].
@@ -491,7 +496,6 @@ class _Header extends StatelessWidget {
   final ChatConnectionSnapshot connection;
   final VoidCallback onReconnect;
   final VoidCallback onOpenApp;
-  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -526,12 +530,6 @@ class _Header extends StatelessWidget {
             transparent: true,
             onPressed: onOpenApp,
             icon: Icon(Icons.open_in_full_rounded, color: colors.ink2),
-          ),
-          ApolloRoundIconButton(
-            tooltip: 'Close',
-            transparent: true,
-            onPressed: onClose,
-            icon: Icon(Icons.remove_rounded, color: colors.ink2),
           ),
         ],
       ),

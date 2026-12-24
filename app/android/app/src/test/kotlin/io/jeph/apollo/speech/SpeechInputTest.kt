@@ -6,15 +6,14 @@ import org.junit.Test
 class SpeechInputTest {
     private val events = mutableListOf<SpeechEvent>()
     private val levels = mutableListOf<Float>()
+    private val loudness = mutableListOf<SpeechEvent.Level>()
     private val timers = mutableListOf<() -> Unit>()
     private val recognizer = FakeRecognizer()
-    private var interruptions = 0
     private val input = SpeechInput(
         recognizer,
         { _, action -> timers += action },
-        levels::add,
-        { interruptions++ }
-    ) { events += it }
+        levels::add
+    ) { if (it is SpeechEvent.Level) loudness += it else events += it }
     private val reports get() = recognizer.listener
 
     @Test
@@ -243,148 +242,27 @@ class SpeechInputTest {
     }
 
     @Test
-    fun shouldCancelEchoOnlyWhileListeningOverAReply() {
-        input.listen(1, riverReply())
-        input.listen(2)
-        reports.result(null)
-
-        assertEquals(listOf("start without echo", "cancel", "start"), recognizer.calls)
-    }
-
-    @Test
-    fun shouldStaySilentWhileOnlyTheReplyIsHeard() {
-        input.listen(1, riverReply())
-        reports.ready()
-        reports.level(0.7f)
-        reports.partial("the river is")
-        reports.segment("The river is wide")
-        timers.forEach { it() }
-
-        assertEquals(emptyList<SpeechEvent>(), events)
-        assertEquals(emptyList<Float>(), levels)
-        assertEquals(0, interruptions)
-        assertEquals(listOf("start without echo"), recognizer.calls)
-    }
-
-    @Test
-    fun shouldInterruptOnceAndKeepListeningToTheWholeSentence() {
-        input.listen(1, riverReply())
-        reports.ready()
-        reports.partial("and how")
-        reports.segment("And how")
-        reports.partial("deep is it")
-        reports.partial("deep is it today")
-        reports.level(0.7f)
-        timers.last()()
-
-        assertEquals(1, interruptions)
-        assertEquals(
-            listOf(
-                SpeechEvent.Partial(1, "And how deep is it"),
-                SpeechEvent.Partial(1, "And how deep is it today"),
-                SpeechEvent.Heard(1, "And how deep is it today")
-            ),
-            events
-        )
-        assertEquals(listOf(0.7f, 0f), levels)
-    }
-
-    @Test
-    fun shouldForgetStrayWordsAfterAPause() {
-        input.listen(1, riverReply())
-        reports.ready()
-        reports.segment("hm okay")
-        timers.last()()
-        reports.partial("so")
-        assertEquals(0, interruptions)
-
-        reports.partial("so how deep")
-        assertEquals(listOf(SpeechEvent.Partial(1, "so how deep")), events)
-    }
-
-    @Test
-    fun shouldIgnoreAnEchoThatTheRecognizerCorrectsAfterAPause() {
-        val text = "Yes, but only in snapshots. I can take one picture of what's on your phone " +
-            "screen at a time, not watch it live. I haven't looked at anything yet."
-        val reply = SpokenReply(text)
-        input.listen(1, reply)
-        reports.ready()
-        reply.progress(text.indexOf(" at a time"))
-        reports.partial("Yes but only in snapshots I can take one picture of what's on your phone")
-        timers.last()()
-
-        reply.progress(text.length)
-        reports.partial(
-            "Yes but only in snapshots I can take one picture of what's on your phone screen anytime"
-        )
-        reports.segment(
-            "Yes but only in snapshots I can take one picture of what's on your phone screen anytime"
-        )
-
-        assertEquals(0, interruptions)
-        assertEquals(emptyList<SpeechEvent>(), events)
-    }
-
-    @Test
-    fun shouldHearTheUserAfterAnEchoAndAPause() {
-        input.listen(1, riverReply())
-        reports.ready()
-        reports.partial("the river is wide")
-        timers.last()()
-
-        reports.partial("the river is wide and how deep is that thing really")
-
-        assertEquals(1, interruptions)
-    }
-
-    @Test
-    fun shouldStopTheReplyWithoutSendingStop() {
-        input.listen(1, riverReply())
-        reports.ready()
-        reports.partial("Stop")
-        timers.last()()
-
-        assertEquals(1, interruptions)
-        assertEquals(
-            listOf(
-                SpeechEvent.Partial(1, "Stop"),
-                SpeechEvent.ListenFailed(1, ListenFailure.SILENCE)
-            ),
-            events
-        )
-    }
-
-    @Test
-    fun shouldSendStopWhenNoReplyIsBeingRead() {
+    fun shouldTellHowLoudItIsOnceTheMicrophoneIsOn() {
         input.listen(1)
+        reports.level(0.3f)
+        assertEquals(emptyList<SpeechEvent>(), loudness)
+
         reports.ready()
-        reports.result("Stop")
+        reports.level(0.7f)
+        input.stop()
+        reports.level(0.9f)
 
-        assertEquals(listOf(SpeechEvent.Heard(1, "Stop")), events)
-    }
-
-    @Test
-    fun shouldNotSendAnEchoWhenListeningEndsDuringTheReply() {
-        input.listen(1, riverReply())
-        reports.ready()
-        reports.partial("the river is wide")
-        reports.result(null)
-
-        assertEquals(listOf(SpeechEvent.ListenFailed(1, ListenFailure.SILENCE)), events)
-        assertEquals(0, interruptions)
+        assertEquals(listOf(SpeechEvent.Level(1, 0f), SpeechEvent.Level(1, 0.7f)), loudness)
     }
 }
-
-private fun riverReply() =
-    SpokenReply("The river is wide and it flows to the sea").apply { progress(17) }
 
 private class FakeRecognizer : Recognizer {
     val calls = mutableListOf<String>()
     lateinit var listener: Recognizer.Listener
 
-    override fun start(listener: Recognizer.Listener, cancelEcho: Boolean) {
+    override fun start(listener: Recognizer.Listener) {
         this.listener = listener
-        calls += if (cancelEcho) "start without echo" else "start"
+        calls += "start"
     }
 
     override fun finish() {

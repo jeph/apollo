@@ -24,14 +24,13 @@ final class _PendingDownload implements SpeechInput {
   Future<SpeechStatus> status() async => (
     recognition: SpeechRecognition.download,
     language: 'English (United States)',
-    interrupt: false,
   );
 
   @override
   Future<SpeechStatus> downloadLanguage() => result.future;
 
   @override
-  Stream<ListenEvent> listen({bool overReply = false}) => const Stream.empty();
+  Stream<ListenEvent> listen() => const Stream.empty();
 
   @override
   Future<void> finish() async {}
@@ -304,7 +303,6 @@ void main() {
       pending.result.complete((
         recognition: SpeechRecognition.ready,
         language: 'English (United States)',
-        interrupt: false,
       ));
       await tester.pump();
       await tester.pump();
@@ -319,7 +317,6 @@ void main() {
       speech.currentStatus = (
         recognition: SpeechRecognition.download,
         language: 'Deutsch (Deutschland)',
-        interrupt: false,
       );
       await pump(tester);
 
@@ -359,7 +356,6 @@ void main() {
       speech.currentStatus = (
         recognition: SpeechRecognition.unsupported,
         language: 'Íslenska (Ísland)',
-        interrupt: false,
       );
       await pump(tester);
 

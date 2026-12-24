@@ -84,7 +84,11 @@ final class MessageFocus {
 enum _HistoryEnd { older, newer }
 
 final class _ActiveWindow {
-  MessageWindow history = const MessageWindow();
+  MessageWindow? _history;
+  MessageWindow get history => _history ?? const MessageWindow();
+  set history(MessageWindow history) => _history = history;
+  bool get isKnown => _history != null;
+
   final loading = <_HistoryEnd>{};
   Future<void> lastExtension = Future.value();
 }
@@ -541,6 +545,11 @@ final class ChatController extends ChangeNotifier {
     }
     return !state.isLoadingOlder && state.hasMoreOlder;
   }
+
+  /// Whether the messages of the open conversation are not known yet. Even an
+  /// empty conversation stops loading.
+  bool get isLoadingMessages =>
+      _activeConversationId != null && !_window.isKnown;
 
   DateTime now() => _service.now();
 

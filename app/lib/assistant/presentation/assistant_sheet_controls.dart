@@ -7,6 +7,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/microphone_status.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
@@ -64,6 +65,12 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
                   onResolve: _controller.resolveProblem,
                 ),
         ),
+        SmoothHeight(
+          alignment: Alignment.topCenter,
+          child: _controller.isDictating
+              ? MicrophoneStatus(soundLevel: _controller.soundLevel)
+              : const SizedBox(width: double.infinity),
+        ),
         Flexible(
           child: SmoothHeight(
             alignment: Alignment.bottomCenter,
@@ -103,6 +110,7 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
       key: ObjectKey(chat.page),
       page: chat.page,
       composerFocus: widget.focus,
+      allowScreenshot: true,
       child: ChatComposer(
         padding: _padding,
         placeholder: listening
@@ -124,7 +132,8 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
             AssistantMood.speaking => 'Interrupt',
             AssistantMood.resting || AssistantMood.working => 'Talk',
           },
-          active: listening && !_controller.isFinishing,
+          active: _controller.isDictating,
+          soundLevel: _controller.soundLevel,
           onPressed: () => unawaited(
             listening ? _controller.finishTalking() : _controller.talk(),
           ),

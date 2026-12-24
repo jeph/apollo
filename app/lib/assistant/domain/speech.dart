@@ -2,11 +2,7 @@ import 'package:meta/meta.dart';
 
 enum SpeechRecognition { ready, download, unsupported }
 
-typedef SpeechStatus = ({
-  SpeechRecognition recognition,
-  String language,
-  bool interrupt,
-});
+typedef SpeechStatus = ({SpeechRecognition recognition, String language});
 
 enum VoiceGender { female, male }
 
@@ -26,6 +22,19 @@ enum ListenFailure { silence, permission, language, unavailable, failed }
 @immutable
 sealed class ListenEvent {
   const new();
+}
+
+/// How loud it is, from 0 to 1. The first one means that the microphone is on.
+final class SoundLevel extends ListenEvent {
+  const new(this.value);
+
+  final double value;
+
+  @override
+  bool operator ==(Object other) => other is SoundLevel && value == other.value;
+
+  @override
+  int get hashCode => value.hashCode;
 }
 
 final class HeardPartial extends ListenEvent {
@@ -98,10 +107,7 @@ abstract interface class SpeechInput {
 
   /// Starts when subscribed. A newer request closes this stream without a
   /// terminal event.
-  ///
-  /// With [overReply] it reports nothing until the user talks over the reply
-  /// being spoken, which also stops the reply.
-  Stream<ListenEvent> listen({bool overReply = false});
+  Stream<ListenEvent> listen();
 
   Future<void> finish();
 }

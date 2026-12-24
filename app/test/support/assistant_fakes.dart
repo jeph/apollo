@@ -148,16 +148,14 @@ final class MemoryAssistantPreferencesRepository
   }
 }
 
-final class MemoryRemovedChatsRepository implements RemovedChatsRepository {
-  Map<String, int?> stored = {};
+final class MemoryChatShelfRepository implements ChatShelfRepository {
+  List<String> stored = [];
 
   @override
-  Future<Map<String, int?>> load() async => Map.of(stored);
+  Future<List<String>> load() async => stored;
 
   @override
-  Future<void> save(Map<String, int?> latestMessageIds) async {
-    stored = latestMessageIds;
-  }
+  Future<void> save(List<String> ids) async => stored = ids;
 }
 
 final class MemoryAssistantBubbleRepository

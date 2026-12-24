@@ -7,19 +7,17 @@ final class FakeSpeechInput implements SpeechInput {
   SpeechStatus currentStatus = (
     recognition: SpeechRecognition.ready,
     language: 'English (United States)',
-    interrupt: false,
   );
   SpeechFailure? failure;
   int downloads = 0;
   int finishes = 0;
-  bool isOverReply = false;
 
   bool get isListening => _requests.isActive;
   int get starts => _requests.starts;
   int get stops => _requests.stops;
 
   void emit(ListenEvent event) =>
-      _requests.emit(event, last: event is! HeardPartial);
+      _requests.emit(event, last: event is Heard || event is ListenFailed);
 
   @override
   Future<SpeechStatus> status() async {
@@ -34,8 +32,7 @@ final class FakeSpeechInput implements SpeechInput {
   }
 
   @override
-  Stream<ListenEvent> listen({bool overReply = false}) =>
-      _requests.open(onStart: () => isOverReply = overReply);
+  Stream<ListenEvent> listen() => _requests.open();
 
   @override
   Future<void> finish() async {

@@ -62,7 +62,7 @@ void main() {
       recorder: recorder,
       preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
-      shelf: await ChatShelf.load(MemoryRemovedChatsRepository()),
+      shelf: await ChatShelf.load(MemoryChatShelfRepository()),
     );
     await assistant.initialize();
     await stack.service.connect(
@@ -185,7 +185,6 @@ void main() {
   void speechIsUnavailable() => input.currentStatus = (
     recognition: SpeechRecognition.unsupported,
     language: '',
-    interrupt: false,
   );
 
   group('The bubble', () {
@@ -326,6 +325,36 @@ void main() {
       expect(stack.gatewayClient.sentMessages, isEmpty);
     });
 
+    testWidgets('should say when the microphone is on and hears the user', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(find.text('Microphone is on'), findsNothing);
+
+      await talk(tester);
+      expect(find.text('Turning on the microphone'), findsOneWidget);
+
+      await hear(tester, const SoundLevel(0));
+      expect(find.text('Microphone is on'), findsOneWidget);
+
+      input.emit(const SoundLevel(0.8));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Hearing you'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Hearing you'), findsOneWidget);
+
+      await hear(tester, const SoundLevel(0.1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Microphone is on'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Stop listening'));
+      await settle(tester);
+      expect(find.text('Microphone is on'), findsNothing);
+      await hear(tester, const ListenFailed(ListenFailure.silence));
+    });
+
     testWidgets('should stop listening when the user types', (tester) async {
       await open(tester);
       await talk(tester);
@@ -362,13 +391,13 @@ void main() {
       await talk(tester);
       await hear(tester, const HeardPartial('Which stop has'));
       expect(find.text('Which stop has'), findsOneWidget);
-      expect(find.byTooltip('Close'), findsNothing);
+      expect(find.byTooltip('Open in Apollo'), findsNothing);
       await ask(tester, 'Which stop has the river view?');
       expect(
         inThread(find.text('Which stop has the river view?')),
         findsOneWidget,
       );
-      expect(find.byTooltip('Close'), findsOneWidget);
+      expect(find.byTooltip('Open in Apollo'), findsOneWidget);
       await answer(tester, 'Get off at **Portas do Sol**.');
       expect(inThread(find.textContaining('Portas do Sol')), findsOneWidget);
     });
@@ -739,11 +768,21 @@ void main() {
       });
     }
 
-    testWidgets('should follow the button', (tester) async {
+    testWidgets('should follow a second tap on New chat or All chats', (
+      tester,
+    ) async {
       await open(tester);
-      await ask(tester, 'Which stop?');
-      await tester.tap(find.byTooltip('Close'));
+      await tester.tap(find.bySemanticsLabel('All chats').first);
+      await settle(tester);
+      expect(platform.closes, 0);
+      await tester.tap(find.bySemanticsLabel('All chats').first);
       expect(platform.closes, 1);
+
+      await tester.tap(find.bySemanticsLabel('New chat'));
+      await settle(tester);
+      expect(platform.closes, 1);
+      await tester.tap(find.bySemanticsLabel('New chat'));
+      expect(platform.closes, 2);
     });
 
     testWidgets('should not follow a short drag', (tester) async {
@@ -941,6 +980,38 @@ void main() {
 
       expect(heights.last, greaterThan(before + 60));
       expectSoft([before, ...heights], maxStep: 120);
+    });
+
+    testWidgets('should stay when switching between two long chats', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        for (final id in ['trip', 'lunch']) {
+          for (var i = 1; i <= 12; i++) {
+            await stack.messages.upsert(
+              IncomingChatMessage(
+                conversationId: id,
+                serverMessageId: i,
+                role: ChatMessageRole.assistant,
+                content: stops,
+                createdAt: stack.clock.now(),
+              ),
+            );
+          }
+        }
+      });
+      await open(tester);
+      assistant.openConversation('trip');
+      await settle(tester);
+      final before = tester.getRect(sheet).top;
+
+      assistant.openConversation('lunch');
+      final heights = await tops(tester, frames: 3);
+      await deliver(tester);
+      heights.addAll(await tops(tester));
+
+      expect(heights, everyElement(before));
+      await settle(tester);
     });
 
     testWidgets('should reach the status bar with a long chat', (tester) async {
