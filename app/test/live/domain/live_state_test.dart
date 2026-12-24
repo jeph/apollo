@@ -55,20 +55,20 @@ void main() {
       expect(state.bubble, (look: LiveLook.resultNext, isHermesWorking: false));
     });
 
-    test('should show the voice talking before the coming result', () {
+    test('should keep the droplet for a result that waits for the voice', () {
       const state = LiveOngoing(phase: LivePhase.talking, isResultNext: true);
 
-      expect(state.bubble, (look: LiveLook.talking, isHermesWorking: false));
+      expect(state.bubble, (look: LiveLook.talking, isHermesWorking: true));
     });
 
-    test('should always show that the microphone is off', () {
+    test('should keep the droplet for a result that comes while muted', () {
       const state = LiveOngoing(
         phase: LivePhase.talking,
         isMuted: true,
         isResultNext: true,
       );
 
-      expect(state.bubble, (look: LiveLook.muted, isHermesWorking: false));
+      expect(state.bubble, (look: LiveLook.muted, isHermesWorking: true));
     });
 
     test('should show that the microphone is off while starting', () {

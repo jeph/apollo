@@ -4,7 +4,8 @@ import 'package:meta/meta.dart';
 enum LiveLook { resting, listening, talking, resultNext, muted }
 
 /// `isHermesWorking` is the droplet that circles the bubble in any look but
-/// [LiveLook.resultNext], where the droplet falls in.
+/// [LiveLook.resultNext], where the droplet falls in. It keeps circling for a
+/// result that has to wait for that look.
 typedef BubbleLook = ({LiveLook look, bool isHermesWorking});
 
 @immutable
@@ -46,7 +47,8 @@ final class LiveOngoing extends LiveState {
     final look = _look;
     return (
       look: look,
-      isHermesWorking: openRequests > 0 && look != LiveLook.resultNext,
+      isHermesWorking:
+          look != LiveLook.resultNext && (openRequests > 0 || isResultNext),
     );
   }
 

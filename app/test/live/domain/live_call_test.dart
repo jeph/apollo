@@ -309,6 +309,44 @@ void main() {
       );
     });
 
+    test('should drop in a result once the voice stops talking', () {
+      startAndGetReady();
+      voice
+        ..emit(_table)
+        ..emit(const VoiceStartedSpeaking());
+
+      call
+        ..setResultNext(isNext: true)
+        ..requestFinished('table');
+      expect(call.state.bubble, (
+        look: LiveLook.talking,
+        isHermesWorking: true,
+      ));
+
+      voice.emit(const VoiceStoppedSpeaking());
+      expect(call.state.bubble, (
+        look: LiveLook.resultNext,
+        isHermesWorking: false,
+      ));
+    });
+
+    test('should drop in a result once the user unmutes', () async {
+      startAndGetReady();
+      voice.emit(_table);
+      await call.setMuted(muted: true);
+
+      call
+        ..setResultNext(isNext: true)
+        ..requestFinished('table');
+      expect(call.state.bubble, (look: LiveLook.muted, isHermesWorking: true));
+
+      await call.setMuted(muted: false);
+      expect(call.state.bubble, (
+        look: LiveLook.resultNext,
+        isHermesWorking: false,
+      ));
+    });
+
     test('should have nothing next once the result is settled', () {
       startAndGetReady();
 
