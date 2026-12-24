@@ -1,6 +1,6 @@
 # Live mode plan
 
-Status: planned, not started. Researched on 2026-12-24.
+Status: first real calls work. Building in [tasks](#tasks). Updated on 2026-12-24.
 
 Live mode lets you talk with Apollo in real time. A voice model listens and answers, and passes anything bigger to Hermes. When Hermes finishes, the result goes straight to the voice, which tells you. You never have to ask whether it is done.
 
@@ -19,7 +19,7 @@ Left out for now:
 
 - Grok, Gemini, API keys and a provider picker
 - Switching models during a call
-- Live screen sharing, unless the [test call](#1-test-call) shows that the voice can see it
+- Live screen sharing. The voice [can't see it](#what-real-calls-showed) through this route.
 - iPhone, Mac and Windows. On an iPhone, Live would have to start inside the app.
 
 ## Design
@@ -85,7 +85,7 @@ In the code, these go with their tests:
 - Dictating, recording and speaking in `AssistantController`, and the matching settings, setup step and saved preferences
 - The Voice section of the [assistant guide](ANDROID_ASSISTANT.md#voice) and the matching parts of the README
 
-Nothing goes before the [test call](#1-test-call) passes, and the removal ships together with Live. Otherwise the assistant would have no voice at all.
+Nothing goes before Live works with real calls in the emulator (T21), and the removal ships together with Live. Otherwise the assistant would have no voice at all.
 
 After that, the assistant can't be spoken to without a ChatGPT sign-in or without internet. Today's speech needs neither.
 
@@ -113,11 +113,10 @@ Hermes's own Live prompt hands over every question, so Apollo needs its own.
 Apollo's plugin already sends the phone every step, reply and question as it happens. Live passes them to the voice.
 
 1. Hermes finishes, or posts anything else in the chat, such as a background job's result.
-2. The phone waits for a short gap in the conversation, about 0.7 seconds.
-3. It gives the voice the result as something to say. Progress goes in as a quiet note.
-4. The voice's transcript shows that it said it. If it didn't, Apollo tries again, then leaves the result as unread in the chat.
+2. The phone waits for a gap in the conversation, then gives the voice one result to say. Progress goes in as a quiet note.
+3. The voice's transcript shows whether it said it. If it didn't, Apollo tries again, then leaves the result as unread in the chat.
 
-Step 4 matters. In [hermes-talk #283](https://github.com/TheSmokeDev/hermes-talk/issues/283), a result was added and removed in one go, so the voice never saw it, yet the log said it was delivered. Text sent while the voice is still reading an earlier result can also be accepted and never spoken.
+**How to make the voice say every result is still open (T1).** OpenAI confirms each one, but that doesn't mean it is spoken. In real calls the voice skipped results sent together, and also results sent later for the same request, one at a time and in silence. The same class of bug is in [hermes-talk #283](https://github.com/TheSmokeDev/hermes-talk/issues/283).
 
 The result stays in the chat either way.
 
@@ -166,7 +165,23 @@ This comes from the source of Codex and Hermes and from other projects. OpenAI d
 | Allowance left | `GET https://chatgpt.com/backend-api/wham/usage` gives the percentage used and the reset time. It uses none of the allowance |
 | Used up | The start returns 429 with `usage_limit_reached`, `resets_at` and a `voice_limit_message` |
 
-The last two rows were seen with a real sign-in on 2026-12-24. No call has started yet, so the rest is untested.
+All rows except the first and the model behind the name were confirmed with real calls on 2026-12-24.
+
+### What real calls showed
+
+Five short calls on 2026-12-24 with `gpt-live-1.2-codex`, recorded speech and a script in place of Hermes.
+
+| Question | Result |
+| --- | --- |
+| Does a call start? | Yes, and it is ready in about 0.3 seconds |
+| Does it hand over a request? | Yes, in every call. The hand-off carries the user's words, 0.4 to 1.7 seconds after they finish |
+| Does it answer small things itself during work? | Yes |
+| Does it say a result that arrives while it is busy? | Yes, a single result, once it had answered |
+| Does it say every result? | **No.** Of three sent, it said two in one call and one in the other. OpenAI had confirmed them all |
+| Can it see shared video? | **No.** OpenAI received every frame. Told to read the word itself, it said "I can't see it" |
+| Does it hear place names? | Not always. "Portas do Sol" became "Porte d'Auteuil" in two calls. The speech was synthetic, and the voice had no context |
+| How long can a call last? | The session says it expires after two hours |
+| What did it cost? | Three minutes of calls still showed 0% of a week on the $200 plan |
 
 ### On the phone
 
@@ -187,10 +202,11 @@ The last two rows were seen with a real sign-in on 2026-12-24. No call has start
 ## Risks and open questions
 
 - **Undocumented route.** OpenAI can change or close it. Live would stop until it is fixed. Text and the rest of Apollo would keep working, but the assistant would have no voice until then.
-- **Live screen sharing.** ChatGPT's own app has it on Plus and Pro. Through this route, OpenAI accepted video, but the voice couldn't say what was in it in two projects' tests, [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) on December 18 and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) on December 22. Nobody has said why.
+- **Lost results.** Until T1 finds a way to have every result spoken, Live can't replace asking "is it done?".
+- **Live screen sharing.** ChatGPT's own app has it on Plus and Pro. Our test agrees with [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) that this route doesn't. Worth another try when OpenAI changes something.
 - **Echo and Bluetooth.** An emulator can't show whether the voice hears itself. This needs a real phone.
 - **Battery and data** during long calls are unknown.
-- **Allowance.** Voice stops when the Codex allowance is used up, and the other way round. It isn't known how much a minute of voice uses, or what happens when the allowance runs out during a call.
+- **Allowance.** Voice stops when the Codex allowance is used up, and the other way round. It isn't known exactly how much a minute of voice uses, or what happens when the allowance runs out during a call.
 - **One sign-in per account.** Hermes warns that when the same ChatGPT account signs in again, OpenAI revokes the older login. Signing in to Codex elsewhere could stop Live until you sign in to Hermes again.
 - **Hanging up when quiet.** The mockup uses two minutes. That is a guess.
 
@@ -217,51 +233,132 @@ Everyday work runs against a fake voice service, so it needs no allowance. Real 
 
 **The sign-in for real calls** stays on the Mac mini. A helper runs there only while it starts a call, separate from Hermes. It reads the login into memory and returns only OpenAI's connection answer, which the emulator uses. It never prints, saves, copies, refreshes or changes the login. Refreshing it would sign Hermes out. If the login has expired or been revoked, stop and ask Jeph to sign in again.
 
-**Before each real call**, check the allowance and stop if it is used up. Keep calls to a minute or two.
+**Real calls can be used freely.** The plan has plenty of allowance, so test as many edge cases as are useful. Check the allowance before each batch and stop if it is used up. Every call must hang up by itself, even if its script fails. The usual limit is two minutes, or longer when a test needs it.
 
-Until a real call works, Live stays hidden and the assistant keeps today's speech.
+Until T21 passes, Live stays hidden and the assistant keeps today's speech.
 
-## Steps
+## Tasks
 
-Steps 2 and 3 can start before step 1, against the fake.
+### How we work
 
-### 1. Test call
+- **One orchestrator.** It hands out tasks, checks results and keeps this plan current. It writes no code.
+- **One subagent per task**, in its own worktree from `dev`, with its own test stack, emulator and ports. It follows `AGENTS.md` and the skills for each language it touches, proves the result on the real surface and cleans up.
+- **One review per task**, as `AGENTS.md` describes, by a separate read-only subagent before the work lands on `dev`. The author fixes what is real.
+- **A task starts when everything it depends on is on `dev`.** Tasks that are ready run in parallel unless they need the same files.
+- **The plan can change.** When a task shows that something here is wrong, stop it, update this file, and add, split, drop or reorder tasks. Record why under [Changes](#changes).
 
-This uses the ChatGPT allowance. Pass means all of these work with Hermes and the plugin:
+Two rules don't change:
 
-- [ ] The plugin starts a call with the ChatGPT sign-in
-- [ ] A spoken request reaches Hermes
-- [ ] A result that arrives while you talk is spoken once, at the next pause
-- [ ] Two results that arrive together are both spoken
-- [ ] A request made during work steers it
-- [ ] Hermes looks at the screen and the voice says the answer
+1. Do not test on, or touch, the production Hermes on the Mac mini. Only its ChatGPT login may be read, and only to start test calls. See [Testing](#testing).
+2. Follow `AGENTS.md` and its best practices.
 
-Then find out, without needing a pass:
+### Graph
 
-- [ ] Can the voice read a random word from shared video that it was told nowhere else?
-- [x] What happens when the allowance is used up before a call? It is refused, with the reset time.
-- [ ] What happens when it runs out during a call?
-- [ ] How much of the allowance does a minute use?
+```mermaid
+flowchart LR
+  T1[T1 Every result spoken] --> T12
+  T2[T2 Fake voice] --> T3[T3 Fake in the stack] --> T4[T4 Real-call bridge]
+  T5[T5 Wire contract] --> T6[T6 Start a call]
+  T5 --> T7[T7 Always steer]
+  T9[T9 Live core] --> T10[T10 ChatGPT messages] --> T11[T11 WebRTC]
+  T9 --> T12[T12 Deliver results]
+  T13[T13 Microphone service]
+  T14[T14 Bubble looks] --> T15[T15 Bubble touch] --> T16[T16 Approvals]
+  T4 --> T8[T8 Voice prompt]
+  T6 --> T8
+  T1 --> T8
+  T3 --> T17
+  T6 --> T17[T17 Live controller]
+  T7 --> T17
+  T11 --> T17
+  T12 --> T17
+  T13 --> T17
+  T15 --> T17
+  T17 --> T18[T18 Live button]
+  T17 --> T19[T19 Settings]
+  T16 --> T20
+  T18 --> T20[T20 Emulator, fake voice]
+  T19 --> T20
+  T20 --> T21[T21 Emulator, real voice]
+  T8 --> T21
+  T21 --> T22[T22 Remove speech, Dart] --> T23[T23 Remove speech, Android] --> T24[T24 Guides]
+  T21 --> T25[T25 Real phone]
+```
 
-### 2. Plugin
+### Order
 
-- [ ] Start a call, with the model setting and clear errors for not signed in, used up and refused
-- [ ] Always steer for requests from Live
-- [ ] The fake voice service in `dev/`, and tests against it
+Each wave needs only the waves before it. A task may start earlier, as soon as its own dependencies are done.
 
-### 3. Android
+| Wave | Tasks |
+| --- | --- |
+| 1 | T1, T2, T5, T9, T13, T14 |
+| 2 | T3, T6, T7, T10, T12, T15 |
+| 3 | T4, T11, T16 |
+| 4 | T8, T17 |
+| 5 | T18, T19 |
+| 6 | T20 |
+| 7 | T21 |
+| 8 | T22, T25 |
+| 9 | T23 |
+| 10 | T24 |
 
-- [ ] The ChatGPT adapter behind Apollo's own voice events
-- [ ] Remove [what Live replaces](#what-live-replaces)
-- [ ] The microphone service
-- [ ] Results spoken at a pause, checked and retried
-- [ ] Bubble looks, the bottom corner, mute, double tap, the X and approvals
-- [ ] First-use card with the microphone permission, settings and the way back to Text
-- [ ] Apollo can still be chosen as the default assistant
-- [ ] Voice messages in the main chat still record and play
+### List
 
-### 4. Real phone
+**Learn**
 
-- [ ] Speaker, wired and Bluetooth, with interruptions
-- [ ] A phone call arriving, a lost connection and the screen locking during Live
-- [ ] A long call, for battery and data
+- [ ] **T1 Every result spoken.** With real calls, find the messages that notify the voice, so that it says every result once and nobody has to ask. Done when one method passes each case below 3 times in a row, and it is written up here. Changes no app code.
+  - Several results for one request, together and minutes apart
+  - A result after long silence, while the user talks, and while the voice talks
+  - Two requests at once, finishing in the other order
+  - News nobody asked for, such as a background job
+  - A failure, a question from Hermes, and a result longer than 500 bytes or with unusual characters
+  - The user interrupts a result
+  - Afterwards the voice can answer questions about the result, and about progress it was only told quietly, without asking Hermes again
+
+**Test tools** (`dev/`)
+
+- [ ] **T2 Fake voice.** A small service that takes a real WebRTC call and follows a script, with audio and OpenAI's messages. It can refuse a call, lose a result and drop the connection. Starts from the recorded calls.
+- [ ] **T3 Fake in the stack.** Add it to Docker Compose, with `apollo-dev voice` commands to script and inspect it.
+- [ ] **T4 Real-call bridge.** The same start request as the fake, but it starts a real call with the Mac mini's login. Checks the allowance first and always ends the call after a set time.
+
+**Plugin and protocol**
+
+- [ ] **T5 Wire contract.** A request to start a call, its errors (not signed in, used up with the reset time, refused) and a mark on messages that come from Live. Schemas and generated code included.
+- [ ] **T6 Start a call.** The plugin adds the ChatGPT sign-in and returns the answer. Default model, override and a development address for the fake or the bridge.
+- [ ] **T7 Always steer.** Requests from Live steer whatever the `/busy` mode is. "Stop" ends the work.
+- [ ] **T8 Voice prompt.** What the voice answers itself, what it hands over, and enough context to hear names right. Tuned with real calls.
+
+**App** (Dart)
+
+- [ ] **T9 Live core.** Apollo's own voice events and the state of a call: starting, listening, talking, muted, working and ended. Pure Dart, no packages.
+- [ ] **T10 ChatGPT messages.** Translate OpenAI's messages to and from T9's events. Tested with the recorded calls.
+- [ ] **T11 WebRTC.** Connect, mute, level, lost connection and hang up, with `flutter_webrtc`.
+- [ ] **T12 Deliver results.** One at a time, checked against the transcript, retried, then left as unread. Uses the method from T1.
+
+**Android** (Kotlin)
+
+- [ ] **T13 Microphone service.** Keeps the microphone while another app is open, and gives way to phone calls and voice messages.
+- [ ] **T14 Bubble looks.** Circling droplet, droplet falling in and muted. Size and shape stay the same.
+- [ ] **T15 Bubble touch.** Bottom corner, tap to mute, tap twice for the chat, X to hang up and TalkBack actions.
+- [ ] **T16 Approvals.** The question and two buttons on the inner side of the bubble.
+
+**Together**
+
+- [ ] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases.
+- [ ] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
+- [ ] **T19 Settings.** Sign-in status, voice, **Open in Live** and hanging up when quiet.
+- [ ] **T20 Emulator, fake voice.** Every flow in this plan, start to end, including the failures. Screenshots and a recording.
+- [ ] **T21 Emulator, real voice.** The same main flows with real calls and the `dev/` stack's Hermes.
+
+**Replace and finish**
+
+- [ ] **T22 Remove speech, Dart.** Everything under [What Live replaces](#what-live-replaces) in the app. Turns Live on.
+- [ ] **T23 Remove speech, Android.** The native half. Apollo can still be the default assistant, and voice messages in the main chat still work.
+- [ ] **T24 Guides.** The assistant guide, README and design document.
+- [ ] **T25 Real phone.** With Jeph: speaker, wired and Bluetooth, interruptions, a phone call arriving, locking the screen, a lost connection and a long call. Live isn't released before this.
+
+### Changes
+
+- **2026-12-24.** Sending results one at a time was the plan. A real call showed it isn't enough, so T1 now comes first and T12 waits for it.
+- **2026-12-24.** Live screen sharing dropped. The voice can't see it.
+- **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
