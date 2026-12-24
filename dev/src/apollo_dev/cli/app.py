@@ -5,6 +5,7 @@ import json
 import pathlib
 import shlex
 import sys
+import time
 from collections.abc import Callable, Mapping
 from typing import TextIO
 
@@ -15,8 +16,11 @@ from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
+from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.real_voice import http_adapter as real_voice_http_adapter
+from apollo_dev.real_voice import schemas as real_voice_schemas
 from apollo_dev.real_voice import ssh_adapter as real_voice_ssh_adapter
+from apollo_dev.real_voice import timer_adapter as real_voice_timer_adapter
 from apollo_dev.stack import (
     compose_adapter,
     media_ports_adapter,
@@ -34,6 +38,7 @@ _EXIT_VALIDATION_ERROR = 2
 
 LlmControllerFactory = Callable[[str], llm_domain.LlmController]
 VoiceControllerFactory = Callable[[str], voice_domain.VoiceController]
+RealVoiceServer = Callable[[parser.VoiceRealCommand, Callable[[int], None]], None]
 
 
 def default_compose_file() -> pathlib.Path:
@@ -170,18 +175,20 @@ class CliApp:
         stack_controller: stack_domain.StackController,
         llm_controller_factory: LlmControllerFactory,
         voice_controller_factory: VoiceControllerFactory,
+        serve_real_voice: RealVoiceServer,
         streams: Streams,
     ) -> None:
         self._stack = stack_controller
         self._llm_factory = llm_controller_factory
         self._voice_factory = voice_controller_factory
+        self._serve_real_voice = serve_real_voice
         self._streams = streams
 
     def execute(self, command: parser.ParsedCommand) -> int:
         if isinstance(command, parser.StackCommand):
             return self._execute_stack(command)
         if isinstance(command, parser.VoiceRealCommand):
-            return self._serve_real_voice(command)
+            return self._handle_voice_real(command)
         if isinstance(command, parser.VoiceCommand):
             return self._execute_voice(command)
         return self._execute_llm(command)
@@ -255,7 +262,7 @@ class CliApp:
                 }
         return self._write_json(payload)
 
-    def _serve_real_voice(self, command: parser.VoiceRealCommand) -> int:
+    def _handle_voice_real(self, command: parser.VoiceRealCommand) -> int:
         def announce(port: int) -> None:
             self._write_json(
                 {
@@ -265,13 +272,7 @@ class CliApp:
             )
             self._streams.stdout.flush()
 
-        real_voice_http_adapter.serve(
-            real_voice_ssh_adapter.SshChatGpt(command.login_host),
-            command.limits,
-            command.port,
-            announce=announce,
-            report=lambda line: print(line, file=self._streams.stderr, flush=True),
-        )
+        self._serve_real_voice(command, announce)
         return _EXIT_OK
 
     def _handle_stack_up(self, command: parser.StackUpCommand) -> int:
@@ -361,10 +362,25 @@ def run_cli(
             client = voice_http_adapter.HttpFakeVoiceClient(base_url, http_client)
             return voice_domain.VoiceController(client)
 
+        def serve_real_voice(
+            command: parser.VoiceRealCommand, announce: Callable[[int], None]
+        ) -> None:
+            calls = real_voice_domain.RealCalls(
+                real_voice_ssh_adapter.SshChatGpt(command.login_host),
+                command.limits,
+                read_used_share=real_voice_schemas.read_used_share,
+                call_later=real_voice_timer_adapter.call_later,
+                report=lambda line: print(
+                    time.strftime("%H:%M:%S"), line, file=err_stream, flush=True
+                ),
+            )
+            real_voice_http_adapter.serve(calls, command.port, announce=announce)
+
         app = CliApp(
             stack_controller=stack_controller,
             llm_controller_factory=create_llm_controller,
             voice_controller_factory=create_voice_controller,
+            serve_real_voice=serve_real_voice,
             streams=Streams(stdin=in_stream, stdout=out_stream, stderr=err_stream),
         )
         try:

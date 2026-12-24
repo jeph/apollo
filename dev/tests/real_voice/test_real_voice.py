@@ -6,6 +6,9 @@ import dataclasses
 import http.client
 import http.server
 import json
+import os
+import signal
+import socket
 import sys
 import threading
 import time
@@ -184,6 +187,10 @@ class _Bridge:
             report=self.reports.append,
         )
         self.server = http_adapter.BridgeServer(0, self.calls)
+        self.port = self.server.server_port
+
+    def close(self) -> None:
+        self.server.server_close()
 
     @property
     def ssh_arguments(self) -> object:
@@ -201,7 +208,7 @@ class _Bridge:
     def replace_ssh(self, action: str) -> None:
         arguments = str(self._folder / "arguments.json")
         (self._folder / "ssh.py").write_text(
-            "import json, pathlib, subprocess, sys\n"
+            "import json, os, pathlib, subprocess, sys\n"
             f"pathlib.Path({arguments!r}).write_text(json.dumps(sys.argv[1:]))\n"
             f"{action}\n"
         )
@@ -210,7 +217,7 @@ class _Bridge:
         self, method: str, path: str, headers: dict[str, str], body: bytes = b""
     ) -> tuple[int, str | None, bytes]:
         with contextlib.closing(
-            http.client.HTTPConnection("127.0.0.1", self.server.server_port)
+            http.client.HTTPConnection("127.0.0.1", self.port)
         ) as connection:
             connection.request(method, path, body or None, headers)
             response = connection.getresponse()
@@ -243,6 +250,15 @@ def bridge(openai: _OpenAi, tmp_path: pathlib.Path) -> Iterator[_Bridge]:
     bridge = _Bridge(openai, tmp_path)
     with _running(bridge.server):
         yield bridge
+
+
+@pytest.fixture
+def own_signals() -> Iterator[None]:
+    signals = (signal.SIGINT, signal.SIGTERM)
+    before = [signal.getsignal(number) for number in signals]
+    yield
+    for number, handler in zip(signals, before, strict=True):
+        signal.signal(number, handler)
 
 
 class TestStartingACall:
@@ -288,6 +304,18 @@ class TestStartingACall:
             ),
         ]
 
+    def test_should_keep_ctrl_c_in_the_terminal_away_from_a_running_request(
+        self, bridge: _Bridge
+    ) -> None:
+        bridge.replace_ssh(
+            "os.getsid(0) == os.getpid() or sys.exit(1)\n"
+            "subprocess.run([sys.executable, '-B', '-'], check=True)"
+        )
+
+        status, _, _ = bridge.start()
+
+        assert status == 201
+
     def test_should_only_name_the_host_on_the_command_line(
         self, bridge: _Bridge
     ) -> None:
@@ -298,7 +326,7 @@ class TestStartingACall:
             "BatchMode=yes",
             "--",
             "my-hermes",
-            "/usr/bin/python3 -B -",
+            "/usr/bin/python3 -I -B -",
         ]
 
     def test_should_use_the_next_login_when_the_first_ones_do_not_work(
@@ -379,7 +407,30 @@ class TestStartingACall:
 
         assert (status, openai.received) == (400, [])
 
-    @pytest.mark.parametrize("action", ["sys.exit(1)", "sys.exit(255)"])
+    @pytest.mark.parametrize("name", ["evil.example", "evil.example:18000", ""])
+    @pytest.mark.parametrize(
+        ("method", "path"), [("POST", _START_PATH), ("GET", _ALLOWANCE_PATH)]
+    )
+    def test_should_not_answer_under_a_foreign_host_name(
+        self, bridge: _Bridge, openai: _OpenAi, method: str, path: str, name: str
+    ) -> None:
+        headers = {**_PLUGIN_HEADERS, "Host": name}
+
+        status, _, _ = bridge.ask(method, path, headers, b"{}")
+
+        assert (status, openai.received) == (403, [])
+
+    @pytest.mark.parametrize("name", ["localhost:18000", "host.docker.internal:18000"])
+    def test_should_answer_under_its_own_names(
+        self, bridge: _Bridge, name: str
+    ) -> None:
+        status, _, _ = bridge.ask("GET", _ALLOWANCE_PATH, {"Host": name})
+
+        assert status == 200
+
+    @pytest.mark.parametrize(
+        "action", ["sys.exit(1)", "sys.exit(255)", "print('Welcome!')"]
+    )
     def test_should_be_unavailable_when_ssh_fails(
         self, bridge: _Bridge, action: str
     ) -> None:
@@ -439,6 +490,38 @@ class TestEndingACall:
 
         hang_ups = [path for path in openai.paths if path.startswith("/v1/live/")]
         assert hang_ups == ["/v1/live/rtc_first", "/v1/live/rtc_second"]
+
+    @pytest.mark.usefixtures("own_signals")
+    @pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM])
+    def test_should_hang_up_when_stopped_while_a_connection_is_idle(
+        self,
+        openai: _OpenAi,
+        tmp_path: pathlib.Path,
+        stop: signal.Signals,
+    ) -> None:
+        with (
+            contextlib.closing(_Bridge(openai, tmp_path)) as bridge,
+            contextlib.closing(socket.socket()) as idle,
+        ):
+
+            def start_and_stop(port: int) -> None:
+                bridge.port = port
+                bridge.start()
+                idle.connect(("127.0.0.1", port))
+                idle.sendall(b"POST / HTTP/1.1\r\nContent-Length: 9\r\n\r\n")
+                bridge.ask("GET", "/", {})
+                os.kill(os.getpid(), stop)
+
+            http_adapter.serve(
+                bridge.calls,
+                0,
+                announce=lambda port: threading.Thread(
+                    target=start_and_stop, args=(port,)
+                ).start(),
+                idle_seconds=0.2,
+            )
+
+        assert openai.commands == [{"type": "session.close"}]
 
     @pytest.mark.parametrize(
         ("status", "reports"),

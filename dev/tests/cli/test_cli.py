@@ -14,7 +14,7 @@ from apollo_dev.voice import domain as voice_domain
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 
 class FakeComposeRunner:
@@ -192,10 +192,18 @@ def _run_voice(
         stack_controller=_stack_controller(compose),
         llm_controller_factory=lambda _: llm_domain.LlmController(FakeLlmClient()),
         voice_controller_factory=voice_factory,
+        serve_real_voice=_serve_no_calls,
         streams=app.Streams(io.StringIO(stdin_text), stdout, io.StringIO()),
     )
     assert cli_app.execute(parser.parse_args(["voice", *arguments])) == 0
     return json.loads(stdout.getvalue()), client, urls
+
+
+def _serve_no_calls(
+    command: parser.VoiceRealCommand, announce: Callable[[int], None]
+) -> None:
+    del command
+    announce(18_000)
 
 
 def _stack_controller(compose: FakeComposeRunner) -> stack_domain.StackController:
@@ -236,6 +244,7 @@ def _build_harness(
         voice_controller_factory=lambda _: voice_domain.VoiceController(
             FakeVoiceClient()
         ),
+        serve_real_voice=_serve_no_calls,
         streams=app.Streams(io.StringIO(stdin_text), stdout, stderr),
     )
     return cli_app, compose, llm_client, resolved_urls, stdout, stderr

@@ -37,8 +37,16 @@ class _HangUpDto(pydantic.BaseModel):
     refusal: str | None = None
 
 
+def _parse[Dto: pydantic.BaseModel](dto_type: type[Dto], raw_answer: str) -> Dto:
+    try:
+        return dto_type.model_validate_json(raw_answer)
+    except pydantic.ValidationError:
+        msg = "The login host sent an unexpected answer."
+        raise domain.LoginHostError(msg) from None
+
+
 def check_failure(raw_answer: str) -> None:
-    failure = _AnswerDto.model_validate_json(raw_answer).failure
+    failure = _parse(_AnswerDto, raw_answer).failure
     if failure == _NOT_SIGNED_IN:
         msg = "The ChatGPT login is missing or expired. Sign in again on its host."
         raise domain.NotSignedInError(msg)
@@ -48,7 +56,7 @@ def check_failure(raw_answer: str) -> None:
 
 
 def parse_reply(raw_answer: str) -> domain.Reply:
-    dto = _ReplyDto.model_validate_json(raw_answer)
+    dto = _parse(_ReplyDto, raw_answer)
     return domain.Reply(
         status=dto.status,
         content_type=dto.content_type,
@@ -58,7 +66,7 @@ def parse_reply(raw_answer: str) -> domain.Reply:
 
 
 def parse_hang_up(raw_answer: str) -> domain.HangUp:
-    dto = _HangUpDto.model_validate_json(raw_answer)
+    dto = _parse(_HangUpDto, raw_answer)
     if dto.outcome is None:
         raise domain.HangUpRefusedError(dto.refusal)
     return dto.outcome

@@ -111,13 +111,14 @@ class SshChatGpt:
                     "BatchMode=yes",
                     "--",
                     self._host.address,
-                    "/usr/bin/python3 -B -",
+                    "/usr/bin/python3 -I -B -",
                 ],
                 input=f"{self._program}\nmain({raw_job!r})\n",
                 capture_output=True,
                 check=False,
                 text=True,
                 timeout=_SSH_SECONDS,
+                start_new_session=True,
             )
         except subprocess.TimeoutExpired:
             msg = "The login host did not answer in time."

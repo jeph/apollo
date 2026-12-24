@@ -11,6 +11,8 @@ from apollo_dev.stack import domain as stack_domain
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+_ALL_PERCENT = 100
+
 OutputFormat = Literal["json", "env"]
 
 
@@ -430,7 +432,7 @@ def _add_real_voice_args(real_parser: argparse.ArgumentParser) -> None:
     )
     real_parser.add_argument(
         "--max-used-percent",
-        type=_positive_int,
+        type=_percent,
         default=real_voice_domain.DEFAULT_MAX_USED_PERCENT,
         help="Refuse calls once this much of the allowance is used "
         "(default: %(default)s).",
@@ -441,6 +443,14 @@ def _positive_int(raw: str) -> int:
     value = int(raw)
     if value < 1:
         msg = f"{raw} is not above 0"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
+def _percent(raw: str) -> int:
+    value = _positive_int(raw)
+    if value > _ALL_PERCENT:
+        msg = f"{raw} is above {_ALL_PERCENT}"
         raise argparse.ArgumentTypeError(msg)
     return value
 

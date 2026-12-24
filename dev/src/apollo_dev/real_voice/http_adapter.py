@@ -6,17 +6,17 @@ import http
 import http.server
 import json
 import signal
-import threading
-import time
 from typing import TYPE_CHECKING, Any, override
 
-from apollo_dev.real_voice import domain, schemas, ssh_adapter
+from apollo_dev.real_voice import domain, ssh_adapter
 
 if TYPE_CHECKING:
     import socket
     from collections.abc import Callable, Mapping
 
 _LOOPBACK = "127.0.0.1"
+_OWN_NAMES = {_LOOPBACK, "localhost", "host.docker.internal"}
+_IDLE_SECONDS = 5.0
 _CONNECTION_HEADERS = {"host", "connection", "accept-encoding", "content-length"}
 _PLUGIN_ONLY_HEADER = "OpenAI-Alpha"
 
@@ -24,31 +24,33 @@ _PLUGIN_ONLY_HEADER = "OpenAI-Alpha"
 class BridgeServer(http.server.ThreadingHTTPServer):
     daemon_threads = False
 
-    def __init__(self, port: int, calls: domain.RealCalls) -> None:
-        super().__init__((_LOOPBACK, port), functools.partial(_Handler, calls))
+    def __init__(
+        self, port: int, calls: domain.RealCalls, idle_seconds: float = _IDLE_SECONDS
+    ) -> None:
+        handler = functools.partial(_Handler, calls, idle_seconds)
+        super().__init__((_LOOPBACK, port), handler)
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
     def __init__(
         self,
         calls: domain.RealCalls,
+        idle_seconds: float,
         request: socket.socket,
         client_address: tuple[str, int],
         server: BridgeServer,
     ) -> None:
         self._calls = calls
+        request.settimeout(idle_seconds)
         super().__init__(request, client_address, server)
 
     def do_GET(self) -> None:
-        if self.path != ssh_adapter.ALLOWANCE_PATH:
-            self._fail(http.HTTPStatus.NOT_FOUND, "Unknown path.")
-            return
-        self._answer(lambda: self._calls.allowance(self._plugin_headers()))
+        if self._is_meant_for(ssh_adapter.ALLOWANCE_PATH):
+            self._answer(lambda: self._calls.allowance(self._plugin_headers()))
 
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        if self.path != ssh_adapter.CALL_PATH:
-            self._fail(http.HTTPStatus.NOT_FOUND, "Unknown path.")
+        if not self._is_meant_for(ssh_adapter.CALL_PATH):
             return
         if _PLUGIN_ONLY_HEADER not in self.headers:
             self._fail(
@@ -65,6 +67,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     @override
     def log_message(self, format: str, *args: Any) -> None:
         pass
+
+    def _is_meant_for(self, path: str) -> bool:
+        if self.headers.get("Host", "").partition(":")[0].lower() not in _OWN_NAMES:
+            self._fail(http.HTTPStatus.FORBIDDEN, "Unknown host name.")
+            return False
+        if self.path != path:
+            self._fail(http.HTTPStatus.NOT_FOUND, "Unknown path.")
+            return False
+        return True
 
     def _plugin_headers(self) -> Mapping[str, str]:
         return {
@@ -125,31 +136,17 @@ def _json_reply(status: http.HTTPStatus, payload: object) -> domain.Reply:
 
 
 def serve(
-    chatgpt: domain.ChatGpt,
-    limits: domain.Limits,
+    calls: domain.RealCalls,
     port: int,
     *,
     announce: Callable[[int], None],
-    report: Callable[[str], None],
+    idle_seconds: float = _IDLE_SECONDS,
 ) -> None:
-    calls = domain.RealCalls(
-        chatgpt,
-        limits,
-        read_used_share=schemas.read_used_share,
-        call_later=_call_later,
-        report=lambda line: report(f"{time.strftime('%H:%M:%S')} {line}"),
-    )
     signal.signal(signal.SIGTERM, signal.default_int_handler)
-    with BridgeServer(port, calls) as server:
-        announce(server.server_port)
+    with BridgeServer(port, calls, idle_seconds) as server:
         with contextlib.suppress(KeyboardInterrupt):
+            announce(server.server_port)
             server.serve_forever()
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
     calls.hang_up_all()
-
-
-def _call_later(seconds: float, run: Callable[[], None]) -> threading.Timer:
-    timer = threading.Timer(seconds, run)
-    timer.start()
-    return timer
