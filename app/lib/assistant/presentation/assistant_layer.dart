@@ -122,9 +122,13 @@ class _AssistantLayerState extends State<AssistantLayer> {
     }
   }
 
-  void _openApp() {
+  Future<void> _openApp() async {
+    final settled = widget.controller.settle();
     final from = widget.controller.chat;
     final to = widget.primary;
+    // A new chat only gets its place once its first message is on its way.
+    if (from.activeConversationId == null) await settled;
+    if (!mounted || widget.controller.chat != from) return;
     switch (widget.controller.place) {
       case AssistantPlace.inbox:
         to.openInbox();
@@ -133,7 +137,7 @@ class _AssistantLayerState extends State<AssistantLayer> {
       case AssistantPlace.chat:
         _takeAlong(from, to);
     }
-    unawaited(widget.controller.openApp());
+    await widget.controller.openApp();
   }
 
   void _takeAlong(ChatController from, ChatController to) {

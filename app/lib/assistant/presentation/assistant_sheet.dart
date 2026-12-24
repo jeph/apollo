@@ -49,7 +49,8 @@ class _AssistantSheetState extends State<AssistantSheet>
   final GlobalKey _seat = GlobalKey();
   FocusNode _focus = FocusNode();
   late final _position = AnimationController(vsync: this);
-  late final _flight = AnimationController(vsync: this, duration: _flightTime);
+  late final _flight = AnimationController(vsync: this, duration: _flightTime)
+    ..addStatusListener((_) => setState(() {}));
   late ChatController _chat = _controller.chat;
   late int _asked = _controller.asked;
   AssistantEntrance? _entrance;
@@ -182,6 +183,9 @@ class _AssistantSheetState extends State<AssistantSheet>
       diameter: seat.size.width * ratio,
     );
   }
+
+  bool get _bubbleLanded =>
+      _flight.isCompleted || (_entrance != null && _origin == null);
 
   OrbPlace? get _origin {
     final from = _entrance?.from;
@@ -327,6 +331,7 @@ class _AssistantSheetState extends State<AssistantSheet>
                     diameter: AssistantRowCircle.size,
                   ),
                 ),
+                bubbleLanded: _bubbleLanded,
                 place: _controller.place,
                 onNewChat: _controller.startNewChat,
                 onOpenChat: _controller.openConversation,

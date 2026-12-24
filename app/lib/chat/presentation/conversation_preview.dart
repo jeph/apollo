@@ -40,10 +40,13 @@ class _ConversationPreviewState extends State<ConversationPreview> {
   @override
   Widget build(BuildContext context) {
     final text = widget.text;
+    final direction = _directionOf(text);
     if (widget.plain || !_markup.hasMatch(text)) {
       return Text(
         widget.prefix.isEmpty ? text : '${widget.prefix}$text',
         style: widget.style,
+        textDirection: direction,
+        textAlign: TextAlign.left,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       );
@@ -60,10 +63,28 @@ class _ConversationPreviewState extends State<ConversationPreview> {
           ? _span
           : TextSpan(text: widget.prefix, children: [_span]),
       style: widget.style,
+      textDirection: direction,
+      textAlign: TextAlign.left,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
   }
+}
+
+final _letter = RegExp(r'\p{L}', unicode: true);
+final _rightToLeft = RegExp(
+  '[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF'
+  '\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]',
+  unicode: true,
+);
+
+/// Follows the first letter, so that a long text loses its end and not its
+/// start.
+TextDirection _directionOf(String text) {
+  final first = _letter.firstMatch(text)?[0];
+  return first != null && _rightToLeft.hasMatch(first)
+      ? TextDirection.rtl
+      : TextDirection.ltr;
 }
 
 final _blockMarker = RegExp('^(#{1,6}|[-+*>]) ');

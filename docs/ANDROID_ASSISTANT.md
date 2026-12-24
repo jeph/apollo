@@ -14,7 +14,7 @@ Speech runs on the phone in both directions. Hermes receives and sends text, so 
 | --- | --- |
 | You tap the microphone | Android's on-device recognizer writes the words into the text field as you speak. |
 | You stop | After 1.5 seconds of quiet the microphone turns off and the words wait, so you can fix or add something. Tap the microphone to turn it off sooner. On Android 12 the recognizer decides when you have finished. |
-| You send | Tap the arrow. It also works while you talk, and your last words still make it into the message. |
+| You send | Tap the arrow. It also works while you talk, and your last words still make it into the message, even if you close the sheet right after. |
 | Hermes answers | The reply appears as text. If you turned on **Read replies aloud** and asked by voice, Android's text-to-speech also reads it. |
 | You interrupt | Tap the microphone, or talk over a reply being read aloud on phones that support it. The voice stops and Apollo listens. The written reply stays. If Hermes is still working, your new message stops that work. |
 
@@ -51,6 +51,7 @@ The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a 
 
 - Above the card is a row. Apollo's bubble starts a new chat, next to it are your recent chats, and the last button opens all chats and the Inbox.
 - A turning ring means Hermes is working in that chat, a dot means there is a new reply, and an outline marks the open chat.
+- Text and attachments you haven't sent wait in their own chat, also in a new one, until Apollo restarts. The power button opens a new chat with whatever is waiting there.
 - To take a chat out of the row, hold it and drag it onto the X. It stays in All chats and comes back when it gets a new message or you open it.
 - Closing the sheet stops listening and reading aloud. Hermes finishes its work, and the bubble changes when the reply arrives.
 - With Apollo itself on screen, the power button starts a new chat in the app.
@@ -92,9 +93,11 @@ Run on 2026-12-23 on Android 17 emulators, with a real Hermes, scripted model re
 | Screen | Hermes looked at Chrome in 0.2 seconds. Apollo was not in the picture. An app that blocks screenshots was reported as blocked |
 | Screen, from the bubble | On Android 16 and 17, Hermes looked at the home screen and at Chrome with its keyboard open in about 0.1 seconds. No Apollo bubble was in the picture and typing went on. Nothing was shared with the phone locked, the screen off, the bubble dismissed or Apollo in front |
 | Locked phone | No chat, microphone or screen capture was available before unlocking |
-| Chats | Switching between chats, All chats and the Inbox, and removing the open chat, all worked over other apps, also at the size of an unfolded phone, with large text and with animations off |
+| Chats | Switching between chats, All chats and the Inbox, and removing the open chat, all worked over other apps with no chats, one and 50, also at the size of an unfolded phone, with large text and with animations off |
+| Unsent messages | Text and a photo from the photo picker stayed in their chat after switching away and back, and after closing the sheet |
+| Voice messages | Without a language pack, the microphone recorded a voice message and sent it to Hermes |
 | Both bubbles | The chat bubble and the assistant's bubble stayed on opposite edges. A reply that arrived with the sheet closed showed on both, and a tap opened that chat |
-| Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. At rest, the bubble drew about 480 frames a minute on the edge of the screen and 2,200 in the open sheet. It drew none in Battery Saver |
+| Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. At rest, the bubble drew about 480 frames a minute on the edge of the screen and 1,200 in the open sheet. It drew none in Battery Saver, and still changed its look when Hermes started and finished |
 
 ## How Android behaves
 

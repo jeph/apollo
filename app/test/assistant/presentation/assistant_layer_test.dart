@@ -3,6 +3,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -27,6 +28,7 @@ void main() {
   const answered = 'Get off at Portas do Sol.';
   late TestChatStack stack;
   late FakeAssistantPlatform platform;
+  late FakeSpeechInput speech;
   late AssistantController assistant;
   late MemoryAssistantBubbleRepository edge;
   late BubbleController bubbles;
@@ -44,13 +46,14 @@ void main() {
         });
     stack = await TestChatStack.open();
     platform = FakeAssistantPlatform();
+    speech = FakeSpeechInput();
     edge = MemoryAssistantBubbleRepository();
     bubbles = BubbleController(const AndroidBubbles(channel));
     await bubbles.initialize();
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
-      input: FakeSpeechInput(),
+      input: speech,
       output: FakeSpeechOutput(),
       recorder: FakeVoiceRecorder(),
       preferences: MemoryAssistantPreferencesRepository(handsFree),
@@ -213,6 +216,25 @@ void main() {
       expect(stack.controller.activeConversationId, 'trip');
       expect(stack.controller.page.draft, 'And the way back?');
       expect(assistant.chat.page.draft, isEmpty);
+    });
+
+    testWidgets('should take half-spoken words along and stop listening', (
+      tester,
+    ) async {
+      await launch(tester);
+      await openTrip(tester);
+      await tester.tap(find.byTooltip('Talk'));
+      await settle(tester);
+      speech.emit(const HeardPartial('And the way'));
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Open in Apollo'));
+      await settle(tester);
+
+      expect(speech.isListening, isFalse);
+      expect(stack.controller.page.draft, 'And the way');
+      expect(assistant.chat.page.draft, isEmpty);
+      expect(stack.gatewayClient.sentMessages, isEmpty);
     });
 
     testWidgets('should not show the page it was opened over', (tester) async {

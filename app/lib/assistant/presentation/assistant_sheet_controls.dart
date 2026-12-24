@@ -114,7 +114,7 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
         slashCommands: chat.slashCommands,
         errorText: chat.composerError,
         pendingMessages: chat.activePendingMessages,
-        onTakeQueuedMessage: chat.takeQueuedMessage,
+        onTakeQueuedMessage: _controller.takeQueuedMessage,
         isWorking: chat.isActiveConversationWorking,
         isStopping: chat.isActiveConversationStopping,
         onStop: _controller.stopWork,
@@ -299,6 +299,10 @@ class _ProblemLineState extends State<_ProblemLine> {
     AssistantProblem.screenAccess => (
       message: 'Hermes can’t see your screen yet',
       action: 'Allow',
+    ),
+    AssistantProblem.unsent => (
+      message: 'Couldn’t send your message. Check the phone’s storage',
+      action: 'Try again',
     ),
     AssistantProblem.recordingTooLong => (
       message:

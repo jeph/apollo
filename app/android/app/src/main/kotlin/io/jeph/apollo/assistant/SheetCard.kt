@@ -66,6 +66,9 @@ internal class SheetCard(
         // The surface keeps its last picture until Flutter draws again.
         surface.alpha = 0f
         surface.translationY = 0f
+        // Android tells a late child its insets a frame too late. Flutter also forgets that the
+        // keyboard went away while the sheet closed, and would leave room for it.
+        surface.rootWindowInsets?.let(surface::dispatchApplyWindowInsets)
         flutter.attach()
         // An open sheet stays resumed when a capture or system prompt takes window focus.
         flutter.focusChanged(focused = true)

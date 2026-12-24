@@ -55,6 +55,7 @@ class AssistantChatRow extends StatefulWidget {
     required this.chat,
     required this.shelf,
     required this.bubble,
+    required this.bubbleLanded,
     required this.place,
     required this.onNewChat,
     required this.onOpenChat,
@@ -69,6 +70,9 @@ class AssistantChatRow extends StatefulWidget {
 
   /// Apollo's living bubble, drawn on the button for a new chat.
   final Widget bubble;
+
+  /// Whether [bubble] is in its place, and not still on its way there.
+  final bool bubbleLanded;
   final AssistantPlace place;
   final VoidCallback onNewChat;
   final ValueChanged<String> onOpenChat;
@@ -312,6 +316,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
                 widget.place == AssistantPlace.chat &&
                 chat.activeConversationId == null &&
                 chat.activeInboxCard == null,
+            outlined: widget.bubbleLanded,
             onTap: widget.onNewChat,
             child: IgnorePointer(child: ExcludeSemantics(child: widget.bubble)),
           ),

@@ -467,6 +467,68 @@ void main() {
       }
     });
 
+    final movesOn = <String, void Function()>{
+      'the sheet closes': () => platform.emit(const AssistantClosed()),
+      'a new chat starts': () => assistant.startNewChat(),
+      'another chat opens': () => assistant.openConversation('trip'),
+      'all chats open': () => assistant.showPlace(AssistantPlace.allChats),
+      'the power button is held again': () =>
+          platform.emit(const AssistantOpened(resume: false)),
+    };
+    for (final MapEntry(key: name, value: moveOn) in movesOn.entries) {
+      test('should send the words that wait for their end when '
+          '$name', () async {
+        await openAndTalk();
+        await hear(const HeardPartial('Which stop'));
+        unawaited(assistant.sendWords());
+        moveOn();
+        await pumpEventQueue();
+        expect(sentTexts(), ['Which stop']);
+        expect(
+          stack.gatewayClient.sentMessages.single.conversationId,
+          'conv-1',
+        );
+        expect(assistant.chat.page.draft, isEmpty);
+        expect(input.isListening, isFalse);
+        await open();
+        expect(assistant.chat.page.draft, isEmpty);
+      });
+    }
+
+    test('should have words on their way in their chat before the draft '
+        'moves elsewhere', () async {
+      await openAndTalk();
+      await hear(const HeardPartial('Which stop'));
+      unawaited(assistant.sendWords());
+      await assistant.settle();
+      expect(assistant.chat.activeConversationId, 'conv-1');
+      expect(assistant.chat.page.draft, isEmpty);
+      await pumpEventQueue();
+      expect(sentTexts(), ['Which stop']);
+    });
+
+    test('should bring the words back when they cannot be stored, and send '
+        'them on another try', () async {
+      await openAndTalk();
+      assistant.chat.page.draftAttachments = [recorder.clip];
+      await stack.db.customStatement(
+        'CREATE TRIGGER full BEFORE INSERT ON outbox_messages '
+        "BEGIN SELECT RAISE(ABORT, 'full'); END",
+      );
+      await hear(const Heard('Which stop?'));
+      expect(assistant.chat.page.draft, 'Which stop?');
+      expect(assistant.chat.page.draftAttachments, [recorder.clip]);
+      expect(assistant.problem, AssistantProblem.unsent);
+      expect(assistant.mood, AssistantMood.resting);
+
+      await stack.db.customStatement('DROP TRIGGER full');
+      await assistant.resolveProblem();
+      await pumpEventQueue();
+      expect(sentTexts(), ['Which stop?']);
+      expect(assistant.chat.page.draft, isEmpty);
+      expect(assistant.problem, isNull);
+    });
+
     test('should stop when the user types and keep the text', () async {
       await openAndTalk();
       await hear(const HeardPartial('Which stop'));
@@ -848,6 +910,24 @@ void main() {
       await pumpEventQueue();
       expect(assistant.chat.page.draft, 'Lisboa');
       expect(assistant.mood, AssistantMood.listening);
+      await hear(const HeardPartial('and Porto'));
+      expect(assistant.chat.page.draft, 'Lisboa and Porto');
+    });
+
+    test('should be added to when an earlier answer fails halfway', () async {
+      final answer = Completer<ChatRespondReceipt>();
+      stack.gatewayClient.onRespondToPrompt = (_) => answer.future;
+      await ask('Plan a trip');
+      await askWhichCity();
+      await pressMic();
+      await hear(const Heard('Lisboa'));
+      await pressMic();
+      await hear(const HeardPartial('and'));
+      answer.completeError(const ChatGatewayUnavailableException('Timeout'));
+      await pumpEventQueue();
+      expect(assistant.chat.page.draft, 'Lisboa and');
+      await hear(const HeardPartial('and Porto'));
+      expect(assistant.chat.page.draft, 'Lisboa and Porto');
     });
 
     final withoutText = <String, Future<void> Function()>{
@@ -1181,6 +1261,112 @@ void main() {
       await finishTurn('Portas do Sol');
       expect(output.isSpeaking, isTrue);
       expect(input.isListening, isFalse);
+    });
+  });
+
+  group('Unsent messages', () {
+    void write(String text, {List<OutgoingAttachment> attachments = const []}) {
+      assistant.chat.page.fillDraft(text, attachments: attachments);
+      assistant.edited(text);
+    }
+
+    test('should wait in their own chat', () async {
+      await ask('Which stop?');
+      write('And back', attachments: [recorder.clip]);
+      assistant.startNewChat();
+      expect(assistant.chat.page.draft, isEmpty);
+      expect(assistant.chat.page.draftAttachments, isEmpty);
+      write('Buy milk');
+
+      assistant.openConversation('conv-1');
+      expect(assistant.chat.page.draft, 'And back');
+      expect(assistant.chat.page.draftAttachments, [recorder.clip]);
+      assistant.openConversation('trip');
+      expect(assistant.chat.page.draft, isEmpty);
+      await open(resume: true, chat: 'conv-1');
+      expect(assistant.chat.page.draft, 'And back');
+
+      await close();
+      await open();
+      expect(assistant.isNewChat, isTrue);
+      expect(assistant.chat.page.draft, 'Buy milk');
+    });
+
+    test('should not come back once sent or deleted', () async {
+      await open();
+      write('Buy milk');
+      await open();
+      write('');
+      await open();
+      expect(assistant.chat.page.draft, isEmpty);
+    });
+
+    test('should survive opening a search hit in the same chat', () async {
+      await ask('Which stop?');
+      write('And back');
+      assistant.openConversation('conv-1', messageId: 1);
+      expect(assistant.chat.page.draft, 'And back');
+    });
+
+    for (final returned in [false, true]) {
+      test('should go back to the chat they were meant for when they fail '
+          '${returned ? 'after returning to it' : 'elsewhere'}', () async {
+        final answer = Completer<ChatRespondReceipt>();
+        stack.gatewayClient.onRespondToPrompt = (_) => answer.future;
+        await ask('Plan a trip');
+        await prompt(
+          ChatPromptKind.question,
+          question: ChatQuestionPrompt(question: 'Which city?'),
+        );
+        unawaited(assistant.submit('Lisboa'));
+        await pumpEventQueue();
+        assistant.startNewChat();
+        if (returned) {
+          assistant.openConversation('conv-1');
+          write('Or Porto');
+        }
+        answer.completeError(const ChatGatewayUnavailableException('Timeout'));
+        await pumpEventQueue();
+        if (!returned) {
+          expect(assistant.chat.page.draft, isEmpty);
+          assistant.openConversation('conv-1');
+        }
+        expect(
+          assistant.chat.page.draft,
+          returned ? 'Or Porto\nLisboa' : 'Lisboa',
+        );
+      });
+    }
+
+    test('should still have the reply read aloud if they were '
+        'dictated', () async {
+      preferences.stored = (
+        screenAccess: true,
+        sendWhenQuiet: false,
+        readAloud: true,
+        voice: null,
+      );
+      await openAndTalk();
+      await hear(const Heard('Which stop?'));
+      assistant
+        ..openConversation('trip')
+        ..startNewChat();
+      await assistant.submit(assistant.chat.page.draft);
+      await pumpEventQueue();
+      await startTurn();
+      await finishTurn('Portas do Sol');
+      expect(output.texts, ['Portas do Sol']);
+    });
+
+    test('should be gone once unpaired', () async {
+      await open();
+      write('Buy milk');
+      assistant.openConversation('trip');
+      write('And back');
+      assistant.unpair();
+      expect(assistant.chat.page.draft, isEmpty);
+      assistant.openConversation('trip');
+      expect(assistant.chat.page.draft, isEmpty);
     });
   });
 

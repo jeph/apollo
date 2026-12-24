@@ -81,8 +81,6 @@ internal class AssistantSheet(
             handover.card = it
             container.addView(it.surface, 0)
             container.addView(it.bubble.view, 1, 1)
-            // A window that is already drawn gives a late child its insets a frame too late.
-            container.rootWindowInsets?.let(it.surface::dispatchApplyWindowInsets)
         }
         card.open()
     }

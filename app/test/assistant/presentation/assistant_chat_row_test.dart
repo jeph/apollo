@@ -89,6 +89,7 @@ void main() {
               chat: stack.controller,
               shelf: shelf,
               bubble: const ColoredBox(color: Colors.purple),
+              bubbleLanded: true,
               place: place,
               onNewChat: () {
                 opened.add('new');

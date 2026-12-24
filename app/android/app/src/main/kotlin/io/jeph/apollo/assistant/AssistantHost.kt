@@ -64,7 +64,9 @@ internal class AssistantHost(private val app: ApolloApplication) {
     }
 
     private fun render(look: AssistantLook) {
-        openSheet?.handover?.seat = look.seat
+        val handover = openSheet?.handover
+        handover?.seat = look.seat
+        if (orb.mood != look.mood) handover?.card?.bubble?.redraw()
         bubble.look = look
         orb.mood = if (openSheet == null) bubble.mood else look.mood
         if (openSheet != null && look.title != null) bubble.dismissed = false

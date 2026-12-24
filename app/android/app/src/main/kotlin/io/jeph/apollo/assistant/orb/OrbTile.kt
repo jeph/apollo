@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.view.View
+import android.view.animation.AnimationUtils
 import io.flutter.view.TextureRegistry
 import io.jeph.apollo.overlay.FrameLoop
 import kotlin.math.ceil
@@ -20,30 +21,42 @@ internal class OrbTile(
     private val side = ceil(diameter / ORB_BODY_RATIO).toInt()
     private val seat = OrbPlace(side / 2f, side / 2f, diameter)
 
-    private val clock = object : View(context) {
-        val frames = FrameLoop(this)
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            if (live) draw { orb.draw(it, seat, drawingTime, frames, OrbIdle.ROLLING) }
+    /** Shows nothing, but has to be in the window to follow its frames. */
+    val view: View = object : View(context) {
+        override fun onVisibilityAggregated(isVisible: Boolean) {
+            super.onVisibilityAggregated(isVisible)
+            if (isVisible) redraw() else frames.stop()
         }
     }
 
-    /** Shows nothing, but has to be in the window to follow its frames. */
-    val view: View get() = clock
+    // Drawn without the window, which would otherwise redraw itself once more for every frame.
+    private val frames = FrameLoop(view, ::animate)
+    private val onFrame = Runnable(::animate)
     val id get() = texture.id()
     var live = false
         set(value) {
             if (field == value) return
             field = value
-            if (value) clock.invalidate() else clock.frames.stop()
+            if (value) redraw() else frames.stop()
         }
 
     init {
         texture.setSize(side, side)
         texture.setCallback(object : TextureRegistry.SurfaceProducer.Callback {
-            override fun onSurfaceAvailable() = clock.invalidate()
+            override fun onSurfaceAvailable() = redraw()
         })
+    }
+
+    /** Also wakes a bubble that has come to rest. */
+    fun redraw() {
+        view.removeCallbacks(onFrame)
+        view.postOnAnimation(onFrame)
+    }
+
+    private fun animate() {
+        if (!live) return
+        val now = AnimationUtils.currentAnimationTimeMillis()
+        draw { orb.draw(it, seat, now, frames, OrbIdle.ROLLING) }
     }
 
     fun clear() {

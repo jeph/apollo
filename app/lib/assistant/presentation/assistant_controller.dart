@@ -25,11 +25,18 @@ enum AssistantProblem {
   speech,
   recordingTooLong,
   screenAccess,
+  unsent,
 }
 
 /// The UTF-16 range `start..end` of `text` is being spoken. `text` is the reply
 /// without Markdown, so the range does not index the message's own content.
 typedef SpokenReply = ({String messageId, String text, int start, int end});
+
+typedef _Draft = ({
+  String text,
+  List<OutgoingAttachment> attachments,
+  bool dictated,
+});
 
 typedef _Frame = ({
   AssistantMood mood,
@@ -86,6 +93,10 @@ final class AssistantController extends ChangeNotifier {
   late ChatController _chat;
   String? _lastId;
   Future<void> _delivery = Future.value();
+
+  /// What was not sent yet in the chats that are not open, by their id. The one
+  /// of the new chat has none.
+  Map<Object?, _Draft> _drafts = {};
   bool _updateScheduled = false;
   bool _isDisposed = false;
 
@@ -115,6 +126,7 @@ final class AssistantController extends ChangeNotifier {
 
   /// The draft that dictated words are added to.
   String _typed = '';
+  String _heard = '';
   bool _dictated = false;
 
   /// Whether the words are sent once they are all heard. Null while listening
@@ -278,7 +290,9 @@ final class AssistantController extends ChangeNotifier {
   Future<void> finishTalking() async {
     if (_recording case final recording?) {
       _recording = null;
-      await _send(_ask(aloud: true), '', const [], recording: recording);
+      await _sendSpoken(
+        () => _send(_ask(aloud: true), '', const [], recording: recording),
+      );
     } else {
       await _finishListening(send: false);
     }
@@ -308,6 +322,27 @@ final class AssistantController extends ChangeNotifier {
     return _send(_ask(aloud: aloud), text, attachments);
   }
 
+  /// Takes a queued message back into the draft of its chat.
+  Future<List<OutgoingAttachment>?> takeQueuedMessage(
+    PendingChatMessage message,
+  ) async {
+    final chat = _chat;
+    final drafts = _drafts;
+    final files = await chat.takeQueuedMessage(message);
+    if (files != null && chat != _chat) {
+      _putBack(drafts, chat, message.text, files, dictated: false);
+    }
+    return files;
+  }
+
+  /// Ends talking, so that the draft can move elsewhere. Completes once nothing
+  /// is on its way out of it anymore.
+  Future<void> settle() {
+    _leaveVoice();
+    _changed();
+    return _delivery;
+  }
+
   Future<void> stopWork() => _stop();
 
   Future<void> close() => _request(_platform.close);
@@ -324,6 +359,9 @@ final class AssistantController extends ChangeNotifier {
 
   /// Drops everything that belongs to the gateway Apollo was paired with.
   void unpair() {
+    _silence();
+    _drafts = {};
+    _chat.page.fillDraft('', attachments: const []);
     _forgetChat();
     if (_isOpen) unawaited(openApp());
   }
@@ -350,7 +388,7 @@ final class AssistantController extends ChangeNotifier {
 
   void showPlace(AssistantPlace place) {
     if (_place == place) return;
-    _silence();
+    _leaveVoice();
     _place = place;
     _update();
   }
@@ -367,10 +405,13 @@ final class AssistantController extends ChangeNotifier {
       _changed();
       return;
     }
+    if (_problem == AssistantProblem.unsent) return await _sendDraft();
     final attempt = _voiceAttempt;
     try {
       final resolved = switch (_problem) {
-        null || AssistantProblem.screenAccess => false,
+        null ||
+        AssistantProblem.screenAccess ||
+        AssistantProblem.unsent => false,
         AssistantProblem.microphone =>
           (await _platform.requestMicrophone()).microphone,
         AssistantProblem.language =>
@@ -394,7 +435,8 @@ final class AssistantController extends ChangeNotifier {
       case AssistantClosed():
         _isOpen = false;
         _problem = null;
-        _rest();
+        _leaveVoice();
+        _changed();
       case AssistantDismissed():
         _forgetChat();
       case AssistantRequestedInApp():
@@ -520,8 +562,8 @@ final class AssistantController extends ChangeNotifier {
   }
 
   void _showChat(ChatController next) {
-    _silence();
-    _dictated = false;
+    _leaveVoice();
+    _storeDraft();
     _place = AssistantPlace.chat;
     _problem = null;
     _questions.clear();
@@ -533,6 +575,68 @@ final class AssistantController extends ChangeNotifier {
     unawaited(_delivery.whenComplete(previous.dispose));
     _delivery = Future.value();
     _chat = next..addListener(_scheduleUpdate);
+    _restoreDraft();
+  }
+
+  Object? _draftKey(ChatController chat) =>
+      chat.activeConversationId ?? chat.page.reply?.cardId;
+
+  void _storeDraft() {
+    final page = _chat.page;
+    if (page.draft.isEmpty && page.draftAttachments.isEmpty) return;
+    _drafts[_draftKey(_chat)] = (
+      text: page.draft,
+      attachments: page.draftAttachments,
+      dictated: _dictated,
+    );
+  }
+
+  void _restoreDraft() {
+    final draft = _drafts.remove(_draftKey(_chat));
+    _dictated = draft?.dictated ?? false;
+    if (draft == null) return;
+    _chat.page.fillDraft(draft.text, attachments: draft.attachments);
+  }
+
+  /// Returns a message to the draft of the [chat] it was meant for.
+  void _putBack(
+    Map<Object?, _Draft> drafts,
+    ChatController chat,
+    String text,
+    List<OutgoingAttachment> attachments, {
+    required bool dictated,
+  }) {
+    final key = _draftKey(chat);
+    if (drafts == _drafts && key == _draftKey(_chat)) {
+      _addToDraft(text, attachments);
+      return;
+    }
+    final draft = drafts[key];
+    drafts[key] = (
+      text: _joinLines(draft?.text ?? '', text),
+      attachments: [...?draft?.attachments, ...attachments],
+      dictated: dictated || (draft?.dictated ?? false),
+    );
+  }
+
+  void _addToDraft(String text, List<OutgoingAttachment> attachments) {
+    final page = _chat.page;
+    final listening = _voice == AssistantMood.listening;
+    if (listening) _typed = _joinLines(_typed, text);
+    page.fillDraft(
+      listening ? _withWords : _joinLines(page.draft, text),
+      attachments: [...page.draftAttachments, ...attachments],
+    );
+  }
+
+  /// Stops talking when the user moves on. Words that were already on their way
+  /// still go out, as far as they are heard.
+  void _leaveVoice() {
+    if (_sendsWords ?? false) {
+      unawaited(_sendDraft());
+    } else {
+      _silence();
+    }
   }
 
   void _silence() {
@@ -578,12 +682,12 @@ final class AssistantController extends ChangeNotifier {
       case Heard(:final text):
         _dictate(text);
         if (_sendsWords ?? _sendWhenQuiet) {
-          _sendDraft();
+          unawaited(_sendDraft());
         } else {
           _rest();
         }
       case ListenFailed() when _sendsWords ?? false:
-        _sendDraft();
+        unawaited(_sendDraft());
       case ListenFailed(reason: ListenFailure.silence):
         // Also how a spoken "stop" ends, which was a command and not a message.
         _chat.page.fillDraft(_typed);
@@ -606,7 +710,7 @@ final class AssistantController extends ChangeNotifier {
       _changed();
       await _input.finish();
     } else if (send) {
-      _sendDraft();
+      await _sendDraft();
     } else {
       _rest();
     }
@@ -615,20 +719,39 @@ final class AssistantController extends ChangeNotifier {
   void _startDictation() {
     _voice = AssistantMood.listening;
     _typed = _chat.page.draft;
+    _heard = '';
   }
 
   void _dictate(String words) {
     _dictated = true;
-    final gap = _typed.isEmpty || _typed.trimRight() != _typed ? '' : ' ';
-    _chat.page.fillDraft('$_typed$gap$words');
+    _heard = words;
+    _chat.page.fillDraft(_withWords);
   }
 
-  void _sendDraft() {
+  String get _withWords {
+    if (_typed.isEmpty || _heard.isEmpty) return '$_typed$_heard';
+    final gap = _typed.trimRight() == _typed ? ' ' : '';
+    return '$_typed$gap$_heard';
+  }
+
+  Future<void> _sendDraft() {
     final page = _chat.page;
     final text = page.draft;
     final files = page.draftAttachments;
     page.fillDraft('', attachments: const []);
-    unawaited(submit(text, attachments: files));
+    return _sendSpoken(() => submit(text, attachments: files));
+  }
+
+  /// Sends without the text field, which reports its own errors.
+  Future<void> _sendSpoken(Future<bool> Function() send) async {
+    final chat = _chat;
+    try {
+      await send();
+    } on Exception {
+      if (chat != _chat || _voice != null) return;
+      _problem = AssistantProblem.unsent;
+      _changed();
+    }
   }
 
   Future<void> _record(int attempt) async {
@@ -699,23 +822,32 @@ final class AssistantController extends ChangeNotifier {
       }
       return await _deliver(question, text, files);
     });
-    _delivery = delivery;
-    final sent = await delivery;
-    if (sent) {
-      _forgetQuestionsBefore(question);
+    _delivery = delivery.then((_) {}, onError: (_) {});
+    final drafts = _drafts;
+    var sent = false;
+    try {
+      return sent = await delivery;
+    } finally {
+      if (sent) {
+        _forgetQuestionsBefore(question);
+      } else {
+        _putBack(
+          drafts,
+          question.chat,
+          text,
+          files,
+          dictated: question.readReplyAloud,
+        );
+        final isLatest = _question == question;
+        _questions.remove(question);
+        if (isLatest && _voice == null) {
+          final wasLost = recording != null && files.isEmpty;
+          if (wasLost) _problem = AssistantProblem.speech;
+          if (text.isNotEmpty) _dictated = question.readReplyAloud;
+        }
+      }
       _update();
-      return true;
     }
-    _keepAsDraft(question.chat.page, text, files);
-    final isLatest = _question == question;
-    _questions.remove(question);
-    if (isLatest && _voice == null) {
-      final wasLost = recording != null && files.isEmpty;
-      if (wasLost) _problem = AssistantProblem.speech;
-      if (text.isNotEmpty) _dictated = question.readReplyAloud;
-    }
-    _update();
-    return false;
   }
 
   void _forgetQuestionsBefore(_Question question) {
@@ -757,17 +889,6 @@ final class AssistantController extends ChangeNotifier {
     if (id == null) return false;
     if (chat == _chat && !joinsOtherTurn) _askedMessageIds.add(id);
     return true;
-  }
-
-  void _keepAsDraft(
-    ChatPage page,
-    String text,
-    List<OutgoingAttachment> attachments,
-  ) {
-    page.fillDraft(
-      [page.draft, text].where((part) => part.isNotEmpty).join('\n'),
-      attachments: [...page.draftAttachments, ...attachments],
-    );
   }
 
   Future<void> _stop() async {
@@ -954,6 +1075,9 @@ final class AssistantController extends ChangeNotifier {
     super.dispose();
   }
 }
+
+String _joinLines(String first, String second) =>
+    [first, second].where((part) => part.isNotEmpty).join('\n');
 
 String? _questionId(ChatTimelineEntry entry) => switch (entry) {
   OutboxMessageEntry(:final outboxMessage) => outboxMessage.clientMessageId,

@@ -17,6 +17,7 @@ class AssistantRowCircle extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.selected = false,
+    this.outlined = true,
     this.working = false,
     this.hasNews = false,
     this.onRemove,
@@ -29,6 +30,9 @@ class AssistantRowCircle extends StatelessWidget {
   final VoidCallback onTap;
   final Widget child;
   final bool selected;
+
+  /// Whether there is something to outline while this is [selected].
+  final bool outlined;
   final bool working;
   final bool hasNews;
   final VoidCallback? onRemove;
@@ -59,7 +63,7 @@ class AssistantRowCircle extends StatelessWidget {
               right: -_halo,
               bottom: -_halo,
               child: AnimatedOpacity(
-                opacity: selected ? 1 : 0,
+                opacity: selected && outlined ? 1 : 0,
                 duration: duration,
                 child: CustomPaint(
                   painter: _OutlinePainter(

@@ -16,7 +16,8 @@ import androidx.core.content.ContextCompat
 internal const val FRAME_MS = 1_000L / 30
 private const val VSYNC_LEAD_MS = 4L
 
-internal class FrameLoop(private val view: View) :
+/** Calls [draw] for every frame, for as long as the [view] is on a screen that is on. */
+internal class FrameLoop(private val view: View, private val draw: () -> Unit = view::invalidate) :
     Runnable,
     View.OnAttachStateChangeListener {
     private val power = requireNotNull(view.context.getSystemService(PowerManager::class.java))
@@ -28,13 +29,13 @@ internal class FrameLoop(private val view: View) :
     // A dimmed always-on display still counts as on for View.onScreenStateChanged.
     private val onPhoneChange = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (power.isInteractive) view.invalidate() else stop()
+            if (power.isInteractive) draw() else stop()
         }
     }
 
     // Android keeps only a weak reference and calls this from a binder thread.
     private val onScaleChange = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ValueAnimator.DurationScaleChangeListener { view.postInvalidate() }
+        ValueAnimator.DurationScaleChangeListener { view.post(draw) }
     } else {
         null
     }
@@ -82,7 +83,7 @@ internal class FrameLoop(private val view: View) :
 
     override fun run() {
         scheduled = false
-        view.invalidate()
+        draw()
     }
 
     fun stop() {

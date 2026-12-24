@@ -244,7 +244,21 @@ void main() {
       expect(start.center.dx, closeTo(360, 0.5));
       expect(start.center.dy, closeTo(300, 0.5));
       expect(start.width, closeTo(60, 0.5));
+      double outline() => tester
+          .widget<AnimatedOpacity>(
+            find
+                .descendant(
+                  of: find.bySemanticsLabel('New chat'),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(outline(), 0);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(outline(), 0);
       await settle(tester);
+      expect(outline(), 1);
       expect(
         tester.getCenter(picture),
         offsetMoreOrLessEquals(tester.getCenter(bubble)),
