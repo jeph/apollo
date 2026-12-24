@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/live/domain/live_state.dart';
 import 'package:flutter/services.dart';
 
 final class AndroidAssistant implements AssistantPlatform {
@@ -40,6 +41,7 @@ final class AndroidAssistant implements AssistantPlatform {
     required bool dark,
     required String? title,
     required OrbPlace? seat,
+    required BubbleLook? live,
   }) => _invoke('render', {
     'mood': mood.name,
     'dark': dark,
@@ -51,6 +53,9 @@ final class AndroidAssistant implements AssistantPlatform {
             'centerY': seat.centerY,
             'diameter': seat.diameter,
           },
+    'live': live == null
+        ? null
+        : {'look': live.look.name, 'isHermesWorking': live.isHermesWorking},
   });
 
   @override

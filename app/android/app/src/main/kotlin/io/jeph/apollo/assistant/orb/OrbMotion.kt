@@ -33,6 +33,11 @@ internal class OrbMotion {
             if (field != value) calmSince = null
             field = value
         }
+    var muted = false
+        set(value) {
+            if (field != value) calmSince = null
+            field = value
+        }
     var level = 0f
         set(value) {
             field = value.coerceIn(0f, 1f)
@@ -52,10 +57,13 @@ internal class OrbMotion {
         private set
     var unread = 0f
         private set
+    var grey = 0f
+        private set
     var facing = 1f
         private set
     val heard get() = listening * (QUIET + (1f - QUIET) * voice)
     val liquid = OrbLiquid()
+    val droplet = OrbDroplet()
 
     private var listening = 0f
     private var voice = 0f
@@ -71,7 +79,8 @@ internal class OrbMotion {
 
     val nextFrameMs: Long?
         get() = when {
-            !liquid.still -> LIQUID_FRAME_MS
+            !liquid.still || droplet.falling -> LIQUID_FRAME_MS
+            droplet.moving -> FRAME_MS
             calmMs < SETTLE_MS || sloshMs > 0 -> FRAME_MS
             pace - idle.roll > STILL_PACE || abs(sway) > STILL_SWAY -> FRAME_MS
             idle == OrbIdle.ROLLING -> ROLL_FRAME_MS
@@ -86,6 +95,7 @@ internal class OrbMotion {
         if (mood.calm && calmSince == null) calmSince = now
         val moodEase = easing(MOOD_RATE, seconds)
         blend(moodEase, easing(VOICE_RATE, seconds))
+        droplet.advance(seconds, moodEase)
         rest(moodEase)
         time = (time + pace * seconds) % LOOP
         flow = (flow + drift * pace * seconds) % LOOP
@@ -94,6 +104,7 @@ internal class OrbMotion {
 
     fun jumpToMood() {
         blend(1f, 1f)
+        droplet.jumpToEnd()
         liquid.stop()
         sway = 0f
     }
@@ -113,6 +124,7 @@ internal class OrbMotion {
         working += (weight(OrbMood.WORKING) - working) * moodEase
         speaking += (weight(OrbMood.SPEAKING) - speaking) * moodEase
         unread += (weight(OrbMood.UNREAD) - unread) * moodEase
+        grey += ((if (muted) 1f else 0f) - grey) * moodEase
         facing += ((if (mirrored) -1f else 1f) - facing) * moodEase
         drift += (mood.drift - drift) * moodEase
         spin += (mood.spin - spin) * moodEase

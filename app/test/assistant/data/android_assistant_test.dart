@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/live/domain/live_state.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -89,6 +90,7 @@ void main() {
         dark: true,
         title: 'Trip',
         seat: (centerX: 540, centerY: 900.5, diameter: 320),
+        live: null,
       );
 
       expect(calls, [
@@ -99,6 +101,7 @@ void main() {
             'dark': true,
             'title': 'Trip',
             'seat': {'centerX': 540.0, 'centerY': 900.5, 'diameter': 320.0},
+            'live': null,
           },
         ),
       ]);
@@ -112,6 +115,7 @@ void main() {
         dark: false,
         title: null,
         seat: null,
+        live: null,
       );
 
       expect(calls, [
@@ -122,6 +126,32 @@ void main() {
             'dark': false,
             'title': null,
             'seat': null,
+            'live': null,
+          },
+        ),
+      ]);
+    });
+
+    test('should send what the bubble shows during a Live call', () async {
+      answer(() => null);
+
+      await assistant.render(
+        mood: AssistantMood.resting,
+        dark: false,
+        title: null,
+        seat: null,
+        live: (look: LiveLook.resultNext, isHermesWorking: false),
+      );
+
+      expect(calls, [
+        isMethodCall(
+          'render',
+          arguments: {
+            'mood': 'resting',
+            'dark': false,
+            'title': null,
+            'seat': null,
+            'live': {'look': 'resultNext', 'isHermesWorking': false},
           },
         ),
       ]);

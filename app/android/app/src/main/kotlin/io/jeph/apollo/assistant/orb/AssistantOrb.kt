@@ -8,6 +8,9 @@ import io.jeph.apollo.overlay.FrameLoop
 
 internal const val ORB_BODY_RATIO = 0.6f
 
+/** A bubble's diameter where the canvas around it reaches from -1 to 1. */
+internal const val BODY_REACH = 2 * ORB_BODY_RATIO
+
 internal interface OrbPainter {
     val animated: Boolean
 
@@ -16,6 +19,7 @@ internal interface OrbPainter {
 
 internal class AssistantOrb(resources: Resources) {
     private val motion = OrbMotion()
+    private val muteBadge = MuteBadge(resources)
     private val painter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         ShaderOrbPainter(resources)
     } else {
@@ -24,6 +28,13 @@ internal class AssistantOrb(resources: Resources) {
 
     var level by motion::level
     var mirrored by motion::mirrored
+    var live: BubbleLook? = null
+        set(value) {
+            field = value
+            motion.droplet.working = value?.isHermesWorking == true
+            motion.muted = value?.look == LiveLook.MUTED
+            if (value?.look == LiveLook.RESULT_NEXT) motion.droplet.land()
+        }
     var mood
         get() = motion.mood
         set(value) {
@@ -46,6 +57,7 @@ internal class AssistantOrb(resources: Resources) {
         canvas.withTranslation(place.centerX - side / 2, place.centerY - side / 2) {
             painter.draw(this, side, motion)
         }
+        if (motion.grey > 0f) muteBadge.draw(canvas, place, motion.grey)
         if (animate) motion.nextFrameMs?.let(frames::next)
     }
 }

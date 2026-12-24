@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/live/domain/live_state.dart';
 import 'package:meta/meta.dart';
 
 enum AssistantMood { resting, listening, working, speaking }
@@ -80,11 +81,15 @@ abstract interface class AssistantPlatform {
   Future<AssistantState> openAssistantSettings();
   Future<AssistantState> requestScreenAccess();
   Future<AssistantState> requestMicrophone();
+
+  /// [live] is null outside a Live call. During one, the bubble at the edge of
+  /// the screen shows it instead of [mood] and news.
   Future<void> render({
     required AssistantMood mood,
     required bool dark,
     required String? title,
     required OrbPlace? seat,
+    required BubbleLook? live,
   });
 
   /// Starts the opening of the sheet.

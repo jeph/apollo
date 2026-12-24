@@ -2,6 +2,8 @@ package io.jeph.apollo.assistant.orb
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -37,6 +39,8 @@ private const val DROPLET_X = 0.5f
 private const val DROPLET_Y = -0.47f
 private const val DROPLET_RADIUS = 0.15f
 private const val GLINT_OFFSET = 0.05f
+private const val GREY_SATURATION = 0.15f
+private const val GREY_BRIGHTNESS = 0.82f
 private const val OUTLINE_POINTS = 90
 private const val OUTLINE_SIZE = 0.96f * ORB_BODY_RATIO
 private const val WIDE_LUMPS = 0.075f
@@ -104,9 +108,40 @@ internal class GradientOrbPainter : OrbPainter {
         strokeWidth = STROKE
     }
 
+    private val greying = Paint().apply {
+        val color = ColorMatrix().apply {
+            setSaturation(GREY_SATURATION)
+            postConcat(
+                ColorMatrix().apply {
+                    setScale(GREY_BRIGHTNESS, GREY_BRIGHTNESS, GREY_BRIGHTNESS, 1f)
+                }
+            )
+        }
+        colorFilter = ColorMatrixColorFilter(color)
+    }
+
     override fun draw(canvas: Canvas, side: Float, motion: OrbMotion) {
         canvas.scale(side / 2, side / 2)
         canvas.translate(1f, 1f)
+        if (motion.muted) {
+            val layer = canvas.saveLayer(-1f, -1f, 1f, 1f, greying)
+            drawBody(canvas, motion)
+            canvas.restoreToCount(layer)
+        } else {
+            drawBody(canvas, motion)
+        }
+        val droplet = motion.droplet
+        if (droplet.presence > 0f) {
+            drawDroplet(
+                canvas,
+                droplet.x * motion.facing * BODY_REACH,
+                -droplet.y * BODY_REACH,
+                droplet.radius * BODY_REACH
+            )
+        }
+    }
+
+    private fun drawBody(canvas: Canvas, motion: OrbMotion) {
         canvas.drawPath(outline, body)
         canvas.drawPath(outline, rim)
         canvas.drawCircle(SHINE_X, SHINE_Y, SHINE_RADIUS, shine)
@@ -122,11 +157,17 @@ internal class GradientOrbPainter : OrbPainter {
                 drawRing(canvas, OUTER_RING, OUTER_RING_ALPHA)
             }
 
-            OrbMood.UNREAD -> canvas.withTranslation(DROPLET_X * motion.facing, DROPLET_Y) {
-                drawCircle(0f, 0f, DROPLET_RADIUS, droplet)
-            }
+            OrbMood.UNREAD ->
+                drawDroplet(canvas, DROPLET_X * motion.facing, DROPLET_Y, DROPLET_RADIUS)
         }
     }
+
+    private fun drawDroplet(canvas: Canvas, x: Float, y: Float, radius: Float) =
+        canvas.withTranslation(x, y) {
+            val scale = radius / DROPLET_RADIUS
+            scale(scale, scale)
+            drawCircle(0f, 0f, DROPLET_RADIUS, droplet)
+        }
 
     private fun drawRing(canvas: Canvas, radius: Float, alpha: Int) {
         line.alpha = alpha

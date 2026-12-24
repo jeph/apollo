@@ -1,5 +1,7 @@
 package io.jeph.apollo.assistant
 
+import io.jeph.apollo.assistant.orb.BubbleLook
+import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.OrbMood
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,5 +26,17 @@ class AssistantBubbleTest {
             bubbleDescription("Lunch", OrbMood.RESTING, needsAnswer = false)
         )
         assertEquals("Apollo", bubbleDescription(null, OrbMood.RESTING, needsAnswer = false))
+    }
+
+    @Test
+    fun shouldSayWhetherALiveCallIsMutedAndHermesIsWorking() {
+        assertEquals(
+            "Apollo Live",
+            liveDescription(BubbleLook(LiveLook.LISTENING, isHermesWorking = false))
+        )
+        assertEquals(
+            "Apollo Live, muted, working",
+            liveDescription(BubbleLook(LiveLook.MUTED, isHermesWorking = true))
+        )
     }
 }

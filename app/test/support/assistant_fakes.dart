@@ -7,12 +7,14 @@ import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
+import 'package:apollo/live/domain/live_state.dart';
 
 typedef AssistantRender = ({
   AssistantMood mood,
   bool dark,
   String? title,
   OrbPlace? seat,
+  BubbleLook? live,
 });
 
 final class FakeAssistantPlatform implements AssistantPlatform {
@@ -76,9 +78,10 @@ final class FakeAssistantPlatform implements AssistantPlatform {
     required bool dark,
     required String? title,
     required OrbPlace? seat,
+    required BubbleLook? live,
   }) async {
     _throwFailure();
-    renders.add((mood: mood, dark: dark, title: title, seat: seat));
+    renders.add((mood: mood, dark: dark, title: title, seat: seat, live: live));
   }
 
   @override

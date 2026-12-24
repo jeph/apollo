@@ -1210,6 +1210,7 @@ final class AssistantController extends ChangeNotifier {
         dark: frame.dark,
         title: frame.title,
         seat: frame.seat,
+        live: null,
       );
     } on AssistantFailure {
       _rendered = null;

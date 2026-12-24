@@ -32,6 +32,16 @@ internal class ShaderOrbPainter(resources: Resources) : OrbPainter {
         shader.setFloatUniform("facing", motion.facing)
         shader.setFloatUniform("unstretch", motion.liquid.unstretch)
         shader.setFloatUniform("lag", motion.liquid.lagX, motion.liquid.lagY)
+        val droplet = motion.droplet
+        shader.setFloatUniform("grey", motion.grey)
+        shader.setFloatUniform(
+            "droplet",
+            droplet.x * motion.facing * BODY_REACH,
+            droplet.y * BODY_REACH,
+            droplet.radius * BODY_REACH
+        )
+        shader.setFloatUniform("depth", droplet.depth)
+        shader.setFloatUniform("fallen", droplet.fall)
         canvas.drawRect(0f, 0f, side, side, paint)
     }
 }

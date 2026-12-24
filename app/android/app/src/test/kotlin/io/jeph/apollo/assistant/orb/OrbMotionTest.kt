@@ -269,6 +269,42 @@ class OrbMotionTest {
     }
 
     @Test
+    fun shouldKeepMovingForTheDropletAfterTheBubbleItselfHasSettled() {
+        val motion = OrbMotion()
+        motion.droplet.working = true
+
+        motion.run(60_000)
+
+        assertEquals(FRAME_MS, motion.nextFrameMs)
+    }
+
+    @Test
+    fun shouldStandStillAgainOnceTheDropletHasFallenIn() {
+        val motion = OrbMotion()
+        motion.droplet.working = true
+        motion.run(10_000)
+
+        motion.droplet.land()
+        motion.droplet.working = false
+        motion.run(3_000)
+
+        assertNull(motion.nextFrameMs)
+    }
+
+    @Test
+    fun shouldTurnFullyGreyAndThenStandStillWhenMutedAtRest() {
+        val motion = OrbMotion()
+        motion.run(10_000)
+
+        motion.muted = true
+        assertNotNull(motion.nextFrameMs)
+        motion.run(5_000)
+
+        assertEquals(1f, motion.grey, 0.001f)
+        assertNull(motion.nextFrameMs)
+    }
+
+    @Test
     fun shouldStayPreciseAfterDaysOfWorking() {
         val motion = OrbMotion()
         motion.mood = OrbMood.WORKING

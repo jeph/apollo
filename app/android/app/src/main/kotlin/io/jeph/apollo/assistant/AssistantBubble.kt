@@ -8,6 +8,8 @@ import android.view.WindowManager
 import androidx.core.content.edit
 import androidx.core.graphics.withScale
 import androidx.core.os.bundleOf
+import io.jeph.apollo.assistant.orb.BubbleLook
+import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.OrbIdle
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
@@ -31,6 +33,12 @@ internal fun bubbleDescription(title: String?, mood: OrbMood, needsAnswer: Boole
     else -> title ?: "Apollo"
 }
 
+internal fun liveDescription(live: BubbleLook) = buildString {
+    append("Apollo Live")
+    if (live.look == LiveLook.MUTED) append(", muted")
+    if (live.isHermesWorking) append(", working")
+}
+
 internal class AssistantBubble(
     private val app: ApolloApplication,
     private val onDismiss: () -> Unit
@@ -49,13 +57,17 @@ internal class AssistantBubble(
         }
     var look: AssistantLook? = null
         set(value) {
+            if (field?.live != value?.live) app.assistant.orb.live = value?.live
             field = value
             refresh()
         }
     private val allowed get() = service != null && Settings.canDrawOverlays(app)
 
-    /** Something was asked in the assistant. Only that keeps Flutter and screen looks going. */
-    val holdsChat get() = allowed && look?.title != null
+    /**
+     * Something was asked in the assistant or a Live call is on. Only that keeps Flutter and screen
+     * looks going.
+     */
+    val holdsChat get() = allowed && (look?.title != null || look?.live != null)
     val kept get() = holdsChat || (allowed && memory.stays)
     var dismissed
         get() = memory.dismissed
@@ -66,7 +78,7 @@ internal class AssistantBubble(
         }
     private val working get() = look?.mood == OrbMood.WORKING
     val mood
-        get() = when {
+        get() = look?.live?.look?.mood ?: when {
             working -> OrbMood.WORKING
             memory.hasNews || memory.needsAnswer -> OrbMood.UNREAD
             else -> OrbMood.RESTING
@@ -103,7 +115,8 @@ internal class AssistantBubble(
         val mood = mood
         app.assistant.orb.mood = mood
         view().apply {
-            contentDescription = bubbleDescription(look?.title, mood, memory.needsAnswer)
+            contentDescription = look?.live?.let(::liveDescription)
+                ?: bubbleDescription(look?.title, mood, memory.needsAnswer)
             show()
             invalidate()
         }
@@ -126,8 +139,8 @@ internal class AssistantBubble(
                     if (app.assistant.sheet?.landing == true) return@draw
                     val scale = 1 / density
                     val ball = OrbPlace(0f, 0f, BUBBLE_DIAMETER * size * density)
-                    val locked = keyguard.isKeyguardLocked
-                    val idle = if (locked) OrbIdle.STILL else OrbIdle.SLOSHING
+                    val still = keyguard.isKeyguardLocked || look?.live?.look == LiveLook.MUTED
+                    val idle = if (still) OrbIdle.STILL else OrbIdle.SLOSHING
                     val spot = OrbPlace(spot.x, spot.y, BUBBLE_DIAMETER * density)
                     canvas.withScale(scale, scale) {
                         orb.draw(this, ball, drawingTime, frames, idle, spot)

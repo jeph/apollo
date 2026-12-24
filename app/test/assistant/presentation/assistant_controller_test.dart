@@ -214,6 +214,7 @@ void main() {
         dark: true,
         title: 'First question',
         seat: _seat,
+        live: null,
       ));
     });
 
