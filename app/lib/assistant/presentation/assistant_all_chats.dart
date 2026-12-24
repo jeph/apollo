@@ -19,7 +19,7 @@ class AssistantAllChats extends StatelessWidget {
     required this.onOpenInbox,
     required this.onNewChat,
     super.key,
-  }) : assert(place != AssistantPlace.chat, 'Only lists live here');
+  });
 
   final ChatController chat;
   final AssistantPlace place;

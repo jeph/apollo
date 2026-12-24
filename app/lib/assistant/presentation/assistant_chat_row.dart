@@ -317,7 +317,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     _revealed = target;
     if (target == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
+      if (!mounted) return;
       final position = _scroll.position;
       final start = _pitch * index - _peek;
       final end =
@@ -392,9 +392,9 @@ class _AssistantChatRowState extends State<AssistantChatRow>
 
   /// Lets the circles fade where more of them are out of sight.
   Shader _fade(Rect bounds) {
-    final position = _scroll.hasClients ? _scroll.position : null;
-    final before = position?.pixels ?? 0;
-    final after = (position?.maxScrollExtent ?? 0) - before;
+    final position = _scroll.position;
+    final before = position.pixels;
+    final after = position.maxScrollExtent - before;
     Color edge(double hidden) => Colors.white.withValues(
       alpha: 1 - (hidden / _fadeWidth).clamp(0, 1).toDouble(),
     );

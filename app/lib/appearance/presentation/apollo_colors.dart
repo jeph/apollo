@@ -159,13 +159,5 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
 }
 
 extension ApolloColorsContext on BuildContext {
-  ApolloColors get apolloColors {
-    final extension = Theme.of(this).extension<ApolloColors>();
-    if (extension != null) {
-      return extension;
-    }
-    return Theme.of(this).brightness == Brightness.dark
-        ? ApolloColors.mocha
-        : ApolloColors.latte;
-  }
+  ApolloColors get apolloColors => Theme.of(this).extension<ApolloColors>()!;
 }

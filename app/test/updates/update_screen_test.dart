@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_error_screens.dart';
@@ -63,7 +64,11 @@ void main() {
         updates: const NativeUpdates(channel),
         onOpen: () => unawaited(openUpdates(navigator.currentState!)),
         now: binding.clock.now,
-        child: MaterialApp(navigatorKey: navigator, home: home),
+        child: MaterialApp(
+          navigatorKey: navigator,
+          theme: ApolloTheme.light(),
+          home: home,
+        ),
       );
     }
 

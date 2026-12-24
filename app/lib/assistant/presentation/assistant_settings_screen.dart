@@ -470,7 +470,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
 
   Widget _voiceRow() {
     final loadError = _errors[_Request.loadVoices];
-    final canChoose = _preferences != null && (_voices?.isNotEmpty ?? false);
+    final canChoose = _voices?.isNotEmpty ?? false;
     return ApolloSettingRow(
       icon: Icons.record_voice_over_outlined,
       title: 'Voice',
@@ -488,11 +488,10 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
 
   String _voiceDescription() {
     final voices = _voices;
-    final preferences = _preferences;
-    if (voices == null || preferences == null) return 'Checking…';
+    if (voices == null) return 'Checking…';
     if (voices.isEmpty) return 'No offline voices for your phone’s language';
     final chosen = voices
-        .where((voice) => voice.id == preferences.voice)
+        .where((voice) => voice.id == _preferences!.voice)
         .firstOrNull;
     if (chosen == null) return automaticVoiceLabel;
     final name = '${voiceLabels(voices)[chosen.id]}, ${chosen.accent}';

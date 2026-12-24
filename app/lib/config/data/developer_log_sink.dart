@@ -15,7 +15,7 @@ final class DeveloperLogSink implements LogSink {
   void write(LogEntry entry) {
     developer.log(
       entry.message,
-      name: entry.tag ?? 'apollo',
+      name: entry.tag,
       level: _numericLevel(entry.level),
       error: entry.error,
       stackTrace: entry.stackTrace,

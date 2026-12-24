@@ -273,9 +273,7 @@ class _AssistantSheetState extends State<AssistantSheet>
     );
     return PopScope<void>(
       canPop: false,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) _close();
-      },
+      onPopInvokedWithResult: (_, _) => _close(),
       child: ScaffoldMessenger(
         child: Stack(
           fit: StackFit.expand,

@@ -1,4 +1,5 @@
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
@@ -104,6 +105,7 @@ void main() {
       addTearDown(appearance.dispose);
       await tester.pumpWidget(
         MaterialApp(
+          theme: ApolloTheme.light(),
           home: SettingsScreen(
             appearanceController: appearance,
             gateway: buildTestPairedGateway(),

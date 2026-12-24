@@ -698,6 +698,7 @@ void main() {
       addTearDown(appearance.dispose);
       await tester.pumpWidget(
         MaterialApp(
+          theme: ApolloTheme.light(),
           home: SettingsScreen(
             appearanceController: appearance,
             gateway: buildTestPairedGateway(),

@@ -18,7 +18,7 @@ Future<NoticeIdentity> noticeIdentity(
 ) async {
   final digest = await sha256.hash(utf8.encode(destination));
   final id = ByteData.sublistView(digest).getUint32(0) & 0x7fffffff;
-  return (tag: encodeBase64UrlNoPad(digest), id: id == 0 ? 1 : id);
+  return (tag: encodeBase64UrlNoPad(digest), id: id);
 }
 
 final class SystemNotice {

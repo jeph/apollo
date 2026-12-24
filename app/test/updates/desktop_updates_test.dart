@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/updates/data/github_desktop_releases.dart';
 import 'package:apollo/updates/data/shared_preferences_update_store.dart';
 import 'package:apollo/updates/domain/desktop_release.dart';
@@ -132,6 +133,7 @@ void main() {
             onAvailable: announcements.add,
             child: MaterialApp(
               navigatorKey: navigator,
+              theme: ApolloTheme.light(),
               home: const Scaffold(body: UpdatesEntry()),
             ),
           ),

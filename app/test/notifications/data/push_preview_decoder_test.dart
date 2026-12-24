@@ -302,7 +302,7 @@ Matcher _notice(
   bool waiting = false,
 }) => isA<SystemNotice>()
     .having((n) => n.destination, 'destination', destination)
-    .having((n) => n.id, 'id', inInclusiveRange(1, 0x7fffffff))
+    .having((n) => n.id, 'id', inInclusiveRange(0, 0x7fffffff))
     .having((n) => n.title, 'title', title)
     .having((n) => n.body, 'body', body)
     .having((n) => n.waiting, 'waiting', waiting);

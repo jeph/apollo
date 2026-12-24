@@ -1,3 +1,4 @@
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,7 @@ void main() {
     testWidgets('should cut long $name at its end', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          theme: ApolloTheme.light(),
           home: Center(
             child: SizedBox(
               width: 200,
@@ -37,8 +39,9 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Center(
+      MaterialApp(
+        theme: ApolloTheme.light(),
+        home: const Center(
           child: SizedBox(
             width: 200,
             child: ConversationPreview(

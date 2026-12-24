@@ -44,9 +44,7 @@ class BubblePanel extends StatelessWidget {
     onLayout();
     return PopScope<void>(
       canPop: false,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) onDismiss();
-      },
+      onPopInvokedWithResult: (_, _) => onDismiss(),
       child: Stack(
         children: [
           Positioned.fill(

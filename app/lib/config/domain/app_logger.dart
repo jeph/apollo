@@ -6,14 +6,14 @@ final class LogEntry {
   const new({
     required this.level,
     required this.message,
-    this.tag,
+    required this.tag,
     this.error,
     this.stackTrace,
   });
 
   final LogLevel level;
   final String message;
-  final String? tag;
+  final String tag;
   final Object? error;
   final StackTrace? stackTrace;
 
@@ -40,20 +40,20 @@ abstract interface class LogSink {
 }
 
 abstract interface class AppLogger {
-  void debug(String message, {String? tag});
+  void debug(String message, {required String tag});
 
-  void info(String message, {String? tag});
+  void info(String message, {required String tag});
 
   void warning(
     String message, {
-    String? tag,
+    required String tag,
     Object? error,
     StackTrace? stackTrace,
   });
 
   void error(
     String message, {
-    String? tag,
+    required String tag,
     Object? error,
     StackTrace? stackTrace,
   });
@@ -66,19 +66,19 @@ final class FilteringAppLogger implements AppLogger {
   final LogSink sink;
 
   @override
-  void debug(String message, {String? tag}) {
+  void debug(String message, {required String tag}) {
     _emit(LogLevel.debug, message, tag: tag);
   }
 
   @override
-  void info(String message, {String? tag}) {
+  void info(String message, {required String tag}) {
     _emit(LogLevel.info, message, tag: tag);
   }
 
   @override
   void warning(
     String message, {
-    String? tag,
+    required String tag,
     Object? error,
     StackTrace? stackTrace,
   }) {
@@ -94,7 +94,7 @@ final class FilteringAppLogger implements AppLogger {
   @override
   void error(
     String message, {
-    String? tag,
+    required String tag,
     Object? error,
     StackTrace? stackTrace,
   }) {
@@ -110,7 +110,7 @@ final class FilteringAppLogger implements AppLogger {
   void _emit(
     LogLevel level,
     String message, {
-    String? tag,
+    required String tag,
     Object? error,
     StackTrace? stackTrace,
   }) {
