@@ -86,12 +86,15 @@ class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
       if (take == null) {
         _reset();
         if (!mounted) return;
-        if (result.access == MicrophoneAccess.denied) {
-          widget.onError(
-            'Allow microphone access in Settings to send voice messages.',
-          );
-        } else {
-          _tooltip.currentState?.ensureTooltipVisible();
+        switch (result.access) {
+          case MicrophoneAccess.enabled:
+            _tooltip.currentState?.ensureTooltipVisible();
+          case MicrophoneAccess.denied:
+            widget.onError(
+              'Allow microphone access in Settings to send voice messages.',
+            );
+          case MicrophoneAccess.usedByLive:
+            widget.onError('Hang up Live to record a voice message.');
         }
         return;
       }

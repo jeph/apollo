@@ -63,6 +63,7 @@ import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/shared/crypto/background_sha256.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/microphone.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:apollo/updates/data/github_desktop_releases.dart';
 import 'package:apollo/updates/data/native_updates.dart';
@@ -297,19 +298,25 @@ Future<void> main() async {
   );
   await bubbles?.initialize();
 
+  final platform = android
+      ? AndroidAssistant(const MethodChannel('apollo/assistant'))
+      : null;
+  final microphone = Microphone();
   NativeVoiceRecorder recorder({
     Future<void> Function(bool)? onMicrophoneUse,
   }) => NativeVoiceRecorder(
+    microphone: microphone,
     pausePlayback: playback.pause,
     clock: const SystemChatClock(),
     temporaryDirectory: voiceDirectory,
     createRecorder: AudioRecorder.new,
+    managesBluetooth: () async =>
+        platform != null && (await platform.state()).supported,
     onMicrophoneUse: onMicrophoneUse,
   );
 
   AssistantSettingsPorts? assistant;
-  if (android) {
-    final platform = AndroidAssistant(const MethodChannel('apollo/assistant'));
+  if (platform != null) {
     final speech = AndroidSpeech(const MethodChannel('apollo/speech'));
     final assistantPreferences = SharedPreferencesAssistantPreferences(
       preferences,

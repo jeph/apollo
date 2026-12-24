@@ -18,14 +18,15 @@ class _Recorder implements VoiceRecorder, VoiceRecording {
   final errors = <String>[];
   bool discarded = false;
   Completer<void>? pending;
-  bool denied = false;
+  MicrophoneAccess access = MicrophoneAccess.enabled;
 
   @override
   Future<({VoiceRecording? recording, MicrophoneAccess access})> start() async {
     await pending?.future;
-    return denied
-        ? (recording: null, access: MicrophoneAccess.denied)
-        : (recording: this, access: MicrophoneAccess.enabled);
+    return (
+      recording: access == MicrophoneAccess.enabled ? this : null,
+      access: access,
+    );
   }
 
   @override
@@ -146,15 +147,18 @@ void main() {
       expect(recorder.sent, isEmpty);
     });
 
-    testWidgets('should explain denied permission without sending', (
-      tester,
-    ) async {
-      final recorder = _Recorder()..denied = true;
-      final hold = await recorder.hold(tester);
-      await hold.up();
-      await tester.pumpAndSettle();
-      expect(recorder.errors.single, contains('microphone access'));
-      expect(recorder.sent, isEmpty);
-    });
+    for (final (access, explanation) in [
+      (MicrophoneAccess.denied, 'microphone access'),
+      (MicrophoneAccess.usedByLive, 'Hang up Live'),
+    ]) {
+      testWidgets('should explain $access without sending', (tester) async {
+        final recorder = _Recorder()..access = access;
+        final hold = await recorder.hold(tester);
+        await hold.up();
+        await tester.pumpAndSettle();
+        expect(recorder.errors.single, contains(explanation));
+        expect(recorder.sent, isEmpty);
+      });
+    }
   });
 }

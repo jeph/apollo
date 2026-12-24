@@ -8,6 +8,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.jeph.apollo.assistant.AssistantHost
 import io.jeph.apollo.attachments.AttachmentHost
 import io.jeph.apollo.control.ControlHost
+import io.jeph.apollo.live.LiveHost
 import io.jeph.apollo.share.ShareHost
 import io.jeph.apollo.speech.SpeechHost
 import java.util.concurrent.Executors
@@ -21,6 +22,7 @@ open class ApolloApplication : Application() {
     internal val shares by lazy { ShareHost(this, Executors.newSingleThreadExecutor()) }
     internal val assistant by lazy { AssistantHost(this) }
     internal val control by lazy { ControlHost(this) }
+    internal val live by lazy { LiveHost(this) }
     internal val speech by lazy {
         SpeechHost(this, Executors.newSingleThreadExecutor()).also { speech ->
             speech.onLevel = { assistant.orb.level = it }
@@ -41,6 +43,7 @@ open class ApolloApplication : Application() {
         assistant.attach(it.dartExecutor.binaryMessenger)
         control.attach(it.dartExecutor.binaryMessenger)
         speech.attach(it.dartExecutor.binaryMessenger)
+        live.attach(it.dartExecutor.binaryMessenger)
     }
 
     internal fun claimEngine(): FlutterEngine {
@@ -65,6 +68,7 @@ open class ApolloApplication : Application() {
         assistant.detach()
         control.detach()
         speech.detach()
+        live.detach()
         chatEngine?.destroy()
         chatEngine = null
         frameworkHandlesBack = false

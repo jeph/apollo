@@ -712,13 +712,18 @@ void main() {
       await tester.pump();
     });
 
-    test('should ask for a blocked microphone', () async {
-      speechIs(SpeechRecognition.unsupported);
-      recorder.access = MicrophoneAccess.denied;
-      await openAndTalk();
-      expect(assistant.problem, AssistantProblem.microphone);
-      expect(assistant.mood, AssistantMood.resting);
-    });
+    for (final (access, problem) in [
+      (MicrophoneAccess.denied, AssistantProblem.microphone),
+      (MicrophoneAccess.usedByLive, AssistantProblem.speech),
+    ]) {
+      test('should report $problem when the microphone is $access', () async {
+        speechIs(SpeechRecognition.unsupported);
+        recorder.access = access;
+        await openAndTalk();
+        expect(assistant.problem, problem);
+        expect(assistant.mood, AssistantMood.resting);
+      });
+    }
   });
 
   group('While Hermes works', () {

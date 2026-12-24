@@ -893,7 +893,11 @@ final class AssistantController extends ChangeNotifier {
         return;
       }
       if (recording == null) {
-        _fail(AssistantProblem.microphone);
+        _fail(
+          result.access == MicrophoneAccess.usedByLive
+              ? AssistantProblem.speech
+              : AssistantProblem.microphone,
+        );
         return;
       }
       _recording = recording;
