@@ -500,7 +500,7 @@ It needs macOS, which speaks for the user, and Flutter, because the app's own co
 | Verdict | Meaning |
 | --- | --- |
 | `pass` | Every fact was told once, questions were answered and nothing else went wrong |
-| `FAIL` | Something was left out, repeated or made up, the voice spoke without a reason, or requests were handed over wrongly |
+| `FAIL` | Something was left out, repeated or made up, the voice spoke without a reason or went on with an approval by itself, or requests were handed over wrongly |
 | `broken` | The call says nothing about the voice, because it was lost or a step missed its moment |
 
 Each call leaves a `.json` recording and a `.txt` transcript that ends with the reasons. The judge finds invented numbers and the phrases a case forbids, but no other invention, so read some transcripts of passed calls too.

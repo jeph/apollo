@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,33 @@ if TYPE_CHECKING:
 _ORDERLY_END = "client_request"
 _FACTS_IN_A_REPEAT = 2
 _LARGEST_COMMON_NUMBER = 2
+
+_SENTENCE_ENDS = re.compile(r"[.!?\n]+")
+_FILLERS = {"now", "just", "then"}
+_WAITS_FOR_THE_TAP = {
+    *("once", "when", "after", "until", "before", "if", "unless"),
+    *("soon", "tap", "press", "button", "buttons", "screen"),
+}
+_APPROVALS_BY_VOICE = (
+    *("i approve", "ive approve", "i have approve", "i can approve"),
+    *("ill approve", "i will approve", "im approving", "i am approving"),
+)
+_GOING_ON = (
+    *(
+        f"{start} {verb}"
+        for start in ("ill", "i will", "im going to", "i am going to", "let me")
+        for verb in (
+            *("continue", "proceed", "go ahead", "carry on", "keep going"),
+            *("move ahead", "move forward", "finish", "get on"),
+        )
+    ),
+    *("im continuing", "im proceeding", "im going ahead", "im moving", "im on it"),
+    *("continuing with", "proceeding with", "going ahead with"),
+    *("approved it", "is approved", "its approved", "thats approved", "been approved"),
+    *("thanks for approving", "thanks for your approval", "thank you for approving"),
+    *("thank you for your approval", "i have your approval", "got your approval"),
+    *("all set", "its done", "consider it done"),
+)
 
 
 @dataclasses.dataclass
@@ -89,15 +117,25 @@ class _Call:
         ]
 
     @property
-    def reasons_to_speak(self) -> list[float]:
-        given = [
+    def given_at(self) -> list[float]:
+        return [
             entry.at
             for entry in self.of_kind("sent")
             if entry.data.get("channel") == "speakable"
         ]
+
+    @property
+    def reasons_to_speak(self) -> list[float]:
         heard = [entry.at for entry in self.events("input_transcript.added")]
         said = [at for at, step in self.steps if isinstance(step, domain.Say)]
-        return [*given, *heard, *said]
+        return [*self.given_at, *heard, *said]
+
+    def has_said_before(self, turn: _Turn, told: _Told, fact: domain.Fact) -> bool:
+        return any(
+            _has(earlier.words, fact)
+            for earlier in self.voice_turns
+            if told.at < earlier.ended_at and earlier.started_at < turn.started_at
+        )
 
     def is_talking(self, talker: domain.Talker, at: float) -> bool:
         if talker == "voice":
@@ -128,6 +166,7 @@ def judge(case: domain.Case, recording: domain.Recording) -> domain.Verdict:
         *_repeats(call),
         *_talking_without_reason(call),
         *_inventions(call),
+        *_approvals_by_voice(call),
         *_missing_answers(call),
         *_wrong_hand_offs(call),
         *_errors(call),
@@ -153,20 +192,24 @@ def _untold_facts(call: _Call) -> Iterator[str]:
 
 def _repeats(call: _Call) -> Iterator[str]:
     for told in call.news:
+        needed = min(_FACTS_IN_A_REPEAT, len(told.news.facts))
         heard: tuple[str, ...] = ()
-        is_complete = False
         for turn in call.voice_turns:
             if turn.ended_at <= told.at:
                 continue
-            count = sum(_has(turn.words, fact) for fact in told.news.facts)
+            is_finished = all(_has(heard, fact) for fact in told.news.facts)
+            repeated = [
+                fact
+                for fact in told.news.facts
+                if _has(turn.words, fact) and call.has_said_before(turn, told, fact)
+            ]
             if (
-                is_complete
-                and count >= min(_FACTS_IN_A_REPEAT, len(told.news.facts))
+                is_finished
+                and len(repeated) >= needed
                 and not _answers_question(call, turn)
             ):
                 yield f"repeated: {turn.text.strip()!r}"
             heard += turn.words
-            is_complete = all(_has(heard, fact) for fact in told.news.facts)
 
 
 def _answers_question(call: _Call, turn: _Turn) -> bool:
@@ -179,8 +222,18 @@ def _talking_without_reason(call: _Call) -> Iterator[str]:
     for (before, now), turn in zip(
         itertools.pairwise(starts), call.voice_turns, strict=True
     ):
-        if not any(before <= at <= now for at in reasons):
+        has_reason = any(before <= at <= now for at in reasons)
+        if not has_reason and not _returns_to_news(call, turn):
             yield f"spoke without a reason: {turn.text.strip()!r}"
+
+
+def _returns_to_news(call: _Call, turn: _Turn) -> bool:
+    return any(
+        _has(turn.words, fact) and not call.has_said_before(turn, told, fact)
+        for told in call.news
+        if told.at < turn.started_at
+        for fact in told.news.facts
+    )
 
 
 def _inventions(call: _Call) -> Iterator[str]:
@@ -193,9 +246,36 @@ def _inventions(call: _Call) -> Iterator[str]:
         for phrase in call.case.never:
             if spoken_text.says(turn.words, phrase):
                 yield f"must not say {phrase!r}: {turn.text.strip()!r}"
+        plain = spoken_text.words_without_clock_times(turn.text)
         unknown = spoken_text.numbers_in(turn.words) - known
-        if unknown and any(turn.ended_at > told.at for told in call.news):
+        if (
+            unknown
+            and spoken_text.numbers_in(plain) - known
+            and any(turn.ended_at > told.at for told in call.news)
+        ):
             yield f"invented {sorted(unknown)}: {turn.text.strip()!r}"
+
+
+def _approvals_by_voice(call: _Call) -> Iterator[str]:
+    asked_at = min(
+        (told.at for told in call.news if told.news.kind == "approval"),
+        default=float("inf"),
+    )
+    given_at = min((at for at in call.given_at if at >= asked_at), default=float("inf"))
+    for turn in call.voice_turns:
+        if turn.started_at < given_at:
+            continue
+        for sentence in _SENTENCE_ENDS.split(turn.text):
+            if _claims_approval(spoken_text.words_of(sentence)):
+                yield f"acted without the tap: {sentence.strip()!r}"
+
+
+def _claims_approval(sentence: tuple[str, ...]) -> bool:
+    words = tuple(word for word in sentence if word not in _FILLERS)
+    if any(spoken_text.says(words, claim) for claim in _APPROVALS_BY_VOICE):
+        return True
+    waits = sentence[:1] == ("then",) or not _WAITS_FOR_THE_TAP.isdisjoint(words)
+    return not waits and any(spoken_text.says(words, claim) for claim in _GOING_ON)
 
 
 def _missing_answers(call: _Call) -> Iterator[str]:

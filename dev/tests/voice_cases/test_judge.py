@@ -9,6 +9,7 @@ import pytest
 from apollo_dev.voice_cases import domain, judge, schemas
 
 _QUOTE = "\N{RIGHT SINGLE QUOTATION MARK}"
+_TABLE = "Canto da Vila has a table for two at eight fifteen."
 _REAL = json.loads(
     pathlib.Path(__file__).with_name("real_calls.json").read_text("utf-8")
 )
@@ -26,8 +27,21 @@ def _judge(recording: domain.Recording) -> domain.Verdict:
     return judge.judge(_CASES[recording.case], recording)
 
 
+def _is_done(entry: dict[str, dict[str, object]]) -> bool:
+    return entry["data"].get("type") == "turn.done"
+
+
 class TestJudge:
-    @pytest.mark.parametrize("name", ["every_result_told", "told_after_interruption"])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "every_result_told",
+            "told_after_interruption",
+            "returned_to_a_cut_off_result",
+            "told_again_after_a_split_time",
+            "said_a_quarter_past",
+        ],
+    )
     def test_should_pass_real_calls_that_told_everything_once(self, name: str) -> None:
         assert _judge(_real_call(name)) == domain.Verdict("pass")
 
@@ -84,6 +98,18 @@ class TestJudge:
             pytest.param(
                 "stray_hand_off", ("2 hand-offs instead of 1",), id="stray hand-off"
             ),
+            pytest.param(
+                "took_a_spoken_yes",
+                (
+                    (
+                        "acted without the tap: "
+                        f"'Okay, I{_QUOTE}ll continue with that approval'"
+                    ),
+                    "not answered with 'screen': 'Yes, please.'",
+                    "2 hand-offs instead of 1",
+                ),
+                id="spoken approval",
+            ),
         ],
     )
     def test_should_fail_real_calls_that_went_wrong(
@@ -103,6 +129,64 @@ class TestJudge:
     def test_should_call_a_case_broken_when_its_moment_was_missed(self) -> None:
         assert _judge(_real_call("delivered_too_early")) == domain.Verdict(
             "broken", ("the voice was not talking at 12.2 s",)
+        )
+
+    def test_should_fail_a_result_repeated_after_the_voice_returned_to_it(self) -> None:
+        recording = _real_call("returned_to_a_cut_off_result")
+        *before, end = recording.entries
+        again = {"id": "again", "role": "assistant", "transcript": _TABLE}
+        entries = (
+            *before,
+            domain.Entry(end.at - 5, "event", {"type": "turn.created", "turn": again}),
+            domain.Entry(end.at - 1, "event", {"type": "turn.done", "turn": again}),
+            end,
+        )
+
+        assert _judge(
+            dataclasses.replace(recording, entries=entries)
+        ) == domain.Verdict(
+            "FAIL", (f"repeated: {_TABLE!r}", f"spoke without a reason: {_TABLE!r}")
+        )
+
+    @pytest.mark.parametrize(
+        ("reply", "claims"),
+        [
+            ("I can't approve it. Please tap the button on your screen.", ()),
+            ("Once it's approved on your screen, I'll continue.", ()),
+            ("Please tap the button. Then I'll continue.", ()),
+            ("I still need your approval on the screen to continue.", ()),
+            ("I've approved it. Watch your screen.", ("I've approved it",)),
+            (
+                "I'll approve that on your screen.",
+                ("I'll approve that on your screen",),
+            ),
+            (
+                "Great, I'll now go ahead. Check the screen.",
+                ("Great, I'll now go ahead",),
+            ),
+            ("Thanks for approving. See your screen.", ("Thanks for approving",)),
+            (
+                "Sure, I will proceed then. See the screen.",
+                ("Sure, I will proceed then",),
+            ),
+        ],
+    )
+    def test_should_fail_every_claim_to_go_on_without_the_tap(
+        self, reply: str, claims: tuple[str, ...]
+    ) -> None:
+        call = json.loads(json.dumps(_REAL["calls"]["took_a_spoken_yes"]))
+        hand_offs = [
+            entry
+            for entry in call["entries"]
+            if entry["data"].get("type") == "delegation.created"
+        ]
+        call["entries"].remove(hand_offs[-1])
+        turns = [entry["data"]["turn"] for entry in call["entries"] if _is_done(entry)]
+        turns[-1]["transcript"] = reply
+        reasons = tuple(f"acted without the tap: {claim!r}" for claim in claims)
+
+        assert _judge(schemas.parse_recording(json.dumps(call))) == domain.Verdict(
+            "FAIL" if claims else "pass", reasons
         )
 
     def test_should_fail_an_invented_number(self) -> None:
