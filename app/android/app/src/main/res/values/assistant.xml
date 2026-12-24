@@ -3,6 +3,7 @@
     <!-- Android 11 and earlier would make the stub recognition service every app's default. -->
     <bool name="assistant_supported">false</bool>
     <color name="assistant_panel">#eff1f5</color>
+    <color name="assistant_sunk">#dce0e8</color>
     <color name="assistant_ink">#4c4f69</color>
     <color name="assistant_ink_soft">#6c6f85</color>
     <color name="assistant_accent">#8839ef</color>

@@ -6,9 +6,6 @@ internal data class OverlayBox(val left: Int, val top: Int, val right: Int, val 
     val width get() = right - left
     val height get() = bottom - top
 
-    fun grownBy(margin: Int) =
-        OverlayBox(left - margin, top - margin, right + margin, bottom + margin)
-
     fun movedTo(top: Int) = copy(top = top, bottom = top + height)
 
     fun overlap(other: OverlayBox): Long {

@@ -3,9 +3,13 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/phone_control_panel"
+    android:elevation="6dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="6dp">
+    android:paddingLeft="20dp"
+    android:paddingTop="16dp"
+    android:paddingRight="20dp"
+    android:paddingBottom="24dp">
     <TextView
         android:id="@+id/phone_control_status"
         android:layout_width="0dp"
@@ -29,8 +33,8 @@
             style="?android:attr/buttonBarButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/assistant_button"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/phone_control_resume"
             android:contentDescription="@string/phone_control_resume_label"
             android:minWidth="0dp"
             android:minHeight="48dp"
@@ -42,24 +46,26 @@
             android:text="@string/phone_control_resume"
             android:textAllCaps="false"
             android:textColor="@color/assistant_accent_ink"
-            android:textSize="15sp" />
+            android:textSize="14sp" />
         <Button
             android:id="@+id/phone_control_stop"
             style="?android:attr/buttonBarButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/phone_control_button"
+            android:background="@drawable/phone_control_stop"
             android:contentDescription="@string/phone_control_stop_label"
+            android:drawableStart="@drawable/ic_stop"
+            android:drawablePadding="8dp"
             android:minWidth="0dp"
             android:minHeight="48dp"
-            android:paddingLeft="16dp"
+            android:paddingStart="14dp"
             android:paddingTop="8dp"
-            android:paddingRight="16dp"
+            android:paddingEnd="16dp"
             android:paddingBottom="8dp"
             android:stateListAnimator="@null"
             android:text="@string/phone_control_stop"
             android:textAllCaps="false"
             android:textColor="@color/assistant_ink"
-            android:textSize="15sp" />
+            android:textSize="14sp" />
     </LinearLayout>
 </LinearLayout>

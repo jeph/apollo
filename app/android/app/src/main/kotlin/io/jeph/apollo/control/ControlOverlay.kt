@@ -13,8 +13,7 @@ import io.jeph.apollo.R
 import io.jeph.apollo.overlay.safeArea
 import kotlin.math.roundToInt
 
-private const val MARGIN_DP = 8
-private const val MAX_WIDTH_DP = 360
+private const val MAX_WIDTH_DP = 384
 
 internal interface ControlOverlayListener {
     fun onStop()
@@ -45,8 +44,7 @@ internal class ControlOverlay(
     private var pill: ControlPill? = null
     private var avoided: Rect? = null
     private val density get() = context.resources.displayMetrics.density
-    private val margin get() = (MARGIN_DP * density).roundToInt()
-    private val area get() = windows.safeArea(context.resources).toOverlayBox().grownBy(-margin)
+    private val area get() = windows.safeArea(context.resources).toOverlayBox()
     private val width get() = area.width.coerceAtMost((MAX_WIDTH_DP * density).roundToInt())
 
     /** Where the overlay is on the display, or null while nothing is shown. */
@@ -63,6 +61,8 @@ internal class ControlOverlay(
     fun hide() {
         avoided = null
         status = null
+        // The theme or font size may change until it is needed again.
+        pill = null
     }
 
     /**
@@ -101,7 +101,7 @@ internal class ControlOverlay(
         val box = placeOverlay(
             wanted = OverlayBox(left, top, left + width, top + content.measuredHeight),
             area = area,
-            avoided = (bubbles() + listOfNotNull(avoided)).map { it.toOverlayBox().grownBy(margin) }
+            avoided = (bubbles() + listOfNotNull(avoided)).map { it.toOverlayBox() }
         )
         window.show(content, box)
     }

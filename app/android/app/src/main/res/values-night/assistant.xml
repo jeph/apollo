@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="assistant_panel">#1e1e2e</color>
+    <color name="assistant_sunk">#2b2c3f</color>
     <color name="assistant_ink">#cdd6f4</color>
     <color name="assistant_ink_soft">#a6adc8</color>
     <color name="assistant_accent">#cba6f7</color>
