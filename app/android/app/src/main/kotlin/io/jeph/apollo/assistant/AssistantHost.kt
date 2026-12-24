@@ -45,7 +45,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
     val floatingBubbles
         get() = listOfNotNull(bubble.window, app.overlayPreferences.collapsedBubble)
     val orb by lazy { AssistantOrb(app.resources) }
-    val bubble = AssistantBubble(app) {
+    val bubble = AssistantBubble(app, onGesture = { send("gesture", it.wireName) }) {
         captures.close()
         app.control.end()
         send("dismissed", null)
@@ -74,7 +74,12 @@ internal class AssistantHost(private val app: ApolloApplication) {
         orb.mood = if (openSheet == null) bubble.mood else look.mood
         if (openSheet != null) bubble.dismissed = false
         // Posted, because Dart still waits for the answer to this look.
-        if (callEnded) main.post { app.releaseEngine() }
+        if (callEnded) main.post(::afterCall)
+    }
+
+    private fun afterCall() {
+        bubble.callEnded()
+        app.releaseEngine()
     }
 
     private fun send(method: String, arguments: Any?) {
@@ -103,6 +108,11 @@ internal class AssistantHost(private val app: ApolloApplication) {
 
             "close" -> {
                 sheet?.hide()
+                reply.success(null)
+            }
+
+            "openSheet" -> {
+                bubble.openSheet()
                 reply.success(null)
             }
 

@@ -15,8 +15,18 @@ import android.view.WindowManager.LayoutParams
 import android.widget.Button
 import kotlin.math.roundToInt
 
-internal class DockPlace(var rightEdge: Boolean, var verticalPosition: Float) {
-    val anchor = PointF()
+internal open class DockPlace(rightEdge: Boolean, verticalPosition: Float) {
+    var rightEdge = rightEdge
+        private set
+    var verticalPosition = verticalPosition
+        private set
+    val anchor by lazy { PointF() }
+
+    /** The user dropped the bubble here. */
+    open fun moveTo(rightEdge: Boolean, verticalPosition: Float) {
+        this.rightEdge = rightEdge
+        this.verticalPosition = verticalPosition
+    }
 }
 
 internal class CollapsedBubble : DockedBubble {
@@ -33,7 +43,7 @@ internal class CollapsedBubble : DockedBubble {
         dismiss: () -> Unit
     ) : super(context) {
         this.preferences = preferences
-        dock = BubbleDock(type, preferences.dock, dismissAll = true, dismiss)
+        dock = BubbleDock(type, preferences::dock, dismissAll = true, dismiss)
     }
 
     override fun show() {
@@ -62,6 +72,9 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     protected val busy get() = checkNotNull(dock).busy
     val center get() = checkNotNull(dock).center
 
+    protected open val ignoresTouch get() = false
+    protected open val hangsUp get() = false
+
     /** Where the bubble is on the screen right now, also while it is dragged. */
     protected val spot get() = checkNotNull(dock).spot
 
@@ -83,12 +96,16 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val activeDock = dock ?: return super.onTouchEvent(event)
-        return if (activeDock.detectTap(event)) super.performClick() else true
+        if (ignoresTouch) event.action = MotionEvent.ACTION_CANCEL
+        return if (activeDock.detectTap(event)) onTap(event) else true
     }
+
+    /** A tap that ended with [release]. */
+    protected open fun onTap(release: MotionEvent) = super.performClick()
 
     protected inner class BubbleDock(
         type: Int,
-        private val home: DockPlace,
+        private val home: () -> DockPlace,
         private val dismissAll: Boolean,
         private val dismiss: () -> Unit,
         private val avoided: () -> DockPlace? = { null }
@@ -111,8 +128,8 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         private var screen = Rect()
         private val screenWidth get() = screen.width()
         private val screenHeight get() = screen.height()
-        private var rightEdge by home::rightEdge
-        private var verticalPosition by home::verticalPosition
+        private val rightEdge get() = home().rightEdge
+        private val verticalPosition get() = home().verticalPosition
         private var downX = 0f
         private var downY = 0f
         private var startX = 0f
@@ -187,7 +204,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         fun captureAnchor() {
             val location = IntArray(2)
             getLocationOnScreen(location)
-            home.anchor.set(location[0] + dockX - window.x, location[1] + inset)
+            home().anchor.set(location[0] + dockX - window.x, location[1] + inset)
         }
 
         fun detectTap(event: MotionEvent): Boolean {
@@ -241,7 +258,8 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
             window.y = 0
             windows.updateViewLayout(this@DockedBubble, window)
             place(startX, startY, rightEdge)
-            begin(screenWidth, screenHeight, dismissAll)
+            val purpose = if (hangsUp) DropPurpose.HANG_UP else DropPurpose.removing(dismissAll)
+            begin(screenWidth, screenHeight, purpose)
         }
 
         private fun dockAfterDrag(event: MotionEvent, dx: Float, dy: Float) {
@@ -271,8 +289,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
                     dismiss()
                     return@finish
                 }
-                rightEdge = right
-                verticalPosition = position
+                home().moveTo(right, position)
                 show()
             }
         }

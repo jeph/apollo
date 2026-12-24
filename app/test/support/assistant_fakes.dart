@@ -38,6 +38,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   int entrances = 0;
   int takeovers = 0;
   int closes = 0;
+  int sheetOpenings = 0;
   int appOpenings = 0;
   int captures = 0;
   final List<Uri> links = [];
@@ -101,6 +102,12 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   Future<void> close() async {
     _throwFailure();
     closes++;
+  }
+
+  @override
+  Future<void> openSheet() async {
+    _throwFailure();
+    sheetOpenings++;
   }
 
   @override

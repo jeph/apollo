@@ -31,11 +31,11 @@ class AssistantBubbleTest {
     @Test
     fun shouldSayWhetherALiveCallIsMutedAndHermesIsWorking() {
         assertEquals(
-            "Apollo Live",
+            "Apollo Live, listening",
             liveDescription(BubbleLook(LiveLook.LISTENING, isHermesWorking = false))
         )
         assertEquals(
-            "Apollo Live, muted, working",
+            "Apollo Live, muted, Hermes is working",
             liveDescription(BubbleLook(LiveLook.MUTED, isHermesWorking = true))
         )
     }

@@ -1,0 +1,31 @@
+package io.jeph.apollo.assistant
+
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import io.jeph.apollo.R
+import io.jeph.apollo.assistant.orb.BubbleLook
+import io.jeph.apollo.assistant.orb.LiveLook
+
+internal fun liveDescription(live: BubbleLook) = buildString {
+    append("Apollo Live")
+    when (live.look) {
+        LiveLook.RESTING -> Unit
+        LiveLook.LISTENING -> append(", listening")
+        LiveLook.TALKING -> append(", talking")
+        LiveLook.RESULT_NEXT -> append(", has a result")
+        LiveLook.MUTED -> append(", muted")
+    }
+    if (live.isHermesWorking) append(", Hermes is working")
+}
+
+internal fun AccessibilityNodeInfo.nameLiveActions(live: BubbleLook) {
+    val mute = if (live.look == LiveLook.MUTED) "Unmute" else "Mute"
+    replaceAction(AccessibilityNodeInfo.ACTION_CLICK, mute)
+    replaceAction(AccessibilityNodeInfo.ACTION_DISMISS, "Hang up")
+    addAction(AccessibilityAction(R.id.open_live_chat, "Open chat"))
+}
+
+private fun AccessibilityNodeInfo.replaceAction(id: Int, label: String) {
+    actionList.filter { it.id == id }.forEach(::removeAction)
+    addAction(AccessibilityAction(id, label))
+}

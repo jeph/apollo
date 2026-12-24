@@ -34,6 +34,16 @@ private const val TARGET_RELEASE_RADIUS = 68f
 private const val MIN_FLING_DISTANCE = 48
 private const val MIN_FLING_SPEED = 1_200
 
+internal enum class DropPurpose(val hint: String, val release: String) {
+    REMOVE_ALL("Drop here or flick down to remove all bubbles", "Release to remove"),
+    REMOVE("Drop here or flick down to remove bubble", "Release to remove"),
+    HANG_UP("Drop here or flick down to hang up", "Release to hang up");
+
+    companion object {
+        fun removing(all: Boolean) = if (all) REMOVE_ALL else REMOVE
+    }
+}
+
 internal open class BubbleTrail(context: Context) : View(context) {
     protected val density get() = resources.displayMetrics.density
     protected lateinit var velocity: VelocityTracker
@@ -61,7 +71,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         private set
     private var gather = 0f
     private var release: ValueAnimator? = null
-    private var hint = ""
+    private var purpose = DropPurpose.REMOVE
     private var reveal = 0f
     private val targetActive get() = reveal >= TARGET_ACTIVE_FRACTION
     private val slide = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -114,15 +124,11 @@ internal open class BubbleTrail(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
-    fun begin(width: Int, bottom: Int, dismissAll: Boolean) {
+    fun begin(width: Int, bottom: Int, purpose: DropPurpose) {
         dragging = true
         targetX = width / (2 * density)
         targetY = bottom / density - TARGET_BOTTOM_INSET
-        hint = if (dismissAll) {
-            "Drop here or flick down to remove all bubbles"
-        } else {
-            "Drop here or flick down to remove bubble"
-        }
+        this.purpose = purpose
         lastFrame = 0
         invalidate()
     }
@@ -369,7 +375,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
             text.color = Color.WHITE
             text.typeface = Typeface.DEFAULT_BOLD
             text.textSize = HINT_TEXT_SIZE
-            val label = if (hit) "Release to remove" else hint
+            val label = if (hit) purpose.release else purpose.hint
             if (text.measureText(label) + HINT_WIDTH_ALLOWANCE > targetX * 2) {
                 text.textSize = COMPACT_HINT_TEXT_SIZE
             }

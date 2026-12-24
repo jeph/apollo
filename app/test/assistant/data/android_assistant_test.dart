@@ -172,17 +172,22 @@ void main() {
       });
     }
 
-    test('should ask Android to close the sheet and open the app', () async {
-      answer(() => null);
+    test(
+      'should ask Android to close and open the sheet and open the app',
+      () async {
+        answer(() => null);
 
-      await assistant.close();
-      await assistant.openApp();
+        await assistant.close();
+        await assistant.openSheet();
+        await assistant.openApp();
 
-      expect(calls, [
-        isMethodCall('close', arguments: null),
-        isMethodCall('openApp', arguments: null),
-      ]);
-    });
+        expect(calls, [
+          isMethodCall('close', arguments: null),
+          isMethodCall('openSheet', arguments: null),
+          isMethodCall('openApp', arguments: null),
+        ]);
+      },
+    );
 
     for (final opened in [true, false]) {
       test('should say whether Android opened a link: '
@@ -290,6 +295,18 @@ void main() {
       ]);
     });
 
+    test('should deliver what the user did with the bubble', () async {
+      await send('gesture', 'tap');
+      await send('gesture', 'doubleTap');
+      await send('gesture', 'drop');
+
+      expect(events, const [
+        BubbleTouched(BubbleGesture.tap),
+        BubbleTouched(BubbleGesture.doubleTap),
+        BubbleTouched(BubbleGesture.drop),
+      ]);
+    });
+
     test('should deliver a tap that opens the Inbox', () async {
       await send('opened', {'resume': true, 'open': true, 'chat': 'inbox'});
 
@@ -326,6 +343,8 @@ void main() {
       await send('opened');
       await send('opened', {'resume': 'yes', 'open': true, 'chat': null});
       await send('closed', 1);
+      await send('gesture', 'swipe');
+      await send('gesture');
       await send('unknown');
 
       expect(events, isEmpty);

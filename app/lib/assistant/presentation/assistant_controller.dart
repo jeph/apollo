@@ -575,6 +575,8 @@ final class AssistantController extends ChangeNotifier {
         _forgetChat();
       case AssistantRequestedInApp():
         _appRequests.add(null);
+      case BubbleTouched():
+        break;
     }
   }
 

@@ -85,6 +85,8 @@ final class AndroidAssistant implements AssistantPlatform {
   @override
   Future<void> close() => _invoke('close');
   @override
+  Future<void> openSheet() => _invoke('openSheet');
+  @override
   Future<void> openApp() => _invoke('openApp');
 
   @override
@@ -122,6 +124,9 @@ final class AndroidAssistant implements AssistantPlatform {
         _events.add(const AssistantClosed());
       case ('dismissed', null):
         _events.add(const AssistantDismissed());
+      case ('gesture', final String name):
+        final gesture = BubbleGesture.values.asNameMap()[name];
+        if (gesture != null) _events.add(BubbleTouched(gesture));
     }
   }
 

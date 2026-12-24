@@ -73,6 +73,34 @@ final class AssistantDismissed extends AssistantEvent {
   const new();
 }
 
+/// What the user did with the bubble during a Live call, by touch or with
+/// TalkBack.
+enum BubbleGesture {
+  /// Comes at once, also when a [doubleTap] follows.
+  tap,
+
+  /// The second of two quick taps. Its first one was already a [tap].
+  /// TalkBack reports it without one.
+  doubleTap,
+
+  /// Dropped on the X. The bubble is already gone. Render a look without a call
+  /// once the microphone is free, which then leads to [AssistantDismissed].
+  drop,
+}
+
+final class BubbleTouched extends AssistantEvent {
+  const new(this.gesture);
+
+  final BubbleGesture gesture;
+
+  @override
+  bool operator ==(Object other) =>
+      other is BubbleTouched && gesture == other.gesture;
+
+  @override
+  int get hashCode => gesture.hashCode;
+}
+
 abstract interface class AssistantPlatform {
   /// Listen before calling [state], which can report an earlier opening here.
   Stream<AssistantEvent> get events;
@@ -99,6 +127,11 @@ abstract interface class AssistantPlatform {
   /// sheet has drawn its bubble at the place [enter] reported.
   Future<void> takeOver();
   Future<void> close();
+
+  /// Opens the sheet with the last chat, as a tap on the bubble does outside a
+  /// Live call. Keep the Live look until [AssistantOpened], because Android may
+  /// stop Flutter when nothing is left for it to show.
+  Future<void> openSheet();
   Future<void> openApp();
 
   /// Works only while the sheet is open. Android closes the sheet when it opens

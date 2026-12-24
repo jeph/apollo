@@ -3,12 +3,18 @@ package io.jeph.apollo.assistant
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Rect
+import android.os.Bundle
 import android.provider.Settings
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.edit
 import androidx.core.graphics.withScale
 import androidx.core.os.bundleOf
-import io.jeph.apollo.assistant.orb.BubbleLook
+import androidx.core.view.ViewCompat
+import io.jeph.apollo.R
 import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.OrbIdle
 import io.jeph.apollo.assistant.orb.OrbMood
@@ -33,14 +39,9 @@ internal fun bubbleDescription(title: String?, mood: OrbMood, needsAnswer: Boole
     else -> title ?: "Apollo"
 }
 
-internal fun liveDescription(live: BubbleLook) = buildString {
-    append("Apollo Live")
-    if (live.look == LiveLook.MUTED) append(", muted")
-    if (live.isHermesWorking) append(", working")
-}
-
 internal class AssistantBubble(
     private val app: ApolloApplication,
+    private val onGesture: (BubbleGesture) -> Unit,
     private val onDismiss: () -> Unit
 ) : SharedPreferences.OnSharedPreferenceChangeListener {
     private val context by lazy { app.overlayContext() }
@@ -50,6 +51,13 @@ internal class AssistantBubble(
         app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
     private var memory = BubbleMemory(preferences.all)
     private var view: DockedBubble? = null
+    private val livePlaces = PreferencesLivePlaceStore(app)
+    private var livePlace: LivePlace? = null
+    private lateinit var ownPlace: DockPlace
+    private val home get() = livePlace ?: ownPlace
+
+    /** Dropped on the X, but Dart hasn't ended the call yet. */
+    private var hangingUp = false
     var service: AssistantService? = null
         set(value) {
             field = value
@@ -58,6 +66,8 @@ internal class AssistantBubble(
     var look: AssistantLook? = null
         set(value) {
             if (field?.live != value?.live) app.assistant.orb.live = value?.live
+            livePlace = value?.live?.let { livePlace ?: LivePlace.next(livePlaces, chats) }
+            if (value == null) hangingUp = false
             field = value
             refresh()
         }
@@ -108,7 +118,8 @@ internal class AssistantBubble(
     fun refresh() {
         val sheet = app.assistant.sheet
         val behindSheet = sheet?.visible == true && !sheet.landing
-        if (behindSheet || app.overlayPreferences.activityVisible || !kept) {
+        val covered = behindSheet || app.overlayPreferences.activityVisible
+        if (covered || hangingUp || !kept) {
             view?.let {
                 it.hide()
                 app.assistant.orb.settleLive()
@@ -134,10 +145,18 @@ internal class AssistantBubble(
     private fun createView(): DockedBubble {
         val orb = app.assistant.orb
         val keyguard = requireNotNull(app.getSystemService(KeyguardManager::class.java))
-        val home = DockPlace(rightEdge = chats?.rightEdge != true, START_POSITION)
+        ownPlace = DockPlace(rightEdge = chats?.rightEdge != true, START_POSITION)
+        val taps = LiveTaps(
+            ViewConfiguration.getDoubleTapTimeout(),
+            ViewConfiguration.getLongPressTimeout()
+        )
         return object : DockedBubble(context) {
+            // The bubble is only transparent while Android takes a picture of the screen.
+            override val ignoresTouch get() = look?.live != null && alpha == 0f
+            override val hangsUp get() = look?.live != null
+
             init {
-                dock = BubbleDock(OVERLAY_TYPE, home, dismissAll = false, ::dismiss, ::chats)
+                dock = BubbleDock(OVERLAY_TYPE, ::home, dismissAll = false, ::remove, ::chats)
                 drawLeader = draw@{ canvas ->
                     if (app.assistant.sheet?.landing == true) return@draw
                     val scale = 1 / density
@@ -149,14 +168,72 @@ internal class AssistantBubble(
                         orb.draw(this, ball, drawingTime, frames, idle, spot)
                     }
                 }
-                setOnClickListener { service?.showSession(bundleOf(RESUME to true), 0) }
+                setOnClickListener {
+                    if (look?.live == null) openSheet() else onGesture(BubbleGesture.TAP)
+                }
+            }
+
+            override fun onTap(release: MotionEvent) =
+                if (look?.live == null) super.onTap(release) else onLiveTap(release)
+
+            private fun onLiveTap(release: MotionEvent) =
+                when (val gesture = taps.gesture(release.downTime, release.eventTime)) {
+                    null -> true
+
+                    BubbleGesture.TAP -> super.onTap(release)
+
+                    else -> {
+                        onGesture(gesture)
+                        true
+                    }
+                }
+
+            override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(info)
+                look?.live?.let(info::nameLiveActions)
+            }
+
+            override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+                if (action != R.id.open_live_chat || look?.live == null) {
+                    return super.performAccessibilityAction(action, arguments)
+                }
+                onGesture(BubbleGesture.DOUBLE_TAP)
+                return true
             }
 
             override fun show() {
                 orb.mirrored = home.rightEdge
                 super.show()
+                claimDrags()
+            }
+
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                claimDrags()
+            }
+
+            /** Android would otherwise go back when the bubble is dragged off the edge. */
+            private fun claimDrags() {
+                val claimed = if (look?.live == null) null else Rect(0, 0, width, height)
+                ViewCompat.setSystemGestureExclusionRects(this, listOfNotNull(claimed))
             }
         }
+    }
+
+    fun openSheet() {
+        service?.showSession(bundleOf(RESUME to true), 0)
+    }
+
+    private fun remove() {
+        if (look?.live == null) return dismiss()
+        hangingUp = true
+        refresh()
+        onGesture(BubbleGesture.DROP)
+    }
+
+    /** Removes the bubble as the X always does, but only now that the microphone is free. */
+    fun callEnded() {
+        if (hangingUp && look?.live == null) dismiss()
     }
 
     private fun dismiss() {
