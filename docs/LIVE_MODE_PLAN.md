@@ -165,6 +165,7 @@ Everything is a `session.context.append` with one `input_text`. It needs no hand
 - **Send one message, not parts.** Split into parts, the voice read all of them aloud, for 34 to 43 seconds. In one message it needed 10 to 18 seconds and still knew the details.
 - **Limit: 500 tokens per message**, on either message type and channel. Over it, OpenAI answers with an `error` ("Context append text must not exceed 500 tokens.") and the voice gets nothing. Keep the whole message within 1,000 bytes, which fits normal text in any language. Tables, long numbers and hashes need more tokens, so on that error send it again within 500 bytes, which always fits.
 - **Longer than that:** send the beginning and the end with `[…]` between them, because the end often says what is still needed. Once it is told, send the middle on `commentary` as `More of the last result, only for questions: <text>`, again up to 1,000 bytes each.
+- **Take out web addresses** and put `(link in the chat)` in their place. With an address in the text, the voice once claimed it had put the link on the screen and added a question of its own.
 
 #### Gap
 
@@ -181,7 +182,7 @@ Don't wait for the user's `turn.done`. It only comes when the voice next speaks,
 | Outcome | How the app sees it | Then |
 | --- | --- | --- |
 | Spoken | An assistant turn starts after the message, normally within 0.8 to 1.3 seconds, and its `turn.done` comes with no user turn inside it | Done |
-| Cut off | `turn.done` for the assistant and `turn.created` for the user arrive together, and the user's `start_ms` lies before the assistant's `end_ms`. The transcript stops where the voice did, often on a comma or a dash | Wait for the gap. The voice often finishes by itself. If its turns since the message hold 60% of the result's longer words, it is done. Otherwise send the "cut off" text once |
+| Cut off | `turn.done` for the assistant and `turn.created` for the user arrive together, and the user's `start_ms` lies before the assistant's `end_ms`. The transcript stops where the voice did, often on a comma or a dash | Wait for the gap. The voice often finishes by itself. If its turns since the message hold 60% of the result's longer words, it is done. Otherwise send the "cut off" text once. If that is skipped, send the "skipped" text once: after "hold on", the voice sometimes keeps waiting |
 | Skipped | No assistant turn within 6 seconds of silence | Send the "skipped" text once, then leave it as unread |
 | Unclear | The user spoke between the message and the voice's turn, so that turn may answer them instead | Done if it holds enough of the result's words, otherwise treat it as skipped |
 
@@ -252,19 +253,46 @@ All rows except the first and the model behind the name were confirmed with real
 
 ### What real calls showed
 
-Five short calls on 2026-12-24 with `gpt-live-1.2-codex`, recorded speech and a script in place of Hermes.
+Calls on 2026-12-24 with `gpt-live-1.2-codex`, recorded speech and a script in place of Hermes: five short ones first, then about 160 for T1.
 
 | Question | Result |
 | --- | --- |
 | Does a call start? | Yes, and it is ready in about 0.3 seconds |
 | Does it hand over a request? | Yes, in every call. The hand-off carries the user's words, 0.4 to 1.7 seconds after they finish |
 | Does it answer small things itself during work? | Yes |
-| Does it say a result that arrives while it is busy? | Yes, a single result, once it had answered |
-| Does it say every result? | **No.** Of three sent, it said two in one call and one in the other. OpenAI had confirmed them all |
+| Does it say every result? | **Yes, with [this method](#results-without-asking).** Given only the bare text, it skipped later results in 8 of 11 calls |
+| How soon does it speak? | 0.8 to 1.3 seconds after the message, usually 1.0 |
+| What if the user talks just as a result is sent? | It stops or waits, answers, and says the result in the same turn |
+| Does it answer follow-up questions itself? | Yes, about results, long ones too, and about quiet progress. It handed none of them over |
+| Does it hand over things it shouldn't? | Once in 21 interruptions it passed "Wait, hold on a second" to Hermes |
+| Does muting end the call? | No. With silence, a muted track, no audio packets for a minute or `input_audio.pause`, the call goes on and results are still spoken. While paused, it hears nothing |
+| When does OpenAI end a quiet call? | After 30 seconds with the reason `expired`, if not one audio packet has arrived since the start. Muting right away is fine if the track still sends silence |
 | Can it see shared video? | **No.** OpenAI received every frame. Told to read the word itself, it said "I can't see it" |
 | Does it hear place names? | Not always. "Portas do Sol" became "Porte d'Auteuil" in two calls. The speech was synthetic, and the voice had no context |
 | How long can a call last? | The session says it expires after two hours |
-| What did it cost? | Three minutes of calls still showed 0% of a week on the $200 plan |
+| What did it cost? | About three hours of calls showed 1% of a week on the $200 plan |
+
+**Each case with the final messages.** A pass means that every result was spoken once, with nothing wrong or invented.
+
+| Case | Passed |
+| --- | --- |
+| Three results at once for one request | 3 of 3 |
+| Three results, 75 seconds of silence before each later one | 3 of 3 |
+| A result while the user talks | 3 of 3 |
+| The user starts talking just as it is sent | 4 of 4 |
+| A result while the voice talks | 3 of 3 |
+| Two requests, finished in the other order | 3 of 3 |
+| News nobody asked for, also before anyone has spoken | 6 of 6 |
+| A failure, then a question from Hermes and the user's "yes" | 3 of 3 |
+| An approval. It didn't accept a spoken "yes" | 4 of 4 |
+| 600 characters, then a question about it | 4 of 4 |
+| 1,600 characters, then a question about the middle | 5 of 5 |
+| Emoji, Markdown, accents and Japanese, links taken out | 4 of 4. With the link left in, 2 of 3 |
+| The user interrupts: "Wait, hold on" | 6 of 6. Before the last retry was added, 7 of 8 |
+| The user interrupts with "Okay, thanks" or another question | 6 of 6. Before the 60% check, one was repeated |
+| Questions afterwards, about the result and about quiet progress | 3 of 3 |
+
+Not tested: other languages, a real microphone, echo, and more than four minutes in one call.
 
 ### On the phone
 
@@ -287,7 +315,7 @@ Five short calls on 2026-12-24 with `gpt-live-1.2-codex`, recorded speech and a 
 - **Undocumented route.** OpenAI can change or close it. Live would stop until it is fixed. Text and the rest of Apollo would keep working, but the assistant would have no voice until then.
 - **App size.** Real-time voice adds about 36 MB to the APK (97.9 to 133.5 MB), because it holds the code for every processor type. One APK per type would add about 13 MB on a current phone.
 - **Microphone indicator.** On Android it stays on while Live is muted. Turning the microphone off completely would stop all audio, and OpenAI ends a call that starts without any.
-- **Lost results.** Until T1 finds a way to have every result spoken, Live can't replace asking "is it done?".
+- **Lost results.** Solved in real calls, but it depends on wording, so a new model can bring it back. Repeat the T1 cases whenever the model or the voice's instructions change. The check of the transcript and the unread result in the chat stay as the safety net.
 - **Live screen sharing.** ChatGPT's own app has it on Plus and Pro. Our test agrees with [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) that this route doesn't. Worth another try when OpenAI changes something.
 - **Echo and Bluetooth.** An emulator can't show whether the voice hears itself. This needs a real phone.
 - **Battery and data** during long calls are unknown.
@@ -398,7 +426,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 **Learn**
 
-- [ ] **T1 Every result spoken.** With real calls, find the messages that notify the voice, so that it says every result once and nobody has to ask. Done when one method passes each case below 3 times in a row, and it is written up here. Changes no app code.
+- [x] **T1 Every result spoken.** With real calls, find the messages that notify the voice, so that it says every result once and nobody has to ask. Done when one method passes each case below 3 times in a row, and it is written up here. Changes no app code.
   - Several results for one request, together and minutes apart
   - A result after long silence, while the user talks, and while the voice talks
   - Two requests at once, finishing in the other order
