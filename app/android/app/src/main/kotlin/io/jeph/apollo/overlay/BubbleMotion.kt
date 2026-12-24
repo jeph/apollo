@@ -1,6 +1,7 @@
 package io.jeph.apollo.overlay
 
 import kotlin.math.abs
+import kotlin.math.round
 
 internal const val BUBBLE_DIAMETER = 64
 internal const val BUBBLE_RADIUS = BUBBLE_DIAMETER / 2
@@ -29,8 +30,9 @@ internal fun exceedsSlop(dx: Float, dy: Float, slop: Int) = dx * dx + dy * dy > 
 internal fun stackOffset(index: Int, rightEdge: Boolean) =
     (index + 1).coerceAtMost(MAX_STACK_STEPS) * if (rightEdge) STACK_STEP else -STACK_STEP
 
+// A window can only start on a whole pixel, and a bubble flying to it has to end up right there.
 internal fun dockY(height: Int, inset: Float, position: Float) =
-    inset + (height - inset * 2) * position
+    inset + round((height - inset * 2) * position)
 
 internal fun clearPosition(position: Float, other: Float, spacing: Float): Float {
     if (abs(position - other) >= spacing) return position

@@ -3,6 +3,7 @@ package io.jeph.apollo.assistant
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.os.Build
 import android.service.voice.VoiceInteractionSession
 import android.view.Window
 import android.view.WindowManager.LayoutParams
@@ -11,6 +12,7 @@ import androidx.core.view.WindowInsetsCompat
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.HomeSwipeLayout
 import io.jeph.apollo.overlay.afterFrame
+import io.jeph.apollo.overlay.changeWith
 
 internal class AssistantSheet(
     private val app: ApolloApplication,
@@ -138,9 +140,21 @@ internal class AssistantSheet(
 
     private fun left() {
         window.setTouchable(false)
-        visible = false
-        landing = false
-        app.refreshBubbles()
+        val showBubble = {
+            visible = false
+            landing = false
+            app.refreshBubbles()
+        }
+        val bubble = assistant.bubble.window
+        if (bubble != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // The bubble's soft edge would flash if both windows drew it, even for one frame.
+            container.changeWith(bubble, change = {
+                showBubble()
+                orb.hide()
+            }) { if (!assistant.openings.open) onClosed() }
+            return
+        }
+        showBubble()
         assistant.bubble.afterFrame {
             if (assistant.openings.open) return@afterFrame
             orb.hide()

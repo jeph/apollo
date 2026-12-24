@@ -55,6 +55,15 @@ class BubbleMotionTest {
     }
 
     @Test
+    fun shouldRestWhereItsWindowCanStartOnAWholePixel() {
+        val inset = 110.25f
+
+        val center = dockY(height = 2219, inset, position = 0.4321f)
+
+        assertEquals(864f, center - inset, 0f)
+    }
+
+    @Test
     fun shouldClipTheFrontAndStackTowardTheRightEdge() {
         val center = dockX(1080, 3f, true)
         assertTrue(center + BUBBLE_RADIUS * 3f > 1080)
