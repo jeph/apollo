@@ -500,6 +500,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Live screen sharing dropped. The voice can't see it.
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
 - **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
+- **2026-12-24.** T17 decided what the plan left open: a call goes on while the phone is locked or rotated and while Apollo is open. Opening the card ends it. During a phone call, Live neither hears nor speaks.
 - **2026-12-24.** T32 added. T16 found that the app already loses sight of an approval when a second one comes.
 - **2026-12-24.** The voice can't choose the text of a hand-off (T8). The app now adds the conversation before it, and recognises "stop" by the voice's own words.
 - **2026-12-24.** T1's method depends on wording, so its cases become a command (T31).
