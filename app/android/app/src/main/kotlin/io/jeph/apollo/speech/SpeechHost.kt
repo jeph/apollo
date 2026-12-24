@@ -12,8 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.Locale
 import java.util.concurrent.Executor
 
-internal class SpeechHost(application: Application, worker: Executor) {
-    var onLevel: ((Float) -> Unit)? = null
+internal class SpeechHost(application: Application, worker: Executor, onLevel: (Float) -> Unit) {
     private var channel: MethodChannel? = null
     private val recognition = RecognizerConnection(application)
     private val main = Handler(Looper.getMainLooper())
@@ -23,7 +22,7 @@ internal class SpeechHost(application: Application, worker: Executor) {
     private val input = SpeechInput(
         OnDeviceRecognizer(recognition, language),
         schedule,
-        { onLevel?.invoke(it) },
+        onLevel,
         ::send
     )
     private val engine = AndroidSpeechEngine(application, worker)

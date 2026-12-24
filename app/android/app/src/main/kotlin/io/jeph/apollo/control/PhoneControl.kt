@@ -100,7 +100,7 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
         session = null
         cover.lift()
         resting?.cancel()
-        ended.forEach { it.job?.cancel() }
+        ended.forEach { it.job.cancel() }
         tools.seen.forget()
         ports.display.hide()
         watch(false)
@@ -134,7 +134,7 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
         val isLook: Boolean,
         private val onAbandoned: (PhoneError) -> Unit
     ) {
-        var job: Job? = null
+        lateinit var job: Job
         var hasBegun = false
 
         fun abandon(error: PhoneError) =

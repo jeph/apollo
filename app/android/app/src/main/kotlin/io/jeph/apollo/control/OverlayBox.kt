@@ -21,7 +21,7 @@ internal fun placeOverlay(
     area: OverlayBox,
     avoided: List<OverlayBox>
 ): OverlayBox {
-    val lowest = (area.bottom - wanted.height).coerceAtLeast(area.top)
+    val lowest = area.bottom - wanted.height
     val nextToAvoided = avoided
         .flatMap { listOf(it.top - wanted.height, it.bottom) }
         .sortedBy { abs(it - wanted.top) }

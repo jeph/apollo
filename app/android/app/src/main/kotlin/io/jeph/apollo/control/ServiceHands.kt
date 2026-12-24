@@ -14,7 +14,6 @@ import androidx.core.os.bundleOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
-private const val GONE = "The element is gone."
 private const val REFUSED = "The app didn't accept this."
 private const val NO_ANSWER = "The app didn't answer. Look before doing it again."
 private const val NOT_STARTED = "Android couldn't open this."
@@ -48,18 +47,18 @@ internal class ServiceHands(
         is Deed.LongClick -> act(deed.element, AccessibilityAction.ACTION_LONG_CLICK.id)
         is Deed.Act -> act(deed.element, deed.actionId, deed.progress?.let(::progress))
         is Deed.Touch -> gestures.touch(deed)
-        is Deed.Type -> field(deed.field)?.type(deed.wanted, deed.result) ?: Attempt.Refused(GONE)
-        is Deed.Submit -> attempt(NOT_SUBMITTED) { field(deed.field)?.send() == true }
+        is Deed.Type -> field(deed.field).type(deed.wanted, deed.result)
+        is Deed.Submit -> attempt(NOT_SUBMITTED) { field(deed.field).send() }
         is Deed.Press -> attempt(NO_KEY) { service.performGlobalAction(deed.key.globalAction) }
     }
 
-    private fun field(element: ScreenElement): TextField? =
-        handleOf(element)?.let { ServiceField(service, it, reading) }
+    private fun field(element: ScreenElement): TextField =
+        ServiceField(service, handleOf(element), reading)
 
     private suspend fun act(element: ScreenElement, id: Int, arguments: Bundle? = null): Attempt =
         withContext(reading) {
             val startedAt = SystemClock.uptimeMillis()
-            val isDone = handleOf(element)?.performAction(id, arguments) == true
+            val isDone = handleOf(element).performAction(id, arguments)
             val waited = SystemClock.uptimeMillis() - startedAt
             when {
                 isDone -> Attempt.Done

@@ -25,10 +25,7 @@ internal data class PictureArea(val left: Int, val top: Int, val right: Int, val
 internal fun fittedSize(width: Int, height: Int): PictureSize {
     val longest = maxOf(width, height)
     if (longest <= MAX_EDGE) return PictureSize(width, height)
-    return PictureSize(
-        (width * MAX_EDGE / longest).coerceAtLeast(1),
-        (height * MAX_EDGE / longest).coerceAtLeast(1)
-    )
+    return PictureSize(width * MAX_EDGE / longest, height * MAX_EDGE / longest)
 }
 
 internal fun isBlack(area: PictureArea, readRow: (y: Int, row: IntArray) -> Unit): Boolean {

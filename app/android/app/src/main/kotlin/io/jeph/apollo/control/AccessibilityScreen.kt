@@ -14,8 +14,7 @@ private val PANEL_PARTS = listOf(
     "$SYSTEM_UI_PACKAGE:id/quick_settings_container"
 )
 
-internal fun handleOf(element: ScreenElement): AccessibilityNodeInfo? =
-    element.key as? AccessibilityNodeInfo
+internal fun handleOf(element: ScreenElement) = element.key as AccessibilityNodeInfo
 
 internal fun captureScreen(
     windows: List<AccessibilityWindowInfo>,

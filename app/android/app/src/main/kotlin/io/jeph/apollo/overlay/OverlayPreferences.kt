@@ -28,9 +28,7 @@ open class ApolloApplication : Application() {
     internal val live by lazy { LiveHost(this) }
     private val keyboard by lazy { KeyboardHost(this) }
     internal val speech by lazy {
-        SpeechHost(this, Executors.newSingleThreadExecutor()).also { speech ->
-            speech.onLevel = { assistant.orb.level = it }
-        }
+        SpeechHost(this, Executors.newSingleThreadExecutor()) { assistant.orb.level = it }
     }
     val overlayPreferences by lazy {
         OverlayPreferences(this).also {
