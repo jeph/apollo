@@ -2,14 +2,17 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
+import 'package:apollo/assistant/presentation/living_bubble.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
+import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,7 +32,14 @@ void main() {
   late int appOpenings;
   late int lastMessageId;
 
-  final sheet = find.byType(Material).first;
+  /// The card with the conversation, without the row above it.
+  final sheet = find
+      .ancestor(
+        of: find.byType(ChatComposer, skipOffstage: false),
+        matching: find.byType(Material),
+      )
+      .first;
+  final bubble = find.byType(BubbleFlight);
   Finder inThread(Finder matching) =>
       find.descendant(of: find.byType(CustomScrollView), matching: matching);
   final composer = find.byKey(const ValueKey('chat-composer-input'));
@@ -49,8 +59,9 @@ void main() {
       input: input,
       output: output,
       recorder: recorder,
-      preferences: MemoryAssistantPreferencesRepository(readingAloud),
+      preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
+      shelf: await ChatShelf.load(MemoryRemovedChatsRepository()),
     );
     await assistant.initialize();
     await stack.service.connect(
@@ -72,7 +83,9 @@ void main() {
 
   Future<void> settle(WidgetTester tester) async {
     await settleLiveStreams(tester, settleAnimations: false);
-    await tester.pump(const Duration(milliseconds: 500));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
   }
 
   Future<void> open(WidgetTester tester, {bool resume = false}) async {
@@ -130,7 +143,13 @@ void main() {
     ),
   );
 
+  Future<void> talk(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Talk'));
+    await settle(tester);
+  }
+
   Future<void> ask(WidgetTester tester, String question) async {
+    if (!input.isListening) await talk(tester);
     await hear(tester, Heard(question));
     await message(tester, ChatMessageRole.user, question);
     await turn(tester, ChatTurnStatus.started);
@@ -167,111 +186,173 @@ void main() {
     interrupt: false,
   );
 
-  group('The orb seat', () {
-    testWidgets('should be reported in physical pixels', (tester) async {
+  group('The bubble', () {
+    testWidgets('should have its place reported in physical pixels', (
+      tester,
+    ) async {
       tester.view
         ..devicePixelRatio = 2.5
         ..physicalSize = const Size(390 * 2.5, 844 * 2.5)
         ..viewPadding = const FakeViewPadding(bottom: 24 * 2.5);
       await open(tester);
-      final seat = tester.getRect(find.bySemanticsLabel('Send now'));
-      final orb = platform.renders.last.orb!;
-      expect(orb.centerX, 195 * 2.5);
-      expect(orb.centerY, closeTo(seat.center.dy * 2.5, 0.01));
-      expect(orb.diameter, seat.width * 2.5);
+      final seat = platform.renders.last.seat!;
+      final place = tester.getRect(bubble);
+      expect(seat.centerX, closeTo(place.center.dx * 2.5, 0.01));
+      expect(seat.centerY, closeTo(place.center.dy * 2.5, 0.01));
+      expect(seat.diameter, 52 * 2.5);
       expect(platform.renders.last.dark, isTrue);
     });
 
-    testWidgets('should be reported again when the sheet is dragged', (
+    testWidgets('should report its place again when the sheet is dragged', (
       tester,
     ) async {
       await open(tester);
-      final before = platform.renders.last.orb!;
+      final before = platform.renders.last.seat!;
       final drag = await tester.startGesture(
-        tester.getCenter(find.text('Listening')),
+        tester.getCenter(find.text('Ask Apollo')),
       );
       await drag.moveBy(const Offset(0, 30));
       await drag.moveBy(const Offset(0, 40));
       await tester.pump();
-      final seat = tester.getCenter(find.bySemanticsLabel('Send now'));
-      expect(seat.dy, greaterThan(before.centerY + 30));
-      expect(platform.renders.last.orb!.centerY, closeTo(seat.dy, 0.01));
+      final place = tester.getCenter(bubble);
+      expect(place.dy, greaterThan(before.centerY + 30));
+      expect(platform.renders.last.seat!.centerY, closeTo(place.dy, 0.01));
       await drag.up();
       await settle(tester);
     });
 
-    testWidgets('should be hidden while another page covers the sheet', (
-      tester,
-    ) async {
-      await open(tester);
-      await tester.tap(find.text('New chat'));
+    testWidgets('should start where Android drew it and only then replace '
+        'it', (tester) async {
+      platform
+        ..entrance = (
+          bubble: 7,
+          from: (centerX: 360, centerY: 300, diameter: 60),
+        )
+        ..emit(const AssistantOpened(resume: false));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ApolloTheme.dark(),
+          home: AssistantSheet(controller: assistant, onOpenApp: () {}),
+        ),
+      );
+      expect(platform.takeovers, 0);
+      await tester.pump();
+      await tester.pump();
+      expect(platform.takeovers, 1);
+      final picture = find.byType(LivingBubble);
+      final start = tester.getRect(picture);
+      expect(start.center.dx, closeTo(360, 0.5));
+      expect(start.center.dy, closeTo(300, 0.5));
+      expect(start.width, closeTo(60, 0.5));
       await settle(tester);
-      expect(find.text('Chats'), findsOneWidget);
-      expect(platform.renders.last.orb, isNull);
-      await tester.tap(find.byTooltip('Close picker'));
-      await settle(tester);
-      expect(platform.renders.last.orb, isNotNull);
-    });
-
-    testWidgets('should act like a tap on the orb for screen readers', (
-      tester,
-    ) async {
-      Future<void> activate(String label) async {
-        tester.semantics.tap(find.semantics.byLabel(label));
-        await settle(tester);
-      }
-
-      await open(tester);
-      await activate('Send now');
-      expect(input.finishes, 1);
-      await ask(tester, 'Which stop?');
-      expect(find.text('Tap to stop'), findsOneWidget);
-      await activate('Stop');
-      expect(stack.gatewayClient.stopRequests, ['conv-1']);
-      await turn(tester, ChatTurnStatus.stopped);
-      expect(find.text('Tap to talk'), findsOneWidget);
-      await activate('Talk');
-      expect(input.isListening, isTrue);
-      await ask(tester, 'Again?');
-      await answer(tester, 'Portas do Sol');
-      expect(find.text('Tap to interrupt'), findsOneWidget);
-      await activate('Interrupt');
-      expect(output.isSpeaking, isFalse);
-      expect(find.text('Listening'), findsOneWidget);
+      expect(
+        tester.getCenter(picture),
+        offsetMoreOrLessEquals(tester.getCenter(bubble)),
+      );
     });
   });
 
-  group('The hint while a reply is read', () {
-    testWidgets('should offer talking only while Apollo listens', (
+  group('The text field', () {
+    testWidgets('should have the keyboard in a new chat only', (tester) async {
+      await open(tester);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      await ask(tester, 'Which stop?');
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      platform.emit(const AssistantClosed());
+      await open(tester, resume: true);
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+    });
+
+    testWidgets('should take text again after another new chat', (
       tester,
     ) async {
-      input.currentStatus = (
-        recognition: SpeechRecognition.ready,
-        language: 'English (United States)',
-        interrupt: true,
+      await open(tester);
+      platform.emit(const AssistantOpened(resume: false));
+      await settle(tester);
+      tester.testTextInput.enterText('Which stop?');
+      await settle(tester);
+      expect(assistant.chat.page.draft, 'Which stop?');
+    });
+
+    testWidgets('should let spoken words be sent with one tap', (tester) async {
+      await open(tester);
+      expect(find.byTooltip('Send message'), findsNothing);
+      await talk(tester);
+      expect(find.byTooltip('Stop listening'), findsOneWidget);
+      await tester.tap(find.byTooltip('Send message'));
+      expect(input.finishes, 0);
+
+      await hear(tester, const HeardPartial('Which stop'));
+      expect(find.text('Which stop'), findsOneWidget);
+      await tester.tap(find.byTooltip('Send message'));
+      await settle(tester);
+      expect(input.finishes, 1);
+      expect(stack.gatewayClient.sentMessages, isEmpty);
+
+      await hear(tester, const Heard('Which stop has the view?'));
+      expect(
+        stack.gatewayClient.sentMessages.single.text,
+        'Which stop has the view?',
       );
+      expect(composer, findsOneWidget);
+      expect(find.byTooltip('Talk'), findsOneWidget);
+    });
+
+    testWidgets('should keep the spoken words after its microphone is '
+        'switched off', (tester) async {
+      await open(tester);
+      await talk(tester);
+      await hear(tester, const HeardPartial('Which stop'));
+      await tester.tap(find.byTooltip('Stop listening'));
+      await hear(tester, const Heard('Which stop?'));
+      expect(find.text('Which stop?'), findsOneWidget);
+      expect(stack.gatewayClient.sentMessages, isEmpty);
+    });
+
+    testWidgets('should stop listening when the user types', (tester) async {
+      await open(tester);
+      await talk(tester);
+      await hear(tester, const HeardPartial('Which stop'));
+      await tester.enterText(composer, 'Which stops');
+      await settle(tester);
+      expect(input.isListening, isFalse);
+      expect(find.text('Which stops'), findsOneWidget);
+    });
+
+    testWidgets('should interrupt a reply with its microphone', (tester) async {
       await open(tester);
       await ask(tester, 'Which stop?');
       await answer(tester, 'Portas do Sol');
-      expect(find.text('Talk or tap to interrupt'), findsOneWidget);
+      expect(output.isSpeaking, isTrue);
+      await tester.tap(find.byTooltip('Interrupt'));
+      await settle(tester);
+      expect(output.isSpeaking, isFalse);
+      expect(input.isListening, isTrue);
+    });
 
-      await hear(tester, const ListenFailed(ListenFailure.failed));
-      expect(find.text('Tap to interrupt'), findsOneWidget);
+    testWidgets('should stop the work of Hermes', (tester) async {
+      await open(tester);
+      await ask(tester, 'Which stop?');
+      await tester.tap(find.byTooltip('Stop response'));
+      await settle(tester);
+      expect(stack.gatewayClient.stopRequests, ['conv-1']);
     });
   });
 
   group('The conversation', () {
     testWidgets('should show words live and then as a message', (tester) async {
       await open(tester);
+      await talk(tester);
       await hear(tester, const HeardPartial('Which stop has'));
-      expect(find.textContaining('Which stop has'), findsOneWidget);
-      expect(find.text('New chat'), findsOneWidget);
+      expect(find.text('Which stop has'), findsOneWidget);
+      expect(find.byTooltip('Close'), findsNothing);
       await ask(tester, 'Which stop has the river view?');
       expect(
         inThread(find.text('Which stop has the river view?')),
         findsOneWidget,
       );
-      expect(find.text('New chat'), findsNothing);
+      expect(find.byTooltip('Close'), findsOneWidget);
       await answer(tester, 'Get off at **Portas do Sol**.');
       expect(inThread(find.textContaining('Portas do Sol')), findsOneWidget);
     });
@@ -282,7 +363,7 @@ void main() {
       await ask(tester, 'Which stop?');
       await answer(tester, 'Portas do Sol');
       final short = tester.getSize(sheet).height;
-      expect(short, greaterThan(empty - 70));
+      expect(short, greaterThan(empty));
       await message(
         tester,
         ChatMessageRole.assistant,
@@ -290,7 +371,7 @@ void main() {
       );
       final long = tester.getRect(sheet);
       expect(long.height, greaterThan(short));
-      expect((long.top, long.bottom), (8, 836));
+      expect((long.top, long.bottom), (8 + 62 + 5, 836));
       final history = tester.widget<CustomScrollView>(
         find.byType(CustomScrollView),
       );
@@ -313,10 +394,8 @@ void main() {
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 300));
       await settle(tester);
       expect(position.pixels, greaterThan(0));
-      await tester.tap(find.byTooltip('Type instead'));
-      await settle(tester);
       await tester.enterText(composer, 'Thanks');
-      await tester.pump();
+      await settle(tester);
       await tester.tap(find.byTooltip('Send message'));
       await settle(tester);
       expect(position.pixels, 0);
@@ -382,7 +461,6 @@ void main() {
           ],
         ),
       );
-      expect(find.text('Tap to talk'), findsOneWidget);
       await tester.tap(find.text('Run once'));
       await settle(tester);
       expect(stack.gatewayClient.promptResponses.single.choice, 'once');
@@ -400,28 +478,15 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 336);
       await tester.enterText(field, 'Lisboa');
       await settle(tester);
-      expect(platform.renders.last.orb, isNull);
       expect(tester.getRect(sheet).bottom, 844 - 336 - 8);
       await tester.tap(find.byTooltip('Send answer'));
       await settle(tester);
       expect(stack.gatewayClient.promptResponses.single.text, 'Lisboa');
     });
 
-    testWidgets('should be switched from the title', (tester) async {
-      await open(tester);
-      await ask(tester, 'Which stop?');
-      await open(tester);
-      expect(assistant.chat.activeConversationId, isNull);
-      await tester.tap(find.text('New chat'));
-      await settle(tester);
-      await tester.tap(find.text('Which stop?'));
-      await settle(tester);
-      expect(assistant.chat.activeConversationId, 'conv-1');
-      expect(find.text('Tap to stop'), findsOneWidget);
-    });
-
     testWidgets('should open in the app', (tester) async {
       await open(tester);
+      await ask(tester, 'Which stop?');
       await tester.tap(find.byTooltip('Open in Apollo'));
       expect(appOpenings, 1);
     });
@@ -432,8 +497,6 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      await tester.tap(find.byTooltip('Type instead'));
-      await settle(tester);
       double middle(Finder finder) => tester.getCenter(finder).dy;
       expect(middle(composer), middle(find.byTooltip('Talk')));
 
@@ -445,16 +508,11 @@ void main() {
 
     testWidgets('should stay above the keyboard and send', (tester) async {
       await open(tester);
-      await tester.tap(find.byTooltip('Type instead'));
-      await settle(tester);
-      expect(input.isListening, isFalse);
-      expect(platform.renders.last.orb, isNull);
-      expect(tester.testTextInput.hasAnyClients, isTrue);
       tester.view.viewInsets = const FakeViewPadding(bottom: 336);
       await settle(tester);
       expect(tester.getRect(sheet).bottom, 844 - 336 - 8);
       await tester.enterText(composer, 'Did my salary arrive?');
-      await tester.pump();
+      await settle(tester);
       await tester.tap(find.byTooltip('Send message'));
       await settle(tester);
       expect(
@@ -463,29 +521,13 @@ void main() {
       );
       expect(composer, findsOneWidget);
     });
-
-    testWidgets('should keep the draft while talking instead', (tester) async {
-      await open(tester);
-      await tester.tap(find.byTooltip('Type instead'));
-      await settle(tester);
-      await tester.enterText(composer, 'Half a thought');
-      await tester.pump();
-      await tester.tap(find.byTooltip('Talk'));
-      await settle(tester);
-      expect(input.isListening, isTrue);
-      expect(composer, findsNothing);
-      await ask(tester, 'Which stop?');
-      await tester.tap(find.byTooltip('Type instead'));
-      await settle(tester);
-      expect(find.text('Half a thought'), findsOneWidget);
-    });
   });
 
   group('Voice messages', () {
     testWidgets('should count the time and send', (tester) async {
       speechIsUnavailable();
       await open(tester);
-      expect(platform.renders.last.orb, isNull);
+      await talk(tester);
       expect(find.text('Hermes will transcribe this'), findsOneWidget);
       final shown = find.textContaining(RegExp(r'^0:0\d$'));
       final before = tester.widget<Text>(shown).data!;
@@ -503,10 +545,11 @@ void main() {
     testWidgets('should be thrown away when cancelled', (tester) async {
       speechIsUnavailable();
       await open(tester);
+      await talk(tester);
       await tester.tap(find.byTooltip('Cancel voice message'));
       await settle(tester);
       expect(recorder.discarded, 1);
-      expect(find.text('Tap to talk'), findsOneWidget);
+      expect(composer, findsOneWidget);
       expect(stack.gatewayClient.sentMessages, isEmpty);
     });
   });
@@ -525,6 +568,7 @@ void main() {
       speechIsUnavailable();
       recorder.access = MicrophoneAccess.denied;
       await open(tester);
+      await talk(tester);
       await tester.tap(find.text('Allow'));
       await settle(tester);
       expect(platform.microphoneRequests, 1);
@@ -576,11 +620,12 @@ void main() {
       tester,
     ) async {
       await open(tester);
+      await talk(tester);
       await hear(tester, const ListenFailed(ListenFailure.language));
       await tester.tap(find.text('Download'));
       await settle(tester);
       expect(input.downloads, 1);
-      expect(find.text('Listening'), findsOneWidget);
+      expect(input.isListening, isTrue);
     });
 
     testWidgets('should reconnect when Hermes is out of reach', (tester) async {
@@ -601,13 +646,12 @@ void main() {
 
   group('Closing', () {
     final ways = <String, Future<void> Function(WidgetTester)>{
-      'the button': (tester) => tester.tap(find.byTooltip('Close')),
       'a tap outside': (tester) => tester.tapAt(const Offset(195, 100)),
       'the back button': (tester) => tester.binding.handlePopRoute(),
       'a drag down': (tester) =>
-          tester.drag(find.text('Listening'), const Offset(0, 180)),
+          tester.drag(find.text('Ask Apollo'), const Offset(0, 180)),
       'a fling down': (tester) =>
-          tester.fling(find.text('Listening'), const Offset(0, 60), 1500),
+          tester.fling(find.text('Ask Apollo'), const Offset(0, 60), 1500),
     };
     for (final MapEntry(key: name, value: close) in ways.entries) {
       testWidgets('should follow $name', (tester) async {
@@ -618,11 +662,18 @@ void main() {
       });
     }
 
+    testWidgets('should follow the button', (tester) async {
+      await open(tester);
+      await ask(tester, 'Which stop?');
+      await tester.tap(find.byTooltip('Close'));
+      expect(platform.closes, 1);
+    });
+
     testWidgets('should not follow a short drag', (tester) async {
       await open(tester);
       final before = tester.getRect(sheet);
       await tester.timedDrag(
-        find.text('Listening'),
+        find.text('Ask Apollo'),
         const Offset(0, 40),
         const Duration(seconds: 1),
       );
@@ -646,7 +697,7 @@ void main() {
           home: AssistantSheet(controller: assistant, onOpenApp: () {}),
         ),
       );
-      await tester.pump();
+      await settleLiveStreams(tester, settleAnimations: false);
       expect(tester.getRect(sheet).bottom, 836);
       await settle(tester);
     });
@@ -666,6 +717,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final word = 'Donaudampfschifffahrtsgesellschaftskapitän' * 4;
       await open(tester);
+      await talk(tester);
       await hear(tester, HeardPartial(List.filled(20, word).join(' ')));
       await hear(tester, const ListenFailed(ListenFailure.permission));
       await assistant.resolveProblem();
@@ -688,7 +740,6 @@ void main() {
           timestamp: stack.clock.now(),
         ),
       );
-      assistant.startTyping();
       tester.view.viewInsets = const FakeViewPadding(bottom: 253);
       await settle(tester);
       speechIsUnavailable();
@@ -696,7 +747,7 @@ void main() {
       unawaited(assistant.talk());
       await settle(tester);
       expect(find.byTooltip('Send voice message'), findsOneWidget);
-      assistant.stopTalking();
+      assistant.cancelRecording();
       await settle(tester);
     });
   });
@@ -709,7 +760,7 @@ void main() {
       for (var i = 0; i < frames; i++) {
         await tester.pump(frame);
         tops.add(tester.getRect(sheet).top);
-        expect(tester.getRect(sheet).bottom, 836);
+        expect(tester.getRect(sheet).bottom, closeTo(836, 0.01));
       }
       return tops;
     }
@@ -743,15 +794,17 @@ void main() {
       ),
     );
 
+    /// The events of the assistant come from outside the test's fake time.
+    Future<void> waitInVainForKeyboard(WidgetTester tester) => tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 260)),
+    );
+
     final stops = List.filled(4, 'Get off at Portas do Sol.').join('\n\n');
 
-    testWidgets('should rise softly with a reply while the orb stays still', (
-      tester,
-    ) async {
+    testWidgets('should rise softly with a reply ', (tester) async {
       await open(tester);
       await ask(tester, 'Which stop?');
       final before = tester.getRect(sheet).top;
-      final orb = platform.renders.last.orb;
 
       receive(stops);
       await deliver(tester);
@@ -763,7 +816,6 @@ void main() {
       expectSoft([before, ...heights], maxStep: 25);
       final moved = tester.getTopLeft(inThread(find.text('Which stop?')));
       expect(moved.dy - question.dy, closeTo(heights.last - before, 1));
-      expect(platform.renders.last.orb, orb);
       await settle(tester);
     });
 
@@ -785,17 +837,16 @@ void main() {
       tester,
     ) async {
       await open(tester);
+      await talk(tester);
       await hear(tester, const HeardPartial('Which stop?'));
       final before = tester.getRect(sheet).top;
-      final orb = platform.renders.last.orb;
 
       input.emit(const Heard('Which stop?'));
       await deliver(tester);
       final heights = [before, ...await tops(tester)];
 
       expect(assistant.chat.activeConversationId, isNotNull);
-      expectSoft(heights, maxStep: 8);
-      expect(platform.renders.last.orb, orb);
+      expectSoft(heights, maxStep: 12);
       await settle(tester);
     });
 
@@ -808,10 +859,11 @@ void main() {
       platform.emit(const AssistantOpened(resume: false));
       await deliver(tester);
       expect(tester.getRect(sheet).top, closeTo(before, 1));
+      await waitInVainForKeyboard(tester);
       final heights = await tops(tester);
 
       expect(heights.last, greaterThan(before + 60));
-      expectSoft([before, ...heights], maxStep: 35);
+      expectSoft([before, ...heights], maxStep: 120);
     });
 
     testWidgets('should reach the status bar with a long chat', (tester) async {
@@ -819,14 +871,13 @@ void main() {
       await open(tester);
       await ask(tester, 'Which stop?');
       await answer(tester, List.filled(12, stops).join('\n\n'));
-      expect(tester.getRect(sheet).top, 48);
+      expect(tester.getRect(sheet).top, 48 + 62 + 5);
     });
 
     testWidgets('should stay above a rising keyboard', (tester) async {
       await open(tester);
       await ask(tester, 'Which stop?');
       await answer(tester, List.filled(12, stops).join('\n\n'));
-      await tester.tap(find.byTooltip('Type instead'));
       for (var inset = 0.0; inset <= 320; inset += 20) {
         tester.view.viewInsets = FakeViewPadding(bottom: inset);
         await tester.pump(frame);

@@ -3,16 +3,14 @@ package io.jeph.apollo.assistant
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.net.Uri
 import android.service.voice.VoiceInteractionSession
 import android.view.Window
 import android.view.WindowManager.LayoutParams
 import androidx.core.view.WindowCompat
-import io.jeph.apollo.assistant.orb.OrbMood
+import androidx.core.view.WindowInsetsCompat
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.HomeSwipeLayout
 import io.jeph.apollo.overlay.afterFrame
-import io.jeph.apollo.overlay.openLink
 
 internal class AssistantSheet(
     private val app: ApolloApplication,
@@ -23,9 +21,10 @@ internal class AssistantSheet(
 ) {
     private val assistant = app.assistant
     private val context = session.context
-    val orb = SheetOrb(context, assistant.orb, assistant::tapped)
-    private var card: SheetCard? = null
+    private val density = context.resources.displayMetrics.density
+    val orb = SheetOrb(context, assistant.orb)
     val prompts = SheetPrompts(session) { assistant.openings.open }
+    val picker = SheetPicker(session) { assistant.openings.open }
     var visible = false
         private set
     val shown get() = visible || assistant.openings.open
@@ -38,28 +37,30 @@ internal class AssistantSheet(
         container.addView(orb.view)
     }
 
+    val handover = SheetHandover(container, orb)
+    private val card get() = handover.card
+
     fun open(resume: Boolean) {
         val appears = !assistant.openings.open
         // Dart has to cover the app before the lifecycle lets it draw again.
         assistant.openings.opened(resume)
-        if (appears) appear() else prompts.end()
-        if (!resume) assistant.orb.mood = OrbMood.LISTENING
+        when {
+            appears -> appear(resume)
+            handover.givingBack -> stay()
+            else -> prompts.end()
+        }
     }
 
-    fun follow(look: AssistantLook) {
-        orb.follow(look.orb)
-        card?.reveal()
-    }
-
-    private fun appear() {
-        val density = container.resources.displayMetrics.density
+    private fun appear(resume: Boolean) {
+        val waiting = orb.place ?: assistant.bubble.place
         val rest = restingSeat(assistant.bubble.screen, density)
-        val current = assistant.bubble.place ?: orb.place.takeIf { visible }
-        // Starting Flutter blocks the main thread, so the orb is drawn first, already in its seat.
+        // Starting Flutter blocks the main thread, so the bubble sets off first.
         val cold = app.chatEngine == null
         window.setTouchable(true)
+        // While Flutter starts, the keyboard would cover the waiting bubble.
+        window.opensWithKeyboard(!resume && !cold)
         window.matchBarsToTheme(app)
-        orb.enter(from = if (cold) rest else current, rest, stale = assistant.bubble.look?.orb)
+        if (cold) orb.appear(waiting, rest) else waiting?.let(orb::hold)
         container.afterFrame {
             if (!assistant.openings.open) return@afterFrame
             visible = true
@@ -68,16 +69,18 @@ internal class AssistantSheet(
             container.afterFrames(LATCHING_FRAMES) {
                 if (assistant.openings.open) assistant.captures.enter(stage)
             }
-            orb.takeSeat()
-            if (cold) openCard()
+            if (!cold) return@afterFrame
+            orb.fly(rest)
+            openCard()
         }
         if (!cold) openCard()
     }
 
     private fun openCard() {
-        val card = card ?: SheetCard(app, context, dismiss = ::hide).also {
-            card = it
+        val card = card ?: SheetCard(app, context, picker, dismiss = ::hide).also {
+            handover.card = it
             container.addView(it.surface, 0)
+            container.addView(it.bubble.view, 1, 1)
             // A window that is already drawn gives a late child its insets a frame too late.
             container.rootWindowInsets?.let(it.surface::dispatchApplyWindowInsets)
         }
@@ -86,22 +89,46 @@ internal class AssistantSheet(
 
     fun hide() {
         when {
-            !assistant.openings.open -> return
-            visible && !prompts.showing -> leave()
+            !assistant.openings.open || handover.givingBack -> return
+            visible && !prompts.showing && picker.action == null -> leave()
             else -> session.hide()
         }
     }
 
     private fun leave() {
+        val card = card
         val dock = if (assistant.bubble.kept) assistant.bubble.dock else null
+        val from = handover.seat ?: orb.place
         assistant.captures.leaveStage()
-        endOpening()
+        window.setTouchable(false, focusable = true)
+        // The sheet would jump in front of the keyboard if the window lost its focus now.
+        window.insets.hide(WindowInsetsCompat.Type.ime())
+        if (card == null || dock == null || from == null) {
+            endOpening()
+            return card?.drop(::left) ?: left()
+        }
+        handover.giveBack(card, from) {
+            endOpening()
+            card.drop {}
+            orb.fly(dock, ::left)
+        }
+    }
+
+    private fun stay() {
+        window.setTouchable(true)
+        card?.bubble?.live = true
+        handover.cancel()
+        assistant.captures.enter(stage)
+    }
+
+    private fun left() {
         window.setTouchable(false)
-        card?.drop()
-        orb.leave(dock) {
-            visible = false
-            app.refreshBubbles()
-            assistant.bubble.afterFrame { if (!assistant.openings.open) onClosed() }
+        visible = false
+        app.refreshBubbles()
+        assistant.bubble.afterFrame {
+            if (assistant.openings.open) return@afterFrame
+            orb.hide()
+            onClosed()
         }
     }
 
@@ -109,15 +136,10 @@ internal class AssistantSheet(
         if (assistant.openings.heard) card?.back() else hide()
     }
 
-    fun launch(uri: Uri): Boolean {
-        val opened = context.openLink(uri)
-        if (opened) hide()
-        return opened
-    }
-
     fun close() {
         if (shown) assistant.captures.close()
-        orb.stop()
+        picker.close()
+        handover.cancel()
         card?.stop()
         visible = false
         if (assistant.openings.open) endOpening()
@@ -126,6 +148,8 @@ internal class AssistantSheet(
 
     private fun endOpening() {
         card?.close()
+        card?.bubble?.live = false
+        handover.seat = null
         assistant.openings.closed()
         prompts.end()
     }
@@ -143,15 +167,31 @@ private fun ApolloApplication.refreshBubbles() {
     assistant.bubble.refresh()
 }
 
-internal fun Window.setTouchable(touchable: Boolean) {
-    val mask = LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_NOT_FOCUSABLE
-    setFlags(if (touchable) 0 else mask, mask)
+internal fun Window.setTouchable(touchable: Boolean, focusable: Boolean = touchable) {
+    val blocked = if (touchable) 0 else LayoutParams.FLAG_NOT_TOUCHABLE
+    val unfocused = if (focusable) 0 else LayoutParams.FLAG_NOT_FOCUSABLE
+    setFlags(
+        blocked or unfocused,
+        LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_NOT_FOCUSABLE
+    )
 }
+
+private val Window.insets get() = WindowCompat.getInsetsController(this, decorView)
+
+// Android ignores Dart's request for the keyboard, which comes before the window has focus.
+private fun Window.opensWithKeyboard(opens: Boolean) = setSoftInputMode(
+    attributes.softInputMode and LayoutParams.SOFT_INPUT_MASK_ADJUST or
+        if (opens) {
+            LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+        } else {
+            LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+        }
+)
 
 private fun Window.matchBarsToTheme(context: Context) {
     val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
     val light = night != Configuration.UI_MODE_NIGHT_YES
-    WindowCompat.getInsetsController(this, decorView).apply {
+    insets.apply {
         isAppearanceLightStatusBars = light
         isAppearanceLightNavigationBars = light
     }

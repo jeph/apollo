@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-enum AssistantMood { resting, listening, working, speaking, unread }
+enum AssistantMood { resting, listening, working, speaking }
 
 typedef AssistantState = ({
   bool supported,
@@ -12,7 +12,12 @@ typedef AssistantState = ({
   bool open,
 });
 
-typedef AssistantOrb = ({double centerX, double centerY, double diameter});
+/// Where a bubble is on the screen, in physical pixels.
+typedef OrbPlace = ({double centerX, double centerY, double diameter});
+
+/// The texture Android draws the living bubble into, and where the bubble is
+/// waiting to fly in from, if it is on the screen.
+typedef AssistantEntrance = ({int bubble, OrbPlace? from});
 
 const int maxScreenCaptureBytes = 1024 * 1024;
 
@@ -54,10 +59,6 @@ final class AssistantClosed extends AssistantEvent {
   const new();
 }
 
-final class AssistantTapped extends AssistantEvent {
-  const new();
-}
-
 final class AssistantDismissed extends AssistantEvent {
   const new();
 }
@@ -74,8 +75,15 @@ abstract interface class AssistantPlatform {
     required AssistantMood mood,
     required bool dark,
     required String? title,
-    required AssistantOrb? orb,
+    required OrbPlace? seat,
   });
+
+  /// Starts the opening of the sheet.
+  Future<AssistantEntrance> enter();
+
+  /// Shows the sheet and takes Android's own bubble away. Call it when the
+  /// sheet has drawn its bubble at the place [enter] reported.
+  Future<void> takeOver();
   Future<void> close();
   Future<void> openApp();
 

@@ -9,14 +9,14 @@ internal class AssistantLook(
     val mood: OrbMood,
     val dark: Boolean,
     val title: String?,
-    val orb: OrbPlace?
+    val seat: OrbPlace?
 )
 
 internal fun MethodCall.assistantLook() = AssistantLook(
     mood = OrbMood.valueOf(requireNotNull(argument<String>("mood")).uppercase(Locale.ROOT)),
     dark = requireNotNull(argument("dark")),
     title = argument("title"),
-    orb = argument<Map<String, Number>>("orb")?.let {
+    seat = argument<Map<String, Number>>("seat")?.let {
         OrbPlace(
             it.getValue("centerX").toFloat(),
             it.getValue("centerY").toFloat(),

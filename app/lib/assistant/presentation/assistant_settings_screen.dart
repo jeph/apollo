@@ -27,6 +27,7 @@ enum _Request {
   allowMicrophone,
   download,
   saveScreen,
+  saveSendWhenQuiet,
   saveReadAloud,
 }
 
@@ -129,9 +130,10 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   }
 
   Future<void> _saveVoice(String? voice) async {
-    final (:screenAccess, :readAloud, voice: _) = _preferences!;
+    final (:screenAccess, :sendWhenQuiet, :readAloud, voice: _) = _preferences!;
     final next = (
       screenAccess: screenAccess,
+      sendWhenQuiet: sendWhenQuiet,
       readAloud: readAloud,
       voice: voice,
     );
@@ -191,6 +193,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
       _Request.saveScreen,
       (saved) => (
         screenAccess: !saved.screenAccess,
+        sendWhenQuiet: saved.sendWhenQuiet,
         readAloud: saved.readAloud,
         voice: saved.voice,
       ),
@@ -198,10 +201,21 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     if (mounted && _screenNeedsAccess && _state!.selected) await _allowScreen();
   }
 
+  Future<void> _toggleSendWhenQuiet() => _toggle(
+    _Request.saveSendWhenQuiet,
+    (saved) => (
+      screenAccess: saved.screenAccess,
+      sendWhenQuiet: !saved.sendWhenQuiet,
+      readAloud: saved.readAloud,
+      voice: saved.voice,
+    ),
+  );
+
   Future<void> _toggleReadAloud() => _toggle(
     _Request.saveReadAloud,
     (saved) => (
       screenAccess: saved.screenAccess,
+      sendWhenQuiet: saved.sendWhenQuiet,
       readAloud: !saved.readAloud,
       voice: saved.voice,
     ),
@@ -237,6 +251,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
                 _speechRow(),
                 if (_state case AssistantState(microphone: false))
                   _microphoneRow(),
+                _sendWhenQuietRow(),
                 _readAloudRow(),
                 if (_preferences?.readAloud ?? false) _voiceRow(),
               ],
@@ -352,6 +367,15 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
       ),
     );
   }
+
+  Widget _sendWhenQuietRow() => _switchRow(
+    icon: Icons.send_outlined,
+    title: 'Send when I stop talking',
+    description: 'Otherwise your words wait in the text box',
+    error: _errors[_Request.saveSendWhenQuiet],
+    value: _preferences?.sendWhenQuiet,
+    onToggle: _toggleSendWhenQuiet,
+  );
 
   Widget _readAloudRow() => _switchRow(
     icon: Icons.volume_up_outlined,

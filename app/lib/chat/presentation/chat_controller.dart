@@ -46,6 +46,17 @@ final class ChatPage {
   List<OutgoingAttachment> draftAttachments = const [];
 
   final submittingText = ValueNotifier<String?>(null);
+  final _draftFills = _SignalNotifier();
+
+  /// Reports drafts that were written elsewhere than in the composer.
+  Listenable get draftFills => _draftFills;
+
+  void fillDraft(String text, {List<OutgoingAttachment>? attachments}) {
+    draft = text;
+    if (attachments != null) draftAttachments = attachments;
+    _draftFills.emit();
+  }
+
   bool editingQueued = false;
   bool get _hasDraft =>
       submittingText.value != null ||

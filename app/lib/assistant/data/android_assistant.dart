@@ -37,19 +37,43 @@ final class AndroidAssistant implements AssistantPlatform {
     required AssistantMood mood,
     required bool dark,
     required String? title,
-    required AssistantOrb? orb,
+    required OrbPlace? seat,
   }) => _invoke('render', {
     'mood': mood.name,
     'dark': dark,
     'title': title,
-    'orb': orb == null
+    'seat': seat == null
         ? null
         : {
-            'centerX': orb.centerX,
-            'centerY': orb.centerY,
-            'diameter': orb.diameter,
+            'centerX': seat.centerX,
+            'centerY': seat.centerY,
+            'diameter': seat.diameter,
           },
   });
+
+  @override
+  Future<AssistantEntrance> enter() async {
+    if (await _invoke('enter') case {
+      'bubble': final int bubble,
+      'from': final Map<Object?, Object?>? from,
+    }) {
+      return (bubble: bubble, from: _place(from));
+    }
+    throw AssistantFailure.failed;
+  }
+
+  OrbPlace? _place(Map<Object?, Object?>? place) => switch (place) {
+    {
+      'centerX': final double centerX,
+      'centerY': final double centerY,
+      'diameter': final double diameter,
+    } =>
+      (centerX: centerX, centerY: centerY, diameter: diameter),
+    _ => null,
+  };
+
+  @override
+  Future<void> takeOver() => _invoke('takeOver');
 
   @override
   Future<void> close() => _invoke('close');
@@ -86,8 +110,6 @@ final class AndroidAssistant implements AssistantPlatform {
       case ('closed', null):
         _openingReported = false;
         _events.add(const AssistantClosed());
-      case ('tap', null):
-        _events.add(const AssistantTapped());
       case ('dismissed', null):
         _events.add(const AssistantDismissed());
     }

@@ -7,9 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.text.InputType
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
 import android.view.WindowManager.LayoutParams
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import io.flutter.embedding.android.FlutterTextureView
 import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
@@ -22,9 +26,26 @@ internal class FlutterPanel(
     val engine: FlutterEngine,
     context: Context,
     requestStorage: (MethodChannel.Result) -> Unit,
+    private val opensWithKeyboard: Boolean = false,
     private val dismiss: () -> Unit
 ) {
-    val surface = FlutterView(context, FlutterTextureView(context).apply { isOpaque = false })
+    val surface: FlutterView = object :
+        FlutterView(context, FlutterTextureView(context).apply { isOpaque = false }) {
+        // Android only opens a window with the keyboard up if its focused view says it takes text.
+        override fun onCheckIsTextEditor() = opensWithKeyboard
+
+        // Until Flutter has a text field, the keyboard would take another height for no text.
+        override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+            val connection = super.onCreateInputConnection(outAttrs)
+            if (connection != null || !opensWithKeyboard) return connection
+            outAttrs.inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            outAttrs.imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_FULLSCREEN
+            return BaseInputConnection(this, false)
+        }
+    }
     private val clipboard by lazy {
         requireNotNull(context.getSystemService(ClipboardManager::class.java))
     }

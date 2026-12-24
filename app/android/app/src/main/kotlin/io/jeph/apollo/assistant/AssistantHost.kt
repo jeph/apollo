@@ -16,6 +16,7 @@ import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.assistant.orb.AssistantOrb
 import io.jeph.apollo.overlay.ApolloApplication
+import io.jeph.apollo.overlay.openLink
 
 private const val CAPTURE_DEADLINE_MS = 3_000L
 
@@ -61,13 +62,9 @@ internal class AssistantHost(private val app: ApolloApplication) {
         bubble.look = null
     }
 
-    fun tapped() {
-        if (openings.open) send("tap", null)
-    }
-
     private fun render(look: AssistantLook) {
         orb.mood = look.mood
-        openSheet?.follow(look)
+        openSheet?.handover?.seat = look.seat
         bubble.look = look
     }
 
@@ -93,6 +90,9 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 render(call.assistantLook())
                 reply.success(null)
             }
+
+            "enter", "takeOver" ->
+                openSheet?.handover?.handle(call.method, reply) ?: reply.unavailable()
 
             "close" -> {
                 sheet?.hide()
@@ -135,7 +135,9 @@ internal class AssistantHost(private val app: ApolloApplication) {
 
     private fun openLink(uri: Uri, reply: MethodChannel.Result) {
         val sheet = openSheet ?: return reply.unavailable()
-        reply.success(sheet.launch(uri))
+        val opened = sheet.container.context.openLink(uri)
+        if (opened) sheet.hide()
+        reply.success(opened)
     }
 
     private fun openApp() {

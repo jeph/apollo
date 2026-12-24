@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/spoken_text.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
@@ -14,6 +16,7 @@ import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter/foundation.dart';
 
 enum AssistantProblem {
@@ -32,7 +35,7 @@ typedef _Frame = ({
   AssistantMood mood,
   bool dark,
   String? title,
-  AssistantOrb? orb,
+  OrbPlace? seat,
 });
 
 final class _Question {
@@ -46,7 +49,6 @@ final class _Question {
   final Set<String> earlierIds;
   bool readReplyAloud;
   bool started = false;
-  String unsentText = '';
 }
 
 final _queueCommand = RegExp(r'^\s*/queue\s');
@@ -60,6 +62,7 @@ final class AssistantController extends ChangeNotifier {
     required this._recorder,
     required this._preferences,
     required this._isPaired,
+    required this.shelf,
   }) {
     _chat = _createChat()..addListener(_scheduleUpdate);
     _screenRequests = _chat.screenRequests.listen((request) {
@@ -74,6 +77,7 @@ final class AssistantController extends ChangeNotifier {
   final VoiceRecorder _recorder;
   final AssistantPreferencesRepository _preferences;
   final bool Function() _isPaired;
+  final ChatShelf shelf;
   final _appRequests = StreamController<void>.broadcast(sync: true);
 
   StreamSubscription<AssistantEvent>? _events;
@@ -85,16 +89,20 @@ final class AssistantController extends ChangeNotifier {
   bool _isDisposed = false;
 
   bool _isOpen = false;
-  bool _isTyping = false;
+  int _openings = 0;
+  int _asked = 0;
+  AssistantPlace _place = AssistantPlace.chat;
   AssistantProblem? _problem;
+  bool _sendWhenQuiet = defaultAssistantPreferences.sendWhenQuiet;
   bool _readAloud = defaultAssistantPreferences.readAloud;
   String? _replyVoice = defaultAssistantPreferences.voice;
   bool _mayShowScreen = false;
   bool _hasScreenAccess = false;
   bool _mayOfferScreenAccess = false;
-  ({bool dark, AssistantOrb? orb})? _look;
+  ({bool dark, OrbPlace? seat})? _look;
   _Frame? _rendered;
 
+  /// Listening, speaking or, when neither, null.
   AssistantMood? _voice;
   int _voiceAttempt = 0;
   StreamSubscription<Object>? _speech;
@@ -102,14 +110,20 @@ final class AssistantController extends ChangeNotifier {
   StreamSubscription<ListenEvent>? _overReply;
   VoiceRecording? _recording;
   Timer? _recordingLimit;
-  String _heardText = '';
   SpokenReply? _spokenReply;
+
+  /// The draft that dictated words are added to.
+  String _typed = '';
+  bool _dictated = false;
+
+  /// Whether the words are sent once they are all heard. Null while listening
+  /// may go on until the user is quiet.
+  bool? _sendsWords;
 
   final _questions = <_Question>[];
   final _askedMessageIds = <String>{};
   bool _wasWorking = false;
   bool _isStopping = false;
-  Object? _seen;
 
   /// Replaced for every new chat. The old one is disposed.
   ChatController get chat => _chat;
@@ -119,11 +133,22 @@ final class AssistantController extends ChangeNotifier {
 
   bool get isOpen => _isOpen;
 
-  bool get isTyping => _isTyping;
+  /// Counts the openings, so that each one starts with a fresh sheet.
+  int get openings => _openings;
+
+  /// Counts the questions, however they were asked.
+  int get asked => _asked;
+
+  bool get isNewChat =>
+      _chat.activeConversationId == null && _chat.activeInboxCard == null;
+
+  /// What the sheet's card shows.
+  AssistantPlace get place => _place;
 
   bool get isRecording => _recording != null;
 
-  bool get canTalkOverReply => _overReply != null;
+  /// The user is done talking, but the last words are not heard yet.
+  bool get isFinishing => _sendsWords != null;
 
   AssistantProblem? get problem => _problem;
 
@@ -134,16 +159,13 @@ final class AssistantController extends ChangeNotifier {
       ? _chat.activeConversationId
       : null;
 
-  String get liveWords =>
-      _heardText.isEmpty ? _question?.unsentText ?? '' : _heardText;
-
   SpokenReply? get spokenReply => _spokenReply;
 
-  AssistantMood get mood {
-    if (_voice case final voice?) return voice;
-    if (_chat.activePrompt == null && _isWorking) return AssistantMood.working;
-    return _isUnread ? AssistantMood.unread : AssistantMood.resting;
-  }
+  AssistantMood get mood =>
+      _voice ??
+      (_chat.activePrompt == null && _isWorking
+          ? AssistantMood.working
+          : AssistantMood.resting);
 
   bool get needsConnection {
     final question = _question;
@@ -181,19 +203,6 @@ final class AssistantController extends ChangeNotifier {
         .firstOrNull;
   }
 
-  bool get _isUnread {
-    final id = _chat.activeConversationId;
-    return !_isOpen &&
-        id != null &&
-        _news != _seen &&
-        _chat.isConversationUnread(id);
-  }
-
-  Object? get _news =>
-      _chat.activePrompt?.promptId ??
-      _chat.activeFailedTurn ??
-      _chat.activeConversation?.latestMessageId;
-
   String? get _title => _chat.activeConversationId == null && _question == null
       ? null
       : resolveConversationDisplayTitle(_chat.activeConversation);
@@ -207,16 +216,26 @@ final class AssistantController extends ChangeNotifier {
     }
   }
 
-  void layout({required bool dark, required AssistantOrb? orb}) {
-    _look = (dark: dark, orb: orb);
+  void layout({required bool dark, required OrbPlace? seat}) {
+    _look = (dark: dark, seat: seat);
     _render();
   }
 
+  Future<AssistantEntrance?> enter() async {
+    try {
+      return await _platform.enter();
+    } on AssistantFailure {
+      return null;
+    }
+  }
+
+  Future<void> takeOver() => _request(_platform.takeOver);
+
+  /// Adds what the user says to the draft.
   Future<void> talk() async {
     _silence();
-    _isTyping = false;
     _problem = null;
-    _voice = AssistantMood.listening;
+    _startDictation();
     final attempt = _voiceAttempt;
     _changed();
     final recognition = await _recognition();
@@ -228,19 +247,41 @@ final class AssistantController extends ChangeNotifier {
     _speech = _input.listen().listen(_onListenEvent, onDone: _rest);
   }
 
-  void stopTalking() => _rest();
+  /// Stops listening. The words wait in the draft, but a recording is sent.
+  Future<void> finishTalking() async {
+    if (_recording case final recording?) {
+      _recording = null;
+      await _send(_ask(aloud: true), '', const [], recording: recording);
+    } else {
+      await _finishListening(send: false);
+    }
+  }
 
-  void startTyping() {
-    _silence();
-    _problem = null;
-    _isTyping = true;
-    _changed();
+  /// Stops listening and sends the draft with everything that was said.
+  Future<void> sendWords() => _finishListening(send: true);
+
+  void cancelRecording() => _rest();
+
+  /// Reports what the user made of the draft by hand.
+  void edited(String text) {
+    if (text.isEmpty) _dictated = false;
+    if (_voice == AssistantMood.listening) {
+      _rest();
+    } else if (_overReply != null) {
+      _stopListeningOverReply();
+    }
   }
 
   Future<bool> submit(
     String text, {
     List<OutgoingAttachment> attachments = const [],
-  }) => _send(_ask(aloud: false), text, attachments);
+  }) {
+    final aloud = _dictated;
+    _dictated = false;
+    return _send(_ask(aloud: aloud), text, attachments);
+  }
+
+  Future<void> stopWork() => _stop();
 
   Future<void> close() => _request(_platform.close);
 
@@ -262,13 +303,29 @@ final class AssistantController extends ChangeNotifier {
 
   void startNewChat() {
     _showChat(_createChat());
-    unawaited(talk());
+    _changed();
   }
 
-  void openConversation(String id) {
-    if (_chat.activeConversationId == id) return;
-    _showChat(_createChat()..openConversation(id));
+  void openConversation(String id, {int? messageId}) {
+    if (_chat.activeConversationId == id && messageId == null) {
+      showPlace(AssistantPlace.chat);
+      return;
+    }
+    _showChat(_createChat()..openConversation(id, messageId: messageId));
     _changed();
+  }
+
+  void openInboxCard(InboxCard card) {
+    if (card.conversationId case final id?) return openConversation(id);
+    _showChat(_createChat()..openInboxCard(card));
+    _changed();
+  }
+
+  void showPlace(AssistantPlace place) {
+    if (_place == place) return;
+    _silence();
+    _place = place;
+    _update();
   }
 
   Future<void> checkScreenAccess() async {
@@ -311,8 +368,6 @@ final class AssistantController extends ChangeNotifier {
         _isOpen = false;
         _problem = null;
         _rest();
-      case AssistantTapped():
-        if (_isOpen) tap();
       case AssistantDismissed():
         _forgetChat();
       case AssistantRequestedInApp():
@@ -320,15 +375,16 @@ final class AssistantController extends ChangeNotifier {
     }
   }
 
-  void _forgetChat() {
-    _showChat(_createChat());
-    _changed();
-  }
+  void _forgetChat() => startNewChat();
 
   void _open({required bool resume}) {
     if (!_isPaired()) {
       unawaited(openApp());
       return;
+    }
+    if (!_isOpen) {
+      _openings++;
+      shelf.reset();
     }
     _isOpen = true;
     _rendered = null;
@@ -338,7 +394,7 @@ final class AssistantController extends ChangeNotifier {
       startNewChat();
       return;
     }
-    _isTyping = _chat.page.draft.isNotEmpty;
+    _place = AssistantPlace.chat;
     _chat.setAtBottom(_chat.page, atBottom: true);
     _update();
   }
@@ -359,6 +415,7 @@ final class AssistantController extends ChangeNotifier {
 
   Future<void> _loadPreferences() async {
     final preferences = await _preferences.load();
+    _sendWhenQuiet = preferences.sendWhenQuiet;
     _readAloud = preferences.readAloud;
     _replyVoice = preferences.voice;
     await _readScreenAccess(_platform.state);
@@ -382,7 +439,6 @@ final class AssistantController extends ChangeNotifier {
     if (!_mayShowScreen ||
         _hasScreenAccess ||
         !_mayOfferScreenAccess ||
-        _isTyping ||
         _problem != null) {
       return;
     }
@@ -428,27 +484,14 @@ final class AssistantController extends ChangeNotifier {
     if (screenConversationId == null) throw ScreenCaptureFailure.denied;
   }
 
-  void tap() {
-    switch (mood) {
-      case AssistantMood.listening:
-        unawaited(_finishTalking());
-      case AssistantMood.working:
-        unawaited(_stop());
-      case AssistantMood.speaking ||
-          AssistantMood.resting ||
-          AssistantMood.unread:
-        unawaited(talk());
-    }
-  }
-
   void _showChat(ChatController next) {
     _silence();
-    _isTyping = false;
+    _dictated = false;
+    _place = AssistantPlace.chat;
     _problem = null;
     _questions.clear();
     _askedMessageIds.clear();
     _isStopping = false;
-    _seen = null;
     _wasWorking = next.isActiveConversationWorking;
     final previous = _chat..removeListener(_scheduleUpdate);
     unawaited(_delivery.whenComplete(previous.dispose));
@@ -459,6 +502,7 @@ final class AssistantController extends ChangeNotifier {
   void _silence() {
     _voiceAttempt++;
     _voice = null;
+    _sendsWords = null;
     unawaited(_speech?.cancel());
     _speech = null;
     unawaited(_overReply?.cancel());
@@ -466,7 +510,6 @@ final class AssistantController extends ChangeNotifier {
     unawaited(_recording?.cancel());
     _recording = null;
     _recordingLimit?.cancel();
-    _heardText = '';
     _spokenReply = null;
   }
 
@@ -494,11 +537,21 @@ final class AssistantController extends ChangeNotifier {
   void _onListenEvent(ListenEvent event) {
     switch (event) {
       case HeardPartial(:final text):
-        _heardText = text;
+        _dictate(text);
         _changed();
       case Heard(:final text):
-        unawaited(_send(_ask(aloud: true), text, const []));
+        _dictate(text);
+        if (_sendsWords ?? _sendWhenQuiet) {
+          _sendDraft();
+        } else {
+          _rest();
+        }
+      case ListenFailed() when _sendsWords ?? false:
+        _sendDraft();
       case ListenFailed(reason: ListenFailure.silence):
+        // Also how a spoken "stop" ends, which was a command and not a message.
+        _chat.page.fillDraft(_typed);
+        if (_typed.isEmpty) _dictated = false;
         _rest();
       case ListenFailed(reason: ListenFailure.permission):
         _fail(AssistantProblem.microphone);
@@ -509,6 +562,37 @@ final class AssistantController extends ChangeNotifier {
       ):
         _fail(AssistantProblem.speech);
     }
+  }
+
+  Future<void> _finishListening({required bool send}) async {
+    _sendsWords = send;
+    if (_speech != null) {
+      _changed();
+      await _input.finish();
+    } else if (send) {
+      _sendDraft();
+    } else {
+      _rest();
+    }
+  }
+
+  void _startDictation() {
+    _voice = AssistantMood.listening;
+    _typed = _chat.page.draft;
+  }
+
+  void _dictate(String words) {
+    _dictated = true;
+    final gap = _typed.isEmpty || _typed.trimRight() != _typed ? '' : ' ';
+    _chat.page.fillDraft('$_typed$gap$words');
+  }
+
+  void _sendDraft() {
+    final page = _chat.page;
+    final text = page.draft;
+    final files = page.draftAttachments;
+    page.fillDraft('', attachments: const []);
+    unawaited(submit(text, attachments: files));
   }
 
   Future<void> _record(int attempt) async {
@@ -539,16 +623,6 @@ final class AssistantController extends ChangeNotifier {
     }
   }
 
-  Future<void> _finishTalking() async {
-    final recording = _recording;
-    if (recording == null) {
-      await _input.finish();
-      return;
-    }
-    _recording = null;
-    await _send(_ask(aloud: true), '', const [], recording: recording);
-  }
-
   Future<OutgoingAttachment?> _save(VoiceRecording recording) async {
     try {
       return await recording.finish();
@@ -567,6 +641,7 @@ final class AssistantController extends ChangeNotifier {
       readReplyAloud: aloud,
     );
     _questions.add(question);
+    _asked++;
     return question;
   }
 
@@ -576,7 +651,6 @@ final class AssistantController extends ChangeNotifier {
     List<OutgoingAttachment> attachments, {
     VoiceRecording? recording,
   }) async {
-    if (question.readReplyAloud) question.unsentText = text;
     question.started = isSlashCommandText(text);
     _changed();
     final files = [...attachments];
@@ -591,7 +665,6 @@ final class AssistantController extends ChangeNotifier {
     });
     _delivery = delivery;
     final sent = await delivery;
-    question.unsentText = '';
     if (sent) {
       _forgetQuestionsBefore(question);
       _update();
@@ -601,9 +674,9 @@ final class AssistantController extends ChangeNotifier {
     final isLatest = _question == question;
     _questions.remove(question);
     if (isLatest && _voice == null) {
-      final wasSaved = recording == null || files.isNotEmpty;
-      _isTyping = wasSaved;
-      if (!wasSaved) _problem = AssistantProblem.speech;
+      final wasLost = recording != null && files.isEmpty;
+      if (wasLost) _problem = AssistantProblem.speech;
+      if (text.isNotEmpty) _dictated = question.readReplyAloud;
     }
     _update();
     return false;
@@ -655,9 +728,10 @@ final class AssistantController extends ChangeNotifier {
     String text,
     List<OutgoingAttachment> attachments,
   ) {
-    page
-      ..draft = [page.draft, text].where((part) => part.isNotEmpty).join('\n')
-      ..draftAttachments = [...page.draftAttachments, ...attachments];
+    page.fillDraft(
+      [page.draft, text].where((part) => part.isNotEmpty).join('\n'),
+      attachments: [...page.draftAttachments, ...attachments],
+    );
   }
 
   Future<void> _stop() async {
@@ -696,8 +770,7 @@ final class AssistantController extends ChangeNotifier {
     _updateScheduled = false;
     if (_isDisposed) return;
     _followTurn();
-    if (_isOpen) {
-      _seen = _news;
+    if (_isOpen && _place == AssistantPlace.chat) {
       _chat.markVisibleConversationRead();
     }
     if (_voice == AssistantMood.speaking && _chat.activePrompt != null) {
@@ -727,6 +800,7 @@ final class AssistantController extends ChangeNotifier {
     _questions.clear();
     if (!question.readReplyAloud ||
         !_isOpen ||
+        _place != AssistantPlace.chat ||
         !_readAloud ||
         _voice != null ||
         _chat.activePrompt != null) {
@@ -739,7 +813,7 @@ final class AssistantController extends ChangeNotifier {
     _speech = _output
         .speak(text, voice: _replyVoice)
         .listen(_onSpeakEvent, onDone: _rest);
-    if (!_canTalkOver || _isTyping) return;
+    if (!_canTalkOver || _chat.page.draft.isNotEmpty) return;
     _overReply = _input
         .listen(overReply: true)
         .listen(_onOverReplyEvent, onDone: _stopListeningOverReply);
@@ -751,7 +825,7 @@ final class AssistantController extends ChangeNotifier {
     _overReply = null;
     _silence();
     _problem = null;
-    _voice = AssistantMood.listening;
+    _startDictation();
     _speech = listening
       ?..onData(_onListenEvent)
       ..onDone(_rest);
@@ -759,6 +833,7 @@ final class AssistantController extends ChangeNotifier {
   }
 
   void _stopListeningOverReply() {
+    unawaited(_overReply?.cancel());
     _overReply = null;
     _changed();
   }
@@ -812,12 +887,7 @@ final class AssistantController extends ChangeNotifier {
   void _render() {
     final look = _look;
     if (look == null) return;
-    final frame = (
-      mood: mood,
-      dark: look.dark,
-      title: _title,
-      orb: _isTyping ? null : look.orb,
-    );
+    final frame = (mood: mood, dark: look.dark, title: _title, seat: look.seat);
     if (frame == _rendered) return;
     _rendered = frame;
     unawaited(_showFrame(frame));
@@ -829,7 +899,7 @@ final class AssistantController extends ChangeNotifier {
         mood: frame.mood,
         dark: frame.dark,
         title: frame.title,
-        orb: frame.orb,
+        seat: frame.seat,
       );
     } on AssistantFailure {
       _rendered = null;

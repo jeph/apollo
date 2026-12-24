@@ -16,6 +16,7 @@ import io.jeph.apollo.attachments.StoragePermission
 internal const val MICROPHONE = "microphone"
 internal const val SCREENSHOT = "screenshot"
 internal const val STORAGE = "storage"
+internal const val FILE_PICKER = "filePicker"
 internal const val BUBBLE_ACTION_TIMEOUT_MS = 5_000L
 
 internal class BubbleAction(
@@ -94,7 +95,8 @@ class BubbleActionActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        action = (application as ApolloApplication).bubbleWindow?.pendingAction
+        val app = application as ApolloApplication
+        action = app.bubbleWindow?.pendingAction ?: app.assistant.sheet?.picker?.action
         if (action == null) {
             finishAndRemoveTask()
             return

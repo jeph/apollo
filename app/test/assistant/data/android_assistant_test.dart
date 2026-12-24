@@ -81,54 +81,66 @@ void main() {
       });
     }
 
-    test(
-      'should send the orb geometry and chat title when rendering',
-      () async {
-        answer(() => null);
-
-        await assistant.render(
-          mood: AssistantMood.speaking,
-          dark: true,
-          title: 'Trip',
-          orb: (centerX: 540, centerY: 900.5, diameter: 320),
-        );
-
-        expect(calls, [
-          isMethodCall(
-            'render',
-            arguments: {
-              'mood': 'speaking',
-              'dark': true,
-              'title': 'Trip',
-              'orb': {'centerX': 540.0, 'centerY': 900.5, 'diameter': 320.0},
-            },
-          ),
-        ]);
-      },
-    );
-
-    test('should send null for a hidden orb and a missing chat', () async {
+    test('should send the place of the bubble and the chat title', () async {
       answer(() => null);
 
       await assistant.render(
-        mood: AssistantMood.unread,
-        dark: false,
-        title: null,
-        orb: null,
+        mood: AssistantMood.speaking,
+        dark: true,
+        title: 'Trip',
+        seat: (centerX: 540, centerY: 900.5, diameter: 320),
       );
 
       expect(calls, [
         isMethodCall(
           'render',
           arguments: {
-            'mood': 'unread',
-            'dark': false,
-            'title': null,
-            'orb': null,
+            'mood': 'speaking',
+            'dark': true,
+            'title': 'Trip',
+            'seat': {'centerX': 540.0, 'centerY': 900.5, 'diameter': 320.0},
           },
         ),
       ]);
     });
+
+    test('should send null for a hidden bubble and a missing chat', () async {
+      answer(() => null);
+
+      await assistant.render(
+        mood: AssistantMood.resting,
+        dark: false,
+        title: null,
+        seat: null,
+      );
+
+      expect(calls, [
+        isMethodCall(
+          'render',
+          arguments: {
+            'mood': 'resting',
+            'dark': false,
+            'title': null,
+            'seat': null,
+          },
+        ),
+      ]);
+    });
+
+    for (final (reported, from) in [
+      (null, null),
+      (
+        {'centerX': 1030.0, 'centerY': 900.5, 'diameter': 157.5},
+        (centerX: 1030.0, centerY: 900.5, diameter: 157.5),
+      ),
+    ]) {
+      test('should start the opening of the sheet from $from', () async {
+        answer(() => {'bubble': 3, 'from': reported});
+
+        expect(await assistant.enter(), (bubble: 3, from: from));
+        expect(calls, [isMethodCall('enter', arguments: null)]);
+      });
+    }
 
     test('should ask Android to close the sheet and open the app', () async {
       answer(() => null);
@@ -238,13 +250,11 @@ void main() {
 
     test('should deliver sheet events in order', () async {
       await send('opened', {'resume': true, 'open': true});
-      await send('tap');
       await send('closed');
       await send('dismissed');
 
       expect(events, const [
         AssistantOpened(resume: true),
-        AssistantTapped(),
         AssistantClosed(),
         AssistantDismissed(),
       ]);

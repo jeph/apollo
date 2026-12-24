@@ -4,14 +4,20 @@ import 'dart:math' as math;
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/presentation/assistant_all_chats.dart';
+import 'package:apollo/assistant/presentation/assistant_card_content.dart';
+import 'package:apollo/assistant/presentation/assistant_chat_row.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_row_circle.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet_controls.dart';
+import 'package:apollo/assistant/presentation/living_bubble.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
-import 'package:apollo/chat/presentation/chat_composer.dart';
+import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
-import 'package:apollo/chat/presentation/shared_content_destination_selector.dart';
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AssistantSheet extends StatefulWidget {
@@ -25,61 +31,177 @@ class AssistantSheet extends StatefulWidget {
 }
 
 class _AssistantSheetState extends State<AssistantSheet>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const _margin = 8.0;
+  static const _rowGap = 5.0;
   static const _closingVelocity = 700.0;
   static const _closingPosition = 0.6;
+  static const _drag = 0.135;
   static const _slide = Duration(milliseconds: 280);
+  static const _flightTime = Duration(milliseconds: 500);
+  static const _minCardHeight = 120.0;
+  static const _maxControlsShare = 0.6;
 
-  final GlobalKey _card = GlobalKey();
+  // How long the sheet waits for the keyboard, so that both move as one.
+  static const _keyboardWait = Duration(milliseconds: 250);
+
+  final GlobalKey _moving = GlobalKey();
   final GlobalKey _seat = GlobalKey();
-  final ResizeKeys _resizeKeys = (
-    banner: GlobalKey(),
-    thread: GlobalKey(),
-    panel: GlobalKey(),
-  );
+  FocusNode _focus = FocusNode();
   late final _position = AnimationController(vsync: this);
-  bool _covered = false;
+  late final _flight = AnimationController(vsync: this, duration: _flightTime);
+  late ChatController _chat = _controller.chat;
+  late int _asked = _controller.asked;
+  AssistantEntrance? _entrance;
+  Timer? _waitingForKeyboard;
+  double _keyboardBefore = 0;
+  double _reportedSlide = 0;
+
+  /// Where the bubble waits for Android once the user has let go of the sheet.
+  double? _pinnedSlide;
 
   AssistantController get _controller => widget.controller;
+
+  bool get _isNewChat =>
+      _controller.place == AssistantPlace.chat && _controller.isNewChat;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((time) {
-      if (!mounted) return;
-      unawaited(_slideTo(1));
-      _reportSeat(time);
-    });
+    WidgetsBinding.instance
+      ..addObserver(this)
+      ..addPostFrameCallback(_reportSeat);
+    _controller.addListener(_followController);
+    unawaited(_enter());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller.removeListener(_followController);
+    _waitingForKeyboard?.cancel();
+    _focus.dispose();
     _position.dispose();
+    _flight.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (_waitingForKeyboard == null || _keyboard == _keyboardBefore) return;
+    _stopWaiting();
+  }
+
+  double get _keyboard => View.of(context).viewInsets.bottom;
+
+  Future<void> _enter() async {
+    final entrance = await _controller.enter();
+    if (!mounted) return;
+    setState(() => _entrance = entrance);
+    await WidgetsBinding.instance.endOfFrame;
+    await _controller.takeOver();
+    if (!mounted) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _flight.value = 1;
+    } else {
+      _flight.forward();
+    }
+    // Not earlier, because the keyboard would cover the waiting bubble.
+    if (_isNewChat) _focus.requestFocus();
+    if (_isNewChat && _keyboard == 0) {
+      _waitForKeyboard();
+    } else {
+      _slideIn();
+    }
+  }
+
+  void _waitForKeyboard() {
+    _waitingForKeyboard?.cancel();
+    _keyboardBefore = _keyboard;
+    setState(() => _waitingForKeyboard = Timer(_keyboardWait, _stopWaiting));
+  }
+
+  void _stopWaiting() {
+    _waitingForKeyboard?.cancel();
+    setState(() => _waitingForKeyboard = null);
+    if (_position.value == 0) _slideIn();
+  }
+
+  void _slideIn() {
+    unawaited(_slideTo(1));
+  }
+
+  void _followController() {
+    if (_pinnedSlide != null && _controller.isOpen) {
+      _pinnedSlide = null;
+      _slideIn();
+    }
+    final switched = _chat != _controller.chat;
+    final asked = _asked != _controller.asked;
+    final wasTyping = _focus.hasFocus && _keyboard > 0;
+    _chat = _controller.chat;
+    _asked = _controller.asked;
+    if (switched) _replaceFocus();
+    if (switched && _isNewChat) {
+      _focus.requestFocus();
+      if (_keyboard == 0) _waitForKeyboard();
+    } else if (switched || asked || _controller.place != AssistantPlace.chat) {
+      if (wasTyping) _waitForKeyboard();
+      _focus.unfocus();
+    }
+  }
+
+  /// Gives the text field of another chat its own focus. It would not hear of a
+  /// focus that was there before it.
+  void _replaceFocus() {
+    final previous = _focus;
+    setState(() => _focus = FocusNode());
+    WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
   }
 
   // Runs after every frame, because the sheet can move without a rebuild.
   void _reportSeat(Duration _) {
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback(_reportSeat);
+    if (_pinnedSlide != null) return;
+    _reportedSlide = _remainingSlide;
     _controller.layout(
       dark: Theme.of(context).brightness == Brightness.dark,
-      orb: _covered ? null : _seatPlace(),
+      seat: _seatPlace(),
     );
   }
 
-  AssistantOrb? _seatPlace() {
+  OrbPlace? _seatPlace() {
     final seat = _seat.currentContext?.findRenderObject() as RenderBox?;
     if (seat == null) return null;
+    final center = seat.localToGlobal(seat.size.center(Offset.zero));
     final ratio = View.of(context).devicePixelRatio;
-    final center = seat.localToGlobal(seat.size.center(Offset.zero)) * ratio;
     return (
-      centerX: center.dx,
-      centerY: center.dy,
+      centerX: center.dx * ratio,
+      centerY: center.dy * ratio,
       diameter: seat.size.width * ratio,
     );
   }
+
+  OrbPlace? get _origin {
+    final from = _entrance?.from;
+    if (from == null) return null;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    return (
+      centerX: from.centerX / ratio,
+      centerY: from.centerY / ratio,
+      diameter: from.diameter / ratio,
+    );
+  }
+
+  double get _remainingSlide => _slideDistance * (1 - _position.value);
+
+  // All the way down, below the edge of the screen.
+  double get _slideDistance =>
+      _moving.currentContext!.size!.height + _spaceBelow(context);
+
+  static double _spaceBelow(BuildContext context) =>
+      MediaQuery.viewPaddingOf(context).bottom + _margin;
 
   TickerFuture _slideTo(double position) => _position.animateTo(
     position,
@@ -89,9 +211,8 @@ class _AssistantSheetState extends State<AssistantSheet>
 
   void _close() => unawaited(_controller.close());
 
-  void _drag(DragUpdateDetails details) {
-    _position.value -=
-        details.primaryDelta! / _card.currentContext!.size!.height;
+  void _followDrag(DragUpdateDetails details) {
+    _position.value -= details.primaryDelta! / _slideDistance;
   }
 
   void _endDrag(DragEndDetails details) {
@@ -99,38 +220,26 @@ class _AssistantSheetState extends State<AssistantSheet>
     final closes =
         velocity > _closingVelocity ||
         (velocity > -_closingVelocity && _position.value < _closingPosition);
-    if (!closes) {
-      unawaited(_slideTo(1));
-      return;
-    }
-    unawaited(_slideTo(0).then((_) => _controller.close()));
-  }
-
-  Future<void> _chooseChat() async {
-    final id = await pickConversation(
-      context,
-      _controller.chat,
-      title: 'Chats',
-    );
-    if (id == null || !mounted) return;
-    if (id.isEmpty) {
-      _controller.startNewChat();
+    if (closes) {
+      _pinnedSlide = _reportedSlide;
+      final speed = velocity / _slideDistance;
+      _position.animateWith(FrictionSimulation(_drag, _position.value, -speed));
+      _close();
     } else {
-      _controller.openConversation(id);
+      unawaited(_slideTo(1));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    _covered = ModalRoute.isCurrentOf(context) == false;
     final media = MediaQuery.of(context);
     final safe = media.viewPadding;
     final keyboard = media.viewInsets.bottom;
     final bottom = math.max(keyboard, safe.bottom) + _margin;
-    final width = media.size.width - safe.horizontal - 2 * _margin;
-    final height = math.max<double>(
-      0,
-      media.size.height - safe.top - _margin - bottom,
+    final spaceBelow = _spaceBelow(context);
+    final size = Size(
+      media.size.width - safe.horizontal - 2 * _margin,
+      math.max(0, media.size.height - safe.top - _margin - bottom),
     );
     return PopScope<void>(
       canPop: false,
@@ -150,17 +259,35 @@ class _AssistantSheetState extends State<AssistantSheet>
               left: safe.left + _margin,
               right: safe.right + _margin,
               bottom: bottom,
-              child: _buildMovingCard(
-                media,
-                Size(width, height),
-                keyboardOpen: keyboard > 0,
+              child: AnimatedBuilder(
+                animation: _position,
+                builder: (_, child) => Transform.translate(
+                  offset: Offset(0, spaceBelow * (1 - _position.value)),
+                  child: FractionalTranslation(
+                    translation: Offset(0, 1 - _position.value),
+                    child: child,
+                  ),
+                ),
+                child: MediaQuery(
+                  data: media.copyWith(
+                    size: size,
+                    padding: EdgeInsets.zero,
+                    viewInsets: EdgeInsets.zero,
+                    viewPadding: EdgeInsets.zero,
+                  ),
+                  child: ListenableBuilder(
+                    listenable: _controller,
+                    builder: (_, _) =>
+                        _buildSheet(size, keyboardOpen: keyboard > 0),
+                  ),
+                ),
               ),
             ),
             Positioned(
               left: safe.left,
               right: safe.right,
               top: safe.top,
-              bottom: bottom + AssistantSheetControls.voiceHeight,
+              bottom: bottom + AssistantSheetControls.height,
               child: const _Notices(),
             ),
           ],
@@ -169,40 +296,57 @@ class _AssistantSheetState extends State<AssistantSheet>
     );
   }
 
-  Widget _buildMovingCard(
-    MediaQueryData media,
-    Size maxSize, {
-    required bool keyboardOpen,
-  }) => AnimatedBuilder(
-    animation: _position,
-    builder: (_, child) => FractionalTranslation(
-      translation: Offset(0, 1.1 * (1 - _position.value)),
-      child: child,
-    ),
-    child: MediaQuery(
-      data: media.copyWith(
-        size: maxSize,
-        padding: EdgeInsets.zero,
-        viewInsets: EdgeInsets.zero,
-        viewPadding: EdgeInsets.zero,
+  Widget _buildSheet(Size maxSize, {required bool keyboardOpen}) {
+    const rowHeight = AssistantChatRow.height + _rowGap;
+    final showsRow = maxSize.height >= rowHeight + _minCardHeight;
+    final cardHeight = maxSize.height - (showsRow ? rowHeight : 0);
+    return GestureDetector(
+      key: _moving,
+      excludeFromSemantics: true,
+      onVerticalDragUpdate: _followDrag,
+      onVerticalDragEnd: _endDrag,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showsRow)
+            Padding(
+              padding: const EdgeInsets.only(bottom: _rowGap),
+              child: AssistantChatRow(
+                chat: _controller.chat,
+                shelf: _controller.shelf,
+                bubble: BubbleFlight(
+                  key: _seat,
+                  flight: _flight,
+                  from: _origin,
+                  slide: _position,
+                  slideDistance: () => _remainingSlide,
+                  pinnedAt: () => _pinnedSlide,
+                  child: LivingBubble(
+                    texture: _entrance?.bubble,
+                    diameter: AssistantRowCircle.size,
+                  ),
+                ),
+                place: _controller.place,
+                onNewChat: _controller.startNewChat,
+                onOpenChat: _controller.openConversation,
+                onOpenAll: () => _controller.showPlace(AssistantPlace.allChats),
+              ),
+            ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: cardHeight),
+            child: _buildCard(cardHeight, keyboardOpen: keyboardOpen),
+          ),
+        ],
       ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints.loose(maxSize),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onVerticalDragUpdate: _drag,
-          onVerticalDragEnd: _endDrag,
-          child: _buildCard(keyboardOpen: keyboardOpen),
-        ),
-      ),
-    ),
-  );
+    );
+  }
 
-  Widget _buildCard({required bool keyboardOpen}) {
-    const radius = BorderRadius.all(Radius.circular(32));
+  Widget _buildCard(double maxHeight, {required bool keyboardOpen}) {
+    const radius = BorderRadius.all(Radius.circular(36));
+    final chat = _controller.chat;
+    final place = _controller.place;
     return DecoratedBox(
-      key: _card,
       decoration: const BoxDecoration(
         borderRadius: radius,
         boxShadow: [
@@ -222,39 +366,68 @@ class _AssistantSheetState extends State<AssistantSheet>
         color: context.apolloColors.bg,
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
-        child: ListenableBuilder(
-          listenable: _controller,
-          builder: (context, _) {
-            final chat = _controller.chat;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Header(
-                  conversation: chat.activeConversation,
-                  onChooseChat: _chooseChat,
-                  onOpenApp: widget.onOpenApp,
-                ),
-                Flexible(
-                  child: ChatDraftScope(
-                    key: ObjectKey(chat.page),
-                    page: chat.page,
-                    child: ConversationScreen.fromController(
-                      controller: chat,
-                      onOpenMenu: null,
-                      spokenReply: _controller.spokenReply,
-                      resizeKeys: _resizeKeys,
-                      controls: AssistantSheetControls(
-                        controller: _controller,
-                        seatKey: _seat,
-                        keyboardOpen: keyboardOpen,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: AssistantCardContent(
+                id: (chat, place),
+                holdsHeight: _waitingForKeyboard != null,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!_isNewChat)
+                      _Header(
+                        title: switch (place) {
+                          AssistantPlace.chat => null,
+                          AssistantPlace.allChats => 'All chats',
+                          AssistantPlace.inbox => 'Inbox',
+                        },
+                        conversation: chat.activeConversation,
+                        onOpenApp: widget.onOpenApp,
+                        onClose: _close,
                       ),
+                    Flexible(
+                      child: place == AssistantPlace.chat
+                          ? ConversationScreen.fromController(
+                              controller: chat,
+                              onOpenMenu: null,
+                              hugsMessages: true,
+                              spokenReply: _controller.spokenReply,
+                            )
+                          : AssistantAllChats(
+                              chat: chat,
+                              place: place,
+                              onOpenChat: _controller.openConversation,
+                              onOpenCard: _controller.openInboxCard,
+                              onOpenInbox: () =>
+                                  _controller.showPlace(AssistantPlace.inbox),
+                              onNewChat: _controller.startNewChat,
+                            ),
                     ),
+                  ],
+                ),
+              ),
+            ),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.min(
+                  maxHeight,
+                  math.max(
+                    AssistantSheetControls.height,
+                    maxHeight * _maxControlsShare,
                   ),
                 ),
-              ],
-            );
-          },
+              ),
+              child: AssistantSheetControls(
+                controller: _controller,
+                focus: _focus,
+                keyboardOpen: keyboardOpen,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -263,36 +436,53 @@ class _AssistantSheetState extends State<AssistantSheet>
 
 class _Header extends StatelessWidget {
   const new({
+    required this.title,
     required this.conversation,
-    required this.onChooseChat,
     required this.onOpenApp,
+    required this.onClose,
   });
 
+  /// Null for the title of the [conversation].
+  final String? title;
   final Conversation? conversation;
-  final VoidCallback onChooseChat;
   final VoidCallback onOpenApp;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    final style = ApolloTypography.barTitle(colors);
+    final title = this.title;
+    final conversation = this.conversation;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 10, 4),
+      padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
       child: Row(
         children: [
           Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _TitleButton(
-                conversation: conversation,
-                onPressed: onChooseChat,
-              ),
+            child: Semantics(
+              header: true,
+              child: title == null && conversation != null
+                  ? ConversationPreview.title(conversation, style: style)
+                  : Text(
+                      title ?? 'New chat',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
             ),
           ),
+          const SizedBox(width: 8),
           ApolloRoundIconButton(
             tooltip: 'Open in Apollo',
             transparent: true,
             onPressed: onOpenApp,
             icon: Icon(Icons.open_in_full_rounded, color: colors.ink2),
+          ),
+          ApolloRoundIconButton(
+            tooltip: 'Close',
+            transparent: true,
+            onPressed: onClose,
+            icon: Icon(Icons.remove_rounded, color: colors.ink2),
           ),
         ],
       ),
@@ -300,53 +490,7 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _TitleButton extends StatelessWidget {
-  const new({required this.conversation, required this.onPressed});
-
-  final Conversation? conversation;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    final style = ApolloTypography.barTitle(colors);
-    return Semantics(
-      button: true,
-      hint: 'Choose a chat',
-      child: ApolloInkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 6,
-            children: [
-              Flexible(
-                child: switch (conversation) {
-                  final chat? => ConversationPreview.title(chat, style: style),
-                  null => Text(
-                    'New chat',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: style,
-                  ),
-                },
-              ),
-              Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: 18,
-                color: colors.ink2,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Shows snack bars above the orb, which Android draws over Flutter.
+/// Shows snack bars above the text field.
 class _Notices extends StatelessWidget {
   const new();
 

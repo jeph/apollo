@@ -113,12 +113,12 @@ Needs Android 12 or later.
 2. Tap **Allow** for the microphone and screen access.
 3. Tap **Download** if your language is not ready. Speech then works without the internet. On phones without on-device speech recognition, Apollo sends a voice message for Hermes to transcribe.
 
-Hold the power button, or swipe up from a bottom corner, and ask. If the power button still opens the power menu, change it in Android under **Settings → System → Gestures**. The name varies by phone.
+Hold the power button, or swipe up from a bottom corner, and ask Apollo. If the power button still opens the power menu, change it in Android under **Settings → System → Gestures**. The name varies by phone.
 
-- Apollo sends your message when you pause. Tap the bubble to send it sooner, or tap the keyboard to type.
-- Replies appear as text. To also hear them when you asked by voice, turn on **Read replies aloud** in **Settings → Assistant**, and pick who reads them under **Voice**. Tap the bubble to interrupt. Some phones also let you talk over it.
+- The assistant opens with the keyboard up. To talk instead, tap the microphone. Your words wait in the text field until you tap the arrow, which also works while you talk. **Send when I stop talking** in **Settings → Assistant** sends them for you.
+- The row above the assistant has your recent chats. Apollo's bubble in it starts a new chat, and the last button opens all chats and the Inbox. To take a chat out of the row, hold it and drag it onto the X.
+- Replies appear as text. To also hear them when you asked by voice, turn on **Read replies aloud** in **Settings → Assistant**, and pick who reads them under **Voice**. Tap the microphone to interrupt. Some phones also let you talk over it.
 - Hermes can look at the app under Apollo when a question needs it, only while the assistant is open or its bubble floats while Hermes works on what you asked. The chat shows each look, and tapping it opens the picture. The picture goes to your model provider and stays in the chat. Turn off **Hermes can see my screen** in **Settings → Assistant** to prevent this.
-- Close the assistant and the chat floats at the edge of the screen. Tap it to return.
 
 ### Follow up while Hermes is working
 

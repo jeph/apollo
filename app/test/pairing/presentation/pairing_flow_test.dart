@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/config/domain/app_config.dart';
@@ -164,6 +165,7 @@ void main() {
         recorder: FakeVoiceRecorder(),
         preferences: MemoryAssistantPreferencesRepository(),
         isPaired: () => pairing.state is PairingReady,
+        shelf: await ChatShelf.load(MemoryRemovedChatsRepository()),
       );
       addTearDown(assistant.dispose);
       await assistant.initialize();

@@ -1,6 +1,8 @@
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -49,8 +51,9 @@ void main() {
       input: FakeSpeechInput(),
       output: FakeSpeechOutput(),
       recorder: FakeVoiceRecorder(),
-      preferences: MemoryAssistantPreferencesRepository(readingAloud),
+      preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
+      shelf: await ChatShelf.load(MemoryRemovedChatsRepository()),
     );
     await assistant.initialize();
   });
@@ -61,8 +64,10 @@ void main() {
     await stack.dispose();
   });
 
-  Future<void> settle(WidgetTester tester) =>
-      settleLiveStreams(tester, settleAnimations: false);
+  Future<void> settle(WidgetTester tester) async {
+    await settleLiveStreams(tester, settleAnimations: false);
+    await tester.pump(const Duration(milliseconds: 600));
+  }
 
   Future<void> launch(WidgetTester tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -159,21 +164,15 @@ void main() {
       expect(find.text('Half a thought'), findsOneWidget);
     });
 
-    testWidgets('should start each gesture without leftover pages', (
-      tester,
-    ) async {
+    testWidgets('should start each opening with a new sheet', (tester) async {
       await launch(tester);
       await openSheet(tester);
-      await tester.tap(
-        find.descendant(of: sheet, matching: find.text('New chat')),
-      );
-      await settle(tester);
-      expect(find.byType(BottomSheet), findsOneWidget);
+      final first = tester.state(sheet);
+      await closeSheet(tester);
 
-      await openSheet(tester);
+      await openSheet(tester, resume: true);
 
-      expect(find.byType(BottomSheet), findsNothing);
-      expect(sheet, findsOneWidget);
+      expect(tester.state(sheet), isNot(first));
     });
 
     testWidgets('should be closed by back instead of the app changing page', (
@@ -204,6 +203,21 @@ void main() {
       expect(stack.controller.activeConversationId, 'trip');
       expect(stack.controller.page.draft, 'And the way back?');
       expect(assistant.chat.page.draft, isEmpty);
+    });
+
+    testWidgets('should not show the page it was opened over', (tester) async {
+      await launch(tester);
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(MaterialPageRoute<void>(builder: (_) => const Placeholder()));
+      await tester.pumpAndSettle();
+
+      platform.emit(const AssistantOpened(resume: false));
+      await tester.pump();
+
+      expect(find.byType(Placeholder), findsNothing);
+      expect(sheet, findsOne);
+      await tester.pumpAndSettle();
     });
 
     testWidgets('should start a new chat in the app when used there', (
@@ -241,6 +255,18 @@ void main() {
       await closeSheet(tester);
       expect(stack.gatewayClient.visibleConversation, 'ferry');
       expect(stack.gatewayClient.screenConversation, isNull);
+    });
+
+    testWidgets('should not be the open chat while a list covers it', (
+      tester,
+    ) async {
+      await launch(tester);
+      await openTrip(tester);
+
+      assistant.showPlace(AssistantPlace.allChats);
+      await settle(tester);
+
+      expect(stack.gatewayClient.visibleConversation, isNull);
     });
 
     testWidgets('should leave with the sheet that closes in the background', (

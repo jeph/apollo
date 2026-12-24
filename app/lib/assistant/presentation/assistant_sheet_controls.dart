@@ -4,206 +4,137 @@ import 'dart:math' as math;
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/chat/presentation/smooth_height.dart';
 import 'package:material_ui/material_ui.dart';
 
-class AssistantSheetControls extends StatelessWidget {
+/// The text field, and what can be in its place or above it.
+class AssistantSheetControls extends StatefulWidget {
   const new({
     required this.controller,
-    required this.seatKey,
+    required this.focus,
     required this.keyboardOpen,
     super.key,
   });
 
-  static const voiceHeight = 142.0;
-  static const _rowHeight = 104.0;
-  static const _seatSize = 84.0;
-  static const _detailsHeightShare = 0.4;
+  /// Its height while it holds a single line of text.
+  static const height = 68.0;
 
   final AssistantController controller;
-  final GlobalKey seatKey;
+  final FocusNode focus;
   final bool keyboardOpen;
 
   @override
+  State<AssistantSheetControls> createState() => _AssistantSheetControlsState();
+}
+
+class _AssistantSheetControlsState extends State<AssistantSheetControls> {
+  static const _padding = EdgeInsets.all(8);
+
+  AssistantController get _controller => widget.controller;
+
+  /// Not while a list is open, or the user types an answer into the prompt
+  /// above.
+  bool get _showsComposer =>
+      _controller.place == AssistantPlace.chat &&
+      !(widget.keyboardOpen &&
+          _controller.chat.activePrompt != null &&
+          !widget.focus.hasFocus);
+
+  @override
   Widget build(BuildContext context) {
-    final chat = controller.chat;
-    final hasPrompt = chat.activePrompt != null;
-    if (hasPrompt && (controller.isTyping || keyboardOpen)) {
-      return const SizedBox.shrink();
-    }
-    return controller.isTyping ? _composer() : _voice(context);
+    final problem = _controller.problem;
+    final recording = _controller.isRecording;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SmoothHeight(
+          alignment: Alignment.topCenter,
+          child: problem == null
+              ? const SizedBox(width: double.infinity)
+              : _ProblemLine(
+                  key: ValueKey(problem),
+                  problem: problem,
+                  onResolve: _controller.resolveProblem,
+                ),
+        ),
+        Flexible(
+          child: SmoothHeight(
+            alignment: Alignment.bottomCenter,
+            child: Stack(
+              children: [
+                // Stays focused, so that the keyboard stays where it is.
+                ListenableBuilder(
+                  listenable: widget.focus,
+                  builder: (_, child) => Visibility(
+                    visible: !recording && _showsComposer,
+                    maintainState: true,
+                    maintainFocusability: true,
+                    child: child!,
+                  ),
+                  child: _composer(),
+                ),
+                if (recording)
+                  Padding(
+                    padding: _padding,
+                    child: _RecordingBar(
+                      onCancel: _controller.cancelRecording,
+                      onSend: () => unawaited(_controller.finishTalking()),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _composer() {
-    final chat = controller.chat;
-    return ChatComposer(
-      autofocus: true,
-      placeholder: 'Message Hermes',
-      connectionSnapshot: chat.connectionSnapshot,
-      slashCommands: chat.slashCommands,
-      errorText: chat.composerError,
-      pendingMessages: chat.activePendingMessages,
-      onTakeQueuedMessage: chat.takeQueuedMessage,
-      isWorking: chat.isActiveConversationWorking,
-      isStopping: chat.isActiveConversationStopping,
-      onStop: () async => controller.tap(),
-      onTalk: () => unawaited(controller.talk()),
-      onSubmit: controller.submit,
-    );
-  }
-
-  Widget _voice(BuildContext context) {
-    final colors = context.apolloColors;
-    final recording = controller.isRecording;
-    final listening = controller.mood == AssistantMood.listening && !recording;
-    final problem = controller.problem;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Flexible(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight:
-                    MediaQuery.sizeOf(context).height * _detailsHeightShare,
-              ),
-              child: SingleChildScrollView(
-                primary: false,
-                reverse: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (problem != null)
-                      _ProblemLine(
-                        key: ValueKey(problem),
-                        problem: problem,
-                        onResolve: controller.resolveProblem,
-                      ),
-                    if (recording)
-                      const _LargeText(child: _RecordingTime())
-                    else if (listening || controller.liveWords.isNotEmpty)
-                      _LargeText(
-                        child: _LiveWords(
-                          words: controller.liveWords,
-                          showCaret: listening,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+    final chat = _controller.chat;
+    final listening = _controller.mood == AssistantMood.listening;
+    return ChatDraftScope(
+      key: ObjectKey(chat.page),
+      page: chat.page,
+      composerFocus: widget.focus,
+      child: ChatComposer(
+        padding: _padding,
+        placeholder: listening
+            ? 'Listening'
+            : _controller.isNewChat
+            ? 'Ask Apollo'
+            : 'Ask a follow-up',
+        connectionSnapshot: chat.connectionSnapshot,
+        slashCommands: chat.slashCommands,
+        errorText: chat.composerError,
+        pendingMessages: chat.activePendingMessages,
+        onTakeQueuedMessage: chat.takeQueuedMessage,
+        isWorking: chat.isActiveConversationWorking,
+        isStopping: chat.isActiveConversationStopping,
+        onStop: _controller.stopWork,
+        talk: (
+          label: switch (_controller.mood) {
+            AssistantMood.listening => 'Stop listening',
+            AssistantMood.speaking => 'Interrupt',
+            AssistantMood.resting || AssistantMood.working => 'Talk',
+          },
+          active: listening && !_controller.isFinishing,
+          onPressed: () => unawaited(
+            listening ? _controller.finishTalking() : _controller.talk(),
           ),
-          if (recording)
-            _RecordingBar(
-              onCancel: controller.stopTalking,
-              onSend: controller.tap,
-            )
-          else
-            SizedBox(height: _rowHeight, child: _orbRow(colors)),
-          Padding(
-            padding: EdgeInsets.only(top: recording ? 12 : 0),
-            child: Text(
-              recording ? 'Hermes will transcribe this' : _hint,
-              textAlign: TextAlign.center,
-              style: ApolloTypography.caption(colors)
-                  .copyWith(fontSize: 13, height: 20 / 13, color: colors.ink2),
-            ),
-          ),
-        ],
+          onSend: listening ? _controller.sendWords : null,
+        ),
+        onEdited: _controller.edited,
+        onSubmit: _controller.submit,
       ),
     );
   }
-
-  Widget _orbRow(ApolloColors colors) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-      ApolloRoundIconButton(
-        tooltip: 'Type instead',
-        transparent: true,
-        onPressed: controller.startTyping,
-        icon: Icon(Icons.keyboard_outlined, color: colors.ink2),
-      ),
-      Semantics(
-        button: true,
-        label: _orbLabel,
-        onTap: controller.tap,
-        child: SizedBox.square(key: seatKey, dimension: _seatSize),
-      ),
-      ApolloRoundIconButton(
-        tooltip: 'Close',
-        transparent: true,
-        onPressed: () => unawaited(controller.close()),
-        icon: Icon(Icons.remove_rounded, color: colors.ink2),
-      ),
-    ],
-  );
-
-  String get _hint => switch (controller.mood) {
-    AssistantMood.listening => 'Listening',
-    AssistantMood.working => 'Tap to stop',
-    AssistantMood.speaking =>
-      controller.canTalkOverReply
-          ? 'Talk or tap to interrupt'
-          : 'Tap to interrupt',
-    AssistantMood.resting || AssistantMood.unread => 'Tap to talk',
-  };
-
-  String get _orbLabel => switch (controller.mood) {
-    AssistantMood.listening => 'Send now',
-    AssistantMood.working => 'Stop',
-    AssistantMood.speaking => 'Interrupt',
-    AssistantMood.resting || AssistantMood.unread => 'Talk',
-  };
-}
-
-class _LargeText extends StatelessWidget {
-  const new({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 70),
-    alignment: AlignmentDirectional.topStart,
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-    child: DefaultTextStyle(
-      style: ApolloTypography.body(context.apolloColors)
-          .copyWith(fontSize: 23, height: 1.35, letterSpacing: -0.025 * 23),
-      child: child,
-    ),
-  );
-}
-
-class _LiveWords extends StatelessWidget {
-  const new({required this.words, required this.showCaret});
-
-  final String words;
-  final bool showCaret;
-
-  @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      text: words,
-      children: [
-        if (showCaret)
-          WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: Container(
-              width: 2,
-              height: 24,
-              margin: const EdgeInsetsDirectional.only(start: 3),
-              color: context.apolloColors.accent,
-            ),
-          ),
-      ],
-    ),
-  );
 }
 
 class _RecordingTime extends StatefulWidget {
@@ -229,8 +160,10 @@ class _RecordingTimeState extends State<_RecordingTime> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      Text(formatVoiceDuration(Duration(seconds: _clock.tick)));
+  Widget build(BuildContext context) => Text(
+    formatVoiceDuration(Duration(seconds: _clock.tick)),
+    style: ApolloTypography.message(context.apolloColors),
+  );
 }
 
 class _RecordingBar extends StatelessWidget {
@@ -242,29 +175,47 @@ class _RecordingBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    return Container(
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: colors.sunk,
-        borderRadius: BorderRadius.circular(27),
-      ),
-      child: Row(
-        spacing: 10,
-        children: [
-          ApolloRoundIconButton(
-            tooltip: 'Cancel voice message',
-            transparent: true,
-            onPressed: onCancel,
-            icon: Icon(Icons.close_rounded, color: colors.ink2),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+          child: Text(
+            'Hermes will transcribe this',
+            textAlign: TextAlign.center,
+            style: ApolloTypography.caption(colors)
+                .copyWith(fontSize: 13, height: 20 / 13, color: colors.ink2),
           ),
-          const Expanded(child: _Wave()),
-          IconButton.filled(
-            tooltip: 'Send voice message',
-            onPressed: onSend,
-            icon: const Icon(Icons.arrow_upward_rounded, size: 22),
+        ),
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: colors.sunk,
+            borderRadius: BorderRadius.circular(28),
           ),
-        ],
-      ),
+          child: Row(
+            spacing: 10,
+            children: [
+              ApolloRoundIconButton(
+                tooltip: 'Cancel voice message',
+                transparent: true,
+                onPressed: onCancel,
+                icon: Icon(Icons.close_rounded, color: colors.ink2),
+              ),
+              const _RecordingTime(),
+              const Expanded(child: _Wave()),
+              SizedBox.square(
+                dimension: 40,
+                child: IconButton.filled(
+                  tooltip: 'Send voice message',
+                  onPressed: onSend,
+                  icon: const Icon(Icons.arrow_upward_rounded, size: 20),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -364,7 +315,7 @@ class _ProblemLineState extends State<_ProblemLine> {
     return Semantics(
       liveRegion: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const EdgeInsets.fromLTRB(20, 6, 12, 0),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,

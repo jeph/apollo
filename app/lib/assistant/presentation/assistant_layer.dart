@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
@@ -64,6 +65,7 @@ class _AssistantLayerState extends State<AssistantLayer> {
     final previous = _chat;
     _sync();
     if (_chat == previous) return;
+    _uncover();
     setState(() {});
     // Android has already paused the app, but the closed sheet still has to go.
     if (_chat == null) WidgetsBinding.instance.scheduleForcedFrame();
@@ -73,22 +75,53 @@ class _AssistantLayerState extends State<AssistantLayer> {
     final controller = widget.controller;
     final chat = controller.isOpen ? controller.chat : null;
     widget.primary.visibility.assistant(
-      chat?.activeConversationId,
+      controller.place == AssistantPlace.chat
+          ? chat?.activeConversationId
+          : null,
       open: chat != null,
       screen: controller.screenConversationId,
     );
     if (chat == _chat) return;
     _chat = chat;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
-    });
+  }
+
+  /// Takes away the pages above this one. A pop would show them once more on
+  /// their way out.
+  void _uncover() {
+    final navigator = Navigator.of(context);
+    late Route<dynamic> top;
+    bool isTop(Route<dynamic> route) {
+      top = route;
+      return true;
+    }
+
+    navigator.popUntil(isTop);
+    while (!top.isFirst) {
+      navigator
+        ..removeRoute(top)
+        ..popUntil(isTop);
+    }
   }
 
   void _openApp() {
     final from = widget.controller.chat;
     final to = widget.primary;
+    switch (widget.controller.place) {
+      case AssistantPlace.inbox:
+        to.openInbox();
+      case AssistantPlace.allChats:
+        break;
+      case AssistantPlace.chat:
+        _takeAlong(from, to);
+    }
+    unawaited(widget.controller.openApp());
+  }
+
+  void _takeAlong(ChatController from, ChatController to) {
     if (from.activeConversationId case final id?) {
       to.openConversation(id);
+    } else if (from.activeInboxCard case final card?) {
+      to.openInboxCard(card);
     } else {
       to.startNewConversation();
     }
@@ -100,7 +133,6 @@ class _AssistantLayerState extends State<AssistantLayer> {
         ..draft = ''
         ..draftAttachments = const [];
     }
-    unawaited(widget.controller.openApp());
   }
 
   @override
@@ -121,7 +153,11 @@ class _AssistantLayerState extends State<AssistantLayer> {
             showBanners: false,
             child: const SizedBox.shrink(),
           ),
-          AssistantSheet(controller: widget.controller, onOpenApp: _openApp),
+          AssistantSheet(
+            key: ValueKey(widget.controller.openings),
+            controller: widget.controller,
+            onOpenApp: _openApp,
+          ),
         ],
       ],
     );

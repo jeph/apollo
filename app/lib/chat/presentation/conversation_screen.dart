@@ -21,7 +21,6 @@ import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:apollo/chat/presentation/sidebar_reflow.dart';
-import 'package:apollo/chat/presentation/smooth_height.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/inbox/presentation/inbox_card_view.dart';
 import 'package:apollo/shared/desktop.dart';
@@ -31,10 +30,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef SpokenText = ({String messageId, String text, int start, int end});
-
-/// The parts that change height, kept while the sheet around them switches to
-/// another chat so that it resizes softly instead of jumping.
-typedef ResizeKeys = ({GlobalKey banner, GlobalKey thread, GlobalKey panel});
 
 class ConversationScreen extends StatefulWidget {
   const new({
@@ -73,8 +68,7 @@ class ConversationScreen extends StatefulWidget {
     this.onBottomChanged,
     this.focus,
     this.isLocatingFocus = false,
-    this.controls,
-    this.resizeKeys,
+    this.hugsMessages = false,
     this.onReconnect,
     this.spokenReply,
     super.key,
@@ -83,8 +77,7 @@ class ConversationScreen extends StatefulWidget {
   factory fromController({
     required ChatController controller,
     required VoidCallback? onOpenMenu,
-    Widget? controls,
-    ResizeKeys? resizeKeys,
+    bool hugsMessages = false,
     SpokenText? spokenReply,
   }) {
     final card = controller.activeInboxCard;
@@ -128,9 +121,8 @@ class ConversationScreen extends StatefulWidget {
       onTakeQueuedMessage: controller.takeQueuedMessage,
       focus: controller.focus,
       isLocatingFocus: controller.isLocatingFocus,
-      controls: controls,
-      resizeKeys: resizeKeys,
-      onReconnect: controls == null ? null : controller.reconnectNow,
+      hugsMessages: hugsMessages,
+      onReconnect: hugsMessages ? controller.reconnectNow : null,
       spokenReply: spokenReply,
     );
   }
@@ -171,10 +163,9 @@ class ConversationScreen extends StatefulWidget {
   final MessageFocus? focus;
   final bool isLocatingFocus;
 
-  /// Replaces the composer. The conversation is then only as tall as its
-  /// messages instead of filling the space it gets.
-  final Widget? controls;
-  final ResizeKeys? resizeKeys;
+  /// Makes the conversation only as tall as its messages instead of filling the
+  /// space it gets, and leaves the composer to the parent.
+  final bool hugsMessages;
   final Future<void> Function()? onReconnect;
   final SpokenText? spokenReply;
 
@@ -200,8 +191,6 @@ class _ConversationScreenState extends State<ConversationScreen>
   late final AnimationController _focusFade;
 
   bool get _inOverlay => widget.onOpenMenu == null;
-
-  bool get _fitsContent => widget.controls != null;
 
   _RenderTopAlignedSliver? get _timeline =>
       _timelineKey.currentContext?.findRenderObject()
@@ -282,7 +271,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       }
       return;
     }
-    if (_fitsContent && _askedSince(oldWidget)) {
+    if (widget.hugsMessages && _askedSince(oldWidget)) {
       _scheduleScrollToBottom();
       return;
     }
@@ -313,10 +302,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     super.dispose();
   }
 
-  void _reportPosition() {
-    if (!_scrollController.hasClients) return;
-    widget.onBottomChanged?.call(_isAtBottom());
-  }
+  void _reportPosition() => widget.onBottomChanged?.call(_isAtBottom());
 
   bool _isAtBottom() {
     return widget.reachesNewest &&
@@ -528,7 +514,7 @@ class _ConversationScreenState extends State<ConversationScreen>
         key: _MessageKey(row.entry.stableKey, row.fromEnd),
         entry: row.entry,
         isFirst: row.isFirst,
-        showDaySeparator: row.showDaySeparator && !_fitsContent,
+        showDaySeparator: row.showDaySeparator && !widget.hugsMessages,
         spokenReply: _spokenIn(row.entry),
         onRetryOutboxMessage: widget.connectionSnapshot.isRelayUnreachable
             ? null
@@ -602,7 +588,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     final onOpenMenu = widget.onOpenMenu;
     if (onOpenMenu == null) {
       return Padding(
-        padding: EdgeInsets.only(top: _fitsContent ? 0 : 16),
+        padding: EdgeInsets.only(top: widget.hugsMessages ? 0 : 16),
         child: _buildBody(rows),
       );
     }
@@ -633,7 +619,7 @@ class _ConversationScreenState extends State<ConversationScreen>
 
   Widget _buildBody(_ConversationRows rows, {bool compactInput = false}) {
     final thread = _buildThread(rows, compactInput: compactInput);
-    if (!_fitsContent) {
+    if (!widget.hugsMessages) {
       return ChatConnectionOverlay(
         snapshot: widget.connectionSnapshot,
         now: widget.now,
@@ -644,17 +630,13 @@ class _ConversationScreenState extends State<ConversationScreen>
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _resizing(
-          widget.resizeKeys?.banner,
-          Alignment.topCenter,
-          ChatColumn(
-            child: ChatConnectionBanner(
-              snapshot: widget.connectionSnapshot,
-              now: widget.now,
-              onRetry: onReconnect == null
-                  ? null
-                  : () => unawaited(onReconnect()),
-            ),
+        ChatColumn(
+          child: ChatConnectionBanner(
+            snapshot: widget.connectionSnapshot,
+            now: widget.now,
+            onRetry: onReconnect == null
+                ? null
+                : () => unawaited(onReconnect()),
           ),
         ),
         Flexible(child: thread),
@@ -662,19 +644,10 @@ class _ConversationScreenState extends State<ConversationScreen>
     );
   }
 
-  Widget _resizing(GlobalKey? key, Alignment alignment, Widget child) =>
-      key == null
-      ? child
-      : SmoothHeight(
-          key: key,
-          alignment: alignment,
-          child: KeyedSubtree(key: ObjectKey(this), child: child),
-        );
-
   MainAxisSize get _columnSize =>
-      _fitsContent ? MainAxisSize.min : MainAxisSize.max;
+      widget.hugsMessages ? MainAxisSize.min : MainAxisSize.max;
 
-  FlexFit get _threadFit => _fitsContent ? FlexFit.loose : FlexFit.tight;
+  FlexFit get _threadFit => widget.hugsMessages ? FlexFit.loose : FlexFit.tight;
 
   Widget _buildThread(_ConversationRows rows, {required bool compactInput}) {
     return LayoutBuilder(
@@ -685,7 +658,7 @@ class _ConversationScreenState extends State<ConversationScreen>
             availableHeight - math.min(48.0, availableHeight * 0.25);
         final maxPanelHeight = compactInput
             ? availableHeight
-            : _fitsContent
+            : widget.hugsMessages
             ? withThread
             : math.min<double>(
                 withThread,
@@ -696,16 +669,12 @@ class _ConversationScreenState extends State<ConversationScreen>
           children: [
             Flexible(
               fit: _threadFit,
-              child: _resizing(
-                widget.resizeKeys?.thread,
-                Alignment.topCenter,
-                _buildTimeline(
-                  rows,
-                  sidebar == null
-                      ? constraints.maxWidth
-                      : ChatColumn.paneContentWidth(sidebar.settledPaneWidth),
-                  sidebarOpen: sidebar?.open,
-                ),
+              child: _buildTimeline(
+                rows,
+                sidebar == null
+                    ? constraints.maxWidth
+                    : ChatColumn.paneContentWidth(sidebar.settledPaneWidth),
+                sidebarOpen: sidebar?.open,
               ),
             ),
             ChatColumn(child: _buildBottomPanel(maxPanelHeight)),
@@ -723,6 +692,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     if (widget.isLocatingFocus) {
       return const Center(child: _olderHistoryIndicator);
     }
+    if (widget.hugsMessages && rows.isEmpty) return const SizedBox.shrink();
     final inset = ChatColumn.gutter(width) + 20;
     final key = switch (widget.timeline.firstOrNull) {
       PersistedMessageEntry(:final message) => _HistoryKey((
@@ -741,13 +711,18 @@ class _ConversationScreenState extends State<ConversationScreen>
           ? null
           : const AlwaysScrollableScrollPhysics(),
       reverse: true,
-      shrinkWrap: _fitsContent,
+      shrinkWrap: widget.hugsMessages,
       slivers: [
         _TopAlignedSliver(
           key: _timelineKey,
-          fillsViewport: !_fitsContent,
+          fillsViewport: !widget.hugsMessages,
           sliver: SliverPadding(
-            padding: EdgeInsets.fromLTRB(inset, _inOverlay ? 0 : 10, inset, 16),
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              _inOverlay ? 0 : 10,
+              inset,
+              widget.hugsMessages ? 8 : 16,
+            ),
             sliver: _HistoryList(
               key: listKey,
               rows: rows,
@@ -793,7 +768,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       child: Stack(
         alignment: Alignment.bottomCenter,
         children: [
-          if (_fitsContent)
+          if (widget.hugsMessages)
             list
           else
             Positioned.fill(
@@ -839,37 +814,31 @@ class _ConversationScreenState extends State<ConversationScreen>
     final showPrompt = widget.activePrompt != null && onRespond != null;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: _resizing(
-        widget.resizeKeys?.panel,
-        Alignment.bottomCenter,
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!_fitsContent)
-              Visibility(
-                visible: !showPrompt,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!widget.hugsMessages)
+            Visibility(
+              visible: !showPrompt,
+              maintainState: true,
+              child: _buildComposer(maxHeight),
+            ),
+          if (prompt != null && onRespond != null)
+            Flexible(
+              child: Visibility(
+                visible: showPrompt,
                 maintainState: true,
-                child: _buildComposer(maxHeight),
-              ),
-            if (prompt != null && onRespond != null)
-              Flexible(
-                child: Visibility(
-                  visible: showPrompt,
-                  maintainState: true,
-                  child: PromptPanel(
-                    prompt: prompt,
-                    connectionSnapshot: widget.connectionSnapshot,
-                    isSubmitting: widget.isRespondingToPrompt,
-                    errorText: widget.promptError,
-                    maxHeight: maxHeight,
-                    onRespond: onRespond,
-                  ),
+                child: PromptPanel(
+                  prompt: prompt,
+                  connectionSnapshot: widget.connectionSnapshot,
+                  isSubmitting: widget.isRespondingToPrompt,
+                  errorText: widget.promptError,
+                  maxHeight: maxHeight,
+                  onRespond: onRespond,
                 ),
               ),
-            if (widget.controls case final controls?)
-              Flexible(flex: showPrompt ? 0 : 1, child: controls),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

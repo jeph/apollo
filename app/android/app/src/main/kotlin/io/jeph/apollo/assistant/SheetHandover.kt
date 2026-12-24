@@ -1,0 +1,59 @@
+package io.jeph.apollo.assistant
+
+import android.view.View
+import io.flutter.plugin.common.MethodChannel
+import io.jeph.apollo.assistant.orb.OrbPlace
+
+// Flutter's next picture is on the screen after this many frames of the window.
+private const val TAKEOVER_FRAMES = 2
+
+/** Passes the bubble between Android and Flutter, which draw it in the same place meanwhile. */
+internal class SheetHandover(private val container: View, private val orb: SheetOrb) {
+    private var giving: Any? = null
+    var card: SheetCard? = null
+
+    /** Where Flutter shows the bubble. */
+    var seat: OrbPlace? = null
+    val givingBack get() = giving != null
+
+    fun handle(method: String, reply: MethodChannel.Result) {
+        val card = requireNotNull(card)
+        if (method == "enter") enter(card, reply) else takeOver(card, reply)
+    }
+
+    private fun enter(card: SheetCard, reply: MethodChannel.Result) {
+        orb.freeze()
+        card.bubble.live = true
+        reply.success(mapOf("bubble" to card.bubble.id, "from" to orb.place?.toMap()))
+    }
+
+    private fun takeOver(card: SheetCard, reply: MethodChannel.Result) = card.reveal {
+        container.afterFrames(TAKEOVER_FRAMES) {
+            orb.hide()
+            reply.success(null)
+        }
+    }
+
+    fun giveBack(card: SheetCard, place: OrbPlace, onGiven: () -> Unit) {
+        orb.hold(place)
+        card.bubble.clear()
+        val turn = Any()
+        giving = turn
+        container.afterFrames(TAKEOVER_FRAMES) {
+            if (giving !== turn) return@afterFrames
+            giving = null
+            onGiven()
+        }
+    }
+
+    fun cancel() {
+        giving = null
+        orb.hide()
+    }
+}
+
+private fun OrbPlace.toMap() = mapOf(
+    "centerX" to centerX.toDouble(),
+    "centerY" to centerY.toDouble(),
+    "diameter" to diameter.toDouble()
+)

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
@@ -17,7 +19,7 @@ import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/speech_fakes.dart';
 
-const AssistantOrb _orb = (centerX: 540.0, centerY: 1900.0, diameter: 220.0);
+const OrbPlace _seat = (centerX: 540.0, centerY: 1900.0, diameter: 136.5);
 
 void main() {
   late TestChatStack stack;
@@ -27,6 +29,7 @@ void main() {
   late FakeVoiceRecorder recorder;
   late MemoryAssistantPreferencesRepository preferences;
   late AssistantController assistant;
+  late ChatShelf shelf;
   late int lastMessageId;
   late bool paired;
 
@@ -46,9 +49,10 @@ void main() {
     input = FakeSpeechInput();
     output = FakeSpeechOutput();
     recorder = FakeVoiceRecorder();
-    preferences = MemoryAssistantPreferencesRepository(readingAloud);
+    preferences = MemoryAssistantPreferencesRepository(handsFree);
     lastMessageId = 0;
     paired = true;
+    shelf = await ChatShelf.load(MemoryRemovedChatsRepository());
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
@@ -57,7 +61,8 @@ void main() {
       recorder: recorder,
       preferences: preferences,
       isPaired: () => paired,
-    )..layout(dark: true, orb: _orb);
+      shelf: shelf,
+    )..layout(dark: true, seat: _seat);
     await assistant.initialize();
     await connect();
     await pumpEventQueue();
@@ -76,11 +81,29 @@ void main() {
   Future<void> open({bool resume = false}) =>
       android(AssistantOpened(resume: resume));
   Future<void> close() => android(const AssistantClosed());
-  Future<void> tap() => android(const AssistantTapped());
+
+  Future<void> pressMic() async {
+    if (assistant.mood == AssistantMood.listening) {
+      unawaited(assistant.finishTalking());
+    } else {
+      unawaited(assistant.talk());
+    }
+    await pumpEventQueue();
+  }
+
+  Future<void> pressStop() async {
+    unawaited(assistant.stopWork());
+    await pumpEventQueue();
+  }
 
   Future<void> hear(ListenEvent event) async {
     input.emit(event);
     await pumpEventQueue();
+  }
+
+  Future<void> openAndTalk() async {
+    await open();
+    await pressMic();
   }
 
   Future<void> hermes(ChatGatewayEvent event) async {
@@ -135,7 +158,7 @@ void main() {
   }
 
   Future<void> ask(String text) async {
-    await open();
+    await openAndTalk();
     await hear(Heard(text));
     await startTurn();
   }
@@ -169,17 +192,18 @@ void main() {
   );
 
   group('Opening the assistant', () {
-    test('should start a new chat and listen', () async {
+    test('should start a new chat with the microphone off', () async {
       await ask('First question');
       await open();
       expect(assistant.isOpen, isTrue);
       expect(assistant.chat.activeConversationId, isNull);
-      expect(input.isListening, isTrue);
+      expect(assistant.isNewChat, isTrue);
+      expect(input.isListening, isFalse);
       expect(platform.renders.last, (
-        mood: AssistantMood.listening,
+        mood: AssistantMood.resting,
         dark: true,
         title: null,
-        orb: _orb,
+        seat: _seat,
       ));
     });
 
@@ -187,7 +211,6 @@ void main() {
       await ask('Which stop?');
       await close();
       await finishTurn('Portas do Sol');
-      expect(platform.renders.last.mood, AssistantMood.unread);
       await open(resume: true);
       expect(assistant.mood, AssistantMood.resting);
       expect(assistant.chat.activeConversationId, 'conv-1');
@@ -196,32 +219,11 @@ void main() {
       expect(stack.gatewayClient.conversationReads, [
         (conversationId: 'conv-1', throughId: 2),
       ]);
-      await close();
-      expect(platform.renders.last.mood, AssistantMood.resting);
-    });
-
-    test('should hide the orb again for an unsent draft', () async {
-      await ask('Which stop?');
-      await finishTurn('Portas do Sol');
-      assistant.startTyping();
-      assistant.chat.page.draft = 'And the way back?';
-      await close();
-      platform.renders.clear();
-      await open(resume: true);
-      expect(assistant.isTyping, isTrue);
-      expect(platform.renders, [
-        (
-          mood: AssistantMood.resting,
-          dark: true,
-          title: 'Portas do Sol',
-          orb: null,
-        ),
-      ]);
     });
 
     test('should keep an unfinished send out of a chat opened right after '
         'it', () async {
-      await open();
+      await openAndTalk();
       input.emit(const Heard('Old question'));
       await Future<void>.delayed(Duration.zero);
       platform
@@ -230,16 +232,15 @@ void main() {
       await pumpEventQueue();
       expect(sentTexts(), ['Old question']);
       expect(assistant.chat.activeConversationId, isNull);
-      expect(assistant.mood, AssistantMood.listening);
-      expect(assistant.liveWords, isEmpty);
+      expect(assistant.mood, AssistantMood.resting);
+      expect(assistant.chat.page.draft, isEmpty);
     });
 
     test(
       'should interrupt the old chat after moving on to a new one',
       () async {
         await ask('First');
-        await tap();
-        await tap();
+        await pressMic();
         final stop = stack.gatewayClient.pendingStopCompleter = Completer();
         input.emit(const Heard('Follow-up'));
         await pumpEventQueue();
@@ -257,12 +258,12 @@ void main() {
       await close();
       platform.renders.clear();
       assistant
-        ..layout(dark: true, orb: _orb)
-        ..layout(dark: false, orb: _orb)
-        ..layout(dark: false, orb: null);
+        ..layout(dark: true, seat: _seat)
+        ..layout(dark: false, seat: _seat)
+        ..layout(dark: false, seat: null);
       expect(
-        [for (final render in platform.renders) (render.dark, render.orb)],
-        [(false, _orb), (false, null)],
+        [for (final render in platform.renders) (render.dark, render.seat)],
+        [(false, _seat), (false, null)],
       );
     });
 
@@ -284,19 +285,20 @@ void main() {
         ..emit(const AssistantOpened(resume: false))
         ..emit(const AssistantOpened(resume: false));
       await pumpEventQueue();
-      expect(input.isListening, isTrue);
+      expect(assistant.openings, 1);
+      await pressMic();
       await hear(const Heard('Hello'));
       expect(sentTexts(), ['Hello']);
     });
   });
 
   group('Without a paired gateway', () {
-    test('should open the app instead of listening', () async {
+    test('should open the app instead of the sheet', () async {
       paired = false;
       await open();
       expect(platform.appOpenings, 1);
       expect(assistant.isOpen, isFalse);
-      expect(input.starts, 0);
+      expect(assistant.openings, 0);
     });
 
     test('should forget the chat and leave the sheet once unpaired', () async {
@@ -325,35 +327,97 @@ void main() {
   });
 
   group('Talking', () {
-    test('should show the words live and send them once heard', () async {
+    test('should add the words to the draft and leave them there', () async {
+      preferences.stored = defaultAssistantPreferences;
       await open();
+      assistant.chat.page.draft = 'Olá,';
+      await pressMic();
+      expect(assistant.mood, AssistantMood.listening);
       await hear(const HeardPartial('東京の天気は'));
-      expect(assistant.liveWords, '東京の天気は');
-      expect(sentTexts(), isEmpty);
+      expect(assistant.chat.page.draft, 'Olá, 東京の天気は');
       await hear(const Heard('東京の天気は ☔️'));
-      expect(sentTexts(), ['東京の天気は ☔️']);
-      expect(assistant.liveWords, isEmpty);
+      expect(assistant.chat.page.draft, 'Olá, 東京の天気は ☔️');
+      expect(assistant.mood, AssistantMood.resting);
+      expect(sentTexts(), isEmpty);
+    });
+
+    test('should send what was heard after a quiet moment if the user wants '
+        'that', () async {
+      await openAndTalk();
+      await hear(const HeardPartial('Which'));
+      expect(sentTexts(), isEmpty);
+      await hear(const Heard('Which stop?'));
+      expect(sentTexts(), ['Which stop?']);
+      expect(assistant.chat.page.draft, isEmpty);
       expect(assistant.mood, AssistantMood.working);
     });
 
-    test('should send early on a tap', () async {
-      await open();
-      await tap();
+    test('should let the words wait when the microphone is switched '
+        'off', () async {
+      await openAndTalk();
+      await hear(const HeardPartial('Which'));
+      await pressMic();
       expect(input.finishes, 1);
-      expect(assistant.mood, AssistantMood.listening);
+      expect(assistant.isFinishing, isTrue);
+      await hear(const Heard('Which stop?'));
+      expect(assistant.isFinishing, isFalse);
+      expect(assistant.mood, AssistantMood.resting);
+      expect(assistant.chat.page.draft, 'Which stop?');
+      expect(sentTexts(), isEmpty);
     });
 
-    test('should rest without a problem after silence', () async {
+    group('when sent halfway', () {
+      setUp(() async {
+        preferences.stored = defaultAssistantPreferences;
+        await open();
+        assistant.chat.page.draft = 'Tell me:';
+        await pressMic();
+        await hear(const HeardPartial('Which'));
+        unawaited(assistant.sendWords());
+        await pumpEventQueue();
+      });
+
+      test('should wait for the last words', () async {
+        expect(input.finishes, 1);
+        expect(sentTexts(), isEmpty);
+        await hear(const Heard('Which stop?'));
+        expect(sentTexts(), ['Tell me: Which stop?']);
+        expect(assistant.chat.page.draft, isEmpty);
+        expect(assistant.mood, AssistantMood.working);
+      });
+
+      for (final reason in ListenFailure.values) {
+        test('should send what is there after ${reason.name}', () async {
+          await hear(ListenFailed(reason));
+          expect(sentTexts(), ['Tell me: Which']);
+          expect(assistant.problem, isNull);
+        });
+      }
+    });
+
+    test('should stop when the user types and keep the text', () async {
+      await openAndTalk();
+      await hear(const HeardPartial('Which stop'));
+      assistant.chat.page.draft = 'Which stops';
+      assistant.edited('Which stops');
+      expect(input.isListening, isFalse);
+      expect(assistant.mood, AssistantMood.resting);
+      expect(assistant.chat.page.draft, 'Which stops');
+    });
+
+    test('should bring back the draft after silence', () async {
       await open();
+      assistant.chat.page.draft = 'Half a thought';
+      await pressMic();
+      await hear(const HeardPartial('Stop'));
       await hear(const ListenFailed(ListenFailure.silence));
+      expect(assistant.chat.page.draft, 'Half a thought');
       expect(assistant.mood, AssistantMood.resting);
       expect(assistant.problem, isNull);
-      await tap();
-      expect(assistant.mood, AssistantMood.listening);
     });
 
     test('should rest when Android drops the request', () async {
-      await open();
+      await openAndTalk();
       input.listen().listen(null);
       await pumpEventQueue();
       expect(assistant.mood, AssistantMood.resting);
@@ -367,7 +431,7 @@ void main() {
     ]) {
       test('should offer a way out when listening fails with '
           '${failure.name}', () async {
-        await open();
+        await openAndTalk();
         await hear(ListenFailed(failure));
         expect(assistant.mood, AssistantMood.resting);
         expect(assistant.problem, problem);
@@ -388,20 +452,11 @@ void main() {
         microphone: false,
         open: true,
       );
-      await open();
+      await openAndTalk();
       await hear(const ListenFailed(ListenFailure.permission));
       await assistant.resolveProblem();
       expect(assistant.problem, AssistantProblem.microphone);
       expect(input.isListening, isFalse);
-    });
-
-    test('should hide the orb and stop listening while typing', () async {
-      await open();
-      assistant.startTyping();
-      await pumpEventQueue();
-      expect(input.isListening, isFalse);
-      expect(assistant.isTyping, isTrue);
-      expect(platform.renders.last.orb, isNull);
     });
   });
 
@@ -419,10 +474,10 @@ void main() {
       test('should replace speech recognition when it is '
           '${recognition.name}', () async {
         speechIs(recognition);
-        await open();
+        await openAndTalk();
         expect(assistant.isRecording, isTrue);
         expect(assistant.mood, AssistantMood.listening);
-        await tap();
+        await pressMic();
         expect(assistant.isRecording, isFalse);
         final sent = stack.gatewayClient.sentMessages.single;
         expect(sent.text, isEmpty);
@@ -439,8 +494,8 @@ void main() {
       speechIs(SpeechRecognition.unsupported);
       final saving = Completer<void>();
       recorder.saving = saving.future;
-      await open();
-      await tap();
+      await openAndTalk();
+      await pressMic();
       await close();
       expect(assistant.needsConnection, isTrue);
       await open();
@@ -450,7 +505,6 @@ void main() {
         recorder.clip,
       ]);
       expect(assistant.chat.activeConversationId, isNull);
-      expect(assistant.isRecording, isTrue);
       expect(assistant.problem, isNull);
     });
 
@@ -458,20 +512,19 @@ void main() {
       speechIs(SpeechRecognition.unsupported);
       final saving = Completer<void>();
       recorder.saving = saving.future;
-      await open();
-      await tap();
+      await openAndTalk();
+      await pressMic();
       expect(assistant.mood, AssistantMood.working);
       saving.completeError(const FormatException());
       await pumpEventQueue();
       expect(sentTexts(), isEmpty);
       expect(assistant.problem, AssistantProblem.speech);
       expect(assistant.mood, AssistantMood.resting);
-      expect(assistant.isTyping, isFalse);
     });
 
     test('should be discarded when the sheet closes', () async {
       speechIs(SpeechRecognition.unsupported);
-      await open();
+      await openAndTalk();
       await close();
       expect(recorder.discarded, 1);
       expect(sentTexts(), isEmpty);
@@ -487,6 +540,7 @@ void main() {
         recorder: recorder,
         preferences: preferences,
         isPaired: () => paired,
+        shelf: shelf,
       );
       unawaited(assistant.talk());
       await tester.pump();
@@ -502,18 +556,17 @@ void main() {
     test('should ask for a blocked microphone', () async {
       speechIs(SpeechRecognition.unsupported);
       recorder.access = MicrophoneAccess.denied;
-      await open();
+      await openAndTalk();
       expect(assistant.problem, AssistantProblem.microphone);
       expect(assistant.mood, AssistantMood.resting);
     });
   });
 
   group('While Hermes works', () {
-    test('should stop the turn on a tap and listen on the next', () async {
+    test('should stop the turn and listen when asked for both', () async {
       await ask('Long task');
-      platform
-        ..emit(const AssistantTapped())
-        ..emit(const AssistantTapped());
+      unawaited(assistant.stopWork());
+      unawaited(assistant.talk());
       await pumpEventQueue();
       expect(stack.gatewayClient.stopRequests, ['conv-1']);
       expect(assistant.mood, AssistantMood.listening);
@@ -521,13 +574,13 @@ void main() {
       expect(output.texts, isEmpty);
     });
 
-    test('should stop a turn that starts after the tap', () async {
+    test('should stop a turn that starts late', () async {
       final receipt = Completer<ChatSendReceipt>();
       stack.gatewayClient.onSendMessage = (_) => receipt.future;
-      await open();
+      await openAndTalk();
       await hear(const Heard('Wrong question'));
       expect(assistant.mood, AssistantMood.working);
-      await tap();
+      await pressStop();
       expect(assistant.mood, AssistantMood.resting);
       expect(stack.gatewayClient.stopRequests, isEmpty);
       receipt.complete(
@@ -543,14 +596,14 @@ void main() {
 
     for (final alreadyOver in [false, true]) {
       test(
-        'should stop a follow-up tapped away while '
+        'should stop a follow-up stopped while '
         '${alreadyOver ? 'nothing is left to stop' : 'the old turn ends'}',
         () async {
           await ask('First');
           final stop = stack.gatewayClient.pendingStopCompleter = Completer();
           unawaited(assistant.submit('Second'));
           await pumpEventQueue();
-          await tap();
+          await pressStop();
           expect(assistant.mood, AssistantMood.resting);
           stack.gatewayClient.pendingStopCompleter = null;
           stop.complete(
@@ -572,7 +625,7 @@ void main() {
 
     test('should let the connection go after a stopped turn', () async {
       await ask('Long task');
-      await tap();
+      await pressStop();
       await turn(ChatTurnStatus.stopped);
       await close();
       stack.gatewayClient
@@ -587,7 +640,7 @@ void main() {
       stack.gatewayClient.stopError = const ChatGatewayUnavailableException(
         'Timed out',
       );
-      await tap();
+      await pressStop();
       expect(assistant.mood, AssistantMood.working);
     });
 
@@ -635,13 +688,6 @@ void main() {
       expect(assistant.needsConnection, isTrue);
       expect(output.texts, isEmpty);
     });
-
-    test('should mark a question that arrives after closing', () async {
-      await ask('Clean up');
-      await close();
-      await askPermission();
-      expect(platform.renders.last.mood, AssistantMood.unread);
-    });
   });
 
   group('Words said while Hermes waits', () {
@@ -656,7 +702,7 @@ void main() {
         await ask('Plan a trip');
         await askWhichCity();
         if (byVoice) {
-          await tap();
+          await pressMic();
           expect(assistant.mood, AssistantMood.listening);
           await hear(const Heard('Lisboa'));
         } else {
@@ -684,7 +730,7 @@ void main() {
       stack.gatewayClient.respondError = const ChatGatewayUnavailableException(
         'Timed out',
       );
-      await tap();
+      await pressMic();
       await hear(const Heard('Lisboa'));
       expect(assistant.chat.page.draft, 'Lisboa');
       expect(assistant.chat.activePrompt, isNotNull);
@@ -701,9 +747,9 @@ void main() {
           answers[stack.gatewayClient.promptResponses.length - 1].future;
       await ask('Plan a trip');
       await askWhichCity();
-      await tap();
+      await pressMic();
       await hear(const Heard('Lisboa'));
-      await tap();
+      await pressMic();
       await hear(const Heard('Porto'));
       for (final answer in answers) {
         answer.completeError(const ChatGatewayUnavailableException('Timeout'));
@@ -723,14 +769,13 @@ void main() {
       stack.gatewayClient.onRespondToPrompt = (_) => answer.future;
       await ask('Plan a trip');
       await askWhichCity();
-      await tap();
+      await pressMic();
       await hear(const Heard('Lisboa'));
-      await tap();
+      await pressMic();
       answer.completeError(const ChatGatewayUnavailableException('Timeout'));
       await pumpEventQueue();
       expect(assistant.chat.page.draft, 'Lisboa');
       expect(assistant.mood, AssistantMood.listening);
-      expect(assistant.isTyping, isFalse);
     });
 
     final withoutText = <String, Future<void> Function()>{
@@ -760,13 +805,12 @@ void main() {
           await ask('Plan a trip');
           await show();
           if (byVoice) {
-            await tap();
+            await pressMic();
             await hear(const Heard('Porto'));
           } else {
             expect(await assistant.submit('Porto'), isFalse);
           }
           expect(assistant.chat.page.draft, 'Porto');
-          expect(assistant.isTyping, isTrue);
           expect(assistant.mood, AssistantMood.resting);
           expect(assistant.chat.activePrompt, isNotNull);
           expect(sentTexts(), ['Plan a trip']);
@@ -779,7 +823,7 @@ void main() {
     test('should not silence the reply to the spoken question', () async {
       await ask('Clean up');
       await askPermission();
-      await tap();
+      await pressMic();
       await hear(const Heard('Yes'));
       await finishTurn('Done');
       expect(output.texts, ['Done']);
@@ -796,8 +840,8 @@ void main() {
       await pumpEventQueue();
       await startTurn();
       await askWhichCity();
-      await tap();
-      await tap();
+      await pressMic();
+      await pressMic();
       expect(assistant.chat.page.draftAttachments, [recorder.clip]);
       expect(stack.gatewayClient.promptResponses, isEmpty);
       expect(stack.gatewayClient.stopRequests, isEmpty);
@@ -836,6 +880,7 @@ void main() {
         screenAccess: true,
         readAloud: true,
         voice: 'en-gb-x-rjs-local',
+        sendWhenQuiet: true,
       );
       await ask('Which stop?');
       await finishTurn('Portas do Sol');
@@ -843,7 +888,12 @@ void main() {
     });
 
     test('should stay silent until reading aloud is turned on', () async {
-      preferences.stored = defaultAssistantPreferences;
+      preferences.stored = (
+        screenAccess: true,
+        sendWhenQuiet: true,
+        readAloud: false,
+        voice: null,
+      );
       await ask('Which stop?');
       await finishTurn('Portas do Sol');
       expect(output.texts, isEmpty);
@@ -852,11 +902,45 @@ void main() {
 
     test('should stay silent after a typed question', () async {
       await open();
-      assistant.startTyping();
       await assistant.submit('Which stop?');
       await pumpEventQueue();
       await startTurn();
       await finishTurn('Portas do Sol');
+      expect(output.texts, isEmpty);
+    });
+
+    test('should be read when the question was dictated and then '
+        'sent', () async {
+      preferences.stored = (
+        screenAccess: true,
+        sendWhenQuiet: false,
+        readAloud: true,
+        voice: null,
+      );
+      await openAndTalk();
+      await hear(const Heard('Which stop?'));
+      assistant.edited('Which stop is it?');
+      await assistant.submit('Which stop is it?');
+      await pumpEventQueue();
+      await startTurn();
+      await finishTurn('Portas do Sol');
+      expect(output.texts, ['Portas do Sol']);
+    });
+
+    test('should stay silent once the dictated words were deleted', () async {
+      preferences.stored = (
+        screenAccess: true,
+        sendWhenQuiet: false,
+        readAloud: true,
+        voice: null,
+      );
+      await openAndTalk();
+      await hear(const Heard('Which stop?'));
+      assistant.edited('');
+      await assistant.submit('Which tram?');
+      await pumpEventQueue();
+      await startTurn();
+      await finishTurn('The 28');
       expect(output.texts, isEmpty);
     });
 
@@ -881,7 +965,7 @@ void main() {
     test('should not talk over the user', () async {
       await ask('Clean up');
       await askPermission();
-      await tap();
+      await pressMic();
       await finishTurn('Done');
       expect(output.texts, isEmpty);
       expect(assistant.mood, AssistantMood.listening);
@@ -892,7 +976,7 @@ void main() {
       await finishTurn('First answer');
       output.emit(const Spoken());
       await say('Unprompted news');
-      await tap();
+      await pressMic();
       await hear(const Heard('Second'));
       expect(output.texts, ['First answer']);
       await startTurn();
@@ -903,7 +987,7 @@ void main() {
     test('should stop when tapped or when Hermes asks something', () async {
       await ask('First');
       await finishTurn('First answer');
-      await tap();
+      await pressMic();
       expect(output.isSpeaking, isFalse);
       expect(assistant.mood, AssistantMood.listening);
       await hear(const Heard('Second'));
@@ -932,20 +1016,18 @@ void main() {
       await finishTurn('Portas do Sol');
       expect(output.isSpeaking, isTrue);
       expect(input.isListening, isFalse);
-      expect(assistant.canTalkOverReply, isFalse);
     });
 
     test('should stop the voice, keep listening and send every word', () async {
       await hearReply();
       expect(input.isOverReply, isTrue);
-      expect(assistant.canTalkOverReply, isTrue);
       expect(assistant.mood, AssistantMood.speaking);
 
       await hear(const HeardPartial('And how do'));
       expect(output.isSpeaking, isFalse);
       expect(input.isListening, isTrue);
       expect(assistant.mood, AssistantMood.listening);
-      expect(assistant.liveWords, 'And how do');
+      expect(assistant.chat.page.draft, 'And how do');
       expect(assistant.spokenReply, isNull);
 
       await hear(const Heard('And how do I get there?'));
@@ -962,7 +1044,7 @@ void main() {
       expect(output.isSpeaking, isFalse);
       await hear(const ListenFailed(ListenFailure.silence));
       expect(assistant.mood, AssistantMood.resting);
-      expect(assistant.liveWords, isEmpty);
+      expect(assistant.chat.page.draft, isEmpty);
       expect(sentTexts(), ['Which stop?']);
     });
 
@@ -971,8 +1053,22 @@ void main() {
       output.emit(const Spoken());
       await pumpEventQueue();
       expect(input.isListening, isFalse);
-      expect(assistant.canTalkOverReply, isFalse);
       expect(assistant.mood, AssistantMood.resting);
+    });
+
+    test('should turn the microphone off when the user types', () async {
+      await hearReply();
+      assistant.edited('And');
+      expect(input.isListening, isFalse);
+      expect(output.isSpeaking, isTrue);
+    });
+
+    test('should end with the reply when the user looks at another '
+        'list', () async {
+      await hearReply();
+      assistant.showPlace(AssistantPlace.allChats);
+      expect(input.isListening, isFalse);
+      expect(output.isSpeaking, isFalse);
     });
 
     test('should turn the microphone off when the sheet closes', () async {
@@ -984,7 +1080,7 @@ void main() {
 
     test('should listen normally after a tap', () async {
       await hearReply();
-      await tap();
+      await pressMic();
       expect(output.isSpeaking, isFalse);
       expect(input.isListening, isTrue);
       expect(input.isOverReply, isFalse);
@@ -998,7 +1094,6 @@ void main() {
         await hear(ListenFailed(reason));
         expect(output.isSpeaking, isTrue);
         expect(assistant.mood, AssistantMood.speaking);
-        expect(assistant.canTalkOverReply, isFalse);
         expect(assistant.problem, isNull);
       });
     }
@@ -1010,7 +1105,7 @@ void main() {
         interrupt: true,
       );
       await ask('Which stop?');
-      assistant.startTyping();
+      assistant.chat.page.draft = 'And';
       await finishTurn('Portas do Sol');
       expect(output.isSpeaking, isTrue);
       expect(input.isListening, isFalse);
@@ -1019,12 +1114,12 @@ void main() {
 
   group('Closing the sheet', () {
     test('should discard words that arrive late', () async {
-      await open();
+      await openAndTalk();
       await hear(const HeardPartial('Never'));
       input.emit(const Heard('Never mind'));
       await close();
       expect(sentTexts(), isEmpty);
-      expect(assistant.liveWords, isEmpty);
+      expect(assistant.chat.page.draft, 'Never');
       expect(assistant.isOpen, isFalse);
       expect(platform.renders.last.mood, AssistantMood.resting);
       expect(platform.renders.last.title, isNull);
@@ -1039,7 +1134,7 @@ void main() {
     });
 
     test('should keep the connection until the reply lands', () async {
-      await open();
+      await openAndTalk();
       input.emit(const Heard('Which stop?'));
       await Future<void>.delayed(Duration.zero);
       await close();
@@ -1049,7 +1144,7 @@ void main() {
       expect(platform.renders.last.title, 'Which stop?');
       expect(assistant.needsConnection, isTrue);
       await finishTurn('Portas do Sol');
-      expect(platform.renders.last.mood, AssistantMood.unread);
+      expect(platform.renders.last.mood, AssistantMood.resting);
       expect(assistant.needsConnection, isFalse);
       expect(output.texts, isEmpty);
     });
@@ -1083,7 +1178,7 @@ void main() {
       'should keep the message in the chat and read the late reply',
       () async {
         await goOffline();
-        await open();
+        await openAndTalk();
         await hear(const Heard('Still there?'));
         final waiting = assistant.chat.activeTimeline.single;
         expect(
@@ -1117,7 +1212,7 @@ void main() {
       await turn(ChatTurnStatus.started);
       expect(platform.renders.last.mood, AssistantMood.working);
       await finishTurn('Portas do Sol');
-      expect(platform.renders.last.mood, AssistantMood.unread);
+      expect(platform.renders.last.mood, AssistantMood.resting);
       expect(assistant.needsConnection, isFalse);
     });
 
@@ -1129,17 +1224,16 @@ void main() {
         reason: ChatUnreachableReason.relay,
       );
       await connect();
-      await open();
+      await openAndTalk();
       await hear(const Heard('Remember this'));
       expect(assistant.chat.page.draft, 'Remember this');
-      expect(assistant.isTyping, isTrue);
       expect(assistant.mood, AssistantMood.resting);
     });
 
     test('should rest after a refused message and read the reply once '
         'retried', () async {
       stack.gatewayClient.sendError = const ChatSendRejectedException('No');
-      await open();
+      await openAndTalk();
       await hear(const Heard('Try this'));
       expect(assistant.mood, AssistantMood.resting);
       expect(assistant.needsConnection, isFalse);
@@ -1241,7 +1335,7 @@ void main() {
     test(
       'should already be possible while the question is on its way',
       () async {
-        await open();
+        await openAndTalk();
         await hear(const Heard('What is this?'));
         await close();
         expect(assistant.screenConversationId, 'conv-1');
@@ -1409,7 +1503,7 @@ void main() {
     test('should be refused for another chat or a stopped turn', () async {
       await ask('What is this?');
       await look('elsewhere', chat: 'trip');
-      await tap();
+      await pressStop();
       await close();
       await look('stopped');
       expect(stack.gatewayClient.refusedScreens, [
@@ -1452,7 +1546,12 @@ void main() {
       await ask('What is this?');
       await close();
       expect(assistant.screenConversationId, 'conv-1');
-      preferences.stored = (screenAccess: false, readAloud: true, voice: null);
+      preferences.stored = (
+        screenAccess: false,
+        sendWhenQuiet: true,
+        readAloud: true,
+        voice: null,
+      );
       int? answersBeforeWithdrawing;
       assistant.addListener(() {
         if (assistant.screenConversationId != null) return;
@@ -1479,8 +1578,8 @@ void main() {
       await failToLook();
       expect(assistant.problem, AssistantProblem.screenAccess);
 
-      await assistant.talk();
-      assistant.stopTalking();
+      await pressMic();
+      await hear(const ListenFailed(ListenFailure.silence));
       await failToLook();
       expect(assistant.problem, isNull);
 
@@ -1501,7 +1600,12 @@ void main() {
       expect(assistant.problem, isNull);
 
       androidAllowsScreen(allowed: false);
-      preferences.stored = (screenAccess: false, readAloud: true, voice: null);
+      preferences.stored = (
+        screenAccess: false,
+        sendWhenQuiet: true,
+        readAloud: true,
+        voice: null,
+      );
       await close();
       await open(resume: true);
       expect(assistant.problem, isNull);

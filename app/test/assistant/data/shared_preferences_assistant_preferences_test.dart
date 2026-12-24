@@ -17,17 +17,23 @@ void main() {
       );
     });
 
-    test('should only read aloud once the user turns it on', () async {
+    test('should neither send nor read aloud on its own by default', () async {
       expect(await repository.load(), (
         screenAccess: true,
+        sendWhenQuiet: false,
         readAloud: false,
         voice: null,
       ));
     });
 
     for (final preferences in [
-      (screenAccess: false, readAloud: true, voice: null),
-      (screenAccess: true, readAloud: false, voice: 'en-gb-x-rjs-local'),
+      (screenAccess: false, sendWhenQuiet: false, readAloud: true, voice: null),
+      (
+        screenAccess: true,
+        sendWhenQuiet: true,
+        readAloud: false,
+        voice: 'en-gb-x-rjs-local',
+      ),
     ]) {
       test('should reload $preferences after saving it', () async {
         await repository.save(preferences);
@@ -39,6 +45,7 @@ void main() {
     test('should forget the voice when it is automatic again', () async {
       await repository.save((
         screenAccess: true,
+        sendWhenQuiet: false,
         readAloud: true,
         voice: 'en-gb-x-rjs-local',
       ));

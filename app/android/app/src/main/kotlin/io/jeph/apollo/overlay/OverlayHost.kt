@@ -21,7 +21,10 @@ internal class OverlayHost(
     private val context: Context,
     private val preferences: OverlayPreferences,
     messenger: BinaryMessenger,
-    window: BubbleWindow? = null
+    window: BubbleWindow? = null,
+    private val onAction: (MethodCall, MethodChannel.Result) -> Unit = { _, reply ->
+        reply.success(null)
+    }
 ) {
     private val channel = MethodChannel(messenger, "apollo/bubbles")
     private val panel = window?.let { OverlayPanel(it, preferences, channel) }
@@ -98,11 +101,11 @@ internal class OverlayHost(
                 result.success(panel?.window?.launch(uri))
             }
 
-            SCREENSHOT, "filePicker", MICROPHONE -> {
+            SCREENSHOT, FILE_PICKER, MICROPHONE -> {
                 if (panel != null && panel.active) {
                     panel.window.action(call, result)
                 } else {
-                    result.success(null)
+                    onAction(call, result)
                 }
             }
 

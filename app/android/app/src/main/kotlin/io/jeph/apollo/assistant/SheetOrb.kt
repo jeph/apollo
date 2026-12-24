@@ -4,7 +4,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
-import android.view.MotionEvent
+import android.graphics.Rect
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
@@ -16,112 +16,99 @@ import io.jeph.apollo.assistant.orb.OrbView
 
 private const val TRAVEL_MS = 500L
 private const val SHOW_MS = 120L
-private const val LEAVE_MS = 300L
-private const val UNSEATED_MS = 100L
 private const val AWAY_DROP = 58f
 private const val AWAY_SCALE = 0.4f
 
-internal class SheetOrb(context: Context, orb: AssistantOrb, onTap: () -> Unit) {
+// The bubble's slot in Dart's AssistantSheet while it only holds the text field.
+private const val SEAT_FROM_LEFT = 38f
+private const val SEAT_ABOVE_BOTTOM = 112f
+private const val SEAT_DIAMETER = 52f
+
+internal fun restingSeat(screen: Rect, density: Float) = OrbPlace(
+    screen.left + SEAT_FROM_LEFT * density,
+    screen.bottom - SEAT_ABOVE_BOTTOM * density,
+    SEAT_DIAMETER * density
+)
+
+/** The bubble while Flutter can't draw it: before it has started and after the sheet has closed. */
+internal class SheetOrb(context: Context, orb: AssistantOrb) {
     private val density = context.resources.displayMetrics.density
     private val across = PathInterpolator(0.3f, 1.25f, 0.5f, 1f)
     private val along = PathInterpolator(0.35f, 1f, 0.4f, 1f)
-    private var seat: OrbSeat? = null
     private var flight: ValueAnimator? = null
-    var place = OrbPlace(0f, 0f, 0f)
-        private set(value) {
+    private var current = OrbPlace(0f, 0f, 0f)
+        set(value) {
             field = value
             view.invalidate()
         }
 
     val view: View = object : OrbView(context) {
         override val orb = orb
-        override val seat get() = place
+        override val seat get() = current
 
         init {
+            isInvisible = true
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            setOnClickListener { onTap() }
-            isFocusable = false
-        }
-
-        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-            val starts = event.actionMasked == MotionEvent.ACTION_DOWN
-            if (starts && !(isEnabled && place.contains(event.x, event.y))) return false
-            return super.dispatchTouchEvent(event)
         }
     }
 
-    fun enter(from: OrbPlace?, rest: OrbPlace, stale: OrbPlace?) {
-        val next = OrbSeat(rest, stale)
-        seat = next
-        view.isEnabled = true
-        if (from == null) view.alpha = 0f
-        fade(1f, SHOW_MS)
-        place = from ?: rest.away()
-        prepareFlight({ next.place }) {}
-    }
+    val place get() = current.takeIf { view.isVisible }
 
-    fun takeSeat() {
-        flight?.start()
-    }
-
-    fun follow(reported: OrbPlace?) {
-        val seat = seat ?: return
-        val wasHidden = seat.hidden
-        seat.report(reported)
-        if (seat.hidden != wasHidden) {
-            view.isEnabled = !seat.hidden
-            fade(if (seat.hidden) 0f else 1f, SHOW_MS, if (seat.settled) 0 else UNSEATED_MS)
+    /** Prepares a flight that [fly] starts. */
+    fun appear(from: OrbPlace?, to: OrbPlace) {
+        hold(from ?: to.away())
+        if (from == null) {
+            view.alpha = 0f
+            view.animate().alpha(1f).setDuration(SHOW_MS).start()
         }
-        if (flight == null) place = seat.place
     }
 
-    fun leave(dock: OrbPlace?, onEnd: () -> Unit) {
-        view.isEnabled = false
-        if (dock == null) fade(0f, LEAVE_MS) else fade(1f, SHOW_MS)
-        val target = dock ?: place.away()
-        prepareFlight({ target }, onEnd)
-        takeSeat()
+    fun hold(place: OrbPlace) {
+        stop()
+        current = place
+        view.alpha = 1f
+        view.isVisible = true
     }
 
-    fun stop() {
-        view.animate().cancel()
-        flight?.removeAllListeners()
+    fun freeze() = stop()
+
+    fun hide() {
+        stop()
+        view.isInvisible = true
+    }
+
+    fun fly(target: OrbPlace, onEnd: () -> Unit = {}) {
         flight?.cancel()
-        flight = null
-    }
-
-    private fun fade(alpha: Float, duration: Long, delay: Long = 0) {
-        if (alpha > 0f) view.isVisible = true
-        view.animate().alpha(alpha).setDuration(duration).setStartDelay(delay)
-            .withEndAction { if (alpha == 0f) view.isInvisible = true }
-            .start()
-    }
-
-    private fun prepareFlight(target: () -> OrbPlace, onEnd: () -> Unit) {
-        flight?.removeAllListeners()
-        flight?.cancel()
-        val from = place
+        val from = current
         flight = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = TRAVEL_MS
             interpolator = LinearInterpolator()
             addUpdateListener {
-                val to = target()
                 val x = across.getInterpolation(it.animatedFraction)
                 val y = along.getInterpolation(it.animatedFraction)
-                place = OrbPlace(
-                    from.centerX + (to.centerX - from.centerX) * x,
-                    from.centerY + (to.centerY - from.centerY) * y,
-                    from.diameter + (to.diameter - from.diameter) * y
+                current = OrbPlace(
+                    from.centerX + (target.centerX - from.centerX) * x,
+                    from.centerY + (target.centerY - from.centerY) * y,
+                    from.diameter + (target.diameter - from.diameter) * y
                 )
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     flight = null
-                    place = target()
+                    current = target
                     onEnd()
                 }
             })
+            start()
         }
+    }
+
+    private fun stop() {
+        view.animate().cancel()
+        view.alpha = 1f
+        flight?.removeAllListeners()
+        flight?.cancel()
+        flight = null
     }
 
     private fun OrbPlace.away() = OrbPlace(

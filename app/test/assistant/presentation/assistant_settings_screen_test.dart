@@ -187,7 +187,7 @@ void main() {
     testWidgets('should save screen access off without asking Android', (
       tester,
     ) async {
-      preferences.stored = readingAloud;
+      preferences.stored = handsFree;
       platform.currentState = needing(screenAccess: false);
       await pump(tester);
 
@@ -196,6 +196,7 @@ void main() {
 
       expect(preferences.stored, (
         screenAccess: false,
+        sendWhenQuiet: true,
         readAloud: true,
         voice: null,
       ));
@@ -209,6 +210,7 @@ void main() {
       (tester) async {
         preferences.stored = (
           screenAccess: false,
+          sendWhenQuiet: false,
           readAloud: true,
           voice: null,
         );
@@ -221,6 +223,7 @@ void main() {
 
         expect(preferences.stored, (
           screenAccess: true,
+          sendWhenQuiet: false,
           readAloud: true,
           voice: null,
         ));
@@ -263,6 +266,7 @@ void main() {
       (tester) async {
         preferences.stored = (
           screenAccess: false,
+          sendWhenQuiet: false,
           readAloud: true,
           voice: null,
         );
@@ -385,7 +389,12 @@ void main() {
     testWidgets('should save reading aloud without changing screen access', (
       tester,
     ) async {
-      preferences.stored = (screenAccess: false, readAloud: true, voice: null);
+      preferences.stored = (
+        screenAccess: false,
+        sendWhenQuiet: false,
+        readAloud: true,
+        voice: null,
+      );
       await pump(tester);
 
       await tester.tap(find.byType(ApolloSwitch).last);
@@ -393,15 +402,34 @@ void main() {
 
       expect(preferences.stored, (
         screenAccess: false,
+        sendWhenQuiet: false,
         readAloud: false,
         voice: null,
       ));
     });
 
+    testWidgets('should let the words wait until the user wants them sent at '
+        'once', (tester) async {
+      await pump(tester);
+      expect(switchIn(tester, 'Send when I stop talking'), isFalse);
+
+      await tester.tap(find.text('Send when I stop talking'));
+      await tester.pump();
+
+      expect(switchIn(tester, 'Send when I stop talking'), isTrue);
+      expect(preferences.stored.sendWhenQuiet, isTrue);
+      expect(preferences.stored.readAloud, isFalse);
+    });
+
     testWidgets('should keep the other settings when a voice is chosen', (
       tester,
     ) async {
-      preferences.stored = (screenAccess: false, readAloud: true, voice: null);
+      preferences.stored = (
+        screenAccess: false,
+        sendWhenQuiet: false,
+        readAloud: true,
+        voice: null,
+      );
       await pump(tester);
       expect(find.text('Automatic'), findsOneWidget);
 
@@ -414,6 +442,7 @@ void main() {
 
       expect(preferences.stored, (
         screenAccess: false,
+        sendWhenQuiet: false,
         readAloud: true,
         voice: 'en-gb-x-rjs-local',
       ));
@@ -438,6 +467,7 @@ void main() {
     ) async {
       preferences.stored = (
         screenAccess: true,
+        sendWhenQuiet: false,
         readAloud: true,
         voice: 'en-gb-x-old-local',
       );
@@ -447,7 +477,7 @@ void main() {
     });
 
     testWidgets('should not open an empty list of voices', (tester) async {
-      preferences.stored = readingAloud;
+      preferences.stored = handsFree;
       output.currentVoices = [];
       await pump(tester);
 
@@ -480,7 +510,7 @@ void main() {
       platform.failure = AssistantFailure.failed;
       speech.failure = SpeechFailure.failed;
       await pump(tester, repository: repository);
-      expect(find.text('Try again'), findsNWidgets(4));
+      expect(find.text('Try again'), findsNWidgets(5));
 
       platform.failure = null;
       speech.failure = null;
@@ -491,7 +521,7 @@ void main() {
       expect(find.text('Try again'), findsNothing);
       expect(find.text('On'), findsOneWidget);
       expect(find.text('Ready'), findsOneWidget);
-      expect(find.byType(ApolloSwitch), findsNWidgets(2));
+      expect(find.byType(ApolloSwitch), findsNWidgets(3));
     });
 
     testWidgets(
@@ -505,7 +535,7 @@ void main() {
         tester.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        preferences.stored = readingAloud;
+        preferences.stored = handsFree;
         platform.currentState = needing(screenAccess: false, microphone: false);
         await pump(tester);
 

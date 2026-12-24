@@ -11,7 +11,7 @@ typedef AssistantRender = ({
   AssistantMood mood,
   bool dark,
   String? title,
-  AssistantOrb? orb,
+  OrbPlace? seat,
 });
 
 final class FakeAssistantPlatform implements AssistantPlatform {
@@ -31,6 +31,9 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   int settingsOpenings = 0;
   int screenAccessRequests = 0;
   int microphoneRequests = 0;
+  AssistantEntrance entrance = (bubble: 7, from: null);
+  int entrances = 0;
+  int takeovers = 0;
   int closes = 0;
   int appOpenings = 0;
   int captures = 0;
@@ -71,10 +74,23 @@ final class FakeAssistantPlatform implements AssistantPlatform {
     required AssistantMood mood,
     required bool dark,
     required String? title,
-    required AssistantOrb? orb,
+    required OrbPlace? seat,
   }) async {
     _throwFailure();
-    renders.add((mood: mood, dark: dark, title: title, orb: orb));
+    renders.add((mood: mood, dark: dark, title: title, seat: seat));
+  }
+
+  @override
+  Future<AssistantEntrance> enter() async {
+    _throwFailure();
+    entrances++;
+    return entrance;
+  }
+
+  @override
+  Future<void> takeOver() async {
+    _throwFailure();
+    takeovers++;
   }
 
   @override
@@ -109,8 +125,9 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   }
 }
 
-const AssistantPreferences readingAloud = (
+const AssistantPreferences handsFree = (
   screenAccess: true,
+  sendWhenQuiet: true,
   readAloud: true,
   voice: null,
 );

@@ -2,12 +2,14 @@
 /// pick one.
 typedef AssistantPreferences = ({
   bool screenAccess,
+  bool sendWhenQuiet,
   bool readAloud,
   String? voice,
 });
 
 const AssistantPreferences defaultAssistantPreferences = (
   screenAccess: true,
+  sendWhenQuiet: false,
   readAloud: false,
   voice: null,
 );

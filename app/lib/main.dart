@@ -7,6 +7,8 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/android_speech.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
+import 'package:apollo/assistant/data/shared_preferences_removed_chats.dart';
+import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/data/dart_chat_delay_scheduler.dart';
@@ -316,6 +318,7 @@ Future<void> main() async {
       recorder: recorder(),
       preferences: assistantPreferences,
       isPaired: () => pairingController.state is PairingReady,
+      shelf: await ChatShelf.load(SharedPreferencesRemovedChats(preferences)),
     );
     await assistantController.initialize();
   }

@@ -1,7 +1,9 @@
 package io.jeph.apollo.assistant
 
 import android.content.Context
+import android.view.animation.DecelerateInterpolator
 import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
+import io.jeph.apollo.assistant.orb.OrbTile
 import io.jeph.apollo.attachments.failed
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.FlutterPanel
@@ -11,13 +13,39 @@ private const val DROP = 0.4f
 private const val DROP_MS = 380L
 private const val FADE_MS = 250L
 
-internal class SheetCard(app: ApolloApplication, context: Context, dismiss: () -> Unit) {
+// As large as Dart shows it, so that the picture stays sharp.
+private const val BUBBLE = 52f
+
+internal class SheetCard(
+    app: ApolloApplication,
+    context: Context,
+    picker: SheetPicker,
+    dismiss: () -> Unit
+) {
     private val flutter =
-        FlutterPanel(app, app.engine(), context, requestStorage = { it.failed() }, dismiss)
-    private val bubbles =
-        OverlayHost(context, app.overlayPreferences, flutter.engine.dartExecutor.binaryMessenger)
+        FlutterPanel(
+            app,
+            app.engine(),
+            context,
+            requestStorage = { it.failed() },
+            opensWithKeyboard = true,
+            dismiss
+        )
+    private val chatBubbles =
+        OverlayHost(
+            context,
+            app.overlayPreferences,
+            flutter.engine.dartExecutor.binaryMessenger,
+            onAction = { call, reply -> picker.handle(flutter.engine, call, reply) }
+        )
     val surface = flutter.surface
-    private var covered = false
+    val bubble = OrbTile(
+        context,
+        flutter.engine.renderer,
+        app.assistant.orb,
+        diameter = BUBBLE * context.resources.displayMetrics.density
+    )
+    private var onReady: (() -> Unit)? = null
     private var drawn = false
 
     init {
@@ -33,7 +61,7 @@ internal class SheetCard(app: ApolloApplication, context: Context, dismiss: () -
 
     fun open() {
         stop()
-        covered = false
+        onReady = null
         drawn = false
         // The surface keeps its last picture until Flutter draws again.
         surface.alpha = 0f
@@ -44,21 +72,29 @@ internal class SheetCard(app: ApolloApplication, context: Context, dismiss: () -
         flutter.resume()
     }
 
-    // Dart renders its look only once the sheet covers the app.
-    fun reveal() {
-        covered = true
+    // Until Dart asks for this, it may still draw the app.
+    fun reveal(onShown: () -> Unit) {
+        onReady = onShown
         show()
     }
 
     private fun show() {
-        if (covered && drawn) surface.alpha = 1f
+        val shown = onReady?.takeIf { drawn } ?: return
+        onReady = null
+        surface.alpha = 1f
+        shown()
     }
 
     fun close() = flutter.detach()
 
-    fun drop() {
+    fun drop(onEnd: () -> Unit) {
         val distance = surface.height * DROP
-        surface.animate().translationY(distance).setDuration(DROP_MS).start()
+        surface.animate()
+            .translationY(distance)
+            .setInterpolator(DecelerateInterpolator())
+            .setDuration(DROP_MS)
+            .withEndAction(onEnd)
+            .start()
         surface.animate().alpha(0f).setDuration(FADE_MS).start()
     }
 
@@ -67,7 +103,8 @@ internal class SheetCard(app: ApolloApplication, context: Context, dismiss: () -
     fun back() = flutter.engine.navigationChannel.popRoute()
 
     fun dispose() {
-        bubbles.dispose()
+        bubble.release()
+        chatBubbles.dispose()
         flutter.dispose()
     }
 }

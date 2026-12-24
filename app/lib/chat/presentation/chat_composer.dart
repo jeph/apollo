@@ -60,8 +60,9 @@ class ChatComposer extends StatefulWidget {
     this.pendingMessages = const [],
     this.onTakeQueuedMessage,
     this.errorText,
-    this.onTalk,
-    this.autofocus = false,
+    this.padding = const EdgeInsets.fromLTRB(14, 10, 14, 14),
+    this.talk,
+    this.onEdited,
     super.key,
   });
 
@@ -76,9 +77,20 @@ class ChatComposer extends StatefulWidget {
   final TakeQueuedMessage? onTakeQueuedMessage;
   final String? errorText;
 
-  /// Offers talking instead of attachments and recorded voice messages.
-  final VoidCallback? onTalk;
-  final bool autofocus;
+  final EdgeInsets padding;
+
+  /// Offers dictation in place of recorded voice messages. A non-null `onSend`
+  /// takes the place of [onSubmit] while there may be more words to come.
+  final ({
+    String label,
+    bool active,
+    VoidCallback onPressed,
+    Future<void> Function()? onSend,
+  })?
+  talk;
+
+  /// Called when the user, and not [ChatPage.fillDraft], changes the text.
+  final ValueChanged<String>? onEdited;
 
   @override
   State<ChatComposer> createState() => _ChatComposerState();
@@ -128,6 +140,7 @@ class _ChatComposerState extends State<ChatComposer> {
     _share = _page?.share;
     _submittingText = _page?.submittingText ?? ValueNotifier<String?>(null);
     _submittingText.addListener(_submissionChanged);
+    _page?.draftFills.addListener(_draftFilled);
     _focusNode = scope?.composerFocus ?? (_localFocus = FocusNode());
     _attachments = _page?.draftAttachments ?? const [];
     _textController = TextEditingController(text: _page?.draft);
@@ -156,6 +169,7 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void dispose() {
     _submittingText.removeListener(_submissionChanged);
+    _page?.draftFills.removeListener(_draftFilled);
     _textController
       ..removeListener(_handleTextChanged)
       ..dispose();
@@ -180,6 +194,7 @@ class _ChatComposerState extends State<ChatComposer> {
       _textController.clear();
       return;
     }
+    final fromUser = nextText != _page?.draft && pending == null;
     final modeChanged =
         nextText.isEmpty != _previousText.isEmpty ||
         nextText.startsWith('/') != _previousText.startsWith('/');
@@ -195,6 +210,19 @@ class _ChatComposerState extends State<ChatComposer> {
         _slashSuggestions = nextSuggestions;
       });
     }
+    if (fromUser) widget.onEdited?.call(nextText);
+  }
+
+  void _draftFilled() {
+    final page = _page!;
+    if (_submittingText.value != null) return;
+    if (_textController.text != page.draft) {
+      _textController.value = TextEditingValue(
+        text: page.draft,
+        selection: TextSelection.collapsed(offset: page.draft.length),
+      );
+    }
+    setState(() => _attachments = page.draftAttachments);
   }
 
   Future<void> _editQueued(PendingChatMessage message) async {
@@ -346,6 +374,7 @@ class _ChatComposerState extends State<ChatComposer> {
 
   Future<void> _submit() async {
     if (!_canSend) return;
+    if (widget.talk?.onSend case final send?) return await send();
     final value = _textController.value;
     final files = _attachments;
     final share = _share;
@@ -387,7 +416,9 @@ class _ChatComposerState extends State<ChatComposer> {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(14, showSuggestions ? 0 : 10, 14, 14),
+        padding: showSuggestions
+            ? widget.padding.copyWith(top: 0)
+            : widget.padding,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final height = constraints.maxHeight;
@@ -492,6 +523,20 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
   );
 
+  Widget? _sendOrStop(bool canStop) {
+    if (_hasDraft || widget.talk?.onSend != null) {
+      return _SendButton(
+        enabled: _canSend,
+        onPressed: _canSend ? () => unawaited(_submit()) : null,
+      );
+    }
+    if (!widget.isWorking || widget.onStop == null) return null;
+    return _StopButton(
+      enabled: canStop,
+      onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
+    );
+  }
+
   Widget _buildInput(BuildContext context, double maxHeight) {
     final colors = context.apolloColors;
     final canStop =
@@ -507,8 +552,8 @@ class _ChatComposerState extends State<ChatComposer> {
     final input = Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        if (widget.onTalk == null) _attachmentControl(context),
-        SizedBox(width: widget.onTalk == null ? 6 : 10),
+        _attachmentControl(context),
+        const SizedBox(width: 6),
         Expanded(
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
@@ -519,7 +564,7 @@ class _ChatComposerState extends State<ChatComposer> {
                 controller: _textController,
                 readOnly: _editing,
                 focusNode: _focusNode,
-                autofocus: isDesktop || widget.autofocus,
+                autofocus: isDesktop,
                 selectAllOnFocus: isDesktop ? false : null,
                 textAlignVertical: TextAlignVertical.center,
                 minLines: 1,
@@ -552,34 +597,15 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
         ),
         const SizedBox(width: 10),
-        if (widget.onTalk case final talk? when _hasDraft || widget.isWorking)
-          SizedBox.square(
-            dimension: 40,
-            child: IconButton(
-              tooltip: 'Talk',
-              onPressed: talk,
-              icon: const Icon(Icons.mic_none_rounded, size: 22),
-            ),
+        if (widget.talk case final talk?) ...[
+          _TalkButton(
+            label: talk.label,
+            active: talk.active,
+            onPressed: talk.onPressed,
           ),
-        if (_hasDraft)
-          _SendButton(
-            enabled: _canSend,
-            onPressed: _canSend ? () => unawaited(_submit()) : null,
-          )
-        else if (widget.isWorking && widget.onStop != null)
-          _StopButton(
-            enabled: canStop,
-            onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
-          )
-        else if (widget.onTalk case final talk?)
-          SizedBox.square(
-            dimension: 40,
-            child: IconButton.filled(
-              tooltip: 'Talk',
-              onPressed: talk,
-              icon: const Icon(Icons.mic_none_rounded, size: 22),
-            ),
-          )
+          _ActionSlot(child: _sendOrStop(canStop)),
+        ] else if (_sendOrStop(canStop) case final action?)
+          action
         else
           VoiceButton(
             enabled: !_busy && !widget.connectionSnapshot.isRelayUnreachable,
@@ -614,6 +640,83 @@ class _ChatComposerState extends State<ChatComposer> {
               box(child!, focused: _focusNode.hasFocus),
           child: input,
         ),
+      ),
+    );
+  }
+}
+
+class _TalkButton extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.active,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = context.apolloColors.accent;
+    return SizedBox.square(
+      dimension: 40,
+      child: IconButton(
+        tooltip: label,
+        isSelected: active,
+        onPressed: onPressed,
+        style: IconButton.styleFrom(
+          foregroundColor: accent,
+          backgroundColor: accent.withValues(alpha: active ? 0.18 : 0),
+        ),
+        selectedIcon: const Icon(Icons.mic_rounded, size: 24),
+        icon: const Icon(Icons.mic_none_rounded, size: 24),
+      ),
+    );
+  }
+}
+
+/// Makes room for a button softly, so that its neighbour glides aside.
+class _ActionSlot extends StatefulWidget {
+  const new({required this.child});
+
+  final Widget? child;
+
+  @override
+  State<_ActionSlot> createState() => _ActionSlotState();
+}
+
+class _ActionSlotState extends State<_ActionSlot> {
+  static const _width = 46.0;
+  static const _buttonWidth = 40.0;
+
+  Widget? _last;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = _last = widget.child ?? _last;
+    final shown = widget.child != null;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: shown ? 1 : 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      builder: (_, size, child) => SizedBox(
+        width: _width * size,
+        height: _buttonWidth,
+        child: size == 0
+            ? null
+            : OverflowBox(
+                alignment: AlignmentDirectional.centerEnd,
+                minWidth: _buttonWidth,
+                maxWidth: _buttonWidth,
+                child: Transform.scale(scale: size, child: child),
+              ),
+      ),
+      child: IgnorePointer(
+        ignoring: !shown,
+        child: ExcludeSemantics(excluding: !shown, child: child),
       ),
     );
   }
