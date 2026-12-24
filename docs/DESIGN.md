@@ -435,7 +435,8 @@ Calls from the app:
 | `confirm_push` | Prove receipt for the outstanding request on this pairing. |
 | `clear_push` | Cancel pending enrollment and forget this device's grant. |
 | `rename`, `delete` | Manage a conversation |
-| `share_screen` | The picture Hermes asked for with `screen_request`, or why there is none. Only the connection that was asked can answer |
+| `share_screen` | The picture, the element list or both that Hermes asked for with `screen_request`, or why there is neither. Only the connection that was asked can answer |
+| `report_phone_action` | How an action that Hermes asked for with `phone_action` ended, with the new element list. Only the connection that was asked can answer |
 | `commands` | Hermes's commands with their descriptions, for the list shown when the user types `/` |
 
 Events from the plugin:
@@ -451,6 +452,7 @@ Events from the plugin:
 | `turn` | Hermes started, finished, was stopped or failed |
 | `conversation` | Created, retitled or deleted |
 | `screen_request` | Hermes wants to see the screen. Sent only to a phone that offers its screen for that conversation |
+| `phone_action` | Hermes wants to do something on the phone. Sent only to a phone that offers control for that conversation |
 | `inbox` | Something Hermes sent unprompted, with its title |
 
 Rules:
@@ -682,6 +684,87 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 - Android 12 and later. Apollo can be the default assistant. It opens in a small sheet over any app, with the text field ready, its open chats in a row above it, voice in both directions and a floating bubble of its own.
 - Hermes can look at the screen with the `look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or its bubble floating.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
+
+### Phone control
+
+Hermes can operate other Android apps while it works on a question asked in the assistant. [Phone control](ANDROID_ASSISTANT.md#phone-control) describes it for users.
+
+**Path.** Hermes tool, plugin, encrypted channel, Dart app, Kotlin, accessibility service, and back the same way. The relay is unchanged and can't read any of it.
+
+| Tool | What it does |
+|---|---|
+| `look_at_screen` | Returns the picture and, with phone control, the element list. `picture: false` returns only the list |
+| `phone_open_app` | Opens an app by name, or a link |
+| `phone_tap` | Taps, double-taps or long-presses an element or a point |
+| `phone_type` | Types into a field, and can replace its text or submit it |
+| `phone_scroll` | Reveals more content in a direction |
+| `phone_swipe` | Swipes between two points, or drags |
+| `phone_press_key` | Back, Home, recent apps, Enter, notifications or quick settings |
+| `phone_perform_action` | Uses an action that the list names for an element, such as Archive |
+
+**Element list.**
+
+- Kotlin turns the screen into numbered lines of text of at most 24,000 characters. Dart and the plugin pass it on without parsing it.
+- Every action returns the list as it is once the screen has settled, but no picture.
+- An element keeps its number while it stays the same. Apps reuse the views of a list for other rows, so a changed name, role or surrounding row gives a new number. An old number is refused as `stale` and nothing is tapped.
+- Points are pixels in the picture that `look_at_screen` returned. Kotlin converts them to the display. A point is refused if the user has touched the screen or another app is there since the last list.
+- If an app hides its screen from pictures, Kotlin withholds its list too until the user allows the app.
+- The activity stores the app and the target, never the list. It stores the tool's arguments, so also typed text.
+
+**On the wire.** The protocol version stays 3, as everything is an addition.
+
+- `can_control_phone` in `send` and in the app's visibility tells the plugin that the phone offers control. It is left out when false.
+- `screen_request` says whether a picture and a list are wanted. The app sends a list only when asked, because older plugins refuse `share_screen` with a field they don't know.
+- `phone_action` carries one flat action with a `kind`. `report_phone_action` answers it with the app, the target and the list, or with an error.
+
+**Errors.** Each one tells Hermes whether the action was done, because repeating a finished step could send a message twice.
+
+| Error | Meaning | Done? |
+|---|---|---|
+| `closed` | The bubble was dismissed, Apollo was opened, the phone was locked or the question is over | No |
+| `stopped` | The user tapped Stop | No |
+| `off` | Phone control isn't set up on this phone | No |
+| `declined` | The user refused the app or the action | No |
+| `expired` | It waited too long, usually for the user's answer | No |
+| `forbidden` | Apollo never does this | No |
+| `stale` | The element is gone or changed | No |
+| `not_found` | No such app, action or field. Close matches are listed if there are any | No |
+| `failed` | Android or the app refused it, or it had no effect. If text was typed but not submitted, the detail says so | No |
+| `unavailable` | No phone offers control for this chat | No |
+| `interrupted` | It was cut short while under way | Maybe |
+| `timed_out` | The phone was asked and didn't answer in time | Maybe |
+| `disconnected` | The phone was asked and the connection was lost | Maybe |
+
+- After `closed`, `stopped` and `declined`, Hermes is told not to retry or look for another way, but to say what is finished and what is left.
+- After a "maybe", Hermes is told not to repeat the step blindly, but to look first.
+
+**Timing.** The phone's limits add up to no more than the plugin's, so that the phone doesn't start something Hermes has given up on.
+
+| Where | Limit |
+|---|---|
+| Plugin | 150 seconds for an action, 15 for a look |
+| Dart | 30 seconds in the queue, and 150 in total |
+| Kotlin, waiting | 110 seconds for everything an action waits for: the user's answers and a pause together |
+| Kotlin, acting | 10 seconds, including the time the screen needs to settle |
+
+**One at a time.** The plugin sends the next request of a conversation only after the last one is answered. The app answers looks and actions in one queue. Two actions at once would each work from a screen the other is changing.
+
+**Rules live in Kotlin.** Approvals, the extra confirmation and what is always forbidden are checked there, right before the action and against the screen as it is then.
+
+- The model can be tricked by text on the screen, so nothing it says counts as permission.
+- The plugin runs on another machine and sees only text. Kotlin sees the real element, its app and whether it is a password field.
+- The app's settings decide whether control is offered and whether sensitive steps are confirmed. No message from Hermes can change them.
+- The confirmation matches words in names and labels. It is a safety net, not a guarantee.
+
+**The tools are always registered.** Hermes fixes a chat's list of tools when the chat starts running. Tools that appeared only once a phone offered control would be missing from the chat that needs them. Instead, a note in the user's message tells Hermes when control becomes available and when it ends. A call without a phone returns `unavailable`.
+
+**Why an accessibility service.** It is the way Android offers an ordinary app to read other apps' elements and act on them, and the user has to turn it on.
+
+- Google Play [forbids using it to plan and carry out actions autonomously](https://support.google.com/googleplay/android-developer/answer/10964491?hl=en), except in verified accessibility tools (read 2026-12-24). Apollo is distributed outside Google Play. A Play version would have to leave phone control out.
+- Apollo must not declare itself an accessibility tool with `isAccessibilityTool`. It isn't made to assist people with disabilities.
+- So [Advanced Protection on Android 17](https://blog.google/security/android-advanced-protection-updates) blocks it, and apps can hide views from it.
+
+**Not chosen: AppFunctions.** Android apps can offer functions for assistants to call, which would be more reliable than tapping. Calling another app's functions needs the [privileged `EXECUTE_APP_FUNCTIONS` permission](https://developer.android.com/ai/appfunctions), which is open only to authorized system assistants (read 2026-12-24). Apollo can't get it, and only apps that offer functions could be used.
 
 ### Attachments
 

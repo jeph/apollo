@@ -122,6 +122,8 @@ Hold the power button, or swipe up from a bottom corner, and ask Apollo. If the 
 - Hermes can look at the app under Apollo when a question needs it, only while it works on something you asked in the assistant. The chat shows each look, and tapping it opens the picture. The picture goes to your model provider and stays in the chat. Turn off **Hermes can see my screen** in **Settings → Assistant** to prevent this.
 - When you close the assistant, its bubble waits at the edge of the screen. A small droplet means that one of your chats has something new, and a tap opens it. Turn on **Always show the bubble** in **Settings → Assistant** to keep it there whenever you leave Apollo.
 
+Hermes can also operate other apps for you, such as opening an app, tapping and typing. This is off at first. Turn on **Let Hermes control my phone** in **Settings → Assistant**, then turn on Apollo in Android's accessibility settings. Apollo asks before Hermes uses an app, and **Stop** ends control until you ask something new. What Hermes reads on the screen goes to your model provider. See [Phone control](docs/ANDROID_ASSISTANT.md#phone-control) for the setup, approvals and limits.
+
 ### Follow up while Hermes is working
 
 Send a message while Hermes is working to use its current `/busy` mode. Use `/queue` for a separate turn, or `/steer` for text guidance without stopping the current work. **Steering** lists pending messages in send order. Each moves into the chat when Hermes adds it to context.
