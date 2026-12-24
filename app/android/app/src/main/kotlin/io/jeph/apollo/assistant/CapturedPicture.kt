@@ -1,15 +1,21 @@
 package io.jeph.apollo.assistant
 
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Insets
 import android.os.Build
+import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.core.graphics.scale
+import io.jeph.apollo.overlay.SAFE_AREA
 import java.io.ByteArrayOutputStream
 
 private const val MAX_EDGE = 1568
 private const val MAX_BYTES = 1024 * 1024
 private const val RGB = 0xffffff
+
+// Android outlines the screen while an assistant reads it.
+private const val OUTLINE_DP = 8
 private val QUALITIES = listOf(90, 75, 60, 45, 30, 15)
 
 internal data class PictureSize(val width: Int, val height: Int)
@@ -36,6 +42,14 @@ internal fun isBlack(area: PictureArea, readRow: (y: Int, row: IntArray) -> Unit
 
 internal fun fittingJpeg(compress: (quality: Int) -> ByteArray?): ByteArray? =
     QUALITIES.asSequence().mapNotNull(compress).firstOrNull { it.size <= MAX_BYTES }
+
+/** What Android itself draws at the edges of the screen, even over an app that hides its own. */
+@RequiresApi(Build.VERSION_CODES.S)
+internal fun WindowManager.systemEdges(resources: Resources): Insets {
+    val bars = maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(SAFE_AREA)
+    val outline = (OUTLINE_DP * resources.displayMetrics.density).toInt()
+    return Insets.add(bars, Insets.of(outline, outline, outline, outline))
+}
 
 @RequiresApi(Build.VERSION_CODES.S)
 internal fun Bitmap.toCapturedImage(system: Insets): CapturedImage {

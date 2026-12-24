@@ -3,6 +3,7 @@ package io.jeph.apollo.control
 import android.app.KeyguardManager
 import android.graphics.Rect
 import android.os.Build
+import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -25,11 +26,27 @@ internal fun ApolloAccessibilityService.control(
     val listener = SessionControls()
     val overlay = ControlOverlay(this, windows, bubbles, { openSheet() != null }, listener)
     val apps = PackageManagerApps(packageManager, reading)
+    val shots = ServiceShots(this, scope)
+    val apolloBounds = {
+        (bubbles() + listOfNotNull(overlay.reach)).toSet().takeIf { openSheet() == null }
+    }
     val ports = ControlPorts(
-        eyes = ServiceEyes(this, windows, ScreenLister(apps::labelOf), reading, openSheet),
+        eyes = ServiceEyes(
+            this,
+            windows,
+            ScreenLister(apps::labelOf),
+            reading,
+            ScreenSecrecy(this, shots, reading),
+            openSheet
+        ),
         hands = ServiceHands(this, overlay.ownGesture, reading),
         apps = apps,
         display = ServiceDisplay(overlay),
+        camera = RetouchingCamera(
+            ServiceCamera(this, windows, shots, reading, apolloBounds, apps::labelOf),
+            SystemClock::uptimeMillis,
+            isSupported = ServiceShots.seesSingleWindows
+        ),
         presence = AssistantPresence(
             app.assistant,
             requireNotNull(getSystemService(KeyguardManager::class.java))

@@ -17,6 +17,8 @@ internal class ServiceDisplay(private val overlay: ControlOverlay) : ControlDisp
 
     override fun hide() = overlay.hide()
 
+    override fun stepAside() = overlay.stepAside()
+
     override fun watchTouches(on: Boolean) = overlay.touches.watch(on)
 
     override suspend fun clear(point: ScreenPoint): Boolean {

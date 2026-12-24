@@ -19,11 +19,13 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
     private var resting: Job? = null
     private val cover = PillCover(scope, ports.display) { session?.show() }
 
+    val pictures = PictureTaker(scope, tools)
+
     fun perform(order: ControlOrder, reply: (PhoneOutcome) -> Unit) {
         if (!ports.presence.isAway) finish(PhoneError.CLOSED, order.task)
         endedTasks[order.task]?.let { return reply(PhoneOutcome.Refused(it)) }
         val session = enter(order.task) ?: Session().also { session = it }
-        val request = Request { error -> reply(PhoneOutcome.Refused(error)) }
+        val request = Request(isLook = false) { error -> reply(PhoneOutcome.Refused(error)) }
         start(request) { previous ->
             val turn = SessionTurn(session, request)
             val outcome = ActionRun(tools, order, turn).outcome {
@@ -44,11 +46,11 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
         val _ = enter(task)
         val listing = tools.seen.startListing()
         val isFree = requests.isEmpty()
-        if (isFree) cover.awaitPicture()
-        val request = Request { reply(null) }
+        if (isFree) coverPicture()
+        val request = Request(isLook = true) { reply(null) }
         start(request) { previous ->
             previous?.join()
-            if (!isFree) cover.awaitPicture()
+            if (!isFree) coverPicture()
             val sight = listing.look()
             val isReadable = ports.presence.isAway && sight.screen.packageName != null
             val description = if (isReadable) tools.seen.share(sight) else null
@@ -60,7 +62,7 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
         when (step) {
             PictureStep.STARTED -> {
                 tools.seen.startPicture()
-                if (requests.isEmpty()) ports.display.hide()
+                if (requests.all { it.isLook }) ports.display.stepAside()
             }
 
             PictureStep.TAKEN -> Unit
@@ -68,6 +70,10 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
             PictureStep.FAILED -> tools.seen.losePicture()
         }
         cover.takingPicture(step == PictureStep.STARTED)
+    }
+
+    private fun coverPicture() {
+        if (!pictures.isReady) cover.awaitPicture()
     }
 
     /** Ends control for good until the user asks something new, also after a mere look. */
@@ -120,11 +126,14 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
     }
 
     private fun watch(on: Boolean) {
-        ports.eyes.watch(on)
+        pictures.watchForControl(on)
         ports.display.watchTouches(on)
     }
 
-    private inner class Request(private val onAbandoned: (PhoneError) -> Unit) {
+    private inner class Request(
+        val isLook: Boolean,
+        private val onAbandoned: (PhoneError) -> Unit
+    ) {
         var job: Job? = null
         var hasBegun = false
 

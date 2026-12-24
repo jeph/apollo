@@ -10,6 +10,9 @@ internal object ControlTiming {
     /** Dart asks for a picture right after it asks for the list, if it wants one. */
     const val PICTURE_STARTS_MS = 500L
 
+    /** Dart gives up after 5 s, and Android's own way of taking a picture may still follow. */
+    const val PICTURE_TAKES_MS = 1_900L
+
     /** Hermes acts on what it saw within this time, or has to look again. */
     const val LOOK_LASTS_MS = 120_000L
     const val SHEET_CLOSES_MS = 3_000L

@@ -17,7 +17,7 @@ internal class PillCover(
 
     fun awaitPicture() {
         lift()
-        display.hide()
+        display.stepAside()
         awaitingPicture = scope.launch {
             delay(ControlTiming.PICTURE_STARTS_MS)
             if (!isTakingPicture) onLifted()

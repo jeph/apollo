@@ -33,7 +33,11 @@ internal interface ControlDisplay {
 
     fun showPaused()
 
+    /** For good, until something new is shown. */
     fun hide()
+
+    /** At once and only for a picture, to come back the same way. */
+    fun stepAside()
 
     /** Tells about touches of the user for as long as this is on, whatever is shown. */
     fun watchTouches(on: Boolean)
@@ -55,5 +59,6 @@ internal class ControlPorts(
     val hands: PhoneHands,
     val apps: PhoneApps,
     val display: ControlDisplay,
+    val camera: PhoneCamera,
     val presence: PhonePresence
 )

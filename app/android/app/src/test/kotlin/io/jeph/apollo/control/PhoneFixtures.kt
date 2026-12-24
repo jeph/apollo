@@ -1,5 +1,6 @@
 package io.jeph.apollo.control
 
+import io.jeph.apollo.assistant.Jpeg
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -105,11 +106,24 @@ internal class FakeDisplay : ControlDisplay {
         shown = null
     }
 
+    override fun stepAside() {
+        shown = null
+    }
+
     override fun watchTouches(on: Boolean) {
         isWatchingTouches = on
     }
 
     override suspend fun clear(point: ScreenPoint) = true
+}
+
+internal val PICTURE = ScreenPicture(Jpeg(byteArrayOf(1)), "Mail")
+
+internal class FakeCamera : PhoneCamera {
+    override var seesPastApollo = false
+    var answer: suspend () -> ScreenPicture? = { PICTURE }
+
+    override suspend fun take() = answer()
 }
 
 internal class FakePresence : PhonePresence {
@@ -124,9 +138,10 @@ internal class FakePhone(scope: CoroutineScope) {
     val eyes = FakeEyes()
     val hands = FakeHands()
     val display = FakeDisplay()
+    val camera = FakeCamera()
     val presence = FakePresence()
     val apps = FakeApps()
-    private val ports = ControlPorts(eyes, hands, apps, display, presence)
+    private val ports = ControlPorts(eyes, hands, apps, display, camera, presence)
     val control = PhoneControl(scope, ControlTools(ports))
 
     fun perform(action: PhoneAction, task: String = TASK): List<PhoneOutcome> {
@@ -138,6 +153,12 @@ internal class FakePhone(scope: CoroutineScope) {
     fun describe(task: String = TASK): List<ScreenDescription?> {
         val answers = mutableListOf<ScreenDescription?>()
         control.describe(task, answers::add)
+        return answers
+    }
+
+    fun takePicture(): List<ScreenPicture?> {
+        val answers = mutableListOf<ScreenPicture?>()
+        control.pictures.take(answers::add)
         return answers
     }
 

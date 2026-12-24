@@ -2,7 +2,6 @@ package io.jeph.apollo.assistant
 
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.Insets
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -16,14 +15,10 @@ import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.core.os.bundleOf
 import androidx.core.view.doOnAttach
-import io.jeph.apollo.overlay.SAFE_AREA
 import io.jeph.apollo.overlay.afterFrame
 import kotlin.concurrent.thread
 
 private const val CAPTURE = "capture"
-
-// Android outlines the screen while an assistant reads it.
-private const val OUTLINE_DP = 8
 
 // Drawing this many frames needs the buffer of the first one back, so it must have been shown.
 internal const val LATCHING_FRAMES = 5
@@ -43,11 +38,7 @@ internal abstract class SessionStage(private val session: VoiceInteractionSessio
         session.show(captureArguments(), SHOW_WITH_ASSIST or SHOW_WITH_SCREENSHOT)
 
     override fun encode(frame: Bitmap, onEncoded: (CapturedImage) -> Unit) {
-        // The session's own window does not report the status bar.
-        val bars = windows.maximumWindowMetrics.windowInsets
-            .getInsetsIgnoringVisibility(SAFE_AREA)
-        val outline = (OUTLINE_DP * session.context.resources.displayMetrics.density).toInt()
-        val system = Insets.add(bars, Insets.of(outline, outline, outline, outline))
+        val system = windows.systemEdges(session.context.resources)
         thread(name = "Apollo capture") {
             val image = frame.toCapturedImage(system)
             main.post { onEncoded(image) }

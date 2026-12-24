@@ -2,6 +2,7 @@ package io.jeph.apollo.control
 
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -55,6 +56,13 @@ internal class ControlHost(private val app: ApolloApplication) {
         connection?.control?.finish(PhoneError.CLOSED)
     }
 
+    /** Returns false if the picture has to be taken in a way that hides Apollo. */
+    fun takePicture(reply: (ScreenPicture?) -> Unit): Boolean {
+        val pictures = connection?.control?.pictures?.takeIf { it.isReady } ?: return false
+        pictures.take(reply)
+        return true
+    }
+
     fun onPicture(step: PictureStep) {
         connection?.control?.onPicture(step)
     }
@@ -68,7 +76,7 @@ internal class ControlHost(private val app: ApolloApplication) {
                 )
             )
 
-            "openAccessibilitySettings" -> open(accessibilitySettings(), reply)
+            "openAccessibilitySettings" -> open(app.accessibilitySettings(), reply)
 
             "openAppInfo" -> open(
                 Intent(
@@ -113,11 +121,11 @@ internal class ControlHost(private val app: ApolloApplication) {
     } catch (_: ActivityNotFoundException) {
         reply.error("unavailable", "Android has no such screen", null)
     }
+}
 
-    private fun accessibilitySettings(): Intent {
-        val service = ComponentName(app, ApolloAccessibilityService::class.java).flattenToString()
-        return Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            .putExtra(HIGHLIGHTED, service)
-            .putExtra(HIGHLIGHT_ARGUMENTS, bundleOf(HIGHLIGHTED to service))
-    }
+private fun Context.accessibilitySettings(): Intent {
+    val service = ComponentName(this, ApolloAccessibilityService::class.java).flattenToString()
+    return Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        .putExtra(HIGHLIGHTED, service)
+        .putExtra(HIGHLIGHT_ARGUMENTS, bundleOf(HIGHLIGHTED to service))
 }

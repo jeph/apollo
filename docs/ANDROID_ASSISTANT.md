@@ -40,7 +40,7 @@ The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a 
 - You can switch chats meanwhile. If Hermes works on several of your questions, it can look for the latest.
 - Access ends when Hermes finishes, you stop it or you dismiss the bubble. A question sent from another device gives none, also when that chat is open in the sheet. Neither does a message Hermes sends on its own.
 - Hermes can't look at a locked phone, with the screen off, or while Apollo itself is in front.
-- When Hermes looks from the bubble, nothing opens. The bubble disappears for a moment so that it isn't in the picture, and the keyboard stays open.
+- When Hermes looks from the bubble, nothing opens. The bubble isn't in the picture and the keyboard stays open. With phone control turned on, on Android 14 and later, the bubble stays on screen. Otherwise, or if that picture fails, it disappears for a moment.
 - **Hermes can see my screen** in Settings turns the tool off.
 - Android 17 asks once whether Apollo may use screen data. Apollo can't skip that prompt.
 - Each look is one still picture. There is no video stream.
@@ -63,7 +63,7 @@ It needs **Hermes can see my screen**. If you turn that off later, Hermes can't 
 
 ### While Hermes works
 
-- The assistant's sheet closes and the bubble stays. A small bar shows each step.
+- The assistant's sheet closes and the bubble stays. A small bar slides in and shows each step. It slides out when control ends.
 - The phone is busy meanwhile. Hermes uses the same screen as you, not a copy in the background.
 - **Touching the screen** pauses Hermes. Tap **Resume** or **Stop** in the bar. Moving Apollo's bubble doesn't pause it.
 - **Stop** ends control until you ask something new. Hermes can still look at the screen and finish its answer.
@@ -183,7 +183,7 @@ Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes, sc
 ## How Android behaves
 
 - Android refuses an app's request to become the assistant. The user has to choose it in Settings.
-- Android 17 only allows a picture while the assistant has something on screen. With the sheet closed, Apollo shows an invisible window for a moment.
+- Android 17 only allows a picture while the assistant has something on screen. With the sheet closed, Apollo shows an invisible window for a moment. With phone control turned on, on Android 14 and later, it takes the picture through the accessibility service instead.
 - Android 16 draws a thin white outline around the screen for about half a second after each picture. Apollo can't turn it off. Android 17 showed none in the tests.
 - Asking for the screenshot alone returned nothing on Android 16. Apollo asks for the app's structure with it and uses only the app's name.
 - After ten refusals, Android 17 stops showing the screen access prompt.

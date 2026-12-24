@@ -19,9 +19,9 @@ internal class ServiceEyes(
     private val windows: WindowManager,
     private val lister: ScreenLister,
     private val reading: CoroutineDispatcher,
+    private val secrecy: ScreenSecrecy,
     private val openSheet: () -> AssistantSheet?
 ) : PhoneEyes {
-    private val secrecy = ScreenSecrecy(service, reading)
 
     override fun watch(on: Boolean) = service.watch(on)
 
@@ -39,7 +39,7 @@ internal class ServiceEyes(
 
     override suspend fun secrecyOf(packages: Set<String>): Secrecy = throughSheet { isUnderSheet ->
         when {
-            isUnderSheet && !ScreenSecrecy.seesSingleWindows -> Secrecy.UNKNOWN
+            isUnderSheet && !ServiceShots.seesSingleWindows -> Secrecy.UNKNOWN
             secrecy.mayHideScreen(packages) -> Secrecy.HIDDEN
             else -> Secrecy.OPEN
         }

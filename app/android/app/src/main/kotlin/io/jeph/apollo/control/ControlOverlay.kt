@@ -36,11 +36,8 @@ internal class ControlOverlay(
     val ownGesture = OwnGesture(SystemClock::uptimeMillis)
     val touches = TouchWatch(context, windows, ::touched)
     private val window = OverlayWindow(context, windows, ::rebuild)
+    private val slide = BarSlide(window)
     private var status: ControlStatus? = null
-        set(value) {
-            field = value
-            render()
-        }
     private var pill: ControlPill? = null
     private var avoided: Rect? = null
     private val density get() = context.resources.displayMetrics.density
@@ -48,21 +45,33 @@ internal class ControlOverlay(
     private val width get() = area.width.coerceAtMost((MAX_WIDTH_DP * density).roundToInt())
 
     /** Where the overlay is on the display, or null while nothing is shown. */
-    val bounds get() = window.box?.run { Rect(left, top, right, bottom) }
+    val bounds get() = window.box?.toRect()
 
-    fun showStep(text: String) {
-        status = ControlStatus.Step(plainLabel(text))
-    }
+    /** Where any of it can be seen, also while it slides. */
+    val reach get() = window.reach?.toRect()
 
-    fun showPaused() {
-        status = ControlStatus.Paused
+    fun showStep(text: String) = show(ControlStatus.Step(plainLabel(text)))
+
+    fun showPaused() = show(ControlStatus.Paused)
+
+    private fun show(shown: ControlStatus) {
+        // The theme or font size may have changed since it was needed last.
+        if (window.box == null) pill = null
+        status = shown
+        render()
+        slide.shown()
     }
 
     fun hide() {
         avoided = null
         status = null
-        // The theme or font size may change until it is needed again.
-        pill = null
+        slide.leave()
+    }
+
+    fun stepAside() {
+        avoided = null
+        status = null
+        slide.stepAside()
     }
 
     /**
@@ -76,13 +85,14 @@ internal class ControlOverlay(
     }
 
     private fun rebuild() {
+        if (status == null) return
         pill = null
         avoided = null
         render()
     }
 
     private fun render() {
-        val shown = status ?: return window.hide()
+        val shown = status ?: return
         val themed = ContextThemeWrapper(context, R.style.NormalTheme)
         val pill = pill ?: ControlPill(themed, listener).also { pill = it }
         pill.show(shown, width)
@@ -103,7 +113,9 @@ internal class ControlOverlay(
             area = area,
             avoided = (bubbles() + listOfNotNull(avoided)).map { it.toOverlayBox() }
         )
-        window.show(content, box)
+        val display = windows.maximumWindowMetrics.bounds
+        val edge = maxOf(area.top - display.top, display.bottom - area.bottom)
+        window.show(content, box, edge)
     }
 
     private fun touched(event: MotionEvent) {

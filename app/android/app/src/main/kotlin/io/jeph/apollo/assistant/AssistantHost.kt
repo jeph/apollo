@@ -15,6 +15,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.assistant.orb.AssistantOrb
+import io.jeph.apollo.control.ControlHost
 import io.jeph.apollo.control.PictureStep
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.openLink
@@ -120,7 +121,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
 
             "close", "openSheet", "openApp" -> switch(call.method, reply)
 
-            "capture" -> capture(access.screen, reply, app.control::onPicture)
+            "capture" -> capture(access.screen, reply, app.control)
 
             else -> reply.notImplemented()
         }
@@ -183,22 +184,37 @@ internal class AssistantHost(private val app: ApolloApplication) {
 private fun AssistantHost.capture(
     allowed: Boolean,
     reply: MethodChannel.Result,
-    onPicture: (PictureStep) -> Unit
+    control: ControlHost
 ) {
+    if (openSheet == null && !floating) return reply.failed(CaptureFailure.CLOSED)
+    if (!allowed) return reply.failed(CaptureFailure.DENIED)
+    val isTaking = control.takePicture { picture ->
+        if (picture == null) {
+            captureWithoutApollo(reply, control)
+        } else {
+            answer(picture.image, picture.app, reply)
+        }
+    }
+    if (!isTaking) captureWithoutApollo(reply, control)
+}
+
+private fun AssistantHost.captureWithoutApollo(reply: MethodChannel.Result, control: ControlHost) {
     val sheetOpen = openSheet != null
     if (!sheetOpen && !floating) return reply.failed(CaptureFailure.CLOSED)
-    if (!allowed) return reply.failed(CaptureFailure.DENIED)
-    onPicture(PictureStep.STARTED)
+    control.onPicture(PictureStep.STARTED)
     captures.request { image, app ->
-        onPicture(if (image is Jpeg) PictureStep.TAKEN else PictureStep.FAILED)
-        when {
-            openSheet == null && !floating -> reply.failed(CaptureFailure.CLOSED)
-            image is Jpeg -> reply.success(mapOf("image" to image.bytes, "app" to app))
-            image is CaptureFailure -> reply.failed(image)
-        }
+        control.onPicture(if (image is Jpeg) PictureStep.TAKEN else PictureStep.FAILED)
+        answer(image, app, reply)
     }
     if (!sheetOpen) bubble.service?.showSession(captureArguments(), 0)
 }
+
+private fun AssistantHost.answer(image: CapturedImage, app: String?, reply: MethodChannel.Result) =
+    when {
+        openSheet == null && !floating -> reply.failed(CaptureFailure.CLOSED)
+        image is Jpeg -> reply.success(mapOf("image" to image.bytes, "app" to app))
+        else -> reply.failed(image as? CaptureFailure ?: CaptureFailure.FAILED)
+    }
 
 private fun MethodChannel.Result.unavailable() =
     error("unavailable", "Android has no screen for this request", null)
