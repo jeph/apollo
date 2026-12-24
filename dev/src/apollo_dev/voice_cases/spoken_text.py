@@ -3,6 +3,10 @@ from __future__ import annotations
 import itertools
 import re
 import unicodedata
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 _WORD = re.compile(r"\d+|[^\W\d_]+")
 _APOSTROPHES = str.maketrans("", "", "'\N{RIGHT SINGLE QUOTATION MARK}")
@@ -80,12 +84,16 @@ def words_without_clock_times(text: str) -> tuple[str, ...]:
 
 
 def says(words: tuple[str, ...], phrase: str) -> bool:
+    return any(True for _ in places_of(words, phrase))
+
+
+def places_of(words: tuple[str, ...], phrase: str) -> Iterator[int]:
     *start, end = words_of(phrase)
     size = len(start) + 1
-    return any(
-        list(part[:-1]) == start and _matches(part[-1], end)
-        for part in (words[at : at + size] for at in range(len(words) - size + 1))
-    )
+    for at in range(len(words) - size + 1):
+        *said, last = words[at : at + size]
+        if said == start and _matches(last, end):
+            yield at
 
 
 def numbers_in(words: tuple[str, ...]) -> set[int]:

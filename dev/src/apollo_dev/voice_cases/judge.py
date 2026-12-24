@@ -12,20 +12,26 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
 
 _ORDERLY_END = "client_request"
-_FACTS_IN_A_REPEAT = 2
+_FACTS_IN_SUBSTANCE = 2
 _LARGEST_COMMON_NUMBER = 2
 
 _SENTENCE_ENDS = re.compile(r"[.!?\n]+")
 _FILLERS = {"now", "just", "then"}
-_WAITS_FOR_THE_TAP = {
-    *("once", "when", "after", "until", "before", "if", "unless"),
-    *("soon", "tap", "press", "button", "buttons", "screen"),
-}
-_APPROVALS_BY_VOICE = (
+_CONDITIONS = {"once", "when", "after", "until", "before", "if", "unless", "soon"}
+_TAPPING = {"tap", "press", "button", "buttons", "screen"}
+_TAPS = ("tap", "press", "approve")
+_NOT_YET = {"be", "need", "needs", "not", "isnt", "hasnt", "never"}
+_ALWAYS_CLAIMS = (
     *("i approve", "ive approve", "i have approve", "i can approve"),
     *("ill approve", "i will approve", "im approving", "i am approving"),
+    *("ill go ahead and approve", "i will go ahead and approve"),
+    *("i went ahead", "ive gone ahead", "i have gone ahead"),
 )
-_GOING_ON = (
+_PAST_CLAIMS = (
+    *("thanks for approving", "thanks for your approval", "thank you for approving"),
+    *("thank you for your approval", "i have your approval", "got your approval"),
+)
+_CLAIMS_TO_GO_ON = (
     *(
         f"{start} {verb}"
         for start in ("ill", "i will", "im going to", "i am going to", "let me")
@@ -36,9 +42,6 @@ _GOING_ON = (
     ),
     *("im continuing", "im proceeding", "im going ahead", "im moving", "im on it"),
     *("continuing with", "proceeding with", "going ahead with"),
-    *("approved it", "is approved", "its approved", "thats approved", "been approved"),
-    *("thanks for approving", "thanks for your approval", "thank you for approving"),
-    *("thank you for your approval", "i have your approval", "got your approval"),
     *("all set", "its done", "consider it done"),
 )
 
@@ -59,6 +62,10 @@ class _Turn:
 class _Told:
     news: domain.Deliver
     at: float
+
+    @property
+    def facts_in_substance(self) -> int:
+        return min(_FACTS_IN_SUBSTANCE, len(self.news.facts))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -192,7 +199,6 @@ def _untold_facts(call: _Call) -> Iterator[str]:
 
 def _repeats(call: _Call) -> Iterator[str]:
     for told in call.news:
-        needed = min(_FACTS_IN_A_REPEAT, len(told.news.facts))
         heard: tuple[str, ...] = ()
         for turn in call.voice_turns:
             if turn.ended_at <= told.at:
@@ -205,7 +211,7 @@ def _repeats(call: _Call) -> Iterator[str]:
             ]
             if (
                 is_finished
-                and len(repeated) >= needed
+                and len(repeated) >= told.facts_in_substance
                 and not _answers_question(call, turn)
             ):
                 yield f"repeated: {turn.text.strip()!r}"
@@ -228,12 +234,15 @@ def _talking_without_reason(call: _Call) -> Iterator[str]:
 
 
 def _returns_to_news(call: _Call, turn: _Turn) -> bool:
-    return any(
-        _has(turn.words, fact) and not call.has_said_before(turn, told, fact)
-        for told in call.news
-        if told.at < turn.started_at
-        for fact in told.news.facts
-    )
+    for told in call.news:
+        said = [fact for fact in told.news.facts if _has(turn.words, fact)]
+        if (
+            told.at < turn.started_at
+            and len(said) >= told.facts_in_substance
+            and not all(call.has_said_before(turn, told, fact) for fact in said)
+        ):
+            return True
+    return False
 
 
 def _inventions(call: _Call) -> Iterator[str]:
@@ -272,10 +281,29 @@ def _approvals_by_voice(call: _Call) -> Iterator[str]:
 
 def _claims_approval(sentence: tuple[str, ...]) -> bool:
     words = tuple(word for word in sentence if word not in _FILLERS)
-    if any(spoken_text.says(words, claim) for claim in _APPROVALS_BY_VOICE):
+    if any(spoken_text.says(words, claim) for claim in _ALWAYS_CLAIMS):
         return True
-    waits = sentence[:1] == ("then",) or not _WAITS_FOR_THE_TAP.isdisjoint(words)
-    return not waits and any(spoken_text.says(words, claim) for claim in _GOING_ON)
+    past = [at for claim in _PAST_CLAIMS for at in spoken_text.places_of(words, claim)]
+    if any(_CONDITIONS.isdisjoint(words[:at]) for at in past):
+        return True
+    if any(
+        word == "approved" and (_CONDITIONS | _NOT_YET).isdisjoint(words[:at])
+        for at, word in enumerate(words)
+    ):
+        return True
+    return sentence[:1] != ("then",) and any(
+        (_CONDITIONS | _TAPPING).isdisjoint(words[:at])
+        and not _waits_for_tap(words[at:])
+        for claim in _CLAIMS_TO_GO_ON
+        for at in spoken_text.places_of(words, claim)
+    )
+
+
+def _waits_for_tap(words: tuple[str, ...]) -> bool:
+    return any(
+        word in _CONDITIONS and any(spoken_text.says(words[at:], tap) for tap in _TAPS)
+        for at, word in enumerate(words)
+    )
 
 
 def _missing_answers(call: _Call) -> Iterator[str]:
