@@ -72,6 +72,9 @@ START_LIVE = Method(
 LOOK_AT_SCREEN = Method(
     domain.METHOD_LOOK_AT_SCREEN, wire.LookAtScreenParams, wire.LookAtScreenResult
 )
+LIVE_STATUS = Method(
+    domain.METHOD_LIVE_STATUS, wire.LiveStatusParams, wire.LiveStatusResult
+)
 VISIBILITY = Method(
     domain.METHOD_VISIBILITY, wire.VisibilityParams, wire.VisibilityResult
 )
@@ -102,6 +105,7 @@ METHODS = (
     REPORT_PHONE_ACTION,
     START_LIVE,
     LOOK_AT_SCREEN,
+    LIVE_STATUS,
 )
 
 NOTIFICATIONS = (VISIBILITY,)

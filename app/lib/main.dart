@@ -45,7 +45,10 @@ import 'package:apollo/live/data/android_live_microphone.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/data/rpc_call_starter.dart';
+import 'package:apollo/live/data/rpc_live_setup.dart';
+import 'package:apollo/live/data/shared_preferences_live_preferences.dart';
 import 'package:apollo/live/data/web_rtc_voice_line.dart';
+import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
@@ -365,12 +368,26 @@ Future<void> main() async {
     final phoneControlPreferences = SharedPreferencesPhoneControlPreferences(
       preferences,
     );
+    final liveSettings = config.hasLiveMode
+        ? await LiveSettings.load(
+            SharedPreferencesLivePreferences(openAssistantFile()),
+          )
+        : null;
     assistant = (
       platform: platform,
       speech: speech,
       output: speech,
       preferences: assistantPreferences,
       bubble: SharedPreferencesAssistantBubble(),
+      live: liveSettings == null
+          ? null
+          : (
+              settings: liveSettings,
+              setup: RpcLiveSetup(
+                () => gatewayClient.rpcClient,
+                canStartLive: () => gatewayClient.canStartLive,
+              ),
+            ),
       phoneControl: (
         platform: phoneControl,
         preferences: phoneControlPreferences,
@@ -387,8 +404,9 @@ Future<void> main() async {
       shelf: await shelf!,
       phoneControl: phoneControl,
       phoneControlPreferences: phoneControlPreferences,
-      live: config.hasLiveMode
-          ? AssistantLive(
+      live: liveSettings == null
+          ? null
+          : AssistantLive(
               platform: platform,
               microphone: AndroidLiveMicrophone(
                 const MethodChannel('apollo/live-microphone'),
@@ -406,15 +424,16 @@ Future<void> main() async {
                 openLine: WebRtcVoiceLine.open,
                 starter: RpcCallStarter(() => gatewayClient.rpcClient),
                 conversationId: conversationId,
+                voice: liveSettings.preferences.voice,
                 startTimer: Timer.new,
                 log: logger,
               ),
               service: chatService,
               introduction: SharedPreferencesLiveIntroduction(preferences),
+              settings: liveSettings,
               startTimer: Timer.new,
               now: DateTime.now,
-            )
-          : null,
+            ),
     );
     await assistantController.initialize();
   }

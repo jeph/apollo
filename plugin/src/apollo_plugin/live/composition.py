@@ -28,7 +28,7 @@ def build_service(
     now_ms: Callable[[], int],
 ) -> domain.LiveService:
     headers = chatgpt_exchange.identity_headers(hermes_version)
-    exchange: chatgpt_exchange.Exchange
+    exchange: chatgpt_calls.CallExchange
     if dev_address is not None:
         exchange = development_exchange.DevelopmentExchange(
             dev_address, headers=headers

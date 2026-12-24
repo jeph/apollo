@@ -167,6 +167,7 @@ final class AssistantController extends ChangeNotifier {
   bool _isDisposed = false;
 
   bool _isOpen = false;
+  bool _isOpeningLive = false;
   int _openings = 0;
   int _asked = 0;
   AssistantPlace _place = AssistantPlace.chat;
@@ -245,6 +246,9 @@ final class AssistantController extends ChangeNotifier {
   bool get offersLive => _live?.isSupported ?? false;
 
   bool get isLive => _live?.isOn ?? false;
+
+  /// The card was opened to talk rather than to type.
+  bool get opensInLive => _isOpeningLive || isLive;
 
   bool get isLiveStarting => _live?.isStarting ?? false;
 
@@ -696,14 +700,33 @@ final class AssistantController extends ChangeNotifier {
         _changed();
       case AssistantDismissed():
         _forgetChat();
-      case AssistantRequestedInApp():
+      case AssistantRequestedInApp() when opensLiveChat:
         _appRequests.add((
-          conversationId: opensLiveChat ? _chat.activeConversationId : null,
-          notice: opensLiveChat ? _live?.takeNotice()?.text : null,
+          conversationId: _chat.activeConversationId,
+          notice: _live?.takeNotice()?.text,
         ));
+      case AssistantRequestedInApp():
+        unawaited(_startInApp());
       case BubbleTouched() || ApprovalAnswered():
         break;
     }
+  }
+
+  /// Apollo has no card, so a call that can't start leaves a new chat there.
+  Future<void> _startInApp() async {
+    if (_startsWithGesture && !isLive) {
+      startNewChat();
+      if (await startLive()) return;
+    }
+    if (!_isDisposed) _appRequests.add((conversationId: null, notice: null));
+  }
+
+  bool get _startsWithGesture => _live?.startsWithGesture ?? false;
+
+  Future<void> _startWithGesture() async {
+    await startLive();
+    _isOpeningLive = false;
+    _changed();
   }
 
   void _forgetChat() {
@@ -731,7 +754,9 @@ final class AssistantController extends ChangeNotifier {
     _mayOfferScreenAccess = false;
     unawaited(_prepareScreenAccess());
     if (!resume) {
+      _isOpeningLive = _startsWithGesture;
       startNewChat();
+      if (_isOpeningLive) unawaited(_startWithGesture());
       return;
     }
     if (conversationId == inboxConversationId) {

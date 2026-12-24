@@ -968,6 +968,46 @@ final class InboxCardWire {
   };
 }
 
+final class LiveStatusParams {
+  LiveStatusParams();
+
+  factory LiveStatusParams.fromJson(Map<String, dynamic> json) {
+    return LiveStatusParams();
+  }
+
+  Map<String, dynamic> toJson() => {};
+}
+
+final class LiveStatusResult {
+  LiveStatusResult({
+    required this.defaultVoice,
+    required this.isSignedIn,
+    required this.voices,
+  });
+
+  final String defaultVoice;
+  final bool? isSignedIn;
+  final List<String> voices;
+
+  factory LiveStatusResult.fromJson(Map<String, dynamic> json) {
+    return LiveStatusResult(
+      defaultVoice: json['default_voice'] as String,
+      isSignedIn: json['is_signed_in'] == null
+          ? null
+          : json['is_signed_in'] as bool,
+      voices: [
+        for (final item in json['voices'] as List<dynamic>) item as String,
+      ],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'default_voice': defaultVoice,
+    'is_signed_in': isSignedIn,
+    'voices': voices,
+  };
+}
+
 final class LookAtScreenParams {
   LookAtScreenParams({required this.imageBase64, this.question});
 
@@ -3015,6 +3055,7 @@ const rpcMethodDelete = 'delete';
 const rpcMethodGetAttachment = 'get_attachment';
 const rpcMethodHello = 'hello';
 const rpcMethodHistory = 'history';
+const rpcMethodLiveStatus = 'live_status';
 const rpcMethodLookAtScreen = 'look_at_screen';
 const rpcMethodPair = 'pair';
 const rpcMethodReadConversation = 'read_conversation';
@@ -3140,6 +3181,13 @@ final class WireRequest<T> {
 
   static WireRequest<HistoryResult> history(HistoryParams params) =>
       WireRequest._(rpcMethodHistory, params.toJson(), HistoryResult.fromJson);
+
+  static WireRequest<LiveStatusResult> liveStatus(LiveStatusParams params) =>
+      WireRequest._(
+        rpcMethodLiveStatus,
+        params.toJson(),
+        LiveStatusResult.fromJson,
+      );
 
   static WireRequest<LookAtScreenResult> lookAtScreen(
     LookAtScreenParams params,

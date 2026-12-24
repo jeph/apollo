@@ -100,6 +100,20 @@ final class StartedLiveCall {
   String toString() => 'StartedLiveCall(callId: $callId)';
 }
 
+/// `isSignedIn` is null when Hermes can't tell.
+@immutable
+final class LiveStatus {
+  const new({
+    required this.isSignedIn,
+    required this.voices,
+    required this.defaultVoice,
+  });
+
+  final bool? isSignedIn;
+  final List<String> voices;
+  final String defaultVoice;
+}
+
 @immutable
 final class SendReceipt {
   const new({

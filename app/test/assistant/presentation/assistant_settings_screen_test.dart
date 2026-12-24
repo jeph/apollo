@@ -7,13 +7,16 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
+import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
+import '../../support/live_fakes.dart';
 import '../../support/pairing_fakes.dart';
 import '../../support/phone_control_fakes.dart';
 import '../../support/speech_fakes.dart';
@@ -71,6 +74,7 @@ void main() {
       WidgetTester tester, {
       SpeechInput? speechInput,
       AssistantPreferencesRepository? repository,
+      LiveSettingsPorts? live,
     }) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -82,6 +86,7 @@ void main() {
               output: output,
               preferences: repository ?? preferences,
               bubble: bubble,
+              live: live,
               phoneControl: (
                 platform: phoneControl,
                 preferences: MemoryPhoneControlPreferencesRepository(),
@@ -134,6 +139,30 @@ void main() {
       expect(find.text('Ready'), findsOneWidget);
       expect(find.text('Microphone'), findsNothing);
       expect(find.byType(TextButton), findsNothing);
+    });
+
+    testWidgets('should have no Live settings while Live is not offered', (
+      tester,
+    ) async {
+      await pump(tester);
+
+      expect(find.text('Live'), findsNothing);
+    });
+
+    testWidgets('should open the settings of Live', (tester) async {
+      await pump(
+        tester,
+        live: (
+          settings: await LiveSettings.load(MemoryLivePreferencesRepository()),
+          setup: FakeLiveSetup(),
+        ),
+      );
+
+      await tester.tap(find.text('Live'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Open in Live'), findsOneWidget);
+      expect(find.textContaining('default assistant first'), findsNothing);
     });
 
     for (final (selected, shown) in [
@@ -693,6 +722,7 @@ void main() {
           output: FakeSpeechOutput(),
           preferences: MemoryAssistantPreferencesRepository(),
           bubble: MemoryAssistantBubbleRepository(),
+          live: null,
           phoneControl: (
             platform: FakePhoneControl(supported: false),
             preferences: MemoryPhoneControlPreferencesRepository(),

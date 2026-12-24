@@ -29,6 +29,9 @@ class _Exchange:
         self.requests.append(dict(request))
         return self._reply
 
+    def is_signed_in(self) -> bool | None:
+        return None
+
 
 class _StuckExchange:
     def __init__(self) -> None:
@@ -39,6 +42,9 @@ class _StuckExchange:
     ) -> chatgpt_exchange.Reply:
         self.release.wait(5)
         return _answer(f"{route}{request}".encode())
+
+    def is_signed_in(self) -> bool | None:
+        return None
 
 
 def _answer(
@@ -54,7 +60,7 @@ def _refusal(status: int, body: object) -> chatgpt_exchange.Reply:
 
 
 def _calls(
-    exchange: chatgpt_exchange.Exchange,
+    exchange: chatgpt_calls.CallExchange,
     timeout_seconds: float = 5,
     home_time_zone: str | None = None,
 ) -> chatgpt_calls.ChatGptCalls:
@@ -75,6 +81,13 @@ def _start(
     )
 
 
+def _requested_voice(voice: str | None) -> object:
+    exchange = _Exchange(_answer())
+    offer = domain.Offer("trip", sdp=_OFFER_SDP, voice=voice)
+    asyncio.run(_calls(exchange).start(offer))
+    return exchange.requests[0]["session"]["audio"]["output"]["voice"]
+
+
 def _failure(reply: chatgpt_exchange.Reply) -> domain.LiveError:
     with pytest.raises(domain.LiveError) as raised:
         _start(reply)
@@ -82,6 +95,16 @@ def _failure(reply: chatgpt_exchange.Reply) -> domain.LiveError:
 
 
 class TestStartingACall:
+    @pytest.mark.parametrize("voice", chatgpt_calls.VOICES)
+    def test_should_use_every_voice_the_phone_can_choose(self, voice: str) -> None:
+        assert _requested_voice(voice) == voice
+
+    @pytest.mark.parametrize("voice", [None, "marin", "Sol"])
+    def test_should_not_send_a_voice_chatgpt_does_not_list(
+        self, voice: str | None
+    ) -> None:
+        assert _requested_voice(voice) == "juniper"
+
     def test_should_return_the_answer_and_the_id_from_the_location(self) -> None:
         assert _start(_answer()) == domain.Call("rtc_Ab-1", _ANSWER_SDP)
 

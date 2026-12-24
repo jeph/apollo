@@ -9,6 +9,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_voice_screen.dart';
+import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/assistant/presentation/voice_labels.dart';
 import 'package:apollo/phone_control/presentation/phone_control_section.dart';
 import 'package:apollo/phone_control/presentation/phone_control_settings_controller.dart';
@@ -20,6 +21,9 @@ typedef AssistantSettingsPorts = ({
   SpeechOutput output,
   AssistantPreferencesRepository preferences,
   AssistantBubbleRepository bubble,
+
+  /// Null while Live mode isn't offered.
+  LiveSettingsPorts? live,
   PhoneControlSettingsPorts phoneControl,
 });
 
@@ -283,6 +287,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
             rows: [
               _assistantRow(),
               if (_supported) ...[
+                if (widget.ports.live case final live?) _liveRow(live),
                 _bubbleRow(),
                 _screenRow(),
                 _speechRow(),
@@ -335,6 +340,24 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
           : null,
     );
   }
+
+  Widget _liveRow(LiveSettingsPorts live) => ApolloSettingRow(
+    icon: Icons.graphic_eq_rounded,
+    title: 'Live',
+    description: 'Talk with Apollo in real time',
+    onTap: () => Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => LiveSettingsScreen(
+          ports: live,
+          isDefaultAssistant: _state?.selected ?? false,
+        ),
+      ),
+    ),
+    trailing: Icon(
+      Icons.chevron_right_rounded,
+      color: context.apolloColors.ink2,
+    ),
+  );
 
   Widget _bubbleRow() {
     final needsRole = (_bubbleStays ?? false) && !(_state?.selected ?? true);

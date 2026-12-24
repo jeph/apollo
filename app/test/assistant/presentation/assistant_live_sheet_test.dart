@@ -8,6 +8,7 @@ import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
+import 'package:apollo/live/domain/live_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +18,7 @@ import '../../live/domain/fake_voice_call.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
+import '../../support/live_fakes.dart';
 import '../../support/phone_control_fakes.dart';
 import '../../support/speech_fakes.dart';
 
@@ -25,6 +27,8 @@ void main() {
   late FakeAssistantPlatform platform;
   late FakeLiveMicrophone microphone;
   late MemoryLiveIntroductionRepository introduction;
+  late FakeVoiceCall voice;
+  late LiveSettings settings;
   late AssistantController assistant;
 
   final live = find.byTooltip('Talk live');
@@ -37,6 +41,8 @@ void main() {
     platform = FakeAssistantPlatform();
     microphone = FakeLiveMicrophone();
     introduction = MemoryLiveIntroductionRepository(isAccepted: true);
+    voice = FakeVoiceCall();
+    settings = await LiveSettings.load(MemoryLivePreferencesRepository());
     final timers = FakeTimers();
     assistant = AssistantController(
       createChat: stack.controller.createView,
@@ -61,7 +67,8 @@ void main() {
           startTimer: timers.start,
           describeStep: (step) => step.toolName ?? '',
         ),
-        createVoice: (_) => FakeVoiceCall(),
+        createVoice: (_) => voice,
+        settings: settings,
         startTimer: timers.start,
         now: () => DateTime(2026, 12, 24, 9),
       ),

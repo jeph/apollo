@@ -10,6 +10,7 @@ import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
+import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
@@ -35,6 +36,7 @@ final class AssistantLive extends ChangeNotifier {
     required this._createVoice,
     required this._service,
     required this._introduction,
+    required this._settings,
     required this._startTimer,
     required this._now,
   }) {
@@ -50,6 +52,7 @@ final class AssistantLive extends ChangeNotifier {
   final VoiceCall Function(String conversationId) _createVoice;
   final ChatService _service;
   final LiveIntroductionRepository _introduction;
+  final LiveSettings _settings;
   final Timer Function(Duration, void Function()) _startTimer;
   final DateTime Function() _now;
 
@@ -75,6 +78,9 @@ final class AssistantLive extends ChangeNotifier {
   DateTime? _allowanceBackAt;
   bool _isSupported = true;
   late final StreamSubscription<ChatConnectionSnapshot> _connections;
+
+  /// Whether the power button starts a call.
+  bool get startsWithGesture => _settings.preferences.opensInLive;
 
   /// From the first tap until the microphone is free again.
   bool get isOn => _isOn;
@@ -313,6 +319,7 @@ final class AssistantLive extends ChangeNotifier {
       chat: chat,
       voice: _createVoice(chat.conversationId),
       phoneAccess: phoneAccess,
+      quietTime: _settings.quietTime,
       startTimer: _startTimer,
       onChanged: _followSession,
       onRequestSent: (messageId) {

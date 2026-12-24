@@ -1150,6 +1150,46 @@
       "title": "InboxCardWire",
       "type": "object"
     },
+    "LiveStatusParams": {
+      "properties": {},
+      "title": "LiveStatusParams",
+      "type": "object"
+    },
+    "LiveStatusResult": {
+      "properties": {
+        "default_voice": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Default Voice",
+          "type": "string"
+        },
+        "is_signed_in": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Signed In"
+        },
+        "voices": {
+          "items": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "type": "string"
+          },
+          "title": "Voices",
+          "type": "array"
+        }
+      },
+      "required": [
+        "is_signed_in",
+        "voices",
+        "default_voice"
+      ],
+      "title": "LiveStatusResult",
+      "type": "object"
+    },
     "LookAtScreenParams": {
       "additionalProperties": false,
       "properties": {
@@ -3589,6 +3629,12 @@
     "inbox_event_params": {
       "$ref": "#/$defs/InboxCardWire"
     },
+    "live_status_params": {
+      "$ref": "#/$defs/LiveStatusParams"
+    },
+    "live_status_result": {
+      "$ref": "#/$defs/LiveStatusResult"
+    },
     "look_at_screen_params": {
       "$ref": "#/$defs/LookAtScreenParams"
     },
@@ -3768,6 +3814,8 @@
     "start_live_result",
     "look_at_screen_params",
     "look_at_screen_result",
+    "live_status_params",
+    "live_status_result",
     "visibility_params",
     "visibility_result",
     "turn_event_params",
@@ -3858,6 +3906,10 @@
       "history": {
         "params": "HistoryParams",
         "result": "HistoryResult"
+      },
+      "live_status": {
+        "params": "LiveStatusParams",
+        "result": "LiveStatusResult"
       },
       "look_at_screen": {
         "params": "LookAtScreenParams",

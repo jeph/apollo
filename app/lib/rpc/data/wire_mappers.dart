@@ -339,6 +339,12 @@ SyncSnapshot syncSnapshotFromWire(SyncResult wire, {String prefix = ''}) {
 StartedLiveCall startedLiveCallFromWire(StartLiveResult wire) =>
     StartedLiveCall(callId: wire.callId, answerSdp: wire.answerSdp);
 
+LiveStatus liveStatusFromWire(LiveStatusResult wire) => LiveStatus(
+  isSignedIn: wire.isSignedIn,
+  voices: wire.voices,
+  defaultVoice: wire.defaultVoice,
+);
+
 RenameReceipt renameReceiptFromWire(RenameResult wire) {
   return RenameReceipt(
     conversationId: wire.conversationId,

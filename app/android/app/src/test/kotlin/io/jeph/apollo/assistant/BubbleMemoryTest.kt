@@ -46,6 +46,16 @@ class BubbleMemoryTest {
     }
 
     @Test
+    fun shouldOpenInTextUntilTheUserWantsLive() {
+        val wanted = mapOf("apollo.live.opens_in_live" to true)
+
+        assertEquals(
+            listOf(false, true),
+            listOf(emptyMap(), wanted).map { BubbleMemory(it).opensInLive }
+        )
+    }
+
+    @Test
     fun shouldStayOnlyWhenWantedPairedAndNotRemoved() {
         val wanted = mapOf("always" to true, "paired" to true)
 

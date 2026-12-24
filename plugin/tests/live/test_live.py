@@ -15,6 +15,9 @@ _LARGE_OFFER = "v=0\r\n" + "a=candidate:1 1 udp 1 192.0.2.7 9 typ host\r\n" * 10
 _LARGE_ANSWER = "v=0\r\n" + "a=candidate:2 1 udp 1 192.0.2.8 9 typ host\r\n" * 1000
 _LARGE_JPEG = b"\xff\xd8\xff".ljust(1024 * 1024, b"\x07")
 _RESETS_AT_MS = 1_798_000_000_000
+_STATUS = domain.Status(
+    is_signed_in=False, voices=("juniper", "sol"), default_voice="juniper"
+)
 
 
 class _Calls:
@@ -27,6 +30,9 @@ class _Calls:
         if isinstance(self._outcome, domain.LiveError):
             raise self._outcome
         return self._outcome
+
+    async def status(self) -> domain.Status:
+        return _STATUS
 
 
 class _Screens:
@@ -312,6 +318,9 @@ class _SlowCalls:
             raise
         return domain.Call(call_id=offer.conversation_id, answer_sdp="v=0")
 
+    async def status(self) -> domain.Status:
+        return _STATUS
+
 
 def _serve(channel: _PhoneChannel, calls: domain.CallStarter) -> asyncio.Task[None]:
     live = rpc_adapter.LiveRpcAdapter(domain.LiveService(calls))
@@ -359,6 +368,29 @@ class TestSlowStart:
             return calls.abandoned, channel.outbound.empty()
 
         assert asyncio.run(asyncio.wait_for(exercise(), 5)) == (True, True)
+
+
+class TestStatus:
+    def test_should_tell_the_phone_the_sign_in_and_the_voices(self) -> None:
+        reply = _call(_Calls(domain.UnavailableError()), "live_status", {})
+
+        assert reply["result"] == {
+            "is_signed_in": False,
+            "voices": ["juniper", "sol"],
+            "default_voice": "juniper",
+        }
+
+    @pytest.mark.parametrize(
+        ("paired", "reason"),
+        [(True, "live_unavailable"), (False, "unauthorized")],
+        ids=["not set up", "unpaired phone"],
+    )
+    def test_should_say_nothing_without_calls(
+        self, *, paired: bool, reason: str
+    ) -> None:
+        reply = _call(None, "live_status", {}, paired=paired)
+
+        assert reply["error"]["data"]["reason"] == reason
 
 
 class TestAvailability:

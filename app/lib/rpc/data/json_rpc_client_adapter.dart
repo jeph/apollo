@@ -570,6 +570,11 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
+  Future<LiveStatus> liveStatus() => _callTyped(
+    WireRequest.liveStatus(LiveStatusParams()).map(liveStatusFromWire),
+  );
+
+  @override
   Future<void> close() async {
     await _peer.close();
     await _ignoreShutdownErrors(_listenFuture);

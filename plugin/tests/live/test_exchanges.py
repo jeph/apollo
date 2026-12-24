@@ -47,8 +47,15 @@ class _HttpError(Exception):
 
 
 class _AuthError(RuntimeError):
-    def __init__(self, code: str, retry_after: float | None = None) -> None:
+    def __init__(
+        self,
+        code: str,
+        retry_after: float | None = None,
+        *,
+        relogin_required: bool = False,
+    ) -> None:
         super().__init__(f"auth failed for {_SIGN_IN}")
+        self.relogin_required = relogin_required
         self.code = code
         self.retry_after = retry_after
 
@@ -151,6 +158,46 @@ class TestSignedInExchange:
             _signed_in(hermes).post(_ROUTE, _REQUEST)
 
         assert "used up" in raised.value.message
+
+
+class TestSignInCheck:
+    @pytest.mark.parametrize(
+        ("outcome", "expected"),
+        [
+            ({"api_key": _SIGN_IN}, True),
+            (_AuthError("codex_auth_missing", relogin_required=True), False),
+            (_AuthError("codex_rate_limited"), True),
+            (_AuthError("codex_refresh_failed"), None),
+            (OSError(_SIGN_IN), None),
+        ],
+        ids=["signed in", "no login", "used up", "unclear", "unreadable"],
+    )
+    def test_should_read_the_sign_in_without_changing_or_repeating_it(
+        self,
+        outcome: object,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        *,
+        expected: bool | None,
+    ) -> None:
+        hermes = _Hermes(outcome)
+        module = types.ModuleType("hermes_cli.auth_codex")
+        vars(module).update(resolve_codex_runtime_credentials=hermes.request_signed_in)
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+
+        with caplog.at_level("DEBUG"):
+            is_signed_in = _signed_in(hermes).is_signed_in()
+
+        assert is_signed_in is expected
+        assert hermes.requests == [((), {"read_only": True})]
+        assert _SIGN_IN not in caplog.text
+
+    def test_should_not_guess_when_hermes_cannot_be_asked(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setitem(sys.modules, "hermes_cli.auth_codex", None)
+
+        assert _signed_in(_Hermes(None)).is_signed_in() is None
 
 
 class _Server(http.server.ThreadingHTTPServer):

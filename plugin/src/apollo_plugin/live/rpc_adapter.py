@@ -41,6 +41,20 @@ class LiveRpcAdapter:
             raise _rpc_error(exc) from exc
         return rpc_domain.LookAtScreenResponse(text)
 
+    async def handle_live_status(
+        self, request: rpc_domain.LiveStatusRequest
+    ) -> rpc_domain.LiveStatusResponse:
+        del request
+        try:
+            status = await self._live.status()
+        except domain.LiveError as exc:
+            raise _rpc_error(exc) from exc
+        return rpc_domain.LiveStatusResponse(
+            is_signed_in=status.is_signed_in,
+            voices=status.voices,
+            default_voice=status.default_voice,
+        )
+
 
 def _rpc_error(error: domain.LiveError) -> rpc_domain.RpcDomainError:
     match error:

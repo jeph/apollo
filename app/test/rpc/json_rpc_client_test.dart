@@ -1692,6 +1692,27 @@ void main() {
       );
     });
 
+    for (final isSignedIn in [true, false, null]) {
+      test('should read a sign-in that is $isSignedIn', () async {
+        final client = await connect((peer) {
+          peer.registerMethod(
+            'live_status',
+            (json_rpc_2.Parameters _) => {
+              'is_signed_in': isSignedIn,
+              'voices': ['juniper', 'sol'],
+              'default_voice': 'juniper',
+            },
+          );
+        });
+
+        final status = await client.liveStatus();
+
+        expect(status.isSignedIn, isSignedIn);
+        expect(status.voices, ['juniper', 'sol']);
+        expect(status.defaultVoice, 'juniper');
+      });
+    }
+
     final resetsAt = DateTime.utc(2027, 1, 2, 3, 4, 5);
     for (final (reason, extra, matcher) in [
       (

@@ -26,6 +26,9 @@ class DevelopmentExchange:
         self._address = address
         self._headers = headers
 
+    def is_signed_in(self) -> bool:
+        return True
+
     def post(
         self, route: chatgpt_exchange.Route, request: Mapping[str, object]
     ) -> chatgpt_exchange.Reply:

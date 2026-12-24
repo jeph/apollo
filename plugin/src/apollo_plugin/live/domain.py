@@ -31,6 +31,14 @@ class Look:
     question: str | None = dataclasses.field(default=None, repr=False)
 
 
+@dataclasses.dataclass(frozen=True)
+class Status:
+    # None when Hermes can't tell.
+    is_signed_in: bool | None
+    voices: tuple[str, ...]
+    default_voice: str
+
+
 class LiveError(Exception):
     pass
 
@@ -63,6 +71,8 @@ class TooSlowError(LiveError):
 class CallStarter(Protocol):
     async def start(self, offer: Offer) -> Call: ...
 
+    async def status(self) -> Status: ...
+
 
 class ScreenReader(Protocol):
     async def describe(self, jpeg: bytes) -> str | None: ...
@@ -93,6 +103,11 @@ class LiveService:
         if look.question is None:
             return await self._screens.describe(look.jpeg)
         return await self._screens.answer(look.question, look.jpeg)
+
+    async def status(self) -> Status:
+        if self._calls is None:
+            raise UnavailableError
+        return await self._calls.status()
 
 
 def _shortened(message: str) -> str:

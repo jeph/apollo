@@ -124,6 +124,8 @@ abstract interface class ApolloRpcClient {
   /// nothing to tell, or when the question isn't one for the picture.
   Future<String?> lookAtScreen(Uint8List jpeg, {String? question});
 
+  Future<LiveStatus> liveStatus();
+
   Stream<RpcServerEvent> get events;
 
   Future<void> close();

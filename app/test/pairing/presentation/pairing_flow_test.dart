@@ -63,6 +63,7 @@ Widget _buildApp({
             output: FakeSpeechOutput(),
             preferences: MemoryAssistantPreferencesRepository(),
             bubble: bubble,
+            live: null,
             phoneControl: (
               platform: FakePhoneControl(supported: false),
               preferences: MemoryPhoneControlPreferencesRepository(),

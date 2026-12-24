@@ -2,7 +2,7 @@ package io.jeph.apollo.assistant
 
 private const val NEWS_PREFIX = "news."
 
-/** What Dart left for the bubble on the edge, which has to work while Flutter isn't running. */
+/** What Dart left for the bubble and the sheet, which start working before Flutter does. */
 internal class BubbleMemory(stored: Map<String, *>) {
     private val newest = stored.filterKeys { it.startsWith(NEWS_PREFIX) }
         .maxByOrNull { (_, news) -> (news as String).substringBefore(':').toLong() }
@@ -14,6 +14,9 @@ internal class BubbleMemory(stored: Map<String, *>) {
     val needsAnswer = last != null && stored["question"] == last
     val dismissed = stored[DISMISSED] == true
     val stays = stored["always"] == true && stored["paired"] == true && !dismissed
+
+    /** Starts a Live call with a new chat, which then needs no keyboard. */
+    val opensInLive = stored["apollo.live.opens_in_live"] == true
 
     /** What a tap opens. The bubble shows no news while the last chat is [working]. */
     fun chat(working: Boolean) = if (working) last else newest ?: last

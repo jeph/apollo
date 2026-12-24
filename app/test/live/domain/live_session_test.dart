@@ -46,6 +46,7 @@ void main() {
       microphone: microphone,
       chat: chat,
       voice: voice,
+      quietTime: null,
       phoneAccess: () => (canShowScreen: true, canControlPhone: false),
       startTimer: timers.start,
       onChanged: () {},

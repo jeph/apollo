@@ -52,6 +52,20 @@ class SignedInExchange:
             body=response.body,
         )
 
+    def is_signed_in(self) -> bool | None:
+        try:
+            auth: Any = importlib.import_module("hermes_cli.auth_codex")
+            # Unlike `get_codex_auth_status`, this never writes to the stored sign-in.
+            auth.resolve_codex_runtime_credentials(read_only=True)
+        except (*_HERMES_ERRORS, ImportError, AttributeError) as error:
+            if getattr(error, "relogin_required", False):
+                return False
+            if getattr(error, "code", None) == _RATE_LIMITED_CODE:
+                return True
+            _LOGGER.warning("Live sign-in check failed (%s)", type(error).__name__)
+            return None
+        return True
+
     def _live_error(self, error: Exception) -> domain.LiveError:
         requests: Any = importlib.import_module("hermes_cli.plugin_provider_requests")
         if isinstance(error, requests.ProviderNotSignedIn):

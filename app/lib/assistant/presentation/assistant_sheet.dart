@@ -62,6 +62,7 @@ class _AssistantSheetState extends State<AssistantSheet>
   AssistantEntrance? _entrance;
   Timer? _waitingForKeyboard;
   double _keyboardBefore = 0;
+  bool _typesWithoutLive = false;
   double _reportedSlide = 0;
 
   /// Where the bubble waits for Android once the user has let go of the sheet.
@@ -114,8 +115,10 @@ class _AssistantSheetState extends State<AssistantSheet>
       _flight.forward();
     }
     // Not earlier, because the keyboard would cover the waiting bubble.
-    if (_isNewChat) _focus.requestFocus();
-    if (_isNewChat && _keyboard == 0) {
+    _typesWithoutLive = _isNewChat && _controller.opensInLive;
+    final types = _isNewChat && !_typesWithoutLive;
+    if (types) _focus.requestFocus();
+    if (types && _keyboard == 0) {
       _waitForKeyboard();
     } else {
       _slideIn();
@@ -151,7 +154,9 @@ class _AssistantSheetState extends State<AssistantSheet>
     final introduces = _controller.isIntroducingLive && !_introducing;
     _introducing = _controller.isIntroducingLive;
     if (switched) _replaceFocus();
-    if (switched && _isNewChat) {
+    if (_isNewChat && (switched || _typesWithoutLive)) {
+      _typesWithoutLive = _controller.opensInLive;
+      if (_typesWithoutLive) return;
       _focus.requestFocus();
       if (_keyboard == 0) _waitForKeyboard();
     } else if (switched ||

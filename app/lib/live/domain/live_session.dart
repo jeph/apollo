@@ -30,7 +30,7 @@ final class LiveSession {
     required this._onChanged,
     required this._onRequestSent,
     required this._onStopAsked,
-    Duration? quietTime,
+    required Duration? quietTime,
   }) {
     _call = LiveCall(
       voice: _voice,

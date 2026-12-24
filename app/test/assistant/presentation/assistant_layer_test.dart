@@ -108,6 +108,7 @@ void main() {
             output: FakeSpeechOutput(),
             preferences: MemoryAssistantPreferencesRepository(handsFree),
             bubble: edge,
+            live: null,
             phoneControl: (
               platform: FakePhoneControl(supported: false),
               preferences: MemoryPhoneControlPreferencesRepository(),

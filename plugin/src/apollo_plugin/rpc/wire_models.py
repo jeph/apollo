@@ -742,6 +742,16 @@ class LookAtScreenResult(ApolloWireModel):
     )
 
 
+class LiveStatusParams(ApolloWireModel):
+    pass
+
+
+class LiveStatusResult(ApolloWireModel):
+    is_signed_in: bool | None
+    voices: list[Annotated[str, pydantic.Field(pattern=live_domain.VOICE_PATTERN)]]
+    default_voice: str = pydantic.Field(pattern=live_domain.VOICE_PATTERN)
+
+
 class InboxCardWire(_AcknowledgableEvent):
     card_id: _InboxCardId
     title: str | None = None
@@ -1520,6 +1530,23 @@ def start_live_result_from_domain(
     response: rpc_domain.StartLiveResponse,
 ) -> StartLiveResult:
     return StartLiveResult(call_id=response.call_id, answer_sdp=response.answer_sdp)
+
+
+def live_status_params_to_domain(
+    params: LiveStatusParams,
+) -> rpc_domain.LiveStatusRequest:
+    del params
+    return rpc_domain.LiveStatusRequest()
+
+
+def live_status_result_from_domain(
+    response: rpc_domain.LiveStatusResponse,
+) -> LiveStatusResult:
+    return LiveStatusResult(
+        is_signed_in=response.is_signed_in,
+        voices=list(response.voices),
+        default_voice=response.default_voice,
+    )
 
 
 def rename_params_to_domain(params: RenameParams) -> rpc_domain.RenameRequest:

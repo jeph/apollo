@@ -16,6 +16,7 @@ import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
+import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
@@ -26,6 +27,7 @@ import '../../live/domain/fake_timers.dart';
 import '../../live/domain/fake_voice_call.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
+import '../../support/live_fakes.dart';
 import '../../support/phone_control_fakes.dart';
 import '../../support/speech_fakes.dart';
 
@@ -43,6 +45,7 @@ void main() {
   late FakePhoneControl phone;
   late Future<LiveChat> Function(String? conversationId) openChat;
   late MemoryLiveIntroductionRepository introduction;
+  late LiveSettings settings;
   late AssistantController assistant;
   late DateTime now;
   late int lastMessageId;
@@ -67,6 +70,7 @@ void main() {
       startTimer: timers.start,
       describeStep: (step) => step.toolName ?? '',
     );
+    settings = await LiveSettings.load(MemoryLivePreferencesRepository());
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
@@ -87,6 +91,7 @@ void main() {
         createVoice: (_) => voice,
         service: stack.service,
         introduction: introduction,
+        settings: settings,
         startTimer: timers.start,
         now: () => now,
       ),
@@ -544,6 +549,107 @@ void main() {
       await pumpEventQueue();
 
       expect((assistant.isLive, assistant.liveNotice), (false, null));
+    });
+  });
+
+  group('With Open in Live', () {
+    setUp(
+      () => settings.save((
+        opensInLive: true,
+        voice: null,
+        hangsUpWhenQuiet: true,
+      )),
+    );
+
+    test('should listen at once when the power button is held', () async {
+      await open();
+      final held = microphone.holds;
+      await hear(const CallReady());
+
+      expect(held, 1);
+      expect(platform.closes, 1);
+      expect(bubble()?.look, LiveLook.listening);
+    });
+
+    test('should show text when the bubble brings a chat back', () async {
+      await open(resume: true);
+
+      expect(microphone.holds, 0);
+      expect(assistant.isLive, isFalse);
+    });
+
+    test('should end the call that the power button interrupts', () async {
+      await open();
+      await hear(const CallReady());
+      await android(const AssistantClosed());
+
+      await open();
+
+      expect(assistant.isLive, isFalse);
+      expect(microphone.holds, 1);
+    });
+
+    test('should stay in text with the reason when no call starts', () async {
+      await open();
+
+      await hear(const CallEnded(UsedUp()));
+
+      expect(assistant.liveNotice?.title, contains('used up'));
+      expect(assistant.isOpen, isTrue);
+      expect(microphone.holds, 1);
+    });
+
+    test('should talk in Apollo as well', () async {
+      final requests = <AssistantAppRequest>[];
+      assistant.appRequests.listen(requests.add);
+
+      await android(const AssistantRequestedInApp());
+
+      expect(microphone.holds, 1);
+      expect(requests, isEmpty);
+    });
+
+    test('should go on with a call while Apollo starts a new chat', () async {
+      await open();
+      await hear(const CallReady());
+      await android(const AssistantClosed());
+      final requests = <AssistantAppRequest>[];
+      assistant.appRequests.listen(requests.add);
+
+      await android(const AssistantRequestedInApp());
+
+      expect(assistant.isLive, isTrue);
+      expect(requests, [(conversationId: null, notice: null)]);
+    });
+  });
+
+  group('A quiet call', () {
+    for (final (hangsUp, isLive) in [(true, false), (false, true)]) {
+      test('should ${hangsUp ? '' : 'not '}hang up by itself when that is '
+          '${hangsUp ? 'on' : 'off'}', () async {
+        await settings.save((
+          opensInLive: false,
+          voice: null,
+          hangsUpWhenQuiet: hangsUp,
+        ));
+        await talk();
+
+        timers.elapse(longestQuiet);
+        await pumpEventQueue();
+
+        expect(assistant.isLive, isLive);
+        expect(assistant.liveNotice, isNull);
+      });
+    }
+
+    test('should last as long as Hermes works', () async {
+      await talk();
+      await askForTable();
+
+      timers.elapse(longestQuiet);
+      await pumpEventQueue();
+
+      expect(assistant.isLive, isTrue);
     });
   });
 

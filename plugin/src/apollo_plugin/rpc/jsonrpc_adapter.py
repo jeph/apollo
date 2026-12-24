@@ -42,6 +42,7 @@ _DEFERRED_METHODS = frozenset(
         rpc_domain.METHOD_CONFIRM_PUSH,
         rpc_domain.METHOD_START_LIVE,
         rpc_domain.METHOD_LOOK_AT_SCREEN,
+        rpc_domain.METHOD_LIVE_STATUS,
     }
 )
 
@@ -408,6 +409,12 @@ def build_rpc_methods(
                 wire_models.look_at_screen_params_to_domain,
                 service.handle_look_at_screen,
                 wire_models.look_at_screen_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.LIVE_STATUS,
+                wire_models.live_status_params_to_domain,
+                service.handle_live_status,
+                wire_models.live_status_result_from_domain,
             ),
         )
     )

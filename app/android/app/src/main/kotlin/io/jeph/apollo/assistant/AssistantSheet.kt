@@ -74,8 +74,9 @@ internal class AssistantSheet(
         // Starting Flutter blocks the main thread, so the bubble sets off first.
         val cold = app.chatEngine == null
         window.setTouchable(true)
-        // While Flutter starts, the keyboard would cover the waiting bubble.
-        window.opensWithKeyboard(!resume && !cold)
+        // While Flutter starts, the keyboard would cover the waiting bubble. Dart asks for it if no
+        // Live call starts.
+        window.opensWithKeyboard(!resume && !cold && !assistant.bubble.opensInLive)
         window.matchBars(app, assistant.bubble.look)
         if (cold) orb.appear(waiting, rest) else waiting?.let(orb::hold)
         container.afterFrame {

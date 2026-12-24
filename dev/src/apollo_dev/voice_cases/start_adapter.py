@@ -31,7 +31,7 @@ class PluginStart:
     def __init__(self, url: str, setup: VoiceSetup) -> None:
         address = urllib.parse.urlsplit(url)
         self._voice = setup.voice
-        exchange: chatgpt_exchange.Exchange = development_exchange.DevelopmentExchange(
+        exchange: chatgpt_calls.CallExchange = development_exchange.DevelopmentExchange(
             plugin_config.LiveDevAddress(address.hostname or "", address.port or 80),
             headers=chatgpt_exchange.identity_headers(_CALLER),
         )
@@ -54,9 +54,12 @@ class PluginStart:
 
 
 class _OtherInstructions:
-    def __init__(self, exchange: chatgpt_exchange.Exchange, instructions: str) -> None:
+    def __init__(self, exchange: chatgpt_calls.CallExchange, instructions: str) -> None:
         self._exchange = exchange
         self._instructions = instructions
+
+    def is_signed_in(self) -> bool | None:
+        return self._exchange.is_signed_in()
 
     def post(
         self, route: chatgpt_exchange.Route, request: Mapping[str, object]

@@ -90,6 +90,7 @@ internal class AssistantBubble(
                 preferences.edit { putBoolean(BubbleMemory.DISMISSED, value) }
             }
         }
+    val opensInLive get() = memory.opensInLive
     private val working get() = look?.mood == OrbMood.WORKING
     val mood
         get() = look?.live?.look?.mood ?: when {

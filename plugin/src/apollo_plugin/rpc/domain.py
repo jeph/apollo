@@ -43,6 +43,7 @@ METHOD_SHARE_SCREEN = "share_screen"
 METHOD_REPORT_PHONE_ACTION = "report_phone_action"
 METHOD_START_LIVE = "start_live"
 METHOD_LOOK_AT_SCREEN = "look_at_screen"
+METHOD_LIVE_STATUS = "live_status"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
@@ -487,6 +488,18 @@ class LookAtScreenResponse:
 
 
 @dataclasses.dataclass(frozen=True)
+class LiveStatusRequest:
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class LiveStatusResponse:
+    is_signed_in: bool | None
+    voices: tuple[str, ...]
+    default_voice: str
+
+
+@dataclasses.dataclass(frozen=True)
 class RenameRequest:
     conversation_id: str
     title: str
@@ -797,6 +810,10 @@ class LiveHandler(Protocol):
         self, request: LookAtScreenRequest
     ) -> LookAtScreenResponse: ...
 
+    async def handle_live_status(
+        self, request: LiveStatusRequest
+    ) -> LiveStatusResponse: ...
+
 
 @dataclasses.dataclass(frozen=True)
 class SessionVisibility:
@@ -1016,6 +1033,13 @@ class CoreRpcService:
         if self._live_handler is None:
             raise UnauthorizedError
         return await self._live_handler.handle_look_at_screen(request)
+
+    async def handle_live_status(
+        self, request: LiveStatusRequest
+    ) -> LiveStatusResponse:
+        if self._live_handler is None:
+            raise UnauthorizedError
+        return await self._live_handler.handle_live_status(request)
 
 
 def _normalize_device_name(raw_name: str) -> str:

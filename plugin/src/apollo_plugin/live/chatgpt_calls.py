@@ -4,7 +4,7 @@ import asyncio
 import logging
 import re
 import urllib.parse
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin.live import chatgpt_exchange, domain, voice_prompt
 
@@ -13,6 +13,18 @@ if TYPE_CHECKING:
 
 DEFAULT_MODEL = "gpt-live-1.2-codex"
 MODEL_SETTING = "live_model"
+# The voices Codex and Hermes list for calls with a ChatGPT sign-in.
+VOICES = (
+    "arbor",
+    "breeze",
+    "cove",
+    "ember",
+    "juniper",
+    "maple",
+    "sol",
+    "spruce",
+    "vale",
+)
 DEFAULT_VOICE = "juniper"
 
 ROUTE = chatgpt_exchange.Route(
@@ -29,10 +41,14 @@ _CALL_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _LOGGER = logging.getLogger(__name__)
 
 
+class CallExchange(chatgpt_exchange.Exchange, Protocol):
+    def is_signed_in(self) -> bool | None: ...
+
+
 class ChatGptCalls:
     def __init__(
         self,
-        exchange: chatgpt_exchange.Exchange,
+        exchange: CallExchange,
         *,
         model: Callable[[], str],
         home_time_zone: Callable[[], str | None],
@@ -64,12 +80,19 @@ class ChatGptCalls:
             reply, self._now_ms(), refused_message=_REFUSED_MESSAGE
         )
 
+    async def status(self) -> domain.Status:
+        return domain.Status(
+            is_signed_in=await asyncio.to_thread(self._exchange.is_signed_in),
+            voices=VOICES,
+            default_voice=DEFAULT_VOICE,
+        )
+
 
 def _session(model: str, voice: str | None, instructions: str) -> dict[str, object]:
     return {
         "model": model,
         "instructions": instructions,
-        "audio": {"output": {"voice": voice or DEFAULT_VOICE}},
+        "audio": {"output": {"voice": voice if voice in VOICES else DEFAULT_VOICE}},
         "delegation": {"type": "client"},
         # The voice may ignore `instructions` on their own.
         "initial_items": [

@@ -11,18 +11,20 @@ const _newsPrefix = 'news.';
 String _encode(ChatNews news) =>
     '${news.at.millisecondsSinceEpoch}:${news.messageId ?? 0}';
 
-/// Android draws the bubble from this file, so its keys and values are known to
-/// `BubbleMemory` too.
+/// Android reads this file before Flutter runs, so its keys and values are
+/// known to `BubbleMemory` too.
+SharedPreferencesAsync openAssistantFile() => SharedPreferencesAsync(
+  options: const SharedPreferencesAsyncAndroidOptions(
+    backend: SharedPreferencesAndroidBackendLibrary.SharedPreferences,
+    originalSharedPreferencesOptions: AndroidSharedPreferencesStoreOptions(
+      fileName: 'apollo.assistant',
+    ),
+  ),
+);
+
 final class SharedPreferencesAssistantBubble
     implements AssistantBubbleRepository {
-  final _preferences = SharedPreferencesAsync(
-    options: const SharedPreferencesAsyncAndroidOptions(
-      backend: SharedPreferencesAndroidBackendLibrary.SharedPreferences,
-      originalSharedPreferencesOptions: AndroidSharedPreferencesStoreOptions(
-        fileName: 'apollo.assistant',
-      ),
-    ),
-  );
+  final SharedPreferencesAsync _preferences = openAssistantFile();
   Set<String> _reported = const {};
   Future<void> _changes = Future.value();
 

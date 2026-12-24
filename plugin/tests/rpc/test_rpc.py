@@ -410,6 +410,8 @@ class TestWireSchemaExport:
             "InboxCardWire",
             "LookAtScreenParams",
             "LookAtScreenResult",
+            "LiveStatusParams",
+            "LiveStatusResult",
             "MessageEventParams",
             "ModelPickerModelWire",
             "ModelPickerPromptWire",
