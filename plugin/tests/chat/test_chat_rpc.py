@@ -4,6 +4,7 @@ import asyncio
 import base64
 import dataclasses
 import datetime as dt
+import hashlib
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -461,7 +462,7 @@ async def _upload_offset(
     return offset
 
 
-def _staged_send(size: int) -> dict[str, Any]:
+def _staged_send(data: bytes) -> dict[str, Any]:
     return {
         "conversation_id": "thread",
         "client_message_id": "upload",
@@ -470,7 +471,8 @@ def _staged_send(size: int) -> dict[str, Any]:
             {
                 "name": "photo.jpg",
                 "mime_type": "image/jpeg",
-                "size_bytes": size,
+                "size_bytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
                 "inline_image": False,
             }
         ],
@@ -1325,6 +1327,7 @@ class TestChatRpcOverNoise:
                         "name": "photo.jpg",
                         "mime_type": "image/jpeg",
                         "size_bytes": 4,
+                        "sha256": hashlib.sha256(b"abcd").hexdigest(),
                         "inline_image": True,
                     }
                 ],
@@ -1372,7 +1375,10 @@ class TestChatRpcOverNoise:
                 part = await _request(
                     phone[0], "get_attachment", {"id": "1" * 32, "offset": 2}
                 )
-                assert part["result"] == {"data_base64": "Y2Q="}
+                assert part["result"] == {
+                    "data_base64": "Y2Q=",
+                    "file_sha256": hashlib.sha256(b"abcd").hexdigest(),
+                }
                 replay = await _request(phone[0], "send", params)
                 assert replay["error"]["data"]["reason"] == "invalid_params"
             finally:
@@ -1403,7 +1409,7 @@ class TestChatRpcOverNoise:
                 assert await _upload_offset(again[0], "other") == 0
                 assert await _upload_offset(again[0], "upload") == 3
                 await _request(again[0], "upload_chunk", _upload_chunk(3, b"d"))
-                await _request(again[0], "send", _staged_send(4))
+                await _request(again[0], "send", _staged_send(b"abcd"))
                 assert harness.dispatcher.messages[0].attachments == (
                     attachments.Upload("photo.jpg", "image/jpeg", b"abcd"),
                 )
@@ -1423,12 +1429,31 @@ class TestChatRpcOverNoise:
             try:
                 await _request(phone[0], "upload_chunk", _upload_chunk(0, b"abc"))
                 harness.dispatcher.fail_unavailable = True
-                refused = await _request(phone[0], "send", _staged_send(3))
+                refused = await _request(phone[0], "send", _staged_send(b"abc"))
                 assert refused["error"]["data"]["reason"] == "gateway_unavailable"
                 assert await _upload_offset(phone[0], "upload") == 3
                 harness.dispatcher.fail_unavailable = False
-                await _request(phone[0], "send", _staged_send(3))
+                await _request(phone[0], "send", _staged_send(b"abc"))
                 await _recv_json(phone[0])
+                assert await _upload_offset(phone[0], "upload") == 0
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
+
+    def test_should_refuse_a_damaged_upload_and_ask_for_it_again(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
+            )
+            try:
+                await _request(phone[0], "upload_chunk", _upload_chunk(0, b"abX"))
+                refused = await _request(phone[0], "send", _staged_send(b"abc"))
+                assert refused["error"]["data"]["reason"] == "gateway_unavailable"
+                assert harness.dispatcher.messages == []
                 assert await _upload_offset(phone[0], "upload") == 0
             finally:
                 await _close_sessions(harness, [phone])
@@ -1539,7 +1564,10 @@ class TestChatRpcOverNoise:
                     (attachments.Upload("東京.txt", "text/plain", b"abc"),)
                 ]
                 await peer[0].send_message(download)
-                assert (await _recv_json(peer[0]))["result"] == {"data_base64": "YWJj"}
+                assert (await _recv_json(peer[0]))["result"] == {
+                    "data_base64": "YWJj",
+                    "file_sha256": hashlib.sha256(b"abc").hexdigest(),
+                }
                 await unpaired[0].send_message(download)
                 assert (await _recv_json(unpaired[0]))["error"]["data"][
                     "reason"

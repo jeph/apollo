@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import itertools
 import tempfile
 from typing import TYPE_CHECKING
@@ -78,9 +79,11 @@ class UploadSession:
             upload.append(self._connection, message_id, offset, data)
         )
 
-    async def read(self, message_id: str, sizes: list[int]) -> tuple[bytes, ...]:
+    async def read(
+        self, message_id: str, expected: list[rpc_domain.StagedFile]
+    ) -> tuple[bytes, ...]:
         upload = self._store.retain(self._device_id)
-        return await asyncio.shield(upload.read(self._connection, message_id, sizes))
+        return await asyncio.shield(upload.read(self._connection, message_id, expected))
 
     async def finish(self, message_id: str) -> None:
         await self._store.retain(self._device_id).finish(self._connection, message_id)
@@ -132,19 +135,19 @@ class _DeviceUpload:
             return self._offset
 
     async def read(
-        self, connection: int, message_id: str, sizes: list[int]
+        self, connection: int, message_id: str, expected: list[rpc_domain.StagedFile]
     ) -> tuple[bytes, ...]:
         async with self._lock:
             self._claim(connection)
             if (
                 self._file is None
                 or message_id != self._message_id
-                or sum(sizes) != self._offset
+                or sum(file.size_bytes for file in expected) != self._offset
             ):
                 msg = "incomplete attachment upload"
                 raise rpc_domain.InvalidParamsError(msg)
             try:
-                return await asyncio.to_thread(_read_files, self._file, sizes)
+                return await asyncio.to_thread(_read_files, self._file, expected)
             except OSError as exc:
                 self.close()
                 msg = "attachment staging unavailable"
@@ -162,10 +165,15 @@ class _DeviceUpload:
         self._connection = connection
 
 
-def _read_files(stream: BinaryIO, sizes: list[int]) -> tuple[bytes, ...]:
+def _read_files(
+    stream: BinaryIO, expected: list[rpc_domain.StagedFile]
+) -> tuple[bytes, ...]:
     stream.seek(0)
-    files = tuple(stream.read(size) for size in sizes)
-    if any(len(data) != size for data, size in zip(files, sizes, strict=True)):
-        msg = "incomplete attachment data"
+    files = tuple(stream.read(file.size_bytes) for file in expected)
+    if any(
+        hashlib.sha256(data).hexdigest() != file.sha256
+        for data, file in zip(files, expected, strict=True)
+    ):
+        msg = "damaged attachment data"
         raise OSError(msg)
     return files

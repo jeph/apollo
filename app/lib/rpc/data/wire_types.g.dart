@@ -708,15 +708,24 @@ final class GetAttachmentParams {
 }
 
 final class GetAttachmentResult {
-  GetAttachmentResult({required this.dataBase64});
+  GetAttachmentResult({required this.dataBase64, this.fileSha256});
 
   final String dataBase64;
+  final String? fileSha256;
 
   factory GetAttachmentResult.fromJson(Map<String, dynamic> json) {
-    return GetAttachmentResult(dataBase64: json['data_base64'] as String);
+    return GetAttachmentResult(
+      dataBase64: json['data_base64'] as String,
+      fileSha256: json['file_sha256'] == null
+          ? null
+          : json['file_sha256'] as String,
+    );
   }
 
-  Map<String, dynamic> toJson() => {'data_base64': dataBase64};
+  Map<String, dynamic> toJson() => {
+    'data_base64': dataBase64,
+    if (fileSha256 != null) 'file_sha256': fileSha256,
+  };
 }
 
 final class HelloParams {
@@ -2273,6 +2282,7 @@ final class UploadWire {
     required this.inlineImage,
     required this.mimeType,
     required this.name,
+    this.sha256,
     this.sizeBytes,
   });
 
@@ -2280,6 +2290,7 @@ final class UploadWire {
   final bool inlineImage;
   final String mimeType;
   final String name;
+  final String? sha256;
   final int? sizeBytes;
 
   factory UploadWire.fromJson(Map<String, dynamic> json) {
@@ -2289,6 +2300,7 @@ final class UploadWire {
         'inline_image',
         'mime_type',
         'name',
+        'sha256',
         'size_bytes',
       }.contains(key),
     ))
@@ -2300,6 +2312,7 @@ final class UploadWire {
       inlineImage: json['inline_image'] as bool,
       mimeType: json['mime_type'] as String,
       name: json['name'] as String,
+      sha256: json['sha256'] == null ? null : json['sha256'] as String,
       sizeBytes: json['size_bytes'] == null ? null : json['size_bytes'] as int,
     );
   }
@@ -2309,6 +2322,7 @@ final class UploadWire {
     'inline_image': inlineImage,
     'mime_type': mimeType,
     'name': name,
+    if (sha256 != null) 'sha256': sha256,
     if (sizeBytes != null) 'size_bytes': sizeBytes,
   };
 }

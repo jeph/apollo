@@ -27,6 +27,7 @@ import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 
@@ -121,6 +122,8 @@ Map<String, Object> _hello(json_rpc_2.Parameters _) => const {
   'min_protocol_version': 1,
   'max_protocol_version': apolloProtocolVersion,
 };
+
+final String _checksum = 'a' * 64;
 
 Future<Uint8List> _download(
   RpcChatGatewayClient client,
@@ -636,7 +639,7 @@ void main() {
             )
             ..registerMethod('get_attachment', (json_rpc_2.Parameters params) {
               downloads.add(params.asMap);
-              return {'data_base64': 'AP+A'};
+              return {'data_base64': 'AP+A', 'file_sha256': _checksum};
             });
         });
         final event = gateway.client.events.first;
@@ -688,19 +691,22 @@ void main() {
       },
     );
 
-    for (final payload in ['*BAD', 'AQI=', 'AAECAw==']) {
-      test('should reject malformed or wrong-size download $payload', () async {
-        final gateway = await _connectChat((peer) {
-          peer.registerMethod(
-            'get_attachment',
-            (json_rpc_2.Parameters _) => {'data_base64': payload},
+    for (final payload in ['*BAD', 'AQI=', 'AAECAw==', 'AP+A']) {
+      test(
+        'should reject malformed, wrong-size or unchecked download $payload',
+        () async {
+          final gateway = await _connectChat((peer) {
+            peer.registerMethod(
+              'get_attachment',
+              (json_rpc_2.Parameters _) => {'data_base64': payload},
+            );
+          });
+          await expectLater(
+            _download(gateway.client, file),
+            throwsA(isA<ChatAttachmentUnavailableException>()),
           );
-        });
-        await expectLater(
-          _download(gateway.client, file),
-          throwsA(isA<ChatAttachmentUnavailableException>()),
-        );
-      });
+        },
+      );
     }
 
     test(
@@ -727,7 +733,10 @@ void main() {
             })
             ..registerMethod(
               'get_attachment',
-              (json_rpc_2.Parameters _) => {'data_base64': encoded},
+              (json_rpc_2.Parameters _) => {
+                'data_base64': encoded,
+                'file_sha256': _checksum,
+              },
             );
         });
         final receipt = await gateway.client.sendMessage(
@@ -850,7 +859,10 @@ void main() {
           })
           ..registerMethod('get_attachment', (json_rpc_2.Parameters params) {
             downloads.add(params.asMap);
-            return {'data_base64': chunks[params['offset'].asInt]};
+            return {
+              'data_base64': chunks[params['offset'].asInt],
+              'file_sha256': _checksum,
+            };
           });
       });
 
@@ -885,6 +897,7 @@ void main() {
               'name': file.name,
               'mime_type': file.mimeType,
               'size_bytes': bytes.length,
+              'sha256': sha256.convert(bytes).toString(),
               'inline_image': false,
             },
           ],
@@ -943,17 +956,19 @@ void main() {
           attachments: files,
         );
 
-        const manifest = [
+        final manifest = [
           {
             'name': 'a.txt',
             'mime_type': 'text/plain',
             'size_bytes': 2,
+            'sha256': sha256.convert(files[0].bytes).toString(),
             'inline_image': false,
           },
           {
             'name': 'café.png',
             'mime_type': 'image/png',
             'size_bytes': rpcAttachmentChunkBytes,
+            'sha256': sha256.convert(files[1].bytes).toString(),
             'inline_image': true,
           },
         ];
@@ -1119,6 +1134,7 @@ void main() {
               'data_base64': base64Encode(
                 Uint8List.sublistView(bytes, offset, end),
               ),
+              'file_sha256': _checksum,
             });
             answered++;
           }
@@ -1179,6 +1195,7 @@ void main() {
             'data_base64': base64Encode(
               Uint8List.sublistView(bytes, offset, end),
             ),
+            'file_sha256': _checksum,
           };
         });
       });

@@ -562,7 +562,7 @@ class ChatService:
 
     async def download_attachment(
         self, attachment_id: str, offset: int
-    ) -> bytes | None:
+    ) -> media.Chunk | None:
         if self._attachments is None:
             raise GatewayUnavailableError
         return await self._attachments.read(attachment_id, offset)

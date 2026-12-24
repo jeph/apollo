@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from typing import TYPE_CHECKING
 
 import pytest
@@ -41,7 +42,10 @@ class TestSqlAlchemyAttachmentStore:
         first = asyncio.run(store.read("first", offset=0))
         last = asyncio.run(store.read("first", offset=attachments.CHUNK_BYTES))
 
-        assert (first, last) == (chunk, b"\x00\xff")
+        assert first == attachments.Chunk(chunk)
+        assert last == attachments.Chunk(
+            b"\x00\xff", hashlib.sha256(upload.data).hexdigest()
+        )
 
     @pytest.mark.parametrize(("offset", "expected"), [(1, b"bc"), (3, b""), (4, b"")])
     def test_should_read_from_any_byte_offset_and_stop_at_end_of_file(
@@ -53,7 +57,9 @@ class TestSqlAlchemyAttachmentStore:
         upload = attachments.Upload("file.txt", "text/plain", b"abc")
         asyncio.run(store.append("chat", "message", "", (upload,)))
 
-        assert asyncio.run(store.read("first", offset=offset)) == expected
+        assert asyncio.run(store.read("first", offset=offset)) == attachments.Chunk(
+            expected, hashlib.sha256(b"abc").hexdigest()
+        )
 
     def test_should_report_a_deleted_id_as_missing_after_another_upload(
         self, store: attachment_store.SqlAlchemyAttachmentStore

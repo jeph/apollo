@@ -840,6 +840,19 @@
           "maxLength": 349528,
           "title": "Data Base64",
           "type": "string"
+        },
+        "file_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Sha256"
         }
       },
       "required": [
@@ -2743,6 +2756,19 @@
           "minLength": 1,
           "title": "Name",
           "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
         },
         "size_bytes": {
           "anyOf": [

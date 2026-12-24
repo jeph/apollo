@@ -199,6 +199,13 @@ class GetAttachmentRequest:
 @dataclasses.dataclass(frozen=True)
 class GetAttachmentResponse:
     data: bytes = dataclasses.field(repr=False)
+    file_sha256: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class StagedFile:
+    size_bytes: int
+    sha256: str
 
 
 @dataclasses.dataclass(frozen=True)

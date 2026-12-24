@@ -5,7 +5,9 @@ import 'dart:typed_data';
 import 'package:apollo/chat/data/file_attachment_store.dart';
 import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
@@ -35,6 +37,9 @@ const _memo = ChatAttachment(
   mimeType: voiceMemoMimeType,
   sizeBytes: 2,
 );
+
+Future<String> _sha256(List<int> bytes) async =>
+    sha256.convert(bytes).toString();
 
 void main() {
   group('AttachmentCache', () {
@@ -66,6 +71,7 @@ void main() {
     );
 
     AttachmentCache open() => AttachmentCache(
+      sha256: _sha256,
       download: gateway.downloadAttachment,
       store: store(),
       memoryLimit: 2,
@@ -77,6 +83,7 @@ void main() {
       'should reuse immutable bytes and evict the coldest memory entry',
       () async {
         final cache = AttachmentCache(
+          sha256: _sha256,
           download: gateway.downloadAttachment,
           memoryLimit: 5,
         );
@@ -98,12 +105,14 @@ void main() {
       () async {
         var downloads = 0;
         final cache = AttachmentCache(
+          sha256: _sha256,
           download: (_, {required offset, required write}) async {
             downloads++;
             if (downloads == 1) {
               throw const ChatGatewayUnavailableException('Offline');
             }
             await write(image);
+            return await _sha256(image);
           },
         );
         await Future.wait([
@@ -189,6 +198,7 @@ void main() {
       'should still download and reuse bytes when storage is unavailable',
       () async {
         final cache = AttachmentCache(
+          sha256: _sha256,
           download: gateway.downloadAttachment,
           store: FileAttachmentStore(
             cacheDirectory: () async => throw const FileSystemException(),
@@ -213,6 +223,7 @@ void main() {
         }) async {
           await write(Uint8List.fromList([0]));
           await write(Uint8List.fromList([255, 128]));
+          return await _sha256(image);
         }, progress.add);
         expect(progress, [1 / 3, 1]);
         expect(await video.readAsBytes(), image);
@@ -238,14 +249,18 @@ void main() {
         started.complete();
         await resume.future;
         await write(Uint8List.fromList([2, 3]));
+        return await _sha256([1, 2, 3]);
       }, (_) {});
       await started.future;
       await disk.clear();
-      final current = await disk.video(
-        _clip,
-        (_, {required offset, required write}) => write(image),
-        (_) {},
-      );
+      final current = await disk.video(_clip, (
+        _, {
+        required offset,
+        required write,
+      }) async {
+        await write(image);
+        return await _sha256(image);
+      }, (_) {});
       resume.complete();
       await expectLater(
         transfer,
@@ -264,6 +279,7 @@ void main() {
         (_, {required offset, required write}) async {
           offsets.add(offset);
           await write(Uint8List.fromList(bytes));
+          return await _sha256(image);
         };
 
     test('should continue a file where it stopped before a restart', () async {
@@ -298,6 +314,66 @@ void main() {
       expect(offsets, [2]);
       expect(progress, [2 / 3, 1]);
       expect(await resumed.readAsBytes(), image);
+    });
+
+    test('should download again when a saved part has the right size but '
+        'the wrong bytes', () async {
+      final offsets = <int>[];
+      await expectLater(
+        store().load(_photo, interruptedAfter([0, 0])),
+        offline,
+      );
+
+      final file = await store().load(_photo, (
+        _, {
+        required offset,
+        required write,
+      }) async {
+        offsets.add(offset);
+        await write(Uint8List.sublistView(image, offset));
+        return await _sha256(image);
+      });
+
+      expect(offsets, [2, 0]);
+      expect(file, image);
+    });
+
+    test(
+      'should fetch only the end of a complete but unchecked file',
+      () async {
+        final offsets = <int>[];
+        await expectLater(
+          store().load(_photo, interruptedAfter(image)),
+          offline,
+        );
+
+        final file = await store().load(_photo, finishingWith([128], offsets));
+
+        expect(offsets, [2]);
+        expect(file, image);
+      },
+    );
+
+    test('should refuse a file that never matches its checksum', () async {
+      final offsets = <int>[];
+
+      await expectLater(
+        store().load(_photo, finishingWith([1, 2, 3], offsets)),
+        throwsA(isA<ChatAttachmentUnavailableException>()),
+      );
+      await expectLater(
+        AttachmentCache(
+          sha256: _sha256,
+          download: finishingWith([1, 2, 3], offsets),
+        ).load(_photo),
+        throwsA(isA<ChatAttachmentUnavailableException>()),
+      );
+
+      expect(offsets, List.filled(maxDamagedDownloads + 1, 0));
+      expect(
+        await root.list(recursive: true).where((e) => e is File).isEmpty,
+        isTrue,
+      );
     });
 
     test('should drop the partial file once Hermes deleted it', () async {
@@ -348,6 +424,7 @@ void main() {
         started.complete();
         await resume.future;
         await write(Uint8List.fromList([128]));
+        return await _sha256(image);
       });
       await started.future;
       await disk.load(_note, gateway.downloadAttachment);
@@ -364,6 +441,7 @@ void main() {
       () async {
         final offsets = <int>[];
         final cache = AttachmentCache(
+          sha256: _sha256,
           store: store(),
           download: (_, {required offset, required write}) async {
             offsets.add(offset);
@@ -373,6 +451,7 @@ void main() {
               await files.whereType<File>().single.delete();
             }
             await write(Uint8List.sublistView(image, 2));
+            return await _sha256(image);
           },
         );
 
@@ -384,11 +463,14 @@ void main() {
     test('should share video progress between save and preview', () async {
       final disk = store();
       final progress = <double>[];
-      final first = disk.video(
-        _clip,
-        (_, {required offset, required write}) => write(image),
-        (_) {},
-      );
+      final first = disk.video(_clip, (
+        _, {
+        required offset,
+        required write,
+      }) async {
+        await write(image);
+        return await _sha256(image);
+      }, (_) {});
       final second = disk.video(
         _clip,
         (_, {required offset, required write}) =>
@@ -423,11 +505,16 @@ void main() {
         final pending = Completer<Uint8List>();
         final replacement = Uint8List.fromList([1, 2, 3]);
         final cache = AttachmentCache(
+          sha256: _sha256,
           store: store(),
           download: (_, {required offset, required write}) async {
-            if (started.isCompleted) return await write(replacement);
+            if (started.isCompleted) {
+              await write(replacement);
+              return await _sha256(replacement);
+            }
             started.complete();
             await write(await pending.future);
+            return await _sha256(image);
           },
         );
         final old = cache.load(_photo);

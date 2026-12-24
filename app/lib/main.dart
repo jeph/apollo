@@ -58,6 +58,7 @@ import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
+import 'package:apollo/shared/crypto/background_sha256.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
@@ -207,6 +208,7 @@ Future<void> main() async {
     gatewayClient: gatewayClient,
     attachments: AttachmentCache(
       download: gatewayClient.downloadAttachment,
+      sha256: sha256OfBytes,
       store: attachmentStore,
     ),
     idGenerator: RandomChatIdGenerator(),

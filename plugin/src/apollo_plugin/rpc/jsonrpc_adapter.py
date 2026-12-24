@@ -225,7 +225,7 @@ def build_rpc_methods(
                 await handler.handle_send(request)
             )
         staged = await _require_uploads().read(
-            params.client_message_id, wire_models.staged_sizes(params.attachments)
+            params.client_message_id, wire_models.staged_files(params.attachments)
         )
         request = wire_models.send_params_to_domain(params, staged)
         response = await handler.handle_send(request)

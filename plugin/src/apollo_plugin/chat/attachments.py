@@ -31,6 +31,12 @@ class Upload:
 
 
 @dataclasses.dataclass(frozen=True)
+class Chunk:
+    data: bytes = dataclasses.field(repr=False)
+    file_sha256: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class Message:
     text: str
     attachments: tuple[Attachment, ...]
@@ -47,7 +53,7 @@ class Store(Protocol):
 
     def lookup(self, conversation_id: str, key: str) -> Message | None: ...
 
-    async def read(self, attachment_id: str, offset: int) -> bytes | None: ...
+    async def read(self, attachment_id: str, offset: int) -> Chunk | None: ...
 
     def delete(self, conversation_id: str, key: str | None = None) -> None: ...
 

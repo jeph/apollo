@@ -15,6 +15,7 @@ import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
+import 'package:apollo/shared/crypto/background_sha256.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 import 'package:stream_channel/stream_channel.dart';
 
@@ -166,14 +167,17 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     _stagedSends = done.future;
     try {
       await previous;
+      final checksums = _checksums(files)..ignore();
       final uploaded = resumeUpload ? await _uploadOffset(clientMessageId) : 0;
       final chunks = await _uploadChunks(clientMessageId, files, uploaded);
+      final sha256 = await checksums;
       final receipt = submit([
-        for (final file in files)
+        for (final (index, file) in files.indexed)
           UploadWire(
             name: file.name,
             mimeType: file.mimeType,
             sizeBytes: file.bytes.length,
+            sha256: sha256[index],
             inlineImage: file.inlineImage,
           ),
       ])..ignore();
@@ -239,7 +243,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
-  Future<void> downloadAttachment(
+  Future<String> downloadAttachment(
     ChatAttachment attachment, {
     required int offset,
     required Future<void> Function(Uint8List) write,
@@ -247,23 +251,32 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     if (!attachment.isValid) {
       throw const InvalidRpcParamsException('Invalid attachment.');
     }
-    final inFlight = Queue<Future<Uint8List>>();
+    final inFlight = Queue<Future<_DownloadedChunk>>();
+    String? sha256;
+    Future<void> writeNext() async {
+      final chunk = await inFlight.removeFirst();
+      await write(chunk.bytes);
+      sha256 = chunk.fileSha256;
+    }
+
     for (
       var next = offset;
       next < attachment.sizeBytes;
       next += rpcAttachmentChunkBytes
     ) {
       if (inFlight.length == maxInFlightAttachmentChunks) {
-        await write(await inFlight.removeFirst());
+        await writeNext();
       }
       inFlight.add(_downloadChunk(attachment, next)..ignore());
     }
     while (inFlight.isNotEmpty) {
-      await write(await inFlight.removeFirst());
+      await writeNext();
     }
+    return sha256 ??
+        (throw const InvalidRpcParamsException('Missing attachment checksum.'));
   }
 
-  Future<Uint8List> _downloadChunk(
+  Future<_DownloadedChunk> _downloadChunk(
     ChatAttachment attachment,
     int offset,
   ) async {
@@ -277,7 +290,10 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       0,
       rpcAttachmentChunkBytes,
     );
-    return await _decodeDownload(result.dataBase64, size);
+    return (
+      bytes: await _decodeDownload(result.dataBase64, size),
+      fileSha256: result.fileSha256,
+    );
   }
 
   @override
@@ -575,6 +591,12 @@ Iterable<Uint8List> _chunksOf(OutgoingAttachment file) sync* {
     yield Uint8List.sublistView(bytes, start, end);
   }
 }
+
+typedef _DownloadedChunk = ({Uint8List bytes, String? fileSha256});
+
+Future<List<String>> _checksums(List<OutgoingAttachment> files) async => [
+  for (final file in files) await sha256OfBytes(file.bytes),
+];
 
 Future<String> _encodeChunk(Uint8List chunk) {
   final data = TransferableTypedData.fromList([chunk]);

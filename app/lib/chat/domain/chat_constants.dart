@@ -17,7 +17,8 @@ const defaultMaxReconnectDelay = Duration(seconds: 15);
 const backgroundMaxReconnectDelay = Duration(minutes: 5);
 const defaultBackgroundDisconnectDelay = Duration(seconds: 30);
 const networkChangeDelay = Duration(milliseconds: 350);
-const maxStalledDownloadAttempts = 5;
+const maxStalledDownloadAttempts = 20;
+const maxDamagedDownloads = 3;
 
 const retryTurnCommandText = '/retry';
 const clarifyToolName = 'clarify';

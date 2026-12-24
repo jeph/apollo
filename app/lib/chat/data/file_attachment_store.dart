@@ -5,8 +5,10 @@ import 'dart:typed_data';
 
 import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/shared/crypto/background_sha256.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:path_provider/path_provider.dart'
     show MissingPlatformDirectoryException;
@@ -162,12 +164,24 @@ final class FileAttachmentStore implements AttachmentStore {
     });
     if (partial == null) return target;
     try {
-      await _receive(file, partial, download, progress, generation);
-      return await _serialized((_) async {
-        _checkGeneration(generation);
-        await _publish(target, partial, file.sizeBytes);
-        return target;
-      });
+      for (var damaged = 0; damaged < maxDamagedDownloads; damaged++) {
+        final sha256 = await _receive(
+          file,
+          partial,
+          download,
+          progress,
+          generation,
+        );
+        final published = await _publishIfIntact(
+          target,
+          partial,
+          file.sizeBytes,
+          sha256,
+          generation,
+        );
+        if (published) return target;
+      }
+      throw const ChatAttachmentUnavailableException('Damaged attachment.');
     } on ChatAttachmentUnavailableException {
       if (_generation == generation) await _discard(partial);
       rethrow;
@@ -176,7 +190,25 @@ final class FileAttachmentStore implements AttachmentStore {
     }
   }
 
-  Future<void> _receive(
+  Future<bool> _publishIfIntact(
+    File target,
+    File partial,
+    int length,
+    String sha256,
+    int generation,
+  ) => _serialized((_) async {
+    _checkGeneration(generation);
+    final intact = await sha256OfFile(partial.path) == sha256;
+    _checkGeneration(generation);
+    if (!intact) {
+      await partial.delete();
+      return false;
+    }
+    await _publish(target, partial, length);
+    return true;
+  });
+
+  Future<String> _receive(
     ChatAttachment file,
     File partial,
     AttachmentDownload download,
@@ -185,8 +217,7 @@ final class FileAttachmentStore implements AttachmentStore {
   ) async {
     var received = await _lengthOf(partial) ?? 0;
     if (received > 0) progress(received / file.sizeBytes);
-    if (received == file.sizeBytes) return;
-    await download(
+    final sha256 = await download(
       file,
       offset: received,
       write: (bytes) => _serialized((_) async {
@@ -194,7 +225,8 @@ final class FileAttachmentStore implements AttachmentStore {
         if ((await _lengthOf(partial) ?? 0) != received) {
           throw FileSystemException('Partial file changed', partial.path);
         }
-        await partial.writeAsBytes(bytes, mode: FileMode.append);
+        final isLast = received + bytes.length == file.sizeBytes;
+        await partial.writeAsBytes(bytes, mode: FileMode.append, flush: isLast);
         received += bytes.length;
         progress(received / file.sizeBytes);
       }),
@@ -202,6 +234,7 @@ final class FileAttachmentStore implements AttachmentStore {
     if (received != file.sizeBytes) {
       throw const ChatAttachmentUnavailableException('Incomplete attachment.');
     }
+    return sha256;
   }
 
   void _checkGeneration(int generation) {
@@ -216,7 +249,9 @@ final class FileAttachmentStore implements AttachmentStore {
       _total = _sizes.values.fold(0, (sum, size) => sum + size);
       _indexed = true;
     }
-    if ((await _lengthOf(partial) ?? 0) > length) await partial.delete();
+    if ((await _lengthOf(partial) ?? 0) >= length) {
+      await _truncate(partial, length - 1);
+    }
     _forget(partial);
     await _makeRoom(length);
     _writing.add(partial.path);
@@ -244,6 +279,15 @@ final class FileAttachmentStore implements AttachmentStore {
   });
 
   void _forget(File entry) => _total -= _sizes.remove(entry.path) ?? 0;
+
+  static Future<void> _truncate(File entry, int length) async {
+    final file = await entry.open(mode: FileMode.append);
+    try {
+      await file.truncate(length);
+    } finally {
+      await file.close();
+    }
+  }
 
   static Future<int?> _lengthOf(File entry) async {
     try {

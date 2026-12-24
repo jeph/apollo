@@ -784,7 +784,7 @@ abstract interface class ChatGatewayClient {
     bool resumeUpload = false,
   });
 
-  Future<void> downloadAttachment(
+  Future<String> downloadAttachment(
     ChatAttachment attachment, {
     required int offset,
     required Future<void> Function(Uint8List) write,

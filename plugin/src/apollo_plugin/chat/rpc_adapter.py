@@ -56,15 +56,17 @@ class ChatRpcAdapter:
         request: rpc_domain.GetAttachmentRequest,
     ) -> rpc_domain.GetAttachmentResponse:
         try:
-            data = await self._chat_service.download_attachment(
+            chunk = await self._chat_service.download_attachment(
                 request.id, request.offset
             )
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
-        if data is None:
+        if chunk is None:
             msg = "attachment not found"
             raise rpc_domain.NotFoundError(msg)
-        return rpc_domain.GetAttachmentResponse(data=data)
+        return rpc_domain.GetAttachmentResponse(
+            data=chunk.data, file_sha256=chunk.file_sha256
+        )
 
     async def handle_cancel_queued(
         self, request: rpc_domain.CancelQueuedRequest

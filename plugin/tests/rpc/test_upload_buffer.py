@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import io
 import threading
 from typing import TYPE_CHECKING
@@ -12,6 +13,13 @@ from apollo_plugin.rpc import upload_buffer
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
+
+
+def _files(*contents: bytes) -> list[rpc_domain.StagedFile]:
+    return [
+        rpc_domain.StagedFile(len(data), hashlib.sha256(data).hexdigest())
+        for data in contents
+    ]
 
 
 class _Timer:
@@ -71,7 +79,7 @@ class TestUploadStore:
                     await old.append("message", offset, data)
             await new.append("message", 3, b"d")
 
-            assert await new.read("message", [1, 3]) == (b"a", b"bcd")
+            assert await new.read("message", _files(b"a", b"bcd")) == (b"a", b"bcd")
 
         asyncio.run(scenario())
 
@@ -91,7 +99,7 @@ class TestUploadStore:
 
             assert await resumed == 3
             await new.append("message", 3, b"d")
-            assert await new.read("message", [4]) == (b"abcd",)
+            assert await new.read("message", _files(b"abcd")) == (b"abcd",)
 
         asyncio.run(scenario())
 

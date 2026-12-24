@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 
-typedef AttachmentDownload = Future<void> Function(
+typedef AttachmentDownload = Future<String> Function(
   ChatAttachment file, {
   required int offset,
   required Future<void> Function(Uint8List) write,
@@ -21,11 +21,13 @@ typedef _PendingDownloads = Map<(String, int), Future<Uint8List>>;
 final class AttachmentCache {
   new({
     required this._download,
+    required this._sha256,
     this._store,
     this._memoryLimit = 32 * 1024 * 1024,
   });
 
   final AttachmentDownload _download;
+  final Future<String> Function(Uint8List) _sha256;
   final AttachmentStore? _store;
   final int _memoryLimit;
   final _memory = <String, Uint8List>{};
@@ -75,7 +77,7 @@ final class AttachmentCache {
   Future<Uint8List> _downloadToMemory(ChatAttachment file) async {
     final bytes = Uint8List(file.sizeBytes);
     var received = 0;
-    await _download(
+    final expected = await _download(
       file,
       offset: 0,
       write: (chunk) async {
@@ -83,8 +85,8 @@ final class AttachmentCache {
         received += chunk.length;
       },
     );
-    if (received != file.sizeBytes) {
-      throw const ChatAttachmentUnavailableException('Incomplete attachment.');
+    if (received != file.sizeBytes || await _sha256(bytes) != expected) {
+      throw const ChatAttachmentUnavailableException('Damaged attachment.');
     }
     return bytes;
   }

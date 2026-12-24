@@ -19,6 +19,7 @@ import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:meta/meta.dart';
@@ -451,7 +452,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   @override
-  Future<void> downloadAttachment(
+  Future<String> downloadAttachment(
     ChatAttachment attachment, {
     required int offset,
     required Future<void> Function(Uint8List) write,
@@ -462,6 +463,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
       throw const ChatGatewayUnavailableException('Attachment unavailable');
     }
     await write(Uint8List.sublistView(bytes, offset));
+    return sha256.convert(bytes).toString();
   }
 
   @override
@@ -800,6 +802,7 @@ final class TestChatStack {
       gatewayClient: gatewayClient,
       attachments: AttachmentCache(
         download: gatewayClient.downloadAttachment,
+        sha256: (bytes) async => sha256.convert(bytes).toString(),
         store: attachmentStore,
       ),
       idGenerator: idGenerator,

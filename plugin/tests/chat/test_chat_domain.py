@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import hashlib
 from typing import TYPE_CHECKING
 
 import pytest
@@ -836,7 +837,10 @@ class TestChatServiceStreamingAndStop:
                     ),
                     is_update=True,
                 )
-                assert await service.download_attachment("b" * 32, offset=0) == b"22"
+                chunk = await service.download_attachment("b" * 32, offset=0)
+                assert chunk == attachments.Chunk(
+                    b"22", hashlib.sha256(b"22").hexdigest()
+                )
             finally:
                 service.close()
                 engine.dispose()

@@ -204,6 +204,7 @@ def _base64_length(size_bytes: int) -> int:
 
 
 _MAX_BASE64_LENGTH = _base64_length(media.CHUNK_BYTES)
+_Sha256: TypeAlias = Annotated[str, pydantic.Field(pattern=r"^[0-9a-f]{64}$")]
 _Offset: TypeAlias = Annotated[int, pydantic.Field(ge=0, lt=media.MAX_BYTES)]
 
 
@@ -248,6 +249,9 @@ class UploadWire(ApolloWireModel):
     size_bytes: int | None = pydantic.Field(
         default=None, gt=0, le=media.MAX_BYTES, exclude_if=lambda value: value is None
     )
+    sha256: _Sha256 | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     inline_image: bool
 
 
@@ -269,6 +273,9 @@ class GetAttachmentParams(ApolloWireModel):
 
 class GetAttachmentResult(ApolloWireModel):
     data_base64: str = pydantic.Field(max_length=_MAX_BASE64_LENGTH, repr=False)
+    file_sha256: _Sha256 | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 _Item = TypeVar("_Item")
@@ -826,7 +833,8 @@ def get_attachment_result_from_domain(
     response: rpc_domain.GetAttachmentResponse,
 ) -> GetAttachmentResult:
     return GetAttachmentResult(
-        data_base64=base64.b64encode(response.data).decode("ascii")
+        data_base64=base64.b64encode(response.data).decode("ascii"),
+        file_sha256=response.file_sha256,
     )
 
 
@@ -846,14 +854,18 @@ def _decode_base64(encoded: str, max_bytes: int) -> bytes:
     return data
 
 
-def staged_sizes(items: list[UploadWire]) -> list[int]:
-    sizes: list[int] = []
+def staged_files(items: list[UploadWire]) -> list[rpc_domain.StagedFile]:
+    files: list[rpc_domain.StagedFile] = []
     for item in items:
-        if item.size_bytes is None or item.data_base64 is not None:
+        if (
+            item.size_bytes is None
+            or item.sha256 is None
+            or item.data_base64 is not None
+        ):
             msg = "invalid staged attachment"
             raise rpc_domain.InvalidParamsError(msg)
-        sizes.append(item.size_bytes)
-    return sizes
+        files.append(rpc_domain.StagedFile(item.size_bytes, item.sha256))
+    return files
 
 
 def _inline_bytes(item: UploadWire) -> bytes:

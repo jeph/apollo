@@ -162,7 +162,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   );
 
   @override
-  Future<void> downloadAttachment(
+  Future<String> downloadAttachment(
     ChatAttachment attachment, {
     required int offset,
     required Future<void> Function(Uint8List) write,
@@ -205,7 +205,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     );
   }
 
-  Future<void> _downloadOverSession(
+  Future<String> _downloadOverSession(
     ChatAttachment attachment, {
     required int offset,
     required void Function(ConnectedGateway) onSession,
@@ -214,7 +214,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     return _runSessionCall((session) async {
       onSession(session);
       try {
-        await session.client.downloadAttachment(
+        return await session.client.downloadAttachment(
           attachment,
           offset: offset,
           write: write,

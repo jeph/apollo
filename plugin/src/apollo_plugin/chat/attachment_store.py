@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import sqlite3
 from typing import TYPE_CHECKING, cast
 
@@ -63,6 +64,14 @@ def _load_messages(
             attachments=(*existing.attachments, item) if existing else (item,),
         )
     return messages
+
+
+def _sha256(blob: sqlite3.Blob) -> str:
+    digest = hashlib.sha256()
+    blob.seek(0)
+    while data := blob.read(attachments.CHUNK_BYTES):
+        digest.update(data)
+    return digest.hexdigest()
 
 
 class SqlAlchemyAttachmentStore:
@@ -155,10 +164,10 @@ class SqlAlchemyAttachmentStore:
         with self._transaction() as session:
             return _load_messages(session, conversation_id, key).get(key)
 
-    async def read(self, attachment_id: str, offset: int) -> bytes | None:
+    async def read(self, attachment_id: str, offset: int) -> attachments.Chunk | None:
         return await asyncio.to_thread(self._read, attachment_id, offset)
 
-    def _read(self, attachment_id: str, offset: int) -> bytes | None:
+    def _read(self, attachment_id: str, offset: int) -> attachments.Chunk | None:
         with self._transaction() as session:
             session.execute(sqlalchemy.text("BEGIN"))
             row_id = session.scalar(
@@ -174,10 +183,11 @@ class SqlAlchemyAttachmentStore:
             with connection.blobopen(
                 AttachmentRow.__tablename__, "data", row_id, readonly=True
             ) as blob:
-                if offset >= len(blob):
-                    return b""
-                blob.seek(offset)
-                return blob.read(attachments.CHUNK_BYTES)
+                blob.seek(min(offset, len(blob)))
+                data = blob.read(attachments.CHUNK_BYTES)
+                if blob.tell() < len(blob):
+                    return attachments.Chunk(data)
+                return attachments.Chunk(data, _sha256(blob))
 
     def delete(self, conversation_id: str, key: str | None = None) -> None:
         statement = sqlalchemy.delete(AttachmentRow).where(
