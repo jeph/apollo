@@ -391,6 +391,9 @@ flowchart LR
   T17 --> T18[T18 Live button]
   T17 --> T19[T19 Settings]
   T16 --> T20
+  T1 --> T31[T31 Repeatable voice cases]
+  T4 --> T31
+  T31 --> T21
   T27[T27 Can the voice see?] --> T28[T28 Screen capture] --> T30[T30 Share the screen]
   T27 --> T29[T29 Video in the call] --> T30
   T11 --> T29
@@ -413,7 +416,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 | 1 | T1, T2, T5, T9, T13, T14, T27 |
 | 2 | T3, T6, T7, T10, T12, T15, T28 |
 | 3 | T4, T11, T16, T26 |
-| 4 | T8, T17, T29 |
+| 4 | T8, T17, T29, T31 |
 | 5 | T18, T19 |
 | 6 | T30 |
 | 7 | T20 |
@@ -443,12 +446,14 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T3 Fake in the stack.** Add it to Docker Compose, with `apollo-dev voice` commands to script and inspect it.
 - [x] **T4 Real-call bridge.** The same start request as the fake, but it starts a real call with the Mac mini's login. Checks the allowance first and always ends the call after a set time. Sends exactly what the plugin sends, including Hermes's own headers, to prove that OpenAI accepts them.
 
+- [ ] **T31 Repeatable voice cases.** T1's cases as one `dev/` command that makes real calls and judges the transcripts. For every new model or change to the voice's instructions.
+
 **Plugin and protocol**
 
 - [x] **T5 Wire contract.** A request to start a call, its errors (not signed in, used up with the reset time, refused) and a mark on messages that come from Live. Schemas and generated code included.
 - [x] **T6 Start a call.** The plugin adds the ChatGPT sign-in and returns the answer. Default model, override and a development address for the fake or the bridge. A slow start must not hold up the phone's other requests.
 - [x] **T7 Always steer.** Requests from Live steer whatever the `/busy` mode is. "Stop" ends the work.
-- [ ] **T8 Voice prompt.** What the voice answers itself, what it hands over, and enough context to hear names right. Tuned with real calls.
+- [ ] **T8 Voice prompt.** What the voice answers itself, what it hands over, and enough context to hear names right. It repeats the details and waits for a yes before it hands over anything that sends, buys or deletes. Tuned with real calls.
 
 **App** (Dart)
 
@@ -492,6 +497,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Live screen sharing dropped. The voice can't see it.
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
 - **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
+- **2026-12-24.** T1's method depends on wording, so its cases become a command (T31).
 - **2026-12-24.** Live screen sharing is back as T27 to T30. OpenAI documents video for this model, and our first test may have used the wrong settings.
 - **2026-12-24.** T17 was too big. Its link to the chat is now T26.
 - **2026-12-24.** Not every request can steer. T7 found cases where Hermes would lose the answer, so those run next instead.
