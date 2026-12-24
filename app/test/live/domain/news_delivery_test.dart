@@ -678,6 +678,30 @@ void main() {
       expect(conversation.reports, [_unread(_table), _told(moved)]);
     });
 
+    test('should notice an unread result that shares a name', () async {
+      const closed = News(
+        id: 'closed',
+        kind: NewsKind.result,
+        text: 'Canto da Vila is closed on Mondays.',
+      );
+      delivery
+        ..add(_table)
+        ..add(closed);
+      await conversation.giveNext();
+      await conversation.voiceSays(_tableTold);
+      await conversation.giveNext();
+      await conversation.staySilentUntilSkipped();
+      await conversation.staySilentUntilSkipped();
+
+      await conversation.voiceSays('Canto da Vila is closed on Mondays.');
+
+      expect(conversation.reports, [
+        _told(_table),
+        _unread(closed),
+        _told(closed),
+      ]);
+    });
+
     test('should not count an unread result that is cut off', () async {
       delivery.add(_table);
       await conversation.giveNext();
@@ -988,9 +1012,78 @@ void main() {
 
       await conversation.pass(const Duration(seconds: 4));
       await conversation.voiceSays('Please look at the buttons.');
+      await conversation.staySilentUntilSkipped();
 
       expect(conversation.tellings, hasLength(2));
-      expect(conversation.reports, [_told(_approval)]);
+      expect(conversation.reports, [_unread(_approval)]);
+    });
+
+    test('should not count a name that is only repeated', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.voiceIsCutOff(
+        'Canto da Vila has a table for—',
+        byUser: 'Wait, which restaurant?',
+      );
+
+      await conversation.voiceSays('Canto da Vila.');
+
+      expect(conversation.reports, isEmpty);
+    });
+
+    test('should not count a common word that is only repeated', () async {
+      const shopping = News(
+        id: 'shopping',
+        kind: NewsKind.result,
+        text: 'Your list has bread, butter, apples and coffee.',
+      );
+      delivery.add(shopping);
+      await conversation.giveNext();
+      await conversation.voiceIsCutOff(
+        'Your list has bread, butter, apples and—',
+        byUser: 'Okay, thanks.',
+      );
+
+      await conversation.voiceSays('You’re welcome. Enjoy your breakfast.');
+
+      expect(conversation.reports, isEmpty);
+    });
+
+    test('should doubt the rest when nothing can be compared', () async {
+      const ramen = News(
+        id: 'ramen',
+        kind: NewsKind.result,
+        text: '東京ラーメンに席があります。八時半から入れます。',
+      );
+      delivery.add(ramen);
+      await conversation.giveNext();
+      await conversation.voiceIsCutOff('東京ラーメンに—', byUser: 'ちょっと待って。');
+      await conversation.pass(const Duration(seconds: 4));
+      await conversation.voiceSays('はい、お待ちします。');
+      await conversation.staySilentUntilSkipped();
+
+      expect(conversation.tellings, [
+        _telling(ramen),
+        _telling(ramen, reason: TellingReason.wasCutOff),
+      ]);
+      expect(conversation.reports, [_unread(ramen)]);
+    });
+
+    test('should count other words when the user answers quickly', () async {
+      delivery.add(_terrace);
+      await conversation.giveNext();
+      const told =
+          'Canto da Vila has a table for two at eight fifteen, on the terrace, '
+          'six minutes on foot. They’ll keep it till seven and need a phone '
+          'number.';
+      final turnId = await conversation.voiceBegins(told);
+      await conversation.emit([
+        const UserStartedSpeaking(),
+        VoiceSaid(turnId: turnId, text: told, turn: VoiceTurn.finished),
+        const VoiceStoppedSpeaking(),
+      ]);
+
+      expect(conversation.reports, [_told(_terrace)]);
     });
 
     test('should not repeat what the voice finishes by itself', () async {
@@ -1052,6 +1145,8 @@ void main() {
       delivery.add(_table);
       await conversation.giveNext();
       await conversation.userSays('So this morning');
+      await conversation.voiceSays('That sounds lovely, do tell me more.');
+      await conversation.userSays('Well, I saw a shop');
 
       await conversation.voiceSays('Canto da Vila.');
 
@@ -1447,7 +1542,7 @@ void main() {
         'Your train leaves Lisbon at nine and arrives in Porto, the hotel—',
         byUser: 'Okay, thanks.',
       );
-      await conversation.voiceSays('You’re welcome. Enjoy the train.');
+      await conversation.voiceSays('You’re welcome. Breakfast is included.');
       expect(conversation.reports, isEmpty);
 
       await conversation.pass(const Duration(seconds: 4));

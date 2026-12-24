@@ -182,12 +182,16 @@ Don't wait for the user's `turn.done`. It only comes when the voice next speaks,
 
 | Outcome | How the app sees it | Then |
 | --- | --- | --- |
-| Spoken | An assistant turn starts after the message, normally within 0.8 to 1.3 seconds, and its `turn.done` comes with no user turn inside it. The turn must also hold some of the result's own words, so that small talk doesn't count | Done |
-| Cut off | `turn.done` for the assistant and `turn.created` for the user arrive together, and the user's `start_ms` lies before the assistant's `end_ms`. The transcript stops where the voice did, often on a comma or a dash | Wait for the gap. The voice often finishes by itself. If its turns since the message hold 60% of the result's longer words, it is done. Otherwise send the "cut off" text once. If that is skipped, send the "skipped" text once: after "hold on", the voice sometimes keeps waiting |
+| Spoken | An assistant turn starts after the message, normally within 0.8 to 1.3 seconds, and its `turn.done` comes with no user turn inside it. The turn must also hold some of the result's own words, so that small talk or an earlier result doesn't count | Done |
+| Cut off | `turn.done` for the assistant and `turn.created` for the user arrive together, and the user's `start_ms` lies before the assistant's `end_ms`. The transcript stops where the voice did, often on a comma or a dash | Wait for the gap. The voice often finishes by itself. It is done only when the voice finished a turn and nothing is missing: either that turn told all of it, or it added the rest. A cut-off turn never counts. Otherwise send the "cut off" text once. If the voice stays silent although words are missing, send the "skipped" text once: after "hold on", it sometimes keeps waiting. If anything is still missing or can't be compared, leave it as unread |
 | Skipped | No assistant turn within 6 seconds of silence | Send the "skipped" text once, then leave it as unread |
-| Unclear | The user spoke between the message and the voice's turn, so that turn may answer them instead | Done if it holds enough of the result's words, otherwise treat it as skipped |
+| Unclear | The user spoke between the message and the voice's turn, so that turn may answer them instead | The same check as after a cut-off. If it fails, treat it as skipped |
 
-Sending the "skipped" text for something the voice has already said is safe. It stays silent.
+**Nothing is missing** when 60% of the result's longer words were heard, no two in a row are missing, and the telling is at least 80% as long as the result. After the "cut off" text, the length doesn't matter. One turn with 60% of the words and 80% of the length is enough by itself. Of a result over 300 characters, 25% of 20 words is enough. These numbers come from real calls.
+
+**What it can't notice:** a missing number, or a missing fact with only one longer word. Results without comparable words, such as Japanese, Chinese or "Done.", stay unread after an interruption, and so do approvals.
+
+Asked again with the "skipped" text, the voice stayed silent 8 of 8 times when it had just told the result, but repeated it once after a longer talk. So Apollo doesn't send it when all the words were heard.
 
 The result stays in the chat either way.
 

@@ -235,9 +235,16 @@ final class NewsDelivery {
       if (said.turn == VoiceTurn.finished) _findToldLate(words);
       return;
     }
-    outstanding.hear(words, length: said.text.length);
+    final length = said.text.length;
+    final hasMore = outstanding.hear(words, length: length);
     if (said.turn == VoiceTurn.finished) {
-      if (_wasTold(outstanding, words, wasInterrupted: wasInterrupted)) {
+      final inSilence = !_mayTurnBeAnswer && !wasInterrupted;
+      final wasTold = inSilence && !outstanding.wasInterrupted
+          ? _wasToldInSilence(outstanding, words)
+          : (inSilence || !_isAboutOther(outstanding, words)) &&
+                (outstanding.isToldBy(words, length: length) ||
+                    hasMore && outstanding.isFinished(inSilence: inSilence));
+      if (wasTold) {
         _settle(outstanding, NewsOutcome.told);
         return;
       }
@@ -250,58 +257,40 @@ final class NewsDelivery {
     _pause.waitFor(_rules.retryPause, () => _onNotTold(outstanding));
   }
 
-  /// When the user was silent, the voice had hardly another reason to speak, so
-  /// little of the news is enough. Otherwise nothing may be missing: what the
-  /// user interrupted is lost when the voice goes on after it, and words right
-  /// after a sentence don't show whether it was the last one. A summary leaves
-  /// things out anyway, so there the voice must have told it in one go, or have
-  /// been asked to finish it.
-  bool _wasTold(
-    GivenNews given,
-    Set<String> words, {
-    required bool wasInterrupted,
-  }) {
-    final wasUserSilent = !_mayTurnBeAnswer && !wasInterrupted;
+  /// The voice had hardly another reason to speak, so little of the news is
+  /// enough.
+  bool _wasToldInSilence(GivenNews given, Set<String> words) {
     final share = given.shareIn(words);
     final shareHeard = given.shareHeard;
     if (share == null || shareHeard == null) {
-      return wasUserSilent &&
-          !given.isPartlyHeard &&
-          !_settled.any((other) => _isAbout(other, words));
+      return !_settled.any((other) => _isAbout(other, words));
     }
-    final isAboutOther = _settled.any(
-      (other) => (other.shareIn(words) ?? 0) > share,
-    );
-    if (wasUserSilent && !given.wasInterrupted) {
-      final needed = given.isSummary
-          ? _rules.toldShareOfSummary
-          : _rules.toldShare;
-      if (shareHeard >= needed) return true;
-      return share > 0 &&
-          shareHeard >= _rules.toldShareInSilence &&
-          !isAboutOther;
-    }
-    if (share == 0 || (isAboutOther && !wasUserSilent)) return false;
-    if (given.isSummary) {
-      final shareOfSummary = given.isBeingFinished ? shareHeard : share;
-      return shareOfSummary >= _rules.toldShareOfSummary;
-    }
-    return given.isHeardWithoutGap &&
-        (wasUserSilent || given.isHeardInFullLength);
+    final needed = given.isSummary
+        ? _rules.toldShareOfSummary
+        : _rules.toldShare;
+    if (shareHeard >= needed) return true;
+    return share > 0 &&
+        shareHeard >= _rules.toldShareInSilence &&
+        !_isAboutOther(given, words);
   }
 
   bool _isAbout(GivenNews given, Set<String> words) =>
       (given.shareIn(words) ?? 0) >= _rules.toldShare;
 
-  /// Two results can share a name, so only the words of no other one count.
+  /// Two results can share a name, so the words must fit this one better than
+  /// any other that they are enough for.
+  bool _isAboutOther(GivenNews given, Set<String> words) =>
+      [..._settled, ?_outstanding].any(
+        (other) =>
+            other != given &&
+            other.couldBeToldBy(words) &&
+            other.countIn(words) >= given.countIn(words),
+      );
+
   void _findToldLate(Set<String> words) {
     for (final given in _settled) {
       if (given.outcome == NewsOutcome.told) continue;
-      final others = {
-        for (final other in [..._settled, ?_outstanding])
-          if (other != given) ...other.ownWords,
-      };
-      if (!_isAbout(given, words.difference(others))) continue;
+      if (!_isAbout(given, words) || _isAboutOther(given, words)) continue;
       given.outcome = NewsOutcome.told;
       _noteRest(given);
       _report(given.news, NewsOutcome.told);

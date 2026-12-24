@@ -34,7 +34,7 @@ final class GivenNews {
   int _heardLength = 0;
   final _usedReasons = <TellingReason>{};
   late Telling lastTelling;
-  double _shareBeforeTelling = 0;
+  bool _hasGoneOn = false;
 
   bool isWithdrawn = false;
 
@@ -59,10 +59,7 @@ final class GivenNews {
   /// the news, asking again would only repeat them.
   TellingReason? get nextReason {
     if (isWithdrawn) return null;
-    if (isBeingFinished) {
-      final wentOn = (shareHeard ?? 0) > _shareBeforeTelling;
-      if (wentOn || isHeardWithoutGap) return null;
-    }
+    if (isBeingFinished && (_hasGoneOn || isHeardWithoutGap)) return null;
     final reason = isPartlyHeard
         ? TellingReason.wasCutOff
         : TellingReason.wasSkipped;
@@ -79,7 +76,7 @@ final class GivenNews {
   Telling tell(TellingReason reason) {
     _usedReasons.add(reason);
     isPartlyHeard = false;
-    _shareBeforeTelling = shareHeard ?? 0;
+    _hasGoneOn = false;
     return lastTelling = Telling(
       kind: news.kind,
       text: news.text,
@@ -89,13 +86,39 @@ final class GivenNews {
     );
   }
 
-  void hear(Set<String> words, {required int length}) {
+  /// Returns whether the user heard something of the news for the first time.
+  /// That is assumed when it has too few words to recognize it by.
+  bool hear(Set<String> words, {required int length}) {
+    final shareBefore = shareHeard;
     _heard.addAll(words);
-    if (shareIn(words) != 0) _heardLength += length;
+    final isMore = shareBefore == null || shareHeard! > shareBefore;
+    if (isMore) {
+      _heardLength += length;
+      _hasGoneOn = true;
+    }
+    return isMore;
   }
 
-  bool get isHeardInFullLength =>
-      _heardLength >= news.text.length * _rules.toldLength;
+  /// Whether nothing is missing after a turn that told more of the news. What
+  /// the user interrupted is lost when the voice goes on after it. A summary
+  /// leaves things out anyway, so the voice must have been asked to finish it.
+  bool isFinished({required bool inSilence}) {
+    if (isSummary) {
+      return isBeingFinished && (shareHeard ?? 0) >= _rules.toldShareOfSummary;
+    }
+    return isHeardWithoutGap && (inSilence || _isFullLength(_heardLength));
+  }
+
+  /// Whether one turn told it from start to end.
+  bool isToldBy(Set<String> words, {required int length}) {
+    final share = shareIn(words) ?? 0;
+    return isSummary
+        ? share >= _rules.toldShareOfSummary
+        : share >= _rules.toldShare && _isFullLength(length);
+  }
+
+  bool _isFullLength(int length) =>
+      length >= news.text.length * _rules.toldLength;
 
   double? get shareHeard => shareIn(_heard);
 
@@ -118,9 +141,16 @@ final class GivenNews {
     final expected = isSummary
         ? math.min(ownWords.length, _rules.longWordsInSummary)
         : ownWords.length;
-    final count = ownWords.where((word) => _isIn(words, word)).length;
-    return math.min(1, count / expected);
+    return math.min(1, countIn(words) / expected);
   }
+
+  /// Whether a turn with these words can have been about it at all.
+  bool couldBeToldBy(Set<String> words) =>
+      (shareIn(words) ?? 0) >=
+      (isSummary ? _rules.toldShareOfSummary : _rules.toldShareInSilence);
+
+  int countIn(Set<String> words) =>
+      ownWords.where((word) => _isIn(words, word)).length;
 
   /// "Six minutes on foot" can become "a six-minute walk".
   bool _isIn(Set<String> words, String word) =>

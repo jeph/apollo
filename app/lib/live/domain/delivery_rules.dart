@@ -31,13 +31,13 @@ final class DeliveryRules {
   /// all.
   final Duration skippedAfter;
 
-  /// How much of the news must be recognized in what the voice said, when it
-  /// may have talked about something else.
+  /// How much of the news must be recognized in what the voice said, so that it
+  /// told the news whatever else it said.
   final double toldShare;
   final double toldShareOfSummary;
 
-  /// The same when the user was silent. A telling in other words had 0.33, and
-  /// one that confused two results had 0.07.
+  /// Enough when the user was silent and no other news fits better. A telling
+  /// in other words had 0.33, and one that confused two results had 0.07.
   final double toldShareInSilence;
 
   /// How long a telling must be, compared with the news, when the user spoke
