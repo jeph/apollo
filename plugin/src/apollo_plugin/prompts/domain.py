@@ -50,7 +50,6 @@ class PromptKind(enum.StrEnum):
     SLASH_CONFIRM = "slash_confirm"
 
 
-_TURN_BOUND_PROMPT_KINDS = frozenset({PromptKind.QUESTION, PromptKind.APPROVAL})
 _MENU_PROMPT_KINDS = frozenset(
     {
         PromptKind.MODEL_PICKER,
@@ -360,6 +359,8 @@ class ApprovalResolver(Protocol):
         *,
         request_id: str | None,
     ) -> bool: ...
+
+    def is_approval_pending(self, session_key: str, request_id: str) -> bool: ...
 
 
 class SlashConfirmResolver(Protocol):
@@ -919,10 +920,10 @@ class PromptService:
         )
 
     async def on_conversation_turn_completed(self, conversation_id: str) -> int:
-        closed = await self.close_prompts_for_conversation(
+        closed = await self._close_matching_prompts(
             conversation_id,
             reason=PromptCloseReason.CANCELLED,
-            kinds=_TURN_BOUND_PROMPT_KINDS,
+            predicate=self._ended_with_turn,
         )
         resolver = self._slash_confirm_resolver
         if resolver is None:
@@ -942,6 +943,17 @@ class PromptService:
             ),
         )
         return closed
+
+    def _ended_with_turn(self, entry: _PendingPromptEntry) -> bool:
+        if entry.prompt.kind is PromptKind.QUESTION:
+            return True
+        # The approval of a background subagent goes on waiting after the turn.
+        return entry.prompt.kind is PromptKind.APPROVAL and (
+            entry.hermes_id is None
+            or not self._approval_resolver.is_approval_pending(
+                entry.session_key, entry.hermes_id
+            )
+        )
 
     async def _close_matching_prompts(
         self,

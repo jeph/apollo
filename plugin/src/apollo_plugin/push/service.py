@@ -60,7 +60,9 @@ class Notice:
 @dataclasses.dataclass
 class _Waiting:
     event_id: str
-    prompt_id: str
+    notice: Notice
+    is_due: bool = False
+    is_reminder: bool = False
     delivered: set[tuple[str, str]] = dataclasses.field(default_factory=set, repr=False)
     closed: bool = False
     lock: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)
@@ -89,15 +91,17 @@ class PushService:
     def __init__(self, deps: Dependencies) -> None:
         self._deps = deps
         self._pending: dict[str, _Pending] = {}
-        self._waiting: dict[str, _Waiting] = {}
+        self._waiting: dict[str, list[_Waiting]] = collections.defaultdict(list)
         self._reads: dict[str, _ReadProgress] = collections.defaultdict(_ReadProgress)
 
     def notify(self, notice: Notice, *, connected: bool) -> str:
         event_id = self._deps.next_id()
         waiting = None
         if notice.prompt_id is not None:
-            waiting = _Waiting(event_id, notice.prompt_id)
-            self._waiting[notice.conversation_id] = waiting
+            prompts = self._waiting[notice.conversation_id]
+            is_reminder = bool(prompts) and prompts[0].event_id not in self._pending
+            waiting = _Waiting(event_id, notice, is_reminder=is_reminder)
+            prompts.append(waiting)
         timer = self._deps.scheduler.schedule_later(
             ACK_SECONDS if connected else 0,
             functools.partial(self._deliver, event_id, notice, waiting),
@@ -151,13 +155,20 @@ class PushService:
     def close_prompt(
         self, conversation_id: str, prompt_id: str, *, timeout: domain.Kind | None
     ) -> None:
-        waiting = self._waiting.get(conversation_id)
-        if waiting is None or waiting.prompt_id != prompt_id:
+        prompts = self._waiting.get(conversation_id, [])
+        waiting = next(
+            (item for item in prompts if item.notice.prompt_id == prompt_id), None
+        )
+        if waiting is None:
             return
-        del self._waiting[conversation_id]
+        prompts.remove(waiting)
         waiting.closed = True
         self.acknowledge(waiting.event_id)
-        if timeout is not None:
+        if prompts:
+            self._deps.scheduler.schedule_soon(
+                functools.partial(self._show_oldest, waiting, conversation_id)
+            )
+        elif timeout is not None:
             self._deps.scheduler.schedule_soon(
                 functools.partial(self._replace, waiting, conversation_id, timeout),
             )
@@ -193,9 +204,26 @@ class PushService:
         if waiting is None:
             await self._send_all(notice)
             return
-        async with waiting.lock:
-            if self._waiting.get(notice.conversation_id) is waiting:
-                await self._send_all(notice, waiting)
+        waiting.is_due = True
+        if waiting.is_reminder:
+            for oldest in self._waiting.get(notice.conversation_id, [])[:1]:
+                oldest.is_due = True
+        await self._deliver_oldest(notice.conversation_id)
+
+    async def _show_oldest(self, closed: _Waiting, conversation_id: str) -> None:
+        async with closed.lock:
+            await self._deliver_oldest(conversation_id)
+
+    async def _deliver_oldest(self, conversation_id: str) -> None:
+        """Phones show one notification per chat, for the prompt to answer first."""
+        prompts = self._waiting.get(conversation_id, [])
+        if not prompts:
+            return
+        oldest = prompts[0]
+        async with oldest.lock:
+            if oldest.is_due and not oldest.closed:
+                oldest.is_due = False
+                await self._send_all(oldest.notice, oldest)
 
     async def _send_all(
         self, notice: Notice, tracking: _Waiting | _ReadProgress | None = None
@@ -308,7 +336,7 @@ class PushService:
         self, waiting: _Waiting, conversation_id: str, kind: domain.Kind
     ) -> None:
         async with waiting.lock:
-            if not waiting.delivered or conversation_id in self._waiting:
+            if not waiting.delivered or self._waiting.get(conversation_id, []):
                 return
             for device in self._deps.devices.list_devices():
                 grant = device.push_grant

@@ -102,6 +102,7 @@ class TestHermesPromptBridge:
                 clarify_skipped_sentinel="\x00skipped",
                 resolve_gateway_approval=_resolve_approval,
                 resolve_gateway_approval_card=_resolve_approval_card,
+                ack_gateway_approval=lambda _s, request: request == "req-1",
                 observe_gateway_settle=_observe_settle,
                 approval_timeout_seconds=lambda: 300,
                 ea_default_reason_text=lambda: "dangerous command",
@@ -137,6 +138,9 @@ class TestHermesPromptBridge:
         assert card_calls == [("apollo:dm:conv-1", "once", "req-1")]
         assert fallback_calls == [("apollo:dm:conv-1", "deny")]
 
+        assert bridge.is_approval_pending("s", "req-1") is True
+        assert bridge.is_approval_pending("s", "req-2") is False
+
         assert bridge.observe_approval_settle("s", "req-1", lambda _r: None) is True
         assert len(observers) == 1
 
@@ -148,6 +152,7 @@ class TestHermesPromptBridge:
                 clarify_skipped_sentinel="\x00skipped",
                 resolve_gateway_approval=lambda *_a, **_kw: 1,
                 resolve_gateway_approval_card=lambda *_a, **_kw: 1,
+                ack_gateway_approval=lambda _s, _r: False,
                 observe_gateway_settle=lambda _s, _r, _o: True,
                 approval_timeout_seconds=lambda: 300,
                 ea_default_reason_text=lambda: "dangerous command",

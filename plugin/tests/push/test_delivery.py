@@ -156,21 +156,39 @@ class _Harness:
             conversations.ConversationRead("thread", through_id, advanced=advanced)
         )
 
-    async def question(self) -> None:
+    async def question(self, prompt_id: str = "q1") -> None:
         await self.publisher.publish_prompt(
             prompts.ActivePrompt(
-                "q1",
+                prompt_id,
                 "thread",
                 prompts.PromptKind.QUESTION,
                 100,
-                question=prompts.QuestionPrompt("When?"),
+                question=prompts.QuestionPrompt(f"{prompt_id}?"),
             )
         )
 
-    async def expire(self) -> None:
+    def take_bodies(self) -> list[object]:
+        bodies: list[object] = []
+        for push in self.sent:
+            if push.device_id != "device-phone":
+                continue
+            if push.preview is None:
+                bodies.append(push.kind.value)
+                continue
+            envelope = base64url.decode(push.preview)
+            plain = aead.ChaCha20Poly1305(bytes([1]) * 32).decrypt(
+                envelope[:12],
+                envelope[12:],
+                f"apollo.push.v1:thread:{push.kind}".encode(),
+            )
+            bodies.append(json.loads(plain)["body"])
+        self.sent.clear()
+        return bodies
+
+    async def expire(self, prompt_id: str = "q1") -> None:
         await self.publisher.publish_prompt_closed(
             prompts.PromptClosedEvent(
-                "q1",
+                prompt_id,
                 "thread",
                 prompts.PromptKind.QUESTION,
                 prompts.PromptCloseReason.TIMED_OUT,
@@ -806,5 +824,57 @@ class TestNotifications:
             )
             await app.scheduler.advance()
             assert app.sent == []
+
+        asyncio.run(scenario())
+
+    def test_should_show_the_oldest_waiting_prompt_then_the_next(self) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            await app.question("first")
+            await app.question("second")
+            await app.scheduler.advance(0)
+            assert app.take_bodies() == ["first?"]
+
+            await app.expire("first")
+            await app.scheduler.advance(0)
+            assert app.take_bodies() == ["second?"]
+
+            await app.expire("second")
+            await app.scheduler.advance(0)
+            assert app.take_bodies() == ["question_timeout"]
+
+        asyncio.run(scenario())
+
+    def test_should_not_show_a_next_prompt_that_already_closed(self) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            await app.question("first")
+            await app.question("second")
+            await app.scheduler.advance(0)
+            app.sent.clear()
+
+            await app.expire("second")
+            await app.scheduler.advance(0)
+            assert app.sent == []
+
+            await app.expire("first")
+            await app.scheduler.advance(0)
+            assert app.take_bodies() == ["question_timeout"]
+
+        asyncio.run(scenario())
+
+    def test_should_remind_of_the_oldest_prompt_when_another_opens_later(
+        self,
+    ) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            await app.question("first")
+            await app.scheduler.advance(0)
+            app.sent.clear()
+
+            await app.question("second")
+            await app.scheduler.advance(0)
+
+            assert app.take_bodies() == ["first?"]
 
         asyncio.run(scenario())

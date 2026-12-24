@@ -31,9 +31,14 @@ class _RecordingClarifyResolver:
 class _RecordingApprovalResolver:
     def __init__(self, *, succeed: bool = True) -> None:
         self.succeed = succeed
+        self.pending: set[str] = set()
         self.decisions: list[
             tuple[str, prompts_domain.ApprovalDecision, str | None]
         ] = []
+
+    def is_approval_pending(self, session_key: str, request_id: str) -> bool:
+        del session_key
+        return request_id in self.pending
 
     def resolve_approval(
         self,
@@ -734,6 +739,46 @@ class TestPromptServiceApprovals:
             assert [event.reason for event in publisher.closed] == [
                 prompts_domain.PromptCloseReason.TIMED_OUT,
                 prompts_domain.PromptCloseReason.CANCELLED,
+            ]
+
+        asyncio.run(_scenario())
+
+    def test_should_keep_only_approvals_hermes_still_waits_for_after_a_turn(
+        self,
+    ) -> None:
+        async def _scenario() -> None:
+            service, _, approval, publisher = _make_service()
+            for request_id in ("turn", "helper-1", "helper-2"):
+                await service.open_approval(
+                    prompts_domain.OpenApprovalInput(
+                        conversation_id="conv-1",
+                        session_key="apollo:dm:conv-1",
+                        request_id=request_id,
+                        command=f"rm -rf /tmp/{request_id}",
+                        raw_actions=(
+                            prompts_domain.RawApprovalAction("Deny", "deny", "danger"),
+                        ),
+                    ),
+                )
+            await service.open_question(
+                prompts_domain.OpenQuestionInput(
+                    clarify_id="c-1",
+                    conversation_id="conv-1",
+                    session_key="apollo:dm:conv-1",
+                    raw_question="Confirm?",
+                ),
+            )
+            approval.pending = {"helper-1", "helper-2"}
+
+            await service.on_conversation_turn_completed("conv-1")
+
+            assert [event.prompt_id for event in publisher.closed] == [
+                "approval:turn",
+                "clarify:c-1",
+            ]
+            assert [item.prompt_id for item in service.list_active_prompts()] == [
+                "approval:helper-1",
+                "approval:helper-2",
             ]
 
         asyncio.run(_scenario())

@@ -257,6 +257,7 @@ class _Harness:
                 clarify_skipped_sentinel="\x00skipped",
                 resolve_gateway_approval=lambda *_a, **_kw: 1,
                 resolve_gateway_approval_card=_resolve_approval_card,
+                ack_gateway_approval=lambda _s, _r: False,
                 observe_gateway_settle=_observe_settle,
                 approval_timeout_seconds=lambda: 300,
                 ea_default_reason_text=lambda: "dangerous command",

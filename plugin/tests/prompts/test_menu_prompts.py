@@ -33,6 +33,10 @@ class _FakeApprovalResolver:
         del session_key, choice, request_id
         return True
 
+    def is_approval_pending(self, session_key: str, request_id: str) -> bool:
+        del session_key, request_id
+        return False
+
 
 class _FakeSlashConfirmResolver:
     def __init__(

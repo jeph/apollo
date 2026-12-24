@@ -31,6 +31,7 @@ class HermesPromptSymbols:
     clarify_skipped_sentinel: str
     resolve_gateway_approval: Callable[..., int]
     resolve_gateway_approval_card: Callable[..., int]
+    ack_gateway_approval: Callable[[str, str], bool]
     observe_gateway_settle: Callable[[str, str, Callable[[str], None]], bool]
     approval_timeout_seconds: Callable[[], int]
     ea_default_reason_text: Callable[[], str]
@@ -76,6 +77,7 @@ def _load_hermes_prompt_symbols() -> HermesPromptSymbols:
         clarify_skipped_sentinel=str(clarify_mod.SKIPPED),
         resolve_gateway_approval=gate_mod.resolve_gateway_approval,
         resolve_gateway_approval_card=gate_mod.resolve_gateway_approval_card,
+        ack_gateway_approval=gate_mod.ack_gateway_approval,
         observe_gateway_settle=gate_mod.observe_gateway_settle,
         approval_timeout_seconds=exec_approval_mod.approval_timeout_seconds,
         ea_default_reason_text=exec_approval_mod.ea_default_reason_text,
@@ -181,6 +183,9 @@ class HermesPromptBridge:
             return resolved > 0
         resolved = symbols.resolve_gateway_approval(session_key, choice.value)
         return resolved > 0
+
+    def is_approval_pending(self, session_key: str, request_id: str) -> bool:
+        return bool(self._get_symbols().ack_gateway_approval(session_key, request_id))
 
     def is_clarify_multi_select(self, clarify_id: str) -> bool:
         pending = self._get_symbols().get_pending_clarify(clarify_id)
