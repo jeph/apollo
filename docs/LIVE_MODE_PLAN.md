@@ -468,7 +468,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T13 Microphone service.** Keeps the microphone while another app is open, and gives way to phone calls and voice messages.
 - [x] **T14 Bubble looks.** Circling droplet, droplet falling in and muted. Size and shape stay the same.
 - [x] **T15 Bubble touch.** Bottom corner, tap to mute, tap twice for the chat, X to hang up and TalkBack actions.
-- [ ] **T16 Approvals.** The question and its buttons on the inner side of the bubble.
+- [x] **T16 Approvals.** The question and its buttons on the inner side of the bubble.
 
 **Screen sharing** (only if T27 passes)
 
