@@ -1,14 +1,17 @@
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:meta/meta.dart';
 
-enum LiveLook { listening, talking, working, resultNext, muted }
+enum LiveLook { resting, listening, talking, resultNext, muted }
+
+/// `isHermesWorking` is the droplet that circles the bubble in any look but
+/// [LiveLook.resultNext], where the droplet falls in.
+typedef BubbleLook = ({LiveLook look, bool isHermesWorking});
 
 @immutable
 sealed class LiveState {
   const new();
 
-  /// Null while the bubble has nothing to show and rests.
-  LiveLook? get look => null;
+  BubbleLook get bubble => (look: LiveLook.resting, isHermesWorking: false);
 }
 
 final class LiveIdle extends LiveState {
@@ -39,13 +42,20 @@ final class LiveOngoing extends LiveState {
       !isResultNext;
 
   @override
-  LiveLook? get look {
+  BubbleLook get bubble {
+    final look = _look;
+    return (
+      look: look,
+      isHermesWorking: openRequests > 0 && look != LiveLook.resultNext,
+    );
+  }
+
+  LiveLook get _look {
     if (isMuted) return LiveLook.muted;
     if (phase == LivePhase.talking) return LiveLook.talking;
     if (isResultNext) return LiveLook.resultNext;
-    if (openRequests > 0) return LiveLook.working;
     if (phase == LivePhase.listening) return LiveLook.listening;
-    return null;
+    return LiveLook.resting;
   }
 
   LiveOngoing copyWith({
