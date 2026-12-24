@@ -4,9 +4,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import androidx.core.graphics.withTranslation
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 private const val BLUE = 0xff5485fa.toInt()
 private const val VIOLET = 0xffa27bf6.toInt()
@@ -28,14 +33,29 @@ private const val RING_ALPHA = 255
 private const val OUTER_RING_ALPHA = 110
 private const val ARC_START = -60f
 private const val ARC_SWEEP = 110f
-private const val DROPLET_X = 0.53f
-private const val DROPLET_Y = -0.5f
+private const val DROPLET_X = 0.5f
+private const val DROPLET_Y = -0.47f
 private const val DROPLET_RADIUS = 0.15f
 private const val GLINT_OFFSET = 0.05f
+private const val OUTLINE_POINTS = 90
+private const val OUTLINE_SIZE = 0.96f * ORB_BODY_RATIO
+private const val WIDE_LUMPS = 0.075f
+private const val SMALL_LUMPS = 0.055f
 
 internal class GradientOrbPainter : OrbPainter {
     override val animated = false
 
+    private val outline = Path().apply {
+        repeat(OUTLINE_POINTS) {
+            val angle = 2 * PI.toFloat() * it / OUTLINE_POINTS
+            val lumps = WIDE_LUMPS * sin(2 * angle + 1) + SMALL_LUMPS * sin(3 * angle)
+            val radius = OUTLINE_SIZE * sqrt(1 + lumps)
+            val x = radius * cos(angle)
+            val y = radius * sin(angle)
+            if (it == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
     private val body = fill(
         LinearGradient(
             GRADIENT_REACH,
@@ -87,8 +107,8 @@ internal class GradientOrbPainter : OrbPainter {
     override fun draw(canvas: Canvas, side: Float, motion: OrbMotion) {
         canvas.scale(side / 2, side / 2)
         canvas.translate(1f, 1f)
-        canvas.drawCircle(0f, 0f, ORB_BODY_RATIO, body)
-        canvas.drawCircle(0f, 0f, ORB_BODY_RATIO, rim)
+        canvas.drawPath(outline, body)
+        canvas.drawPath(outline, rim)
         canvas.drawCircle(SHINE_X, SHINE_Y, SHINE_RADIUS, shine)
         when (motion.mood) {
             OrbMood.RESTING -> Unit

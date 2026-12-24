@@ -135,7 +135,7 @@ The assistant has one animated bubble in the logo's colours. Chat bubbles keep t
 
 | Look | Meaning |
 | --- | --- |
-| Round, with colours that roll slowly | Nothing is going on |
+| A soft blob with colours that roll slowly | Nothing is going on |
 | Glows and moves with your voice | Apollo listens |
 | Swirls | Hermes works |
 | Sends out ripples | Apollo reads a reply aloud |
@@ -146,8 +146,9 @@ When you close the assistant, the bubble waits at the edge of the screen.
 - Tap it to open the newest of those chats, or your last chat when there is nothing new.
 - **Always show the bubble** in **Settings → Assistant** keeps it there whenever you leave Apollo, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
 - Drag it onto the X to hide it until the next time you open the assistant or Apollo.
+- It moves like a drop of liquid: it stretches while you drag it and wobbles when it stops. It keeps its area, so it never grows.
 
-- Android 13 and later draw the bubble with a shader. Android 12 gets a simpler one.
+- Android 13 and later draw the bubble with a shader. Android 12 gets a simpler one that doesn't stretch.
 - On the edge of the screen, a resting bubble stays still between sloshes, which come about every 11 seconds.
 - A resting bubble stops moving in Battery Saver. Every bubble stops when the screen is off or the phone's animations are off.
 - The assistant role allows the bubble. It needs no notification and no "Display over other apps" permission.
@@ -170,6 +171,7 @@ Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes, sc
 | Unsent messages | Text and a photo from the photo picker stayed in their chat after switching away and back, and after closing the sheet |
 | Voice messages | Without a language pack, the microphone recorded a voice message and sent it to Hermes |
 | Both bubbles | The chat bubble and the assistant's bubble stayed on opposite edges. A reply that arrived with the sheet closed showed on both, and a tap opened that chat |
+| Bubble in a release build | On Android 17 with shrunk code, a reply still showed the droplet after Android had restarted Apollo and freed its memory. While dragged, the bubble's area stayed within 0.3% |
 | Phone control, a whole task | On Android 17, Hermes looked, opened apps, tapped by number and by place, typed emoji, Chinese and German, sent a form, scrolled, went back and answered. The sheet closed at the first step, and neither the bubble nor the bar was in Hermes's pictures. Looking, tapping, typing, pausing and stopping also ran on Android 16 |
 | Ending phone control | Stop, the bubble on the X, a locked phone, opening Apollo, stopping the answer, a lost connection and turning the service off each removed the bar. Nothing was done afterwards, and what Hermes was told was true |
 | Pausing phone control | A touch paused it, also before the first step, and Resume went on. Touching the bar, the bubble or the sheet didn't pause it |

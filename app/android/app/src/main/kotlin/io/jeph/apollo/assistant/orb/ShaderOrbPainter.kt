@@ -30,6 +30,8 @@ internal class ShaderOrbPainter(resources: Resources) : OrbPainter {
         shader.setFloatUniform("speaking", motion.speaking)
         shader.setFloatUniform("unread", motion.unread)
         shader.setFloatUniform("facing", motion.facing)
+        shader.setFloatUniform("unstretch", motion.liquid.unstretch)
+        shader.setFloatUniform("lag", motion.liquid.lagX, motion.liquid.lagY)
         canvas.drawRect(0f, 0f, side, side, paint)
     }
 }

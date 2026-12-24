@@ -55,6 +55,7 @@ internal class OrbMotion {
     var facing = 1f
         private set
     val heard get() = listening * (QUIET + (1f - QUIET) * voice)
+    val liquid = OrbLiquid()
 
     private var listening = 0f
     private var voice = 0f
@@ -70,6 +71,7 @@ internal class OrbMotion {
 
     val nextFrameMs: Long?
         get() = when {
+            !liquid.still -> LIQUID_FRAME_MS
             calmMs < SETTLE_MS || sloshMs > 0 -> FRAME_MS
             pace - idle.roll > STILL_PACE || abs(sway) > STILL_SWAY -> FRAME_MS
             idle == OrbIdle.ROLLING -> ROLL_FRAME_MS
@@ -77,7 +79,8 @@ internal class OrbMotion {
             else -> null
         }
 
-    fun advance(now: Long) {
+    fun advance(now: Long, spot: OrbPlace? = null) {
+        liquid.advance(spot, now - this.now)
         val seconds = (now - this.now).coerceAtMost(MAX_STEP_MS) / MILLIS_PER_SECOND
         this.now = now
         if (mood.calm && calmSince == null) calmSince = now
@@ -91,6 +94,7 @@ internal class OrbMotion {
 
     fun jumpToMood() {
         blend(1f, 1f)
+        liquid.stop()
         sway = 0f
     }
 
@@ -99,7 +103,8 @@ internal class OrbMotion {
         val slosh = (sloshMs.toFloat() / SLOSH_MS).coerceIn(0f, 1f)
         val swell = smooth(slosh / SWELL) * smooth((1f - slosh) / (1f - SWELL))
         val side = if (idleMs / CYCLE_MS % 2 == 0L) 1f else -1f
-        pace += (maxOf(settling, idle.roll) + SURGE * swell - pace) * ease
+        val stirred = SURGE * maxOf(swell, liquid.stir)
+        pace += (maxOf(settling, idle.roll) + stirred - pace) * ease
         sway += (side * SWAY * swell * sin(SWINGS * TURN * slosh) - sway) * ease
     }
 
@@ -121,8 +126,9 @@ internal class OrbMotion {
     private fun smooth(x: Float) = (1f - cos(x.coerceIn(0f, 1f) * TURN / 2)) / 2
 }
 
-private const val MILLIS_PER_SECOND = 1_000f
+internal const val MILLIS_PER_SECOND = 1_000f
 private const val MAX_STEP_MS = 100L
+private const val LIQUID_FRAME_MS = 1_000L / 60
 private const val ROLL_FRAME_MS = 1_000L / 20
 private const val MOOD_RATE = 7f
 private const val VOICE_RATE = 12f

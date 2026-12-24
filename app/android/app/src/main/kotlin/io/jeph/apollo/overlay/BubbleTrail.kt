@@ -47,8 +47,10 @@ internal open class BubbleTrail(context: Context) : View(context) {
     private var leader = BubbleFace.LAUNCHER
     private var dark = false
     private var badge = ""
-    private var centerX = 0f
-    private var centerY = 0f
+    protected var centerX = 0f
+        private set
+    protected var centerY = 0f
+        private set
     private var targetX = 0f
     private var targetY = 0f
     private var hit = false

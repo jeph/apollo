@@ -9,6 +9,8 @@ uniform float working;
 uniform float speaking;
 uniform float unread;
 uniform float facing;
+uniform float3 unstretch;
+uniform float2 lag;
 
 float pool(float2 p, float2 center, float tightness) {
     float2 d = p - center;
@@ -28,21 +30,32 @@ float fall(float full, float gone, float x) {
     return 1.0 - smoothstep(full, gone, x);
 }
 
+// Waves around the squared radius average out, so the lumps never change the body's area.
+float lumps(float angle) {
+    float still = 0.075 * sin(angle * 2.0 + time * 0.3 + 0.4) + 0.055 * sin(angle * 3.0 - time * 0.4 + 1.1)
+        + 0.018 * sin(angle * 5.0 + time * 0.5);
+    float voice = heard * (0.12 * sin(angle * 2.0 + time * 3.1) + 0.09 * sin(angle * 3.0 - time * 4.3));
+    float tail = length(lag) * cos(3.0 * (angle - atan(lag.y, lag.x + 1e-6)));
+    return sqrt(1.0 + still * (1.0 - 0.6 * heard) + voice + tail);
+}
+
 half4 main(float2 position) {
-    float2 p = float2(position.x, side - position.y) / side * 2.0 - 1.0;
-    float angle = atan(p.y, p.x);
+    float2 seen = float2(position.x, side - position.y) / side * 2.0 - 1.0;
+    float2 p = float2(dot(unstretch.xy, seen), dot(unstretch.yz, seen));
     float said = speaking * (0.65 + 0.35 * sin(time * 8.3 + 1.9 * sin(time * 3.7)));
-    float edge = heard * (0.06 * sin(angle * 2.0 + time * 3.1) + 0.045 * sin(angle * 3.0 - time * 4.3));
-    float radius = bodyRatio * (1.0 + 0.07 * heard + 0.06 * said - 0.05 * working);
-    float d = length(p) - radius * (1.0 + edge);
-    float2 drop = float2(0.53 * facing, 0.5) * mix(0.5, 1.0, unread)
+    // Leaves room for the lumps within the bubble's size.
+    float size = 0.96 * bodyRatio * (1.0 + 0.07 * heard + 0.06 * said - 0.05 * working);
+    float radius = size * lumps(atan(p.y, p.x));
+    float d = length(p) - radius;
+    float2 bud = normalize(float2(1.06 * facing, 1.0));
+    float2 drop = bud * 1.19 * size * lumps(atan(bud.y, bud.x)) * mix(0.5, 1.0, unread)
         + 0.015 * float2(sin(time * 1.3), cos(time * 1.7));
     float joined = melt(d, length(p - drop) - 0.15 * unread, 0.09);
-    d = mix(d, joined, smoothstep(0.0, 0.1, unread));
+    d = mix(d, joined, smoothstep(0.0, 0.1, unread)) * max(length(seen), 0.001) / max(length(p), 0.001);
 
     float pixel = 2.4 / side;
     float body = fall(-pixel, pixel, d);
-    float halo = 0.42 * (heard + said) * exp(-max(d, 0.0) * 13.0) * fall(0.8, 1.0, length(p));
+    float halo = 0.42 * (heard + said) * exp(-max(d, 0.0) * 13.0) * fall(0.8, 1.0, length(seen));
     float alpha = max(body, halo);
     if (alpha <= 0.0) {
         return half4(0.0);
@@ -50,6 +63,7 @@ half4 main(float2 position) {
 
     float2 q = p / radius;
     float r = length(q);
+    q -= 2.0 * lag * fall(0.0, 1.0, r);
     q = turn(swirl + (sway + 2.3 * working) * (1.3 - r)) * q;
     float2 eye = 0.24 * float2(sin(flow * 1.1 + 2.0), cos(flow));
     float2 lean = q - eye;

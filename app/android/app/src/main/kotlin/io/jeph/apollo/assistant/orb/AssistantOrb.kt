@@ -30,10 +30,18 @@ internal class AssistantOrb(resources: Resources) {
             if (motion.mood != value) motion.mood = value
         }
 
-    fun draw(canvas: Canvas, place: OrbPlace, now: Long, frames: FrameLoop, idle: OrbIdle) {
+    /** [spot] is where the bubble is on the screen, or null while something else moves it. */
+    fun draw(
+        canvas: Canvas,
+        place: OrbPlace,
+        now: Long,
+        frames: FrameLoop,
+        idle: OrbIdle,
+        spot: OrbPlace?
+    ) {
         val animate = painter.animated && frames.enabled
         motion.idle = if (frames.saving) OrbIdle.STILL else idle
-        if (animate) motion.advance(now) else motion.jumpToMood()
+        if (animate) motion.advance(now, spot) else motion.jumpToMood()
         val side = place.diameter / ORB_BODY_RATIO
         canvas.withTranslation(place.centerX - side / 2, place.centerY - side / 2) {
             painter.draw(this, side, motion)

@@ -62,6 +62,9 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     protected val busy get() = checkNotNull(dock).busy
     val center get() = checkNotNull(dock).center
 
+    /** Where the bubble is on the screen right now, also while it is dragged. */
+    protected val spot get() = checkNotNull(dock).spot
+
     open fun show() = checkNotNull(dock).attach()
 
     fun hide() = checkNotNull(dock).hide()
@@ -127,6 +130,11 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
                 screen = windows.safeArea(resources)
                 return PointF(screen.left + dockX, screen.top + dockY)
             }
+        val spot
+            get() = PointF(
+                screen.left + window.x + centerX * density,
+                screen.top + window.y + centerY * density
+            )
 
         init {
             // Its window never gets key presses, but Android would still highlight it.

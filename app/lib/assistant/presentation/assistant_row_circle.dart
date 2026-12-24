@@ -160,12 +160,14 @@ class _OutlinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final radius = size.width / 2;
-    final paint = Paint()
+    final outline = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = _stroke;
+      ..strokeWidth = _stroke
+      ..color = color;
     canvas
-      ..drawCircle(center, radius - _stroke * 1.5, paint..color = gap)
-      ..drawCircle(center, radius - _stroke / 2, paint..color = color);
+      // Apollo's bubble isn't round, so the gap also shows between its lumps.
+      ..drawCircle(center, radius - _stroke, Paint()..color = gap)
+      ..drawCircle(center, radius - _stroke / 2, outline);
   }
 
   @override

@@ -56,7 +56,7 @@ internal class OrbTile(
     private fun animate() {
         if (!live) return
         val now = AnimationUtils.currentAnimationTimeMillis()
-        draw { orb.draw(it, seat, now, frames, OrbIdle.ROLLING) }
+        draw { orb.draw(it, seat, now, frames, OrbIdle.ROLLING, spot = null) }
     }
 
     fun clear() {

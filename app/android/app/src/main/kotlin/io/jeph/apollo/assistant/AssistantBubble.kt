@@ -128,8 +128,9 @@ internal class AssistantBubble(
                     val ball = OrbPlace(0f, 0f, BUBBLE_DIAMETER * size * density)
                     val locked = keyguard.isKeyguardLocked
                     val idle = if (locked) OrbIdle.STILL else OrbIdle.SLOSHING
+                    val spot = OrbPlace(spot.x, spot.y, BUBBLE_DIAMETER * density)
                     canvas.withScale(scale, scale) {
-                        orb.draw(this, ball, drawingTime, frames, idle)
+                        orb.draw(this, ball, drawingTime, frames, idle, spot)
                     }
                 }
                 setOnClickListener { service?.showSession(bundleOf(RESUME to true), 0) }

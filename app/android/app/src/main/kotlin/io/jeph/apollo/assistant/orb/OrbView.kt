@@ -14,7 +14,8 @@ internal abstract class OrbView(context: Context, attributes: AttributeSet? = nu
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        orb.draw(canvas, seat, drawingTime, frames, OrbIdle.ROLLING)
+        val seat = seat
+        orb.draw(canvas, seat, drawingTime, frames, OrbIdle.ROLLING, spot = seat)
     }
 
     override fun onVisibilityAggregated(isVisible: Boolean) {

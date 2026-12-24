@@ -220,6 +220,18 @@ class OrbMotionTest {
     }
 
     @Test
+    fun shouldWakeWhenDraggedAfterStandingStill() {
+        val motion = OrbMotion()
+        motion.run(10_000)
+        assertNull(motion.nextFrameMs)
+
+        motion.advance(10_016, OrbPlace(0f, 0f, 100f))
+        motion.advance(10_032, OrbPlace(20f, 0f, 100f))
+
+        assertNotNull(motion.nextFrameMs)
+    }
+
+    @Test
     fun shouldKeepRollingAtAReducedFrameRate() {
         val motion = OrbMotion()
         motion.idle = OrbIdle.ROLLING

@@ -12,16 +12,24 @@ float melt(float a, float b, float k) {
   float h = clamp(.5 + .5 * (b - a) / k, 0., 1.);
   return mix(b, a, h) - k * h * (1. - h);
 }
+// Waves around the squared radius average out, so the lumps never change the body's area.
+float lumps(float angle, float heard) {
+  float still = .075 * sin(angle * 2. + time * .3 + .4) + .055 * sin(angle * 3. - time * .4 + 1.1)
+    + .018 * sin(angle * 5. + time * .5);
+  float voice = heard * (.12 * sin(angle * 2. + time * 3.1) + .09 * sin(angle * 3. - time * 4.3));
+  return sqrt(1. + still * (1. - .6 * heard) + voice);
+}
 
 void main() {
   vec2 p = gl_FragCoord.xy / side * 2. - 1.;
-  float angle = atan(p.y, p.x);
   float heard = listening * (.35 + .65 * (.5 + .5 * sin(time * 5.9 + 2. * sin(time * 2.3))));
   float said = speaking * (.65 + .35 * sin(time * 8.3 + 1.9 * sin(time * 3.7)));
-  float edge = heard * (.06 * sin(angle * 2. + time * 3.1) + .045 * sin(angle * 3. - time * 4.3));
-  float radius = .6 * (1. + .07 * heard + .06 * said - .05 * working);
-  float d = length(p) - radius * (1. + edge);
-  vec2 drop = vec2(.53, .5) * mix(.5, 1., unread) + .015 * vec2(sin(time * 1.3), cos(time * 1.7));
+  float size = .576 * (1. + .07 * heard + .06 * said - .05 * working);
+  float radius = size * lumps(atan(p.y, p.x), heard);
+  float d = length(p) - radius;
+  vec2 bud = normalize(vec2(1.06, 1.));
+  vec2 drop = bud * 1.19 * size * lumps(atan(bud.y, bud.x), heard) * mix(.5, 1., unread)
+    + .015 * vec2(sin(time * 1.3), cos(time * 1.7));
   d = mix(d, melt(d, length(p - drop) - .15 * unread, .09), smoothstep(0., .1, unread));
 
   vec2 q = p / radius;
