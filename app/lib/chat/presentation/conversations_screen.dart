@@ -12,6 +12,7 @@ import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
+import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_header_icons.dart';
@@ -1002,7 +1003,7 @@ class _ConversationListTile extends StatelessWidget {
     required this.onRename,
     required this.onDelete,
     this.streamingText,
-    this.liveActivitySteps = const [],
+    this.liveActivitySteps,
     this.words,
     this.match,
     super.key,
@@ -1020,7 +1021,7 @@ class _ConversationListTile extends StatelessWidget {
   final bool isUnread;
   final ChatActivePrompt? waitingPrompt;
   final ValueListenable<String>? streamingText;
-  final List<ActivityStep> liveActivitySteps;
+  final ValueListenable<List<ActivityStep>>? liveActivitySteps;
   final VoidCallback onTap;
   final VoidCallback onOpenActions;
   final VoidCallback onRename;
@@ -1038,27 +1039,31 @@ class _ConversationListTile extends StatelessWidget {
       );
     }
     if (isWorking) {
-      final step = resolveCurrentLiveActivityStep(liveActivitySteps);
-      final icon = activityStepIconDataFor(step);
-      if (streamingText case final live?) {
-        return ViewportTickerMode(
-          child: VisibleChatBuilder(
-            listenable: live,
-            builder: (context) => _ConversationPreviewLine(
-              text: deriveMessagePreview(live.value),
-              icon: icon,
-              isWorking: true,
-            ),
-          ),
-        );
-      }
-      return _ConversationPreviewLine(
-        text: step == null
-            ? 'Hermes is working...'
-            : formatLiveActivityLabel(step),
-        plain: true,
-        icon: icon,
-        isWorking: true,
+      final steps = liveActivitySteps ?? noLiveActivitySteps;
+      return VisibleChatBuilder(
+        listenable: steps,
+        select: () => _workingPreview(steps.value),
+        builder: (context) {
+          final (:icon, :label) = _workingPreview(steps.value);
+          if (streamingText case final live?) {
+            return ViewportTickerMode(
+              child: VisibleChatBuilder(
+                listenable: live,
+                builder: (context) => _ConversationPreviewLine(
+                  text: deriveMessagePreview(live.value),
+                  icon: icon,
+                  isWorking: true,
+                ),
+              ),
+            );
+          }
+          return _ConversationPreviewLine(
+            text: label,
+            plain: true,
+            icon: icon,
+            isWorking: true,
+          );
+        },
       );
     }
     final preview = conversation.latestMessagePreview?.trim();
@@ -1073,6 +1078,18 @@ class _ConversationListTile extends StatelessWidget {
       return HighlightedPreview(text: preview, words: words);
     }
     return _ConversationPreviewLine(text: preview, isUnread: isUnread);
+  }
+
+  static ({IconData icon, String label}) _workingPreview(
+    List<ActivityStep> steps,
+  ) {
+    final step = resolveCurrentLiveActivityStep(steps);
+    return (
+      icon: activityStepIconDataFor(step),
+      label: step == null
+          ? 'Hermes is working...'
+          : formatLiveActivityLabel(step),
+    );
   }
 
   @override

@@ -277,6 +277,38 @@ void main() {
       },
     );
 
+    test('should not redraw the sheet for every part of a thought', () async {
+      await ask('Which stop?');
+      await hermes(
+        ChatStepEvent(
+          conversationId: 'conv-1',
+          step: ActivityStep(
+            stepId: 'thought',
+            kind: ActivityStepKind.thought,
+            status: ActivityStepStatus.running,
+            timestamp: stack.clock.now(),
+            text: 'The tram',
+          ),
+        ),
+      );
+      var redraws = 0;
+      assistant.addListener(() => redraws++);
+
+      for (var i = 0; i < 20; i++) {
+        await hermes(
+          ChatStepDeltaEvent(
+            conversationId: 'conv-1',
+            stepId: 'thought',
+            delta: ' 🚋$i',
+          ),
+        );
+      }
+
+      expect(redraws, 0);
+      final steps = assistant.chat.activeLiveActivitySteps!.value;
+      expect(steps.single.text, endsWith(' 🚋19'));
+    });
+
     test('should redraw the bubble only when its look changes', () async {
       await ask('Which stop?');
       await close();
@@ -2261,6 +2293,32 @@ void main() {
       expect(assistant.problem, isNull);
       expect(assistant.screenConversationId, 'conv-1');
       expect(input.isListening, isFalse);
+    });
+
+    test('should offer missing access when a look that was already running '
+        'fails', () async {
+      androidAllowsScreen(allowed: false);
+      await ask('What is this?');
+      await hermes(
+        ChatStepEvent(
+          conversationId: 'conv-1',
+          step: ActivityStep(
+            stepId: 'look',
+            kind: ActivityStepKind.tool,
+            status: ActivityStepStatus.running,
+            timestamp: stack.clock.now(),
+            toolName: 'look_at_screen',
+          ),
+        ),
+      );
+      expect(assistant.problem, isNull);
+      var changes = 0;
+      assistant.addListener(() => changes++);
+
+      await failToLook();
+
+      expect(assistant.problem, AssistantProblem.screenAccess);
+      expect(changes, 1);
     });
 
     test('should not offer access that is allowed or switched off', () async {

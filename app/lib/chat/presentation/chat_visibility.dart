@@ -216,10 +216,19 @@ class _PreviewVisibilityState extends State<PreviewVisibility> {
 }
 
 class VisibleChatBuilder extends StatefulWidget {
-  const new({required this.listenable, required this.builder, super.key});
+  const new({
+    required this.listenable,
+    required this.builder,
+    this.select,
+    super.key,
+  });
 
   final Listenable listenable;
   final WidgetBuilder builder;
+
+  /// What [builder] shows of [listenable]. While this stays equal, changes of
+  /// [listenable] don't rebuild it.
+  final Object? Function()? select;
 
   @override
   State<VisibleChatBuilder> createState() => _VisibleChatBuilderState();
@@ -227,6 +236,7 @@ class VisibleChatBuilder extends StatefulWidget {
 
 class _VisibleChatBuilderState extends State<VisibleChatBuilder> {
   bool _visible = false;
+  Object? _selected;
 
   @override
   void initState() {
@@ -249,12 +259,16 @@ class _VisibleChatBuilderState extends State<VisibleChatBuilder> {
   }
 
   void _changed() {
-    if (_visible) setState(() {});
+    if (!_visible) return;
+    final select = widget.select;
+    if (select != null && select() == _selected) return;
+    setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     _visible = TickerMode.valuesOf(context).enabled;
+    _selected = widget.select?.call();
     return widget.builder(context);
   }
 }

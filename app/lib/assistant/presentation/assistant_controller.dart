@@ -207,6 +207,7 @@ final class AssistantController extends ChangeNotifier {
   final _spokenMessageIds = <String>{};
   bool _wasWorking = false;
   bool _isStopping = false;
+  ValueListenable<List<ActivityStep>>? _liveSteps;
 
   /// The chat that a tap on the bubble brings back while none has news. Null
   /// when that is a question Hermes doesn't have yet.
@@ -770,7 +771,8 @@ final class AssistantController extends ChangeNotifier {
         !_isAnswering(_chat)) {
       return;
     }
-    final wasRefused = _chat.activeLiveActivitySteps.any(
+    final steps = _chat.activeLiveActivitySteps?.value ?? const [];
+    final wasRefused = steps.any(
       (step) => resolveScreenLook(step)?.status == ActivityStepStatus.failed,
     );
     if (!wasRefused) return;
@@ -1202,8 +1204,22 @@ final class AssistantController extends ChangeNotifier {
       _silence();
     }
     _takeReply();
+    _followLiveSteps();
     _offerScreenAccess();
     _changed();
+  }
+
+  void _followLiveSteps() {
+    final steps = _chat.activeLiveActivitySteps;
+    if (steps == _liveSteps) return;
+    _liveSteps?.removeListener(_onLiveStepsChanged);
+    _liveSteps = steps?..addListener(_onLiveStepsChanged);
+  }
+
+  void _onLiveStepsChanged() {
+    final before = _problem;
+    _offerScreenAccess();
+    if (_problem != before) _changed();
   }
 
   void _followTurn() {
@@ -1362,6 +1378,7 @@ final class AssistantController extends ChangeNotifier {
     for (final errand in _errands) {
       errand.dispose();
     }
+    _liveSteps?.removeListener(_onLiveStepsChanged);
     _chat.removeListener(_scheduleUpdate);
     unawaited(_delivery.whenComplete(_chat.dispose));
     _soundLevel.dispose();

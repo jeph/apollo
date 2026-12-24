@@ -132,7 +132,6 @@ final class ChatController extends ChangeNotifier {
   ) : _connectionSnapshot = _service.connectionSnapshot,
       _activeTurnConversations = _service.activeTurnConversations,
       _stoppingConversations = _service.stoppingConversations,
-      _liveActivitySteps = _service.liveActivitySteps,
       _openPrompts = _service.openPrompts,
       _respondingPromptIds = _service.respondingPromptIds,
       _slashCommands = _service.commands,
@@ -192,17 +191,10 @@ final class ChatController extends ChangeNotifier {
     _streamingDraftsSub = _service.watchStreamingDrafts().listen(
       _updateStreamingDrafts,
     );
-    _liveActivityStepsSub = _service.watchLiveActivitySteps().listen((steps) {
-      final activeId = _activeConversationId;
-      final activeChanged =
-          activeId != null &&
-          !listsEqual(
-            _liveActivitySteps[activeId] ?? const [],
-            steps[activeId] ?? const [],
-          );
-      _liveActivitySteps = steps;
-      _notify(list: true, pane: activeChanged);
-    });
+    _updateLiveActivitySteps(_service.liveActivitySteps);
+    _liveActivityStepsSub = _service.watchLiveActivitySteps().listen(
+      _updateLiveActivitySteps,
+    );
     _openPromptsSub = _service.watchOpenPrompts().listen((prompts) {
       final previous = _activeOpenPrompts;
       _openPrompts = prompts;
@@ -329,7 +321,7 @@ final class ChatController extends ChangeNotifier {
   Set<String> _activeTurnConversations;
   Set<String> _stoppingConversations;
   final _streamingText = <String, StreamingTextNotifier>{};
-  Map<String, List<ActivityStep>> _liveActivitySteps;
+  final _liveActivitySteps = <String, ValueNotifier<List<ActivityStep>>>{};
   Map<String, List<ChatActivePrompt>> _openPrompts;
   Set<String> _respondingPromptIds;
   List<SlashCommand> _slashCommands;
@@ -473,8 +465,11 @@ final class ChatController extends ChangeNotifier {
   ValueListenable<String>? streamingTextFor(String conversationId) =>
       _streamingText[conversationId];
 
-  List<ActivityStep> liveActivityStepsFor(String conversationId) =>
-      _liveActivitySteps[conversationId] ?? const [];
+  /// Null while the conversation has no live steps. The steps report their own
+  /// changes, which this controller doesn't.
+  ValueListenable<List<ActivityStep>>? liveActivityStepsFor(
+    String conversationId,
+  ) => _liveActivitySteps[conversationId];
 
   List<SlashCommand> get slashCommands => _slashCommands;
 
@@ -519,10 +514,8 @@ final class ChatController extends ChangeNotifier {
   ValueListenable<String>? get activeStreamingText =>
       _streamingText[_activeConversationId];
 
-  List<ActivityStep> get activeLiveActivitySteps =>
-      _activeConversationId == null
-      ? const []
-      : liveActivityStepsFor(_activeConversationId!);
+  ValueListenable<List<ActivityStep>>? get activeLiveActivitySteps =>
+      _liveActivitySteps[_activeConversationId];
 
   FailedTurnState? get activeFailedTurn => _activeConversationId == null
       ? null
@@ -1319,6 +1312,35 @@ final class ChatController extends ChangeNotifier {
     }
   }
 
+  void _updateLiveActivitySteps(Map<String, List<ActivityStep>> next) {
+    var listChanged = false;
+    var paneChanged = false;
+    final activeId = _activeConversationId;
+    _liveActivitySteps.removeWhere((id, live) {
+      final steps = next[id];
+      if (steps != null) {
+        // The pane holds the reading position when an open activity grows.
+        final resizes = steps.length != live.value.length;
+        if (id == activeId && resizes) paneChanged = true;
+        live.value = steps;
+        return false;
+      }
+      live.dispose();
+      listChanged = true;
+      if (id == activeId) paneChanged = true;
+      return true;
+    });
+    for (final MapEntry(key: id, value: steps) in next.entries) {
+      if (_liveActivitySteps.containsKey(id)) continue;
+      _liveActivitySteps[id] = ValueNotifier(steps);
+      listChanged = true;
+      if (id == activeId) paneChanged = true;
+    }
+    if (listChanged || paneChanged) {
+      _notify(list: listChanged, pane: paneChanged);
+    }
+  }
+
   void _clearActiveConversationState() {
     _composerError = null;
     _promptError = null;
@@ -1352,6 +1374,9 @@ final class ChatController extends ChangeNotifier {
       text.dispose();
     }
     unawaited(_liveActivityStepsSub.cancel());
+    for (final steps in _liveActivitySteps.values) {
+      steps.dispose();
+    }
     unawaited(_openPromptsSub.cancel());
     unawaited(_respondingPromptIdsSub.cancel());
     unawaited(_commandsSub.cancel());

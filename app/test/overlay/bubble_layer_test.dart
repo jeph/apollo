@@ -14,6 +14,7 @@ import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/notifications/presentation/in_app_banner.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
+import 'package:apollo/overlay/presentation/bubble_layer.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -368,6 +369,58 @@ void main() {
         expect(find.text('旅 · draft'), findsOneWidget);
       },
     );
+
+    testWidgets('should not rebuild an open bubble for every part of a '
+        'thought', (tester) async {
+      await launch(tester);
+      await event(tester, 'visibility', true);
+      await event(tester, 'select', 'trip');
+      final now = stack.clock.now();
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'trip',
+            status: ChatTurnStatus.started,
+            timestamp: now,
+          ),
+        )
+        ..emitEvent(
+          ChatStepEvent(
+            conversationId: 'trip',
+            step: ActivityStep(
+              stepId: 'thought',
+              kind: ActivityStepKind.thought,
+              status: ActivityStepStatus.running,
+              timestamp: now,
+              text: 'Compare',
+            ),
+          ),
+        );
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Thinking'), findsOneWidget);
+
+      final rebuilt = <Type>[];
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, _) =>
+          rebuilt.add(element.widget.runtimeType);
+      try {
+        for (var i = 0; i < 12; i++) {
+          stack.gatewayClient.emitEvent(
+            ChatStepDeltaEvent(
+              conversationId: 'trip',
+              stepId: 'thought',
+              delta: ' $i',
+            ),
+          );
+          await tester.pump();
+        }
+      } finally {
+        debugOnRebuildDirtyWidget = previous;
+      }
+
+      expect(rebuilt, isNot(contains(BubbleLayer)));
+      expect(rebuilt, isNot(contains(ConversationScreen)));
+    });
 
     testWidgets('should restore a prompt received behind another bubble', (
       tester,

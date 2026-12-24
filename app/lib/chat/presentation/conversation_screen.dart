@@ -43,7 +43,7 @@ class ConversationScreen extends StatefulWidget {
     this.now,
     this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.streamingText,
-    this.liveActivitySteps = const [],
+    this.liveActivitySteps,
     this.slashCommands = const [],
     this.activePrompt,
     this.laterPromptCount = 0,
@@ -134,7 +134,7 @@ class ConversationScreen extends StatefulWidget {
   final List<ChatTimelineEntry> timeline;
   final ChatConnectionSnapshot connectionSnapshot;
   final ValueListenable<String>? streamingText;
-  final List<ActivityStep> liveActivitySteps;
+  final ValueListenable<List<ActivityStep>>? liveActivitySteps;
   final List<SlashCommand> slashCommands;
   final ChatActivePrompt? activePrompt;
   final int laterPromptCount;
@@ -549,7 +549,7 @@ class _ConversationScreenState extends State<ConversationScreen>
           child: SelectionContainer.disabled(
             child: LiveActivityLine(
               key: PageStorageKey(widget.conversation?.id),
-              steps: steps,
+              steps: steps ?? noLiveActivitySteps,
               activePrompt: activePrompt,
             ),
           ),
@@ -1460,7 +1460,7 @@ final class _StreamingTailRow extends _ConversationListRow {
 final class _LiveActivityTailRow extends _ConversationListRow {
   const new({required this.steps, required this.isFirst, this.activePrompt});
 
-  final List<ActivityStep> steps;
+  final ValueListenable<List<ActivityStep>>? steps;
   final ChatActivePrompt? activePrompt;
   final bool isFirst;
 }
@@ -1543,7 +1543,7 @@ _ConversationRows _buildConversationRows({
   required List<ChatTimelineEntry> timeline,
   required InboxCard? seed,
   required ValueListenable<String>? streamingText,
-  required List<ActivityStep> liveActivitySteps,
+  required ValueListenable<List<ActivityStep>>? liveActivitySteps,
   required ChatActivePrompt? activePrompt,
   required FailedTurnState? failedTurn,
   required bool isWorking,
@@ -1572,7 +1572,7 @@ _ConversationRows _buildConversationRows({
       ? activePrompt
       : null;
   final hasActivity = streamingText != null
-      ? liveActivitySteps.isNotEmpty
+      ? liveActivitySteps != null
       : isWorking;
   final showActivity = hasActivity || turnBoundPrompt != null;
   if (showActivity) {

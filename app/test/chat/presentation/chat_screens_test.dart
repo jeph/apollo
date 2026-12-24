@@ -696,7 +696,7 @@ void main() {
         ChatStepEvent(conversationId: 'travel', step: calendar),
       );
       await settleLiveStreams(tester, settleAnimations: false);
-      expect(stack.controller.activeLiveActivitySteps, [calendar]);
+      expect(stack.controller.activeLiveActivitySteps?.value, [calendar]);
       expect(find.text('Steering'), findsNothing);
       final fold = find.text('Done · 1 step');
       final steer = find.byWidgetPredicate(

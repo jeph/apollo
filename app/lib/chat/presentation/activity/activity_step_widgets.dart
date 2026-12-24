@@ -9,62 +9,73 @@ import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dar
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
+
+const ValueListenable<List<ActivityStep>> noLiveActivitySteps =
+    AlwaysStoppedAnimation([]);
+
+typedef _LiveHeadline = ({Key key, IconData icon, String label, bool failed});
 
 class LiveActivityLine extends StatelessWidget {
   const new({required this.steps, this.activePrompt, super.key});
 
-  final List<ActivityStep> steps;
+  final ValueListenable<List<ActivityStep>> steps;
   final ChatActivePrompt? activePrompt;
+
+  _LiveHeadline _headline() {
+    if (activePrompt case final prompt?) {
+      return (
+        key: ValueKey<String>(
+          'live-prompt:${prompt.promptId}:${prompt.kind.name}',
+        ),
+        icon: activityStepIconDataForKind(resolveActivePromptIconKind(prompt)),
+        label: formatActivePromptLiveLabel(prompt),
+        failed: false,
+      );
+    }
+    final step = resolveCurrentLiveActivityStep(steps.value);
+    if (step == null) {
+      return (
+        key: const ValueKey<String>('live-thinking'),
+        icon: defaultActivityStepIcon,
+        label: defaultLiveActivityLabel,
+        failed: false,
+      );
+    }
+    final label = formatLiveActivityLabel(step);
+    return (
+      key: ValueKey<String>('${step.stepId}:${step.status.name}:$label'),
+      icon: activityStepIconData(step),
+      label: label,
+      failed: resolveActivityStepStatus(step) == ActivityStepStatus.failed,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    final currentStep = resolveCurrentLiveActivityStep(steps);
-    final IconData icon;
-    final Color iconColor;
-    final String label;
-    final Key switcherKey;
-
-    if (activePrompt case final prompt?) {
-      icon = activityStepIconDataForKind(resolveActivePromptIconKind(prompt));
-      iconColor = colors.accent;
-      label = formatActivePromptLiveLabel(prompt);
-      switcherKey = ValueKey<String>(
-        'live-prompt:${prompt.promptId}:${prompt.kind.name}',
-      );
-    } else {
-      icon = activityStepIconDataFor(currentStep);
-      iconColor =
-          currentStep != null &&
-              resolveActivityStepStatus(currentStep) ==
-                  ActivityStepStatus.failed
-          ? colors.alert
-          : colors.accent;
-      label = currentStep == null
-          ? defaultLiveActivityLabel
-          : formatLiveActivityLabel(currentStep);
-      switcherKey = ValueKey<String>(
-        currentStep == null
-            ? 'live-thinking'
-            : '${currentStep.stepId}:${currentStep.status.name}:$label',
-      );
-    }
-
     return _ExpandableActivitySection(
       key: const ValueKey<String>('live-activity-line'),
       steps: steps,
       expandHeader: true,
-      header: ViewportTickerMode(
-        child: AmbientTickerMode(
-          child: _LiveActivityLabel(
-            switcherKey: switcherKey,
-            icon: icon,
-            iconColor: iconColor,
-            label: label,
-            animate: activePrompt == null,
-          ),
-        ),
+      header: VisibleChatBuilder(
+        listenable: steps,
+        select: _headline,
+        builder: (context) {
+          final colors = context.apolloColors;
+          final headline = _headline();
+          return ViewportTickerMode(
+            child: AmbientTickerMode(
+              child: _LiveActivityLabel(
+                switcherKey: headline.key,
+                icon: headline.icon,
+                iconColor: headline.failed ? colors.alert : colors.accent,
+                label: headline.label,
+                animate: activePrompt == null,
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -186,7 +197,7 @@ class CompletedActivityFold extends StatelessWidget {
 
     return _ExpandableActivitySection(
       key: const ValueKey<String>('completed-activity-fold'),
-      steps: steps,
+      steps: AlwaysStoppedAnimation(steps),
       expandHeader: false,
       header: Row(
         mainAxisSize: MainAxisSize.min,
@@ -226,7 +237,7 @@ class _ExpandableActivitySection extends StatefulWidget {
     super.key,
   });
 
-  final List<ActivityStep> steps;
+  final ValueListenable<List<ActivityStep>> steps;
   final Widget header;
   final bool expandHeader;
 
@@ -242,38 +253,51 @@ class _ExpandableActivitySectionState
   ValueNotifier<ActivityStep>? _selectedStep;
 
   @override
+  void initState() {
+    super.initState();
+    widget.steps.addListener(_updateSelectedStep);
+  }
+
+  @override
   void didUpdateWidget(covariant _ExpandableActivitySection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final selected = _selectedStep;
-    if (selected == null) {
-      return;
-    }
-    final stepId = selected.value.stepId;
-    final step = widget.steps
-        .where((candidate) => candidate.stepId == stepId)
-        .firstOrNull;
-    if (step == null) {
-      return;
-    }
+    if (oldWidget.steps == widget.steps) return;
+    oldWidget.steps.removeListener(_updateSelectedStep);
+    widget.steps.addListener(_updateSelectedStep);
+    if (_selectedStep == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (identical(_selectedStep, selected)) {
-        selected.value = step;
-      }
+      if (mounted) _updateSelectedStep();
     });
   }
 
-  bool get _expanded =>
-      widget.steps.isNotEmpty && widget.steps.first.stepId == _expandedStepId;
+  @override
+  void dispose() {
+    widget.steps.removeListener(_updateSelectedStep);
+    super.dispose();
+  }
+
+  void _updateSelectedStep() {
+    final selected = _selectedStep;
+    if (selected == null) return;
+    final stepId = selected.value.stepId;
+    final step = widget.steps.value
+        .where((candidate) => candidate.stepId == stepId)
+        .firstOrNull;
+    if (step != null) selected.value = step;
+  }
+
+  String? get _firstStepId => widget.steps.value.firstOrNull?.stepId;
+
+  bool get _expanded => _firstStepId != null && _firstStepId == _expandedStepId;
 
   void _toggleExpanded() {
-    if (widget.steps.isEmpty) {
+    final firstStepId = _firstStepId;
+    if (firstStepId == null) {
       return;
     }
-    setState(
-      () => _expandedStepId = _expanded ? null : widget.steps.first.stepId,
-    );
+    setState(() => _expandedStepId = _expanded ? null : firstStepId);
     PageStorage.maybeOf(context)?.writeState(context, _expandedStepId);
-    final height = _ActivityStepRow.height * widget.steps.length;
+    final height = _ActivityStepRow.height * widget.steps.value.length;
     ActivityResizeNotification(_expanded ? height : -height).dispatch(context);
   }
 
@@ -303,14 +327,14 @@ class _ExpandableActivitySectionState
 
   Widget _buildHeader(ApolloColors colors) => _ActivityRow(
     height: 32,
-    onTap: widget.steps.isNotEmpty ? _toggleExpanded : null,
+    onTap: _firstStepId != null ? _toggleExpanded : null,
     child: Row(
       children: [
         if (widget.expandHeader)
           Expanded(child: widget.header)
         else
           Flexible(child: widget.header),
-        if (widget.steps.isNotEmpty) ...[
+        if (_firstStepId != null) ...[
           const SizedBox(width: 8),
           Icon(
             _expanded
@@ -326,18 +350,24 @@ class _ExpandableActivitySectionState
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildHeader(colors),
-        if (_expanded)
-          ActivityStepList(
-            steps: widget.steps,
-            selectedStepId: _selectedStep?.value.stepId,
-            onSelectStep: _openStep,
-          ),
-      ],
+    return VisibleChatBuilder(
+      listenable: widget.steps,
+      select: () => _firstStepId,
+      builder: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildHeader(context.apolloColors),
+          if (_expanded)
+            VisibleChatBuilder(
+              listenable: widget.steps,
+              builder: (context) => ActivityStepList(
+                steps: widget.steps.value,
+                selectedStepId: _selectedStep?.value.stepId,
+                onSelectStep: _openStep,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -386,7 +416,7 @@ class _ActivityRow extends StatelessWidget {
   }
 }
 
-class ActivityStepList extends StatelessWidget {
+class ActivityStepList extends StatefulWidget {
   const new({
     required this.steps,
     required this.onSelectStep,
@@ -397,6 +427,29 @@ class ActivityStepList extends StatelessWidget {
   final List<ActivityStep> steps;
   final String? selectedStepId;
   final ValueChanged<ActivityStep> onSelectStep;
+
+  @override
+  State<ActivityStepList> createState() => _ActivityStepListState();
+}
+
+class _ActivityStepListState extends State<ActivityStepList> {
+  final _rows = <String, _ActivityStepRow>{};
+
+  /// Reuses the widget of an unchanged step, so that its row doesn't rebuild
+  /// while another step streams.
+  _ActivityStepRow _row(ActivityStep step) {
+    final selected = widget.selectedStepId == step.stepId;
+    final shown = _rows[step.stepId];
+    if (shown != null && shown.step == step && shown.selected == selected) {
+      return shown;
+    }
+    return _rows[step.stepId] = _ActivityStepRow(
+      key: ValueKey<String>('activity-step-row-${step.stepId}'),
+      step: step,
+      selected: selected,
+      onTap: () => widget.onSelectStep(step),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -413,15 +466,7 @@ class ActivityStepList extends StatelessWidget {
         ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final step in steps)
-              _ActivityStepRow(
-                key: ValueKey<String>('activity-step-row-${step.stepId}'),
-                step: step,
-                selected: selectedStepId == step.stepId,
-                onTap: () => onSelectStep(step),
-              ),
-          ],
+          children: [for (final step in widget.steps) _row(step)],
         ),
       ],
     );
