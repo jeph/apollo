@@ -1,6 +1,7 @@
 # Git
 
-- Base all worktrees and feature branches on `dev`. All changes must land on `dev`, and all pull requests must target `dev`.
+- Base all worktrees and feature branches on `dev`. All changes must land on `dev`.
+- Push finished work directly to `dev`. Do not open pull requests. Dependabot's automated pull requests are the only exception and must target `dev`.
 - `main` is the default branch for Hermes plugin installs. Update it only by fast-forwarding it to `dev` for a release.
 - Commit without signing (`git commit --no-gpg-sign` / `-c commit.gpgsign=false`).
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for all commit messages (e.g. `feat(relay): ...`, `fix(plugin): ...`, `docs: ...`, `chore: ...`, `refactor(app): ...`, `test: ...`).
