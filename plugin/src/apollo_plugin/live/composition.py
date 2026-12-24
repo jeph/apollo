@@ -9,6 +9,7 @@ from apollo_plugin.live import (
     chatgpt_looks,
     development_exchange,
     domain,
+    home_time_zone,
     signed_in_exchange,
 )
 
@@ -47,6 +48,7 @@ def build_service(
                 chatgpt_calls.MODEL_SETTING,
                 chatgpt_calls.DEFAULT_MODEL,
             ),
+            home_time_zone=home_time_zone.read_home_time_zone,
             now_ms=now_ms,
         ),
         screens=chatgpt_looks.ChatGptLooks(

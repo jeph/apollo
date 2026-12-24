@@ -35,16 +35,23 @@ class ChatGptCalls:
         exchange: chatgpt_exchange.Exchange,
         *,
         model: Callable[[], str],
+        home_time_zone: Callable[[], str | None],
         now_ms: Callable[[], int],
         timeout_seconds: float = START_TIMEOUT_SECONDS,
     ) -> None:
         self._exchange = exchange
         self._model = model
+        self._home_time_zone = home_time_zone
         self._now_ms = now_ms
         self._timeout_seconds = timeout_seconds
 
     async def start(self, offer: domain.Offer) -> domain.Call:
-        request = {"sdp": offer.sdp, "session": _session(self._model(), offer.voice)}
+        session = _session(
+            self._model(),
+            offer.voice,
+            voice_prompt.instructions(self._home_time_zone()),
+        )
+        request = {"sdp": offer.sdp, "session": session}
         try:
             async with asyncio.timeout(self._timeout_seconds):
                 reply = await asyncio.to_thread(self._exchange.post, ROUTE, request)
@@ -58,8 +65,7 @@ class ChatGptCalls:
         )
 
 
-def _session(model: str, voice: str | None) -> dict[str, object]:
-    instructions = voice_prompt.INSTRUCTIONS
+def _session(model: str, voice: str | None, instructions: str) -> dict[str, object]:
     return {
         "model": model,
         "instructions": instructions,

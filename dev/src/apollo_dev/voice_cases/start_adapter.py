@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 
 _CALLER = "apollo-dev"
 
+HOME_TIME_ZONE = "Europe/Lisbon"
+
 
 @dataclasses.dataclass(frozen=True)
 class VoiceSetup:
@@ -38,6 +40,7 @@ class PluginStart:
         self._calls = chatgpt_calls.ChatGptCalls(
             exchange,
             model=lambda: setup.model or chatgpt_calls.DEFAULT_MODEL,
+            home_time_zone=lambda: HOME_TIME_ZONE,
             now_ms=lambda: int(time.time() * 1000),
         )
 

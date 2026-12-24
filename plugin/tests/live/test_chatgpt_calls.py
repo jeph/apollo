@@ -56,10 +56,12 @@ def _refusal(status: int, body: object) -> chatgpt_exchange.Reply:
 def _calls(
     exchange: chatgpt_exchange.Exchange,
     timeout_seconds: float = 5,
+    home_time_zone: str | None = None,
 ) -> chatgpt_calls.ChatGptCalls:
     return chatgpt_calls.ChatGptCalls(
         exchange,
         model=lambda: chatgpt_calls.DEFAULT_MODEL,
+        home_time_zone=lambda: home_time_zone,
         now_ms=lambda: _NOW_MS,
         timeout_seconds=timeout_seconds,
     )
@@ -109,6 +111,23 @@ class TestStartingACall:
                 ],
             },
         }
+
+    @pytest.mark.parametrize("home_time_zone", ["Europe/Lisbon", None])
+    def test_should_mention_the_home_time_zone_only_when_it_is_known(
+        self, home_time_zone: str | None
+    ) -> None:
+        exchange = _Exchange(_answer())
+
+        asyncio.run(
+            _calls(exchange, home_time_zone=home_time_zone).start(
+                domain.Offer("trip", sdp=_OFFER_SDP)
+            )
+        )
+
+        (request,) = exchange.requests
+        instructions = request["session"]["instructions"]
+        assert ("Europe/Lisbon" in instructions) == (home_time_zone is not None)
+        assert "None" not in instructions
 
 
 class TestAnswersThatAreNoCall:

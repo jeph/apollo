@@ -59,6 +59,7 @@ def hermes_modules(monkeypatch: pytest.MonkeyPatch) -> None:
         "hermes_cli.plugin_provider_requests": {
             "ProviderNotSignedIn": _NotSignedInError
         },
+        "hermes_time": {"get_timezone": lambda: None},
         "httpx": {"HTTPError": _HttpError},
     }.items():
         module = types.ModuleType(name)

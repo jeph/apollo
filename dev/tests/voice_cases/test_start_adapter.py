@@ -77,7 +77,7 @@ class TestPluginStart:
         assert answers == [live_domain.Call("rtc_1", "v=0 answer to offer")] * 2
         assert server.sessions == [
             _session(
-                voice_prompt.INSTRUCTIONS,
+                voice_prompt.instructions(start_adapter.HOME_TIME_ZONE),
                 chatgpt_calls.DEFAULT_MODEL,
                 chatgpt_calls.DEFAULT_VOICE,
             ),
