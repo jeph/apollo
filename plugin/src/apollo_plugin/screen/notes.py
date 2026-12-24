@@ -52,6 +52,7 @@ _ANNOUNCED = {
     UNAVAILABLE: Access.NONE,
     CONTROL_LEFT: Access.NONE,
 }
+ALL = tuple(_ANNOUNCED)
 _REMEMBERED_MESSAGES = 256
 
 
@@ -62,7 +63,10 @@ def offered(*, can_show_screen: bool, can_control_phone: bool) -> Access:
 
 
 def next_note(newest_first: Iterable[str], access: Access) -> str | None:
-    known = _last_announced(newest_first)
+    return _change_note(_last_announced(newest_first), access)
+
+
+def _change_note(known: Access, access: Access) -> str | None:
     if access is known:
         return None
     if access is Access.CONTROL:
@@ -94,3 +98,9 @@ class ScreenOffers:
     def screen_access(self, client_message_id: str) -> Access | None:
         with self._lock:
             return self._offers.get(client_message_id)
+
+    def join_turn(self, turn_id: str, client_message_id: str) -> str | None:
+        access = self.screen_access(client_message_id) or Access.NONE
+        note = _change_note(self.screen_access(turn_id) or Access.NONE, access)
+        self.remember(turn_id, access)
+        return note

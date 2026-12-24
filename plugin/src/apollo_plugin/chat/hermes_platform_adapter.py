@@ -434,7 +434,13 @@ class _ApolloAdapterCore:
                 if message.attachments
                 else chat_domain.PendingKind.DEFERRED_STEER
             )
-        steer, text = hermes_busy.live_steer(event, words)
+        turn = self._processing.get(message.conversation_id)
+        access_note = (
+            self._screen_offers.join_turn(turn.client_id, message.client_message_id)
+            if turn is not None and turn.client_id is not None
+            else None
+        )
+        steer, text = hermes_busy.live_steer(event, words, access_note)
         return await self._deliver_busy(
             host, steer, dataclasses.replace(message, text=text), guarded=guarded
         )

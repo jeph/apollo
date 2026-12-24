@@ -149,8 +149,11 @@ def can_steer(agent: object | None) -> bool:
     return agent is not None and not _awaiting_agent(agent)
 
 
-def live_steer(event: Event, words: str) -> tuple[Event, str]:
-    text = f"{chat_domain.STEER_COMMAND} {hermes_persistence.LIVE_STEER_NOTE}\n{words}"
+def live_steer(event: Event, words: str, access_note: str | None) -> tuple[Event, str]:
+    notes = hermes_persistence.LIVE_STEER_NOTE
+    if access_note is not None:
+        notes = f"{notes}\n{access_note}"
+    text = f"{chat_domain.STEER_COMMAND} {notes}\n{words}"
     native: Any = event
     return dataclasses.replace(native, text=text), text
 

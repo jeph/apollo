@@ -1247,10 +1247,16 @@ class _BusyGateway:
 
 
 def _message(
-    message_id: str, text: str, *, from_live: bool = False
+    message_id: str, text: str, *, from_live: bool = False, has_access: bool = False
 ) -> chat_domain.InboundChatMessage:
     return chat_domain.InboundChatMessage(
-        "conv-1", message_id, text, _PHONE, from_live=from_live
+        "conv-1",
+        message_id,
+        text,
+        _PHONE,
+        from_live=from_live,
+        can_show_screen=has_access,
+        can_control_phone=has_access,
     )
 
 
@@ -1311,6 +1317,36 @@ class TestLiveRequests:
             [event.text for event in gateway.queued],
             gateway.steered_texts[1:],
         ) == outcome
+
+    def test_should_tell_hermes_that_the_phone_came_within_reach(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+        adapter = gateway.adapter
+
+        async def _exercise() -> list[str]:
+            await gateway.start_first_turn()
+            for message_id, words in (("msg-2", _WORDS), ("msg-3", "Book a table")):
+                await adapter.dispatch_message(
+                    _message(message_id, words, from_live=True, has_access=True)
+                )
+            shown = [
+                steering.text
+                for _, content in gateway.steers
+                if (
+                    steering := hermes_persistence.steering_from_content(
+                        content, "conv-1", marked=False
+                    )
+                )
+            ]
+            await adapter.disconnect()
+            return shown
+
+        assert asyncio.run(_exercise()) == [_WORDS, "Book a table"]
+        assert gateway.steered_texts == [
+            _with_note(f"{screen_notes.CONTROL_AVAILABLE}\n{_WORDS}"),
+            _with_note("Book a table"),
+        ]
 
     def test_should_pass_on_two_requests_in_a_row(
         self, monkeypatch: pytest.MonkeyPatch
