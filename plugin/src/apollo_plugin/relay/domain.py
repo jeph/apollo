@@ -134,6 +134,10 @@ class AppConnectSignal:
     challenge_id: str | None = None
 
 
+class SessionAdmissionUnavailableError(Exception):
+    pass
+
+
 class SessionRejection(enum.StrEnum):
     UNAUTHORIZED = "unauthorized"
     BUSY = "busy"
@@ -381,7 +385,11 @@ class RelayClient:
     ) -> None:
         data_channel: DataChannel | None = None
         try:
-            session = self._admit_session(signal)
+            try:
+                session = self._admit_session(signal)
+            except SessionAdmissionUnavailableError:
+                await control.reject_session(signal.session_id, SessionRejection.BUSY)
+                return
             if session is None:
                 await control.reject_session(
                     signal.session_id, SessionRejection.UNAUTHORIZED

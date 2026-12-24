@@ -10,6 +10,7 @@ const defaultRelayConnectTimeout = Duration(seconds: 10);
 const waitingConnectionCheckInterval = Duration(seconds: 10);
 const quietConnectionCheckInterval = Duration(seconds: 30);
 
+const relayCloseCodeAppRefused = 4403;
 const relayCloseCodePluginOffline = 4404;
 const relayCloseCodePluginConnectTimeout = 4408;
 const relayCloseCodeTooManyPendingSessions = 4413;

@@ -93,11 +93,9 @@ final class PairingService {
       );
     } on PairingUnavailableException {
       return const PairingCodeExpired();
-    } on NoiseHandshakeFailedException {
+    } on UnauthorizedRpcException {
       return const PairingCodeExpired();
-    } on NoiseAuthenticationException {
-      return const PairingCodeExpired();
-    } on RpcTransportException catch (error) {
+    } on NoiseSessionException catch (error) {
       return PairingConnectionFailed(error.message);
     } on ApolloRpcException catch (error) {
       return PairingConnectionFailed(error.message);

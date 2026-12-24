@@ -192,7 +192,7 @@ final class ChatService {
   bool _backgroundSuspended = false;
   ChatTimerHandle? _backgroundDisconnectTimer;
   Future<void>? _backgroundDisconnectFuture;
-  bool _authenticationFailed = false;
+  String? _refusedDeviceId;
   Future<void>? _pendingEventQueue;
   Future<void>? _backgroundSyncFuture;
   Future<void>? _outboxFlushFuture;
@@ -473,6 +473,8 @@ final class ChatService {
   Stream<ChatConnectionSnapshot> watchConnectionSnapshot() =>
       _connectionSnapshotController.stream;
 
+  String? get refusedDeviceId => _refusedDeviceId;
+
   ChatConnectionSnapshot get connectionSnapshot => _connectionSnapshot;
 
   Stream<ChatGatewayConnectionState> get connectionStates =>
@@ -507,7 +509,7 @@ final class ChatService {
     _cancelBackgroundDisconnectTimer();
     _cancelReconnectTimer();
     _reconnectAttempt = 0;
-    _authenticationFailed = false;
+    _refusedDeviceId = null;
     final previous = _connectTask;
     if (previous != null) await previous;
     if (_isTargetStale(target)) return;
@@ -614,7 +616,7 @@ final class ChatService {
   Future<void> reconnectNow() async {
     final target = _activeTarget;
     if (target == null ||
-        _authenticationFailed ||
+        _refusedDeviceId != null ||
         _sessionReady ||
         _connectTask != null) {
       return;
@@ -640,7 +642,7 @@ final class ChatService {
     final target = _activeTarget;
     if (target == null ||
         previous == network ||
-        _authenticationFailed ||
+        _refusedDeviceId != null ||
         _sessionReady ||
         _backgroundSuspended ||
         (network == ChatNetwork.unknown && previous != ChatNetwork.offline)) {
@@ -1284,7 +1286,7 @@ final class ChatService {
   ) {
     return _connectTask ??= _runConnect(target, trigger).whenComplete(() {
       _connectTask = null;
-      if (_isTargetStale(target) || _authenticationFailed || _sessionReady) {
+      if (_isTargetStale(target) || _refusedDeviceId != null || _sessionReady) {
         return;
       }
       _scheduleRecovery(target, networkChanged: _networkChangedDuringConnect);
@@ -1332,7 +1334,7 @@ final class ChatService {
       _markUnreachable(reason: error.reason, detail: error.message);
     } on ChatUnauthorizedException catch (error) {
       if (_isTargetStale(target)) return;
-      _authenticationFailed = true;
+      _refusedDeviceId = target.deviceId;
       _cancelReconnectTimer();
       _markUnreachable(
         reason: ChatUnreachableReason.hermes,
@@ -1449,7 +1451,7 @@ final class ChatService {
   void _scheduleOutboxRetry(int attempt) {
     if (_activeTarget == null ||
         _backgroundSuspended ||
-        _authenticationFailed) {
+        _refusedDeviceId != null) {
       return;
     }
     _cancelOutboxRetry();
@@ -1832,7 +1834,7 @@ final class ChatService {
   void _handleConnectionStateChanged(ChatGatewayConnectionState state) {
     if (state == ChatGatewayConnectionState.connected) {
       if (_connectTask != null) return;
-      _authenticationFailed = false;
+      _refusedDeviceId = null;
       _reconnectAttempt = 0;
       _cancelReconnectTimer();
       _setConnectionSnapshot(const ChatConnectionSnapshot.connected());
@@ -1850,7 +1852,7 @@ final class ChatService {
     final target = _activeTarget;
     if (target == null ||
         !wasConnected ||
-        _authenticationFailed ||
+        _refusedDeviceId != null ||
         _backgroundSuspended) {
       return;
     }
@@ -1895,7 +1897,7 @@ final class ChatService {
   void _scheduleReconnectIfNeeded() {
     final target = _activeTarget;
     if (target == null ||
-        _authenticationFailed ||
+        _refusedDeviceId != null ||
         _connectTask != null ||
         _reconnectTimer != null) {
       return;
@@ -1932,7 +1934,7 @@ final class ChatService {
     timer = _delayScheduler.schedule(delay, () {
       if (!identical(timer, _reconnectTimer)) return;
       _reconnectTimer = null;
-      if (_isTargetStale(target) || _authenticationFailed) return;
+      if (_isTargetStale(target) || _refusedDeviceId != null) return;
       unawaited(_attemptConnect(target, _ConnectTrigger.automatic));
     });
     _reconnectTimer = timer;

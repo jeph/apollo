@@ -11,7 +11,6 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
-import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
@@ -236,6 +235,16 @@ void main() {
       expect(platform.appOpenings, 2);
     });
 
+    test('should ignore a refusal meant for an earlier pairing', () {
+      final controller = PairingController(
+        initialState: PairingReady(buildTestPairedGateway(deviceId: 'new')),
+        service: buildTestPairingService(),
+      )..markRevoked(deviceId: 'old');
+      addTearDown(controller.dispose);
+
+      expect(controller.state, isA<PairingReady>());
+    });
+
     group('Desktop pairing', () {
       testWidgets(
         'should keep one masked code focused across the split and pair '
@@ -412,23 +421,28 @@ void main() {
       );
 
       testWidgets(
-        'should return to code entry when chat authentication fails and '
-        'Hermes confirms revocation',
+        'should return to code entry when Hermes refuses this phone, even if '
+        'an earlier check found Hermes offline',
         (tester) async {
           chatStack.gatewayClient.connectError =
-              const ChatUnauthorizedException('revoked');
-          final gateway = buildTestPairedGateway();
+              const ChatGatewayUnavailableException('offline');
           final controller = PairingController(
-            initialState: PairingReady(gateway),
+            initialState: PairingReady(buildTestPairedGateway()),
             service: buildTestPairingService(
               connector: StubPairingGatewayConnector(
-                onVerify: (_) async => const GatewayRevoked(),
+                onVerify: (_) async => const GatewayUnreachable('offline'),
               ),
             ),
           );
           await tester.pumpWidget(
             _buildApp(pairingController: controller, chatStack: chatStack),
           );
+          await settleLiveStreams(tester);
+          expect(find.textContaining('no longer paired'), findsNothing);
+
+          chatStack.gatewayClient.connectError =
+              const ChatUnauthorizedException('revoked');
+          chatStack.delayScheduler.fireNext();
           await settleLiveStreams(tester);
 
           expect(find.textContaining('no longer paired'), findsOneWidget);
@@ -587,9 +601,8 @@ void main() {
       (tester) async {
         final service = buildTestPairingService(
           connector: StubPairingGatewayConnector(
-            onPair: (_, _) => Future.error(
-              const NoiseHandshakeFailedException('handshake refused'),
-            ),
+            onPair: (_, _) =>
+                Future.error(const UnauthorizedRpcException('refused')),
           ),
         );
         final controller = PairingController(service: service);

@@ -55,11 +55,9 @@ final class RpcPairingGatewayConnector implements PairingGatewayConnector {
           pluginMaxProtocolVersion: error.maxProtocolVersion,
         ),
       );
-    } on NoiseHandshakeFailedException {
+    } on UnauthorizedRpcException {
       return const GatewayRevoked();
-    } on NoiseAuthenticationException {
-      return const GatewayRevoked();
-    } on RpcTransportException catch (error) {
+    } on NoiseSessionException catch (error) {
       return GatewayUnreachable(error.message);
     } on ApolloRpcException catch (error) {
       return GatewayUnreachable(error.message);

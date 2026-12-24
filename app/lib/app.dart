@@ -134,8 +134,12 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
       _checkedDisconnection = false;
       return;
     }
+    if (_erasing) return;
+    if (widget.chatController.refusedDeviceId case final deviceId?) {
+      widget.pairingController.markRevoked(deviceId: deviceId);
+      return;
+    }
     if (_checkedDisconnection ||
-        _erasing ||
         connection.detail == null ||
         connection.unreachableReason != ChatUnreachableReason.hermes) {
       return;

@@ -188,6 +188,13 @@ final class PairingController extends ChangeNotifier {
     _setState(PairingReady(current.gateway));
   }
 
+  void markRevoked({required String deviceId}) {
+    if (_state case PairingReady(:final gateway)
+        when gateway.deviceId == deviceId) {
+      _setState(PairingRevoked(gateway));
+    }
+  }
+
   Future<void> recheckConnection() async {
     if (_state case PairingVersionMismatchState(
       pairedGateway: final gateway?,

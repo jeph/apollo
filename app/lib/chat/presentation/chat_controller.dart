@@ -445,6 +445,8 @@ final class ChatController extends ChangeNotifier {
 
   List<ChatTimelineEntry> get activeTimeline => _activeTimeline;
 
+  String? get refusedDeviceId => _service.refusedDeviceId;
+
   ChatConnectionSnapshot get connectionSnapshot => _connectionSnapshot;
 
   /// Is already false when a lost connection takes the active turns away, which

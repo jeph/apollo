@@ -83,9 +83,9 @@ class NoiseRpcSessionHandler:
     ) -> relay_domain.DataSession | None:
         try:
             auth = self._resolve_auth(signal)
-        except credentials_domain.CorruptedSecretsStoreError:
+        except credentials_domain.CorruptedSecretsStoreError as exc:
             _LOGGER.warning("refusing connection because credentials are unavailable")
-            return None
+            raise relay_domain.SessionAdmissionUnavailableError from exc
         if auth is None:
             _LOGGER.warning("refusing connection without recognized credentials")
             return None

@@ -44,15 +44,14 @@ void main() {
     });
 
     test(
-      'should return PairingCodeExpired when Noise handshake is refused',
+      'should return PairingCodeExpired when Hermes refuses the code',
       () async {
         final repo = MemoryGatewayCredentialRepository();
         final service = buildTestPairingService(
           repository: repo,
           connector: StubPairingGatewayConnector(
-            onPair: (_, _) => Future.error(
-              const NoiseHandshakeFailedException('handshake closed'),
-            ),
+            onPair: (_, _) =>
+                Future.error(const UnauthorizedRpcException('refused')),
           ),
         );
         final rawCode = await buildValidPairingCodeUri();
@@ -111,6 +110,25 @@ void main() {
         expect(mismatch.pluginMinProtocolVersion, equals(3));
         expect(mismatch.pluginMaxProtocolVersion, equals(4));
         expect(repo.stored, isNull);
+      },
+    );
+
+    test(
+      'should not blame the code when the handshake is interrupted',
+      () async {
+        final service = buildTestPairingService(
+          connector: StubPairingGatewayConnector(
+            onPair: (_, _) => Future.error(
+              const NoiseHandshakeFailedException('connection dropped'),
+            ),
+          ),
+        );
+
+        final result = await service.pairWithCode(
+          await buildValidPairingCodeUri(),
+        );
+
+        expect(result, isA<PairingConnectionFailed>());
       },
     );
 

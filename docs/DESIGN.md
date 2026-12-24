@@ -618,7 +618,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 | Hermes could not finish a turn | Hermes sends its own failure text as an ordinary message. The plugin learns the turn failed from Hermes's `api_request_error` hook | Hermes's text, and a "Try again" button that sends `/retry` |
 | A usage limit stopped the turn | The same; Hermes may also offer other models | Hermes's text, and its offer as a menu |
 | The pairing code is spent or too old | The pairing handshake is refused | "This code has expired", with a button to scan a new one |
-| The phone was revoked | The handshake with the phone's own secret is refused | "This phone is no longer paired": pair again, or erase its conversations |
+| The phone was revoked | The plugin refuses the phone's device ID and the relay closes with code 4403. A dropped or damaged handshake never counts as revoked | "This phone is no longer paired": pair again, or erase its conversations |
 | The app and the plugin do not match | `hello` carries each side's protocol version | "Update Apollo to keep talking" |
 
 - The app cannot tell a revoked phone from a plugin that lost its pairing data. Both need pairing again.

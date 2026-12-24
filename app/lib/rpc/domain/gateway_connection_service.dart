@@ -72,6 +72,9 @@ final class GatewayConnectionService {
     } on Object {
       final closeCode = transport.closeCode;
       await transport.close();
+      if (closeCode == relayCloseCodeAppRefused) {
+        throw const UnauthorizedRpcException('Hermes refused this phone');
+      }
       if (isHermesUnavailableRelayCloseCode(closeCode)) {
         throw RpcTransportException(
           'Hermes gateway is currently unavailable (close code $closeCode)',

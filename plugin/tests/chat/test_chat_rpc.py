@@ -1272,6 +1272,19 @@ class TestChatRpcOverNoise:
 
         asyncio.run(run())
 
+    def test_should_not_call_a_phone_revoked_while_credentials_are_unreadable(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        harness = _build_rpc_harness(tmp_path)
+        (tmp_path / "secrets.json").write_text("{", encoding="utf-8")
+
+        with pytest.raises(relay_domain.SessionAdmissionUnavailableError):
+            harness.handler.admit(
+                relay_domain.AppConnectSignal(
+                    "opening", harness.keypair.mailbox_id, "phone-a"
+                )
+            )
+
     def test_should_refuse_a_handshake_when_revoked_while_waiting_for_the_device(
         self, tmp_path: pathlib.Path
     ) -> None:

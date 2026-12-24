@@ -1194,8 +1194,15 @@ class TestRelayClient:
 
         asyncio.run(run())
 
-    def test_should_reject_an_unauthorized_app_without_opening_a_data_channel(
-        self,
+    @pytest.mark.parametrize(
+        ("credentials_readable", "rejection"),
+        [
+            (True, domain.SessionRejection.UNAUTHORIZED),
+            (False, domain.SessionRejection.BUSY),
+        ],
+    )
+    def test_should_only_call_an_app_unauthorized_when_credentials_are_readable(
+        self, *, credentials_readable: bool, rejection: domain.SessionRejection
     ) -> None:
         async def run() -> None:
             admitted = asyncio.Event()
@@ -1205,7 +1212,11 @@ class TestRelayClient:
                 admitted.set()
 
             def admit(signal: domain.AppConnectSignal) -> domain.DataSession | None:
-                return serve if signal.device_id == "paired-phone" else None
+                if signal.device_id == "paired-phone":
+                    return serve
+                if credentials_readable:
+                    return None
+                raise domain.SessionAdmissionUnavailableError
 
             control = FakeControlChannel(
                 [domain.AppConnectSignal("stranger", "mail", challenge_id="guess")]
@@ -1233,9 +1244,7 @@ class TestRelayClient:
                         domain.AppConnectSignal("phone", "mail", "paired-phone")
                     )
                     await admitted.wait()
-                assert control.rejections == [
-                    ("stranger", domain.SessionRejection.UNAUTHORIZED)
-                ]
+                assert control.rejections == [("stranger", rejection)]
                 assert transport.data_connections == ["phone"]
             finally:
                 await client.stop()

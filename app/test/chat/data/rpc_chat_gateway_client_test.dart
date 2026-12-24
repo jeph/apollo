@@ -103,6 +103,28 @@ void main() {
       );
     });
 
+    test('should tell a refused phone apart from an unreachable one', () async {
+      final keys = await generateX25519KeyPair();
+      final client = RpcChatGatewayClient(
+        connectionService: GatewayConnectionService(
+          connector: _FakeConnector((_) async {
+            final (clientChannel, serverChannel) = makeChannelPair();
+            clientChannel.closeCode = relayCloseCodeAppRefused;
+            await serverChannel.close();
+            return clientChannel;
+          }),
+          cipherFactory: CryptographyNoiseCipherFactory(),
+          compressor: const ZlibMessageCompressor(),
+          rpcClientFactory: const JsonRpcClientFactory(),
+        ),
+      );
+
+      await expectLater(
+        client.connect(_buildGatewayTarget(keys.publicKey)),
+        throwsA(isA<ChatUnauthorizedException>()),
+      );
+    });
+
     test(
       'should classify relay plugin-offline close codes as Hermes unreachable',
       () async {
