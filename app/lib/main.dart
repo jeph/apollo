@@ -358,8 +358,11 @@ Future<void> main() async {
       openPdf: files.openPdf,
       download: chatController.downloadAttachment,
       videos: VideoFiles(
-        open: (file, progress) =>
-            attachmentStore.video(file, gatewayClient.downloadTo, progress),
+        open: (file, progress) => attachmentStore.video(
+          file,
+          gatewayClient.downloadAttachment,
+          progress,
+        ),
         save: files.saveVideo,
         poster: attachmentStore.poster,
         remember: attachmentStore.rememberPoster,

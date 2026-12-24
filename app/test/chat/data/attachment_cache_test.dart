@@ -98,12 +98,12 @@ void main() {
       () async {
         var downloads = 0;
         final cache = AttachmentCache(
-          download: (file) async {
+          download: (_, {required offset, required write}) async {
             downloads++;
             if (downloads == 1) {
               throw const ChatGatewayUnavailableException('Offline');
             }
-            return image;
+            await write(image);
           },
         );
         await Future.wait([
@@ -206,7 +206,11 @@ void main() {
       () async {
         final disk = store();
         final progress = <double>[];
-        final video = await disk.video(_clip, (file, write) async {
+        final video = await disk.video(_clip, (
+          _, {
+          required offset,
+          required write,
+        }) async {
           await write(Uint8List.fromList([0]));
           await write(Uint8List.fromList([255, 128]));
         }, progress.add);
@@ -214,48 +218,181 @@ void main() {
         expect(await video.readAsBytes(), image);
         final cached = await store().video(
           _clip,
-          (_, _) => throw StateError('Offline'),
+          (_, {required offset, required write}) => throw StateError('Offline'),
           progress.add,
         );
         expect(await cached.readAsBytes(), image);
       },
     );
 
+    test('should reject a transfer after unpairing', () async {
+      final disk = store();
+      final started = Completer<void>();
+      final resume = Completer<void>();
+      final transfer = disk.video(_clip, (
+        _, {
+        required offset,
+        required write,
+      }) async {
+        await write(Uint8List.fromList([1]));
+        started.complete();
+        await resume.future;
+        await write(Uint8List.fromList([2, 3]));
+      }, (_) {});
+      await started.future;
+      await disk.clear();
+      final current = await disk.video(
+        _clip,
+        (_, {required offset, required write}) => write(image),
+        (_) {},
+      );
+      resume.complete();
+      await expectLater(
+        transfer,
+        throwsA(isA<ChatAttachmentUnavailableException>()),
+      );
+      expect(await current.readAsBytes(), image);
+    });
+
+    AttachmentDownload interruptedAfter(List<int> bytes) =>
+        (_, {required offset, required write}) async {
+          await write(Uint8List.fromList(bytes));
+          throw const ChatGatewayUnavailableException('Dropped');
+        };
+
+    AttachmentDownload finishingWith(List<int> bytes, List<int> offsets) =>
+        (_, {required offset, required write}) async {
+          offsets.add(offset);
+          await write(Uint8List.fromList(bytes));
+        };
+
+    test('should continue a file where it stopped before a restart', () async {
+      final offsets = <int>[];
+      await expectLater(
+        store().load(_photo, interruptedAfter([0, 255])),
+        offline,
+      );
+
+      final resumed = await store().load(_photo, finishingWith([128], offsets));
+
+      expect(offsets, [2]);
+      expect(resumed, image);
+      gateway.downloads.clear();
+      expect(await open().load(_photo), image);
+    });
+
+    test('should continue a video where it stopped before a restart', () async {
+      final offsets = <int>[];
+      final progress = <double>[];
+      await expectLater(
+        store().video(_clip, interruptedAfter([0, 255]), (_) {}),
+        offline,
+      );
+
+      final resumed = await store().video(
+        _clip,
+        finishingWith([128], offsets),
+        progress.add,
+      );
+
+      expect(offsets, [2]);
+      expect(progress, [2 / 3, 1]);
+      expect(await resumed.readAsBytes(), image);
+    });
+
+    test('should drop the partial file once Hermes deleted it', () async {
+      final offsets = <int>[];
+      await expectLater(
+        store().load(_photo, interruptedAfter([0, 255])),
+        offline,
+      );
+      await expectLater(
+        store().load(
+          _photo,
+          (_, {required offset, required write}) =>
+              throw const ChatAttachmentUnavailableException('Deleted'),
+        ),
+        throwsA(isA<ChatAttachmentUnavailableException>()),
+      );
+
+      await store().load(_photo, finishingWith(image, offsets));
+
+      expect(offsets, [0]);
+    });
+
+    test('should evict an abandoned partial file to make room', () async {
+      final offsets = <int>[];
+      await expectLater(
+        store().load(_photo, interruptedAfter([0, 255])),
+        offline,
+      );
+      final cache = open();
+      await cache.load(_note);
+      await cache.load(_memo);
+
+      await store().load(_photo, finishingWith(image, offsets));
+
+      expect(offsets, [0]);
+    });
+
+    test('should never evict a file while it downloads', () async {
+      final disk = store();
+      final started = Completer<void>();
+      final resume = Completer<void>();
+      final transfer = disk.load(_photo, (
+        _, {
+        required offset,
+        required write,
+      }) async {
+        await write(Uint8List.fromList([0, 255]));
+        started.complete();
+        await resume.future;
+        await write(Uint8List.fromList([128]));
+      });
+      await started.future;
+      await disk.load(_note, gateway.downloadAttachment);
+      await disk.load(_memo, gateway.downloadAttachment);
+      resume.complete();
+
+      expect(await transfer, image);
+      gateway.downloads.clear();
+      expect(await open().load(_photo), image);
+    });
+
     test(
-      'should discard partial videos and reject a transfer after unpairing',
+      'should start over in memory when the system reclaims a partial file',
       () async {
-        final disk = store();
-        final started = Completer<void>();
-        final resume = Completer<void>();
-        final transfer = disk.video(_clip, (_, write) async {
-          await write(Uint8List.fromList([1]));
-          started.complete();
-          await resume.future;
-          await write(Uint8List.fromList([2, 3]));
-        }, (_) {});
-        await started.future;
-        await disk.clear();
-        final current = await disk.video(
-          _clip,
-          (_, write) => write(image),
-          (_) {},
+        final offsets = <int>[];
+        final cache = AttachmentCache(
+          store: store(),
+          download: (_, {required offset, required write}) async {
+            offsets.add(offset);
+            await write(Uint8List.sublistView(image, offset, 2));
+            if (offsets.length == 1) {
+              final files = await root.list(recursive: true).toList();
+              await files.whereType<File>().single.delete();
+            }
+            await write(Uint8List.sublistView(image, 2));
+          },
         );
-        resume.complete();
-        await expectLater(
-          transfer,
-          throwsA(isA<ChatAttachmentUnavailableException>()),
-        );
-        expect(await current.readAsBytes(), image);
+
+        expect(await cache.load(_photo), image);
+        expect(offsets, [0, 0]);
       },
     );
 
     test('should share video progress between save and preview', () async {
       final disk = store();
       final progress = <double>[];
-      final first = disk.video(_clip, (_, write) => write(image), (_) {});
+      final first = disk.video(
+        _clip,
+        (_, {required offset, required write}) => write(image),
+        (_) {},
+      );
       final second = disk.video(
         _clip,
-        (_, _) => throw StateError('Already downloading'),
+        (_, {required offset, required write}) =>
+            throw StateError('Already downloading'),
         progress.add,
       );
       expect(await second, await first);
@@ -287,10 +424,10 @@ void main() {
         final replacement = Uint8List.fromList([1, 2, 3]);
         final cache = AttachmentCache(
           store: store(),
-          download: (_) async {
-            if (started.isCompleted) return replacement;
+          download: (_, {required offset, required write}) async {
+            if (started.isCompleted) return await write(replacement);
             started.complete();
-            return await pending.future;
+            await write(await pending.future);
           },
         );
         final old = cache.load(_photo);

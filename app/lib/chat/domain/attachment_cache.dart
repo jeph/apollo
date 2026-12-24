@@ -4,10 +4,15 @@ import 'dart:typed_data';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 
+typedef AttachmentDownload = Future<void> Function(
+  ChatAttachment file, {
+  required int offset,
+  required Future<void> Function(Uint8List) write,
+});
+
 abstract interface class AttachmentStore {
-  Future<Uint8List?> read(ChatAttachment file);
+  Future<Uint8List?> load(ChatAttachment file, AttachmentDownload download);
   Future<void> touch(ChatAttachment file);
-  Future<void> write(ChatAttachment file, Uint8List bytes);
   Future<void> clear();
 }
 
@@ -20,7 +25,7 @@ final class AttachmentCache {
     this._memoryLimit = 32 * 1024 * 1024,
   });
 
-  final Future<Uint8List> Function(ChatAttachment) _download;
+  final AttachmentDownload _download;
   final AttachmentStore? _store;
   final int _memoryLimit;
   final _memory = <String, Uint8List>{};
@@ -52,17 +57,11 @@ final class AttachmentCache {
     ChatAttachment file,
     _PendingDownloads pending,
   ) async {
-    final stored = await _store?.read(file);
+    final stored = await _store?.load(file, _download);
     _checkCurrent(pending);
-    final bytes = (stored ?? await _download(file)).asUnmodifiableView();
+    final bytes = (stored ?? await _downloadToMemory(file))
+        .asUnmodifiableView();
     _checkCurrent(pending);
-    if (bytes.length != file.sizeBytes) {
-      throw const ChatAttachmentUnavailableException('Incomplete attachment.');
-    }
-    if (stored == null) {
-      await _store?.write(file, bytes);
-      _checkCurrent(pending);
-    }
     if (bytes.length > _memoryLimit) return bytes;
     _memoryBytes -= _memory.remove(file.id)?.length ?? 0;
     while (_memoryBytes + bytes.length > _memoryLimit) {
@@ -70,6 +69,23 @@ final class AttachmentCache {
     }
     _memory[file.id] = bytes;
     _memoryBytes += bytes.length;
+    return bytes;
+  }
+
+  Future<Uint8List> _downloadToMemory(ChatAttachment file) async {
+    final bytes = Uint8List(file.sizeBytes);
+    var received = 0;
+    await _download(
+      file,
+      offset: 0,
+      write: (chunk) async {
+        bytes.setAll(received, chunk);
+        received += chunk.length;
+      },
+    );
+    if (received != file.sizeBytes) {
+      throw const ChatAttachmentUnavailableException('Incomplete attachment.');
+    }
     return bytes;
   }
 

@@ -223,22 +223,23 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
 
   @override
   Future<void> downloadAttachment(
-    ChatAttachment attachment,
-    Future<void> Function(Uint8List) write,
-  ) async {
+    ChatAttachment attachment, {
+    required int offset,
+    required Future<void> Function(Uint8List) write,
+  }) async {
     if (!attachment.isValid) {
       throw const InvalidRpcParamsException('Invalid attachment.');
     }
     final inFlight = Queue<Future<Uint8List>>();
     for (
-      var offset = 0;
-      offset < attachment.sizeBytes;
-      offset += rpcAttachmentChunkBytes
+      var next = offset;
+      next < attachment.sizeBytes;
+      next += rpcAttachmentChunkBytes
     ) {
       if (inFlight.length == maxInFlightAttachmentChunks) {
         await write(await inFlight.removeFirst());
       }
-      inFlight.add(_downloadChunk(attachment, offset)..ignore());
+      inFlight.add(_downloadChunk(attachment, next)..ignore());
     }
     while (inFlight.isNotEmpty) {
       await write(await inFlight.removeFirst());

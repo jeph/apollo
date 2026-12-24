@@ -39,9 +39,10 @@ abstract interface class ApolloRpcClient {
   });
 
   Future<void> downloadAttachment(
-    ChatAttachment attachment,
-    Future<void> Function(Uint8List) write,
-  );
+    ChatAttachment attachment, {
+    required int offset,
+    required Future<void> Function(Uint8List) write,
+  });
 
   Future<void> readInbox({required int throughId});
 

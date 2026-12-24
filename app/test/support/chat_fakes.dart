@@ -450,13 +450,17 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   @override
-  Future<Uint8List> downloadAttachment(ChatAttachment attachment) async {
+  Future<void> downloadAttachment(
+    ChatAttachment attachment, {
+    required int offset,
+    required Future<void> Function(Uint8List) write,
+  }) async {
     if (downloadError case final error?) throw error;
     final bytes = downloads[attachment.id];
     if (bytes == null) {
       throw const ChatGatewayUnavailableException('Attachment unavailable');
     }
-    return bytes;
+    await write(Uint8List.sublistView(bytes, offset));
   }
 
   @override

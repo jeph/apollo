@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -159,28 +160,63 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   );
 
   @override
-  Future<Uint8List> downloadAttachment(ChatAttachment attachment) async {
-    late Uint8List bytes;
-    var offset = 0;
-    await downloadTo(attachment, (chunk) async {
-      if (chunk.length == attachment.sizeBytes) {
-        bytes = chunk;
-        return;
+  Future<void> downloadAttachment(
+    ChatAttachment attachment, {
+    required int offset,
+    required Future<void> Function(Uint8List) write,
+  }) async {
+    var received = offset;
+    var stalledAttempts = 0;
+    while (true) {
+      final resumedAt = received;
+      ConnectedGateway? attempted;
+      try {
+        return await _downloadOverSession(
+          attachment,
+          offset: received,
+          onSession: (session) => attempted = session,
+          write: (bytes) async {
+            await write(bytes);
+            received += bytes.length;
+          },
+        );
+      } on ChatGatewayUnavailableException {
+        if (attempted != null) {
+          stalledAttempts = received > resumedAt ? 0 : stalledAttempts + 1;
+          final hermesRefused = identical(attempted, _session);
+          if (hermesRefused || stalledAttempts == maxStalledDownloadAttempts) {
+            rethrow;
+          }
+        }
+        await _untilConnected();
       }
-      if (offset == 0) bytes = Uint8List(attachment.sizeBytes);
-      bytes.setAll(offset, chunk);
-      offset += chunk.length;
-    });
-    return bytes;
+    }
   }
 
-  Future<void> downloadTo(
-    ChatAttachment attachment,
-    Future<void> Function(Uint8List) write,
-  ) {
+  Future<void> _untilConnected() async {
+    if (_connectionState == ChatGatewayConnectionState.connected) return;
+    await connectionStates.firstWhere(
+      (state) => state == ChatGatewayConnectionState.connected,
+      orElse: () => throw const ChatGatewayUnavailableException(
+        'Not connected to Hermes',
+      ),
+    );
+  }
+
+  Future<void> _downloadOverSession(
+    ChatAttachment attachment, {
+    required int offset,
+    required void Function(ConnectedGateway) onSession,
+    required Future<void> Function(Uint8List) write,
+  }) {
     return _runSessionCall((session) async {
+      onSession(session);
       try {
-        await session.client.downloadAttachment(attachment, write);
+        await session.client.downloadAttachment(
+          attachment,
+          offset: offset,
+          write: write,
+        );
       } on NotFoundRpcException {
         throw const ChatAttachmentUnavailableException('Attachment not found.');
       } on InvalidRpcParamsException {
@@ -431,16 +467,16 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     } on GatewayUnavailableRpcException catch (error) {
       throw ChatGatewayUnavailableException(error.message);
     } on RpcTransportException catch (error) {
-      await _closeActiveSession();
+      await _closeSession(session);
       throw ChatGatewayUnavailableException(
         error.message,
         reason: _classifyTransportUnreachableReason(error),
       );
     } on ApolloRpcException catch (error) {
-      await _closeActiveSession();
+      await _closeSession(session);
       throw ChatGatewayUnavailableException(error.message);
     } on NoiseSessionException catch (error) {
-      await _closeActiveSession();
+      await _closeSession(session);
       throw ChatGatewayUnavailableException(error.message);
     }
   }
@@ -501,8 +537,8 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       _pushChannel = _RpcPushChannel(session);
       _sessionEventsSub = session.client.events.listen(
         _forwardServerEvent,
-        onDone: () => unawaited(_handleSessionClosed(session)),
-        onError: (_) => unawaited(_handleSessionClosed(session)),
+        onDone: () => unawaited(_closeSession(session)),
+        onError: (_) => unawaited(_closeSession(session)),
       );
       if (_conversationId != null ||
           _previews.isNotEmpty ||
@@ -1025,7 +1061,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     };
   }
 
-  Future<void> _handleSessionClosed(ConnectedGateway closed) async {
+  Future<void> _closeSession(ConnectedGateway closed) async {
     if (!identical(_session, closed)) {
       return;
     }
@@ -1033,16 +1069,16 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   Future<void> _closeActiveSession() async {
-    _pushChannel = null;
-    await _sessionEventsSub?.cancel();
-    _sessionEventsSub = null;
-
     final session = _session;
+    final eventsCancelled = _sessionEventsSub?.cancel();
+    _pushChannel = null;
     _session = null;
+    _sessionEventsSub = null;
+    _setConnectionState(ChatGatewayConnectionState.disconnected);
+    await eventsCancelled;
     if (session != null) {
       await _ignoreCloseErrors(session.close());
     }
-    _setConnectionState(ChatGatewayConnectionState.disconnected);
   }
 
   void _setConnectionState(ChatGatewayConnectionState next) {

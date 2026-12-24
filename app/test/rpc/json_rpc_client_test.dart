@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -121,9 +122,28 @@ Map<String, Object> _hello(json_rpc_2.Parameters _) => const {
   'max_protocol_version': apolloProtocolVersion,
 };
 
-Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
-  void Function(json_rpc_2.Peer peer) registerHandlers,
-) async {
+Future<Uint8List> _download(
+  RpcChatGatewayClient client,
+  ChatAttachment file, {
+  int offset = 0,
+}) async {
+  final bytes = BytesBuilder();
+  await client.downloadAttachment(
+    file,
+    offset: offset,
+    write: (chunk) async => bytes.add(chunk),
+  );
+  return bytes.takeBytes();
+}
+
+Future<
+  ({
+    RpcChatGatewayClient client,
+    json_rpc_2.Peer peer,
+    Future<void> Function() reconnect,
+  })
+>
+_connectChat(void Function(json_rpc_2.Peer peer) registerHandlers) async {
   final keyPair = await generateX25519KeyPair();
   final psk = Uint8List(32);
   final servers = <Future<({json_rpc_2.Peer peer, Future<void> done})>>[];
@@ -146,7 +166,7 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
       rpcClientFactory: const JsonRpcClientFactory(),
     ),
   );
-  await client.connect(
+  Future<void> connect() => client.connect(
     ChatGatewayTarget(
       relayUri: Uri.parse('ws://127.0.0.1:8080'),
       mailboxId: 'mbx-inbox',
@@ -155,6 +175,7 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
       pluginPublicKey: keyPair.publicKey,
     ),
   );
+  await connect();
   final server = await servers.first;
   addTearDown(() async {
     await client.disconnect();
@@ -162,7 +183,7 @@ Future<({RpcChatGatewayClient client, json_rpc_2.Peer peer})> _connectChat(
       await (await started).done;
     }
   });
-  return (client: client, peer: server.peer);
+  return (client: client, peer: server.peer, reconnect: connect);
 }
 
 void main() {
@@ -655,7 +676,8 @@ void main() {
         expect(page.messages, [incoming.withSteps(const [])]);
         expect(downloads, isEmpty);
         expect(
-          await gateway.client.downloadAttachment(
+          await _download(
+            gateway.client,
             page.messages.single.attachments.single,
           ),
           [0, 255, 128],
@@ -675,7 +697,7 @@ void main() {
           );
         });
         await expectLater(
-          gateway.client.downloadAttachment(file),
+          _download(gateway.client, file),
           throwsA(isA<ChatAttachmentUnavailableException>()),
         );
       });
@@ -722,7 +744,8 @@ void main() {
           ],
         );
         expect(uploads, [true]);
-        final retrieved = await gateway.client.downloadAttachment(
+        final retrieved = await _download(
+          gateway.client,
           receipt.attachments.single,
         );
         expect(retrieved, bytes);
@@ -778,7 +801,8 @@ void main() {
           ),
         ],
       );
-      final retrieved = await gateway.client.downloadAttachment(
+      final retrieved = await _download(
+        gateway.client,
         receipt.attachments.single,
       );
 
@@ -1002,7 +1026,8 @@ void main() {
           );
         });
 
-        final download = gateway.client.downloadAttachment(
+        final download = _download(
+          gateway.client,
           ChatAttachment(
             id: file.id,
             name: file.name,
@@ -1052,7 +1077,8 @@ void main() {
         });
 
         await expectLater(
-          gateway.client.downloadAttachment(
+          _download(
+            gateway.client,
             ChatAttachment(
               id: file.id,
               name: file.name,
@@ -1065,6 +1091,79 @@ void main() {
       },
     );
 
+    test('should continue a dropped download from the missing chunk', () async {
+      final bytes = Uint8List.fromList([
+        for (var i = 0; i < 3; i++)
+          ...Uint8List(rpcAttachmentChunkBytes)..first = i,
+        7,
+      ]);
+      final requested = <int>[];
+      var dropped = false;
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('get_attachment', (json_rpc_2.Parameters params) {
+          final offset = params['offset'].asInt;
+          requested.add(offset);
+          if (!dropped && offset == 2 * rpcAttachmentChunkBytes) {
+            dropped = true;
+            unawaited(peer.close());
+            return Completer<Map<String, Object?>>().future;
+          }
+          final end = (offset + rpcAttachmentChunkBytes).clamp(0, bytes.length);
+          return {
+            'data_base64': base64Encode(
+              Uint8List.sublistView(bytes, offset, end),
+            ),
+          };
+        });
+      });
+
+      final download = _download(
+        gateway.client,
+        ChatAttachment(
+          id: file.id,
+          name: file.name,
+          mimeType: file.mimeType,
+          sizeBytes: bytes.length,
+        ),
+      );
+      await _until(
+        () =>
+            gateway.client.connectionState ==
+            ChatGatewayConnectionState.disconnected,
+      );
+      final beforeReconnect = requested.length;
+      await gateway.reconnect();
+
+      expect(await download, bytes);
+      expect(requested.skip(beforeReconnect), isNot(contains(0)));
+    });
+
+    test('should give up when every new connection drops at once', () async {
+      var requests = 0;
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('get_attachment', (json_rpc_2.Parameters _) {
+          requests++;
+          unawaited(peer.close());
+          return Completer<Map<String, Object?>>().future;
+        });
+      });
+      var finished = false;
+      final download = expectLater(
+        _download(gateway.client, file).whenComplete(() => finished = true),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+      while (!finished) {
+        if (gateway.client.connectionState ==
+            ChatGatewayConnectionState.disconnected) {
+          await gateway.reconnect();
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+
+      await download;
+      expect(requests, maxStalledDownloadAttempts);
+    });
+
     test('should leave the gateway connected after a missing file', () async {
       final gateway = await _connectChat((peer) {
         peer.registerMethod('get_attachment', (json_rpc_2.Parameters _) {
@@ -1076,7 +1175,7 @@ void main() {
         });
       });
       await expectLater(
-        gateway.client.downloadAttachment(file),
+        _download(gateway.client, file),
         throwsA(isA<ChatAttachmentUnavailableException>()),
       );
       expect(

@@ -775,7 +775,11 @@ abstract interface class ChatGatewayClient {
     List<OutgoingAttachment> attachments = const [],
   });
 
-  Future<Uint8List> downloadAttachment(ChatAttachment attachment);
+  Future<void> downloadAttachment(
+    ChatAttachment attachment, {
+    required int offset,
+    required Future<void> Function(Uint8List) write,
+  });
 
   Future<void> readInbox({required int throughId});
 

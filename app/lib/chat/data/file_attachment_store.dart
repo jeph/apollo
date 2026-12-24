@@ -11,12 +11,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:path_provider/path_provider.dart'
     show MissingPlatformDirectoryException;
 
-typedef AttachmentDownload = Future<void> Function(
-  ChatAttachment file,
-  Future<void> Function(Uint8List) write,
-);
-
-typedef _VideoTransfer = ({
+typedef _Transfer = ({
   Future<File> result,
   List<void Function(double)> listeners,
 });
@@ -38,8 +33,8 @@ final class FileAttachmentStore implements AttachmentStore {
   bool _indexed = false;
   int _lastAccess = 0;
   var _generation = 0;
-  final _pending = <ChatAttachment, _VideoTransfer>{};
-  var _cleanedStaging = false;
+  final _transfers = <String, _Transfer>{};
+  final _writing = <String>{};
   final _posters = <ChatAttachment, Uint8List>{};
 
   Uint8List? poster(ChatAttachment file) => _posters[file];
@@ -70,15 +65,14 @@ final class FileAttachmentStore implements AttachmentStore {
   }
 
   @override
-  Future<Uint8List?> read(ChatAttachment file) async {
+  Future<Uint8List?> load(
+    ChatAttachment file,
+    AttachmentDownload download,
+  ) async {
+    if (file.sizeBytes > _diskLimit) return null;
     try {
-      return await _serialized((directory) async {
-        final entry = File.fromUri(directory.uri.resolve(file.id));
-        if (await entry.length() != file.sizeBytes) return null;
-        final bytes = await entry.readAsBytes();
-        await _touch(entry);
-        return bytes;
-      });
+      final entry = await _fetch(file, file.id, download, (_) {});
+      return await _serialized((_) => entry.readAsBytes());
     } on FileSystemException {
       return null;
     }
@@ -106,45 +100,6 @@ final class FileAttachmentStore implements AttachmentStore {
     }
   }
 
-  @override
-  Future<void> write(ChatAttachment file, Uint8List bytes) async {
-    if (bytes.length > _diskLimit) return;
-    try {
-      await _serialized((directory) async {
-        await directory.create(recursive: true);
-        final entry = File.fromUri(directory.uri.resolve(file.id));
-        final partial = File.fromUri(directory.uri.resolve('download.part'));
-        await partial.writeAsBytes(bytes);
-        await _publish(directory, entry, partial, bytes.length);
-      });
-    } on FileSystemException {
-      _indexed = false;
-    }
-  }
-
-  Future<void> _publish(
-    Directory directory,
-    File entry,
-    File partial,
-    int length,
-  ) async {
-    if (!_indexed) {
-      _sizes = await _index(directory);
-      _total = _sizes.values.fold(0, (sum, size) => sum + size);
-      _indexed = true;
-    }
-    try {
-      await _makeRoom(entry, length);
-      await partial.rename(entry.path);
-    } on FileSystemException {
-      _indexed = false;
-      rethrow;
-    }
-    _sizes[entry.path] = length;
-    _total += length;
-    await _touch(entry);
-  }
-
   Future<File> video(
     ChatAttachment file,
     AttachmentDownload download,
@@ -153,7 +108,21 @@ final class FileAttachmentStore implements AttachmentStore {
     if (!file.isValid || file.sizeBytes > _diskLimit) {
       throw const ChatAttachmentUnavailableException('Invalid video.');
     }
-    final transfer = _pending.putIfAbsent(file, () {
+    final extension =
+        file.mimeType == 'video/quicktime' ||
+            file.name.toLowerCase().endsWith('.mov')
+        ? 'mov'
+        : 'mp4';
+    return _fetch(file, '${file.id}.$extension', download, progress);
+  }
+
+  Future<File> _fetch(
+    ChatAttachment file,
+    String name,
+    AttachmentDownload download,
+    void Function(double) progress,
+  ) {
+    final transfer = _transfers.putIfAbsent(name, () {
       final generation = _generation;
       final listeners = <void Function(double)>[];
       void update(double value) {
@@ -162,93 +131,133 @@ final class FileAttachmentStore implements AttachmentStore {
         }
       }
 
-      final result = _video(file, download, update, generation).whenComplete(
-        () {
-          if (_generation == generation) _pending.remove(file);
-        },
-      );
+      final result = _transfer(file, name, download, update, generation)
+          .whenComplete(() {
+            if (_generation == generation) _transfers.remove(name);
+          });
       return (result: result, listeners: listeners);
     });
     transfer.listeners.add(progress);
     return transfer.result;
   }
 
-  Future<File> _video(
+  Future<File> _transfer(
     ChatAttachment file,
+    String name,
     AttachmentDownload download,
     void Function(double) progress,
     int generation,
   ) async {
-    final ext =
-        file.mimeType == 'video/quicktime' ||
-            file.name.toLowerCase().endsWith('.mov')
-        ? 'mov'
-        : 'mp4';
-    void checkGeneration() {
-      if (_generation != generation) {
-        throw const ChatAttachmentUnavailableException('Attachment cleared.');
-      }
-    }
-
-    final (target, staging) = await _serialized((directory) async {
-      checkGeneration();
+    final (target, partial) = await _serialized((directory) async {
+      _checkGeneration(generation);
       await directory.create(recursive: true);
-      if (!_cleanedStaging) {
-        await _discardStaging(directory);
-        _cleanedStaging = true;
+      final target = File.fromUri(directory.uri.resolve(name));
+      if (await _lengthOf(target) == file.sizeBytes) {
+        await _touch(target);
+        return (target, null);
       }
-      final target = File.fromUri(directory.uri.resolve('${file.id}.$ext'));
-      try {
-        if (await target.length() == file.sizeBytes) {
-          await _touch(target);
-          return (target, null);
-        }
-      } on PathNotFoundException {
-        // Cache miss.
-      }
-      return (target, await directory.createTemp('video-'));
+      final partial = File.fromUri(directory.uri.resolve('$name.part'));
+      await _reserve(directory, partial, file.sizeBytes);
+      return (target, partial);
     });
-    if (staging == null) return target;
-    final entry = File.fromUri(staging.uri.resolve('download.part'));
-    var received = 0;
+    if (partial == null) return target;
     try {
-      checkGeneration();
-      final writer = await entry.open(mode: FileMode.write);
-      try {
-        await download(file, (bytes) async {
-          checkGeneration();
-          await writer.writeFrom(bytes);
-          received += bytes.length;
-          progress(received / file.sizeBytes);
-        });
-      } finally {
-        await writer.close();
-      }
-      if (received != file.sizeBytes) {
-        throw const ChatAttachmentUnavailableException('Incomplete video.');
-      }
-      return await _serialized((directory) async {
-        checkGeneration();
-        await _publish(directory, target, entry, received);
+      await _receive(file, partial, download, progress, generation);
+      return await _serialized((_) async {
+        _checkGeneration(generation);
+        await _publish(target, partial, file.sizeBytes);
         return target;
       });
+    } on ChatAttachmentUnavailableException {
+      if (_generation == generation) await _discard(partial);
+      rethrow;
     } finally {
-      try {
-        await staging.delete(recursive: true);
-      } on PathNotFoundException {
-        // Clearing the attachment cache also removes in-flight files.
-      }
+      if (_generation == generation) _writing.remove(partial.path);
     }
   }
 
-  static Future<void> _discardStaging(Directory directory) async {
-    await for (final entry in directory.list(followLinks: false)) {
-      if (entry is Directory &&
-          entry.uri.toString().startsWith(
-            directory.uri.resolve('video-').toString(),
-          )) {
-        await entry.delete(recursive: true);
-      }
+  Future<void> _receive(
+    ChatAttachment file,
+    File partial,
+    AttachmentDownload download,
+    void Function(double) progress,
+    int generation,
+  ) async {
+    var received = await _lengthOf(partial) ?? 0;
+    if (received > 0) progress(received / file.sizeBytes);
+    if (received == file.sizeBytes) return;
+    await download(
+      file,
+      offset: received,
+      write: (bytes) => _serialized((_) async {
+        _checkGeneration(generation);
+        if ((await _lengthOf(partial) ?? 0) != received) {
+          throw FileSystemException('Partial file changed', partial.path);
+        }
+        await partial.writeAsBytes(bytes, mode: FileMode.append);
+        received += bytes.length;
+        progress(received / file.sizeBytes);
+      }),
+    );
+    if (received != file.sizeBytes) {
+      throw const ChatAttachmentUnavailableException('Incomplete attachment.');
+    }
+  }
+
+  void _checkGeneration(int generation) {
+    if (_generation != generation) {
+      throw const ChatAttachmentUnavailableException('Attachment cleared.');
+    }
+  }
+
+  Future<void> _reserve(Directory directory, File partial, int length) async {
+    if (!_indexed) {
+      _sizes = await _index(directory);
+      _total = _sizes.values.fold(0, (sum, size) => sum + size);
+      _indexed = true;
+    }
+    if ((await _lengthOf(partial) ?? 0) > length) await partial.delete();
+    _forget(partial);
+    await _makeRoom(length);
+    _writing.add(partial.path);
+    _sizes[partial.path] = length;
+    _total += length;
+  }
+
+  Future<void> _publish(File target, File partial, int length) async {
+    _forget(target);
+    _forget(partial);
+    try {
+      await partial.rename(target.path);
+    } on FileSystemException {
+      _indexed = false;
+      rethrow;
+    }
+    _sizes[target.path] = length;
+    _total += length;
+    await _touch(target);
+  }
+
+  Future<void> _discard(File partial) => _serialized((_) async {
+    _forget(partial);
+    await _deleteIfPresent(partial);
+  });
+
+  void _forget(File entry) => _total -= _sizes.remove(entry.path) ?? 0;
+
+  static Future<int?> _lengthOf(File entry) async {
+    try {
+      return await entry.length();
+    } on PathNotFoundException {
+      return null;
+    }
+  }
+
+  static Future<void> _deleteIfPresent(File entry) async {
+    try {
+      await entry.delete();
+    } on PathNotFoundException {
+      return;
     }
   }
 
@@ -256,7 +265,7 @@ final class FileAttachmentStore implements AttachmentStore {
       Isolate.run(() {
         final entries = <({String path, FileStat stat})>[];
         for (final entry in directory.listSync(followLinks: false)) {
-          if (entry is! File || entry.path.endsWith('.part')) continue;
+          if (entry is! File) continue;
           final stat = entry.statSync();
           if (stat.type == FileSystemEntityType.file) {
             entries.add((path: entry.path, stat: stat));
@@ -266,23 +275,21 @@ final class FileAttachmentStore implements AttachmentStore {
         return {for (final entry in entries) entry.path: entry.stat.size};
       });
 
-  Future<void> _makeRoom(File entry, int length) async {
-    _total -= _sizes.remove(entry.path) ?? 0;
-    while (_total + length > _diskLimit) {
-      final oldest = _sizes.keys.first;
-      _total -= _sizes.remove(oldest)!;
-      try {
-        await File(oldest).delete();
-      } on PathNotFoundException {
-        continue;
-      }
+  Future<void> _makeRoom(int length) async {
+    final coldest = _sizes.keys.where((path) => !_writing.contains(path));
+    for (final path in coldest.toList()) {
+      if (_total + length <= _diskLimit) return;
+      final entry = File(path);
+      await _deleteIfPresent(entry);
+      _forget(entry);
     }
   }
 
   @override
   Future<void> clear() {
     _generation++;
-    _pending.clear();
+    _transfers.clear();
+    _writing.clear();
     _posters.clear();
     return _serialized((directory) async {
       _sizes.clear();
