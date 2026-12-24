@@ -59,6 +59,7 @@ updates:
       - /plugin
       - /dev
       - /dev/fake-llm
+      - /dev/fake-voice
     target-branch: dev
     schedule:
       interval: weekly
@@ -74,6 +75,7 @@ updates:
     directories:
       - /relay
       - /dev/fake-llm
+      - /dev/fake-voice
       - /dev/hermes
     target-branch: dev
     schedule:

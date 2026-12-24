@@ -30,7 +30,7 @@ testpaths = ["tests"]
 [tool.ruff]
 target-version = "py312"
 src = ["src", "tests"]
-extend-exclude = ["fake-llm"]
+extend-exclude = ["fake-llm", "fake-voice"]
 
 [tool.ruff.lint]
 select = ["ALL"]

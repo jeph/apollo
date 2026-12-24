@@ -39,6 +39,10 @@
   - `uv run ruff format --check`
   - `uv run ruff check`
   - `uv run ty check`
+- `dev/fake-voice/` — Scriptable fake of the ChatGPT realtime voice route, with recordings of real calls (Python, `uv`, `ruff`, `ty`):
+  - `uv run ruff format --check`
+  - `uv run ruff check`
+  - `uv run ty check`
 
 - Shell scripts and Homebrew cask (`uvx`, Ruby) — run `bash dev/check-scripts.sh` from the repository root for ShellCheck, shfmt and Ruby syntax checks.
 - PowerShell scripts — run `pwsh -NoProfile -File dev/check-powershell.ps1` from the repository root for PSScriptAnalyzer and Invoke-Formatter checks.
