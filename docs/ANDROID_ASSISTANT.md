@@ -35,8 +35,9 @@ Speech runs on the phone in both directions. Hermes receives and sends text, so 
 
 The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a question needs it, without asking. Asking from the assistant is the consent. The chat shows each look, such as **Looked at Chrome**, and tapping that opens the picture.
 
-- Hermes can look while the sheet is open. After you close it, Hermes can still look while the bubble floats and it is working on what you asked there. So you can ask, open another app and let it look at that.
-- Access ends when Hermes finishes or you dismiss the bubble. A question sent from another device gives none.
+- Hermes can look only while it works on something you asked in the assistant on this phone, with the sheet open or its bubble floating. So you can ask, open another app and let it look at that.
+- You can switch chats meanwhile. If Hermes works on several of your questions, it can look for the latest.
+- Access ends when Hermes finishes, you stop it or you dismiss the bubble. A question sent from another device gives none, also when that chat is open in the sheet. Neither does a message Hermes sends on its own.
 - Hermes can't look at a locked phone, with the screen off, or while Apollo itself is in front.
 - When Hermes looks from the bubble, nothing opens. The bubble disappears for a moment so that it isn't in the picture, and the keyboard stays open.
 - **Hermes can see my screen** in Settings turns the tool off.
@@ -72,9 +73,9 @@ The assistant has one animated bubble in the logo's colours. Chat bubbles keep t
 
 When you close the assistant, the bubble waits at the edge of the screen.
 
-- There it swirls while Hermes works on your last question. A small droplet means that one of your chats has something new.
+- There it swirls while Hermes works on your last question. A small droplet means that one of your chats has something new, or that Hermes still waits for your answer in your last chat. That one stays until the question is answered, here or on another device.
 - Tap it to open the newest of those chats, or your last chat when there is nothing new.
-- **Always show the bubble** in **Settings → Assistant** keeps it there whenever you leave Apollo, with or without chat bubbles. Without a question asked in the assistant, it gives Hermes no access to the screen.
+- **Always show the bubble** in **Settings → Assistant** keeps it there whenever you leave Apollo, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
 - Drag it onto the X to hide it until the next time you open Apollo and leave it.
 
 - Android 13 and later draw the bubble with a shader. Android 12 gets a simpler one.

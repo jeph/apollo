@@ -7,7 +7,7 @@ import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-/// Tells the assistant's bubble about all chats for as long as there are any.
+/// Tells the assistant's bubble about all chats while Apollo is paired.
 final class AssistantBubbleReporter {
   new({
     required this._bubble,
@@ -38,25 +38,32 @@ final class AssistantBubbleReporter {
 
   void _report() {
     _isScheduled = false;
-    if (_isDisposed) return;
+    if (_isDisposed || !_assistant.isPaired) return;
     final chats = _primary.conversations;
     final complete =
         isChatVisible(WidgetsBinding.instance.lifecycleState) &&
         _primary.conversationsSynced;
     final haveLoaded = chats.isNotEmpty || complete;
     if (!haveLoaded) return;
+    final lastChat = _assistant.lastConversationId;
+    final prompt = lastChat == null ? null : _primary.activePromptFor(lastChat);
     final report = (
       news: {
         for (final chat in chats)
           if (_primary.isConversationUnread(chat.id))
             chat.id: (at: chat.updatedAt, messageId: chat.latestMessageId),
       },
-      lastChat: _assistant.lastConversationId,
+      lastChat: lastChat,
+      needsAnswer: switch (prompt?.kind.isTurnBound ?? false) {
+        true => true,
+        false => _primary.conversationsSynced ? false : null,
+      },
       complete: complete,
     );
     if (_reported case final reported?
         when mapEquals(reported.news, report.news) &&
             reported.lastChat == report.lastChat &&
+            reported.needsAnswer == report.needsAnswer &&
             reported.complete == report.complete) {
       return;
     }
@@ -70,6 +77,5 @@ final class AssistantBubbleReporter {
     unawaited(_syncChanges.cancel());
     _primary.conversationListChanges.removeListener(_schedule);
     _assistant.removeListener(_schedule);
-    unawaited(_bubble.forgetChats());
   }
 }

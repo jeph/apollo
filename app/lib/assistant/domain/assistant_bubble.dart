@@ -4,10 +4,12 @@ typedef ChatNews = ({DateTime at, int? messageId});
 /// `news` are the chats with something new. It is `complete` when Apollo is in
 /// front and up to date with Hermes, so a chat that isn't listed has no news.
 /// `lastChat` is null when the bubble should bring back a chat Hermes hasn't
-/// seen yet.
+/// seen yet. `needsAnswer` tells whether Hermes waits there for an answer, seen
+/// or not. It is null while Apollo can't know.
 typedef AssistantBubbleReport = ({
   Map<String, ChatNews> news,
   String? lastChat,
+  bool? needsAnswer,
   bool complete,
 });
 

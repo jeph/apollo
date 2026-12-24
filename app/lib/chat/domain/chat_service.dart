@@ -130,6 +130,7 @@ final class ChatService {
   final _pendingMessages = <String, Map<String, PendingChatMessage>>{};
   final _pendingChanges = StreamController<String>.broadcast();
   final Set<String> _activeTurnConversations = <String>{};
+  final _turnMessageIds = <String, String?>{};
   final Set<String> _stoppingConversations = <String>{};
   final Map<String, _StreamingDraftBuffer> _streamingDrafts =
       <String, _StreamingDraftBuffer>{};
@@ -336,6 +337,11 @@ final class ChatService {
 
   Set<String> get activeTurnConversations =>
       Set<String>.unmodifiable(_activeTurnConversations);
+
+  /// The message that Hermes' current turn answers. Null when Hermes started
+  /// the turn on its own.
+  String? turnMessageIdFor(String conversationId) =>
+      _turnMessageIds[conversationId];
 
   Stream<Set<String>> watchStoppingConversations() =>
       _stoppingTurnsController.stream;
@@ -2086,11 +2092,13 @@ final class ChatService {
   void _handleTurnEvent(ChatTurnEvent event) {
     final conversationId = event.conversationId;
     if (event.status == ChatTurnStatus.started) {
+      final isOther = _turnMessageIds[conversationId] != event.clientMessageId;
+      _turnMessageIds[conversationId] = event.clientMessageId;
       final added = _activeTurnConversations.add(conversationId);
       _clearStreamingDraft(conversationId);
       _clearLiveActivitySteps(conversationId);
       _clearFailedTurn(conversationId);
-      if (added) {
+      if (added || isOther) {
         _emitActiveTurns();
       }
       return;
@@ -2244,6 +2252,7 @@ final class ChatService {
     String conversationId, {
     bool clearMenuPrompts = false,
   }) {
+    _turnMessageIds.remove(conversationId);
     if (_activeTurnConversations.remove(conversationId)) {
       _emitActiveTurns();
     }
@@ -2302,6 +2311,7 @@ final class ChatService {
     }
     _pendingMessages.keys.forEach(_pendingChanges.add);
     _pendingMessages.clear();
+    _turnMessageIds.clear();
     if (_activeTurnConversations.isNotEmpty) {
       _activeTurnConversations.clear();
       _emitActiveTurns();

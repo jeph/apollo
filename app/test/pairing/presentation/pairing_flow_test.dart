@@ -7,9 +7,13 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
+import 'package:apollo/overlay/data/android_bubbles.dart';
+import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
@@ -33,6 +37,7 @@ Widget _buildApp({
   UpdatePlatform? updates,
   AssistantController? assistant,
   AssistantBubbleRepository? bubble,
+  BubbleController? bubbles,
   ValueChanged<String>? Function(ValueChanged<String> onDetect)? onScannerMount,
 }) {
   final config = AppConfig.forEnvironment(
@@ -49,6 +54,7 @@ Widget _buildApp({
     pairingController: pairingController,
     chatController: chatStack.controller,
     updates: updates,
+    bubbles: bubbles,
     assistant: bubble == null
         ? null
         : (
@@ -156,9 +162,19 @@ void main() {
       expect(tester.getRect(settings), position);
     });
 
-    testWidgets('should send the assistant to the app once Hermes unpairs it', (
-      tester,
-    ) async {
+    testWidgets('should send the assistant to the app and forget its chats '
+        'once Hermes unpairs it', (tester) async {
+      await tester.runAsync(() async {
+        await chatStack.conversations.upsert(
+          Conversation(
+            id: 'trip',
+            createdAt: DateTime.utc(2026),
+            updatedAt: DateTime.utc(2026),
+          ),
+        );
+        await pumpEventQueue();
+      });
+      final removed = MemoryRemovedChatsRepository()..stored = {'trip': 7};
       final pairing = PairingController(
         initialState: PairingReady(buildTestPairedGateway()),
         service: buildTestPairingService(
@@ -176,26 +192,42 @@ void main() {
         recorder: FakeVoiceRecorder(),
         preferences: MemoryAssistantPreferencesRepository(),
         isPaired: () => pairing.state is PairingReady,
-        shelf: await ChatShelf.load(MemoryRemovedChatsRepository()),
+        shelf: await ChatShelf.load(removed),
       );
       addTearDown(assistant.dispose);
       await assistant.initialize();
       final bubble = MemoryAssistantBubbleRepository();
+      final bubbles = BubbleController(
+        const AndroidBubbles(MethodChannel('apollo/bubbles')),
+      );
+      addTearDown(bubbles.dispose);
       await tester.pumpWidget(
         _buildApp(
           pairingController: pairing,
           chatStack: chatStack,
           assistant: assistant,
           bubble: bubble,
+          bubbles: bubbles,
         ),
       );
       platform.emit(const AssistantOpened(resume: false));
       await settleLiveStreams(tester, settleAnimations: false);
       expect(platform.appOpenings, 0);
+      expect(bubble.hasChats, isTrue);
 
-      await pairing.recheckConnection();
+      // Hermes may do this while Apollo is in the background, without frames.
+      chatStack.gatewayClient
+        ..connectError = const ChatUnauthorizedException('revoked')
+        ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+      await tester.runAsync(pumpEventQueue);
+      chatStack.delayScheduler.fireNext();
+      await tester.runAsync(pumpEventQueue);
+      expect(pairing.state, isA<PairingRevoked>());
+      expect(bubble.hasChats, isFalse);
+      expect(removed.stored, isEmpty);
       await settleLiveStreams(tester, settleAnimations: false);
       expect(platform.appOpenings, 1);
+      expect(bubble.hasChats, isFalse);
 
       platform
         ..emit(const AssistantClosed())

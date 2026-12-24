@@ -9,6 +9,9 @@ internal class BubbleMemory(stored: Map<String, *>) {
         ?.key?.removePrefix(NEWS_PREFIX)
     private val last = stored["last"] as String?
     val hasNews = newest != null
+
+    /** Hermes waits for an answer in the last chat, which the user may have seen already. */
+    val needsAnswer = last != null && stored["question"] == last
     val dismissed = stored[DISMISSED] == true
     val stays = stored["always"] == true && stored["paired"] == true && !dismissed
 

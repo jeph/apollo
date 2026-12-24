@@ -129,5 +129,15 @@ void main() {
 
       expect(removed.stored, {'b': 1});
     });
+
+    test('should forget everything about the chats of an old gateway', () {
+      ids('ab');
+      shelf
+        ..remove(_chat('a'))
+        ..clear();
+
+      expect(removed.stored, isEmpty);
+      expect(ids('ba'), ['b', 'a']);
+    });
   });
 }

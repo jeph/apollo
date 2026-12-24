@@ -22,9 +22,9 @@ import io.jeph.apollo.overlay.safeArea
 
 private const val START_POSITION = 0.7f
 
-internal fun bubbleDescription(title: String?, mood: OrbMood) = when (mood) {
+internal fun bubbleDescription(title: String?, mood: OrbMood, needsAnswer: Boolean) = when (mood) {
     // The news may be from another chat than the last one.
-    OrbMood.UNREAD -> "Apollo, new reply"
+    OrbMood.UNREAD -> if (needsAnswer) "Apollo, needs your answer" else "Apollo, new reply"
 
     OrbMood.WORKING -> "${title ?: "Apollo"}, working"
 
@@ -72,7 +72,7 @@ internal class AssistantBubble(
     val mood
         get() = when {
             working -> OrbMood.WORKING
-            memory.hasNews -> OrbMood.UNREAD
+            memory.hasNews || memory.needsAnswer -> OrbMood.UNREAD
             else -> OrbMood.RESTING
         }
     val chat get() = memory.chat(working)
@@ -101,7 +101,7 @@ internal class AssistantBubble(
         val mood = mood
         app.assistant.orb.mood = mood
         view().apply {
-            contentDescription = bubbleDescription(look?.title, mood)
+            contentDescription = bubbleDescription(look?.title, mood, memory.needsAnswer)
             show()
             invalidate()
         }

@@ -25,8 +25,14 @@ void main() {
     Future<void> report(
       Map<String, ChatNews> news, {
       String? lastChat = 'lunch',
+      bool? needsAnswer,
       bool complete = false,
-    }) => bubble.report((news: news, lastChat: lastChat, complete: complete));
+    }) => bubble.report((
+      news: news,
+      lastChat: lastChat,
+      needsAnswer: needsAnswer,
+      complete: complete,
+    ));
 
     test('should stay hidden until the user wants it', () async {
       expect(await bubble.isAlwaysShown(), isFalse);
@@ -58,6 +64,20 @@ void main() {
       });
     });
 
+    test('should keep a question until it is known to be answered', () async {
+      await report({}, needsAnswer: true);
+      await bubble.markRead('lunch', 9);
+      await report({});
+      expect(await stored(), {
+        'paired': true,
+        'last': 'lunch',
+        'question': 'lunch',
+      });
+
+      await report({}, needsAnswer: false);
+      expect(await stored(), {'paired': true, 'last': 'lunch'});
+    });
+
     test('should drop a chat that was read before Apollo could sync', () async {
       await report({'lunch': _news(1000, 7)});
       await report({});
@@ -82,7 +102,7 @@ void main() {
 
     test('should forget the chats of a gateway, but not the setting', () async {
       await bubble.setAlwaysShown(shown: true);
-      await report({'lunch': _news(1000, 7)});
+      await report({'lunch': _news(1000, 7)}, needsAnswer: true);
       await bubble.forgetChats();
 
       expect(await stored(), {'always': true});

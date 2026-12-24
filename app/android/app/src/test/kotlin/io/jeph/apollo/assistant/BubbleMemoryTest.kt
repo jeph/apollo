@@ -35,6 +35,17 @@ class BubbleMemoryTest {
     }
 
     @Test
+    fun shouldAskForAnAnswerOnlyInTheLastChat() {
+        val asked = mapOf("question" to "plants")
+
+        assertEquals(
+            listOf(true, false, false),
+            listOf(asked + ("last" to "plants"), asked + ("last" to "lunch"), asked)
+                .map { BubbleMemory(it).needsAnswer }
+        )
+    }
+
+    @Test
     fun shouldStayOnlyWhenWantedPairedAndNotRemoved() {
         val wanted = mapOf("always" to true, "paired" to true)
 

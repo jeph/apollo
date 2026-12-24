@@ -79,7 +79,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
         lifecycle == AppLifecycleState.paused;
     widget.push?.setForeground(active: lifecycle == AppLifecycleState.resumed);
     widget.pairingController.addListener(_handlePairingStateChanged);
-    if (isDesktop) widget.chatController.addListener(_checkDesktopPairing);
+    widget.chatController.addListener(_checkPairing);
     widget.bubbles?.addListener(_onBubbleVisibility);
     _handlePairingStateChanged();
   }
@@ -91,9 +91,9 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
       oldWidget.pairingController.removeListener(_handlePairingStateChanged);
       widget.pairingController.addListener(_handlePairingStateChanged);
     }
-    if (isDesktop && oldWidget.chatController != widget.chatController) {
-      oldWidget.chatController.removeListener(_checkDesktopPairing);
-      widget.chatController.addListener(_checkDesktopPairing);
+    if (oldWidget.chatController != widget.chatController) {
+      oldWidget.chatController.removeListener(_checkPairing);
+      widget.chatController.addListener(_checkPairing);
       _checkedDisconnection = false;
     }
     if (widget.bubbles != oldWidget.bubbles) {
@@ -124,11 +124,11 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     widget.push?.dispose();
     widget.sharedContentReceiver?.dispose();
     widget.pairingController.removeListener(_handlePairingStateChanged);
-    if (isDesktop) widget.chatController.removeListener(_checkDesktopPairing);
+    widget.chatController.removeListener(_checkPairing);
     super.dispose();
   }
 
-  void _checkDesktopPairing() {
+  void _checkPairing() {
     final connection = widget.chatController.connectionSnapshot;
     if (connection.isConnected) {
       _checkedDisconnection = false;
@@ -170,6 +170,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
         state is PairingVersionMismatchState) {
       unawaited(widget.bubbles?.disable());
       widget.assistantController?.unpair();
+      unawaited(widget.assistant?.bubble.forgetChats());
     }
     _askingPermission = false;
     _checkedDisconnection = false;

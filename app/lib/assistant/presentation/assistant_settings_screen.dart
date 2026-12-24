@@ -34,9 +34,7 @@ enum _Request {
   saveReadAloud,
 }
 
-const _screenRule =
-    'Only while the assistant is open, or its bubble is working on what you '
-    'asked';
+const _screenRule = 'Only while it works on what you asked in the assistant';
 
 const _bubbleRule =
     'Also after you leave Apollo. Otherwise it appears once you ask something';

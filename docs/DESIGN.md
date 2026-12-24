@@ -680,7 +680,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 ### Assistant
 
 - Android 12 and later. Apollo can be the default assistant. It opens in a small sheet over any app, with the text field ready, recent chats in a row above it, voice in both directions and a floating bubble of its own.
-- Hermes can look at the screen with the `look_at_screen` tool while the assistant is open, or while its bubble floats and Hermes is working on a question asked there.
+- Hermes can look at the screen with the `look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or its bubble floating.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
 
 ### Attachments

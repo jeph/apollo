@@ -243,7 +243,7 @@ void main() {
 
         expect(platform.screenAccessRequests, 2);
         expect(
-          find.textContaining('Only while the assistant is open'),
+          find.textContaining('Only while it works on what you asked'),
           findsOneWidget,
         );
         expect(find.text('Try again'), findsNothing);

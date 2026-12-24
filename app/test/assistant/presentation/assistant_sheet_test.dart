@@ -140,6 +140,7 @@ void main() {
     ChatTurnEvent(
       conversationId: 'conv-1',
       status: status,
+      clientMessageId: stack.gatewayClient.sentMessages.last.clientMessageId,
       timestamp: stack.clock.now(),
     ),
   );

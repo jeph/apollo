@@ -8,6 +8,7 @@ import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/notifications/presentation/in_app_banner.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
@@ -148,6 +149,41 @@ void main() {
     await settle(tester);
   }
 
+  Future<void> askInTrip(WidgetTester tester) async {
+    await openTrip(tester);
+    await tester.runAsync(() => assistant.submit('Which stop?'));
+    await settle(tester);
+    final sent = stack.gatewayClient.sentMessages.last;
+    stack.gatewayClient
+      ..emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'trip',
+            serverMessageId: 6,
+            clientMessageId: sent.clientMessageId,
+            role: ChatMessageRole.user,
+            content: sent.text,
+            createdAt: stack.clock.now(),
+          ),
+        ),
+      )
+      ..emitEvent(
+        ChatTurnEvent(
+          conversationId: 'trip',
+          status: ChatTurnStatus.started,
+          clientMessageId: sent.clientMessageId,
+          timestamp: stack.clock.now(),
+        ),
+      );
+    await settle(tester);
+  }
+
+  /// Sending a message starts work that has to end inside the test.
+  Future<void> disconnect(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  }
+
   void moveToBackground(WidgetTester tester) {
     addTearDown(
       () => tester.binding
@@ -282,11 +318,41 @@ void main() {
       await openTrip(tester);
       expect(stack.gatewayClient.visibleConversation, 'trip');
       expect(stack.gatewayClient.previews, isEmpty);
-      expect(stack.gatewayClient.screenConversation, 'trip');
+      expect(stack.gatewayClient.screenConversation, isNull);
 
       await closeSheet(tester);
       expect(stack.gatewayClient.visibleConversation, 'ferry');
-      expect(stack.gatewayClient.screenConversation, isNull);
+    });
+
+    testWidgets('should not have to be the one Hermes may look for', (
+      tester,
+    ) async {
+      await launch(tester);
+      await askInTrip(tester);
+      expect(stack.gatewayClient.screenConversation, 'trip');
+
+      assistant.openConversation('ferry');
+      await settle(tester);
+      expect(stack.gatewayClient.visibleConversation, 'ferry');
+      expect(stack.gatewayClient.screenConversation, 'trip');
+
+      await closeSheet(tester);
+      expect(
+        stack.gatewayClient.screenConversation,
+        isNull,
+        reason: 'Apollo itself is in front',
+      );
+
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'trip',
+          status: ChatTurnStatus.finished,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await settle(tester);
+      expect(assistant.screenConversationId, isNull);
+      await disconnect(tester);
     });
 
     testWidgets('should not be the open chat while a list covers it', (
@@ -348,7 +414,7 @@ void main() {
       );
       platform.currentState = access(allowed: false);
       await launch(tester);
-      await openTrip(tester);
+      await askInTrip(tester);
       expect(stack.gatewayClient.visibleConversation, 'trip');
       expect(stack.gatewayClient.screenConversation, isNull);
 
@@ -358,6 +424,7 @@ void main() {
       await settle(tester);
 
       expect(stack.gatewayClient.screenConversation, 'trip');
+      await disconnect(tester);
     });
 
     testWidgets('should still follow the bubble panel without the sheet', (
@@ -423,9 +490,9 @@ void main() {
       await reply(tester, answered);
 
       final chat = stack.controller.conversations.single;
-      final (:news, :lastChat, :complete) = edge.reports.last;
+      final (:news, :lastChat, :needsAnswer, :complete) = edge.reports.last;
       expect(news, {'trip': (at: chat.updatedAt, messageId: 7)});
-      expect((lastChat, complete), ('trip', false));
+      expect((lastChat, needsAnswer, complete), ('trip', false, false));
       expect(assistant.needsConnection, isFalse);
     });
 
@@ -439,16 +506,43 @@ void main() {
       expect(edge.reports.last.news, isEmpty);
     });
 
-    testWidgets('should have no chats once Apollo is without them', (
-      tester,
-    ) async {
+    testWidgets('should hear of a question in the last chat until it is '
+        'answered, also after it was seen', (tester) async {
       await launch(tester);
-      await reply(tester, answered);
-      expect(edge.hasChats, isTrue);
+      await askInTrip(tester);
+      stack.gatewayClient.emitEvent(
+        ChatPromptEvent(
+          ChatActivePrompt(
+            kind: ChatPromptKind.question,
+            promptId: 'prompt:1',
+            conversationId: 'trip',
+            timestamp: stack.clock.now(),
+            question: ChatQuestionPrompt(question: 'Which line?'),
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('Which line?'), findsWidgets);
+      await closeSheet(tester);
 
-      await tester.pumpWidget(const SizedBox.shrink());
+      expect(edge.reports.last.news, isEmpty);
+      expect(
+        (edge.reports.last.lastChat, edge.reports.last.needsAnswer),
+        ('trip', true),
+      );
 
-      expect(edge.hasChats, isFalse);
+      stack.gatewayClient.emitEvent(
+        ChatPromptClosedEvent(
+          conversationId: 'trip',
+          promptId: 'prompt:1',
+          kind: ChatPromptKind.question,
+          reason: ChatPromptCloseReason.answered,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await settle(tester);
+      expect(edge.reports.last.needsAnswer, isFalse);
+      await disconnect(tester);
     });
   });
 

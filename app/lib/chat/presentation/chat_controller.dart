@@ -447,6 +447,10 @@ final class ChatController extends ChangeNotifier {
 
   ChatConnectionSnapshot get connectionSnapshot => _connectionSnapshot;
 
+  /// Is already false when a lost connection takes the active turns away, which
+  /// [connectionSnapshot] tells a moment later.
+  bool get isConnected => _service.connectionSnapshot.isConnected;
+
   ChatGatewayConnectionState get connectionState => _connectionSnapshot.state;
 
   List<PendingChatMessage> get activePendingMessages {
@@ -492,6 +496,10 @@ final class ChatController extends ChangeNotifier {
   bool get isActiveConversationWorking =>
       _activeConversationId != null &&
       _activeTurnConversations.contains(_activeConversationId);
+
+  String? get activeTurnMessageId => _activeConversationId == null
+      ? null
+      : _service.turnMessageIdFor(_activeConversationId!);
 
   bool get isActiveConversationStopping =>
       _activeConversationId != null &&

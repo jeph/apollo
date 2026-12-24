@@ -68,6 +68,14 @@ final class ChatShelf {
     _save();
   }
 
+  /// Forgets all chats, also the ones that were taken out.
+  void clear() {
+    reset();
+    _existing = const {};
+    _removed.clear();
+    _save();
+  }
+
   void _takeBack(Map<String, Conversation> chats, {required String? opened}) {
     final before = _removed.length;
     _removed.removeWhere((id, latestMessageId) {

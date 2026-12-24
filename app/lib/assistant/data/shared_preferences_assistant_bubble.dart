@@ -5,6 +5,7 @@ import 'package:shared_preferences_android/shared_preferences_android.dart';
 const _alwaysKey = 'always';
 const _pairedKey = 'paired';
 const _lastKey = 'last';
+const _questionKey = 'question';
 const _newsPrefix = 'news.';
 
 String _encode(ChatNews news) =>
@@ -38,7 +39,7 @@ final class SharedPreferencesAssistantBubble
       _changes = _changes.then((_) => _report(report));
 
   Future<void> _report(AssistantBubbleReport report) async {
-    final (:news, :lastChat, :complete) = report;
+    final (:news, :lastChat, :needsAnswer, :complete) = report;
     final stored = await _preferences.getAll();
     if (stored[_pairedKey] != true) {
       await _preferences.setBool(_pairedKey, true);
@@ -47,6 +48,11 @@ final class SharedPreferencesAssistantBubble
       await _preferences.remove(_lastKey);
     } else if (stored[_lastKey] != lastChat) {
       await _preferences.setString(_lastKey, lastChat);
+    }
+    if (needsAnswer == false) {
+      await _preferences.remove(_questionKey);
+    } else if (needsAnswer == true && stored[_questionKey] != lastChat) {
+      await _preferences.setString(_questionKey, lastChat!);
     }
     for (final MapEntry(key: id, value: item) in news.entries) {
       final key = '$_newsPrefix$id';
@@ -83,7 +89,8 @@ final class SharedPreferencesAssistantBubble
   Future<void> forgetChats() => _changes = _changes.then((_) async {
     final stored = await _preferences.getKeys();
     for (final key in stored) {
-      if (key == _pairedKey || key == _lastKey || key.startsWith(_newsPrefix)) {
+      if (const {_pairedKey, _lastKey, _questionKey}.contains(key) ||
+          key.startsWith(_newsPrefix)) {
         await _preferences.remove(key);
       }
     }

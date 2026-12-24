@@ -19,9 +19,9 @@ SCHEMA: dict[str, object] = {
     "name": tool_result.TOOL_NAME,
     "description": (
         "Take one picture of what is on the user's phone screen right now. "
-        "Works while the user has Apollo's assistant open over another app, and "
-        "after they close it while its bubble floats and you work on what they asked "
-        "there. Apollo itself is never in the picture."
+        "Works while you answer something the user asked in Apollo's assistant on "
+        "that phone, with the assistant open or its bubble floating over another app. "
+        "Apollo itself is never in the picture."
     ),
     "parameters": {"type": "object", "properties": {}},
 }
@@ -33,15 +33,15 @@ _OUTSIDE_APOLLO = "The user's screen can only be seen from an Apollo chat."
 _INTERRUPTED = "The user interrupted this before the screen was shared."
 _FAILURES = {
     domain.FailureReason.UNAVAILABLE: (
-        "Apollo may not look right now. It can only look while its assistant is open "
-        "over another app, or while its bubble floats and you work on something asked "
-        "there, and only with screen access turned on. Ask the user to open the "
-        "assistant over what they want you to see and ask there."
+        "Apollo may not look right now. It can only look while you answer something "
+        "asked in its assistant on the phone, and only with screen access turned on. "
+        "Ask the user to open the assistant over what they want you to see and ask "
+        "there."
     ),
     domain.FailureReason.CLOSED: (
-        "Apollo could no longer look: the user dismissed its bubble, switched chats, "
+        "Apollo could no longer look: the user stopped this, dismissed its bubble, "
         "went into Apollo itself or locked the phone. Ask them to open the assistant "
-        "over what they want you to see."
+        "over what they want you to see and ask there."
     ),
     domain.FailureReason.DENIED: (
         "Apollo is not allowed to see the screen, so ask the user to allow screen "

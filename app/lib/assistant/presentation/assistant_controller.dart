@@ -58,6 +58,38 @@ final class _Question {
   bool started = false;
 }
 
+/// A chat that was left while Hermes had yet to answer a question from here.
+final class _Errand {
+  new({required this.chat, required this.question, required this.delivery})
+    : _wasWorking = chat.isActiveConversationWorking;
+
+  final ChatController chat;
+  final _Question? question;
+  final Future<void> delivery;
+  bool _wasWorking;
+  bool _hasEnded = false;
+
+  /// Whether a turn ended. Without a connection that isn't known yet.
+  bool get hasEnded => _hasEnded;
+
+  bool get needsConnection =>
+      chat.isActiveConversationWorking ||
+      (question != null && !chat.isConnected);
+
+  void follow() {
+    final isWorking = chat.isActiveConversationWorking;
+    if (isWorking && !_wasWorking) question?.started = true;
+    if (!isWorking && _wasWorking && chat.isConnected) {
+      _hasEnded = true;
+    }
+    _wasWorking = isWorking;
+  }
+
+  void end() => _hasEnded = true;
+
+  void dispose() => unawaited(delivery.whenComplete(chat.dispose));
+}
+
 final _queueCommand = RegExp(r'^\s*/queue\s');
 
 final class AssistantController extends ChangeNotifier {
@@ -134,6 +166,9 @@ final class AssistantController extends ChangeNotifier {
   bool? _sendsWords;
 
   final _questions = <_Question>[];
+  final _errands = <_Errand>[];
+
+  /// What was asked here, in that order and in any chat.
   final _askedMessageIds = <String>{};
   bool _wasWorking = false;
   bool _isStopping = false;
@@ -141,7 +176,7 @@ final class AssistantController extends ChangeNotifier {
   /// The chat that a tap on the bubble brings back while none has news. Null
   /// when that is a question Hermes doesn't have yet.
   String? get lastConversationId {
-    if (_chat.activeConversationId case final id?) return id;
+    if (_edgeChat.activeConversationId case final id?) return id;
     final page = _chat.page;
     return _question != null ||
             page.draft.isNotEmpty ||
@@ -157,6 +192,8 @@ final class AssistantController extends ChangeNotifier {
   Stream<void> get appRequests => _appRequests.stream;
 
   bool get isOpen => _isOpen;
+
+  bool get isPaired => _isPaired();
 
   /// Counts the openings, so that each one starts with a fresh sheet.
   int get openings => _openings;
@@ -177,34 +214,40 @@ final class AssistantController extends ChangeNotifier {
 
   AssistantProblem? get problem => _problem;
 
-  /// The chat Hermes may look at the screen for. Once the sheet has closed,
-  /// that lasts only as long as Hermes works on a question asked in it.
-  String? get screenConversationId =>
-      _mayShowScreen && _hasScreenAccess && (_isOpen || _isAnswering)
-      ? _chat.activeConversationId
+  /// The chat Hermes may look at the screen for, which doesn't have to be the
+  /// open one. That lasts only as long as Hermes works on a question that was
+  /// asked here.
+  String? get screenConversationId => _mayShowScreen && _hasScreenAccess
+      ? _answeringChat?.activeConversationId
       : null;
 
   SpokenReply? get spokenReply => _spokenReply;
 
   AssistantMood get mood {
     if (_voice case final voice?) return voice;
-    final isWorking = _hasUnusedChat && !_isOpen
-        ? _isLastWorking && _chat.activePromptFor(_lastId!) == null
-        : _isWorking && _chat.activePrompt == null;
-    return isWorking ? AssistantMood.working : AssistantMood.resting;
+    final chat = _edgeChat;
+    final isWorking = chat != _chat || _isWorking;
+    return isWorking && chat.activePrompt == null
+        ? AssistantMood.working
+        : AssistantMood.resting;
   }
+
+  /// The chat that the bubble on the edge of the screen stands for.
+  ChatController get _edgeChat =>
+      _isOpen || _isWorking ? _chat : _answeringChat ?? _chat;
 
   /// Whether the sheet moved on to a new chat that nothing was asked in yet.
   bool get _hasUnusedChat =>
       _chat.activeConversationId == null && _question == null;
 
-  bool get _isLastWorking =>
-      _lastId != null && _chat.isConversationWorking(_lastId!);
-
   bool get needsConnection {
     final question = _question;
     if (_chat.isActiveConversationWorking) return true;
-    if (_hasUnusedChat) return _isLastWorking;
+    if (_errands.any(
+      (errand) => errand.needsConnection || _awaits(errand.question),
+    )) {
+      return true;
+    }
     return question != null &&
         !_hasFailed(question) &&
         (!question.started || !_chat.connectionSnapshot.isConnected);
@@ -212,35 +255,61 @@ final class AssistantController extends ChangeNotifier {
 
   _Question? get _question => _questions.lastOrNull;
 
-  bool get _awaitsTurn {
-    final question = _question;
-    return question != null && !question.started && !_hasFailed(question);
+  bool get _awaitsTurn => _awaits(_question);
+
+  bool _awaits(_Question? question) {
+    if (question == null || question.started) return false;
+    final (:failed, :reply) = _answerTo(question);
+    return !failed && reply == null;
   }
 
-  bool get _isWorking {
-    if (_isStopping) return false;
-    return _chat.isActiveConversationWorking ||
-        (_awaitsTurn && !_chat.connectionSnapshot.isUnreachable);
+  bool get _isWorking => !_isStopping && _worksIn(_chat, _question);
+
+  bool _worksIn(ChatController chat, _Question? question) =>
+      chat.isActiveConversationWorking ||
+      (_awaits(question) && !chat.connectionSnapshot.isUnreachable);
+
+  /// Where Hermes works on the latest question that was asked here and not on
+  /// another device.
+  ChatController? get _answeringChat {
+    final chats = {
+      for (final errand in _errands)
+        if (_worksIn(errand.chat, errand.question))
+          _currentQuestionId(errand.chat): errand.chat,
+      if (_isWorking) _currentQuestionId(_chat): _chat,
+    };
+    for (final id in _askedMessageIds.toList().reversed) {
+      if (chats[id] case final chat?) return chat;
+    }
+    return null;
   }
 
-  /// Whether the current turn was asked for here, not on another device.
-  bool get _isAnswering =>
-      _isWorking && _askedMessageIds.contains(_latestQuestionId);
+  bool _isAnswering(ChatController chat) =>
+      chat.isActiveConversationWorking &&
+      _askedMessageIds.contains(_currentQuestionId(chat));
 
-  String? get _latestQuestionId {
-    final isWorking = _chat.isActiveConversationWorking;
-    return _chat.activeTimeline.reversed
-        // Hermes records a message before working on it, so an unsent one can't
-        // be what it works on.
-        .where((entry) => !isWorking || entry is PersistedMessageEntry)
+  /// The question Hermes works on, or is about to.
+  String? _currentQuestionId(ChatController chat) {
+    if (!chat.isActiveConversationWorking) {
+      return chat.activeTimeline.reversed.map(_questionId).nonNulls.firstOrNull;
+    }
+    final id = chat.activeTurnMessageId;
+    final recorded = chat.activeTimeline.reversed
+        .whereType<PersistedMessageEntry>()
         .map(_questionId)
-        .nonNulls
-        .firstOrNull;
+        .nonNulls;
+    // Another device can add to a turn. A new question starts its turn just
+    // before the chat shows it as recorded.
+    final latest = recorded.firstOrNull;
+    return recorded.contains(id) && !_askedMessageIds.contains(latest)
+        ? latest
+        : id;
   }
 
   String? get _title {
-    if (!_hasUnusedChat) {
-      return resolveConversationDisplayTitle(_chat.activeConversation);
+    final chat = _edgeChat;
+    if (chat != _chat || !_hasUnusedChat) {
+      return resolveConversationDisplayTitle(chat.activeConversation);
     }
     final last = _chat.conversations.where((chat) => chat.id == _lastId);
     return last.isEmpty ? null : resolveConversationDisplayTitle(last.first);
@@ -363,6 +432,7 @@ final class AssistantController extends ChangeNotifier {
     _drafts = {};
     _chat.page.fillDraft('', attachments: const []);
     _forgetChat();
+    shelf.clear();
     if (_isOpen) unawaited(openApp());
   }
 
@@ -446,6 +516,11 @@ final class AssistantController extends ChangeNotifier {
 
   void _forgetChat() {
     _showChat(_createChat());
+    for (final errand in _errands) {
+      errand.dispose();
+    }
+    _errands.clear();
+    _askedMessageIds.clear();
     _lastId = null;
     _changed();
   }
@@ -516,7 +591,8 @@ final class AssistantController extends ChangeNotifier {
     if (!_mayShowScreen ||
         _hasScreenAccess ||
         !_mayOfferScreenAccess ||
-        _problem != null) {
+        _problem != null ||
+        !_isAnswering(_chat)) {
       return;
     }
     final wasRefused = _chat.activeLiveActivitySteps.any(
@@ -554,8 +630,7 @@ final class AssistantController extends ChangeNotifier {
   }
 
   void _checkCanShow(String conversationId) {
-    if (_chat.activeConversationId != conversationId ||
-        !(_isOpen || _isAnswering)) {
+    if (_answeringChat?.activeConversationId != conversationId) {
       throw ScreenCaptureFailure.closed;
     }
     if (screenConversationId == null) throw ScreenCaptureFailure.denied;
@@ -566,13 +641,22 @@ final class AssistantController extends ChangeNotifier {
     _storeDraft();
     _place = AssistantPlace.chat;
     _problem = null;
+    final previous = _chat..removeListener(_scheduleUpdate);
+    final errand = _Errand(
+      chat: previous,
+      question: _question,
+      delivery: _delivery,
+    );
+    if (!_isStopping && _isPending(errand)) {
+      _errands.add(errand);
+      previous.addListener(_scheduleUpdate);
+    } else {
+      errand.dispose();
+    }
     _questions.clear();
-    _askedMessageIds.clear();
     _isStopping = false;
     _lastId = _chat.activeConversationId ?? _lastId;
     _wasWorking = next.isActiveConversationWorking;
-    final previous = _chat..removeListener(_scheduleUpdate);
-    unawaited(_delivery.whenComplete(previous.dispose));
     _delivery = Future.value();
     _chat = next..addListener(_scheduleUpdate);
     _restoreDraft();
@@ -838,6 +922,10 @@ final class AssistantController extends ChangeNotifier {
           files,
           dictated: question.readReplyAloud,
         );
+        for (final errand in _errands) {
+          if (errand.question == question) errand.end();
+        }
+        question.started = true;
         final isLatest = _question == question;
         _questions.remove(question);
         if (isLatest && _voice == null) {
@@ -880,19 +968,22 @@ final class AssistantController extends ChangeNotifier {
     final joinsOtherTurn =
         isCommand &&
         chat.isActiveConversationWorking &&
-        !_isAnswering &&
+        !_isAnswering(chat) &&
         !_queueCommand.hasMatch(text);
     if (chat.isActiveConversationWorking && !isCommand) {
       await _stopTurn(chat);
     }
     final id = await chat.enqueueMessage(text, attachments: attachments);
     if (id == null) return false;
-    if (chat == _chat && !joinsOtherTurn) _askedMessageIds.add(id);
+    final isDismissed =
+        chat != _chat && !_errands.any((errand) => errand.chat == chat);
+    if (!isDismissed && !joinsOtherTurn) _askedMessageIds.add(id);
     return true;
   }
 
   Future<void> _stop() async {
     _isStopping = true;
+    _askedMessageIds.remove(_currentQuestionId(_chat));
     for (final question in _questions) {
       question.readReplyAloud = false;
     }
@@ -927,6 +1018,7 @@ final class AssistantController extends ChangeNotifier {
     _updateScheduled = false;
     if (_isDisposed) return;
     _followTurn();
+    _followErrands();
     if (_isOpen && _place == AssistantPlace.chat) {
       _chat.markVisibleConversationRead();
     }
@@ -948,6 +1040,36 @@ final class AssistantController extends ChangeNotifier {
     if (!isWorking && !_awaitsTurn) _isStopping = false;
     _wasWorking = isWorking;
   }
+
+  void _followErrands() {
+    _errands.removeWhere((errand) {
+      errand.follow();
+      if (_isPending(errand) || !_isOver(errand)) return false;
+      errand.chat.removeListener(_scheduleUpdate);
+      errand.dispose();
+      return true;
+    });
+  }
+
+  bool _isOver(_Errand errand) {
+    if (errand.hasEnded) return true;
+    final question = errand.question;
+    if (question == null) return false;
+    final (:failed, :reply) = _answerTo(question);
+    return failed || reply != null;
+  }
+
+  bool _isPending(_Errand errand) =>
+      _awaits(errand.question) ||
+      _isAnswering(errand.chat) ||
+      errand.chat.activeTimeline.any(_isQueued);
+
+  bool _isQueued(ChatTimelineEntry entry) => switch (entry) {
+    OutboxMessageEntry(:final outboxMessage) =>
+      outboxMessage.status != OutboxMessageStatus.failed &&
+          _askedMessageIds.contains(outboxMessage.clientMessageId),
+    PersistedMessageEntry() => false,
+  };
 
   void _takeReply() {
     final question = _question;
@@ -1015,7 +1137,7 @@ final class AssistantController extends ChangeNotifier {
 
   ({bool failed, ChatMessage? reply}) _answerTo(_Question question) {
     ChatMessage? reply;
-    for (final entry in _chat.activeTimeline.reversed) {
+    for (final entry in question.chat.activeTimeline.reversed) {
       final id = _questionId(entry);
       final isEarlier = question.earlierIds.contains(id);
       switch (entry) {
@@ -1070,6 +1192,9 @@ final class AssistantController extends ChangeNotifier {
     unawaited(_screenRequests.cancel());
     unawaited(_appRequests.close());
     _silence();
+    for (final errand in _errands) {
+      errand.dispose();
+    }
     _chat.removeListener(_scheduleUpdate);
     unawaited(_delivery.whenComplete(_chat.dispose));
     super.dispose();
