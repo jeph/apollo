@@ -49,6 +49,8 @@ It is the assistant's bubble as it is today. Its size (64 dp) and shape don't ch
 | Gone for a moment | Hermes is taking a picture of the screen. Same as today |
 | Grey with a crossed-out microphone | Muted |
 
+The circling droplet shows together with listening, talking and muted. While a call is starting, the bubble is at rest.
+
 ### Touch
 
 ![Drag it anywhere, drag it onto the X to hang up, approve with a tap](mockups/renders/live-touch.png)
@@ -323,8 +325,8 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 **Plugin and protocol**
 
-- [ ] **T5 Wire contract.** A request to start a call, its errors (not signed in, used up with the reset time, refused) and a mark on messages that come from Live. Schemas and generated code included.
-- [ ] **T6 Start a call.** The plugin adds the ChatGPT sign-in and returns the answer. Default model, override and a development address for the fake or the bridge.
+- [x] **T5 Wire contract.** A request to start a call, its errors (not signed in, used up with the reset time, refused) and a mark on messages that come from Live. Schemas and generated code included.
+- [ ] **T6 Start a call.** The plugin adds the ChatGPT sign-in and returns the answer. Default model, override and a development address for the fake or the bridge. A slow start must not hold up the phone's other requests.
 - [ ] **T7 Always steer.** Requests from Live steer whatever the `/busy` mode is. "Stop" ends the work.
 - [ ] **T8 Voice prompt.** What the voice answers itself, what it hands over, and enough context to hear names right. Tuned with real calls.
 
@@ -344,7 +346,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 **Together**
 
-- [ ] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases.
+- [ ] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases. A request keeps its Live mark through a retry or restart.
 - [ ] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
 - [ ] **T19 Settings.** Sign-in status, voice, **Open in Live** and hanging up when quiet.
 - [ ] **T20 Emulator, fake voice.** Every flow in this plan, start to end, including the failures. Screenshots and a recording.
