@@ -159,13 +159,16 @@ final class MemoryAssistantPreferencesRepository
 }
 
 final class MemoryChatShelfRepository implements ChatShelfRepository {
-  List<String> stored = [];
+  List<String>? stored;
 
   @override
-  Future<List<String>> load() async => stored;
+  Future<List<String>?> load() async => stored;
 
   @override
   Future<void> save(List<String> ids) async => stored = ids;
+
+  @override
+  Future<void> clear() async => stored = null;
 }
 
 final class MemoryAssistantBubbleRepository

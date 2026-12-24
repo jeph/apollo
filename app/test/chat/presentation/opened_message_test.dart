@@ -424,6 +424,17 @@ void main() {
       });
     }
 
+    test('should show a chat at once that another view has shown', () async {
+      await open(_lease);
+      final bubble = chat.createView();
+      addTearDown(bubble.dispose);
+
+      bubble.openConversation(_lease);
+
+      expect(bubble.isLoadingMessages, isFalse);
+      expect(_shown(bubble), _ids(2951, 3000));
+    });
+
     test('should leave the same chat in another view where it is', () async {
       final bubble = chat.createView();
       addTearDown(bubble.dispose);

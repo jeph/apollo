@@ -230,7 +230,7 @@ void main() {
       await tester.runAsync(pumpEventQueue);
       expect(pairing.state, isA<PairingRevoked>());
       expect(bubble.hasChats, isFalse);
-      expect(removed.stored, isEmpty);
+      expect(removed.stored, isNull);
       await settleLiveStreams(tester, settleAnimations: false);
       expect(platform.appOpenings, 1);
       expect(bubble.hasChats, isFalse);

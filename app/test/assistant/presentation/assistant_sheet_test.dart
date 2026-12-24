@@ -5,6 +5,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_row_circle.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/assistant/presentation/living_bubble.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -788,6 +789,65 @@ void main() {
       expect(platform.closes, 2);
     });
 
+    group('from the row of chats', () {
+      Finder circle(String id) => find.byKey(ValueKey('assistant-row-$id'));
+      const between = Offset(AssistantRowCircle.size / 2 + 4.5, 0);
+
+      Future<void> openChats(WidgetTester tester, int count) async {
+        final ids = [for (var i = 0; i < count; i++) 'chat-$i'];
+        await tester.runAsync(() async {
+          for (final id in ids) {
+            await stack.conversations.upsert(
+              Conversation(
+                id: id,
+                title: id,
+                createdAt: stack.clock.now(),
+                updatedAt: stack.clock.now(),
+              ),
+            );
+          }
+        });
+        await open(tester);
+        await tester.runAsync(
+          () async => ids.forEach(assistant.openConversation),
+        );
+        await settle(tester);
+      }
+
+      testWidgets('should follow a tap beside or between the chats', (
+        tester,
+      ) async {
+        await openChats(tester, 2);
+        final first = tester.getCenter(circle('chat-0'));
+        final last = tester.getCenter(circle('chat-1'));
+
+        await tester.tapAt(last + const Offset(80, 0));
+        expect(platform.closes, 1);
+
+        await tester.tapAt(first + between);
+        expect(platform.closes, 2);
+
+        await tester.tapAt(first);
+        await settle(tester);
+        expect(platform.closes, 2);
+        expect(assistant.chat.activeConversationId, 'chat-0');
+      });
+
+      testWidgets('should not follow a sideways drag, which scrolls', (
+        tester,
+      ) async {
+        await openChats(tester, 10);
+        final chat = circle('chat-8');
+        final before = tester.getCenter(chat);
+
+        await tester.dragFrom(before + between, const Offset(100, 0));
+        await settle(tester);
+
+        expect(tester.getCenter(chat).dx, greaterThan(before.dx + 50));
+        expect(platform.closes, 0);
+      });
+    });
+
     testWidgets('should not follow a short drag', (tester) async {
       await open(tester);
       final before = tester.getRect(sheet);
@@ -983,6 +1043,41 @@ void main() {
 
       expect(heights.last, greaterThan(before + 60));
       expectSoft([before, ...heights], maxStep: 120);
+    });
+
+    testWidgets('should move at once and quickly to a chat that was open '
+        'before', (tester) async {
+      await tester.runAsync(() async {
+        for (final (id, text) in [('trip', stops), ('lunch', 'Soup')]) {
+          await stack.messages.upsert(
+            IncomingChatMessage(
+              conversationId: id,
+              serverMessageId: 1,
+              role: ChatMessageRole.assistant,
+              content: text,
+              createdAt: stack.clock.now(),
+            ),
+          );
+        }
+      });
+      await open(tester);
+      assistant.openConversation('trip');
+      await settle(tester);
+      final tall = tester.getRect(sheet).top;
+      assistant.openConversation('lunch');
+      await settle(tester);
+      final short = tester.getRect(sheet).top;
+      expect(short, greaterThan(tall + 60));
+
+      assistant.openConversation('trip');
+      await tester.pump();
+      expect(inThread(find.textContaining('Portas do Sol')), findsWidgets);
+      final heights = await tops(tester, frames: 10);
+
+      expect(heights.first, lessThan(short - 10));
+      expect(heights.last, closeTo(tall, 3));
+      expectSoft([short, ...heights], maxStep: 80);
+      await settle(tester);
     });
 
     testWidgets('should stay when switching between two long chats', (

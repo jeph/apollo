@@ -14,8 +14,14 @@ void main() {
       repository = SharedPreferencesChatShelf(SharedPreferencesAsync());
     });
 
-    test('should start without chats', () async {
+    test('should tell a row that was emptied from one never used', () async {
+      expect(await repository.load(), isNull);
+
+      await repository.save([]);
       expect(await repository.load(), isEmpty);
+
+      await repository.clear();
+      expect(await repository.load(), isNull);
     });
 
     test('should restore chats in their order', () async {

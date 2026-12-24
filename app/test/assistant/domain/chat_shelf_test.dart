@@ -52,7 +52,20 @@ void main() {
         ..clear();
 
       expect(shelf.ids, isEmpty);
-      expect(repository.stored, isEmpty);
+      expect(shelf.wasUsed, isFalse);
+      expect(repository.stored, isNull);
+    });
+
+    test('should know after a restart that the user emptied it', () async {
+      expect(shelf.wasUsed, isFalse);
+      shelf
+        ..add('trip')
+        ..remove('trip');
+
+      final restarted = await ChatShelf.load(repository);
+
+      expect(restarted.ids, isEmpty);
+      expect(restarted.wasUsed, isTrue);
     });
   });
 }

@@ -9,10 +9,12 @@ final class SharedPreferencesChatShelf implements ChatShelfRepository {
   final SharedPreferencesAsync _preferences;
 
   @override
-  Future<List<String>> load() async =>
-      await _preferences.getStringList(_openChatsKey) ?? const [];
+  Future<List<String>?> load() => _preferences.getStringList(_openChatsKey);
 
   @override
   Future<void> save(List<String> ids) =>
       _preferences.setStringList(_openChatsKey, ids);
+
+  @override
+  Future<void> clear() => _preferences.remove(_openChatsKey);
 }

@@ -915,12 +915,10 @@ void main() {
           '"attachment_id": "d39bf9ce67dd4a5ca8a35c6ab346ea15"}',
     );
 
-    testWidgets('should stay in sight while other steps are folded', (
-      tester,
-    ) async {
+    testWidgets('should be folded with the other steps', (tester) async {
       await show(tester, [thought, done]);
       final summary = find.text('Done · 2 steps');
-      expect(find.text('Looked at Chrome'), findsOneWidget);
+      expect(find.text('Looked at Chrome'), findsNothing);
       expect(find.text('Thought'), findsNothing);
       final position = tester.getTopLeft(summary);
 
@@ -932,16 +930,9 @@ void main() {
 
       await tester.tap(summary);
       await tester.pumpAndSettle();
+      expect(find.text('Looked at Chrome'), findsNothing);
       expect(find.text('Thought'), findsNothing);
       expect(tester.getTopLeft(summary), position);
-    });
-
-    testWidgets('should need no summary when nothing else happened', (
-      tester,
-    ) async {
-      await show(tester, [done]);
-      expect(find.text('Looked at Chrome'), findsOneWidget);
-      expect(find.textContaining('Done'), findsNothing);
     });
 
     testWidgets('should show text without its details when the picture cannot '
@@ -953,6 +944,8 @@ void main() {
               '"attachment_id": "d39bf9ce67dd4a5ca8a35c6ab346ea15"}',
         ),
       ]);
+      await tester.tap(find.text('Done · 1 step'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Looked at your screen'));
       await tester.pumpAndSettle();
       expect(find.byType(ActivityStepDetailSheet), findsOneWidget);
@@ -963,6 +956,8 @@ void main() {
       tester,
     ) async {
       await show(tester, [look(result: '{"app": "Chrome"}')]);
+      await tester.tap(find.text('Done · 1 step'));
+      await tester.pumpAndSettle();
       expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
       await tester.tap(find.text('Looked at Chrome'));
       await tester.pumpAndSettle();

@@ -1315,6 +1315,95 @@ void main() {
       expect(stack.gatewayClient.sentMessages.single.conversationId, 'trip');
       expect(shelf.ids, isEmpty);
     });
+
+    group('after closing chats and reopening from the bubble', () {
+      Future<void> addChats(List<String> newestFirst) async {
+        for (final (index, id) in newestFirst.indexed) {
+          await stack.conversations.upsert(
+            Conversation(
+              id: id,
+              createdAt: stack.clock.now(),
+              updatedAt: stack.clock.now().subtract(Duration(hours: index)),
+            ),
+          );
+        }
+        await pumpEventQueue();
+      }
+
+      Future<void> reopen() async {
+        await close();
+        await open(resume: true, chat: assistant.lastConversationId);
+      }
+
+      test('should not get the chat back that was open', () async {
+        await addChats(['trip', 'lunch', 'plants']);
+        await open();
+        assistant
+          ..openConversation('plants')
+          ..openConversation('lunch')
+          ..openConversation('trip')
+          ..closeChat('trip');
+        await reopen();
+
+        expect(shelf.ids, ['plants', 'lunch']);
+        expect(assistant.chat.activeConversationId, 'lunch');
+      });
+
+      test('should stay empty once all are closed', () async {
+        await addChats(['trip', 'lunch', 'plants']);
+        await open();
+        assistant
+          ..openConversation('lunch')
+          ..openConversation('trip')
+          ..closeChat('lunch')
+          ..closeChat('trip');
+        await reopen();
+
+        expect(shelf.ids, isEmpty);
+        expect(assistant.isNewChat, isTrue);
+      });
+
+      test('should not get a chat back that Hermes still works in', () async {
+        await addChats(['trip', 'lunch']);
+        await open();
+        assistant
+          ..openConversation('lunch')
+          ..openConversation('trip');
+        unawaited(assistant.submit('Which stop?'));
+        await pumpEventQueue();
+        await turn(ChatTurnStatus.started);
+        assistant.closeChat('trip');
+        await reopen();
+
+        expect(shelf.ids, ['lunch']);
+        expect(assistant.chat.activeConversationId, 'lunch');
+      });
+
+      test('should not get a chat back that was closed from a list', () async {
+        await addChats(['trip', 'lunch']);
+        await open();
+        assistant
+          ..openConversation('trip')
+          ..showPlace(AssistantPlace.allChats)
+          ..closeChat('trip');
+        await reopen();
+
+        expect(shelf.ids, isEmpty);
+        expect(assistant.isNewChat, isTrue);
+      });
+
+      test('should get a chat back that has something new', () async {
+        await addChats(['trip', 'lunch']);
+        await open();
+        assistant
+          ..openConversation('trip')
+          ..closeChat('trip');
+        await close();
+        await open(resume: true, chat: 'trip');
+
+        expect(shelf.ids, ['trip']);
+      });
+    });
   });
 
   group('A screenshot', () {

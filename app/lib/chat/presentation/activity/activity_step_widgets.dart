@@ -187,11 +187,6 @@ class CompletedActivityFold extends StatelessWidget {
     return _ExpandableActivitySection(
       key: const ValueKey<String>('completed-activity-fold'),
       steps: steps,
-      alwaysShown: [
-        for (final step in steps)
-          if (resolveScreenLook(step)?.status == ActivityStepStatus.completed)
-            step,
-      ],
       expandHeader: false,
       header: Row(
         mainAxisSize: MainAxisSize.min,
@@ -228,12 +223,10 @@ class _ExpandableActivitySection extends StatefulWidget {
     required this.steps,
     required this.header,
     required this.expandHeader,
-    this.alwaysShown = const [],
     super.key,
   });
 
   final List<ActivityStep> steps;
-  final List<ActivityStep> alwaysShown;
   final Widget header;
   final bool expandHeader;
 
@@ -280,8 +273,7 @@ class _ExpandableActivitySectionState
       () => _expandedStepId = _expanded ? null : widget.steps.first.stepId,
     );
     PageStorage.maybeOf(context)?.writeState(context, _expandedStepId);
-    final hidden = widget.steps.length - widget.alwaysShown.length;
-    final height = _ActivityStepRow.height * hidden;
+    final height = _ActivityStepRow.height * widget.steps.length;
     ActivityResizeNotification(_expanded ? height : -height).dispatch(context);
   }
 
@@ -335,19 +327,13 @@ class _ExpandableActivitySectionState
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final canExpand = widget.steps.isNotEmpty;
-    final hasHeader =
-        !canExpand || widget.alwaysShown.length < widget.steps.length;
-    final shown = _expanded ? widget.steps : widget.alwaysShown;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (hasHeader) _buildHeader(colors),
-        if (shown.isNotEmpty)
+        _buildHeader(colors),
+        if (_expanded)
           ActivityStepList(
-            steps: shown,
-            followsHeader: hasHeader,
+            steps: widget.steps,
             selectedStepId: _selectedStep?.value.stepId,
             onSelectStep: _openStep,
           ),
@@ -404,13 +390,11 @@ class ActivityStepList extends StatelessWidget {
   const new({
     required this.steps,
     required this.onSelectStep,
-    this.followsHeader = true,
     this.selectedStepId,
     super.key,
   });
 
   final List<ActivityStep> steps;
-  final bool followsHeader;
   final String? selectedStepId;
   final ValueChanged<ActivityStep> onSelectStep;
 
@@ -422,7 +406,7 @@ class ActivityStepList extends StatelessWidget {
       children: [
         Positioned(
           left: 7.5,
-          top: followsHeader ? -4 : _ActivityStepRow.height / 2,
+          top: -4,
           bottom: 20,
           width: 1,
           child: ColoredBox(color: colors.line2),

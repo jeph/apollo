@@ -119,12 +119,13 @@ final class _SignalNotifier extends ChangeNotifier {
 
 final class ChatController extends ChangeNotifier {
   new({required ChatService service})
-    : this._(service, {}, {}, [], ChatVisibility(service.setVisibility));
+    : this._(service, {}, {}, {}, [], ChatVisibility(service.setVisibility));
 
   new _(
     this._service,
     this._transientUnread,
     this._seenPrompts,
+    this._recentThreads,
     this._history,
     this.visibility,
   ) : _connectionSnapshot = _service.connectionSnapshot,
@@ -296,7 +297,7 @@ final class ChatController extends ChangeNotifier {
   late final StreamSubscription<String> _deletedConversationsSub;
   late final StreamSubscription<ChatConnectionSnapshot> _connectionSnapshotSub;
 
-  static const _recentThreadLimit = 5;
+  static const _recentThreadLimit = 10;
 
   StreamSubscription<Conversation?>? _activeConversationSub;
   StreamSubscription<MessageWindow>? _activeMessagesSub;
@@ -319,7 +320,7 @@ final class ChatController extends ChangeNotifier {
   List<ChatMessage> get _activeMessages => _window.history.messages;
   MessageFocus? _pendingFocus;
   MessageFocus? _focus;
-  final _recentThreads = <String, MessageWindow>{};
+  final Map<String, MessageWindow> _recentThreads;
   final _readingPlaces = <String, ChatMessage>{};
   List<ChatMessage> _pendingRecordedMessages = const [];
   List<OutboxMessage> _activeOutbox = const [];
@@ -369,12 +370,13 @@ final class ChatController extends ChangeNotifier {
   Stream<void> get conversationSyncChanges => _service.conversationSyncChanges;
 
   /// Starts with the chats this one already knows, so its lists never flash
-  /// empty.
+  /// empty. Both remember the threads that either of them showed.
   ChatController createView() =>
       ChatController._(
           _service,
           _transientUnread,
           _seenPrompts,
+          _recentThreads,
           null,
           visibility,
         )
@@ -909,6 +911,7 @@ final class ChatController extends ChangeNotifier {
           _window
             ..history = history
             ..loading.remove(_HistoryEnd.older);
+          _rememberActiveThread();
           _prunePendingRecordedMessages();
           _rebuildTimeline();
           _notify(pane: true);
@@ -947,6 +950,20 @@ final class ChatController extends ChangeNotifier {
     }
   }
 
+  /// Null when another view left it without the messages down from
+  /// [reachingBackTo].
+  MessageWindow? _recentThread(
+    String conversationId, {
+    required ChatMessage? reachingBackTo,
+  }) {
+    final recent = _recentThreads[conversationId];
+    return recent != null &&
+            (reachingBackTo == null ||
+                recent.messages.any(reachingBackTo.isSameMessageAs))
+        ? recent
+        : null;
+  }
+
   void _forgetThread(String conversationId) {
     _recentThreads.remove(conversationId);
     _readingPlaces.remove(conversationId);
@@ -970,7 +987,9 @@ final class ChatController extends ChangeNotifier {
         .where((conversation) => conversation.id == validatedId)
         .firstOrNull;
     if (loaded != null) _activeOutbox = loaded._outbox;
-    if (_recentThreads[validatedId] ?? loaded?._window case final shown?) {
+    final place = _readingPlaces[validatedId];
+    if (_recentThread(validatedId, reachingBackTo: place) ?? loaded?._window
+        case final shown?) {
       _window.history = shown;
       _rebuildTimeline();
     }
@@ -980,7 +999,7 @@ final class ChatController extends ChangeNotifier {
       _activeConversation = conversation;
       _notify(pane: true);
     });
-    _watchMessages(validatedId, reachingBackTo: _readingPlaces[validatedId]);
+    _watchMessages(validatedId, reachingBackTo: place);
     _activeOutboxSub = _service.watchOutbox(validatedId).listen((outbox) {
       _activeOutbox = outbox;
       _rebuildTimeline();

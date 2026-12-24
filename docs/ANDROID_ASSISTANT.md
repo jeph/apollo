@@ -33,7 +33,7 @@ Speech runs on the phone in both directions. Hermes receives and sends text, so 
 
 ## Screen
 
-The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a question needs it, without asking. Asking from the assistant is the consent. The chat shows each look, such as **Looked at Chrome**, and tapping that opens the picture.
+The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a question needs it, without asking. Asking from the assistant is the consent. The chat's activity lists each look, such as **Looked at Chrome**. Tap the activity line to see it, then the look to open the picture.
 
 - Hermes can look only while it works on something you asked in the assistant on this phone, with the sheet open or its bubble floating. So you can ask, open another app and let it look at that.
 - Apollo tells Hermes when you start asking from the assistant, and again when you go on in the same chat from Apollo itself or another device. It adds nothing to the messages in between or to other chats. If Hermes tries to look anyway, it is told to carry on without the picture or ask you for a screenshot.
@@ -115,12 +115,12 @@ Apollo refuses these. Hermes has to leave them to you.
 
 ## Chats
 
-- Above the card is a row. Apollo's bubble starts a new chat, and the last button opens all chats and the Inbox. Tap either again to close the sheet.
+- Above the card is a row. Apollo's bubble starts a new chat, and the last button opens all chats and the Inbox. Tap either again to close the sheet. A tap outside it, also on an empty spot of the row, does the same.
 - Between them are the chats you started or opened in the assistant, like chat bubbles. Drag the row sideways to see more of them.
 - A turning ring means Hermes is working in that chat, a dot means there is a new reply, and an outline marks the open chat.
 - Text and attachments you haven't sent wait in their own chat, also in a new one, until Apollo restarts. The power button opens a new chat with whatever is waiting there.
 - If the connection takes longer than a second, the sheet says "Connecting…" in place of the chat's title, or above the row in a new chat. It tells you at once when Hermes or the relay can't be reached.
-- To take a chat out of the row, drag it down onto the X. It stays in All chats and comes back when you open it there. News in a chat outside the row shows as a dot on the last button.
+- To take a chat out of the row, drag it down onto the X. It stays in All chats and comes back when you open it there, or when it has something new and you tap the bubble. News in a chat outside the row shows as a dot on the last button.
 - To add a picture of the app below, tap **+** and choose **Screenshot**. Apollo isn't in the picture. This also works with **Hermes can see my screen** turned off.
 - Images, GIFs and stickers from your keyboard are attached like files.
 - The button with two arrows opens the same chat, or the list of chats, in Apollo itself.
@@ -143,7 +143,7 @@ The assistant has one animated bubble in the logo's colours. Chat bubbles keep t
 When you close the assistant, the bubble waits at the edge of the screen.
 
 - There it swirls while Hermes works on your last question. A small droplet means that one of your chats or the Inbox has something new, or that Hermes still waits for your answer in your last chat. That one stays until the question is answered, here or on another device.
-- Tap it to open the newest of those chats or the Inbox, or your last chat when there is nothing new.
+- Tap it to open the newest of those chats or the Inbox, or your last chat in the row when there is nothing new. If you took every chat out of the row, it opens a new one. Before your first chat in the assistant, it opens the newest of all your chats.
 - **Always show the bubble** in **Settings → Assistant** keeps it there whenever you leave Apollo, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
 - Drag it onto the X to hide it until the next time you open the assistant or Apollo.
 - It moves like a drop of liquid: it stretches while you drag it and wobbles when it stops. It keeps its area, so it never grows.

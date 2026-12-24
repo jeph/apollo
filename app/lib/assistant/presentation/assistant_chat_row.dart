@@ -91,7 +91,8 @@ class AssistantChatRow extends StatefulWidget {
   final ValueChanged<String> onCloseChat;
   final VoidCallback onOpenAll;
 
-  /// Closes the assistant, which a second tap on either button does.
+  /// Closes the assistant, which a second tap on either button and one on an
+  /// empty spot do.
   final VoidCallback onClose;
 
   @override
@@ -281,7 +282,13 @@ class _AssistantChatRowState extends State<AssistantChatRow>
           right: _chatsInset,
           top: 0,
           bottom: -_shadow,
-          child: _buildChats(shown),
+          // Scrolling needs the whole width, but a tap between or beside the
+          // chats is one outside the assistant.
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            onTap: widget.onClose,
+            child: _buildChats(shown),
+          ),
         ),
         Positioned(
           right: _edge,

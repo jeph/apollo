@@ -124,7 +124,7 @@ final class AssistantController extends ChangeNotifier {
       loadScreenAccess: _loadPreferences,
       onChanged: _changed,
     );
-    _deletions = _chat.deletedConversations.listen(shelf.remove);
+    _deletions = _chat.deletedConversations.listen(_unshelve);
   }
 
   final ChatController Function() _createChat;
@@ -193,14 +193,22 @@ final class AssistantController extends ChangeNotifier {
   /// The chat that a tap on the bubble brings back while none has news. Null
   /// when that is a question Hermes doesn't have yet.
   String? get lastConversationId {
-    if (_edgeChat.activeConversationId case final id?) return id;
+    if (_edgeChat.activeConversationId case final id? when shelf.contains(id)) {
+      return id;
+    }
     final page = _chat.page;
     return _question != null ||
             page.draft.isNotEmpty ||
             page.draftAttachments.isNotEmpty
         ? null
-        : _lastId ?? _chat.conversations.firstOrNull?.id;
+        : _lastId ?? _newestId;
   }
+
+  /// The newest chat of the row, or of all until one was used here.
+  String? get _newestId => _chat.conversations
+      .where((chat) => !shelf.wasUsed || shelf.contains(chat.id))
+      .firstOrNull
+      ?.id;
 
   /// Replaced for every new chat. The old one is disposed.
   ChatController get chat => _chat;
@@ -490,7 +498,7 @@ final class AssistantController extends ChangeNotifier {
 
   /// Takes a chat out of the row, which leaves the chat itself as it is.
   void closeChat(String id) {
-    shelf.remove(id);
+    _unshelve(id);
     if (_place == AssistantPlace.chat && _chat.activeConversationId == id) {
       startNewChat();
     } else {
@@ -616,6 +624,8 @@ final class AssistantController extends ChangeNotifier {
     if (conversationId != null &&
         conversationId != _chat.activeConversationId) {
       _showChat(_createChat()..openConversation(conversationId));
+    } else if (conversationId == null && _wasClosed(_chat)) {
+      _showChat(_createChat());
     } else {
       _shelve(_chat);
     }
@@ -695,7 +705,7 @@ final class AssistantController extends ChangeNotifier {
     }
     _questions.clear();
     _isStopping = false;
-    _lastId = _chat.activeConversationId ?? _lastId;
+    if (!_wasClosed(_chat)) _lastId = _chat.activeConversationId ?? _lastId;
     _wasWorking = next.isActiveConversationWorking;
     _delivery = Future.value();
     _chat = next..addListener(_scheduleUpdate);
@@ -705,6 +715,18 @@ final class AssistantController extends ChangeNotifier {
 
   void _shelve(ChatController chat) {
     if (chat.activeConversationId case final id?) shelf.add(id);
+  }
+
+  void _unshelve(String id) {
+    shelf.remove(id);
+    if (_lastId == id) _lastId = _newestId;
+  }
+
+  /// Whether the user took this chat out of the row, perhaps while a list was
+  /// shown in its place.
+  bool _wasClosed(ChatController chat) {
+    final id = chat.activeConversationId;
+    return id != null && !shelf.contains(id);
   }
 
   Object? _draftKey(ChatController chat) =>

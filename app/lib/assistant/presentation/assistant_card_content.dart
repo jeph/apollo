@@ -29,7 +29,7 @@ class _AssistantCardContentState extends State<AssistantCardContent>
   late final _fade = AnimationController(
     vsync: this,
     value: 1,
-    duration: const Duration(milliseconds: 180),
+    duration: const Duration(milliseconds: 120),
   )..addStatusListener(_dropPicture);
 
   /// The child from before, which itself is gone already.
@@ -38,13 +38,18 @@ class _AssistantCardContentState extends State<AssistantCardContent>
   @override
   void didUpdateWidget(AssistantCardContent oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.id == widget.id || MediaQuery.disableAnimationsOf(context)) {
-      return;
+    if (oldWidget.id != widget.id && !MediaQuery.disableAnimationsOf(context)) {
+      _keepPicture();
+      _fade.value = 0;
     }
+    // Not into a chat that is still empty because its messages are loading.
+    if (widget.held != HeightHold.content && _fade.isDismissed) _fade.forward();
+  }
+
+  void _keepPicture() {
     final shown = _shown.currentContext?.findRenderObject() as _RenderPictured?;
     _picture?.dispose();
     _picture = shown?.takePicture(MediaQuery.devicePixelRatioOf(context));
-    _fade.forward(from: 0);
   }
 
   void _dropPicture(AnimationStatus status) {
@@ -69,6 +74,7 @@ class _AssistantCardContentState extends State<AssistantCardContent>
         key: _shown,
         child: SmoothHeight(
           alignment: Alignment.topCenter,
+          subject: widget.id,
           held: widget.held,
           child: FadeTransition(
             opacity: _fade,

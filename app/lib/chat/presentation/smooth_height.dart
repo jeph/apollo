@@ -13,11 +13,15 @@ class SmoothHeight extends StatefulWidget {
   const new({
     required this.alignment,
     required this.child,
+    this.subject,
     this.held,
     super.key,
   });
 
   final Alignment alignment;
+
+  /// What the child shows. The height changes quickly to that of another one.
+  final Object? subject;
 
   /// Keeps the height as it is until this is null again.
   final HeightHold? held;
@@ -42,6 +46,7 @@ class _SmoothHeightState extends State<SmoothHeight>
     height: _height,
     animate: !MediaQuery.disableAnimationsOf(context),
     alignment: widget.alignment,
+    subject: widget.subject,
     held: widget.held,
     child: widget.child,
   );
@@ -52,6 +57,7 @@ class _SmoothHeightBox extends SingleChildRenderObjectWidget {
     required this.height,
     required this.animate,
     required this.alignment,
+    required this.subject,
     required this.held,
     required super.child,
   });
@@ -59,6 +65,7 @@ class _SmoothHeightBox extends SingleChildRenderObjectWidget {
   final AnimationController height;
   final bool animate;
   final Alignment alignment;
+  final Object? subject;
   final HeightHold? held;
 
   @override
@@ -66,6 +73,7 @@ class _SmoothHeightBox extends SingleChildRenderObjectWidget {
     height,
     animate: animate,
     alignment: alignment,
+    subject: subject,
     held: held,
   );
 
@@ -76,6 +84,7 @@ class _SmoothHeightBox extends SingleChildRenderObjectWidget {
   ) => renderObject
     ..animate = animate
     ..alignment = alignment
+    ..subject = subject
     ..held = held;
 }
 
@@ -84,19 +93,19 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
     this._height, {
     required this.animate,
     required super.alignment,
+    required this._subject,
     required this._held,
   }) : super(textDirection: null);
 
-  static final SpringDescription _spring = _springOf(rate: 16);
+  static const _softRate = 16.0;
 
-  // At full speed from the start, like the keyboard that the height waited for.
+  // These are at full speed from the start, the first like the keyboard that
+  // the height waited for.
   static const _keyboardRate = 20.0;
-  static final SpringDescription _keyboardSpring = _springOf(
-    rate: _keyboardRate,
-  );
+  static const _switchRate = 28.0;
   static const _tolerance = Tolerance(distance: 0.3, velocity: 10);
 
-  static SpringDescription _springOf({required double rate}) =>
+  static SpringDescription _springOf(double rate) =>
       SpringDescription.withDampingRatio(mass: 1, stiffness: rate * rate);
 
   final AnimationController _height;
@@ -105,8 +114,18 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
   double? _target;
   double? _width;
   bool _full = false;
+  Object? _subject;
   HeightHold? _held;
   bool _waitedForKeyboard = false;
+  bool _switched = false;
+
+  Object? get subject => _subject;
+  set subject(Object? subject) {
+    if (_subject == subject) return;
+    _subject = subject;
+    _switched = true;
+    markNeedsLayout();
+  }
 
   HeightHold? get held => _held;
   set held(HeightHold? held) {
@@ -145,14 +164,19 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
       final start = _height.isAnimating
           ? constraints.constrainHeight(_height.value)
           : size.height;
+      final fullSpeedRate = _waitedForKeyboard
+          ? _keyboardRate
+          : _switched
+          ? _switchRate
+          : null;
       _height.animateWith(
         SpringSimulation(
-          _waitedForKeyboard ? _keyboardSpring : _spring,
+          _springOf(fullSpeedRate ?? _softRate),
           start,
           target,
-          _waitedForKeyboard
-              ? (target - start) * _keyboardRate
-              : _height.velocity,
+          fullSpeedRate == null
+              ? _height.velocity
+              : (target - start) * fullSpeedRate,
           tolerance: _tolerance,
           snapToEnd: true,
         ),
@@ -163,6 +187,7 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
     );
     _target = target;
     _waitedForKeyboard = false;
+    _switched = false;
     _width = constraints.maxWidth;
     _full = full && size.height >= constraints.maxHeight;
     alignChild();

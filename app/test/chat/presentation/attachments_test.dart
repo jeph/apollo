@@ -1045,6 +1045,8 @@ void main() {
           ),
         );
         await settleLiveStreams(tester, settleAnimations: false);
+        await tester.tap(find.text('Done · 1 step'));
+        await tester.pump(const Duration(milliseconds: 300));
       }
 
       testWidgets(

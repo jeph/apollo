@@ -159,7 +159,7 @@ void main() {
 
   Future<void> openTrip(WidgetTester tester) async {
     await openSheet(tester);
-    assistant.chat.openConversation('trip');
+    await tester.runAsync(() async => assistant.openConversation('trip'));
     await settle(tester);
   }
 
