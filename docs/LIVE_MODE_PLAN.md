@@ -19,7 +19,7 @@ Left out for now:
 
 - Grok, Gemini, API keys and a provider picker
 - Switching models during a call
-- Live screen sharing. The voice [can't see it](#what-real-calls-showed) through this route.
+- [Live screen sharing](#sharing-the-screen-live), unless T27 finds that it works
 - iPhone, Mac and Windows. On an iPhone, Live would have to start inside the app.
 
 ## Design
@@ -150,11 +150,22 @@ The voice says "Let me look" and hands the question to Hermes, which uses its ex
 
 Each look waits for Hermes, so expect a pause. It hasn't been timed.
 
+### Sharing the screen live
+
+**Only if T27 shows that the voice can see video with a ChatGPT sign-in.** OpenAI documents it for GPT-Live-1.2, but our first two calls couldn't see it.
+
+- **Route.** The video goes straight from the phone to OpenAI, in the same connection as the voice. It never passes through the relay, the plugin or Hermes.
+- **Start.** Say "look at my screen". Android asks for permission each time, and you choose one app or the whole screen. Android then shows that the screen is being shared.
+- **Stop.** Say so, use Android's own sharing notice, lock the phone or hang up. The voice carries on without the picture.
+- **Who sees it.** Only the voice. Hermes gets no video. When a task needs the screen, Hermes still takes its own picture with its existing tool.
+- **Limits.** OpenAI looks at samples of the video, so it can miss quick changes and misread small text. Apps that block screenshots appear black.
+- **Setting.** Off until you turn it on. It is separate from **Hermes can see my screen**, because the picture goes to someone else.
+
 ## How it connects
 
 ```mermaid
 flowchart LR
-  phone[Apollo on the phone] <-->|voice, WebRTC| openai[OpenAI voice model]
+  phone[Apollo on the phone] <-->|voice, and video if shared| openai[OpenAI voice model]
   phone <-->|requests and results| relay[Relay]
   relay <--> plugin[Apollo plugin]
   plugin <--> hermes[Hermes]
@@ -304,6 +315,11 @@ flowchart LR
   T17 --> T18[T18 Live button]
   T17 --> T19[T19 Settings]
   T16 --> T20
+  T27[T27 Can the voice see?] --> T28[T28 Screen capture] --> T30[T30 Share the screen]
+  T27 --> T29[T29 Video in the call] --> T30
+  T11 --> T29
+  T17 --> T30
+  T30 --> T20
   T18 --> T20[T20 Emulator, fake voice]
   T19 --> T20
   T20 --> T21[T21 Emulator, real voice]
@@ -318,11 +334,11 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 | Wave | Tasks |
 | --- | --- |
-| 1 | T1, T2, T5, T9, T13, T14 |
-| 2 | T3, T6, T7, T10, T12, T15 |
+| 1 | T1, T2, T5, T9, T13, T14, T27 |
+| 2 | T3, T6, T7, T10, T12, T15, T28 |
 | 3 | T4, T11, T16, T26 |
-| 4 | T8, T17 |
-| 5 | T18, T19 |
+| 4 | T8, T17, T29 |
+| 5 | T18, T19, T30 |
 | 6 | T20 |
 | 7 | T21 |
 | 8 | T22, T25 |
@@ -341,6 +357,8 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
   - A failure, a question from Hermes, and a result longer than 500 bytes or with unusual characters
   - The user interrupts a result
   - Afterwards the voice can answer questions about the result, and about progress it was only told quietly, without asking Hermes again
+
+- [ ] **T27 Can the voice see?** With real calls and OpenAI's documented settings, read a random word from shared video, then another after the picture changes, in 3 calls out of 3. If it can't, drop T28 to T30.
 
 **Test tools** (`dev/`)
 
@@ -369,6 +387,12 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T15 Bubble touch.** Bottom corner, tap to mute, tap twice for the chat, X to hang up and TalkBack actions.
 - [ ] **T16 Approvals.** The question and two buttons on the inner side of the bubble.
 
+**Screen sharing** (only if T27 passes)
+
+- [ ] **T28 Screen capture.** Android's permission prompt, the capture itself and every way it ends: Android's notice, locking the phone, the shared app closing, hanging up. The bubble isn't in the picture.
+- [ ] **T29 Video in the call.** Every call is ready for video but sends none until you share. Starting and stopping doesn't interrupt the voice. The fake voice can check what it received.
+- [ ] **T30 Share the screen.** "Look at my screen" and "stop sharing", the setting, and telling the voice when it can and can't see.
+
 **Together**
 
 - [ ] **T26 Live and the chat.** Sends the voice's requests to Hermes and turns Hermes's events into news for the voice, by [these rules](#which-result-belongs-to-which-request). A request keeps its Live mark through a retry or restart.
@@ -391,6 +415,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Live screen sharing dropped. The voice can't see it.
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
 - **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
+- **2026-12-24.** Live screen sharing is back as T27 to T30. OpenAI documents video for this model, and our first test may have used the wrong settings.
 - **2026-12-24.** T17 was too big. Its link to the chat is now T26.
 - **2026-12-24.** Not every request can steer. T7 found cases where Hermes would lose the answer, so those run next instead.
 - **2026-12-24.** T21 can't test the plugin's own sign-in, because only the production Hermes has one. T4 now checks the exact request, and T25 checks the sign-in itself.
