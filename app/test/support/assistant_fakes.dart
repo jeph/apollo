@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/bubble_approval.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
@@ -15,6 +16,7 @@ typedef AssistantRender = ({
   String? title,
   OrbPlace? seat,
   BubbleLook? live,
+  BubbleApproval? approval,
 });
 
 final class FakeAssistantPlatform implements AssistantPlatform {
@@ -80,9 +82,17 @@ final class FakeAssistantPlatform implements AssistantPlatform {
     required String? title,
     required OrbPlace? seat,
     required BubbleLook? live,
+    required BubbleApproval? approval,
   }) async {
     _throwFailure();
-    renders.add((mood: mood, dark: dark, title: title, seat: seat, live: live));
+    renders.add((
+      mood: mood,
+      dark: dark,
+      title: title,
+      seat: seat,
+      live: live,
+      approval: approval,
+    ));
   }
 
   @override

@@ -2,10 +2,13 @@ package io.jeph.apollo.overlay
 
 import android.content.Context
 import android.content.res.Resources
+import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.view.Display
+import android.view.Gravity
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
@@ -21,6 +24,24 @@ internal val OVERLAY_TYPE = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) 
 
 @get:RequiresApi(Build.VERSION_CODES.R)
 internal val SAFE_AREA get() = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+
+/** A window of its own size over other apps, placed inside the safe area. */
+internal fun floatingWindow(type: Int) = LayoutParams(
+    type,
+    LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_HARDWARE_ACCELERATED,
+    PixelFormat.TRANSLUCENT
+).apply {
+    gravity = Gravity.getAbsoluteGravity(Gravity.TOP or Gravity.START, View.LAYOUT_DIRECTION_LTR)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        setCanPlayMoveAnimation(false)
+    }
+}
+
+internal fun LayoutParams.fitSafeArea() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    setFitInsetsTypes(SAFE_AREA)
+    setFitInsetsIgnoringVisibility(true)
+}
 
 internal fun Context.overlayContext(): Context {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return this

@@ -12,4 +12,5 @@
     <string name="assistant_locked_detail">Your chats stay hidden until then.</string>
     <string name="assistant_locked_unlock">Unlock</string>
     <string name="assistant_locked_close">Close</string>
+    <color name="assistant_alert">#d20f39</color>
 </resources>

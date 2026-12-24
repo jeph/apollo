@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/bubble_approval.dart';
+import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/live/domain/live_state.dart';
@@ -42,6 +44,7 @@ final class AndroidAssistant implements AssistantPlatform {
     required String? title,
     required OrbPlace? seat,
     required BubbleLook? live,
+    required BubbleApproval? approval,
   }) => _invoke('render', {
     'mood': mood.name,
     'dark': dark,
@@ -56,7 +59,31 @@ final class AndroidAssistant implements AssistantPlatform {
     'live': live == null
         ? null
         : {'look': live.look.name, 'isHermesWorking': live.isHermesWorking},
+    'approval': approval == null ? null : _approval(approval),
   });
+
+  Map<String, Object?> _approval(BubbleApproval approval) {
+    final prompt = approval.prompt;
+    final reason = approvalReason(prompt);
+    return {
+      'id': approval.promptId,
+      'question': approvalQuestion,
+      'command': prompt.command,
+      'reason': reason == null ? null : '$approvalReasonLabel: $reason',
+      'deadline': approvalDeadline(prompt),
+      'error': approval.error,
+      'isSubmitting': approval.isSubmitting,
+      'choices': [
+        for (final action in prompt.actions)
+          {
+            'id': action.choice,
+            'label': action.label,
+            'style': action.style.name,
+            'needsWholeCommand': action.choice != denyApprovalChoice,
+          },
+      ],
+    };
+  }
 
   @override
   Future<AssistantEntrance> enter() async {
@@ -127,6 +154,8 @@ final class AndroidAssistant implements AssistantPlatform {
       case ('gesture', final String name):
         final gesture = BubbleGesture.values.asNameMap()[name];
         if (gesture != null) _events.add(BubbleTouched(gesture));
+      case ('approval', {'id': final String id, 'choice': final String choice}):
+        _events.add(ApprovalAnswered(promptId: id, choice: choice));
     }
   }
 

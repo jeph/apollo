@@ -583,7 +583,7 @@ final class AssistantController extends ChangeNotifier {
         _forgetChat();
       case AssistantRequestedInApp():
         _appRequests.add(null);
-      case BubbleTouched():
+      case BubbleTouched() || ApprovalAnswered():
         break;
     }
   }
@@ -1239,6 +1239,7 @@ final class AssistantController extends ChangeNotifier {
         title: frame.title,
         seat: frame.seat,
         live: null,
+        approval: null,
       );
     } on AssistantFailure {
       _rendered = null;

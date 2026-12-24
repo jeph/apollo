@@ -102,7 +102,7 @@ internal class LookStage(
     }
 
     override fun showApollo() {
-        hidden?.forEach { it.alpha = 1f }
+        hidden?.plus(bubbles())?.forEach { it.alpha = 1f }
         hidden = null
     }
 

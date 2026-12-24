@@ -6,4 +6,5 @@
     <color name="assistant_ink_soft">#a6adc8</color>
     <color name="assistant_accent">#cba6f7</color>
     <color name="assistant_accent_ink">#11111b</color>
+    <color name="assistant_alert">#f38ba8</color>
 </resources>

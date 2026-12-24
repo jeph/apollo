@@ -2,16 +2,11 @@ package io.jeph.apollo.overlay
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.PixelFormat
 import android.graphics.PointF
 import android.graphics.Rect
-import android.os.Build
-import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.view.WindowManager.LayoutParams
 import android.widget.Button
 import kotlin.math.roundToInt
 
@@ -74,6 +69,10 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
 
     protected open val ignoresTouch get() = false
     protected open val hangsUp get() = false
+    val dragged get() = checkNotNull(dock).dragging
+
+    /** The bubble was docked, or the user started to drag it. */
+    protected open fun onPlaced() = Unit
 
     /** Where the bubble is on the screen right now, also while it is dragged. */
     protected val spot get() = checkNotNull(dock).spot
@@ -111,19 +110,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         private val avoided: () -> DockPlace? = { null }
     ) {
         private val windows = requireNotNull(context.getSystemService(WindowManager::class.java))
-        private val window = LayoutParams(
-            type,
-            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.getAbsoluteGravity(
-                Gravity.TOP or Gravity.START,
-                View.LAYOUT_DIRECTION_LTR
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                setCanPlayMoveAnimation(false)
-            }
-        }
+        private val window = floatingWindow(type)
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var screen = Rect()
         private val screenWidth get() = screen.width()
@@ -135,7 +122,8 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         private var startX = 0f
         private var startY = 0f
         private var tracking = false
-        private var dragging = false
+        var dragging = false
+            private set
         private var moved = false
         private val inset get() = DOCK_INSET * density
         private val dockX get() = dockX(screenWidth, density, rightEdge)
@@ -189,16 +177,14 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         fun reposition() {
             stopTracking()
             screen = windows.safeArea(resources)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                window.setFitInsetsTypes(SAFE_AREA)
-                window.setFitInsetsIgnoringVisibility(true)
-            }
+            window.fitSafeArea()
             window.width = (BUBBLE_DIAMETER * density).roundToInt()
             window.height = (inset * 2).roundToInt()
             window.x = if (rightEdge) screenWidth - window.width else 0
             window.y = (dockY - inset).roundToInt()
             place(dockX - window.x, inset, rightEdge)
             if (parent != null) windows.updateViewLayout(this@DockedBubble, window)
+            onPlaced()
         }
 
         fun captureAnchor() {
@@ -260,6 +246,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
             place(startX, startY, rightEdge)
             val purpose = if (hangsUp) DropPurpose.HANG_UP else DropPurpose.removing(dismissAll)
             begin(screenWidth, screenHeight, purpose)
+            onPlaced()
         }
 
         private fun dockAfterDrag(event: MotionEvent, dx: Float, dy: Float) {

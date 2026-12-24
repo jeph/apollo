@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_approval_window">Apollo Live approval</string>
+    <string name="live_approval_too_long">Not everything fits here. Open the chat to read all of it and answer.</string>
+    <string name="live_approval_covered">Another app is showing something on top of this. Open the chat to answer.</string>
+    <string name="live_approval_open">Open chat</string>
+    <style name="LiveApprovalChoice" parent="android:Widget.Material.Button">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">3dp</item>
+        <item name="android:layout_marginEnd">3dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetTop="4dp"
+    android:insetBottom="4dp">
+    <ripple android:color="?android:attr/colorControlHighlight">
+        <item android:id="@android:id/mask">
+            <shape>
+                <solid android:color="@color/assistant_alert" />
+                <corners android:radius="29dp" />
+            </shape>
+        </item>
+    </ripple>
+</inset>

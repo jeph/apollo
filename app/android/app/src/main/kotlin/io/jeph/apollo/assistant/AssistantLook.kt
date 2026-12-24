@@ -12,7 +12,8 @@ internal class AssistantLook(
     val dark: Boolean,
     val title: String?,
     val seat: OrbPlace?,
-    val live: BubbleLook?
+    val live: BubbleLook?,
+    val approval: LiveApproval? = null
 ) {
     fun endsCallOf(previous: AssistantLook?) = previous?.live != null && live == null
 }
@@ -33,7 +34,8 @@ internal fun MethodCall.assistantLook() = AssistantLook(
             look = liveLook(it.getValue("look") as String),
             isHermesWorking = it.getValue("isHermesWorking") as Boolean
         )
-    }
+    },
+    approval = argument<Map<String, Any?>>("approval")?.liveApproval()
 )
 
 private fun liveLook(name: String) = when (name) {

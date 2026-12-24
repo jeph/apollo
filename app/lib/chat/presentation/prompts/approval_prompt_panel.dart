@@ -2,25 +2,10 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
-
-String formatApprovalTimeoutDuration(int timeoutSeconds) {
-  if (timeoutSeconds < 60) {
-    return timeoutSeconds == 1 ? '1 second' : '$timeoutSeconds seconds';
-  }
-  final minutes = timeoutSeconds ~/ 60;
-  final remainderSeconds = timeoutSeconds % 60;
-  final minuteText = minutes == 1 ? '1 minute' : '$minutes minutes';
-  if (remainderSeconds == 0) {
-    return minuteText;
-  }
-  final secondText = remainderSeconds == 1
-      ? '1 second'
-      : '$remainderSeconds seconds';
-  return '$minuteText $secondText';
-}
 
 class ApprovalPromptPanel extends StatelessWidget {
   const new({
@@ -48,10 +33,8 @@ class ApprovalPromptPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final trimmedReason = approval.reason?.trim();
-    final hasReason = trimmedReason != null && trimmedReason.isNotEmpty;
-    final timeoutSeconds = approval.timeoutSeconds;
-    final hasTimeout = timeoutSeconds != null && timeoutSeconds > 0;
+    final reason = approvalReason(approval);
+    final deadline = approvalDeadline(approval);
     final actionGroups = _groupApprovalActions(approval.actions);
 
     return Column(
@@ -62,7 +45,7 @@ class ApprovalPromptPanel extends StatelessWidget {
         const _ApprovalHeader(),
         const SizedBox(height: 10),
         _ApprovalCommandBox(command: approval.command),
-        if (hasReason) ...[
+        if (reason != null) ...[
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -75,25 +58,24 @@ class ApprovalPromptPanel extends StatelessWidget {
                 ),
                 children: [
                   TextSpan(
-                    text: 'Why it was flagged: ',
+                    text: '$approvalReasonLabel: ',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       color: colors.ink,
                     ),
                   ),
-                  TextSpan(text: trimmedReason),
+                  TextSpan(text: reason),
                 ],
               ),
             ),
           ),
         ],
-        if (hasTimeout) ...[
+        if (deadline != null) ...[
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              "It won't run unless you answer within "
-              '${formatApprovalTimeoutDuration(timeoutSeconds)}.',
+              deadline,
               style: ApolloTypography.rowValue(
                 colors,
               ).copyWith(fontSize: 14.5, height: 20 / 14.5, color: colors.ink2),
@@ -171,7 +153,7 @@ class _ApprovalHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Run this command?',
+                approvalQuestion,
                 style: ApolloTypography.body(colors).copyWith(
                   fontSize: 17,
                   height: 22 / 17,

@@ -5,13 +5,17 @@ import android.graphics.Typeface
 import android.widget.TextView
 import androidx.core.view.updatePaddingRelative
 
-private const val FONTS = "flutter_assets/assets/fonts/PlusJakartaSans"
+private const val FONTS = "flutter_assets/assets/fonts"
 
 /** Call it once per view, after its text size is set. */
 internal fun TextView.useAppFont(weight: String) {
-    typeface = Typeface.createFromAsset(context.assets, "$FONTS-$weight.ttf")
+    typeface = Typeface.createFromAsset(context.assets, "$FONTS/PlusJakartaSans-$weight.ttf")
     includeFontPadding = false
     centreCapitals()
+}
+
+internal fun TextView.useCodeFont() {
+    typeface = Typeface.createFromAsset(context.assets, "$FONTS/GeistMono-Regular.ttf")
 }
 
 /** The font has more room above its capitals than below, so they would sit below the middle. */

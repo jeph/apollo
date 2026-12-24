@@ -42,6 +42,7 @@ internal fun bubbleDescription(title: String?, mood: OrbMood, needsAnswer: Boole
 internal class AssistantBubble(
     private val app: ApolloApplication,
     private val onGesture: (BubbleGesture) -> Unit,
+    onApproval: (approval: String, choice: String) -> Unit,
     private val onDismiss: () -> Unit
 ) : SharedPreferences.OnSharedPreferenceChangeListener {
     private val context by lazy { app.overlayContext() }
@@ -51,6 +52,9 @@ internal class AssistantBubble(
         app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
     private var memory = BubbleMemory(preferences.all)
     private var view: DockedBubble? = null
+    private val card by lazy {
+        ApprovalCard(context, onApproval) { onGesture(BubbleGesture.DOUBLE_TAP) }
+    }
     private val livePlaces = PreferencesLivePlaceStore(app)
     private var livePlace: LivePlace? = null
     private lateinit var ownPlace: DockPlace
@@ -99,6 +103,7 @@ internal class AssistantBubble(
             .safeArea(context.resources)
     val place get() = window?.let { dock }
     val window get() = view?.takeIf { it.isAttachedToWindow }
+    val windows get() = listOfNotNull(window, card.window)
     val dock: OrbPlace
         get() {
             val center = view().center
@@ -120,6 +125,7 @@ internal class AssistantBubble(
         val behindSheet = sheet?.visible == true && !sheet.landing
         val covered = behindSheet || app.overlayPreferences.activityVisible
         if (covered || hangingUp || !kept) {
+            card.hide()
             view?.let {
                 it.hide()
                 app.assistant.orb.settleLive()
@@ -134,6 +140,18 @@ internal class AssistantBubble(
             show()
             invalidate()
         }
+        showApproval()
+    }
+
+    private fun showApproval() {
+        val look = look
+        val approval = look?.approval?.takeIf { look.live != null }
+        if (approval == null || view().dragged) return card.hide()
+        card.show(
+            approval,
+            look.dark,
+            CardSpot(dock, home.rightEdge, screen, view().alpha)
+        )
     }
 
     fun afterFrame(action: () -> Unit) {
@@ -154,6 +172,10 @@ internal class AssistantBubble(
             // The bubble is only transparent while Android takes a picture of the screen.
             override val ignoresTouch get() = look?.live != null && alpha == 0f
             override val hangsUp get() = look?.live != null
+
+            override fun onPlaced() {
+                if (isAttachedToWindow) showApproval()
+            }
 
             init {
                 dock = BubbleDock(OVERLAY_TYPE, ::home, dismissAll = false, ::remove, ::chats)

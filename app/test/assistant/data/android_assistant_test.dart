@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +92,7 @@ void main() {
         title: 'Trip',
         seat: (centerX: 540, centerY: 900.5, diameter: 320),
         live: null,
+        approval: null,
       );
 
       expect(calls, [
@@ -102,6 +104,7 @@ void main() {
             'title': 'Trip',
             'seat': {'centerX': 540.0, 'centerY': 900.5, 'diameter': 320.0},
             'live': null,
+            'approval': null,
           },
         ),
       ]);
@@ -116,6 +119,7 @@ void main() {
         title: null,
         seat: null,
         live: null,
+        approval: null,
       );
 
       expect(calls, [
@@ -127,6 +131,7 @@ void main() {
             'title': null,
             'seat': null,
             'live': null,
+            'approval': null,
           },
         ),
       ]);
@@ -141,6 +146,7 @@ void main() {
         title: null,
         seat: null,
         live: (look: LiveLook.resultNext, isHermesWorking: false),
+        approval: null,
       );
 
       expect(calls, [
@@ -152,9 +158,69 @@ void main() {
             'title': null,
             'seat': null,
             'live': {'look': 'resultNext', 'isHermesWorking': false},
+            'approval': null,
           },
         ),
       ]);
+    });
+
+    test('should send an approval in the words of the chat', () async {
+      answer(() => null);
+
+      await assistant.render(
+        mood: AssistantMood.resting,
+        dark: false,
+        title: null,
+        seat: null,
+        live: (look: LiveLook.listening, isHermesWorking: true),
+        approval: (
+          promptId: 'prompt-7',
+          prompt: ChatApprovalPrompt(
+            command: 'rm -rf /volume1/old',
+            reason: ' recursive delete ',
+            timeoutSeconds: 90,
+            actions: const [
+              ChatApprovalAction(
+                label: 'Allow Once',
+                choice: 'once',
+                style: ChatPromptActionStyle.primary,
+              ),
+              ChatApprovalAction(
+                label: 'Deny',
+                choice: 'deny',
+                style: ChatPromptActionStyle.danger,
+              ),
+            ],
+          ),
+          isSubmitting: true,
+          error: 'Try again.',
+        ),
+      );
+
+      expect((calls.single.arguments as Map<Object?, Object?>)['approval'], {
+        'id': 'prompt-7',
+        'question': 'Run this command?',
+        'command': 'rm -rf /volume1/old',
+        'reason': 'Why it was flagged: recursive delete',
+        'deadline':
+            "It won't run unless you answer within 1 minute 30 seconds.",
+        'error': 'Try again.',
+        'isSubmitting': true,
+        'choices': [
+          {
+            'id': 'once',
+            'label': 'Allow Once',
+            'style': 'primary',
+            'needsWholeCommand': true,
+          },
+          {
+            'id': 'deny',
+            'label': 'Deny',
+            'style': 'danger',
+            'needsWholeCommand': false,
+          },
+        ],
+      });
     });
 
     for (final (reported, from) in [
@@ -307,6 +373,14 @@ void main() {
       ]);
     });
 
+    test('should deliver which choice was tapped for which approval', () async {
+      await send('approval', {'id': 'prompt-7', 'choice': 'once'});
+
+      expect(events, const [
+        ApprovalAnswered(promptId: 'prompt-7', choice: 'once'),
+      ]);
+    });
+
     test('should deliver a tap that opens the Inbox', () async {
       await send('opened', {'resume': true, 'open': true, 'chat': 'inbox'});
 
@@ -345,6 +419,7 @@ void main() {
       await send('closed', 1);
       await send('gesture', 'swipe');
       await send('gesture');
+      await send('approval', {'id': 'prompt-7'});
       await send('unknown');
 
       expect(events, isEmpty);

@@ -43,9 +43,13 @@ internal class AssistantHost(private val app: ApolloApplication) {
             power.isInteractive &&
             keyguard.phoneLock.allowsUnattendedLook(inApp)
     val floatingBubbles
-        get() = listOfNotNull(bubble.window, app.overlayPreferences.collapsedBubble)
+        get() = bubble.windows + listOfNotNull(app.overlayPreferences.collapsedBubble)
     val orb by lazy { AssistantOrb(app.resources) }
-    val bubble = AssistantBubble(app, onGesture = { send("gesture", it.wireName) }) {
+    val bubble = AssistantBubble(
+        app,
+        onGesture = { send("gesture", it.wireName) },
+        onApproval = { id, choice -> send("approval", mapOf("id" to id, "choice" to choice)) }
+    ) {
         captures.close()
         app.control.end()
         send("dismissed", null)

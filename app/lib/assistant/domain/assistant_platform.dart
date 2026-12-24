@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/domain/bubble_approval.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:meta/meta.dart';
 
@@ -80,7 +81,7 @@ enum BubbleGesture {
   tap,
 
   /// The second of two quick taps. Its first one was already a [tap].
-  /// TalkBack reports it without one.
+  /// TalkBack and the approval beside the bubble report it without one.
   doubleTap,
 
   /// Dropped on the X. The bubble is already gone. Render a look without a call
@@ -101,6 +102,24 @@ final class BubbleTouched extends AssistantEvent {
   int get hashCode => gesture.hashCode;
 }
 
+/// The user tapped a choice of the approval beside the bubble. It may no longer
+/// be the one that waits, so check [promptId] before answering.
+final class ApprovalAnswered extends AssistantEvent {
+  const new({required this.promptId, required this.choice});
+
+  final String promptId;
+  final String choice;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ApprovalAnswered &&
+      promptId == other.promptId &&
+      choice == other.choice;
+
+  @override
+  int get hashCode => Object.hash(promptId, choice);
+}
+
 abstract interface class AssistantPlatform {
   /// Listen before calling [state], which can report an earlier opening here.
   Stream<AssistantEvent> get events;
@@ -111,13 +130,16 @@ abstract interface class AssistantPlatform {
   Future<AssistantState> requestMicrophone();
 
   /// [live] is null outside a Live call. During one, the bubble at the edge of
-  /// the screen shows it instead of [mood] and news.
+  /// the screen shows it instead of [mood] and news, and [approval] beside it.
+  /// An approval that can't be shown whole or safely can only be denied there.
+  /// A tap on its "Open chat" is a [BubbleGesture.doubleTap].
   Future<void> render({
     required AssistantMood mood,
     required bool dark,
     required String? title,
     required OrbPlace? seat,
     required BubbleLook? live,
+    required BubbleApproval? approval,
   });
 
   /// Starts the opening of the sheet.
