@@ -55,7 +55,7 @@ internal class Surroundings(private val display: ScreenArea) {
 
     private fun visit(node: ScreenNode): Group {
         val role = node.specificRole()
-        val inside = node.children.filter { it.isVisible }.map(::visit)
+        val inside = node.visibleChildren.map(::visit)
         val label = node.label(role).takeUnless { role in MOVING_ROLES }
         val insideTexts = inside.flatMap { it.texts }
         val texts = listOfNotNull(label) +

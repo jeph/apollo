@@ -8,7 +8,7 @@ internal data class Plan(
     val deed: Deed,
     val app: ControlledApp?,
     val element: ListedElement? = null,
-    val onHomeOrSystemBar: Boolean = false,
+    val isInShade: Boolean = false,
     val scrolled: ListedElement? = null
 ) {
     /** The name of what this is done to, which is for Hermes and the user. */
@@ -22,24 +22,11 @@ internal data class Plan(
             MAX_TARGET_LENGTH
         )
 
+    /** Android then asks the user which app opens the link. */
+    val letsUserPickApp get() = deed is Deed.Launch && deed.app == null
+
     fun hasTargetOf(other: Plan): Boolean =
         app == other.app && element?.number == other.element?.number
-
-    fun facts(): ElementFacts? = element?.element?.run {
-        ElementFacts(
-            label = label,
-            hint = hint,
-            role = role.word,
-            isPassword = isPassword,
-            isEditable = isEditable,
-            action = node.clickLabel,
-            valueAfterTyping = when (deed) {
-                is Deed.Type -> deed.result.text
-                is Deed.Submit -> node.fieldContent.text
-                else -> null
-            }
-        )
-    }
 
     fun step(): String {
         val name = target?.let { " “$it”" }

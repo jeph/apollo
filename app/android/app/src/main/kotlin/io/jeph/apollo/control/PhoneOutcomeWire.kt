@@ -26,5 +26,3 @@ internal fun MethodChannel.Result.send(outcome: PhoneOutcome) = when (outcome) {
 }
 
 internal fun ScreenDescription.toMap() = mapOf("app" to app, "elements" to elements)
-
-internal fun ControlledApp.toMap() = mapOf("package" to packageName, "label" to label)

@@ -5,16 +5,14 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
-import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
-import androidx.core.view.doOnPreDraw
 import io.jeph.apollo.R
 import io.jeph.apollo.assistant.LATCHING_FRAMES
 import io.jeph.apollo.assistant.afterFrames
@@ -26,9 +24,10 @@ internal class OverlayWindow(
     private val windows: WindowManager,
     private val onConfigurationChange: () -> Unit
 ) {
-    private val frame = Frame(context)
-    private val guard = AnswerGuard()
-    private var guarded = false
+    // Focusing a text field for Hermes makes Android highlight whatever has focus in any window.
+    private val frame = Frame(context).apply {
+        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    }
     private var onSettled: (() -> Unit)? = null
     var box: OverlayBox? = null
         private set
@@ -49,18 +48,15 @@ internal class OverlayWindow(
 
     fun shows(content: View) = content.parent === frame
 
-    /** Returns false if Android has already taken the accessibility service's windows away. */
-    fun show(content: View, place: OverlayBox, guardAnswers: Boolean): Boolean {
+    fun show(content: View, place: OverlayBox) {
         if (!shows(content)) {
             frame.removeAllViews()
             frame.addView(content)
-            guarded = guardAnswers
-            awaitAppearance()
         }
-        return box == place || move(place)
+        if (box != place) move(place)
     }
 
-    private fun move(place: OverlayBox): Boolean {
+    private fun move(place: OverlayBox) {
         val previous = box
         box = place
         params.x = place.left
@@ -68,30 +64,19 @@ internal class OverlayWindow(
         params.width = place.width
         params.height = place.height
         if (previous?.left == place.left && previous.top == place.top) {
-            windows.updateViewLayout(frame, params)
-            return true
+            return windows.updateViewLayout(frame, params)
         }
         // Android would slide a moved window, which then is still in the way of the next gesture.
         if (previous != null) windows.removeViewImmediate(frame)
-        return add()
+        add()
     }
 
-    private fun add(): Boolean {
-        try {
-            windows.addView(frame, params)
-        } catch (error: WindowManager.BadTokenException) {
-            Log.w("OverlayWindow", "Android rejected the phone control window", error)
-            box = null
-            return false
-        }
-        awaitAppearance()
+    private fun add() = try {
+        windows.addView(frame, params)
         awaitSettling()
-        return true
-    }
-
-    private fun awaitAppearance() {
-        guard.appearing()
-        frame.doOnPreDraw { guard.appeared(SystemClock.uptimeMillis()) }
+    } catch (error: WindowManager.BadTokenException) {
+        Log.w("OverlayWindow", "Android took the windows of phone control away", error)
+        box = null
     }
 
     /** Calls [action] once the screen shows the window in its place, unless it is hidden first. */
@@ -117,15 +102,6 @@ internal class OverlayWindow(
     }
 
     private inner class Frame(context: Context) : FrameLayout(context) {
-        override fun dispatchTouchEvent(event: MotionEvent): Boolean =
-            (guarded && !accepts(event)) || super.dispatchTouchEvent(event)
-
-        private fun accepts(event: MotionEvent): Boolean {
-            val covered = MotionEvent.FLAG_WINDOW_IS_OBSCURED or
-                MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED
-            return guard.accepts(event.downTime, obscured = event.flags and covered != 0)
-        }
-
         override fun onConfigurationChanged(newConfig: Configuration) {
             super.onConfigurationChanged(newConfig)
             post { if (box != null) onConfigurationChange() }

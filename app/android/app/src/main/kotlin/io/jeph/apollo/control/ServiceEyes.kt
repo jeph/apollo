@@ -37,8 +37,13 @@ internal class ServiceEyes(
         }
     }
 
-    override suspend fun mayHideScreen(packages: Set<String>) =
-        throughSheet { secrecy.mayHideScreen(packages) }
+    override suspend fun secrecyOf(packages: Set<String>): Secrecy = throughSheet { isUnderSheet ->
+        when {
+            isUnderSheet && !ScreenSecrecy.seesSingleWindows -> Secrecy.UNKNOWN
+            secrecy.mayHideScreen(packages) -> Secrecy.HIDDEN
+            else -> Secrecy.OPEN
+        }
+    }
 
     private suspend fun <T> throughSheet(read: suspend (isUnderSheet: Boolean) -> T): T {
         val sheet = openSheet() ?: return read(false)

@@ -129,6 +129,8 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
             }
 
         init {
+            // Its window never gets key presses, but Android would still highlight it.
+            isFocusable = false
             enableDismissal(if (dismissAll) "Remove all bubbles" else "Remove bubble", dismiss)
         }
 

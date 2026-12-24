@@ -51,15 +51,23 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
             if (!isFree) cover.awaitPicture()
             val sight = listing.look()
             val isReadable = ports.presence.isAway && sight.screen.packageName != null
-            val description = if (isReadable) tools.seen.share(sight, task) else null
+            val description = if (isReadable) tools.seen.share(sight) else null
             request.finish { reply(description) }
         }
     }
 
-    fun takingPicture(isTaking: Boolean) {
-        if (isTaking) tools.seen.takePicture()
-        if (isTaking && requests.isEmpty()) ports.display.hide()
-        cover.takingPicture(isTaking)
+    fun onPicture(step: PictureStep) {
+        when (step) {
+            PictureStep.STARTED -> {
+                tools.seen.startPicture()
+                if (requests.isEmpty()) ports.display.hide()
+            }
+
+            PictureStep.TAKEN -> Unit
+
+            PictureStep.FAILED -> tools.seen.losePicture()
+        }
+        cover.takingPicture(step == PictureStep.STARTED)
     }
 
     /** Ends control for good until the user asks something new, also after a mere look. */
@@ -131,7 +139,7 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
 
         /** Until Hermes acts on what it saw, touches of the user may change it. */
         private fun rest() {
-            if (tools.seen.latest == null) return watch(false)
+            if (tools.seen.isEmpty) return watch(false)
             resting = scope.launch {
                 delay(ControlTiming.LOOK_LASTS_MS)
                 end()

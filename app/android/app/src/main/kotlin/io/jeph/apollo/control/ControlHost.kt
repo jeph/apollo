@@ -2,7 +2,6 @@ package io.jeph.apollo.control
 
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -24,10 +23,6 @@ internal class ControlHost(private val app: ApolloApplication) {
     private class Connection(val service: ApolloAccessibilityService, val control: PhoneControl)
 
     private val scope: CoroutineScope = MainScope()
-    private val approvals by lazy {
-        val stored = app.getSharedPreferences(StoredAllowedApps.FILE, Context.MODE_PRIVATE)
-        Approvals(StoredAllowedApps(stored))
-    }
     private var channel: MethodChannel? = null
     private var connection: Connection? = null
 
@@ -45,7 +40,7 @@ internal class ControlHost(private val app: ApolloApplication) {
 
     @RequiresApi(Build.VERSION_CODES.S)
     fun connected(service: ApolloAccessibilityService) {
-        connection = Connection(service, service.control(app, approvals, scope))
+        connection = Connection(service, service.control(app, scope))
         channel?.invokeMethod("changed", null)
     }
 
@@ -60,8 +55,8 @@ internal class ControlHost(private val app: ApolloApplication) {
         connection?.control?.finish(PhoneError.CLOSED)
     }
 
-    fun takingPicture(isTaking: Boolean) {
-        connection?.control?.takingPicture(isTaking)
+    fun onPicture(step: PictureStep) {
+        connection?.control?.onPicture(step)
     }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
@@ -89,13 +84,6 @@ internal class ControlHost(private val app: ApolloApplication) {
 
             "end" -> {
                 connection?.control?.end()
-                reply.success(null)
-            }
-
-            "allowedApps" -> reply.success(approvals.allowed().map { it.toMap() })
-
-            "forgetApp" -> {
-                approvals.forget(requireNotNull(call.argument("package")))
                 reply.success(null)
             }
 

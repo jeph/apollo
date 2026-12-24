@@ -6,7 +6,7 @@ import org.junit.Test
 
 class ActionArgumentsTest {
     private fun order(vararg arguments: Pair<String, Any?>) =
-        ActionArguments(mapOf("task" to TASK, "confirmSensitive" to true, *arguments)).order()
+        ActionArguments(mapOf("task" to TASK, *arguments)).order()
 
     @Test
     fun shouldReadEveryKindOfAction() {

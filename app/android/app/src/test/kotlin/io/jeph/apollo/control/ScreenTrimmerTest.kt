@@ -6,10 +6,44 @@ import org.junit.Test
 class ScreenTrimmerTest {
     @Test
     fun shouldDropInvisibleElementsWithEverythingInside() {
+        val otherTab = container(
+            button("Hidden").copy(isVisible = false),
+            container(button("Deeper"), key = "inner").copy(isVisible = false)
+        ).copy(isVisible = false)
+        val scrolledAway = button("Below").copy(isVisible = false)
+
         assertEquals(
             "[1] button \"Send\"",
-            textOf(container(button("Hidden")).copy(isVisible = false), button("Send"))
+            textOf(otherTab, list(button("Send"), scrolledAway, isScrollable = false))
         )
+    }
+
+    @Test
+    fun shouldKeepAVisibleFieldInAHostThatAndroidCallsInvisible() {
+        val field = text("", key = "field").copy(
+            className = "android.widget.EditText",
+            hint = "First name",
+            isEditable = true
+        )
+        val host = container(field, key = "host").copy(isVisible = false, isClickable = true)
+
+        assertEquals("[1] text field \"First name\"", textOf(host))
+    }
+
+    @Test
+    fun shouldDropThePageOfAnInvisibleWebView() {
+        val page = container(button("Buy"), key = "page")
+        val webView = container(page, key = "web view")
+            .copy(isVisible = false, className = "android.webkit.WebView")
+
+        assertEquals("[1] button \"Send\"", textOf(webView, button("Send")))
+    }
+
+    @Test
+    fun shouldDropAnInvisibleContainerOfSeveralElements() {
+        val group = container(button("One"), button("Two")).copy(isVisible = false)
+
+        assertEquals("[1] button \"Send\"", textOf(group, button("Send")))
     }
 
     @Test

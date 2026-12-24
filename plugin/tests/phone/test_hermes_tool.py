@@ -280,7 +280,6 @@ class TestPhoneResults:
         [
             ("closed", "not done", "Do not retry"),
             ("stopped", "not done", "Do not retry"),
-            ("declined", "not done", "Do not retry"),
             ("off", "not done", "assistant settings"),
             ("expired", "not done", "Do not try again now"),
             ("forbidden", "not done", "do this step themselves"),
@@ -303,7 +302,7 @@ class TestPhoneResults:
         assert outcome in result["error"]
         assert advice in result["error"]
 
-    @pytest.mark.parametrize("error", ["closed", "stopped", "declined"])
+    @pytest.mark.parametrize("error", ["closed", "stopped"])
     def test_should_ask_for_a_summary_when_the_user_ended_it(self, error: str) -> None:
         result = _reported(domain.Report(error=domain.PhoneError(error)))
 

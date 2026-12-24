@@ -980,14 +980,17 @@ void main() {
           timestamp: time,
           toolName: 'phone_tap',
           arguments: '{"element": 4711}',
-          result: '{"error": "Do not retry.", "reason": "declined"}',
+          result: '{"error": "Do not retry.", "reason": "forbidden"}',
         ),
       ]);
       await tester.tap(find.text('Done · 1 step'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Couldn’t tap'));
       await tester.pumpAndSettle();
-      expect(find.text('You didn’t allow this.'), findsOneWidget);
+      expect(
+        find.text('Apollo never lets Hermes do this, to keep you safe.'),
+        findsOneWidget,
+      );
       expect(find.textContaining('Do not retry'), findsNothing);
       expect(find.textContaining('4711'), findsNothing);
     });

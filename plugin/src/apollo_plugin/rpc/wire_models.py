@@ -151,7 +151,6 @@ class WirePhoneError(enum.StrEnum):
     CLOSED = "closed"
     STOPPED = "stopped"
     OFF = "off"
-    DECLINED = "declined"
     EXPIRED = "expired"
     FORBIDDEN = "forbidden"
     STALE = "stale"

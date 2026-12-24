@@ -65,10 +65,9 @@ void main() {
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
       phoneControl: phoneControl,
-      phoneControlPreferences: MemoryPhoneControlPreferencesRepository((
+      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
         enabled: true,
-        confirmSensitive: true,
-      )),
+      ),
     );
     await assistant.initialize();
   });

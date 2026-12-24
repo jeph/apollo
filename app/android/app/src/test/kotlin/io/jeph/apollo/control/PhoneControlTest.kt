@@ -14,9 +14,17 @@ import org.junit.Test
 class PhoneControlTest {
     private fun refused(error: PhoneError) = listOf(PhoneOutcome.Refused(error))
 
+    private fun TestScope.pausedPhone(): FakePhone {
+        val phone = phoneAfterListing()
+        val _ = phone.perform(HOME_KEY)
+        advanceUntilIdle()
+        phone.control.userTouched()
+        return phone
+    }
+
     @Test
     fun shouldTapAndTellWhatTheScreenShowsAfterwards() = runTest {
-        val phone = phoneAfterListing(MAIL_APP)
+        val phone = phoneAfterListing()
 
         val answers = phone.perform(TAP_OPEN)
         runCurrent()
@@ -32,54 +40,30 @@ class PhoneControlTest {
     }
 
     @Test
-    fun shouldActOnceTheUserAllowsTheApp() = runTest {
-        val phone = phoneAfterListing()
+    fun shouldTapWhatBuysOrSendsOrDeletesAtOnce() = runTest {
+        for (label in listOf("Buy now", "Send", "Delete")) {
+            val phone = FakePhone(this)
+            phone.show(button(label))
+            val _ = phone.describe()
+            runCurrent()
 
-        val answers = phone.perform(TAP_OPEN)
-        runCurrent()
-        val doneBeforeAnswer = phone.hands.done.toList()
-        phone.display.answer(Answer.ALLOW)
-        advanceUntilIdle()
+            val answers = phone.perform(TAP_OPEN)
+            advanceUntilIdle()
 
-        assertEquals(listOf(Question.ControlApp("Mail", offersAlways = true)), phone.display.asked)
-        assertEquals(emptyList<String>(), doneBeforeAnswer)
-        assertEquals(listOf("click Open"), phone.hands.done)
-        assertEquals(listOf(PhoneOutcome.Done("Open", OPEN_BUTTON)), answers)
+            val screen = ScreenDescription("Mail", "[1] button \"$label\"")
+            assertEquals(listOf("click $label"), phone.hands.done)
+            assertEquals(listOf(PhoneOutcome.Done(label, screen)), answers)
+        }
     }
 
     @Test
-    fun shouldNotAskAgainInATaskWhoseUserRefused() = runTest {
-        val phone = phoneAfterListing()
-
-        val first = phone.perform(TAP_OPEN)
-        runCurrent()
-        phone.display.answer(Answer.REFUSE)
-        advanceUntilIdle()
-        val second = phone.perform(TAP_OPEN)
-        advanceUntilIdle()
-
-        assertEquals(
-            listOf("The user doesn't want Apollo to control this app.") to
-                listOf("The user has refused this for the current task."),
-            first.details() to second.details()
-        )
-        assertEquals(1, phone.display.asked.size)
-        assertEquals(emptyList<String>(), phone.hands.done)
-    }
-
-    private fun List<PhoneOutcome>.details() = map { outcome ->
-        (outcome as PhoneOutcome.Refused).also { assertEquals(PhoneError.DECLINED, it.error) }
-            .detail
-    }
-
-    @Test
-    fun shouldNotActWhenTheScreenChangedDuringAQuestion() = runTest {
-        val phone = phoneAfterListing()
+    fun shouldNotActWhenTheScreenChangedDuringAPause() = runTest {
+        val phone = pausedPhone()
 
         val answers = phone.perform(TAP_OPEN)
         runCurrent()
         phone.show(button("Delete"))
-        phone.display.answer(Answer.ALLOW)
+        phone.control.resume()
         advanceUntilIdle()
 
         assertEquals(
@@ -92,29 +76,45 @@ class PhoneControlTest {
             ),
             answers
         )
-        assertEquals(emptyList<String>(), phone.hands.done)
+        assertEquals(listOf("press HOME"), phone.hands.done)
     }
 
+    private fun focusedField(name: String) = text("", key = name).copy(
+        className = "android.widget.EditText",
+        hint = name,
+        isEditable = true,
+        isFocused = true
+    )
+
     @Test
-    fun shouldAnswerOnceAndDoNothingWhenEndedDuringAQuestion() = runTest {
-        val endings = listOf<Pair<PhoneError, (FakePhone) -> Unit>>(
-            PhoneError.STOPPED to { it.control.finish(PhoneError.STOPPED) },
-            PhoneError.CLOSED to { it.control.end() },
-            PhoneError.OFF to { it.control.end(PhoneError.OFF) }
+    fun shouldNotTypeIntoAnotherFieldThanBeforeAPause() = runTest {
+        val phone = FakePhone(this)
+        phone.show(focusedField("Subject"))
+        val _ = phone.describe()
+        runCurrent()
+        phone.eyes.onLook = { phone.control.userTouched() }
+
+        val answers =
+            phone.perform(PhoneAction.TypeText("Hi", null, replace = false, submit = false))
+        runCurrent()
+        val shown = phone.display.shown
+        phone.eyes.onLook = {}
+        phone.show(focusedField("Message"))
+        phone.control.resume()
+        advanceUntilIdle()
+
+        assertEquals("Paused", shown)
+        assertEquals(
+            listOf(
+                PhoneOutcome.Refused(
+                    PhoneError.STALE,
+                    "The screen changed before this could be done. Use the new list.",
+                    ScreenDescription("Mail", "[2] text field \"Message\" focused")
+                )
+            ),
+            answers
         )
-
-        for ((error, end) in endings) {
-            val phone = phoneAfterListing()
-            val answers = phone.perform(TAP_OPEN)
-            runCurrent()
-            end(phone)
-            end(phone)
-            advanceUntilIdle()
-
-            assertEquals(refused(error), answers)
-            assertEquals(emptyList<String>(), phone.hands.done)
-            phone.assertNothingLeft()
-        }
+        assertEquals(emptyList<String>(), phone.hands.done)
     }
 
     @Test
@@ -126,7 +126,7 @@ class PhoneControlTest {
         )
 
         for ((error, end) in endings) {
-            val phone = phoneAfterListing(MAIL_APP)
+            val phone = phoneAfterListing()
             val _ = phone.perform(HOME_KEY)
             advanceUntilIdle()
             phone.control.userTouched()
@@ -151,7 +151,7 @@ class PhoneControlTest {
         )
 
         for (end in endings) {
-            val phone = phoneAfterListing(MAIL_APP)
+            val phone = phoneAfterListing()
             val acting = CompletableDeferred<Attempt>()
             phone.hands.answer = { acting.await() }
             val answers = phone.perform(TAP_OPEN)
@@ -167,7 +167,7 @@ class PhoneControlTest {
 
     @Test
     fun shouldTellThatAnActionWasCutShortWhenThePhoneLocksWhileTheScreenSettles() = runTest {
-        val phone = phoneAfterListing(MAIL_APP)
+        val phone = phoneAfterListing()
 
         val answers = phone.perform(TAP_OPEN)
         runCurrent()
@@ -178,17 +178,17 @@ class PhoneControlTest {
     }
 
     @Test
-    fun shouldNotActOnceThePhoneIsLockedDuringAQuestion() = runTest {
-        val phone = phoneAfterListing()
+    fun shouldNotActOnceThePhoneIsLockedDuringAPause() = runTest {
+        val phone = pausedPhone()
 
         val answers = phone.perform(TAP_OPEN)
         runCurrent()
         phone.presence.isAway = false
-        phone.display.answer(Answer.ALLOW)
+        phone.control.resume()
         advanceUntilIdle()
 
         assertEquals(refused(PhoneError.CLOSED), answers)
-        assertEquals(emptyList<String>(), phone.hands.done)
+        assertEquals(listOf("press HOME"), phone.hands.done)
         phone.assertNothingLeft()
     }
 
@@ -205,7 +205,7 @@ class PhoneControlTest {
         )
 
         for ((error, end) in endings) {
-            val phone = phoneAfterListing(MAIL_APP)
+            val phone = phoneAfterListing()
             val _ = phone.perform(HOME_KEY)
             advanceUntilIdle()
             end(phone)
@@ -237,7 +237,7 @@ class PhoneControlTest {
         )
 
         for (end in endings) {
-            val phone = phoneAfterListing(MAIL_APP)
+            val phone = phoneAfterListing()
             end(phone)
 
             val ended = phone.perform(HOME_KEY)
@@ -251,7 +251,7 @@ class PhoneControlTest {
 
     @Test
     fun shouldCloseWhatAnEarlierTaskWaitsForWhenAnotherTaskStarts() = runTest {
-        val phone = phoneAfterListing()
+        val phone = pausedPhone()
 
         val earlier = phone.perform(TAP_OPEN)
         runCurrent()
@@ -260,12 +260,12 @@ class PhoneControlTest {
 
         assertEquals(refused(PhoneError.CLOSED), earlier)
         assertEquals(listOf(PhoneOutcome.Done(null, OPEN_BUTTON)), next)
-        assertEquals(listOf("press HOME"), phone.hands.done)
+        assertEquals(listOf("press HOME", "press HOME"), phone.hands.done)
     }
 
     @Test
     fun shouldNotLetNumbersFromAnotherTaskReachTheScreen() = runTest {
-        val phone = phoneAfterListing(MAIL_APP)
+        val phone = phoneAfterListing()
         val _ = phone.perform(HOME_KEY)
         advanceUntilIdle()
 
@@ -280,7 +280,7 @@ class PhoneControlTest {
 
     @Test
     fun shouldPerformActionsOneAfterTheOther() = runTest {
-        val phone = phoneAfterListing(MAIL_APP)
+        val phone = phoneAfterListing()
         val acting = CompletableDeferred<Attempt>()
         phone.hands.answer = { acting.await() }
 
@@ -297,8 +297,8 @@ class PhoneControlTest {
     }
 
     @Test
-    fun shouldGiveUpOnAQuestionThatStaysOpen() = runTest {
-        val phone = phoneAfterListing()
+    fun shouldGiveUpWhenTheUserDoesNotResume() = runTest {
+        val phone = pausedPhone()
 
         val answers = phone.perform(TAP_OPEN)
         advanceTimeBy(ControlTiming.WAITING_MS)
@@ -307,33 +307,29 @@ class PhoneControlTest {
 
         assertEquals(emptyList<PhoneOutcome>(), early)
         assertEquals(refused(PhoneError.EXPIRED), answers)
-        assertEquals(false, phone.display.isAsking)
-        assertEquals(emptyList<String>(), phone.hands.done)
+        assertEquals(listOf("press HOME"), phone.hands.done)
     }
 
     @Test
-    fun shouldCountAPauseAndAQuestionAsOneWait() = runTest {
-        val phone = phoneAfterListing()
-        val _ = phone.perform(TAP_OPEN)
-        runCurrent()
-        phone.display.answer(Answer.WITHDRAWN)
-        phone.control.userTouched()
-        advanceUntilIdle()
+    fun shouldCountTwoPausesAsOneWait() = runTest {
+        val phone = pausedPhone()
 
-        val answers = phone.perform(TAP_OPEN)
+        val answers = phone.perform(HOME_KEY)
         advanceTimeBy(ControlTiming.WAITING_MS / 2)
+        phone.eyes.onLook = { phone.control.userTouched() }
         phone.control.resume()
         advanceTimeBy(ControlTiming.WAITING_MS / 2)
-        val isAsking = phone.display.isAsking
+        val early = answers.toList()
         runCurrent()
 
-        assertEquals(true, isAsking)
+        assertEquals(emptyList<PhoneOutcome>(), early)
         assertEquals(refused(PhoneError.EXPIRED), answers)
+        assertEquals(listOf("press HOME"), phone.hands.done)
     }
 
     @Test
     fun shouldWaitAfterTheUserTouchedTheScreenUntilTheyResume() = runTest {
-        val phone = phoneAfterListing(MAIL_APP)
+        val phone = phoneAfterListing()
         val _ = phone.perform(HOME_KEY)
         advanceUntilIdle()
 
@@ -353,7 +349,7 @@ class PhoneControlTest {
 
     @Test
     fun shouldPauseWhenTheUserTouchedTheScreenDuringAGesture() = runTest {
-        val phone = phoneAfterListing(MAIL_APP)
+        val phone = phoneAfterListing()
         phone.hands.answer = { Attempt.Disturbed }
 
         val answers = phone.perform(TAP_OPEN)
@@ -374,7 +370,7 @@ class PhoneControlTest {
 
     @Test
     fun shouldTellWhenAnAppNeverAnswersAnAction() = runTest {
-        val phone = phoneAfterListing(MAIL_APP)
+        val phone = phoneAfterListing()
         phone.hands.neverAnswer()
 
         val answers = phone.perform(TAP_OPEN)
@@ -394,7 +390,7 @@ class PhoneControlTest {
 
     @Test
     fun shouldTellWhenAnAppRefusesAnAction() = runTest {
-        val phone = phoneAfterListing(MAIL_APP)
+        val phone = phoneAfterListing()
         phone.hands.answer = { Attempt.Refused("No.") }
 
         val answers = phone.perform(TAP_OPEN)
@@ -408,7 +404,7 @@ class PhoneControlTest {
 
     @Test
     fun shouldTellWhenAnOpenedAppStaysAway() = runTest {
-        val phone = phoneAfterListing(MAIL_APP, MAPS_APP)
+        val phone = phoneAfterListing()
 
         val answers = phone.perform(PhoneAction.OpenApp("Maps"))
         advanceUntilIdle()
@@ -428,7 +424,7 @@ class PhoneControlTest {
 
     @Test
     fun shouldNotActBehindASheetThatStaysOpen() = runTest {
-        val phone = phoneAfterListing(MAIL_APP)
+        val phone = phoneAfterListing()
         phone.presence.closesSheet = false
 
         val answers = phone.perform(TAP_OPEN)
@@ -442,48 +438,42 @@ class PhoneControlTest {
     }
 
     @Test
-    fun shouldNotActOnASheetThatWasOpenedAgainDuringAQuestion() = runTest {
-        val phone = phoneAfterListing()
+    fun shouldNotActOnASheetThatWasOpenedAgainDuringAPause() = runTest {
+        val phone = pausedPhone()
 
-        val answers = phone.perform(TAP_OPEN)
+        val answers = phone.perform(HOME_KEY)
         runCurrent()
         phone.presence.closesSheet = false
-        phone.display.answer(Answer.ALLOW)
+        phone.control.resume()
         advanceUntilIdle()
 
         assertEquals(
             listOf(PhoneOutcome.Refused(PhoneError.FAILED, "Apollo's own window didn't close.")),
-            answers.map { (it as PhoneOutcome.Refused).copy(screen = null) }
+            answers
         )
-        assertEquals(emptyList<String>(), phone.hands.done)
+        assertEquals(listOf("press HOME"), phone.hands.done)
     }
 
     @Test
-    fun shouldAskAboutTheButtonInTheMiddleOfAListLikeForATapOnIt() = runTest {
+    fun shouldNameTheButtonThatAGestureInTheMiddleOfAListTouches() = runTest {
         val middle = ScreenArea(0, 1150, 1080, 1250)
         val list =
             list(button("Account", bounds = row(1)), button("Delete account", bounds = middle))
-        val gestures = mapOf(
-            TapGesture.TAP to Question.TapElement("Mail", "Delete account"),
-            TapGesture.DOUBLE_TAP to
-                Question.PerformAction("Mail", "Delete account", "Double-tap"),
-            TapGesture.LONG_PRESS to
-                Question.PerformAction("Mail", "Delete account", "Press and hold")
-        )
 
-        for ((gesture, question) in gestures) {
-            val asked = listOf(1, 3).map { number ->
-                val phone = FakePhone(this)
-                phone.show(list)
-                val _ = phone.describe()
-                runCurrent()
-                val _ = phone.perform(PhoneAction.Tap(TapTarget.Element(number), gesture))
-                runCurrent()
-                phone.control.end()
-                phone.display.asked.toList() to phone.hands.done.toList()
-            }
+        for (gesture in listOf(TapGesture.TAP, TapGesture.DOUBLE_TAP, TapGesture.LONG_PRESS)) {
+            val phone = FakePhone(this)
+            phone.show(list)
+            val _ = phone.describe()
+            runCurrent()
 
-            assertEquals(List(2) { listOf(question) to emptyList<String>() }, asked)
+            val answers = phone.perform(PhoneAction.Tap(TapTarget.Element(1), gesture))
+            advanceUntilIdle()
+
+            assertEquals(listOf("$gesture at 540,1200"), phone.hands.done)
+            assertEquals(
+                listOf("Delete account"),
+                answers.map { (it as PhoneOutcome.Done).target }
+            )
         }
     }
 
@@ -501,7 +491,6 @@ class PhoneControlTest {
         advanceUntilIdle()
 
         assertEquals(listOf("launch https://example.com/a"), phone.hands.done)
-        assertEquals(emptyList<Question>(), phone.display.asked)
         assertEquals(
             listOf(
                 PhoneOutcome.Done(
@@ -522,22 +511,100 @@ class PhoneControlTest {
         )
     }
 
+    private val hiddenMail = ScreenDescription(
+        "Mail",
+        "This app hides its screen from pictures, so Apollo doesn't read it or do anything " +
+            "in it. Going back, going home and opening another app still work."
+    )
+
     @Test
-    fun shouldOnlyDescribeAppsThatHideTheirScreenOnceTheyAreAllowed() = runTest {
-        val phone = FakePhone(this, allowed = emptyList())
+    fun shouldNeverDescribeAnAppThatHidesItsScreen() = runTest {
+        val phone = FakePhone(this)
         phone.eyes.hidingApps = setOf(MAIL_APP.packageName)
 
-        val hidden = phone.describe()
+        val descriptions = List(2) { phone.describe().also { runCurrent() } }
+
+        assertEquals(List(2) { listOf(hiddenMail) }, descriptions)
+    }
+
+    @Test
+    fun shouldDoNothingInAnAppThatHidesItsScreen() = runTest {
+        val place = PicturePoint(350, 700)
+        val actions = listOf(
+            TAP_OPEN,
+            PhoneAction.Tap(TapTarget.Point(place), TapGesture.TAP),
+            PhoneAction.Swipe(place, PicturePoint(350, 100), hold = false),
+            PhoneAction.TypeText("Hi", null, replace = false, submit = true),
+            PhoneAction.Scroll(ScrollDirection.DOWN, element = null),
+            PhoneAction.PressKey(PhoneKey.ENTER)
+        )
+
+        for (action in actions) {
+            val phone = FakePhone(this)
+            phone.show(button("Open"), focusedField("Message"))
+            val _ = phone.look()
+            runCurrent()
+            phone.control.onPicture(PictureStep.TAKEN)
+            phone.eyes.hidingApps = setOf(MAIL_APP.packageName)
+
+            val answers = phone.perform(action)
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(PhoneOutcome.Refused(PhoneError.FORBIDDEN, hiddenMail.elements)),
+                answers
+            )
+            assertEquals(emptyList<String>(), phone.hands.done)
+        }
+    }
+
+    @Test
+    fun shouldLeaveAnAppThatHidesItsScreen() = runTest {
+        val phone = FakePhone(this)
+        phone.eyes.hidingApps = setOf(MAIL_APP.packageName)
+
+        val back = phone.perform(PhoneAction.PressKey(PhoneKey.BACK))
+        val home = phone.perform(HOME_KEY)
         advanceUntilIdle()
-        val _ = phone.perform(PhoneAction.PressKey(PhoneKey.BACK))
+        val opened = phone.perform(PhoneAction.OpenApp("Maps"))
         runCurrent()
-        phone.display.answer(Answer.ALLOW)
-        advanceUntilIdle()
-        val allowed = phone.describe()
+        phone.show(button("Open"), packageName = MAPS_APP.packageName)
         advanceUntilIdle()
 
-        assertEquals(listOf<ScreenDescription?>(null), hidden)
-        assertEquals(listOf(OPEN_BUTTON), allowed)
+        assertEquals(listOf("press BACK", "press HOME", "launch com.maps"), phone.hands.done)
+        assertEquals(
+            listOf(
+                PhoneOutcome.Done(null, hiddenMail),
+                PhoneOutcome.Done(null, hiddenMail),
+                PhoneOutcome.Done("Maps", ScreenDescription("Maps", "[1] button \"Open\""))
+            ),
+            back + home + opened
+        )
+    }
+
+    @Test
+    fun shouldForgetTheNumbersAndPicturesOfAnAppOnceItHidesItsScreen() = runTest {
+        val phone = FakePhone(this)
+        val _ = phone.look()
+        runCurrent()
+        phone.control.onPicture(PictureStep.TAKEN)
+        phone.eyes.hidingApps = setOf(MAIL_APP.packageName)
+        val _ = phone.describe()
+        runCurrent()
+        phone.eyes.hidingApps = emptySet()
+
+        val tapped = phone.perform(TAP_OPEN)
+        advanceUntilIdle()
+        val touched = phone.perform(
+            PhoneAction.Tap(TapTarget.Point(PicturePoint(350, 700)), TapGesture.TAP)
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            List(2) { PhoneError.STALE },
+            (tapped + touched).map { (it as PhoneOutcome.Refused).error }
+        )
+        assertEquals(emptyList<String>(), phone.hands.done)
     }
 
     @Test

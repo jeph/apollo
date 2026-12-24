@@ -30,11 +30,6 @@ internal class PackageManagerApps(
     override fun named(packageName: String) =
         ControlledApp(packageName, labelOf(packageName) ?: packageName)
 
-    override fun isHome(packageName: String): Boolean {
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        return resolve(home)?.activityInfo?.packageName == packageName
-    }
-
     fun labelOf(packageName: String): String? = try {
         packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0)).toString()
     } catch (_: PackageManager.NameNotFoundException) {

@@ -29,11 +29,8 @@ void main() {
       null,
     );
 
-    Future<PhoneActionResult> goBack() => control.perform(
-      const PressKeyAction(PhoneKey.back),
-      task: 'task-1',
-      confirmSensitive: true,
-    );
+    Future<PhoneActionResult> goBack() =>
+        control.perform(const PressKeyAction(PhoneKey.back), task: 'task-1');
 
     Matcher throwsFailure(
       PhoneControlError error, {
@@ -147,17 +144,10 @@ void main() {
       test('should send $arguments', () async {
         answer(() => done);
 
-        await control.perform(action, task: 'task-1', confirmSensitive: false);
+        await control.perform(action, task: 'task-1');
 
         expect(calls, [
-          isMethodCall(
-            'perform',
-            arguments: {
-              'task': 'task-1',
-              'confirmSensitive': false,
-              ...arguments,
-            },
-          ),
+          isMethodCall('perform', arguments: {'task': 'task-1', ...arguments}),
         ]);
       });
     }
@@ -182,7 +172,6 @@ void main() {
       ('closed', PhoneControlError.closed),
       ('stopped', PhoneControlError.stopped),
       ('off', PhoneControlError.off),
-      ('declined', PhoneControlError.declined),
       ('expired', PhoneControlError.expired),
       ('forbidden', PhoneControlError.forbidden),
       ('stale', PhoneControlError.stale),
@@ -237,31 +226,6 @@ void main() {
       answer(() => null);
 
       expect(await control.describe(task: 'task-2'), isNull);
-    });
-
-    test('should list the allowed apps', () async {
-      answer(
-        () => [
-          {'package': 'com.google.android.gm', 'label': 'Gmail'},
-          {'package': 'org.example.notes', 'label': 'Notizen'},
-        ],
-      );
-
-      expect(await control.allowedApps(), [
-        (package: 'com.google.android.gm', label: 'Gmail'),
-        (package: 'org.example.notes', label: 'Notizen'),
-      ]);
-      expect(calls, [isMethodCall('allowedApps', arguments: null)]);
-    });
-
-    test('should forget an app by its package', () async {
-      answer(() => null);
-
-      await control.forgetApp('org.example.notes');
-
-      expect(calls, [
-        isMethodCall('forgetApp', arguments: {'package': 'org.example.notes'}),
-      ]);
     });
 
     for (final (method, invoke) in <(String, Future<void> Function())>[

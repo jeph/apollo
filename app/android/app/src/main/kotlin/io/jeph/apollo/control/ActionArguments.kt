@@ -1,14 +1,10 @@
 package io.jeph.apollo.control
 
 /** What the channel's `perform` asks for. */
-internal data class ControlOrder(
-    val task: String,
-    val confirmSensitive: Boolean,
-    val action: PhoneAction
-)
+internal data class ControlOrder(val task: String, val action: PhoneAction)
 
 internal class ActionArguments(private val values: Map<*, *>) {
-    fun order() = ControlOrder(text("task"), flag("confirmSensitive"), action())
+    fun order() = ControlOrder(text("task"), action())
 
     private fun action(): PhoneAction = when (val kind = text("kind")) {
         "open_app" -> PhoneAction.OpenApp(text("app"))

@@ -8,8 +8,6 @@ private const val IN_THE_WAY = "Apollo's own controls are in the way there."
 private const val NOT_OPENED = "The app didn't come to the front."
 private const val TOO_LONG = "The app took too long to answer. Look before doing it again."
 private const val DISTURBED = "The user touched the screen meanwhile. Look before doing it again."
-private const val HIDDEN_SCREEN =
-    "This app hides its screen until the user allows Apollo to use it."
 private const val USER_CHOOSES =
     "Android is asking the user which app opens this link. Only the user can choose there. " +
         "Tell them, and look again once they have."
@@ -32,12 +30,10 @@ internal interface Turn {
 
 internal class ControlTools(
     val ports: ControlPorts,
-    val policy: ControlPolicy,
-    val approvals: Approvals,
     val activity: ScreenActivity = ScreenActivity()
 ) {
     val planner = ActionPlanner(ports.apps)
-    val seen = SeenScreen(ports.eyes, ports.apps, approvals)
+    val seen = SeenScreen(ports.eyes)
 }
 
 /** Carries out one action, from finding its target to telling what became of the screen. */
@@ -47,7 +43,6 @@ internal class ActionRun(
     private val turn: Turn
 ) {
     private val ports = tools.ports
-    private val consent = Consent(order, tools.policy, tools.approvals, ports.display)
     private var now: Sight? = null
 
     suspend fun outcome(awaitTurn: suspend () -> Unit): PhoneOutcome = try {
@@ -61,17 +56,25 @@ internal class ActionRun(
     }
 
     private suspend fun readyPlan(): Plan {
+        val seen = tools.seen
         var previous: Plan? = null
         while (true) {
             turn.awaitResume()
             if (!ports.presence.hideSheet()) refuse(PhoneError.FAILED, SHEET_STAYS)
+            if (order.action.worksOnScreen) refuseUnlessOpen(seen.secrecyOf(look()))
             val sight = look()
-            val seen = tools.seen
             val plan = tools.planner.plan(order.action, sight, seen.latest, seen.pictured)
             if (previous?.hasTargetOf(plan) == false) refuse(PhoneError.STALE, CHANGED)
-            if (consent.covers(plan, sight) && isClear(plan)) return plan
+            plan.forbiddenBecause(sight)?.let { refuse(PhoneError.FORBIDDEN, it) }
+            if (isClear(plan)) return plan
             previous = plan
         }
+    }
+
+    private fun refuseUnlessOpen(secrecy: Secrecy) = when (secrecy) {
+        Secrecy.OPEN -> Unit
+        Secrecy.HIDDEN -> refuse(PhoneError.FORBIDDEN, HIDDEN_SCREEN)
+        Secrecy.UNKNOWN -> refuse(PhoneError.FAILED, SHEET_STAYS)
     }
 
     private suspend fun isClear(plan: Plan): Boolean {
@@ -125,10 +128,12 @@ internal class ActionRun(
         val futile = plan.failure(before, after)
         if (futile != null) return refused(PhoneError.FAILED, futile, after)
         val app = after.screen.packageName?.let(ports.apps::named)
-        val userChooses = plan.deed is Deed.Launch && plan.deed.app == null &&
-            app?.isChooser == true
-        val screen =
-            if (userChooses) ScreenDescription(app.label, USER_CHOOSES) else describe(after)
+        val userChooses = plan.letsUserPickApp && app?.isChooser == true
+        val screen = if (userChooses) {
+            ScreenDescription(app.label, USER_CHOOSES)
+        } else {
+            tools.seen.share(after)
+        }
         return PhoneOutcome.Done(plan.target, screen)
     }
 
@@ -158,9 +163,5 @@ internal class ActionRun(
     }
 
     private suspend fun refused(error: PhoneError, detail: String?, sight: Sight?) =
-        PhoneOutcome.Refused(error, detail, sight?.let { describe(it) })
-
-    private suspend fun describe(sight: Sight): ScreenDescription =
-        tools.seen.share(sight, order.task)
-            ?: ScreenDescription(sight.screen.description.app, HIDDEN_SCREEN)
+        PhoneOutcome.Refused(error, detail, sight?.let { tools.seen.share(it) })
 }

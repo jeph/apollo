@@ -554,7 +554,6 @@ WirePhoneError _phoneErrorToWire(PhoneControlError error) => switch (error) {
   PhoneControlError.closed => WirePhoneError.CLOSED,
   PhoneControlError.stopped => WirePhoneError.STOPPED,
   PhoneControlError.off => WirePhoneError.OFF,
-  PhoneControlError.declined => WirePhoneError.DECLINED,
   PhoneControlError.expired => WirePhoneError.EXPIRED,
   PhoneControlError.forbidden => WirePhoneError.FORBIDDEN,
   PhoneControlError.stale => WirePhoneError.STALE,

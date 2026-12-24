@@ -95,7 +95,6 @@ enum PhoneControlError {
   closed,
   stopped,
   off,
-  declined,
   expired,
   forbidden,
   stale,
@@ -117,8 +116,6 @@ final class PhoneControlFailure implements Exception {
 /// `enabled` is whether the user turned on Apollo's accessibility service.
 typedef PhoneControlState = ({bool supported, bool enabled});
 
-typedef AllowedApp = ({String package, String label});
-
 abstract interface class PhoneControlPlatform {
   /// Fires when the user turned the accessibility service on or off.
   Stream<void> get changes;
@@ -128,17 +125,11 @@ abstract interface class PhoneControlPlatform {
   Future<void> openAppInfo();
 
   /// Throws a [PhoneControlFailure]. The [task] is the question the action is
-  /// for, which some approvals last for.
-  Future<PhoneActionResult> perform(
-    PhoneAction action, {
-    required String task,
-    required bool confirmSensitive,
-  });
+  /// for. Once the user taps Stop, nothing more is done for it.
+  Future<PhoneActionResult> perform(PhoneAction action, {required String task});
 
   /// Null when there is nothing to read.
   Future<ScreenDescription?> describe({required String task});
 
   Future<void> end();
-  Future<List<AllowedApp>> allowedApps();
-  Future<void> forgetApp(String package);
 }

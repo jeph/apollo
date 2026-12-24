@@ -268,12 +268,7 @@ void main() {
         'Phone control isn’t set up on this phone. You can change that in '
             'Settings, under Assistant.',
       ),
-      ('declined', 'Couldn’t tap', 'You didn’t allow this.'),
-      (
-        'expired',
-        'Couldn’t tap',
-        'Hermes needed your OK, but didn’t get it in time.',
-      ),
+      ('expired', 'Couldn’t tap', 'This waited too long, so it wasn’t done.'),
       (
         'forbidden',
         'Couldn’t tap',

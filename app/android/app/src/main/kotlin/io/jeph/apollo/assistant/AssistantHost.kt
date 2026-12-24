@@ -15,6 +15,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.assistant.orb.AssistantOrb
+import io.jeph.apollo.control.PictureStep
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.openLink
 
@@ -107,7 +108,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 reply.success(null)
             }
 
-            "capture" -> capture(access.screen, reply, app.control::takingPicture)
+            "capture" -> capture(access.screen, reply, app.control::onPicture)
 
             else -> reply.notImplemented()
         }
@@ -162,14 +163,14 @@ internal class AssistantHost(private val app: ApolloApplication) {
 private fun AssistantHost.capture(
     allowed: Boolean,
     reply: MethodChannel.Result,
-    onPicture: (isTaking: Boolean) -> Unit
+    onPicture: (PictureStep) -> Unit
 ) {
     val sheetOpen = openSheet != null
     if (!sheetOpen && !floating) return reply.failed(CaptureFailure.CLOSED)
     if (!allowed) return reply.failed(CaptureFailure.DENIED)
-    onPicture(true)
+    onPicture(PictureStep.STARTED)
     captures.request { image, app ->
-        onPicture(false)
+        onPicture(if (image is Jpeg) PictureStep.TAKEN else PictureStep.FAILED)
         when {
             openSheet == null && !floating -> reply.failed(CaptureFailure.CLOSED)
             image is Jpeg -> reply.success(mapOf("image" to image.bytes, "app" to app))

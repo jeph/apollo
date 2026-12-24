@@ -90,14 +90,21 @@ private class NodeWalk(
         }
     }
 
-    private fun read(info: AccessibilityNodeInfo, depth: Int, clip: ScreenArea): ScreenNode? {
+    private fun read(
+        info: AccessibilityNodeInfo,
+        depth: Int,
+        clip: ScreenArea,
+        isParentShown: Boolean = true
+    ): ScreenNode? {
         info.getBoundsInScreen(bounds)
         val area = bounds.toScreenArea()
-        if (!seen.add(info) || !info.isShown(area, clip)) return null
+        val isShown = info.isShown(area, clip)
+        val mayHost = isParentShown && mayHostView(info.className?.toString(), info.childCount)
+        if (!seen.add(info) || (!isShown && !mayHost)) return null
         val inside = if (info.isScrollable) area.within(clip) else clip
-        val children = readChildren(info, depth + 1, inside)
-        val isNowhere = isUnderSheet && area.isEmpty && children.isEmpty()
-        return if (isNowhere) null else info.toScreenNode(area, children)
+        val children = readChildren(info, depth + 1, inside, isShown)
+        val isNowhere = children.isEmpty() && (!isShown || (isUnderSheet && area.isEmpty))
+        return if (isNowhere) null else info.toScreenNode(area, isShown, children)
     }
 
     // Android calls everything that the sheet covers invisible.
@@ -107,14 +114,16 @@ private class NodeWalk(
     private fun readChildren(
         info: AccessibilityNodeInfo,
         depth: Int,
-        clip: ScreenArea
+        clip: ScreenArea,
+        isShown: Boolean
     ): List<ScreenNode> {
         val isTooDeep = depth > MAX_DEPTH && info.childCount > 0
         if (isTooDeep) isComplete = false
         val count = if (isTooDeep) 0 else info.childCount
         return (0 until count).asSequence()
             .takeWhile { hasBudget() }
-            .mapNotNull { index -> info.prefetchedChild(index)?.let { read(it, depth, clip) } }
+            .mapNotNull { info.prefetchedChild(it) }
+            .mapNotNull { read(it, depth, clip, isShown) }
             .toList()
     }
 

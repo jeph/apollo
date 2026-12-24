@@ -4,10 +4,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class OverlayTouchesTest {
+class OwnGestureTest {
     private var now = 0L
     private val gesture = OwnGesture { now }
-    private val guard = AnswerGuard()
 
     @Test
     fun shouldCountTouchesAsTheUsersWhenApolloMadeNoGesture() {
@@ -46,33 +45,5 @@ class OverlayTouchesTest {
 
         assertFalse(gesture.made(touchTime = 1900))
         assertTrue(gesture.made(touchTime = 2300))
-    }
-
-    @Test
-    fun shouldNotAcceptAnAnswerThatBeganInTheFirstHalfSecond() {
-        guard.appeared(1000)
-
-        assertFalse(guard.accepts(touchBegan = 1499, obscured = false))
-        assertTrue(guard.accepts(touchBegan = 1500, obscured = false))
-    }
-
-    @Test
-    fun shouldNotAcceptAnAnswerWhileSomethingCoversTheQuestion() {
-        guard.appeared(1000)
-
-        assertFalse(guard.accepts(touchBegan = 5000, obscured = true))
-    }
-
-    @Test
-    fun shouldWaitAgainWhenTheQuestionReappears() {
-        guard.appeared(1000)
-        guard.appearing()
-
-        assertFalse(guard.accepts(touchBegan = 5000, obscured = false))
-
-        guard.appeared(5000)
-
-        assertFalse(guard.accepts(touchBegan = 5499, obscured = false))
-        assertTrue(guard.accepts(touchBegan = 5500, obscured = false))
     }
 }

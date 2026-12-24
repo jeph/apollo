@@ -16,27 +16,25 @@ void main() {
       );
     });
 
-    test('should be off and ask before sensitive actions by default', () async {
-      expect(await repository.load(), (enabled: false, confirmSensitive: true));
+    test('should leave phone control off until it is turned on', () async {
+      expect(await repository.isEnabled(), isFalse);
     });
 
-    for (final preferences in [
-      (enabled: true, confirmSensitive: true),
-      (enabled: false, confirmSensitive: false),
-    ]) {
-      test('should reload $preferences after saving it', () async {
-        await repository.save(preferences);
+    test('should remember that phone control was turned off again', () async {
+      await repository.setEnabled(enabled: true);
+      await repository.setEnabled(enabled: false);
 
-        expect(await repository.load(), preferences);
-      });
-    }
+      expect(await repository.isEnabled(), isFalse);
+    });
 
     test('should report a change once it can be loaded', () async {
-      final loaded = repository.changes.first.then((_) => repository.load());
+      final loaded = repository.changes.first.then(
+        (_) => repository.isEnabled(),
+      );
 
-      await repository.save((enabled: true, confirmSensitive: false));
+      await repository.setEnabled(enabled: true);
 
-      expect(await loaded, (enabled: true, confirmSensitive: false));
+      expect(await loaded, isTrue);
     });
   });
 }

@@ -2,26 +2,11 @@
 <resources>
     <string name="phone_control_service">Apollo phone control</string>
     <string name="phone_control_summary">Lets Hermes use other apps for you</string>
-    <string name="phone_control_description">When you ask Apollo for something that needs another app, Hermes can read that app\'s screen and tap, type and scroll in it. What is on the screen is sent to your Hermes.\n\nApollo asks before Hermes uses an app, shows each step and stops when you tap Stop. It never types into password fields. While you haven\'t asked for anything, it reads nothing.</string>
+    <string name="phone_control_description">When you ask Apollo for something that needs another app, Hermes can read that app\'s screen and tap, type and scroll in it. What is on the screen is sent to your Hermes.\n\nApollo doesn\'t ask before Hermes does something, even when it sends, buys or deletes. It shows each step and stops when you tap Stop. It never types into password fields. While you haven\'t asked for anything, it reads nothing.</string>
     <string name="phone_control_window">Apollo phone control</string>
     <string name="phone_control_paused">Paused</string>
     <string name="phone_control_resume">Resume</string>
     <string name="phone_control_resume_label">Resume phone control</string>
     <string name="phone_control_stop">Stop</string>
     <string name="phone_control_stop_label">Stop phone control</string>
-    <string name="phone_control_ask_app">Let Hermes control %1$s?</string>
-    <string name="phone_control_ask_tap">Tap \"%1$s\" in %2$s?</string>
-    <string name="phone_control_ask_perform">Use \"%1$s\" in %2$s?</string>
-    <string name="phone_control_ask_perform_on">Use \"%1$s\" on \"%2$s\" in %3$s?</string>
-    <string name="phone_control_ask_submit">Send this in %1$s?</string>
-    <string name="phone_control_ask_submit_added">Add this to what is already written in %1$s and send it all?</string>
-    <string name="phone_control_ask_submit_unknown">Send what is written in %1$s?</string>
-    <string name="phone_control_submitted_text">\"%1$s\"</string>
-    <string name="phone_control_no_visible_text">no visible text</string>
-    <string name="phone_control_unnamed_app">an app without a name</string>
-    <string name="phone_control_unnamed_element">no name</string>
-    <string name="phone_control_allow_task">Allow for this task</string>
-    <string name="phone_control_always">Always allow</string>
-    <string name="phone_control_allow">Allow</string>
-    <string name="phone_control_refuse">Don\'t allow</string>
 </resources>

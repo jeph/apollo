@@ -1,16 +1,9 @@
-/// `confirmSensitive` asks before Hermes sends, buys or deletes something.
-typedef PhoneControlPreferences = ({bool enabled, bool confirmSensitive});
-
-const PhoneControlPreferences defaultPhoneControlPreferences = (
-  enabled: false,
-  confirmSensitive: true,
-);
-
 abstract interface class PhoneControlPreferencesRepository {
-  /// Fires after preferences were saved.
+  /// Fires after a preference was saved.
   Stream<void> get changes;
 
-  Future<PhoneControlPreferences> load();
+  /// Whether the user lets Hermes control the phone.
+  Future<bool> isEnabled();
 
-  Future<void> save(PhoneControlPreferences preferences);
+  Future<void> setEnabled({required bool enabled});
 }

@@ -4,7 +4,6 @@ internal enum class PhoneError {
     CLOSED,
     STOPPED,
     OFF,
-    DECLINED,
     EXPIRED,
     FORBIDDEN,
     STALE,

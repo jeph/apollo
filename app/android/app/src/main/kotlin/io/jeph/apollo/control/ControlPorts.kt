@@ -6,8 +6,7 @@ internal interface PhoneEyes {
 
     suspend fun look(): Sight
 
-    /** Whether any of these apps keeps its screen out of pictures, as far as can be told. */
-    suspend fun mayHideScreen(packages: Set<String>): Boolean
+    suspend fun secrecyOf(packages: Set<String>): Secrecy
 }
 
 internal fun interface PhoneHands {
@@ -20,8 +19,6 @@ internal interface PhoneApps {
     suspend fun handling(link: SafeLink): LinkHandler?
 
     fun named(packageName: String): ControlledApp
-
-    fun isHome(packageName: String): Boolean
 }
 
 internal sealed interface LinkHandler {
@@ -40,8 +37,6 @@ internal interface ControlDisplay {
 
     /** Tells about touches of the user for as long as this is on, whatever is shown. */
     fun watchTouches(on: Boolean)
-
-    suspend fun ask(question: Question): Answer
 
     /** Keeps the overlay off [point]. Returns false if there is no room for that. */
     suspend fun clear(point: ScreenPoint): Boolean

@@ -19,11 +19,6 @@ internal class ServiceDisplay(private val overlay: ControlOverlay) : ControlDisp
 
     override fun watchTouches(on: Boolean) = overlay.touches.watch(on)
 
-    override suspend fun ask(question: Question): Answer = suspendCancellableCoroutine { waiting ->
-        overlay.ask(question) { waiting.resume(it) }
-        waiting.invokeOnCancellation { overlay.cancelQuestion() }
-    }
-
     override suspend fun clear(point: ScreenPoint): Boolean {
         val target =
             Rect(point.x - FINGER, point.y - FINGER, point.x + FINGER, point.y + FINGER)

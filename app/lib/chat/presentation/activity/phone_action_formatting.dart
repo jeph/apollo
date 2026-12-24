@@ -174,8 +174,7 @@ String _describeFailure(Object? reason) => switch (reason) {
   'off' =>
     'Phone control isn’t set up on this phone. You can change that in '
         'Settings, under Assistant.',
-  'declined' => 'You didn’t allow this.',
-  'expired' => 'Hermes needed your OK, but didn’t get it in time.',
+  'expired' => 'This waited too long, so it wasn’t done.',
   'forbidden' => 'Apollo never lets Hermes do this, to keep you safe.',
   'stale' => 'The screen changed before Hermes could do this.',
   'not_found' => 'Hermes couldn’t find what it was looking for on your phone.',

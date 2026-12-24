@@ -31,6 +31,7 @@ private val horizontally = ScrollDirection.LEFT to ScrollDirection.RIGHT
 
 internal fun AccessibilityNodeInfo.toScreenNode(
     bounds: ScreenArea,
+    isVisible: Boolean,
     children: List<ScreenNode>
 ): ScreenNode {
     val info = AccessibilityNodeInfoCompat.wrap(this)
@@ -52,6 +53,7 @@ internal fun AccessibilityNodeInfo.toScreenNode(
         stateDescription = info.stateDescription?.toString(),
         checked = info.checkedState(),
         range = rangeInfo?.let { ValueRange(it.current, it.min, it.max) },
+        isVisible = isVisible,
         isClickable = isClickable && !isSelectableText(),
         isScrollable = isScrollable,
         isEditable = isEditable,
@@ -67,8 +69,6 @@ internal fun AccessibilityNodeInfo.toScreenNode(
         isCollectionItem = collectionItemInfo != null,
         itemPosition = collectionItemInfo?.let { ItemPosition(it.rowIndex, it.columnIndex) },
         actions = actionList.mapNotNull { it.toNodeAction() },
-        clickLabel = actionList.find { it.id == AccessibilityAction.ACTION_CLICK.id }
-            ?.label?.toString(),
         scrolls = scrolls(),
         children = children
     )

@@ -68,10 +68,26 @@ internal data class ScreenNode(
     val isCollectionItem: Boolean = false,
     val itemPosition: ItemPosition? = null,
     val actions: List<NodeAction> = emptyList(),
-    val clickLabel: String? = null,
     val scrolls: Map<ScrollDirection, Int> = emptyMap(),
     val children: List<ScreenNode> = emptyList()
-)
+) {
+    val visibleChildren: List<ScreenNode>
+        get() = children.mapNotNull { child ->
+            if (child.isVisible) child else child.hosted?.takeIf { it.isVisible }
+        }
+
+    private val hosted
+        get() = children.singleOrNull().takeIf { mayHostView(className, children.size) }
+}
+
+/**
+ * Compose calls the host of an Android view invisible, but not the view inside it. An invisible
+ * web view is no such host. Its page still calls itself visible.
+ */
+internal fun mayHostView(className: String?, childCount: Int): Boolean =
+    childCount == 1 && className != WEB_VIEW
+
+private const val WEB_VIEW = "android.webkit.WebView"
 
 /** A panel is the notification shade or the quick settings. */
 internal enum class WindowKind(val isOperable: Boolean) {

@@ -3,22 +3,19 @@ import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _reading =
+const _reach =
     'While Hermes works on something you asked in the assistant, it can read '
-    'whatever is open on your screen. What it reads goes to your model '
+    'whatever is open and operate any app. What it reads goes to your model '
     'provider.';
-const _screenIsOn = '“Hermes can see my screen” already allows this.';
-const _screenIsOff =
-    '“Hermes can see my screen” is off. Phone control needs it, so this turns '
-    'it on too.';
-const _approval =
-    'To operate an app, such as tapping or typing in it, Hermes needs your '
-    'approval.';
+const _screen = 'This also turns on “Hermes can see my screen”.';
+const _judgement =
+    'Hermes decides by itself, even to send messages, buy or delete things. '
+    'Apollo doesn’t ask first.';
 const _risk =
-    'Text on the screen can try to trick Hermes into doing something you '
-    'didn’t ask for.';
-const _ending =
-    'Tap Stop to end control. Dismiss the bubble to end reading too.';
+    'Text on the screen can trick it into something you didn’t ask for.';
+const _ending = 'Touching the screen pauses Hermes. Stop ends control.';
+const _never =
+    'Apollo never types in password fields or uses permission screens.';
 const _nextStep =
     'Android’s accessibility settings open next. Turn on Apollo there.';
 
@@ -45,14 +42,12 @@ Future<bool> confirmPhoneControl(
         spacing: 12,
         children: [
           for (final paragraph in [
-            if (turnsOnScreen) ...[
-              _reading,
-              _screenIsOff,
-            ] else
-              '$_reading $_screenIsOn',
-            _approval,
+            _reach,
+            if (turnsOnScreen) _screen,
+            _judgement,
             _risk,
             _ending,
+            _never,
             if (opensSettings) _nextStep,
           ])
             Text(paragraph, style: ApolloTypography.rowValue(colors)),

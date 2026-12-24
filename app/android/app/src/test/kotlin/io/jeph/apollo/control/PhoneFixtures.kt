@@ -3,10 +3,12 @@ package io.jeph.apollo.control
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
+
+internal const val TASK = "question-1"
+internal const val NEXT_TASK = "question-2"
 
 internal val MAIL_APP = ControlledApp("com.mail", "Mail")
 internal val MAPS_APP = ControlledApp("com.maps", "Maps")
@@ -28,6 +30,8 @@ internal class FakeEyes : PhoneEyes {
     var windows = listOf(window(button("Open")))
     var hidingApps = emptySet<String>()
     var isUnderSheet = false
+    var seesThroughSheet = true
+    var onLook: () -> Unit = {}
     var isWatching = false
         private set
 
@@ -36,11 +40,16 @@ internal class FakeEyes : PhoneEyes {
     }
 
     override suspend fun look(): Sight {
+        onLook()
         val capture = ScreenCapture(phone, windows)
         return Sight(lister.list(if (isUnderSheet) capture.underSheet() else capture), phone)
     }
 
-    override suspend fun mayHideScreen(packages: Set<String>) = packages.any { it in hidingApps }
+    override suspend fun secrecyOf(packages: Set<String>) = when {
+        isUnderSheet && !seesThroughSheet -> Secrecy.UNKNOWN
+        packages.any { it in hidingApps } -> Secrecy.HIDDEN
+        else -> Secrecy.OPEN
+    }
 }
 
 internal class FakeHands : PhoneHands {
@@ -76,18 +85,13 @@ internal class FakeApps : PhoneApps {
 
     override fun named(packageName: String) =
         installed.find { it.packageName == packageName } ?: ControlledApp(packageName, packageName)
-
-    override fun isHome(packageName: String) = packageName == HOME_APP.packageName
 }
 
 internal class FakeDisplay : ControlDisplay {
-    private var onAnswer: ((Answer) -> Unit)? = null
-    val asked = mutableListOf<Question>()
     var shown: String? = null
         private set
     var isWatchingTouches = false
         private set
-    val isAsking get() = onAnswer != null
 
     override fun showStep(text: String) {
         shown = text
@@ -105,19 +109,7 @@ internal class FakeDisplay : ControlDisplay {
         isWatchingTouches = on
     }
 
-    override suspend fun ask(question: Question): Answer = suspendCancellableCoroutine { waiting ->
-        asked += question
-        onAnswer = { answer -> waiting.resumeWith(Result.success(answer)) }
-        waiting.invokeOnCancellation { onAnswer = null }
-    }
-
     override suspend fun clear(point: ScreenPoint) = true
-
-    fun answer(answer: Answer) {
-        val answering = requireNotNull(onAnswer)
-        onAnswer = null
-        answering(answer)
-    }
 }
 
 internal class FakePresence : PhonePresence {
@@ -127,20 +119,19 @@ internal class FakePresence : PhonePresence {
     override suspend fun hideSheet() = closesSheet
 }
 
-/** A phone that shows Mail, which the user always allows unless [allowed] says otherwise. */
-internal class FakePhone(scope: CoroutineScope, allowed: List<ControlledApp> = listOf(MAIL_APP)) {
+/** A phone that shows Mail. */
+internal class FakePhone(scope: CoroutineScope) {
     val eyes = FakeEyes()
     val hands = FakeHands()
     val display = FakeDisplay()
     val presence = FakePresence()
-    private val approvals = Approvals(RememberedApps().apply { allowed.forEach(::add) })
     val apps = FakeApps()
     private val ports = ControlPorts(eyes, hands, apps, display, presence)
-    val control = PhoneControl(scope, ControlTools(ports, ControlPolicy(approvals), approvals))
+    val control = PhoneControl(scope, ControlTools(ports))
 
     fun perform(action: PhoneAction, task: String = TASK): List<PhoneOutcome> {
         val answers = mutableListOf<PhoneOutcome>()
-        control.perform(ControlOrder(task, confirmSensitive = true, action), answers::add)
+        control.perform(ControlOrder(task, action), answers::add)
         return answers
     }
 
@@ -153,7 +144,7 @@ internal class FakePhone(scope: CoroutineScope, allowed: List<ControlledApp> = l
     /** Like Dart, which asks for the picture before the list is there. */
     fun look(): List<ScreenDescription?> {
         val answers = describe()
-        control.takingPicture(true)
+        control.onPicture(PictureStep.STARTED)
         return answers
     }
 
@@ -163,8 +154,8 @@ internal class FakePhone(scope: CoroutineScope, allowed: List<ControlledApp> = l
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun TestScope.phoneAfterListing(vararg allowed: ControlledApp): FakePhone {
-    val phone = FakePhone(this, allowed.toList())
+internal fun TestScope.phoneAfterListing(): FakePhone {
+    val phone = FakePhone(this)
     val _ = phone.describe()
     runCurrent()
     return phone
@@ -172,7 +163,6 @@ internal fun TestScope.phoneAfterListing(vararg allowed: ControlledApp): FakePho
 
 internal fun FakePhone.assertNothingLeft() {
     assertEquals(null, display.shown)
-    assertEquals(false, display.isAsking)
     assertEquals(false, eyes.isWatching)
     assertEquals(false, display.isWatchingTouches)
 }

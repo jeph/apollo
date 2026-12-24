@@ -114,10 +114,9 @@ void main() {
         isPaired: () => true,
         shelf: await ChatShelf.load(MemoryChatShelfRepository()),
         phoneControl: AndroidPhoneControl(channel),
-        phoneControlPreferences: MemoryPhoneControlPreferencesRepository((
+        phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
           enabled: true,
-          confirmSensitive: true,
-        )),
+        ),
       );
       addTearDown(() async {
         assistant.dispose();
@@ -236,7 +235,7 @@ void main() {
         await act(wire);
 
         expect(performed, [
-          {'task': 'msg-1', 'confirmSensitive': true, ...arguments},
+          {'task': 'msg-1', ...arguments},
         ]);
         expect(reports, [
           {
@@ -253,7 +252,6 @@ void main() {
       'closed',
       'stopped',
       'off',
-      'declined',
       'expired',
       'forbidden',
       'stale',
@@ -286,12 +284,12 @@ void main() {
     }
 
     test('should leave out what Android does not know', () async {
-      onPerform = () => throw PlatformException(code: 'declined');
+      onPerform = () => throw PlatformException(code: 'forbidden');
 
       await act({'kind': 'press_key', 'key': 'back'});
 
       expect(reports, [
-        {'request_id': 'request-1', 'error': 'declined'},
+        {'request_id': 'request-1', 'error': 'forbidden'},
       ]);
     });
 

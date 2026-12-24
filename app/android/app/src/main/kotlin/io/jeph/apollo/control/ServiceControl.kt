@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 @RequiresApi(Build.VERSION_CODES.S)
 internal fun ApolloAccessibilityService.control(
     app: ApolloApplication,
-    approvals: Approvals,
     scope: CoroutineScope
 ): PhoneControl {
     // Other apps can take seconds to answer, and nodes are only read by one thread at a time.
@@ -36,7 +35,7 @@ internal fun ApolloAccessibilityService.control(
             requireNotNull(getSystemService(KeyguardManager::class.java))
         )
     )
-    val tools = ControlTools(ports, ControlPolicy(approvals), approvals)
+    val tools = ControlTools(ports)
     val control = PhoneControl(scope, tools)
     listener.control = control
     onScreenOff = { control.finish(PhoneError.CLOSED) }

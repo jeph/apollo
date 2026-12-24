@@ -220,13 +220,13 @@ class TestActionReports:
             await phone.channel.received.get()
 
             unknown = await phone.report(request_id="action-9")
-            first = await phone.report(request_id="action-1", error="declined")
+            first = await phone.report(request_id="action-1", error="forbidden")
             repeated = await phone.report(request_id="action-1")
             report = await action
             finished = await phone.report(request_id="action-1")
 
             assert [unknown, first, repeated, finished] == [False, True, False, False]
-            assert report == _failed(domain.PhoneError.DECLINED)
+            assert report == _failed(domain.PhoneError.FORBIDDEN)
 
         asyncio.run(scenario())
 
@@ -293,7 +293,7 @@ class TestWaitingTurns:
 
         asyncio.run(scenario())
 
-    @pytest.mark.parametrize("error", ["closed", "stopped", "declined"])
+    @pytest.mark.parametrize("error", ["closed", "stopped"])
     def test_should_still_send_the_next_action_after_the_user_ended_one(
         self, error: str
     ) -> None:

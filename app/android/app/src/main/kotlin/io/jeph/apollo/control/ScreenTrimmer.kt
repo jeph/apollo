@@ -3,15 +3,12 @@ package io.jeph.apollo.control
 internal class ScreenTrimmer(private val display: ScreenArea) {
     fun trim(node: ScreenNode): List<ScreenElement> = trim(node, null)
 
-    private fun trim(node: ScreenNode, parent: ElementRole?): List<ScreenElement> =
-        if (node.isVisible) trimVisible(node, parent) else emptyList()
-
-    private fun trimVisible(node: ScreenNode, parent: ElementRole?): List<ScreenElement> {
+    private fun trim(node: ScreenNode, parent: ElementRole?): List<ScreenElement> {
         val specific = node.specificRole()
         val label = node.label(specific)
         val actions = node.namedActions()
         val role = specific ?: node.genericRole(label, actions.isNotEmpty(), parent)
-        val inside = if (node.isPassword) emptyList() else node.children
+        val inside = if (node.isPassword) emptyList() else node.visibleChildren
         val children = inside.flatMap { trim(it, role ?: parent) }
         val area = node.bounds.within(display)
         if (role == null || area.isEmpty) return children

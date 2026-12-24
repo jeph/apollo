@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.view.Display
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import io.jeph.apollo.assistant.PictureArea
 import io.jeph.apollo.assistant.isBlack
@@ -69,7 +70,7 @@ internal class ScreenSecrecy(
                 override fun onFailure(errorCode: Int) = waiting.resume(Picture.Refused(errorCode))
             }
             val executor = service.mainExecutor
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            if (seesSingleWindows) {
                 service.takeScreenshotOfWindow(window.id, executor, callback)
             } else {
                 service.takeScreenshot(Display.DEFAULT_DISPLAY, executor, callback)
@@ -81,12 +82,19 @@ internal class ScreenSecrecy(
         window: AccessibilityWindowInfo,
         covers: List<Rect>
     ): Boolean = hardwareBuffer.use { buffer ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        if (seesSingleWindows) return false
         val picture = Bitmap.wrapHardwareBuffer(buffer, colorSpace)
             ?.copy(Bitmap.Config.ARGB_8888, false) ?: return true
         val area = window.bounds
         val isInside = area.intersect(0, 0, picture.width, picture.height)
         !isInside || picture.isBlackAround(covers, area)
+    }
+
+    companion object {
+        /** Older versions only picture the whole display, where a sheet's shadow hides blackness. */
+        val seesSingleWindows
+            @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+            get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
     }
 }
 

@@ -46,16 +46,14 @@ _ERRORS = {
         f"{_NOT_DONE}the user tapped Stop, which ends phone control until they ask "
         f"something new.{_STOP}"
     ),
-    domain.PhoneError.DECLINED: (
-        f"{_NOT_DONE}the user refused this app or this action.{_STOP}"
-    ),
     domain.PhoneError.OFF: (
         f"{_NOT_DONE}phone control is not set up on this phone. Ask the user to turn "
         "it on in Apollo's assistant settings or to do this step themselves."
     ),
     domain.PhoneError.EXPIRED: (
-        f"{_NOT_DONE}the user did not answer the permission prompt in time. Do not "
-        "try again now. Ask them in your reply whether to go on."
+        f"{_NOT_DONE}the user touched the screen, which pauses phone control, and did "
+        "not resume it in time. Do not try again now. Ask them in your reply whether "
+        "to go on."
     ),
     domain.PhoneError.FORBIDDEN: (
         f"{_NOT_DONE}Apollo never does this, for example in Apollo itself, in "

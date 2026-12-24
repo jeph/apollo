@@ -56,10 +56,7 @@ void main() {
     output = FakeSpeechOutput();
     preferences = MemoryAssistantPreferencesRepository(handsFree);
     control = FakePhoneControl(enabled: true);
-    controlPreferences = MemoryPhoneControlPreferencesRepository((
-      enabled: true,
-      confirmSensitive: true,
-    ));
+    controlPreferences = MemoryPhoneControlPreferencesRepository(enabled: true);
     lastMessageId = 0;
     assistant = AssistantController(
       createChat: stack.controller.createView,
@@ -187,7 +184,7 @@ void main() {
   }
 
   Future<void> switchOff() async {
-    await controlPreferences.save((enabled: false, confirmSensitive: true));
+    await controlPreferences.setEnabled(enabled: false);
     await pumpEventQueue();
   }
 
@@ -217,8 +214,7 @@ void main() {
   );
 
   List<PhoneAction> performed() => [
-    for (final (:action, task: _, confirmSensitive: _) in control.performed)
-      action,
+    for (final (:action, task: _) in control.performed) action,
   ];
 
   group('Phone control', () {
@@ -231,10 +227,7 @@ void main() {
       ),
       (
         name: 'its setting is off',
-        arrange: () => controlPreferences.stored = (
-          enabled: false,
-          confirmSensitive: true,
-        ),
+        arrange: () => controlPreferences.enabled = false,
         offered: false,
       ),
       (
@@ -272,11 +265,11 @@ void main() {
 
     test('should be offered as soon as the user turns it on', () async {
       control.currentState = (supported: true, enabled: false);
-      controlPreferences.stored = (enabled: false, confirmSensitive: true);
+      controlPreferences.enabled = false;
       await ask('Set an alarm');
       expect(assistant.canControlPhone, isFalse);
 
-      await controlPreferences.save((enabled: true, confirmSensitive: true));
+      await controlPreferences.setEnabled(enabled: true);
       await pumpEventQueue();
       expect(assistant.canControlPhone, isFalse);
       control.change(enabled: true);
@@ -500,20 +493,6 @@ void main() {
       expect(stack.gatewayClient.sharedScreens, hasLength(1));
     });
 
-    test('should pass on what the user wants to be asked about', () async {
-      await ask('Set an alarm');
-      act('a', _back);
-      await pumpEventQueue();
-      controlPreferences.stored = (enabled: true, confirmSensitive: false);
-      act('b', _back);
-      await pumpEventQueue();
-
-      expect(
-        [for (final done in control.performed) done.confirmSensitive],
-        [true, false],
-      );
-    });
-
     test('should belong to the question that Hermes works on', () async {
       await ask('Set an alarm');
       act('a', _back);
@@ -571,7 +550,7 @@ void main() {
     });
 
     test('should be refused while control is off', () async {
-      controlPreferences.stored = (enabled: false, confirmSensitive: true);
+      controlPreferences.enabled = false;
       await ask('Set an alarm');
       act('a', _back);
       await pumpEventQueue();
@@ -654,7 +633,7 @@ void main() {
         expect(control.ends, 1);
       });
 
-      test('should end at a prompt, and nothing queued be done, when '
+      test('should end while paused, and nothing queued be done, when '
           '$name', () async {
         await ask('Set an alarm');
         control.pendingAction = Completer();

@@ -11,7 +11,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../support/phone_control_fakes.dart';
 
 const _control = 'Let Hermes control my phone';
-const _confirm = 'Ask before sending, buying or deleting';
 const _serviceOff = 'Accessibility is off';
 const _restricted = 'Does Android say “Restricted setting”?';
 const _failure = PhoneControlFailure(PhoneControlError.failed);
@@ -85,16 +84,12 @@ void main() {
       expect(find.byType(Text), findsNothing);
     });
 
-    testWidgets('should start off and ask before sensitive actions', (
-      tester,
-    ) async {
+    testWidgets('should start off', (tester) async {
       await pump(tester);
 
       expect(isOn(tester, _control), isFalse);
-      expect(isOn(tester, _confirm), isTrue);
       expect(find.text(_serviceOff), findsNothing);
       expect(find.text(_restricted), findsNothing);
-      expect(find.text('No apps yet'), findsOneWidget);
     });
 
     testWidgets('should explain phone control before turning it on', (
@@ -107,27 +102,37 @@ void main() {
       expect(
         find.text(
           'While Hermes works on something you asked in the assistant, it can '
-          'read whatever is open on your screen. What it reads goes to your '
-          'model provider. “Hermes can see my screen” already allows this.',
+          'read whatever is open and operate any app. What it reads goes to '
+          'your model provider.',
         ),
         findsOneWidget,
       );
       expect(
         find.text(
-          'To operate an app, such as tapping or typing in it, Hermes needs '
-          'your approval.',
+          'Hermes decides by itself, even to send messages, buy or delete '
+          'things. Apollo doesn’t ask first.',
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('try to trick Hermes'), findsOneWidget);
       expect(
         find.text(
-          'Tap Stop to end control. Dismiss the bubble to end reading too.',
+          'Text on the screen can trick it into something you didn’t ask for.',
         ),
         findsOneWidget,
       );
+      expect(
+        find.text('Touching the screen pauses Hermes. Stop ends control.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Apollo never types in password fields or uses permission screens.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('This also turns on'), findsNothing);
       expect(find.textContaining('settings open next'), findsOneWidget);
-      expect(preferences.stored, (enabled: false, confirmSensitive: true));
+      expect(preferences.enabled, isFalse);
       expect(platform.accessibilityOpenings, 0);
     });
 
@@ -142,12 +147,14 @@ void main() {
         );
 
         await tap(tester, _control);
-        expect(find.textContaining('so this turns it on too'), findsOneWidget);
-        expect(find.textContaining('already allows this'), findsNothing);
+        expect(
+          find.text('This also turns on “Hermes can see my screen”.'),
+          findsOneWidget,
+        );
         await tap(tester, 'Turn on both');
 
         expect(seesScreen, isTrue);
-        expect(preferences.stored, (enabled: true, confirmSensitive: true));
+        expect(preferences.enabled, isTrue);
         expect(platform.accessibilityOpenings, 1);
         expect(find.textContaining('Hermes can see my screen'), findsNothing);
       },
@@ -163,7 +170,7 @@ void main() {
       await tap(tester, 'Cancel');
 
       expect(seesScreen, isFalse);
-      expect(preferences.stored, (enabled: false, confirmSensitive: true));
+      expect(preferences.enabled, isFalse);
     });
 
     testWidgets(
@@ -171,7 +178,7 @@ void main() {
       'screen',
       (tester) async {
         platform = FakePhoneControl(enabled: true);
-        preferences.stored = (enabled: true, confirmSensitive: true);
+        preferences.enabled = true;
         seesScreen = false;
         await pump(tester);
         expect(
@@ -198,7 +205,7 @@ void main() {
       await tap(tester, _control);
       await tap(tester, 'Turn on both');
 
-      expect(preferences.stored, (enabled: true, confirmSensitive: true));
+      expect(preferences.enabled, isTrue);
       expect(
         find.text('Couldn’t turn on “Hermes can see my screen”. Try again.'),
         findsOneWidget,
@@ -232,7 +239,7 @@ void main() {
       await tap(tester, 'Cancel');
 
       expect(isOn(tester, _control), isFalse);
-      expect(preferences.stored, (enabled: false, confirmSensitive: true));
+      expect(preferences.enabled, isFalse);
       expect(platform.accessibilityOpenings, 0);
     });
 
@@ -246,20 +253,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDialog), findsNothing);
-      expect(preferences.stored, (enabled: false, confirmSensitive: true));
+      expect(preferences.enabled, isFalse);
       expect(platform.accessibilityOpenings, 0);
     });
 
     testWidgets(
       'should open accessibility settings when turned on with the service off',
       (tester) async {
-        preferences.stored = (enabled: false, confirmSensitive: false);
         await pump(tester);
 
         await tap(tester, _control);
         await tap(tester, 'Turn on');
 
-        expect(preferences.stored, (enabled: true, confirmSensitive: false));
+        expect(preferences.enabled, isTrue);
         expect(platform.accessibilityOpenings, 1);
         expect(isOn(tester, _control), isTrue);
         expect(find.text(_serviceOff), findsOneWidget);
@@ -276,7 +282,7 @@ void main() {
         expect(find.textContaining('settings open next'), findsNothing);
         await tap(tester, 'Turn on');
 
-        expect(preferences.stored, (enabled: true, confirmSensitive: true));
+        expect(preferences.enabled, isTrue);
         expect(platform.accessibilityOpenings, 0);
         expect(find.text(_serviceOff), findsNothing);
       },
@@ -284,20 +290,20 @@ void main() {
 
     testWidgets('should turn off without an explanation', (tester) async {
       platform = FakePhoneControl(enabled: true);
-      preferences.stored = (enabled: true, confirmSensitive: false);
+      preferences.enabled = true;
       await pump(tester);
 
       await tap(tester, _control);
 
       expect(find.byType(AlertDialog), findsNothing);
       expect(isOn(tester, _control), isFalse);
-      expect(preferences.stored, (enabled: false, confirmSensitive: false));
+      expect(preferences.enabled, isFalse);
     });
 
     testWidgets(
       'should help with a service that is off and a restricted setting',
       (tester) async {
-        preferences.stored = (enabled: true, confirmSensitive: true);
+        preferences.enabled = true;
         await pump(tester);
 
         await tap(tester, 'Open settings');
@@ -315,13 +321,11 @@ void main() {
     testWidgets('should notice the service after returning from settings', (
       tester,
     ) async {
-      preferences.stored = (enabled: true, confirmSensitive: true);
+      preferences.enabled = true;
       await pump(tester);
       expect(find.text(_serviceOff), findsOneWidget);
 
-      platform
-        ..currentState = (supported: true, enabled: true)
-        ..apps = [(package: 'org.example.notes', label: 'Notes')];
+      platform.currentState = (supported: true, enabled: true);
       tester.binding
         ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
         ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -329,14 +333,13 @@ void main() {
 
       expect(find.text(_serviceOff), findsNothing);
       expect(find.text(_restricted), findsNothing);
-      expect(find.text('Notes'), findsOneWidget);
     });
 
     testWidgets('should follow the service while the page is open', (
       tester,
     ) async {
       platform = FakePhoneControl(enabled: true);
-      preferences.stored = (enabled: true, confirmSensitive: true);
+      preferences.enabled = true;
       await pump(tester);
 
       platform.change(enabled: false);
@@ -348,54 +351,6 @@ void main() {
       expect(find.text(_serviceOff), findsNothing);
     });
 
-    testWidgets('should save asking without turning phone control on', (
-      tester,
-    ) async {
-      await pump(tester);
-
-      await tap(tester, _confirm);
-
-      expect(isOn(tester, _confirm), isFalse);
-      expect(preferences.stored, (enabled: false, confirmSensitive: false));
-    });
-
-    testWidgets('should remove only the chosen app', (tester) async {
-      platform.apps = [
-        (package: 'com.google.android.gm', label: 'Gmail'),
-        (package: 'org.example.notes', label: 'Notes'),
-      ];
-      await pump(tester);
-
-      await tester.tap(find.bySemanticsLabel('Remove, Gmail'));
-      await tester.pumpAndSettle();
-
-      expect(platform.apps, [(package: 'org.example.notes', label: 'Notes')]);
-      expect(find.text('Gmail'), findsNothing);
-      expect(find.text('Notes'), findsOneWidget);
-    });
-
-    testWidgets('should show the empty state after the last app is removed', (
-      tester,
-    ) async {
-      platform.apps = [(package: 'org.example.notes', label: 'Notes')];
-      await pump(tester);
-
-      await tap(tester, 'Remove');
-
-      expect(find.text('No apps yet'), findsOneWidget);
-    });
-
-    testWidgets('should keep an app that could not be removed', (tester) async {
-      platform.apps = [(package: 'org.example.notes', label: 'Notes')];
-      await pump(tester);
-      platform.failure = _failure;
-
-      await tap(tester, 'Remove');
-
-      expect(find.text('Notes'), findsOneWidget);
-      expect(find.text('Couldn’t remove this app. Try again.'), findsOneWidget);
-    });
-
     testWidgets(
       'should stay on when accessibility settings could not be opened',
       (tester) async {
@@ -405,7 +360,7 @@ void main() {
 
         await tap(tester, 'Turn on');
 
-        expect(preferences.stored, (enabled: true, confirmSensitive: true));
+        expect(preferences.enabled, isTrue);
         expect(isOn(tester, _control), isTrue);
         expect(
           find.textContaining('Couldn’t open Android’s settings'),
@@ -417,7 +372,7 @@ void main() {
     testWidgets('should explain when App info could not be opened', (
       tester,
     ) async {
-      preferences.stored = (enabled: true, confirmSensitive: true);
+      preferences.enabled = true;
       await pump(tester);
       platform.failure = _failure;
 
@@ -443,15 +398,17 @@ void main() {
       );
     });
 
-    testWidgets('should keep asking when turning that off was not saved', (
+    testWidgets('should stay on when turning it off was not saved', (
       tester,
     ) async {
+      platform = FakePhoneControl(enabled: true);
+      preferences.enabled = true;
       await pump(tester);
       preferences.failure = const FormatException();
 
-      await tap(tester, _confirm);
+      await tap(tester, _control);
 
-      expect(isOn(tester, _confirm), isTrue);
+      expect(isOn(tester, _control), isTrue);
       expect(
         find.text('Couldn’t save this setting. Try again.'),
         findsOneWidget,
@@ -471,43 +428,24 @@ void main() {
       await tap(tester, 'Try again');
 
       expect(find.text('Try again'), findsNothing);
-      expect(find.byType(ApolloSwitch), findsNWidgets(2));
+      expect(find.byType(ApolloSwitch), findsOneWidget);
     });
 
     testWidgets('should recover after the settings could not be loaded', (
       tester,
     ) async {
       preferences
-        ..stored = (enabled: true, confirmSensitive: false)
+        ..enabled = true
         ..failure = const FormatException();
       await pump(tester);
       expect(find.byType(ApolloSwitch), findsNothing);
 
       preferences.failure = null;
-      await tester.tap(find.text('Try again').first);
-      await tester.pumpAndSettle();
+      await tap(tester, 'Try again');
 
       expect(isOn(tester, _control), isTrue);
-      expect(isOn(tester, _confirm), isFalse);
       expect(find.text('Try again'), findsNothing);
     });
-
-    testWidgets(
-      'should fit long app names on a narrow screen with large text',
-      (tester) async {
-        tester.platformDispatcher.textScaleFactorTestValue = 2;
-        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        const longName =
-            'Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunter'
-            'beamtengesellschaft Messenger for Work and Family';
-        platform.apps = [(package: 'org.example.long', label: longName)];
-        preferences.stored = (enabled: true, confirmSensitive: true);
-        await pump(tester, size: const Size(320, 3200));
-        expect(find.text(longName), findsOneWidget);
-        expect(find.bySemanticsLabel('Remove, $longName'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-    );
 
     testWidgets(
       'should keep the explanation readable on a small screen with large text',
@@ -523,7 +461,7 @@ void main() {
         await tap(tester, 'Turn on both');
 
         expect(tester.takeException(), isNull);
-        expect(preferences.stored, (enabled: true, confirmSensitive: true));
+        expect(preferences.enabled, isTrue);
       },
     );
   });

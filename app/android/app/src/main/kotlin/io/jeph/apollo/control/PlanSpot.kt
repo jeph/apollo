@@ -1,6 +1,6 @@
 package io.jeph.apollo.control
 
-/** Finds out whose app an action works in, which is what the user is asked about. */
+/** Finds out whose app an action works in, which decides whether Apollo may do it. */
 internal class PlanSpot(private val apps: PhoneApps, private val action: PhoneAction, now: Sight) {
     private val screen = now.screen
 
@@ -32,7 +32,7 @@ internal class PlanSpot(private val apps: PhoneApps, private val action: PhoneAc
             action = action,
             deed = deed,
             app = panel?.let(apps::named) ?: app,
-            onHomeOrSystemBar = panel != null || packageName?.let(apps::isHome) == true
+            isInShade = panel != null
         )
     }
 }

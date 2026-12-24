@@ -1,154 +1,130 @@
 package io.jeph.apollo.control
 
-import io.jeph.apollo.control.PolicyDecision.Allow
-import io.jeph.apollo.control.PolicyDecision.AskAboutAction
-import io.jeph.apollo.control.PolicyDecision.AskAboutApp
-import io.jeph.apollo.control.PolicyDecision.Declined
-import io.jeph.apollo.control.PolicyDecision.Forbid
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-private val PROTECTED_SCREEN =
-    Forbid("Apollo never operates permission, installation or credential screens.")
-private val PASSWORD_FIELD = Forbid("Apollo never types into password fields.")
-private val APOLLO_SETTING = Forbid("Apollo never changes its own Android settings.")
-private val UNSAFE_LINK = Forbid(
-    "Apollo only opens valid https, http, geo, tel, sms, smsto and mailto links, " +
-        "without user info or dial codes."
-)
+private const val APOLLO = "Apollo can't operate itself."
+private const val PROTECTED_SCREEN =
+    "Apollo never operates permission, installation or credential screens."
+private const val PASSWORD_FIELD = "Apollo never types into password fields."
+private const val APOLLO_SETTING = "Apollo never changes its own Android settings."
+private const val SHADE = "Apollo never types in the notification shade. Open the app instead."
+private const val SETTINGS = "com.android.settings"
 
 class ControlPolicyTest {
-    private val approvals = Approvals(RememberedApps())
-    private val policy = ControlPolicy(approvals)
-    private val center = PicturePoint(500, 900)
-    private val swipe = PhoneAction.Swipe(center, PicturePoint(900, 900), hold = false)
+    private val planner = ActionPlanner(FakeApps())
+    private val center = PicturePoint(350, 700)
+    private val swipe = PhoneAction.Swipe(center, PicturePoint(600, 700), hold = false)
+    private val tapCenter = PhoneAction.Tap(TapTarget.Point(center), TapGesture.TAP)
 
-    private fun allow(vararg apps: ControlledApp) = apps.forEach {
-        approvals.standing(TASK, it.packageName)
-        approvals.allowForTask(TASK, it)
+    private fun screenOf(
+        packageName: String?,
+        vararg nodes: ScreenNode,
+        kind: WindowKind = WindowKind.APP
+    ): Sight {
+        val content = window(*nodes.map { it.copy(packageName = packageName) }.toTypedArray())
+        val root = content.root?.copy(packageName = packageName)
+        return sightOf(content.copy(packageName = packageName, root = root, kind = kind))
     }
 
-    private fun reviewAllowed(
-        action: PhoneAction,
-        element: ElementFacts?,
-        app: ControlledApp = MESSAGES
-    ): PolicyDecision {
-        allow(app)
-        return policy.review(request(action, app, element))
+    private fun shadeOf(vararg nodes: ScreenNode) =
+        screenOf(SYSTEM_UI_PACKAGE, *nodes, kind = WindowKind.PANEL)
+
+    private fun Sight.review(action: PhoneAction): String? {
+        val now = this
+        var reason: String? = null
+        runTest { reason = planner.plan(action, now, now, now).forbiddenBecause(now) }
+        return reason
     }
+
+    private fun Sight.tap(label: String) =
+        PhoneAction.Tap(TapTarget.Element(numberOf(label)), TapGesture.TAP)
+
+    private fun Sight.type(field: String, submit: Boolean = false) =
+        PhoneAction.TypeText("hunter2", numberOf(field), replace = false, submit = submit)
+
+    private fun Sight.perform(label: String, name: String) =
+        PhoneAction.Perform(numberOf(label), name, value = null)
+
+    private fun press(key: PhoneKey) = PhoneAction.PressKey(key)
+
+    private fun field(hint: String, isPassword: Boolean = false, isFocused: Boolean = false) =
+        text("", key = "field $hint").copy(
+            className = "android.widget.EditText",
+            hint = hint,
+            isClickable = true,
+            isEditable = true,
+            isPassword = isPassword,
+            isFocused = isFocused,
+            actions = listOf(custom("Paste"))
+        )
+
+    private fun custom(name: String) = NodeAction(id = 9, kind = ActionKind.CUSTOM, label = name)
 
     @Test
-    fun shouldAskAboutAnAppBeforeAnyActionInIt() {
+    fun shouldAllowEverythingInAnAppThatWasNeverUsedBefore() {
+        val now = screenOf(
+            "com.shop",
+            button("Buy now").copy(actions = listOf(custom("Delete"))),
+            field("Message", isFocused = true)
+        )
         val actions = listOf(
-            PhoneAction.OpenApp("Messages"),
-            PhoneAction.OpenLink("https://example.com"),
-            tap(),
-            type("hello", submit = false),
-            PhoneAction.Scroll(ScrollDirection.DOWN, element = null),
+            now.tap("Buy now"),
+            now.perform("Buy now", "Delete"),
+            now.type("Message", submit = true),
+            now.perform("Message", "Paste"),
+            tapCenter,
             swipe,
-            press(PhoneKey.BACK),
             press(PhoneKey.ENTER),
-            perform("Archive")
+            press(PhoneKey.BACK),
+            PhoneAction.OpenApp("Maps")
         )
 
-        assertEquals(
-            actions.map { AskAboutApp(MESSAGES, canAllowAlways = true) },
-            actions.map { policy.review(request(it, element = field())) }
-        )
+        assertEquals(actions.map { null }, actions.map { now.review(it) })
     }
 
     @Test
-    fun shouldRunOrdinaryActionsInAnApprovedApp() {
-        assertEquals(Allow, reviewAllowed(tap(), buttonFacts("Open")))
-    }
-
-    @Test
-    fun shouldNeedNoApprovalToLeaveAnApp() {
+    fun shouldAlwaysAllowLeavingAnApp() {
+        val screens = listOf("com.mail", "io.jeph.apollo", "com.android.permissioncontroller", null)
+            .map { screenOf(it, button("Open")) }
         val keys =
             listOf(PhoneKey.HOME, PhoneKey.RECENTS, PhoneKey.NOTIFICATIONS, PhoneKey.QUICK_SETTINGS)
-        val apps = listOf(MESSAGES, ControlledApp("io.jeph.apollo", "Apollo"), null)
 
         assertEquals(
-            keys.flatMap { apps.map { Allow } },
-            keys.flatMap { key -> apps.map { policy.review(request(press(key), app = it)) } }
-        )
-    }
-
-    @Test
-    fun shouldNeedNoAppApprovalOnTheHomeScreenAndSystemBars() {
-        val launcher = ControlledApp("com.example.launcher", "Launcher")
-
-        assertEquals(
-            listOf(Allow, Allow),
-            listOf(launcher, SYSTEM_UI).map {
-                policy.review(request(tap(), it, buttonFacts("Maps"), onHomeOrSystemBar = true))
-            }
-        )
-    }
-
-    @Test
-    fun shouldAskAboutASensitiveActionInTheNotificationShadeEvenWhenConfirmationIsOff() {
-        val delete = request(tap(), SYSTEM_UI, buttonFacts("Delete"), onHomeOrSystemBar = true)
-        val question = AskAboutAction(
-            SensitiveSubject("com.android.systemui", "delete"),
-            Question.TapElement("System UI", "Delete")
-        )
-
-        assertEquals(
-            listOf(question, question),
-            listOf(true, false).map { policy.review(delete.copy(confirmSensitive = it)) }
+            screens.flatMap { keys.map { null } },
+            screens.flatMap { screen -> keys.map { screen.review(press(it)) } }
         )
     }
 
     @Test
     fun shouldForbidWritingInTheNotificationShade() {
-        val reply = field(hint = "Reply")
+        val shade = shadeOf(field("Reply", isFocused = true))
         val writing = listOf(
-            request(type("On my way", submit = false), SYSTEM_UI, reply),
-            request(type("On my way", submit = true), SYSTEM_UI, reply),
-            request(type("On my way", submit = false), app = null, element = reply),
-            request(perform("Paste"), SYSTEM_UI, reply),
-            request(press(PhoneKey.ENTER), SYSTEM_UI, reply),
-            request(press(PhoneKey.ENTER), SYSTEM_UI)
+            shade.type("Reply"),
+            shade.type("Reply", submit = true),
+            shade.perform("Reply", "Paste"),
+            press(PhoneKey.ENTER)
         )
 
-        assertEquals(
-            writing.map {
-                Forbid("Apollo never types in the notification shade. Open the app instead.")
-            },
-            writing.map { policy.review(it.copy(onHomeOrSystemBar = true)) }
-        )
+        assertEquals(writing.map { SHADE }, writing.map { shade.review(it) })
     }
 
     @Test
-    fun shouldAllowOrdinaryActionsInTheNotificationShadeAndTypingOnTheHomeScreen() {
-        val launcher = ControlledApp("com.example.launcher", "Launcher")
-        val actions = listOf(
-            request(perform("Expand"), SYSTEM_UI, element("item", "Sam")),
-            request(tap(), SYSTEM_UI, buttonFacts("Mark as read")),
-            request(type("maps", submit = true), launcher, field(hint = "Search"))
-        )
+    fun shouldAllowOtherActionsInTheNotificationShade() {
+        val shade = shadeOf(button("Delete").copy(actions = listOf(custom("Expand"))))
 
         assertEquals(
-            actions.map { Allow },
-            actions.map { policy.review(it.copy(onHomeOrSystemBar = true)) }
-        )
-    }
-
-    @Test
-    fun shouldAskAboutAnOpenedAppEvenFromTheHomeScreen() {
-        assertEquals(
-            AskAboutApp(MAIL, canAllowAlways = true),
-            policy.review(request(PhoneAction.OpenApp("Mail"), MAIL, onHomeOrSystemBar = true))
+            listOf(null, null),
+            listOf(shade.tap("Delete"), shade.perform("Delete", "Expand")).map { shade.review(it) }
         )
     }
 
     @Test
     fun shouldForbidActionsInAnUnknownApp() {
-        assertEquals(
-            Forbid("Apollo can't tell which app this is."),
-            policy.review(request(tap(), app = null))
-        )
+        val now = screenOf(null, button("Open"))
+
+        assertEquals("Apollo can't tell which app this is.", now.review(now.tap("Open")))
     }
 
     @Test
@@ -156,13 +132,16 @@ class ControlPolicyTest {
         val packages = listOf("io.jeph.apollo", "io.jeph.apollo.dev")
 
         assertEquals(
-            packages.map { Forbid("Apollo can't operate itself.") },
-            packages.map { policy.review(request(tap(), ControlledApp(it, "Apollo"))) }
+            packages.flatMap { listOf(APOLLO, APOLLO) },
+            packages.flatMap {
+                val now = screenOf(it, button("Open"))
+                listOf(now.review(now.tap("Open")), now.review(press(PhoneKey.BACK)))
+            }
         )
     }
 
     @Test
-    fun shouldForbidPermissionInstallationAndCredentialScreensEvenWhenAllowed() {
+    fun shouldForbidPermissionInstallationAndCredentialScreens() {
         val packages = listOf(
             "com.android.permissioncontroller",
             "com.google.android.permissioncontroller",
@@ -182,12 +161,14 @@ class ControlPolicyTest {
             "com.oplus.securitypermission",
             "com.coloros.securitypermission",
             "com.vivo.permissionmanager",
-            "com.android.systemui"
+            "com.android.systemui",
+            "android",
+            "com.android.intentresolver"
         )
 
         assertEquals(
             packages.map { PROTECTED_SCREEN },
-            packages.map { reviewAllowed(tap(), buttonFacts("OK"), ControlledApp(it, "System")) }
+            packages.map { screenOf(it, button("Allow")).run { review(tap("Allow")) } }
         )
     }
 
@@ -200,48 +181,33 @@ class ControlPolicyTest {
         )
 
         assertEquals(
-            packages.map { Allow },
-            packages.map { reviewAllowed(tap(), buttonFacts("OK"), ControlledApp(it, "Lookalike")) }
+            packages.map { null },
+            packages.map { screenOf(it, button("Allow")).run { review(tap("Allow")) } }
         )
     }
 
     @Test
     fun shouldForbidEnteringTextInPasswordFields() {
-        val hidden = field(label = "Secret", isPassword = true)
-        val revealed = field(hint = "Password")
+        val now = screenOf("com.mail", field("Secret", isPassword = true), field("Password"))
+        val entering =
+            listOf(now.type("Secret"), now.type("Password"), now.perform("Secret", "Paste"))
 
-        assertEquals(
-            List(3) { PASSWORD_FIELD },
-            listOf(
-                reviewAllowed(type("hunter2", submit = false), hidden),
-                reviewAllowed(type("hunter2", submit = false), revealed),
-                reviewAllowed(perform("Paste"), hidden)
-            )
-        )
+        assertEquals(entering.map { PASSWORD_FIELD }, entering.map { now.review(it) })
     }
 
     @Test
     fun shouldAllowTappingAPasswordFieldAndTypingElsewhere() {
-        assertEquals(
-            listOf(Allow, Allow),
-            listOf(
-                reviewAllowed(tap(), field(hint = "Password", isPassword = true)),
-                reviewAllowed(type("sam", submit = false), field(hint = "Username"))
-            )
-        )
-    }
+        val now = screenOf("com.mail", field("Password", isPassword = true), field("Username"))
 
-    @Test
-    fun shouldForbidTypingIntoAnUnknownField() {
         assertEquals(
-            Forbid("Apollo can't tell which field this is."),
-            reviewAllowed(type("hello", submit = false), element = null)
+            listOf(null, null),
+            listOf(now.tap("Password"), now.type("Username")).map { now.review(it) }
         )
     }
 
     @Test
     fun shouldForbidTouchingApolloInAnySettingsApp() {
-        val settings = listOf(
+        val packages = listOf(
             "com.android.settings",
             "com.google.android.settings.intelligence",
             "com.coloros.settings",
@@ -253,272 +219,61 @@ class ControlPolicyTest {
             "com.iqoo.secure",
             "com.oplus.safecenter",
             "com.coloros.safecenter"
-        ).map { ControlledApp(it, "Settings") }
-
-        assertEquals(
-            settings.flatMap { List(4) { APOLLO_SETTING } },
-            settings.flatMap {
-                listOf(
-                    reviewAllowed(tap(), buttonFacts("Apollo Dev"), it),
-                    reviewAllowed(tap(), buttonFacts("允许APOLLO访问"), it),
-                    reviewAllowed(swipe, buttonFacts("Use Apollo"), it),
-                    reviewAllowed(perform("Open"), buttonFacts("Apollo"), it)
-                )
-            }
         )
-    }
+        val labels = listOf("Apollo Dev", "允许APOLLO访问")
 
-    @Test
-    fun shouldAllowOtherSettingsAndTheNameApolloElsewhere() {
         assertEquals(
-            listOf(Allow, Allow),
-            listOf(
-                reviewAllowed(tap(), buttonFacts("Bluetooth"), SETTINGS),
-                reviewAllowed(tap(), buttonFacts("Apollo 11"), MESSAGES)
-            )
+            packages.flatMap { labels.map { APOLLO_SETTING } },
+            packages.flatMap { name ->
+                labels.map { screenOf(name, button(it)).run { review(tap(it)) } }
+            }
         )
     }
 
     @Test
     fun shouldForbidTouchingAnythingInSettingsWhileTheScreenNamesApollo() {
-        allow(SETTINGS)
+        val now = screenOf(
+            SETTINGS,
+            text("Apollo"),
+            button("Force stop").copy(actions = listOf(custom("Expand"))),
+            field("Name", isFocused = true)
+        )
+        val swipedScroll = PhoneAction.Scroll(ScrollDirection.RIGHT, element = null)
         val touches = listOf(
-            request(tap(), SETTINGS, buttonFacts("Force stop")),
-            request(PhoneAction.Tap(TapTarget.Point(center), TapGesture.TAP), SETTINGS),
-            request(type("a", submit = false), SETTINGS, field(hint = "Name")),
-            request(swipe, SETTINGS),
-            request(perform("Click"), SETTINGS, buttonFacts("Permissions")),
-            request(press(PhoneKey.ENTER), SETTINGS, buttonFacts("Force stop"))
+            now.tap("Force stop"),
+            now.perform("Force stop", "Expand"),
+            now.type("Name"),
+            tapCenter,
+            swipe,
+            swipedScroll,
+            press(PhoneKey.ENTER)
         )
 
-        assertEquals(
-            touches.map { APOLLO_SETTING },
-            touches.map {
-                policy.review(it.copy(screenNamesApollo = true, confirmSensitive = false))
-            }
-        )
+        assertEquals(touches.map { APOLLO_SETTING }, touches.map { now.review(it) })
     }
 
     @Test
     fun shouldStillAllowLeavingAndScrollingASettingsScreenThatNamesApollo() {
-        allow(SETTINGS)
-        val actions = PhoneKey.entries.filter { it != PhoneKey.ENTER }.map(::press) + listOf(
-            PhoneAction.Scroll(ScrollDirection.DOWN, element = 7),
-            PhoneAction.OpenApp("Settings")
-        )
+        val page = list(text("Apollo")).copy(scrolls = mapOf(ScrollDirection.DOWN to 5))
+        val now = screenOf(SETTINGS, page)
+        val actions = PhoneKey.entries.filter { it != PhoneKey.ENTER }.map(::press) +
+            PhoneAction.Scroll(ScrollDirection.DOWN, element = null) +
+            PhoneAction.OpenApp("Mail")
 
-        assertEquals(
-            actions.map { Allow },
-            actions.map { policy.review(request(it, SETTINGS, screenNamesApollo = true)) }
-        )
+        assertEquals(actions.map { null }, actions.map { now.review(it) })
     }
 
     @Test
-    fun shouldAllowTouchingOtherAppsWhileTheScreenNamesApollo() {
-        allow(MAIL)
+    fun shouldAllowOtherSettingsAndTheNameApolloElsewhere() {
+        val bluetooth = screenOf(SETTINGS, button("Bluetooth"))
+        val moon = screenOf("com.mail", button("Apollo 11"))
 
         assertEquals(
-            Allow,
-            policy.review(request(tap(), MAIL, buttonFacts("Open"), screenNamesApollo = true))
-        )
-    }
-
-    @Test
-    fun shouldFindApolloAmongTheTextsOnTheScreen() {
-        assertEquals(
-            listOf(true, true, false, false),
+            listOf(null, null),
             listOf(
-                listOf("App info", "APOLLO Dev", "Force stop"),
-                listOf("允许Apollo访问"),
-                listOf("App info", "Messages", "Force stop"),
-                emptyList()
-            ).map(::namesApollo)
-        )
-    }
-
-    @Test
-    fun shouldOfferSettingsOnlyForTheTask() {
-        val managers = listOf(SETTINGS, ControlledApp("com.huawei.systemmanager", "Optimizer"))
-
-        assertEquals(
-            managers.map { AskAboutApp(it, canAllowAlways = false) },
-            managers.map { policy.review(request(PhoneAction.OpenApp(it.label), it)) }
-        )
-    }
-
-    @Test
-    fun shouldOfferAlwaysForAppsThatOnlyMentionSettings() {
-        val app = ControlledApp("com.example.settingsguide", "Guide")
-
-        assertEquals(
-            AskAboutApp(app, canAllowAlways = true),
-            policy.review(request(tap(), app))
-        )
-    }
-
-    @Test
-    fun shouldForbidUnsafeLinksEvenInAnApprovedApp() {
-        val links = listOf("intent:#Intent;end", "https://a@b.example", "tel:%2A21%23")
-
-        assertEquals(
-            links.map { UNSAFE_LINK },
-            links.map { reviewAllowed(PhoneAction.OpenLink(it), element = null) }
-        )
-    }
-
-    @Test
-    fun shouldAskAboutTheAppBeforeTheSensitiveAction() {
-        val send = request(tap(), element = buttonFacts("Send"))
-
-        val first = policy.review(send)
-        approvals.allowForTask(TASK, MESSAGES)
-        val second = policy.review(send)
-
-        assertEquals(
-            listOf(
-                AskAboutApp(MESSAGES, canAllowAlways = true),
-                AskAboutAction(
-                    SensitiveSubject("com.example.messages", "send"),
-                    Question.TapElement("Messages", "Send")
-                )
-            ),
-            listOf(first, second)
-        )
-    }
-
-    @Test
-    fun shouldAskAboutASensitiveActionInAnAlwaysAllowedApp() {
-        approvals.standing(TASK, MESSAGES.packageName)
-        approvals.allowAlways(TASK, MESSAGES)
-
-        assertEquals(
-            AskAboutAction(
-                SensitiveSubject("com.example.messages", "send"),
-                Question.TapElement("Messages", "Send")
-            ),
-            policy.review(request(tap(), element = buttonFacts("Send"), task = NEXT_TASK))
-        )
-    }
-
-    @Test
-    fun shouldSkipOnlyTheSensitiveQuestionWhenConfirmationIsOff() {
-        val send = request(tap(), element = buttonFacts("Send"), confirmSensitive = false)
-        val apollo = send.copy(app = ControlledApp("io.jeph.apollo", "Apollo"))
-        val password = send.copy(
-            action = type("hunter2", submit = true),
-            element = field(isPassword = true)
-        )
-
-        val beforeApproval = listOf(send, apollo, password).map(policy::review)
-        approvals.allowForTask(TASK, MESSAGES)
-
-        assertEquals(
-            listOf(
-                AskAboutApp(MESSAGES, canAllowAlways = true),
-                Forbid("Apollo can't operate itself."),
-                PASSWORD_FIELD,
-                Allow
-            ),
-            beforeApproval + policy.review(send)
-        )
-    }
-
-    @Test
-    fun shouldDeclineARefusedAppForTheRestOfTheTask() {
-        policy.review(request(tap()))
-        approvals.refuse(TASK, MESSAGES)
-
-        assertEquals(
-            listOf(
-                Declined,
-                Declined,
-                AskAboutApp(MAIL, canAllowAlways = true),
-                AskAboutApp(MESSAGES, canAllowAlways = true)
-            ),
-            listOf(
-                policy.review(request(tap())),
-                policy.review(request(PhoneAction.OpenApp("Messages"))),
-                policy.review(request(tap(), MAIL)),
-                policy.review(request(tap(), task = NEXT_TASK))
+                bluetooth.review(bluetooth.tap("Bluetooth")),
+                moon.review(moon.tap("Apollo 11"))
             )
         )
-    }
-
-    @Test
-    fun shouldDeclineOnlyTheRefusedSensitiveActionForTheRestOfTheTask() {
-        val question = reviewAllowed(tap(), buttonFacts("Send")) as AskAboutAction
-        approvals.refuse(TASK, question.subject)
-
-        assertEquals(
-            listOf(
-                Declined,
-                Declined,
-                Allow,
-                AskAboutAction(
-                    SensitiveSubject("com.example.messages", "delete"),
-                    Question.TapElement("Messages", "Delete")
-                )
-            ),
-            listOf(
-                reviewAllowed(tap(TapGesture.LONG_PRESS), buttonFacts("SEND")),
-                reviewAllowed(perform("Click"), buttonFacts("Send")),
-                reviewAllowed(tap(), buttonFacts("Open")),
-                reviewAllowed(tap(), buttonFacts("Delete"))
-            )
-        )
-    }
-
-    @Test
-    fun shouldDeclineRewordedTextInARefusedMessageField() {
-        val message = field(hint = "Message")
-        val question = reviewAllowed(type("Hi", submit = true), message) as AskAboutAction
-        approvals.refuse(TASK, question.subject)
-
-        assertEquals(Declined, reviewAllowed(type("Hello!", submit = true), message))
-    }
-
-    @Test
-    fun shouldNeverOperateOrOfferAndroidsOwnDialogs() {
-        val choosers = listOf("android", "com.android.intentresolver")
-            .map { ControlledApp(it, "Android System") }
-
-        assertEquals(
-            choosers.map { PROTECTED_SCREEN },
-            choosers.map { policy.review(request(tap(), it, buttonFacts("Maps"))) }
-        )
-    }
-
-    @Test
-    fun shouldNotAskAboutAnAppThatTheUserPicksForALink() {
-        val links = listOf("https://example.com", "intent://example.com#Intent;end")
-
-        assertEquals(
-            listOf(Allow, UNSAFE_LINK),
-            links.map {
-                policy.review(
-                    request(PhoneAction.OpenLink(it), app = null, userPicksApp = true)
-                )
-            }
-        )
-    }
-
-    @Test
-    fun shouldJudgeAScrollLikeASwipeOnceItNeedsAFinger() {
-        val scroll = PhoneAction.Scroll(ScrollDirection.RIGHT, element = null)
-        allow(MESSAGES)
-        val decisions = listOf(true, false).map { isSwiped ->
-            policy.review(
-                request(scroll, element = buttonFacts("Delete"), isSwipedScroll = isSwiped)
-            )
-        }
-
-        assertEquals(
-            listOf(
-                Question.PerformAction("Messages", "Delete", "Swipe"),
-                null
-            ),
-            decisions.map { (it as? AskAboutAction)?.question }
-        )
-        assertEquals(Allow, decisions.last())
     }
 }

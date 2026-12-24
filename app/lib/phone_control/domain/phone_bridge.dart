@@ -19,8 +19,8 @@ typedef PhoneOffer = ({String conversationId, bool canControlPhone});
 /// Hermes gives up on a request this long after it was made.
 const maxPhoneRequestTime = Duration(seconds: 150);
 
-/// An approval and the action after it take up to two minutes. What waited
-/// longer than this could still be running when Hermes gives up.
+/// A pause and the action after it take up to two minutes. What waited longer
+/// than this could still be running when Hermes gives up.
 const maxPhoneQueueTime = Duration(seconds: 30);
 
 /// For what Android answers at once, or within three seconds for a picture.
@@ -100,7 +100,6 @@ final class PhoneBridge {
   int _loads = 0;
   int _newestLoad = 0;
   bool _isControlOn = false;
-  bool _confirmSensitive = defaultPhoneControlPreferences.confirmSensitive;
   bool _couldControl = false;
   PhoneTask? _controlledTask;
   PhoneOffer? _offer;
@@ -188,24 +187,19 @@ final class PhoneBridge {
 
   Future<void> _loadControl() async {
     final load = ++_loads;
-    final (:isOn, :confirmSensitive) = await _readControl();
+    final isOn = await _readControl();
     if (load < _newestLoad) return;
     _newestLoad = load;
     _isControlOn = isOn;
-    _confirmSensitive = confirmSensitive;
   }
 
-  Future<({bool isOn, bool confirmSensitive})> _readControl() async {
+  Future<bool> _readControl() async {
     try {
-      final (:enabled, :confirmSensitive) = await _preferences.load();
-      if (!enabled) return (isOn: false, confirmSensitive: confirmSensitive);
+      if (!await _preferences.isEnabled()) return false;
       final state = await _control.state().timeout(maxPhoneReadTime);
-      return (
-        isOn: state.supported && state.enabled,
-        confirmSensitive: confirmSensitive,
-      );
+      return state.supported && state.enabled;
     } on Exception {
-      return (isOn: false, confirmSensitive: true);
+      return false;
     }
   }
 
@@ -343,11 +337,7 @@ final class PhoneBridge {
     request.wasPassedOn = true;
     final PhoneActionResult result;
     try {
-      result = await _control.perform(
-        action,
-        task: task.id,
-        confirmSensitive: _confirmSensitive,
-      );
+      result = await _control.perform(action, task: task.id);
     } on PhoneControlFailure catch (failure) {
       final refusal = _refusal(request);
       if (refusal == null) rethrow;

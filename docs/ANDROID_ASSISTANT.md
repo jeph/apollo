@@ -67,31 +67,22 @@ It needs **Hermes can see my screen**. If you turn that off later, Hermes can't 
 - The phone is busy meanwhile. Hermes uses the same screen as you, not a copy in the background.
 - **Touching the screen** pauses Hermes. Tap **Resume** or **Stop** in the bar. Moving Apollo's bubble doesn't pause it.
 - **Stop** ends control until you ask something new. Hermes can still look at the screen and finish its answer.
-- **Dragging the bubble onto the X** ends control and looking. So does opening Apollo, locking the phone or turning the screen off. Hermes can look again once you are back in another app, but it can't control anything until you ask something new. If Hermes had neither looked nor done anything for your question yet, it can still start afterwards, with the usual approvals.
+- **Dragging the bubble onto the X** ends control and looking. So does opening Apollo, locking the phone or turning the screen off. Hermes can look again once you are back in another app, but it can't control anything until you ask something new. If Hermes had neither looked nor done anything for your question yet, it can still start afterwards.
 - What was already done stays done. If something is cut short, Hermes is told that it may or may not have happened and to look before it tries again.
 - As with [looking](#screen), a question sent from another device gives Hermes no control.
 
-### Approvals
+### Hermes decides by itself
 
-Apollo asks before Hermes uses an app you haven't allowed.
+Apollo doesn't ask before Hermes uses an app or takes a step. That includes sending messages, buying and deleting.
 
-| Choice | What it means |
-| --- | --- |
-| **Allow for this task** | Hermes can use this app until it finishes what you asked. Your next question starts a new task |
-| **Always allow** | Hermes can use this app from now on. Android's own settings can't be always allowed |
-| **Don't allow** | Hermes can't use this app for the rest of the task |
-
-- **Apps Hermes can always control** in **Settings → Assistant** lists the apps you always allow. Tap **Remove** to be asked again.
-- The home screen, recent apps, the notification shade and quick settings need no approval.
-- Approval is for using an app. Hermes can look at an app before you allow it, unless that app hides its screen.
-- **Ask before sending, buying or deleting** adds a question before such a step, also in apps you always allow. It is on at first. Before a message is sent, the question shows its text.
-- That question comes from matching words such as "Send", "Pay" or "Delete" in the names of buttons and actions, in 13 languages. It is not certain. It can miss a button that has no name, uses other words or is in another language, and it can ask when nothing is at stake.
-- In the notification shade Apollo asks before such a step even with that setting off.
-- An unanswered question lapses after at most 110 seconds, and nothing is done.
+- Hermes is told to ask you before it does something you didn't ask for. That is an instruction to the model, not a lock. Nothing else checks its steps.
+- So turn this on only if you trust your model with what your unlocked phone can do. Say clearly what you want, and stay close when it matters. You can touch the screen to pause Hermes or tap **Stop**, but a step can be done before you react.
+- Hermes's own approvals are for commands. `/yolo` and `approvals.mode` make no difference here.
+- A pause lapses after at most 110 seconds. The step that waited is then not done.
 
 ### What Apollo never does
 
-Apollo refuses these whatever you allowed. Hermes has to leave them to you.
+Apollo refuses these. Hermes has to leave them to you.
 
 - Operate Apollo itself.
 - Operate Android's permission, installation and credential screens. Apollo knows them by their package name, so it could miss a phone maker's own version.
@@ -104,14 +95,15 @@ Apollo refuses these whatever you allowed. Hermes has to leave them to you.
 
 - Hermes gets a list of what is on the screen, with the names of buttons and the text in fields and messages. It gets a new one after each step. The list goes to your model provider, like a picture. It leaves out what is in password fields.
 - The chat's activity keeps each step, such as **Opened Gmail**, with the app and the name of what was used. Text that Hermes typed is kept there too. The list is not.
-- Text on the screen can try to trick Hermes into doing something you didn't ask for. Hermes is told not to follow it, which is no guarantee. The approvals are there for this too, so think twice before you always allow an app that shows messages from strangers.
+- Text on the screen can try to trick Hermes into doing something you didn't ask for. Hermes is told not to follow it, which is no guarantee, and no question from Apollo would stop it. Be careful with tasks in apps that show messages from strangers.
 - The accessibility service reads nothing while Hermes doesn't work on something you asked in the assistant.
 
 ### What works poorly
 
 - **Games and apps that draw their own screen** often have no list. Hermes then has to tap by the picture, which is less exact and needs a model that can read images.
-- **Apps that hide their screen** give no picture. Hermes gets their list only after you allow the app.
-- **Apps that hide parts from accessibility services** leave them out of the list. Android 14 and later let apps do that. Google Messages hides the field for a new message this way, and Google Contacts the fields for a name. Hermes can't type there, and is told that only you can.
+- **Apps that hide their screen** from screenshots give no picture, and Apollo never describes them to Hermes either. So Hermes can't work in them.
+- **On Android 12 and 13**, Hermes gets no list while the assistant's sheet is open, because Apollo can't tell there whether the app hides its screen. It gets the picture, and the list comes once the sheet has closed.
+- **Fields that apps mark as sensitive** are missing from the list, so Hermes can't type there. Android 14 and later reveal them only to accessibility services declared as tools for people with disabilities, and Apollo's isn't. A picture can still show them.
 - **Long pages** are cut off in the list. Hermes has to scroll.
 - **Moving content** can change before Hermes gets to tap it. Apollo then refuses the tap and sends a new list.
 
@@ -119,6 +111,7 @@ Apollo refuses these whatever you allowed. Hermes has to leave them to you.
 
 - The phone has to be unlocked with the screen on. Hermes can't unlock it.
 - With Advanced Protection on, [Android 17 allows accessibility services only for verified accessibility tools](https://blog.google/security/android-advanced-protection-updates). Apollo isn't one, so phone control doesn't work there.
+- Advanced Protection also blocks installing and updating apps from outside an app store, which includes Apollo.
 
 ## Chats
 
@@ -177,13 +170,12 @@ Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes, sc
 | Unsent messages | Text and a photo from the photo picker stayed in their chat after switching away and back, and after closing the sheet |
 | Voice messages | Without a language pack, the microphone recorded a voice message and sent it to Hermes |
 | Both bubbles | The chat bubble and the assistant's bubble stayed on opposite edges. A reply that arrived with the sheet closed showed on both, and a tap opened that chat |
-| Phone control, a whole task | On Android 17, Hermes looked, opened apps, tapped by number and by place, typed emoji, Chinese and German, sent a form, scrolled, went back and answered. The sheet closed at the first step, and neither the bubble nor the bar was in Hermes's pictures. Looking, tapping, typing, a question, pausing and stopping also ran on Android 16 |
-| Approvals | All three choices did what they say, also at the largest text on a narrow screen and in landscape. Buying and sending asked again. After a refusal Hermes was told not to look for another way |
-| Ending phone control | Stop, the bubble on the X, a locked phone, opening Apollo, stopping the answer, a lost connection and turning the service off each removed the bar and any question. Nothing was done afterwards, and what Hermes was told was true |
-| Pausing phone control | A touch paused it, also before the first step, and Resume went on. Touching the bar, a question, the bubble or the sheet didn't pause it |
-| Phone control in other apps | Lists that moved never led to a tap on the wrong row. Buttons of a playing song and a running stopwatch worked by number. Chrome's Incognito gave a list only once Chrome was allowed, and never a picture. If several apps could open a link, the choice stayed with the user |
+| Phone control, a whole task | On Android 17, Hermes looked, opened apps, tapped by number and by place, typed emoji, Chinese and German, sent a form, scrolled, went back and answered. The sheet closed at the first step, and neither the bubble nor the bar was in Hermes's pictures. Looking, tapping, typing, pausing and stopping also ran on Android 16 |
+| Ending phone control | Stop, the bubble on the X, a locked phone, opening Apollo, stopping the answer, a lost connection and turning the service off each removed the bar. Nothing was done afterwards, and what Hermes was told was true |
+| Pausing phone control | A touch paused it, also before the first step, and Resume went on. Touching the bar, the bubble or the sheet didn't pause it |
+| Phone control in other apps | Lists that moved never led to a tap on the wrong row. Buttons of a playing song and a running stopwatch worked by number. Chrome's Incognito never gave a picture. If several apps could open a link, the choice stayed with the user |
 | Phone control under the sheet | A first tap by place worked. A dialog, a menu and a drop-down list that were open in Chrome when the assistant came up were in the first list |
-| Phone control in a release build | On Android 17, looking, tapping by number and by place, typing, both kinds of question, pausing and stopping worked in a production build with shrunk code. It was changed only to accept the local test relay without TLS |
+| Phone control in a release build | On Android 17, looking, tapping by number and by place, typing, pausing and stopping worked in a production build with shrunk code. It was changed only to accept the local test relay without TLS |
 | Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. At rest, the bubble drew about 480 frames a minute on the edge of the screen and 1,200 in the open sheet. It drew none in Battery Saver, and still changed its look when Hermes started and finished |
 
 ## How Android behaves

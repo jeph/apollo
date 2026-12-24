@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.ContextThemeWrapper
 import android.view.MotionEvent
-import android.view.View
 import android.view.View.MeasureSpec
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
@@ -38,14 +37,12 @@ internal class ControlOverlay(
     val ownGesture = OwnGesture(SystemClock::uptimeMillis)
     val touches = TouchWatch(context, windows, ::touched)
     private val window = OverlayWindow(context, windows, ::rebuild)
-    private val questions = Questions(::render)
     private var status: ControlStatus? = null
         set(value) {
             field = value
-            if (questions.open == null) render()
+            render()
         }
     private var pill: ControlPill? = null
-    private var content: View? = null
     private var avoided: Rect? = null
     private val density get() = context.resources.displayMetrics.density
     private val margin get() = (MARGIN_DP * density).roundToInt()
@@ -63,15 +60,9 @@ internal class ControlOverlay(
         status = ControlStatus.Paused
     }
 
-    /** Covers the status until [onAnswer] is called, which happens exactly once. */
-    fun ask(question: Question, onAnswer: (Answer) -> Unit) = questions.ask(question, onAnswer)
-
-    fun cancelQuestion() = questions.withdraw()
-
     fun hide() {
         avoided = null
         status = null
-        questions.withdraw()
     }
 
     /**
@@ -84,8 +75,6 @@ internal class ControlOverlay(
         if (window.box == null) onMoved() else window.whenSettled(onMoved)
     }
 
-    fun bubbleMoved() = place()
-
     private fun rebuild() {
         pill = null
         avoided = null
@@ -93,42 +82,28 @@ internal class ControlOverlay(
     }
 
     private fun render() {
-        val asked = questions.open
-        val shown = status
+        val shown = status ?: return window.hide()
         val themed = ContextThemeWrapper(context, R.style.NormalTheme)
-        content = when {
-            asked != null ->
-                QuestionCard(themed, asked.question, width) { questions.answer(asked, it) }.view
-
-            shown != null -> {
-                val pill = pill ?: ControlPill(themed, listener).also { pill = it }
-                pill.show(shown, width)
-                pill.view
-            }
-
-            else -> null
-        }
-        if (content == null) window.hide() else place()
+        val pill = pill ?: ControlPill(themed, listener).also { pill = it }
+        pill.show(shown, width)
+        place()
     }
 
     private fun place() {
-        val content = content ?: return
-        val asking = questions.open != null
+        val content = pill?.view?.takeIf { status != null } ?: return
         val area = area
         content.measure(
             MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(area.height, MeasureSpec.AT_MOST)
         )
-        val height = content.measuredHeight
         val left = area.left + (area.width - width) / 2
-        val top = window.box?.top?.takeIf { window.shows(content) }
-            ?: if (asking) area.bottom - height else area.top
+        val top = window.box?.top?.takeIf { window.shows(content) } ?: area.top
         val box = placeOverlay(
-            wanted = OverlayBox(left, top, left + width, top + height),
+            wanted = OverlayBox(left, top, left + width, top + content.measuredHeight),
             area = area,
             avoided = (bubbles() + listOfNotNull(avoided)).map { it.toOverlayBox().grownBy(margin) }
         )
-        if (!window.show(content, box, guardAnswers = asking)) questions.withdraw()
+        window.show(content, box)
     }
 
     private fun touched(event: MotionEvent) {

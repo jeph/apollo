@@ -3,11 +3,7 @@ import 'dart:async';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
 
-typedef PerformedAction = ({
-  PhoneAction action,
-  String task,
-  bool confirmSensitive,
-});
+typedef PerformedAction = ({PhoneAction action, String task});
 
 final class FakePhoneControl implements PhoneControlPlatform {
   new({bool supported = true, bool enabled = false})
@@ -16,7 +12,6 @@ final class FakePhoneControl implements PhoneControlPlatform {
   final _changes = StreamController<void>.broadcast(sync: true);
   PhoneControlState currentState;
   final List<Future<PhoneControlState>> slowStates = [];
-  List<AllowedApp> apps = [];
   PhoneControlFailure? failure;
   int accessibilityOpenings = 0;
   int appInfoOpenings = 0;
@@ -29,7 +24,7 @@ final class FakePhoneControl implements PhoneControlPlatform {
   );
   PhoneControlFailure? actionFailure;
 
-  /// Keeps an action waiting, like a prompt does, until it is completed or
+  /// Keeps an action waiting, like a pause does, until it is completed or
   /// [end] is called.
   Completer<PhoneActionResult>? pendingAction;
   PhoneControlError endedWith = PhoneControlError.closed;
@@ -74,13 +69,8 @@ final class FakePhoneControl implements PhoneControlPlatform {
   Future<PhoneActionResult> perform(
     PhoneAction action, {
     required String task,
-    required bool confirmSensitive,
   }) async {
-    performed.add((
-      action: action,
-      task: task,
-      confirmSensitive: confirmSensitive,
-    ));
+    performed.add((action: action, task: task));
     if (actionFailure case final failure?) throw failure;
     return await pendingAction?.future ?? result;
   }
@@ -102,18 +92,6 @@ final class FakePhoneControl implements PhoneControlPlatform {
     pending.completeError(PhoneControlFailure(endedWith));
   }
 
-  @override
-  Future<List<AllowedApp>> allowedApps() async {
-    _throwFailure();
-    return List.of(apps);
-  }
-
-  @override
-  Future<void> forgetApp(String package) async {
-    _throwFailure();
-    apps.removeWhere((app) => app.package == package);
-  }
-
   void _throwFailure() {
     if (failure case final failure?) throw failure;
   }
@@ -121,25 +99,25 @@ final class FakePhoneControl implements PhoneControlPlatform {
 
 final class MemoryPhoneControlPreferencesRepository
     implements PhoneControlPreferencesRepository {
-  new([this.stored = defaultPhoneControlPreferences]);
+  new({this.enabled = false});
 
   final _changes = StreamController<void>.broadcast();
-  PhoneControlPreferences stored;
+  bool enabled;
   Exception? failure;
 
   @override
   Stream<void> get changes => _changes.stream;
 
   @override
-  Future<PhoneControlPreferences> load() async {
+  Future<bool> isEnabled() async {
     if (failure case final failure?) throw failure;
-    return stored;
+    return enabled;
   }
 
   @override
-  Future<void> save(PhoneControlPreferences preferences) async {
+  Future<void> setEnabled({required bool enabled}) async {
     if (failure case final failure?) throw failure;
-    stored = preferences;
+    this.enabled = enabled;
     _changes.add(null);
   }
 }

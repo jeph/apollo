@@ -2,10 +2,12 @@ package io.jeph.apollo.control
 
 import java.net.URI
 
+private const val UNSAFE_LINK =
+    "Apollo only opens valid https, http, geo, tel, sms, smsto and mailto links, " +
+        "without user info or dial codes."
 private const val NO_LINK_HANDLER = "No app on this phone opens such links."
 private const val NO_FIELD = "No text field is focused. Tap one, or name its element."
 
-// Android hides fields that an app marks as sensitive from all but tools for disabled people.
 private const val HIDDEN_FIELD =
     "The keyboard is open, but the app hides its text field from Apollo. Only the user can type there."
 

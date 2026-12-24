@@ -29,27 +29,4 @@ class PlainLabelTest {
     fun shouldLeaveNothingOfAnInvisibleName() {
         assertEquals("", plainLabel("\u3164\u200d\u2800\u200b"))
     }
-
-    @Test
-    fun shouldShowAShortTextWhole() {
-        assertEquals("On my way", plainExcerpt(" On my\n\nway\u202e "))
-        assertEquals("a".repeat(200), plainExcerpt("a".repeat(200)))
-    }
-
-    @Test
-    fun shouldKeepTheEndOfALongTextVisible() {
-        val text = "a".repeat(5000) + "b".repeat(50) + " send money"
-
-        assertEquals(
-            "a".repeat(140) + " … " + "b".repeat(49) + " send money",
-            plainExcerpt(text)
-        )
-    }
-
-    @Test
-    fun shouldNotCutAnEmojiInHalf() {
-        val text = "a".repeat(139) + "😀" + "b".repeat(100) + "😀" + "c".repeat(59)
-
-        assertEquals("a".repeat(139) + " … " + "c".repeat(59), plainExcerpt(text))
-    }
 }

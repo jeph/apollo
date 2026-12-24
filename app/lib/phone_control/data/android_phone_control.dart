@@ -44,11 +44,9 @@ final class AndroidPhoneControl implements PhoneControlPlatform {
   Future<PhoneActionResult> perform(
     PhoneAction action, {
     required String task,
-    required bool confirmSensitive,
   }) async {
     final result = await _invoke('perform', {
       'task': task,
-      'confirmSensitive': confirmSensitive,
       ..._arguments(action),
     });
     if (result case {
@@ -74,19 +72,6 @@ final class AndroidPhoneControl implements PhoneControlPlatform {
 
   @override
   Future<void> end() => _invoke('end');
-
-  @override
-  Future<List<AllowedApp>> allowedApps() async {
-    final result = await _invoke('allowedApps');
-    if (result is! List<Object?>) {
-      throw const PhoneControlFailure(PhoneControlError.failed);
-    }
-    return [for (final app in result) _allowedApp(app)];
-  }
-
-  @override
-  Future<void> forgetApp(String package) =>
-      _invoke('forgetApp', {'package': package});
 
   Future<void> _receive(MethodCall call) async {
     if (call.method == 'changed') _changes.add(null);
@@ -121,14 +106,6 @@ PhoneControlFailure _failure(PlatformException exception) {
     elements: details['elements'] as String?,
   );
 }
-
-AllowedApp _allowedApp(Object? app) => switch (app) {
-  {'package': final String package, 'label': final String label} => (
-    package: package,
-    label: label,
-  ),
-  _ => throw const PhoneControlFailure(PhoneControlError.failed),
-};
 
 Map<String, Object?> _arguments(PhoneAction action) => switch (action) {
   OpenAppAction(:final app) => {'kind': 'open_app', 'app': app},
