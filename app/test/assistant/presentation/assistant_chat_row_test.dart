@@ -1,3 +1,4 @@
+import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/presentation/assistant_chat_row.dart';
@@ -81,39 +82,42 @@ void main() {
   }) async {
     tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ApolloTheme.dark(),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: !animations),
-          child: child!,
-        ),
-        home: StatefulBuilder(
-          builder: (context, setState) => Align(
-            alignment: const Alignment(0, 0.4),
-            child: AssistantChatRow(
-              chat: stack.controller,
-              openIds: openIds,
-              bubble: const ColoredBox(color: Colors.purple),
-              bubbleLanded: true,
-              place: place,
-              onNewChat: () {
-                opened.add('new');
-                stack.controller.startNewConversation();
-              },
-              onOpenChat: (id) {
-                opened.add(id);
-                stack.controller.openConversation(id);
-                setState(() => place = AssistantPlace.chat);
-              },
-              onCloseChat: (id) => setState(() {
-                closed.add(id);
-                openIds.remove(id);
-              }),
-              onClose: () => opened.add('close'),
-              onOpenAll: () {
-                opened.add('all');
-                setState(() => place = AssistantPlace.allChats);
-              },
+      AmbientScope(
+        child: MaterialApp(
+          theme: ApolloTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(disableAnimations: !animations),
+            child: child!,
+          ),
+          home: StatefulBuilder(
+            builder: (context, setState) => Align(
+              alignment: const Alignment(0, 0.4),
+              child: AssistantChatRow(
+                chat: stack.controller,
+                openIds: openIds,
+                bubble: const ColoredBox(color: Colors.purple),
+                bubbleLanded: true,
+                place: place,
+                onNewChat: () {
+                  opened.add('new');
+                  stack.controller.startNewConversation();
+                },
+                onOpenChat: (id) {
+                  opened.add(id);
+                  stack.controller.openConversation(id);
+                  setState(() => place = AssistantPlace.chat);
+                },
+                onCloseChat: (id) => setState(() {
+                  closed.add(id);
+                  openIds.remove(id);
+                }),
+                onClose: () => opened.add('close'),
+                onOpenAll: () {
+                  opened.add('all');
+                  setState(() => place = AssistantPlace.allChats);
+                },
+              ),
             ),
           ),
         ),
@@ -272,6 +276,42 @@ void main() {
       );
       expect(find.bySemanticsLabel('Chat 1, new reply'), findsOneWidget);
       expect(find.bySemanticsLabel('All chats'), findsOneWidget);
+    });
+
+    void startTurn(String id) => stack.gatewayClient.emitEvent(
+      ChatTurnEvent(
+        conversationId: id,
+        status: ChatTurnStatus.started,
+        timestamp: stack.clock.now(),
+      ),
+    );
+
+    testWidgets('should turn the rings of working chats together', (
+      tester,
+    ) async {
+      await connectMany(tester, 12);
+      await show(tester);
+      startTurn('0');
+      startTurn('1');
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      expect(
+        await countFrames(tester, const Duration(seconds: 1)),
+        closeTo(12, 1),
+      );
+    });
+
+    testWidgets('should hold the rings still when animations are off', (
+      tester,
+    ) async {
+      openIds = ['0'];
+      await connect(tester, [summary('0')]);
+      await show(tester, animations: false);
+      startTurn('0');
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      expect(find.bySemanticsLabel('Chat 0, working'), findsOneWidget);
+      expect(await countFrames(tester, const Duration(seconds: 1)), 0);
     });
 
     testWidgets('should point to All chats for news in a chat without a '

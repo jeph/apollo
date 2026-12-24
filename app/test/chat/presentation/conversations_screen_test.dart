@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
@@ -20,6 +21,7 @@ import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/message_search_controller.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -37,15 +39,17 @@ Widget _buildShell({
   final appearanceController = AppearanceController(
     repository: MemoryAppearanceRepository(),
   );
-  return MaterialApp(
-    theme: theme ?? ApolloTheme.dark(),
-    home: ChatShell(
-      appearanceController: appearanceController,
-      chatController: stack.controller,
-      gateway: buildTestPairedGateway(),
-      onCheckConnection: () {},
-      onPairDifferentGateway: onPairDifferentGateway ?? () {},
-      onUnpair: onUnpair ?? () {},
+  return AmbientScope(
+    child: MaterialApp(
+      theme: theme ?? ApolloTheme.dark(),
+      home: ChatShell(
+        appearanceController: appearanceController,
+        chatController: stack.controller,
+        gateway: buildTestPairedGateway(),
+        onCheckConnection: () {},
+        onPairDifferentGateway: onPairDifferentGateway ?? () {},
+        onUnpair: onUnpair ?? () {},
+      ),
     ),
   );
 }
@@ -381,12 +385,18 @@ void main() {
     });
     tearDown(() => stack.dispose());
 
-    Future<void> launch(WidgetTester tester, Size size) async {
+    const second = Duration(seconds: 1);
+
+    Future<void> launch(
+      WidgetTester tester,
+      Size size, {
+      ThemeData? theme,
+    }) async {
       tester.view
         ..devicePixelRatio = 1
         ..physicalSize = size;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(_buildShell(stack: stack));
+      await tester.pumpWidget(_buildShell(stack: stack, theme: theme));
       await settleLiveStreams(tester);
     }
 
@@ -854,7 +864,7 @@ void main() {
       variant: desktop,
     );
 
-    Future<void> launchDesktop(WidgetTester tester) async {
+    Future<void> launchDesktop(WidgetTester tester, {ThemeData? theme}) async {
       void resume() {
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
@@ -864,29 +874,150 @@ void main() {
       resume();
       addTearDown(resume);
       seedThreads();
-      await launch(tester, const Size(1440, 800));
+      await launch(tester, const Size(1440, 800), theme: theme);
+    }
+
+    for (final brightness in Brightness.values) {
+      testWidgets(
+        'should run the spinners and the Thinking label together, and rest '
+        'them while the ${brightness.name} window has no focus',
+        (tester) async {
+          await launchDesktop(
+            tester,
+            theme: brightness == Brightness.dark
+                ? ApolloTheme.dark()
+                : ApolloTheme.light(),
+          );
+          await tap(
+            tester,
+            find.byKey(const ValueKey('conversation-row-Dinner')),
+          );
+          startTurn('Dinner');
+          startTurn('Lease');
+          await settleLiveStreams(tester, settleAnimations: false);
+          FocusManager.instance.primaryFocus?.unfocus();
+          await countFrames(tester, second);
+          final spinners = find.byType(CircularProgressIndicator);
+          expect(spinners.hitTestable(), findsNWidgets(2));
+          expect(find.text('Thinking').hitTestable(), findsOneWidget);
+          expect(await countFrames(tester, second), closeTo(12, 1));
+
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          await tester.pump();
+          expect(await countFrames(tester, second), 0);
+          expect(spinners.hitTestable(), findsNWidgets(2));
+
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pump();
+          expect(await countFrames(tester, second), closeTo(12, 1));
+        },
+        variant: desktop,
+      );
     }
 
     testWidgets(
-      'should keep the sidebar spinner moving when the window loses focus',
+      'should show a new step in full while the window has no focus',
       (tester) async {
         await launchDesktop(tester);
-        final binding = tester.binding;
-        startTurn('Lease');
-        await settleLiveStreams(tester, settleAnimations: false);
-
-        binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 1));
-
-        expect(
-          find.byType(CircularProgressIndicator).hitTestable(),
-          findsOneWidget,
+        await tap(
+          tester,
+          find.byKey(const ValueKey('conversation-row-Dinner')),
         );
-        expect(tester.binding.hasScheduledFrame, isTrue);
+        startTurn('Dinner');
+        await settleLiveStreams(tester, settleAnimations: false);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        stack.gatewayClient.emitEvent(
+          ChatStepEvent(
+            conversationId: 'Dinner',
+            step: ActivityStep(
+              stepId: 'search',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.running,
+              timestamp: stack.clock.now(),
+              toolName: 'web_search',
+              arguments: '{"query":"pasta"}',
+            ),
+          ),
+        );
+        await settleLiveStreams(tester, settleAnimations: false);
+        await countFrames(tester, second);
+
+        final line = find.byKey(const ValueKey('live-activity-line'));
+        final step = find.descendant(
+          of: line,
+          matching: find.text('Searching the web for pasta'),
+        );
+        expect(
+          find.descendant(of: line, matching: find.text('Thinking')),
+          findsNothing,
+        );
+        expect(
+          tester
+              .widgetList<FadeTransition>(
+                find.descendant(
+                  of: line,
+                  matching: find.ancestor(
+                    of: step,
+                    matching: find.byType(FadeTransition),
+                  ),
+                ),
+              )
+              .first
+              .opacity
+              .value,
+          1,
+        );
       },
       variant: desktop,
     );
+
+    testWidgets('should repaint no text of the list or the chat while the '
+        'spinners turn and the label pulses', (tester) async {
+      seedThreads();
+      await launch(tester, const Size(1200, 800));
+      await tap(tester, find.byKey(const ValueKey('conversation-row-Dinner')));
+      startTurn('Dinner');
+      startTurn('Lease');
+      await settleLiveStreams(tester, settleAnimations: false);
+      final painted = <RenderObject>[];
+      debugOnProfilePaint = painted.add;
+      addTearDown(() => debugOnProfilePaint = null);
+
+      await countFrames(tester, second);
+      debugOnProfilePaint = null;
+
+      expect(painted.whereType<RenderCustomPaint>(), isNotEmpty);
+      expect(painted.whereType<RenderParagraph>(), isEmpty);
+    });
+
+    testWidgets('should draw no more frames once a turn ends mid-pulse', (
+      tester,
+    ) async {
+      seedThreads();
+      await launch(tester, const Size(1200, 800));
+      await tap(tester, find.byKey(const ValueKey('conversation-row-Dinner')));
+      startTurn('Dinner');
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(await countFrames(tester, second), closeTo(12, 1));
+
+      stack.gatewayClient.emitEvent(
+        ChatTurnEvent(
+          conversationId: 'Dinner',
+          status: ChatTurnStatus.finished,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await settleLiveStreams(tester);
+
+      expect(find.text('Thinking'), findsNothing);
+      expect(await countFrames(tester, second), 0);
+    });
 
     testWidgets(
       'should stream the open chat and visible previews until the desktop '
@@ -907,14 +1038,6 @@ void main() {
         await tester.pump();
         expect(client.visibleConversation, 'Dinner');
         expect(client.previews, {'Lease'});
-        final opacity = tester
-            .element(find.text('Thinking').hitTestable())
-            .findAncestorWidgetOfExactType<FadeTransition>()!
-            .opacity;
-        final initial = opacity.value;
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(opacity.value, isNot(initial));
-
         client.emitEvent(
           ChatDeltaEvent(
             conversationId: 'Dinner',
@@ -971,20 +1094,20 @@ void main() {
         skipOffstage: false,
       );
       expect(spinner.hitTestable(), findsOneWidget);
-      expect(tester.binding.hasScheduledFrame, isTrue);
+      expect(await countFrames(tester, second), closeTo(12, 1));
       final scroll = Scrollable.of(tester.element(spinner)).position
         ..jumpTo(160);
       await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(second);
       await tester.pump();
       expect(spinner, findsOneWidget);
       expect(spinner.hitTestable(), findsNothing);
-      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(await countFrames(tester, second), 0);
       scroll.jumpTo(0);
       await tester.pump();
       await tester.pump();
       expect(find.bySemanticsLabel(RegExp('Working')), findsOneWidget);
-      expect(tester.binding.hasScheduledFrame, isTrue);
+      expect(await countFrames(tester, second), closeTo(12, 1));
     });
 
     testWidgets('should replace the unread dot while a chat is working', (

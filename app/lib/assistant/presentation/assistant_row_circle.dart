@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
-import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -86,8 +86,12 @@ class AssistantRowCircle extends StatelessWidget {
                 top: -_halo,
                 right: -_halo,
                 bottom: -_halo,
-                child: AmbientTickerMode(
-                  child: _TurningRing(color: colors.accent),
+                child: RepaintBoundary(
+                  child: AmbientAnimation(
+                    period: const Duration(seconds: 1),
+                    builder: (turn) =>
+                        CustomPaint(painter: _ArcPainter(turn, colors.accent)),
+                  ),
                 ),
               ),
             child,
@@ -173,44 +177,6 @@ class _OutlinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_OutlinePainter oldDelegate) =>
       oldDelegate.gap != gap || oldDelegate.color != color;
-}
-
-class _TurningRing extends StatefulWidget {
-  const new({required this.color});
-
-  final Color color;
-
-  @override
-  State<_TurningRing> createState() => _TurningRingState();
-}
-
-class _TurningRingState extends State<_TurningRing>
-    with SingleTickerProviderStateMixin {
-  late final _turn = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 1),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _turn.reset();
-    } else if (!_turn.isAnimating) {
-      _turn.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _turn.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: CustomPaint(painter: _ArcPainter(_turn, widget.color)),
-  );
 }
 
 class _ArcPainter extends CustomPainter {

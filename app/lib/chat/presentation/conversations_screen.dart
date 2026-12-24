@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
@@ -1271,15 +1272,27 @@ class _WorkingIndicator extends StatelessWidget {
       );
     }
     return ViewportTickerMode(
-      child: AmbientTickerMode(
+      child: RepaintBoundary(
         child: SizedBox.square(
           dimension: 14,
-          child: CircularProgressIndicator(
-            color: color,
-            backgroundColor: color.withValues(alpha: 0.25),
-            strokeWidth: 2,
-            strokeCap: StrokeCap.round,
-            semanticsLabel: 'Working',
+          child: AmbientAnimation(
+            period: CircularProgressIndicator.defaultAnimationDuration,
+            // Rebuilding below the LayoutBuilder of the page would lay out and
+            // paint the whole page again, so the indicator gets its own.
+            builder: (phase) => LayoutBuilder(
+              // The indicator would draw every frame with its own ticker.
+              builder: (context, _) => TickerMode(
+                enabled: false,
+                child: CircularProgressIndicator(
+                  controller: phase,
+                  color: color,
+                  backgroundColor: color.withValues(alpha: 0.25),
+                  strokeWidth: 2,
+                  strokeCap: StrokeCap.round,
+                  semanticsLabel: 'Working',
+                ),
+              ),
+            ),
           ),
         ),
       ),

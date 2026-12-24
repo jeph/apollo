@@ -13,6 +13,19 @@ void usePhoneSize() {
   addTearDown(view.reset);
 }
 
+/// Counts the frames that the app asks for on a 120 Hz display.
+Future<int> countFrames(WidgetTester tester, Duration duration) async {
+  const refresh = Duration(microseconds: Duration.microsecondsPerSecond ~/ 120);
+  var frames = 0;
+  for (var passed = Duration.zero; passed < duration; passed += refresh) {
+    await tester.binding.delayed(refresh);
+    if (!tester.binding.hasScheduledFrame) continue;
+    frames++;
+    await tester.pump();
+  }
+  return frames;
+}
+
 Future<void> settleLiveStreams(
   WidgetTester tester, {
   bool settleAnimations = true,

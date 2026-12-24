@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
@@ -65,14 +66,12 @@ class LiveActivityLine extends StatelessWidget {
           final colors = context.apolloColors;
           final headline = _headline();
           return ViewportTickerMode(
-            child: AmbientTickerMode(
-              child: _LiveActivityLabel(
-                switcherKey: headline.key,
-                icon: headline.icon,
-                iconColor: headline.failed ? colors.alert : colors.accent,
-                label: headline.label,
-                animate: activePrompt == null,
-              ),
+            child: _LiveActivityLabel(
+              switcherKey: headline.key,
+              icon: headline.icon,
+              iconColor: headline.failed ? colors.alert : colors.accent,
+              label: headline.label,
+              animate: activePrompt == null,
             ),
           );
         },
@@ -81,7 +80,7 @@ class LiveActivityLine extends StatelessWidget {
   }
 }
 
-class _LiveActivityLabel extends StatefulWidget {
+class _LiveActivityLabel extends StatelessWidget {
   const new({
     required this.switcherKey,
     required this.icon,
@@ -90,6 +89,18 @@ class _LiveActivityLabel extends StatefulWidget {
     required this.animate,
   });
 
+  static const _breath = Duration(milliseconds: 1800);
+  static final _opacity = TweenSequence<double>([
+    for (final (begin, end) in [(1.0, 0.55), (0.55, 1.0)])
+      TweenSequenceItem(
+        tween: Tween(
+          begin: begin,
+          end: end,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 1,
+      ),
+  ]);
+
   final Key switcherKey;
   final IconData icon;
   final Color iconColor;
@@ -97,89 +108,51 @@ class _LiveActivityLabel extends StatefulWidget {
   final bool animate;
 
   @override
-  State<_LiveActivityLabel> createState() => _LiveActivityLabelState();
-}
-
-class _LiveActivityLabelState extends State<_LiveActivityLabel>
-    with SingleTickerProviderStateMixin {
-  late final _breathe = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
-  late final Animation<double> _opacity = Tween<double>(
-    begin: 1,
-    end: 0.55,
-  ).chain(CurveTween(curve: Curves.easeInOut)).animate(_breathe);
-
-  void _syncAnimation() {
-    if (!widget.animate || MediaQuery.disableAnimationsOf(context)) {
-      _breathe.reset();
-    } else if (!_breathe.isAnimating) {
-      _breathe.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncAnimation();
-  }
-
-  @override
-  void didUpdateWidget(covariant _LiveActivityLabel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.animate != widget.animate) {
-      _syncAnimation();
-    }
-  }
-
-  @override
-  void dispose() {
-    _breathe.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 240),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      layoutBuilder: (currentChild, previousChildren) {
-        return Stack(
-          alignment: Alignment.centerLeft,
-          children: [...previousChildren, ?currentChild],
-        );
-      },
-      transitionBuilder: (child, animation) {
-        final offset = Tween<Offset>(
-          begin: const Offset(0, 0.2),
-          end: Offset.zero,
-        ).animate(animation);
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(position: offset, child: child),
-        );
-      },
-      child: Row(
-        key: widget.switcherKey,
-        children: [
-          Icon(widget.icon, size: 16, color: widget.iconColor),
-          const SizedBox(width: 10),
-          Expanded(
-            child: FadeTransition(
-              opacity: _opacity,
-              child: Text(
-                widget.label,
-                style: ApolloTypography.rowValue(colors)
-                    .copyWith(fontSize: 15, height: 20 / 15, color: colors.ink),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+    return AmbientAnimation(
+      period: _breath,
+      running: animate,
+      builder: (phase) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 240),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (currentChild, previousChildren) {
+          return Stack(
+            alignment: Alignment.centerLeft,
+            children: [...previousChildren, ?currentChild],
+          );
+        },
+        transitionBuilder: (child, animation) {
+          final offset = Tween<Offset>(
+            begin: const Offset(0, 0.2),
+            end: Offset.zero,
+          ).animate(animation);
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(position: offset, child: child),
+          );
+        },
+        child: Row(
+          key: switcherKey,
+          children: [
+            Icon(icon, size: 16, color: iconColor),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FadeTransition(
+                opacity: phase.drive(_opacity),
+                child: Text(
+                  label,
+                  style: ApolloTypography.rowValue(
+                    colors,
+                  ).copyWith(fontSize: 15, height: 20 / 15, color: colors.ink),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

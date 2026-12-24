@@ -1,3 +1,4 @@
+import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -7,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/chat_widget_helpers.dart';
+
+const _second = Duration(seconds: 1);
 
 void main() {
   group('Conversation history', () {
@@ -55,33 +58,35 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ApolloTheme.dark(),
-          home: ConversationScreen(
-            conversation: null,
-            timeline: [
-              for (var id = 1; id <= 30; id++)
-                PersistedMessageEntry(
-                  ChatMessage(
-                    localId: id,
-                    conversationId: 'history',
-                    role: ChatMessageRole.user,
-                    content: 'Question $id',
-                    createdAt: DateTime.utc(2026),
+        AmbientScope(
+          child: MaterialApp(
+            theme: ApolloTheme.dark(),
+            home: ConversationScreen(
+              conversation: null,
+              timeline: [
+                for (var id = 1; id <= 30; id++)
+                  PersistedMessageEntry(
+                    ChatMessage(
+                      localId: id,
+                      conversationId: 'history',
+                      role: ChatMessageRole.user,
+                      content: 'Question $id',
+                      createdAt: DateTime.utc(2026),
+                    ),
                   ),
-                ),
-            ],
-            isWorking: true,
-            onOpenMenu: () {},
-            onStartNewConversation: () {},
-            onSubmitMessage: (_, {required attachments}) async => true,
+              ],
+              isWorking: true,
+              onOpenMenu: () {},
+              onStartNewConversation: () {},
+              onSubmitMessage: (_, {required attachments}) async => true,
+            ),
           ),
         ),
       );
       final label = find.text('Thinking', skipOffstage: false);
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(_second);
       expect(label.hitTestable(), findsOneWidget);
-      expect(tester.binding.hasScheduledFrame, isTrue);
+      expect(await countFrames(tester, _second), inInclusiveRange(8, 13));
       final position = Scrollable.of(tester.element(label)).position
         ..jumpTo(120);
       await tester.pump();
@@ -89,12 +94,12 @@ void main() {
       await tester.pump();
       expect(label, findsOneWidget);
       expect(label.hitTestable(), findsNothing);
-      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(await countFrames(tester, _second), 0);
       position.jumpTo(0);
       await tester.pump();
       await tester.pump();
       expect(label.hitTestable(), findsOneWidget);
-      expect(tester.binding.hasScheduledFrame, isTrue);
+      expect(await countFrames(tester, _second), inInclusiveRange(8, 13));
     });
 
     for (final overlay in [false, true]) {
@@ -283,30 +288,48 @@ void main() {
         );
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: ApolloTheme.dark(),
-            home: ValueListenableBuilder(
-              valueListenable: activePrompt,
-              builder: (context, currentPrompt, _) => ConversationScreen(
-                conversation: null,
-                timeline: const [],
-                isWorking: true,
-                liveActivitySteps: AlwaysStoppedAnimation(liveSteps),
-                activePrompt: currentPrompt,
-                onOpenMenu: () {},
-                onStartNewConversation: () {},
-                onSubmitMessage: (_, {required attachments}) async => true,
+          AmbientScope(
+            child: MaterialApp(
+              theme: ApolloTheme.dark(),
+              home: ValueListenableBuilder(
+                valueListenable: activePrompt,
+                builder: (context, currentPrompt, _) => ConversationScreen(
+                  conversation: null,
+                  timeline: const [],
+                  isWorking: true,
+                  liveActivitySteps: AlwaysStoppedAnimation(liveSteps),
+                  activePrompt: currentPrompt,
+                  onOpenMenu: () {},
+                  onStartNewConversation: () {},
+                  onSubmitMessage: (_, {required attachments}) async => true,
+                ),
               ),
             ),
           ),
         );
         await tester.pump(const Duration(milliseconds: 500));
-        expect(tester.binding.hasScheduledFrame, isFalse);
+        expect(await countFrames(tester, _second), 0);
 
         activePrompt.value = null;
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        expect(tester.binding.hasScheduledFrame, isTrue);
+        expect(await countFrames(tester, _second), inInclusiveRange(8, 13));
+
+        activePrompt.value = prompt;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(await countFrames(tester, _second), 0);
+        expect(
+          tester
+              .widgetList<FadeTransition>(
+                find.ancestor(
+                  of: find.text('Waiting for your answer'),
+                  matching: find.byType(FadeTransition),
+                ),
+              )
+              .map((fade) => fade.opacity.value),
+          everyElement(1),
+        );
       },
     );
 
@@ -335,29 +358,31 @@ void main() {
         );
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: ApolloTheme.dark(),
-            home: ConversationScreen(
-              conversation: null,
-              timeline: const [],
-              isWorking: true,
-              liveActivitySteps: AlwaysStoppedAnimation(liveSteps),
-              streamingText: stream,
-              onOpenMenu: () {},
-              onStartNewConversation: () {},
-              onSubmitMessage: (_, {required attachments}) async => true,
+          AmbientScope(
+            child: MaterialApp(
+              theme: ApolloTheme.dark(),
+              home: ConversationScreen(
+                conversation: null,
+                timeline: const [],
+                isWorking: true,
+                liveActivitySteps: AlwaysStoppedAnimation(liveSteps),
+                streamingText: stream,
+                onOpenMenu: () {},
+                onStartNewConversation: () {},
+                onSubmitMessage: (_, {required attachments}) async => true,
+              ),
             ),
           ),
         );
         await tester.pump(const Duration(milliseconds: 500));
-        expect(tester.binding.hasScheduledFrame, isTrue);
+        expect(await countFrames(tester, _second), inInclusiveRange(8, 13));
 
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.inactive,
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        expect(tester.binding.hasScheduledFrame, isFalse);
+        expect(await countFrames(tester, _second), 0);
 
         stream.value = 'Initial updated while inactive';
         await tester.pump();
@@ -370,7 +395,7 @@ void main() {
           AppLifecycleState.resumed,
         );
         await tester.pump();
-        expect(tester.binding.hasScheduledFrame, isTrue);
+        expect(await countFrames(tester, _second), inInclusiveRange(8, 13));
       },
     );
   });

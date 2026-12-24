@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
@@ -283,7 +284,10 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
         );
       },
     );
-    final gated = TickerMode(enabled: !_hidden, child: app);
+    final gated = TickerMode(
+      enabled: !_hidden,
+      child: AmbientScope(child: app),
+    );
     final updates = widget.updates;
     if (updates == null) return gated;
     return UpdateScope(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/data/shared_content_receiver.dart';
@@ -107,17 +108,19 @@ void main() {
       );
       addTearDown(appearance.dispose);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ApolloTheme.dark(),
-          home: ChatShell(
-            appearanceController: appearance,
-            chatController: stack.controller,
-            gateway: buildTestPairedGateway(),
-            onCheckConnection: () {},
-            onPairDifferentGateway: () {},
-            onUnpair: () {},
-            bubbles: bubbles,
-            sharedContentReceiver: receiver,
+        AmbientScope(
+          child: MaterialApp(
+            theme: ApolloTheme.dark(),
+            home: ChatShell(
+              appearanceController: appearance,
+              chatController: stack.controller,
+              gateway: buildTestPairedGateway(),
+              onCheckConnection: () {},
+              onPairDifferentGateway: () {},
+              onUnpair: () {},
+              bubbles: bubbles,
+              sharedContentReceiver: receiver,
+            ),
           ),
         ),
       );
@@ -281,6 +284,7 @@ void main() {
     testWidgets('should stop hidden activity frames and resume on collapse', (
       tester,
     ) async {
+      const second = Duration(seconds: 1);
       await launch(tester);
       stack.controller.openConversation('trip');
       await settleLiveStreams(tester);
@@ -293,18 +297,18 @@ void main() {
       );
       await settleLiveStreams(tester, settleAnimations: false);
       expect(find.text('Thinking'), findsOneWidget);
-      expect(tester.binding.hasScheduledFrame, isTrue);
+      expect(await countFrames(tester, second), inInclusiveRange(8, 13));
 
       await event(tester, 'visibility', true);
       await event(tester, 'select', 'other');
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(second);
       await tester.pump();
       expect(find.text('Thinking'), findsNothing);
-      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(await countFrames(tester, second), 0);
 
       await event(tester, 'visibility', false);
       expect(find.text('Thinking'), findsOneWidget);
-      expect(tester.binding.hasScheduledFrame, isTrue);
+      expect(await countFrames(tester, second), inInclusiveRange(8, 13));
     });
 
     testWidgets(
