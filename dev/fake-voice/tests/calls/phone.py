@@ -51,6 +51,7 @@ class Phone:
         self.http = http
         self.events: list[Message] = []
         self.loudest = 0.0
+        self.audio_seconds = 0.0
         self.peer = aiortc.RTCPeerConnection(aiortc.RTCConfiguration(iceServers=[]))
         self.microphone = _Microphone()
         self.peer.addTrack(self.microphone)
@@ -76,10 +77,11 @@ class Phone:
             json={"sdp": self.peer.localDescription.sdp, "session": SESSION},
         )
 
-    async def call(self) -> None:
+    async def call(self, connect_delay_seconds: float = 0) -> None:
         async with await self.dial() as response:
             answer = await response.text()
             assert response.status == 201, answer
+        await asyncio.sleep(connect_delay_seconds)
         await self.peer.setRemoteDescription(
             aiortc.RTCSessionDescription(sdp=answer, type="answer")
         )
@@ -166,6 +168,7 @@ class Phone:
             while True:
                 frame = await track.recv()
                 assert isinstance(frame, av.AudioFrame)
+                self.audio_seconds += frame.samples / frame.sample_rate
                 size = frame.samples * len(frame.layout.channels) * 2
                 samples = memoryview(frame.planes[0])[:size].cast("h")
                 self.loudest = max(self.loudest, sound.level(samples))

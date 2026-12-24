@@ -25,6 +25,10 @@ class NoMediaPortError(RuntimeError):
     pass
 
 
+class HungUpWhileStartingError(RuntimeError):
+    pass
+
+
 class Clock(Protocol):
     def now_unix_seconds(self) -> int: ...
 
@@ -160,8 +164,8 @@ class VoiceDesk:
     async def reset(self) -> None:
         self._scripts.clear()
         self._allowance = Allowance()
-        await self._connector.hang_up_all("reset")
         self.calls.clear()
+        await self._connector.hang_up_all("reset")
 
     def usage(self) -> Usage:
         return self._usage(self._allowance)

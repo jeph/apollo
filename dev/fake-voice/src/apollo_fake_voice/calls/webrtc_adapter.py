@@ -49,9 +49,11 @@ class _VoiceTrack(aiortc.MediaStreamTrack):
         self._frames = frames
         self._silence = sound.silence()
         self._count = 0
-        self._started_at = time.monotonic()
+        self._started_at = 0.0
 
     async def recv(self) -> av.AudioFrame:
+        if self._count == 0:
+            self._started_at = time.monotonic()
         due = self._started_at + self._count * sound.FRAME_SECONDS
         await asyncio.sleep(due - time.monotonic())
         if self.readyState != "live":
@@ -214,29 +216,39 @@ class WebRtcConnector:
     def __init__(self, settings: MediaSettings) -> None:
         self._settings = settings
         self._voice_frames = sound.voice_frames()
-        self._running: dict[asyncio.Task[None], desk.Call] = {}
+        self._talking: dict[asyncio.Task[None], desk.Call] = {}
+        self._closing: set[asyncio.Task[None]] = set()
+        self._times_hung_up = 0
 
     async def connect(self, call: desk.Call) -> str:
+        times_hung_up = self._times_hung_up
         live = _LiveCall(call, self._settings, self._voice_frames)
         try:
             answer = await live.answer()
         except BaseException:
             await live.close()
             raise
-        task = asyncio.create_task(self._run(live))
-        self._running[task] = call
-        task.add_done_callback(self._running.pop)
+        if self._times_hung_up != times_hung_up:
+            await live.close()
+            msg = "The fake voice hung up while this call was starting."
+            raise desk.HungUpWhileStartingError(msg)
+        talking = asyncio.create_task(live.run())
+        self._talking[talking] = call
+        talking.add_done_callback(self._talking.pop)
+        closing = asyncio.create_task(_close_after(talking, live))
+        self._closing.add(closing)
+        closing.add_done_callback(self._closing.discard)
         return answer
 
     async def hang_up_all(self, reason: str) -> None:
-        running = dict(self._running)
-        for task, call in running.items():
+        self._times_hung_up += 1
+        for talking, call in self._talking.items():
             call.end(reason)
-            task.cancel()
-        await asyncio.gather(*running, return_exceptions=True)
+            talking.cancel()
+        if self._closing:
+            await asyncio.wait(self._closing)
 
-    async def _run(self, live: _LiveCall) -> None:
-        try:
-            await live.run()
-        finally:
-            await live.close()
+
+async def _close_after(talking: asyncio.Task[None], live: _LiveCall) -> None:
+    await asyncio.wait([talking])
+    await live.close()

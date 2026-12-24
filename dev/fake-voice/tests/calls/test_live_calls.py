@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 
-from apollo_fake_voice.calls import webrtc_adapter
+import pytest
+
+from apollo_fake_voice import main
+from apollo_fake_voice.calls import desk, webrtc_adapter
 from tests.calls import phone as phones
 
 BOOKING = "Canto da Vila has a table for two at 8:15."
@@ -56,6 +60,15 @@ class TestUnscriptedCall:
 
         assert [event["type"] for event in phone.events] == ["session.started"]
         assert phone.loudest < 0.001
+
+    async def test_should_not_send_audio_for_the_time_before_the_connection(
+        self,
+    ) -> None:
+        async with phones.phone_at_fake() as phone:
+            await phone.call(connect_delay_seconds=2)
+            await asyncio.sleep(0.5)
+
+        assert 0 < phone.audio_seconds < 1.5
 
     async def test_should_hand_over_again_when_the_user_speaks_again(self) -> None:
         async with phones.phone_at_fake() as phone:
@@ -274,6 +287,41 @@ class TestCallEnding:
             reason = await ended_by(phone)
 
         assert reason == "never_connected"
+
+
+class TestReset:
+    async def test_should_release_the_port_when_reset_twice_at_once(self) -> None:
+        async with phones.phone_at_fake() as phone:
+            await phone.call()
+            answer = phone.peer.remoteDescription.sdp
+            address, port = next(
+                line.split(" ")[4:6]
+                for line in answer.splitlines()
+                if line.startswith("a=candidate:") and ":" not in line.split(" ")[4]
+            )
+            await asyncio.gather(
+                phone.http.post("/_control/reset"),
+                phone.http.post("/_control/reset"),
+            )
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.bind((address, int(port)))
+
+    async def test_should_not_let_a_starting_call_survive(self) -> None:
+        async with phones.phone_at_fake() as phone:
+            await phone.peer.setLocalDescription(await phone.peer.createOffer())
+            offer = desk.Offer(phone.peer.localDescription.sdp, phones.SESSION, {})
+            voice_desk = desk.VoiceDesk(
+                webrtc_adapter.WebRtcConnector(phones.FAST),
+                main.SystemClock(),
+                main.RandomIdGenerator(),
+            )
+            starting = asyncio.create_task(voice_desk.start(offer))
+            await asyncio.sleep(0)
+            await voice_desk.reset()
+            with pytest.raises(desk.HungUpWhileStartingError):
+                await starting
+
+        assert voice_desk.calls == []
 
 
 class TestInspection:

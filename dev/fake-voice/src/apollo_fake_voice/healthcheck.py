@@ -3,11 +3,11 @@ from __future__ import annotations
 import contextlib
 import http.client
 
-from apollo_fake_voice import main as server
+from apollo_fake_voice import config
 
 
 def main() -> None:
-    port = server.load_config().port
+    port = config.load_config().port
     with contextlib.closing(
         http.client.HTTPConnection("127.0.0.1", port, timeout=1)
     ) as connection:

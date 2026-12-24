@@ -55,7 +55,7 @@ async def _errors_as_json(
         return _error(error.status, f"{error.reason}: {request.method} {request.path}")
     except (json_fields.InvalidPayloadError, desk.InvalidOfferError) as error:
         return _error(http.HTTPStatus.BAD_REQUEST, str(error))
-    except desk.NoMediaPortError as error:
+    except (desk.NoMediaPortError, desk.HungUpWhileStartingError) as error:
         return _error(http.HTTPStatus.SERVICE_UNAVAILABLE, str(error))
 
 

@@ -6,12 +6,22 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from apollo_fake_voice import main
+from apollo_fake_voice.calls import (
+    control_messages,
+    conversation,
+    events,
+    openai_messages,
+    scripts,
+)
 from tests.calls import phone as phones
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
 RECORDINGS = pathlib.Path(__file__).parents[2] / "recordings"
+
+_MOST_TICKS = 300
 
 
 def recorded(name: str, kind: str = "event") -> list[phones.Message]:
@@ -71,7 +81,35 @@ def finished_turns(events: Iterable[phones.Message]) -> dict[object, object]:
     }
 
 
-async def replay_first_call() -> list[phones.Message]:
+class _Client:
+    def __init__(self, script: scripts.Script) -> None:
+        started = events.SessionStarted("rtc_u0_1", expires_at=1_800_000_000)
+        self._conversation = conversation.Conversation(
+            script, main.RandomIdGenerator(), started
+        )
+        self.events: list[phones.Message] = []
+
+    def send(self, message: phones.Message) -> None:
+        self._conversation.receive(openai_messages.decode(message))
+
+    def tick(self, count: int, *, is_speaking: bool = False) -> None:
+        hearing = conversation.Hearing(has_audio=True, is_speaking=is_speaking)
+        for _ in range(count):
+            emitted = self._conversation.tick(hearing)
+            self.events.extend(openai_messages.encode(event) for event in emitted)
+
+    def tick_until(self, is_true: Callable[[], bool]) -> None:
+        for _ in range(_MOST_TICKS):
+            if is_true():
+                return
+            self.tick(1)
+        pytest.fail("The conversation never got there.")
+
+    def of_kind(self, kind: str) -> list[phones.Message]:
+        return [event for event in self.events if event["type"] == kind]
+
+
+def replay_first_call() -> list[phones.Message]:
     real = recorded("result-during-small-talk")
     request, small_talk = (
         str(phones.field(event, "turn", "transcript"))
@@ -87,46 +125,44 @@ async def replay_first_call() -> list[phones.Message]:
     )
     small_answer, _, spoken_result = answer.partition(" I also")
     progress, result, _ = recorded("result-during-small-talk", "sent")
-    async with phones.phone_at_fake() as phone:
-        await phone.queue(
-            {
-                "steps": [
-                    {"do": "wait_for_speech"},
-                    {"do": "transcribe", "text": request},
-                    {"do": "wait_for_silence"},
-                    {"do": "hand_over", "say": acknowledgement},
-                    {"do": "transcribe", "text": small_talk, "wait": False},
-                    {"do": "wait", "seconds": 3.6},
-                    {"do": "say", "text": small_answer, "over_user": True},
-                ],
-                "results": [{"do": "speak", "say": f"I also{spoken_result}"}],
-            }
-        )
-        await phone.call()
-        await phone.speak()
-        delegation = await phone.hand_off()
-        await phone.wait_until(
-            lambda: "look" in spoken_by(phone.events, "output_transcript")
-        )
-        await phone.wait_for("turn.created", 2)
-        phone.send({**progress, "delegation_item_id": delegation})
-        await phone.wait_until(
-            lambda: "how do I" in spoken_by(phone.events, "input_transcript")
-        )
-        phone.send({**result, "delegation_item_id": delegation})
-        await phone.wait_for_turns("assistant", 2)
-        phone.send({"type": "session.close"})
-        await phone.wait_for("session.closed")
-        return phone.events
+    [script] = control_messages.parse_scripts(
+        {
+            "scripts": [
+                {
+                    "steps": [
+                        {"do": "wait_for_speech"},
+                        {"do": "transcribe", "text": request},
+                        {"do": "wait_for_silence"},
+                        {"do": "hand_over", "say": acknowledgement},
+                        {"do": "transcribe", "text": small_talk, "wait": False},
+                        {"do": "wait", "seconds": 3.6},
+                        {"do": "say", "text": small_answer, "over_user": True},
+                    ],
+                    "results": [{"do": "speak", "say": f"I also{spoken_result}"}],
+                }
+            ]
+        }
+    )
+    client = _Client(script)
+    client.tick(5, is_speaking=True)
+    client.tick_until(lambda: len(client.of_kind("turn.created")) == 2)
+    delegation = phones.field(client.of_kind("delegation.created")[0], "item", "id")
+    client.send({**progress, "delegation_item_id": delegation})
+    client.tick_until(
+        lambda: "how do I" in spoken_by(client.events, "input_transcript")
+    )
+    client.send({**result, "delegation_item_id": delegation})
+    client.tick_until(lambda: len(client.of_kind("turn.done")) == 4)
+    client.send({"type": "session.close"})
+    client.tick_until(lambda: client.of_kind("session.closed") != [])
+    return client.events
 
 
 class TestFirstRecordedCall:
-    async def test_should_replay_with_the_same_messages_in_the_same_order(
-        self,
-    ) -> None:
+    def test_should_replay_with_the_same_messages_in_the_same_order(self) -> None:
         real = recorded("result-during-small-talk")
 
-        fake = await replay_first_call()
+        fake = replay_first_call()
 
         assert outline(fake) == outline(real)
         assert list(finished_turns(fake).values()) == list(
@@ -140,6 +176,6 @@ class TestFirstRecordedCall:
     "path", sorted(RECORDINGS.glob("*.json")), ids=lambda p: p.stem
 )
 def test_should_record_every_turn_as_the_sum_of_its_pieces(path: pathlib.Path) -> None:
-    events = recorded(path.stem)
+    real = recorded(path.stem)
 
-    assert turns_from_pieces(events) == finished_turns(events)
+    assert turns_from_pieces(real) == finished_turns(real)

@@ -4,6 +4,7 @@ FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9c
 
 ENV UV_PYTHON_DOWNLOADS=never
 ENV UV_LINK_MODE=copy
+ENV UV_COMPILE_BYTECODE=1
 
 WORKDIR /app
 COPY --from=uv /uv /usr/local/bin/uv
