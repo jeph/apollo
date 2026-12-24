@@ -332,7 +332,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 **App** (Dart)
 
-- [ ] **T9 Live core.** Apollo's own voice events and the state of a call: starting, listening, talking, muted, working and ended. Pure Dart, no packages.
+- [x] **T9 Live core.** Apollo's own voice events and the state of a call: starting, listening, talking, muted, working and ended. Pure Dart, no packages.
 - [ ] **T10 ChatGPT messages.** Translate OpenAI's messages to and from T9's events. Tested with the recorded calls.
 - [ ] **T11 WebRTC.** Connect, mute, level, lost connection and hang up, with `flutter_webrtc`.
 - [ ] **T12 Deliver results.** One at a time, checked against the transcript, retried, then left as unread. Uses the method from T1.
