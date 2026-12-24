@@ -878,6 +878,20 @@ There is a file in the chat: times.csv.''',
       ]);
     });
 
+    for (final words in ['Yes', 'Yes, please.', 'Approve', 'Always']) {
+      test('should not approve anything for a spoken "$words"', () async {
+        final call = await askTwice(_approval, second);
+        call.report(_approval.promptId, NewsOutcome.told);
+
+        await call.ask('item_1', words);
+
+        expect(call.gateway.promptResponses, isEmpty);
+        expect(call.gateway.sentMessages.single.text, words);
+        expect(call.gateway.sentMessages.single.fromLive, isTrue);
+        expect(call.stack.service.openPromptsFor(_chat), [_approval, second]);
+      });
+    }
+
     test('should ask a question next to an approval', () async {
       final call = await askTwice(_approval, _question);
       expect(await call.news, [

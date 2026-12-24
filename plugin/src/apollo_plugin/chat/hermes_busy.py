@@ -102,6 +102,12 @@ class BufferedSteer:
         await enqueue_turn(adapter, follow_up, self.session_key, self.text)
 
 
+def as_plain_words(event: Event, words: str) -> Event:
+    """Return the event as text that never answers an approval or a question."""
+    native: Any = event
+    return dataclasses.replace(native, text=words, allow_gateway_control=False)
+
+
 async def enqueue_turn(
     adapter: object, event: Event, session_key: str, words: str
 ) -> None:
@@ -110,8 +116,7 @@ async def enqueue_turn(
     stop_epoch = getattr(runner, "_route_stop_epoch", None)
     if not callable(as_fifo_turn) or not callable(stop_epoch):
         raise chat_domain.GatewayUnavailableError
-    native: Any = event
-    turn = dataclasses.replace(native, text=words, allow_gateway_control=False)
+    turn = as_plain_words(event, words)
     as_fifo_turn(turn, stop_epoch(session_key))
     if await dispatch_plain(adapter, turn, session_key) is None:
         raise chat_domain.GatewayUnavailableError

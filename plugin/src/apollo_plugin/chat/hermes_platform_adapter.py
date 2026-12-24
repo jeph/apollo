@@ -385,6 +385,9 @@ class _ApolloAdapterCore:
         if busy and (message.follow_up_text is not None or hermes_busy.is_plain(event)):
             deliver = self._deliver_live if message.from_live else self._deliver_busy
             return await deliver(host, event, message, guarded=guarded)
+        if message.from_live:
+            # Another turn can start before Hermes looks at this one.
+            event = hermes_busy.as_plain_words(event, message.text)
         if event.get_command() == "discard":
             await hermes_busy.track_paused_messages(
                 host.gateway_runner,

@@ -1450,6 +1450,24 @@ class TestLiveRequests:
         assert gateway.answers == []
         assert gateway.steered_texts == [_with_note("Yes")]
 
+    def test_should_never_answer_even_if_another_turn_starts_meanwhile(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+        adapter = gateway.adapter
+        gateway.turn.agent = None
+
+        async def _exercise() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            await adapter.dispatch_message(_message("msg-1", "Yes", from_live=True))
+            await adapter.disconnect()
+
+        asyncio.run(_exercise())
+        (event,) = adapter.handled_events
+        assert isinstance(event, _FakeMessageEvent)
+        assert (event.text, event.allow_gateway_control) == ("Yes", False)
+
     def test_should_become_the_next_message_while_the_first_is_still_starting(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
