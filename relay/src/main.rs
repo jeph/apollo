@@ -120,10 +120,7 @@ async fn main() -> ExitCode {
     let registry = Arc::new(MailboxRegistry::<WebSocket>::new(mailbox, id_generator));
     let router = server::build_router(reporter, registry, push, password);
 
-    if let Err(error) = server::serve(listener, router, shutdown_signal(), limits).await {
-        tracing::error!(%error, "server exited with error");
-        return ExitCode::FAILURE;
-    }
+    server::serve(listener, router, shutdown_signal(), limits).await;
 
     ExitCode::SUCCESS
 }

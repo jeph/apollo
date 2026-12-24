@@ -39,12 +39,7 @@ pub fn build_router(
     http::router(reporter).merge(sockets)
 }
 
-pub async fn serve<F>(
-    listener: TcpListener,
-    router: Router,
-    shutdown: F,
-    mut limits: Limits,
-) -> io::Result<()>
+pub async fn serve<F>(listener: TcpListener, router: Router, shutdown: F, mut limits: Limits)
 where
     F: Future<Output = ()> + Send + 'static,
 {
@@ -72,7 +67,7 @@ where
             () = &mut shutdown => break,
             () = &mut proxy_updates, if !names.is_empty() => break,
             _ = report.tick() => admission.report(http_timeouts, http_errors),
-            Some(result) = tasks.join_next(), if !tasks.is_empty() => match result {
+            Some(result) = tasks.join_next() => match result {
                 Ok(HttpOutcome::Complete) => (),
                 Ok(HttpOutcome::Timeout) => http_timeouts += 1,
                 Ok(HttpOutcome::Failed) | Err(_) => http_errors += 1,
@@ -95,7 +90,6 @@ where
     drop(listener);
     while tasks.join_next().await.is_some() {}
     admission.report(http_timeouts, http_errors);
-    Ok(())
 }
 
 async fn accept(listener: &TcpListener) -> io::Result<(TcpStream, SocketAddr)> {
@@ -243,7 +237,7 @@ mod server_lifecycle {
             "{response}"
         );
         stop.send(()).map_err(|()| "server stopped unexpectedly")?;
-        server.await??;
+        server.await?;
         Ok(())
     }
 
@@ -310,7 +304,7 @@ mod server_lifecycle {
         drop(admitted);
 
         stop.send(()).map_err(|()| "server stopped unexpectedly")?;
-        server.await??;
+        server.await?;
         Ok(())
     }
 
@@ -346,18 +340,13 @@ mod server_lifecycle {
                 },
                 Limits::default(),
             )
-            .await
+            .await;
         });
 
         shutdown_tx
             .send(())
             .map_err(|()| "shutdown receiver dropped")?;
-        let result = server_task.await?;
-
-        assert!(
-            result.is_ok(),
-            "expected server to shut down cleanly: {result:?}"
-        );
+        server_task.await?;
         Ok(())
     }
 }

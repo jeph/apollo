@@ -605,7 +605,7 @@ async fn drive_control<E>(
                 };
                 Some(payload)
             }
-            Some(response) = pushes.next(), if !pushes.is_empty() => response,
+            Some(response) = pushes.next() => response,
             frame = reader.next() => {
                 heartbeat.received();
                 let text = match frame?.ok()? {
@@ -966,7 +966,7 @@ mod mailbox_ws {
         keys: Keypair,
         mailbox: String,
         shutdown_tx: Option<oneshot::Sender<()>>,
-        task: tokio::task::JoinHandle<std::io::Result<()>>,
+        task: tokio::task::JoinHandle<()>,
     }
 
     impl TestRelay {
@@ -1021,7 +1021,7 @@ mod mailbox_ws {
                     },
                     limits,
                 )
-                .await
+                .await;
             });
 
             Ok(Self {
@@ -1105,7 +1105,7 @@ mod mailbox_ws {
             if let Some(tx) = self.shutdown_tx.take() {
                 let _ = tx.send(());
             }
-            self.task.await??;
+            self.task.await?;
             Ok(())
         }
     }
