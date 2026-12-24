@@ -1,0 +1,38 @@
+import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/voice_call.dart';
+import 'package:apollo/rpc/domain/rpc_client_port.dart';
+import 'package:apollo/rpc/domain/rpc_exceptions.dart';
+
+final class RpcCallStarter implements CallStarter {
+  const new(this._client);
+
+  /// Returns null while the phone isn't connected to Hermes.
+  final ApolloRpcClient? Function() _client;
+
+  @override
+  Future<String> answer(
+    String offer, {
+    required String conversationId,
+    String? voice,
+  }) async {
+    final client = _client();
+    if (client == null) throw const CallUnavailable();
+    try {
+      final call = await client.startLive(
+        conversationId: conversationId,
+        offerSdp: offer,
+        voice: voice,
+      );
+      return call.answerSdp;
+    } on ApolloRpcException catch (error) {
+      throw switch (error) {
+        LiveNotSignedInRpcException() => const NotSignedIn(),
+        LiveUsedUpRpcException(:final resetsAt) => UsedUp(resetsAt: resetsAt),
+        LiveRefusedRpcException(:final providerMessage) => CallRefused(
+          providerMessage: providerMessage,
+        ),
+        _ => const CallUnavailable(),
+      };
+    }
+  }
+}

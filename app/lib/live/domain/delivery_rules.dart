@@ -12,7 +12,7 @@ final class DeliveryRules {
     this.longWordsInSummary = 20,
     this.fewestOwnWords = 2,
     this.longestToldInFull = 300,
-    this.longestGiven = 4000,
+    this.longestCompared = 4000,
     this.soundLevel = 0.02,
     this.longestSoundWithoutWords = const Duration(seconds: 3),
   });
@@ -54,8 +54,9 @@ final class DeliveryRules {
   /// In characters. The voice reads about 15 of them in a second.
   final int longestToldInFull;
 
-  /// In characters. Not measured.
-  final int longestGiven;
+  /// In characters. Every talk shares some words with a very long result, so
+  /// only its beginning and end count. Not measured.
+  final int longestCompared;
 
   /// From 0 to 1. Not measured on a phone.
   final double soundLevel;

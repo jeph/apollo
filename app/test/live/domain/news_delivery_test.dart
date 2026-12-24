@@ -993,23 +993,53 @@ void main() {
       expect(conversation.reports, [_told(report)]);
     });
 
-    test('should leave the end of a very long result in the chat', () async {
+    test('should give the rest only once the user heard it', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      final turnId = await conversation.voiceBegins(_tableTold);
+      final restsWhileTelling = conversation.voice.notedRests.length;
+
+      await conversation.emit([
+        VoiceSaid(turnId: turnId, text: _tableTold, turn: VoiceTurn.finished),
+      ]);
+
+      expect(restsWhileTelling, 0);
+      expect(conversation.voice.notedRests, [_telling(_table)]);
+    });
+
+    test('should give the rest when a result is told late', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.staySilentUntilSkipped();
+      await conversation.staySilentUntilSkipped();
+      final restsWhileUnread = conversation.voice.notedRests.length;
+
+      await conversation.voiceSays(_tableTold);
+
+      expect(restsWhileUnread, 0);
+      expect(conversation.voice.notedRests, [
+        _telling(_table, reason: TellingReason.wasSkipped),
+      ]);
+    });
+
+    test('should not take small talk for a very long result', () async {
       final report = News(
         id: 'report',
         kind: NewsKind.result,
-        text: '🚆' * 5000,
+        text:
+            'The trains run again. ${'They stop at every station. ' * 200}'
+            'It should be really lovely weather tomorrow morning, probably. '
+            '${'They stop at every station. ' * 200}Buy tickets early.',
       );
       delivery.add(report);
       await conversation.giveNext();
+      await conversation.userSays('How is the weather?');
 
-      expect(conversation.tellings, [
-        Telling(
-          kind: report.kind,
-          text: '🚆' * 4000,
-          isSummary: true,
-          isShortened: true,
-        ),
-      ]);
+      await conversation.voiceSays(
+        'Tomorrow morning should be really lovely weather, probably.',
+      );
+
+      expect(conversation.reports, isEmpty);
     });
   });
 

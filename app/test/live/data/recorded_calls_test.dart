@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/domain/log_level.dart';
-import 'package:apollo/live/data/chat_gpt_commands.dart';
 import 'package:apollo/live/data/chat_gpt_events.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_call.dart';
@@ -51,6 +50,8 @@ Future<_Replay> _replay(String recording) async {
   final events = call.events.toList();
   final chatGpt = ChatGptEvents(
     emit: voice.emit,
+    onTextAccepted: () {},
+    onTooManyTokens: () {},
     startTimer: timers.start,
     log: FilteringAppLogger(
       minimumLevel: LogLevel.debug,
@@ -326,27 +327,5 @@ void main() {
         );
       });
     }
-
-    test('should send what OpenAI accepted in a real call', () {
-      final sent = [
-        for (final entry in _entriesOf('result-during-small-talk'))
-          if (entry['kind'] == 'sent') entry['data'],
-      ];
-
-      final messages = [
-        ...noteMessages(
-          'Checking restaurants near Portas do Sol.',
-          requestId: 'item_17',
-        ),
-        ...sayMessages(
-          'Found one: Canto da Vila has a table for two at 8:15, a six minute '
-          'walk away. Ask whether to book it.',
-          requestId: 'item_17',
-        ),
-        closeMessage,
-      ];
-
-      expect(messages.map(jsonDecode), sent);
-    });
   });
 }

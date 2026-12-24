@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
 import io.flutter.embedding.engine.FlutterEngine
 import io.jeph.apollo.assistant.AssistantHost
 import io.jeph.apollo.attachments.AttachmentHost
@@ -39,6 +40,8 @@ open class ApolloApplication : Application() {
 
     internal fun engine(): FlutterEngine = chatEngine ?: FlutterEngine(this).also {
         chatEngine = it
+        // LiveService owns the audio mode, focus and output. WebRTC would fight it.
+        AudioSwitchManager.setAudioSessionManagementEnabled(false)
         shares.attach(it.dartExecutor.binaryMessenger)
         assistant.attach(it.dartExecutor.binaryMessenger)
         control.attach(it.dartExecutor.binaryMessenger)

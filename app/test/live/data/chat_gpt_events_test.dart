@@ -67,16 +67,22 @@ Map<String, Object?> _error(String code, String message) => {
 
 void main() {
   late List<VoiceEvent> events;
+  late int accepted;
+  late int dropped;
   late FakeTimers timers;
   late _RecordingLogSink log;
   late ChatGptEvents chatGpt;
 
   setUp(() {
     events = [];
+    accepted = 0;
+    dropped = 0;
     timers = FakeTimers();
     log = _RecordingLogSink();
     chatGpt = ChatGptEvents(
       emit: events.add,
+      onTextAccepted: () => accepted++,
+      onTooManyTokens: () => dropped++,
       startTimer: timers.start,
       log: FilteringAppLogger(minimumLevel: LogLevel.debug, sink: log),
     );
@@ -423,6 +429,38 @@ void main() {
     });
   });
 
+  group('Texts given to the voice', () {
+    test('should notice which ones OpenAI took', () {
+      receive([
+        _started,
+        {'type': 'session.context.appended', 'start_ms': 200, 'end_ms': 400},
+      ]);
+
+      expect((accepted, dropped), (1, 0));
+      expect(events, const [CallReady()]);
+    });
+
+    test('should notice and log one with too many tokens', () {
+      receive([
+        _started,
+        _error(
+          'invalid_value',
+          'Context append text must not exceed 500 tokens.',
+        ),
+      ]);
+
+      expect((accepted, dropped), (0, 1));
+      expect(events, const [CallReady()]);
+      expect(log.entries, const [
+        LogEntry(
+          level: LogLevel.warning,
+          message: 'OpenAI dropped a text with too many tokens',
+          tag: 'live',
+        ),
+      ]);
+    });
+  });
+
   group('Messages it cannot use', () {
     test('should go on after an error during the call', () {
       receive([
@@ -444,7 +482,6 @@ void main() {
     test('should quietly ignore types it does not use', () {
       receive([
         {'type': 'session.updated', 'session': <String, Object?>{}},
-        {'type': 'delegation.context.appended', 'delegation_item_id': 'table'},
         {'type': 'something.new'},
       ]);
 

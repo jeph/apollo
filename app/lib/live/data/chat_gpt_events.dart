@@ -6,7 +6,9 @@ import 'package:apollo/live/data/sentences.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 
-const _logTag = 'live';
+const liveLogTag = 'live';
+
+final _tooManyTokens = RegExp(r'must not exceed \d+ tokens');
 
 const _usedTypes = {
   'input_transcript.added',
@@ -24,6 +26,8 @@ const _usedTypes = {
 final class ChatGptEvents {
   new({
     required this._emit,
+    required this._onTextAccepted,
+    required this._onTooManyTokens,
     required Timer Function(Duration, void Function()) startTimer,
     required this._log,
   }) : _user = _Speaker(
@@ -38,6 +42,8 @@ final class ChatGptEvents {
        );
 
   final void Function(VoiceEvent) _emit;
+  final void Function() _onTextAccepted;
+  final void Function() _onTooManyTokens;
   final AppLogger _log;
   final _Speaker _user;
   final _Speaker _voice;
@@ -125,6 +131,10 @@ final class ChatGptEvents {
         _emit(AllowanceUsed(Duration(milliseconds: milliseconds)));
       case {'type': 'session.closed'}:
         _onClosed(message['reason']);
+      case {
+        'type': 'session.context.appended' || 'delegation.context.appended',
+      }:
+        _onTextAccepted();
       case {'type': 'error', 'error': final Map<String, dynamic> error}:
         _onError(error);
       case {'type': final String type} when _usedTypes.contains(type):
@@ -215,13 +225,18 @@ final class ChatGptEvents {
   }
 
   void _onError(Map<String, dynamic> error) {
+    final message = error['message'];
+    if (message is String && _tooManyTokens.hasMatch(message)) {
+      _warn('OpenAI dropped a text with too many tokens');
+      _onTooManyTokens();
+      return;
+    }
     _warn('OpenAI reported an error: ${error['code']}');
     if (_isReady) return;
-    final message = error['message'];
     end(CallRefused(providerMessage: message is String ? message : null));
   }
 
-  void _warn(String message) => _log.warning(message, tag: _logTag);
+  void _warn(String message) => _log.warning(message, tag: liveLogTag);
 }
 
 final class _Speaker {

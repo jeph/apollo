@@ -131,12 +131,16 @@ final class NewsDelivery {
   void _settle(GivenNews given, NewsOutcome outcome) {
     _outstanding = null;
     given.outcome = outcome;
+    if (outcome == NewsOutcome.told) _noteRest(given);
     if (!given.isWithdrawn) {
       _settled.add(given);
       _report(given.news, outcome);
     }
     _waitForGap();
   }
+
+  void _noteRest(GivenNews given) =>
+      unawaited(_voice.noteRest(given.lastTelling));
 
   void _report(News news, NewsOutcome outcome) =>
       _reports.add((newsId: news.id, outcome: outcome));
@@ -216,6 +220,7 @@ final class NewsDelivery {
       if (given.outcome == NewsOutcome.told) continue;
       if (!_isAbout(given, words)) continue;
       given.outcome = NewsOutcome.told;
+      _noteRest(given);
       _report(given.news, NewsOutcome.told);
     }
   }

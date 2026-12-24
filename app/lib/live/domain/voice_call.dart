@@ -17,6 +17,10 @@ abstract interface class VoiceCall {
   /// Asks the voice to tell the user. Only [VoiceSaid] shows whether it did.
   Future<void> say(Telling telling);
 
+  /// Lets the voice know what was too long to tell. Only for a telling the user
+  /// has heard, or the voice reads this aloud too.
+  Future<void> noteRest(Telling telling);
+
   /// Lets the voice know without telling the user.
   Future<void> note(String text);
 

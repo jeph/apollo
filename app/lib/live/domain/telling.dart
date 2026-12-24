@@ -12,7 +12,6 @@ final class Telling {
     this.request,
     this.reason = TellingReason.isNew,
     this.isSummary = false,
-    this.isShortened = false,
   });
 
   final NewsKind kind;
@@ -27,9 +26,6 @@ final class Telling {
   /// Whether the voice sums up `text` instead of telling all of it.
   final bool isSummary;
 
-  /// Whether the end of the text is only in the chat.
-  final bool isShortened;
-
   @override
   bool operator ==(Object other) =>
       other is Telling &&
@@ -37,15 +33,13 @@ final class Telling {
       text == other.text &&
       request == other.request &&
       reason == other.reason &&
-      isSummary == other.isSummary &&
-      isShortened == other.isShortened;
+      isSummary == other.isSummary;
 
   @override
-  int get hashCode =>
-      Object.hash(kind, text, request, reason, isSummary, isShortened);
+  int get hashCode => Object.hash(kind, text, request, reason, isSummary);
 
   @override
   String toString() =>
       'Telling(kind: $kind, reason: $reason, length: ${text.length}, '
-      'isSummary: $isSummary, isShortened: $isShortened)';
+      'isSummary: $isSummary)';
 }

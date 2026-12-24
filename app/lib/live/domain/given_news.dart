@@ -25,15 +25,11 @@ final class GivenNews {
   final News news;
   final DeliveryRules _rules;
 
-  late final String _text = String.fromCharCodes(
-    news.text.runes.take(_rules.longestGiven),
-  );
-
-  late final Set<String> _ownWords = longWordsOf(_text)
+  late final Set<String> _ownWords = longWordsOf(_comparedText)
       .difference(longWordsOf(news.request ?? ''));
 
   final _heard = <String>{};
-  TellingReason _reason = TellingReason.isNew;
+  late Telling lastTelling;
   int _tellings = 0;
 
   bool isWithdrawn = false;
@@ -46,21 +42,27 @@ final class GivenNews {
   /// once: the user heard its start, and the voice may have had only the end
   /// left to say. A second interruption means the user doesn't want it now.
   TellingReason? get nextReason {
-    if (isWithdrawn || _reason == TellingReason.wasCutOff) return null;
+    final wasFinishing = lastTelling.reason == TellingReason.wasCutOff;
+    if (isWithdrawn || wasFinishing) return null;
     if (isPartlyHeard) return TellingReason.wasCutOff;
     return _tellings < _rules.maxTellings ? TellingReason.wasSkipped : null;
   }
 
+  String get _comparedText {
+    final text = news.text;
+    if (text.length <= _rules.longestCompared) return text;
+    final half = _rules.longestCompared ~/ 2;
+    return '${text.substring(0, half)} ${text.substring(text.length - half)}';
+  }
+
   Telling tell(TellingReason reason) {
-    _reason = reason;
     _tellings++;
-    return Telling(
+    return lastTelling = Telling(
       kind: news.kind,
-      text: _text,
+      text: news.text,
       request: news.request,
       reason: reason,
       isSummary: isSummary,
-      isShortened: _text.length < news.text.length,
     );
   }
 

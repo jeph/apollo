@@ -1,185 +1,137 @@
 import 'dart:convert';
 
 import 'package:apollo/live/data/chat_gpt_commands.dart';
+import 'package:apollo/live/domain/news.dart';
+import 'package:apollo/live/domain/telling.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-List<Object?> _decode(List<String> messages) => [
-  for (final message in messages) jsonDecode(message),
-];
+const _request = 'Find a table for two';
+const _table = 'Canto da Vila has a table for two at 8:15.';
 
-List<String> _texts(List<String> messages) => [
-  for (final message in messages)
-    if (jsonDecode(message) case {
-      'content': [{'type': 'input_text', 'text': final String text}],
-    })
-      text,
-];
+String _sentence(int number) => 'Sentence number $number is about the trip.';
+
+final String _trip = [for (var i = 0; i < 60; i++) _sentence(i)].join(' ');
+
+Telling _telling(
+  String text, {
+  NewsKind kind = NewsKind.result,
+  String? request = _request,
+  TellingReason reason = TellingReason.isNew,
+  bool isSummary = false,
+}) => Telling(
+  kind: kind,
+  text: text,
+  request: request,
+  reason: reason,
+  isSummary: isSummary,
+);
 
 void main() {
-  group('Commands', () {
-    test('should ask the voice to tell the result of a request', () {
-      final messages = sayMessages(
-        'Canto da Vila has a table for two at 8:15.',
-        requestId: 'table',
+  group('Text to tell', () {
+    test('should hold the request and the whole result', () {
+      final text = textToTell(_telling(_table), maxBytes: usualTextBytes);
+
+      expect(text, contains('"$_request"'));
+      expect(text, endsWith(_table));
+    });
+
+    test('should ask differently for each kind and reason', () {
+      final texts = {
+        for (final kind in [
+          NewsKind.result,
+          NewsKind.question,
+          NewsKind.unrequested,
+          NewsKind.approval,
+        ])
+          textToTell(_telling('', kind: kind), maxBytes: usualTextBytes),
+        for (final reason in TellingReason.values)
+          textToTell(_telling('', reason: reason), maxBytes: usualTextBytes),
+        textToTell(_telling('', isSummary: true), maxBytes: usualTextBytes),
+      };
+
+      expect(texts, hasLength(7));
+    });
+
+    test('should leave out a request that is not known', () {
+      final text = textToTell(
+        _telling(_table, request: null),
+        maxBytes: usualTextBytes,
       );
 
-      expect(_decode(messages), [
-        {
-          'type': 'delegation.context.append',
-          'delegation_item_id': 'table',
-          'channel': 'speakable',
-          'content': [
-            {
-              'type': 'input_text',
-              'text': 'Canto da Vila has a table for two at 8:15.',
-            },
-          ],
-        },
-      ]);
+      expect(text, isNot(contains('"')));
     });
 
-    test('should ask the voice to tell news nobody asked for', () {
-      final messages = sayMessages('Your parcel has arrived.');
+    test('should keep the beginning and the end of a long result', () {
+      final telling = _telling(_trip, isSummary: true);
 
-      expect(_decode(messages), [
-        {
-          'type': 'session.context.append',
-          'channel': 'speakable',
-          'content': [
-            {'type': 'input_text', 'text': 'Your parcel has arrived.'},
-          ],
-        },
-      ]);
+      final text = textToTell(telling, maxBytes: usualTextBytes);
+      final rest = restOf(telling, maxBytes: usualTextBytes);
+
+      expect(text, contains('questions: ${_sentence(0)} ${_sentence(1)}'));
+      expect(text, contains('[…]'));
+      expect(text, endsWith('${_sentence(58)} ${_sentence(59)}'));
+      for (var i = 0; i < 60; i++) {
+        expect(
+          text.contains(_sentence(i)),
+          isNot(rest.contains(_sentence(i))),
+          reason: _sentence(i),
+        );
+      }
     });
 
-    test('should let the voice know about progress quietly', () {
-      final messages = noteMessages(
-        'Checking restaurants.',
-        requestId: 'table',
+    test('should keep both ends in the little room of a second try', () {
+      final numbers = [for (var i = 0; i < 300; i++) '${i * 7919}.'].join(' ');
+      for (final result in [numbers, _trip]) {
+        final text = textToTell(
+          _telling(result, request: 'x' * 200, isSummary: true),
+          maxBytes: safeTextBytes,
+        );
+
+        final [beginning, end] = text.split(' […] ');
+        expect(beginning, contains('questions: ${result.substring(0, 10)}'));
+        expect(end, isNotEmpty);
+        expect(result, endsWith(end));
+      }
+    });
+
+    test('should ask a long question in full', () {
+      final question = _telling(
+        _table,
+        kind: NewsKind.question,
+        isSummary: true,
       );
 
-      expect(_decode(messages), [
-        {
-          'type': 'delegation.context.append',
-          'delegation_item_id': 'table',
-          'channel': 'commentary',
-          'content': [
-            {'type': 'input_text', 'text': 'Checking restaurants.'},
-          ],
-        },
-      ]);
+      expect(
+        textToTell(question, maxBytes: usualTextBytes),
+        endsWith('Ask the user now: $_table'),
+      );
     });
 
-    test('should let the voice know quietly without a request', () {
-      final messages = noteMessages('The user is walking.');
-
-      expect(_decode(messages), [
-        {
-          'type': 'session.context.append',
-          'channel': 'commentary',
-          'content': [
-            {'type': 'input_text', 'text': 'The user is walking.'},
-          ],
-        },
-      ]);
+    test('should leave no rest when everything fits', () {
+      expect(restOf(_telling(_table), maxBytes: usualTextBytes), isEmpty);
     });
 
-    test('should send nothing when there is nothing to say', () {
-      expect(sayMessages(''), isEmpty);
-      expect(noteMessages(' \n ', requestId: 'table'), isEmpty);
-    });
+    test('should never be longer than allowed', () {
+      for (final kind in NewsKind.values) {
+        for (final reason in TellingReason.values) {
+          for (final isSummary in [true, false]) {
+            for (final maxBytes in [usualTextBytes, safeTextBytes]) {
+              final text = textToTell(
+                _telling(
+                  kind == NewsKind.approval ? '' : '山を見る。👩‍👩‍👧' * 500,
+                  kind: kind,
+                  request: '道をたずねる' * 100,
+                  reason: reason,
+                  isSummary: isSummary,
+                ),
+                maxBytes: maxBytes,
+              );
 
-    test('should close the session', () {
-      expect(jsonDecode(closeMessage), {'type': 'session.close'});
-    });
-  });
-
-  group('Long texts', () {
-    test('should fit 500 bytes into one message', () {
-      final text = 'a' * 500;
-
-      expect(_texts(sayMessages(text)), [text]);
-    });
-
-    test('should send every part for the same request', () {
-      final messages = sayMessages('a' * 501, requestId: 'table');
-
-      expect(_decode(messages), [
-        {
-          'type': 'delegation.context.append',
-          'delegation_item_id': 'table',
-          'channel': 'speakable',
-          'content': [
-            {'type': 'input_text', 'text': 'a' * 500},
-          ],
-        },
-        {
-          'type': 'delegation.context.append',
-          'delegation_item_id': 'table',
-          'channel': 'speakable',
-          'content': [
-            {'type': 'input_text', 'text': 'a'},
-          ],
-        },
-      ]);
-    });
-
-    test('should split after the last sentence that fits', () {
-      final first = 'The train leaves at 9.39. ${'a' * 200} “Really?”';
-      final second = '${'b' * 300}.';
-
-      expect(_texts(sayMessages('$first $second')), [first, second]);
-    });
-
-    test('should keep a sentence that ends exactly at the limit', () {
-      final first = '${'a' * 499}.';
-
-      expect(_texts(sayMessages('$first Then more.')), [first, 'Then more.']);
-    });
-
-    test('should not take a number for the end of a sentence', () {
-      final start = '${'a' * 490} costs';
-
-      expect(_texts(sayMessages('$start 8.50 euros')), [start, '8.50 euros']);
-    });
-
-    test('should split between words when a sentence is too long', () {
-      final first = 'a' * 300;
-      final second = 'b' * 300;
-
-      expect(_texts(sayMessages('$first $second')), [first, second]);
-    });
-
-    test('should split between lines of a list', () {
-      final first = '- ${'a' * 300}';
-      final second = '- ${'b' * 100} and ${'b' * 150}';
-
-      expect(_texts(sayMessages('$first\n$second')), [first, second]);
-    });
-
-    test('should split between sentences written without spaces', () {
-      final first = '${'道' * 100}。';
-      final second = '${'山' * 100}。';
-
-      expect(_texts(sayMessages('$first$second')), [first, second]);
-    });
-
-    test('should move a whole emoji to the next message', () {
-      final text = '${'a' * 490}👩‍👩‍👧';
-
-      expect(_texts(sayMessages(text)), ['a' * 490, '👩‍👩‍👧']);
-    });
-
-    test('should keep a combining accent with its letter', () {
-      final text = '${'a' * 498}e\u0301';
-
-      expect(_texts(sayMessages(text)), ['a' * 498, 'e\u0301']);
-    });
-
-    test('should split a single character only when it cannot fit', () {
-      final text = 'e${'\u0301' * 300}';
-
-      expect(_texts(sayMessages(text)), ['e${'\u0301' * 249}', '\u0301' * 51]);
+              expect(utf8.encode(text).length, lessThanOrEqualTo(maxBytes));
+            }
+          }
+        }
+      }
     });
   });
 }

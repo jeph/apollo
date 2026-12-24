@@ -1,33 +1,87 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:apollo/live/data/chat_gpt_wording.dart';
 import 'package:apollo/live/data/sentences.dart';
+import 'package:apollo/live/domain/telling.dart';
 
-const _maxAppendBytes = 500;
+/// OpenAI drops a text with more than 500 tokens. Normal text in any language
+/// needs fewer for this many bytes.
+const usualTextBytes = 1000;
+
+/// Fits any text, because a token has at least one byte.
+const safeTextBytes = 500;
+
+const _maxPieceBytes = 200;
+
+/// Enough for a beginning and an end, however little room there is.
+const _fewestPieces = 4;
+const _shareOfBeginning = 0.6;
+
+/// Not measured. More of a long result is only in the chat.
+const _maxRestBytes = 8000;
 
 const closeMessage = '{"type":"session.close"}';
 
-/// The messages that ask the voice to tell the user, in the order to send them.
-List<String> sayMessages(String result, {String? requestId}) =>
-    _appendMessages(result, channel: 'speakable', requestId: requestId);
+enum VoiceTextChannel { speakable, commentary }
 
-/// The messages that let the voice know quietly, in the order to send them.
-List<String> noteMessages(String text, {String? requestId}) =>
-    _appendMessages(text, channel: 'commentary', requestId: requestId);
-
-List<String> _appendMessages(
-  String text, {
-  required String channel,
-  required String? requestId,
-}) => [
-  for (final part in splitBetweenSentences(text, maxBytes: _maxAppendBytes))
+String textMessage(String text, {required VoiceTextChannel channel}) =>
     jsonEncode({
-      'type': requestId == null
-          ? 'session.context.append'
-          : 'delegation.context.append',
-      'delegation_item_id': ?requestId,
-      'channel': channel,
+      'type': 'session.context.append',
+      'channel': channel.name,
       'content': [
-        {'type': 'input_text', 'text': part},
+        {'type': 'input_text', 'text': text},
       ],
-    }),
-];
+    });
+
+/// One text, because the voice reads all of it aloud when it comes in several.
+/// Leaves out the middle of what doesn't fit.
+String textToTell(Telling telling, {required int maxBytes}) {
+  final lead = leadOf(telling);
+  final (:outline, rest: _) = _outlineOf(telling, lead, maxBytes);
+  return '$lead$outline';
+}
+
+/// What [textToTell] left out.
+String restOf(Telling telling, {required int maxBytes}) {
+  final (outline: _, :rest) = _outlineOf(telling, leadOf(telling), maxBytes);
+  return rest;
+}
+
+/// Keeps the beginning and the end, which often says what is still needed.
+({String outline, String rest}) _outlineOf(
+  Telling telling,
+  String lead,
+  int maxBytes,
+) {
+  final text = telling.text;
+  final room = maxBytes - bytesOf(lead);
+  if (bytesOf(text) <= room) return (outline: text, rest: '');
+  var left = room - bytesOf(gapInText);
+  final pieces = splitBetweenSentences(
+    text,
+    maxBytes: math.min(_maxPieceBytes, left ~/ _fewestPieces),
+  );
+  final sizes = [for (final piece in pieces) bytesOf(piece) + 1];
+  final leftForEnd = left * (1 - _shareOfBeginning);
+  var start = 0;
+  while (start < pieces.length && left - sizes[start] >= leftForEnd) {
+    left -= sizes[start++];
+  }
+  var end = pieces.length;
+  while (end > start && left >= sizes[end - 1]) {
+    left -= sizes[--end];
+  }
+  final beginning = pieces.take(start).join(' ');
+  final ending = pieces.skip(end).join(' ');
+  final middle = splitBetweenSentences(
+    pieces.sublist(start, end).join(' '),
+    maxBytes: _maxRestBytes,
+  );
+  return (
+    outline: '$beginning$gapInText$ending',
+    rest: middle.firstOrNull ?? '',
+  );
+}
+
+int bytesOf(String text) => utf8.encode(text).length;
