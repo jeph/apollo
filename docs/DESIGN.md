@@ -170,6 +170,16 @@ What notifies:
 
 Each notification also shows a preview: the conversation's title and the first lines of the reply, question or Inbox item. The fixed text is what shows when the phone cannot decrypt the preview.
 
+An approval's title starts with "Approval needed", followed by the conversation's title. The body shows the command and why it was flagged.
+
+On Android an approval can be answered from the notification without opening the app:
+
+- The buttons are Hermes's own "Allow Once" and "Deny". Approving for the session or permanently stays in the app.
+- The buttons appear only when the notification holds the whole command and reason, up to three lines and 240 characters. Longer commands, and ones Hermes's reviewer already refused, are answered in the app. A collapsed notification can still shorten the text with an ellipsis until it is expanded.
+- Allowing needs an unlocked phone. On a locked phone nothing is approved, and the notification asks the user to unlock and open Apollo. Denying works while locked.
+- The app opens its own short encrypted session to send the answer, so it works when the app is not running. The answer names one approval, so an old button cannot approve a newer command.
+- If the approval is already closed, or the answer cannot be confirmed within 8 seconds, a notification says so.
+
 Steps and streaming text never notify.
 
 Where it shows:
@@ -224,7 +234,7 @@ Push credentials:
 
 What a push carries:
 
-- The conversation's ID and the kind of notification, so a tap opens the right conversation, and the encrypted preview. The relay and Google or Apple see a random ID, the kind, and text they cannot read.
+- The conversation's ID and the kind of notification, so a tap opens the right conversation, and the encrypted preview. The relay and Google or Apple see a random ID, the kind, and text they cannot read. The approval's ID and button labels are inside the encrypted preview.
 - Saved replies carry the message number and Inbox alerts carry the card number. A read update carries the last number read, without a preview. The relay and push providers can see these numbers.
 - A newer reply or Inbox card can replace an older alert for the same destination. Each numbered alert has a distinct notification identifier so a delayed removal cannot cancel the next alert or an approval.
 

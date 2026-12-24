@@ -4,9 +4,11 @@ import asyncio
 import dataclasses
 import datetime as dt
 import itertools
+import json
 from typing import TYPE_CHECKING
 
 import pytest
+from cryptography.hazmat.primitives.ciphers import aead
 from tests.chat import hermes_store
 
 from apollo_plugin.chat import (
@@ -23,6 +25,7 @@ from apollo_plugin.inbox import rpc_adapter as inbox_rpc
 from apollo_plugin.inbox import sqlalchemy_store as inbox_storage
 from apollo_plugin.prompts import domain as prompts
 from apollo_plugin.push import domain, preview, service
+from apollo_plugin.shared import base64url
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
@@ -521,6 +524,85 @@ class TestReplyDismissals:
             assert app.sent == []
 
         asyncio.run(scenario())
+
+
+def _action(decision: prompts.ApprovalDecision, label: str) -> prompts.ApprovalAction:
+    return prompts.ApprovalAction(label, decision, prompts.PromptActionStyle.SECONDARY)
+
+
+_ALLOW_ONCE = _action(prompts.ApprovalDecision.ONCE, "Allow Once")
+_ALWAYS = _action(prompts.ApprovalDecision.ALWAYS, "Always Allow")
+_DENY = _action(prompts.ApprovalDecision.DENY, "Deny")
+
+
+class TestApprovalNotifications:
+    def _preview(self, approval: prompts.ApprovalPrompt) -> object:
+        app = _Harness()
+        app.devices.devices = (_device("phone", 1),)
+
+        async def scenario() -> None:
+            await app.publisher.publish_prompt(
+                prompts.ActivePrompt(
+                    "approval:7",
+                    "chat",
+                    prompts.PromptKind.APPROVAL,
+                    100,
+                    approval=approval,
+                )
+            )
+            await app.scheduler.advance()
+
+        asyncio.run(scenario())
+        (push,) = app.sent
+        assert push.kind == domain.Kind.WAITING
+        assert push.preview is not None
+        envelope = base64url.decode(push.preview)
+        return json.loads(
+            aead.ChaCha20Poly1305(bytes([1]) * 32).decrypt(
+                envelope[:12], envelope[12:], b"apollo.push.v1:chat:waiting"
+            )
+        )
+
+    def test_should_say_approval_is_needed_and_offer_both_answers(self) -> None:
+        shown = self._preview(
+            prompts.ApprovalPrompt(
+                "computer_use: click element #33",
+                reason="controls the desktop",
+                actions=(_ALLOW_ONCE, _ALWAYS, _DENY),
+            )
+        )
+
+        assert shown == {
+            "title": "Approval needed · Thread chat",
+            "body": (
+                "computer_use: click element #33\n"
+                "Why it was flagged: controls the desktop"
+            ),
+            "approval": {
+                "prompt_id": "approval:7",
+                "approve_label": "Allow Once",
+                "deny_label": "Deny",
+            },
+        }
+
+    @pytest.mark.parametrize(
+        "approval",
+        [
+            prompts.ApprovalPrompt(
+                "rm -rf ~", actions=(_ALLOW_ONCE, _DENY), smart_denied=True
+            ),
+            prompts.ApprovalPrompt("rm -rf ~", actions=(_DENY,)),
+            prompts.ApprovalPrompt("rm -rf ~", actions=(_ALLOW_ONCE,)),
+        ],
+        ids=["smart-denied", "deny-only", "without-deny"],
+    )
+    def test_should_leave_restricted_approvals_to_the_app(
+        self, approval: prompts.ApprovalPrompt
+    ) -> None:
+        assert self._preview(approval) == {
+            "title": "Approval needed · Thread chat",
+            "body": "rm -rf ~",
+        }
 
 
 class TestNotifications:

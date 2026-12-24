@@ -57,6 +57,64 @@ void main() {
       expect(await decoder.decode(push, key: key), expected);
     });
 
+    test('should read the approval buttons from the plugin preview', () async {
+      final shared = File('../schema/push_approval_preview.json');
+      final vector =
+          jsonDecode(shared.readAsStringSync()) as Map<String, Object?>;
+      final approval = vector['approval']! as Map<String, Object?>;
+
+      final notice = await decoder.decode({
+        'conversation_id': vector['conversation_id'],
+        'kind': vector['kind'],
+        'tag': tag,
+        'preview': vector['preview'],
+      }, key: hexToBytes(vector['key_hex']! as String));
+
+      expect(
+        notice,
+        _notice(
+          destination,
+          tag,
+          title: vector['title']! as String,
+          body: vector['body']! as String,
+          waiting: true,
+        ),
+      );
+      expect(notice!.approval, (
+        promptId: approval['prompt_id'],
+        approveLabel: approval['approve_label'],
+        denyLabel: approval['deny_label'],
+      ));
+    });
+
+    test('should show an alert without buttons for a bad approval', () async {
+      for (final (kind, approval) in [
+        ('waiting', '{"prompt_id":"approval:1","approve_label":"Yes"}'),
+        (
+          'waiting',
+          '{"prompt_id":"not valid","approve_label":"Yes","deny_label":"No"}',
+        ),
+        ('waiting', '"approval:1"'),
+        (
+          'reply',
+          '{"prompt_id":"approval:1","approve_label":"Yes","deny_label":"No"}',
+        ),
+      ]) {
+        final sealed = await seal(
+          utf8.encode('{"title":"a","body":"b","approval":$approval}'),
+          kind: kind,
+        );
+        final notice = await decoder.decode({
+          ...push,
+          'kind': kind,
+          'preview': sealed,
+        }, key: key);
+
+        expect(notice?.body, 'b', reason: approval);
+        expect(notice?.approval, isNull, reason: approval);
+      }
+    });
+
     test('should drop invalid destinations, kinds and relay tags', () async {
       final invalidTag = encodeBase64UrlNoPad(
         await sha256.hash(utf8.encode('a..b')),

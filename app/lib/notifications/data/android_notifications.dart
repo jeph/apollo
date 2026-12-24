@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/notifications/domain/approval_action.dart';
 import 'package:apollo/notifications/domain/push_binding.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/system_notice.dart';
@@ -9,10 +10,11 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final class AndroidNotifications {
-  new(this._plugin, this._preferences);
+  new(this._plugin, this._preferences, {required this._onAction});
 
   final FlutterLocalNotificationsPlugin _plugin;
   final SharedPreferencesAsync _preferences;
+  final DidReceiveBackgroundNotificationResponseCallback _onAction;
   final _opened = StreamController<PushTap>.broadcast();
   var _launchConsumed = false;
 
@@ -27,6 +29,7 @@ final class AndroidNotifications {
         final destination = _destination(response.payload);
         if (destination != null) _opened.add(destination);
       },
+      onDidReceiveBackgroundNotificationResponse: _onAction,
     );
   }
 
@@ -40,6 +43,7 @@ final class AndroidNotifications {
 
   Future<bool> show(SystemNotice notice, String pairing) async {
     final messageId = notice.messageId;
+    final approval = notice.approval;
     final key = _readKey(pairing, notice.destination);
     final tag = messageId == null ? notice.tag : '$key:$messageId';
     if (messageId != null &&
@@ -50,7 +54,7 @@ final class AndroidNotifications {
       id: notice.id,
       title: notice.title,
       body: notice.body,
-      payload: '$pairing:${notice.destination}',
+      payload: [pairing, notice.destination, ?approval?.promptId].join(':'),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           notice.waiting ? 'waiting' : 'messages',
@@ -63,6 +67,18 @@ final class AndroidNotifications {
           category: AndroidNotificationCategory.message,
           visibility: NotificationVisibility.private,
           styleInformation: BigTextStyleInformation(notice.body),
+          actions: [
+            if (approval != null) ...[
+              AndroidNotificationAction(
+                ApprovalDecision.once.name,
+                approval.approveLabel,
+              ),
+              AndroidNotificationAction(
+                ApprovalDecision.deny.name,
+                approval.denyLabel,
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -129,10 +145,24 @@ final class AndroidNotifications {
 }
 
 PushTap? _destination(String? payload) {
-  if (payload?.split(':') case [final pairing, final id]
+  if (payload?.split(':') case [final pairing, final id, ...]
       when validPushNonce(pairing) &&
           (id == inboxConversationId || isValidConversationId(id))) {
     return (pairing: pairing, destination: id);
   }
   return null;
+}
+
+ApprovalAction? approvalAction(NotificationResponse response) {
+  final decision = ApprovalDecision.values.asNameMap()[response.actionId];
+  final tap = _destination(response.payload);
+  if (decision == null || tap == null) return null;
+  final promptId = response.payload!.split(':').skip(2).join(':');
+  if (!isValidPromptId(promptId)) return null;
+  return (
+    pairing: tap.pairing,
+    conversationId: tap.destination,
+    promptId: promptId,
+    decision: decision,
+  );
 }

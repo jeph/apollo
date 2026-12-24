@@ -24,6 +24,20 @@ class Delivery(enum.StrEnum):
 
 
 @dataclasses.dataclass(frozen=True)
+class Approval:
+    prompt_id: str
+    approve_label: str
+    deny_label: str
+
+
+@dataclasses.dataclass(frozen=True)
+class Preview:
+    title: str
+    body: str
+    approval: Approval | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class Push:
     device_id: str = dataclasses.field(repr=False)
     grant: str = dataclasses.field(repr=False)

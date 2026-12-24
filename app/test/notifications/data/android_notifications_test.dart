@@ -1,4 +1,5 @@
 import 'package:apollo/notifications/data/android_notifications.dart';
+import 'package:apollo/notifications/domain/approval_action.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/system_notice.dart';
 import 'package:flutter/foundation.dart';
@@ -73,6 +74,7 @@ void main() {
       notifications = AndroidNotifications(
         FlutterLocalNotificationsPlugin(),
         SharedPreferencesAsync(),
+        onAction: _ignoreAction,
       );
       await notifications.initialize();
     });
@@ -145,6 +147,62 @@ void main() {
         ),
       );
       expect(expiry['channelId'], isNot(prompt['channelId']));
+    });
+
+    test('should turn an approval button into a matching answer', () async {
+      await notifications.show(
+        const SystemNotice(
+          destination: 'chat-7',
+          tag: 'conversation-tag',
+          id: 702,
+          title: 'Approval needed · Trip',
+          body: 'rm notes.txt',
+          waiting: true,
+          approval: (
+            promptId: 'approval:req:9',
+            approveLabel: 'Allow Once',
+            denyLabel: 'Deny',
+          ),
+        ),
+        pairing,
+      );
+
+      final details =
+          posted.single['platformSpecifics']! as Map<Object?, Object?>;
+      final buttons = (details['actions']! as List<Object?>)
+          .cast<Map<Object?, Object?>>();
+      final payload = posted.single['payload']! as String;
+      ApprovalAction? press(Object? id) => approvalAction(
+        NotificationResponse(
+          notificationResponseType:
+              NotificationResponseType.selectedNotificationAction,
+          actionId: id as String?,
+          payload: payload,
+        ),
+      );
+
+      expect(
+        {for (final item in buttons) item['title']: press(item['id'])},
+        {
+          'Allow Once': (
+            pairing: pairing,
+            conversationId: 'chat-7',
+            promptId: 'approval:req:9',
+            decision: ApprovalDecision.once,
+          ),
+          'Deny': (
+            pairing: pairing,
+            conversationId: 'chat-7',
+            promptId: 'approval:req:9',
+            decision: ApprovalDecision.deny,
+          ),
+        },
+      );
+      expect(press('always'), isNull);
+
+      final opened = notifications.opened.first;
+      await tap(payload);
+      expect(await opened, (pairing: pairing, destination: 'chat-7'));
     });
 
     SystemNotice reply(int id, {String chat = 'chat-7'}) => SystemNotice(
@@ -269,3 +327,5 @@ void main() {
     });
   });
 }
+
+void _ignoreAction(NotificationResponse _) {}

@@ -560,20 +560,9 @@ class RpcChatEventPublisher:
 
     async def publish_prompt(self, prompt: prompts_domain.ActivePrompt) -> None:
         wire_payload = _prompt_event_wire_payload(prompt)
-        body = None
-        if prompt.question is not None:
-            body = prompt.question.question
-        elif prompt.approval is not None:
-            body = prompt.approval.command
-        if body is not None:
-            wire_payload.event_id = self._hub.notify(
-                push_service.Notice(
-                    prompt.conversation_id,
-                    push_domain.Kind.WAITING,
-                    body,
-                    prompt_id=prompt.prompt_id,
-                )
-            )
+        notice = _prompt_notice(prompt)
+        if notice is not None:
+            wire_payload.event_id = self._hub.notify(notice)
         await self._hub.broadcast(
             rpc_domain.EVENT_PROMPT,
             wire_payload.model_dump(mode="json"),
@@ -682,6 +671,43 @@ def _pending_payload(
             wire_models.attachment_from_domain(item) for item in event.attachments
         ],
     )
+
+
+def _prompt_notice(prompt: prompts_domain.ActivePrompt) -> push_service.Notice | None:
+    if prompt.question is not None:
+        return push_service.Notice(
+            prompt.conversation_id,
+            push_domain.Kind.WAITING,
+            prompt.question.question,
+            prompt_id=prompt.prompt_id,
+        )
+    approval = prompt.approval
+    if approval is None:
+        return None
+    body = approval.command
+    if approval.reason is not None:
+        body = f"{body}\nWhy it was flagged: {approval.reason}"
+    return push_service.Notice(
+        prompt.conversation_id,
+        push_domain.Kind.WAITING,
+        body,
+        prompt_id=prompt.prompt_id,
+        heading="Approval needed",
+        approval=_push_approval(prompt.prompt_id, approval),
+    )
+
+
+def _push_approval(
+    prompt_id: str, approval: prompts_domain.ApprovalPrompt
+) -> push_domain.Approval | None:
+    if approval.smart_denied:
+        return None
+    labels = {action.choice: action.label for action in approval.actions}
+    approve = labels.get(prompts_domain.ApprovalDecision.ONCE)
+    deny = labels.get(prompts_domain.ApprovalDecision.DENY)
+    if approve is None or deny is None:
+        return None
+    return push_domain.Approval(prompt_id, approve, deny)
 
 
 def _prompt_event_wire_payload(

@@ -37,6 +37,7 @@ import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
 import 'package:apollo/notifications/data/android_push_handler.dart';
+import 'package:apollo/notifications/data/approval_response.dart';
 import 'package:apollo/notifications/data/firebase_push_messaging.dart';
 import 'package:apollo/notifications/data/push_consent.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
@@ -180,6 +181,7 @@ Future<void> main() async {
               ? AndroidNotifications(
                   FlutterLocalNotificationsPlugin(),
                   preferences,
+                  onAction: receiveApprovalAction,
                 )
               : null,
         );

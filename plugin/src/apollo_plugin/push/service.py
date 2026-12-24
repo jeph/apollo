@@ -31,8 +31,7 @@ class PreviewCipher(Protocol):
         key: bytes,
         conversation_id: str,
         kind: domain.Kind,
-        title: str,
-        body: str,
+        content: domain.Preview,
     ) -> str: ...
 
 
@@ -54,6 +53,8 @@ class Notice:
     title: str | None = None
     prompt_id: str | None = None
     message_id: int | None = None
+    heading: str | None = None
+    approval: domain.Approval | None = None
 
 
 @dataclasses.dataclass
@@ -208,9 +209,12 @@ class PushService:
             devices = self._deps.devices.list_devices()
         if isinstance(tracking, _Waiting) and tracking.closed:
             return
+        title = title or "Hermes"
+        if notice.heading is not None:
+            title = f"{notice.heading} · {title}"
         await asyncio.gather(
             *(
-                self._send_preview(device, grant, notice, title or "Hermes", tracking)
+                self._send_preview(device, grant, notice, title, tracking)
                 for device in devices
                 if (grant := device.push_grant) is not None
             )
@@ -235,8 +239,7 @@ class PushService:
             key=device.preview_key,
             conversation_id=notice.conversation_id,
             kind=notice.kind,
-            title=title,
-            body=notice.body,
+            content=domain.Preview(title, notice.body, notice.approval),
         )
         push = domain.Push(
             device.device_id,

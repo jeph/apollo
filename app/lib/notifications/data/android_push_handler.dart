@@ -1,4 +1,5 @@
 import 'package:apollo/notifications/data/android_notifications.dart';
+import 'package:apollo/notifications/data/approval_response.dart';
 import 'package:apollo/notifications/data/push_consent.dart';
 import 'package:apollo/notifications/data/push_destination.dart';
 import 'package:apollo/notifications/data/push_preview_decoder.dart';
@@ -27,6 +28,7 @@ Future<void> receiveBackgroundPush(RemoteMessage message) async {
   final notifications = AndroidNotifications(
     FlutterLocalNotificationsPlugin(),
     preferences,
+    onAction: receiveApprovalAction,
   );
   final handler = AndroidPushHandler(
     decoder: PushPreviewDecoder(sha256: sha256),

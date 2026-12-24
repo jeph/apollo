@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/notifications/data/push_destination.dart';
 import 'package:apollo/notifications/domain/system_notice.dart';
 import 'package:apollo/shared/base64url.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:cryptography/cryptography.dart';
+
+typedef _Preview = ({String title, String body, NoticeApproval? approval});
 
 final class PushPreviewDecoder {
   new({required this._sha256});
@@ -32,10 +35,8 @@ final class PushPreviewDecoder {
     if (destination == null || tag is! String) return null;
 
     final kind = data['kind']! as String;
-    final digest = await _sha256.hash(utf8.encode(destination));
-    if (tag != encodeBase64UrlNoPad(digest)) return null;
-
-    final id = ByteData.sublistView(digest).getUint32(0) & 0x7fffffff;
+    final identity = await noticeIdentity(_sha256, destination);
+    if (tag != identity.tag) return null;
     final preview = switch (kind) {
       'question_timeout' || 'approval_timeout' => null,
       _ => await _open(data['preview'], key, destination, kind),
@@ -43,7 +44,7 @@ final class PushPreviewDecoder {
     return SystemNotice(
       destination: destination,
       tag: tag,
-      id: id == 0 ? 1 : id,
+      id: identity.id,
       title: preview?.title ?? 'Hermes',
       body: preview?.body ?? _fallbackBodies[kind]!,
       waiting: kind == 'waiting',
@@ -51,10 +52,11 @@ final class PushPreviewDecoder {
         'reply' || 'inbox' => pushMessageId(data['message_id']),
         _ => null,
       },
+      approval: kind == 'waiting' ? preview?.approval : null,
     );
   }
 
-  Future<({String title, String body})?> _open(
+  Future<_Preview?> _open(
     Object? preview,
     Uint8List? key,
     String destination,
@@ -86,10 +88,12 @@ final class PushPreviewDecoder {
         secretKey: SecretKey(key),
         aad: utf8.encode('apollo.push.v1:$destination:$kind'),
       );
-      return switch (jsonDecode(utf8.decode(plaintext))) {
+      final json = jsonDecode(utf8.decode(plaintext));
+      return switch (json) {
         {'title': final String title, 'body': final String body} => (
           title: title,
           body: body,
+          approval: _approval(json['approval']),
         ),
         _ => null,
       };
@@ -100,3 +104,14 @@ final class PushPreviewDecoder {
     }
   }
 }
+
+NoticeApproval? _approval(Object? json) => switch (json) {
+  {
+    'prompt_id': final String promptId,
+    'approve_label': final String approveLabel,
+    'deny_label': final String denyLabel,
+  }
+      when isValidPromptId(promptId) =>
+    (promptId: promptId, approveLabel: approveLabel, denyLabel: denyLabel),
+  _ => null,
+};

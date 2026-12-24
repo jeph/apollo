@@ -126,6 +126,9 @@
                 <action android:name="android.speech.RecognitionService" />
             </intent-filter>
         </service>
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
+            android:exported="false" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
