@@ -7,9 +7,16 @@ from typing import Literal, Protocol
 PROJECT_PREFIX = "apollo-"
 RELAY_CONTAINER_PORT = 8080
 FAKE_LLM_CONTAINER_PORT = 8000
+FAKE_VOICE_CONTAINER_PORT = 8000
+LOOPBACK = "127.0.0.1"
 
-ServiceName = Literal["relay", "hermes", "fake-llm"]
-VALID_SERVICES: tuple[ServiceName, ...] = ("relay", "hermes", "fake-llm")
+ServiceName = Literal["relay", "hermes", "fake-llm", "fake-voice"]
+VALID_SERVICES: tuple[ServiceName, ...] = (
+    "relay",
+    "hermes",
+    "fake-llm",
+    "fake-voice",
+)
 DEFAULT_LOG_TAIL = 200
 
 _TASK_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
@@ -61,9 +68,11 @@ class StackEndpoints:
     project: str
     relay_port: int
     fake_llm_port: int
+    fake_voice_port: int
     relay_http_url: str
     relay_ws_url: str
     fake_llm_url: str
+    fake_voice_url: str
     android_adb_reverse: str
 
 
@@ -94,11 +103,17 @@ class LlmHealthSummary:
 
 
 @dataclasses.dataclass(frozen=True)
+class VoiceHealthSummary:
+    status: str
+
+
+@dataclasses.dataclass(frozen=True)
 class StackHealth:
     task_id: str
     project: str
     relay: RelayHealth
     llm: LlmHealthSummary
+    voice: VoiceHealthSummary
 
 
 @dataclasses.dataclass(frozen=True)
@@ -112,24 +127,30 @@ def build_endpoints(
     task_id: str,
     relay: HostPort,
     fake_llm: HostPort,
+    fake_voice: HostPort,
 ) -> StackEndpoints:
     validated_task_id = validate_task_id(task_id)
     relay_addr = f"{relay.host}:{relay.port}"
     fake_llm_addr = f"{fake_llm.host}:{fake_llm.port}"
+    fake_voice_addr = f"{fake_voice.host}:{fake_voice.port}"
     return StackEndpoints(
         task_id=validated_task_id,
         project=f"{PROJECT_PREFIX}{validated_task_id}",
         relay_port=relay.port,
         fake_llm_port=fake_llm.port,
+        fake_voice_port=fake_voice.port,
         relay_http_url=f"http://{relay_addr}",
         relay_ws_url=f"ws://{relay_addr}",
         fake_llm_url=f"http://{fake_llm_addr}",
+        fake_voice_url=f"http://{fake_voice_addr}",
         android_adb_reverse=f"adb reverse tcp:{relay.port} tcp:{relay.port}",
     )
 
 
 class ComposeRunner(Protocol):
-    def up(self, project: str) -> None: ...
+    def up(self, project: str, media_ports: range) -> None: ...
+
+    def media_ports(self, project: str) -> range | None: ...
 
     def down(self, project: str) -> None: ...
 
@@ -160,21 +181,36 @@ class LlmHealthChecker(Protocol):
     def check_health(self, fake_llm_url: str) -> LlmHealthSummary: ...
 
 
+class VoiceHealthChecker(Protocol):
+    def check_health(self, fake_voice_url: str) -> VoiceHealthSummary: ...
+
+
+class MediaPortPicker(Protocol):
+    def pick(self, project: str) -> range: ...
+
+
 class StackController:
     def __init__(
         self,
         compose: ComposeRunner,
         relay_health: RelayHealthChecker,
         llm_health: LlmHealthChecker,
+        voice_health: VoiceHealthChecker,
+        media_ports: MediaPortPicker,
     ) -> None:
         self._compose = compose
         self._relay_health = relay_health
         self._llm_health = llm_health
+        self._voice_health = voice_health
+        self._media_ports = media_ports
 
     def up(self, task_id: str) -> StackEndpoints:
         validated_task_id = validate_task_id(task_id)
         project = f"{PROJECT_PREFIX}{validated_task_id}"
-        self._compose.up(project)
+        media_ports = self._compose.media_ports(project)
+        if media_ports is None:
+            media_ports = self._media_ports.pick(project)
+        self._compose.up(project, media_ports)
         return self._endpoints_for(validated_task_id, project)
 
     def resolve_endpoints(self, task_id: str) -> StackEndpoints:
@@ -195,11 +231,13 @@ class StackController:
         endpoints = self._endpoints_for(validated_task_id, project)
         relay = self._relay_health.check_health(endpoints.relay_http_url)
         llm = self._llm_health.check_health(endpoints.fake_llm_url)
+        voice = self._voice_health.check_health(endpoints.fake_voice_url)
         return StackHealth(
             task_id=validated_task_id,
             project=project,
             relay=relay,
             llm=llm,
+            voice=voice,
         )
 
     def logs(
@@ -238,4 +276,9 @@ class StackController:
             "fake-llm",
             FAKE_LLM_CONTAINER_PORT,
         )
-        return build_endpoints(task_id, relay, fake_llm)
+        fake_voice = self._compose.resolve_port(
+            project,
+            "fake-voice",
+            FAKE_VOICE_CONTAINER_PORT,
+        )
+        return build_endpoints(task_id, relay, fake_llm, fake_voice)

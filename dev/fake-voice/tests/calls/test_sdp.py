@@ -30,16 +30,13 @@ class TestAdvertise:
         assert sdp.advertise(ANSWER, []) == ANSWER
 
 
-class TestKeepReachableCandidates:
-    def test_should_leave_hidden_browser_addresses_to_the_connection_checks(
-        self,
-    ) -> None:
+class TestWithoutCandidates:
+    def test_should_leave_the_first_connection_check_to_the_phone(self) -> None:
         offer = (
+            "a=ice-ufrag:abcd\r\n"
             "a=candidate:1 1 udp 21 0a1b.local 50000 typ host\r\n"
             "a=candidate:2 1 udp 21 10.0.2.16 50001 typ host\r\n"
             "a=end-of-candidates\r\n"
         )
 
-        actual = sdp.keep_reachable_candidates(offer)
-
-        assert actual == "a=candidate:2 1 udp 21 10.0.2.16 50001 typ host\r\n"
+        assert sdp.without_candidates(offer) == "a=ice-ufrag:abcd\r\n"

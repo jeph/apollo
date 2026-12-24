@@ -1,0 +1,12 @@
+[
+{"at":0.01,"kind":"connection","data":"connecting"},
+{"at":0.1,"kind":"connection","data":"connected"},
+{"at":0.19,"kind":"channel","data":"open"},
+{"at":0.27,"kind":"event","data":{"type":"session.started","session":{"id":"rtc_u0_1","status":"active","expires_at":1800000000}}},
+{"at":15.03,"kind":"event","data":{"type":"session.usage.updated","usage":{"audio_duration_ms":0,"backend_model_usage":[]},"usage_limit":{"status":null,"reset_seconds":null}}},
+{"at":30.03,"kind":"event","data":{"type":"session.closed","reason":"expired","usage":{"audio_duration_ms":0,"backend_model_usage":[]}}},
+{"at":30.28,"kind":"channel","data":"closed"},
+{"at":36.42,"kind":"connection","data":"disconnected"},
+{"at":45.01,"kind":"sent","data":{"type":"session.close"}},
+{"at":46.42,"kind":"connection","data":"failed"}
+]

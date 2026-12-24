@@ -13,17 +13,11 @@ _CANDIDATE_ADDRESS = 4
 _CONNECTION = "c="
 
 
-def keep_reachable_candidates(offer: str) -> str:
+def without_candidates(offer: str) -> str:
     return _join(
         line
         for line in offer.splitlines()
-        if line != "a=end-of-candidates" and not _is_hidden_candidate(line)
-    )
-
-
-def _is_hidden_candidate(line: str) -> bool:
-    return line.startswith(_CANDIDATE) and (
-        line.split(" ")[_CANDIDATE_ADDRESS].endswith(".local")
+        if line != "a=end-of-candidates" and not line.startswith(_CANDIDATE)
     )
 
 

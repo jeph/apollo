@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import itertools
 
+import pytest
+
 from apollo_fake_voice.calls import conversation, events, scripts
 
 STARTED = events.SessionStarted("rtc_1", expires_at=1_800_000_000)
 SILENCE = conversation.Hearing(has_audio=True, is_speaking=False)
+SPEECH = conversation.Hearing(has_audio=True, is_speaking=True)
+NO_AUDIO = conversation.Hearing(has_audio=False, is_speaking=False)
 
 
 class CountingIds:
@@ -38,6 +42,18 @@ def finished_turns(emitted: list[events.Event]) -> list[tuple[str, str]]:
     ]
 
 
+def result(text: str, *, is_speakable: bool = True) -> events.Append:
+    return events.Append(None, text, is_speakable=is_speakable)
+
+
+def said(emitted: list[events.Event]) -> str:
+    return "".join(
+        event.text
+        for event in emitted
+        if isinstance(event, events.TranscriptAdded) and event.role == "assistant"
+    )
+
+
 class TestTimeline:
     def test_should_place_the_first_words_in_order(self) -> None:
         first, second = events.Span(0, 200), events.Span(400, 600)
@@ -54,9 +70,7 @@ class TestTimeline:
         assert actual == expected
 
     def test_should_not_count_time_before_the_first_audio(self) -> None:
-        no_audio = conversation.Hearing(has_audio=False, is_speaking=False)
-
-        actual = run(talk(), ticks=75, hearing=no_audio)
+        actual = run(talk(), ticks=75, hearing=NO_AUDIO)
 
         assert actual == [STARTED, events.UsageUpdated(0)]
 
@@ -76,7 +90,7 @@ class TestResults:
     ) -> None:
         talking = talk(scripts.Say("One moment."))
         before = run(talking, ticks=6)
-        talking.receive(events.Append(None, "It is ready.", is_speakable=True))
+        talking.receive(result("Tell the user now: It is ready."))
 
         after = run(talking, ticks=40)
 
@@ -85,11 +99,10 @@ class TestResults:
         ]
 
     def test_should_hold_a_result_until_the_user_is_quiet(self) -> None:
-        user_speaks = conversation.Hearing(has_audio=True, is_speaking=True)
         talking = talk()
-        talking.receive(events.Append(None, "It is ready.", is_speakable=True))
+        talking.receive(result("Tell the user now: It is ready."))
 
-        during = run(talking, ticks=30, hearing=user_speaks)
+        during = run(talking, ticks=30, hearing=SPEECH)
         after = run(talking, ticks=30)
 
         assert during == [STARTED, events.Appended(None, events.Span(0, 200))]
@@ -124,6 +137,145 @@ class TestResults:
                 client_event_id="mine",
             )
         ]
+
+
+class TestChoiceOfResults:
+    @pytest.mark.parametrize(
+        ("texts", "expected"),
+        [
+            (["Rain at nine."], ""),
+            (["Tell the user now: Rain at nine."], " Rain at nine."),
+            (['For "a?". Ask the user now: Which day?'], " Which day?"),
+            (["Tell the user now: Done."] * 2, " Done. Done."),
+            (
+                [
+                    "Tell the user now: Rain at nine.",
+                    "The user has not heard this yet. Tell them now: Rain at nine.",
+                ],
+                " Rain at nine.",
+            ),
+            (
+                ["The user has not heard this yet. Tell them now: Rain at nine."],
+                " Rain at nine.",
+            ),
+            (["Tell the user now: Dry.", "Wind."], " Dry."),
+            (
+                ['For "tell them: hi". Tell the user now: Rain at nine.'],
+                " Rain at nine.",
+            ),
+            (["You cannot approve it. Tell the user now to look."], " look."),
+            (
+                ["Tell the user now in at most 3 words: A table at eight, outside."],
+                " A table at",
+            ),
+        ],
+    )
+    def test_should_follow_the_wording(self, texts: list[str], expected: str) -> None:
+        talking = talk()
+        for text in texts:
+            talking.receive(result(text))
+
+        emitted = run(talking, ticks=120)
+
+        assert said(emitted) == expected
+        assert sum(isinstance(event, events.Appended) for event in emitted) == len(
+            texts
+        )
+
+    def test_should_keep_commentary_quiet_unless_the_script_speaks_it(self) -> None:
+        talking = conversation.Conversation(
+            scripts.Script(
+                steps=(), commentary=(scripts.Ignore(), scripts.Speak("Half done."))
+            ),
+            CountingIds(),
+            STARTED,
+        )
+        for _ in range(3):
+            talking.receive(result("Tell the user now: 50%.", is_speakable=False))
+
+        assert said(run(talking, ticks=60)) == " Half done."
+
+
+class TestInterruption:
+    def test_should_hand_the_turn_over_in_one_moment(self) -> None:
+        talking = talk(scripts.Say("one two three four five six seven eight."))
+        run(talking, ticks=5)
+
+        emitted = run(talking, ticks=10, hearing=SPEECH)
+
+        cut, started = (
+            event
+            for event in emitted
+            if isinstance(event, events.TurnDone | events.TurnCreated)
+        )
+        assert isinstance(cut, events.TurnDone)
+        assert said(emitted) == " three four five"
+        assert cut.transcript == " one two three four five"
+        assert (cut.role, started.role) == ("assistant", "user")
+        assert cut.span.end_ms - started.span.start_ms == conversation.TICK_MS
+
+    def test_should_leave_the_user_turn_open_until_the_voice_answers(self) -> None:
+        talking = talk(scripts.Transcribe("Hold on."))
+        waiting = run(talking, ticks=60)
+        talking.receive(result("Tell the user now: Ready."))
+
+        answered = run(talking, ticks=20)
+
+        assert finished_turns(waiting) == []
+        assert finished_turns(answered) == [
+            ("user", " Hold on."),
+            ("assistant", " Ready."),
+        ]
+
+    def test_should_only_tell_the_rest_after_a_cut_off(self) -> None:
+        talking = conversation.Conversation(
+            scripts.Script(steps=(), results=(scripts.CutOff(after_words=2),)),
+            CountingIds(),
+            STARTED,
+        )
+        talking.receive(result("Tell the user now: A table at eight."))
+        run(talking, ticks=40)
+        talking.receive(
+            result("Tell them only what you have not said yet: A table at eight.")
+        )
+
+        assert finished_turns(run(talking, ticks=40)) == [
+            ("user", " Wait, hold on a second."),
+            ("assistant", " at eight."),
+        ]
+
+
+class TestMissingAudio:
+    def test_should_hold_everything_until_the_first_audio(self) -> None:
+        talking = talk()
+        talking.receive(result("Tell the user now: Ready."))
+
+        before = run(talking, ticks=100, hearing=NO_AUDIO)
+        after = run(talking, ticks=30)
+
+        assert said(before) == ""
+        assert said(after) == " Ready."
+
+    def test_should_expire_without_any_audio(self) -> None:
+        talking = talk()
+
+        emitted = run(talking, ticks=150, hearing=NO_AUDIO)
+
+        assert emitted[-1] == events.SessionClosed("expired", 0)
+        assert talking.ending == conversation.Ending("closed", "expired")
+
+    def test_should_stay_deaf_while_the_input_is_paused(self) -> None:
+        talking = talk(scripts.WaitForSpeech(), scripts.Say("I heard you."))
+        talking.receive(events.PauseInput())
+        paused = run(talking, ticks=1) + run(talking, ticks=20, hearing=SPEECH)
+        talking.receive(events.ResumeInput())
+
+        resumed = run(talking, ticks=2, hearing=SPEECH)
+        after = run(talking, ticks=20)
+
+        assert paused == [STARTED, events.InputPaused()]
+        assert resumed == [events.InputResumed()]
+        assert said(after) == " I heard you."
 
 
 class TestClosing:

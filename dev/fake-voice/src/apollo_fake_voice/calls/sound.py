@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import array
+import io
 import math
+import wave
 
 SAMPLE_RATE = 48_000
 FRAME_SECONDS = 0.02
 FRAME_SAMPLES = 960
 SPEECH_LEVEL = 0.01
+RECORDING_RATE = 16_000
 
 _FULL_SCALE = 32_768
 _PITCH_HERTZ = 150
@@ -41,3 +44,13 @@ def level(samples: memoryview) -> float:
     if not samples:
         return 0.0
     return math.sqrt(math.sumprod(samples, samples) / len(samples)) / _FULL_SCALE
+
+
+def to_wav(recording: bytes) -> bytes:
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(array.array("h").itemsize)
+        wav.setframerate(RECORDING_RATE)
+        wav.writeframes(recording)
+    return buffer.getvalue()

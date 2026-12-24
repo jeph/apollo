@@ -301,6 +301,7 @@ Pick a unique task ID in place of `my-task`. Each `apollo-<task-id>` Compose pro
 | `relay` | The relay built from `relay/`, available to other containers at `ws://relay:8080` |
 | `hermes` | `nousresearch/hermes-agent:stable` with `plugin/` mounted read-only at `/opt/apollo-plugin` and installed in editable mode |
 | `fake-llm` | An OpenAI-compatible server at `http://fake-llm:8000/v1` that answers Hermes requests for `fake-gpt` without an API key |
+| `fake-voice` | A stand-in for ChatGPT's realtime voice at `http://fake-voice:8000`. It takes real WebRTC calls and follows a script |
 
 ```bash
 uv run --project dev apollo-dev stack up my-task
@@ -308,7 +309,7 @@ uv run --project dev apollo-dev stack info my-task
 uv run --project dev apollo-dev stack health my-task
 ```
 
-`up` prints the endpoints as JSON. `info` also shows container status. `health` checks `/health` on the relay and `fake-llm`. To load the addresses into your shell, use `--format env` with `up` or `info`.
+`up` prints the endpoints as JSON. `info` also shows container status. `health` checks `/health` on the relay, `fake-llm` and `fake-voice`. To load the addresses into your shell, use `--format env` with `up` or `info`.
 
 ```bash
 eval "$(uv run --project dev apollo-dev stack info my-task --format env)"
@@ -322,6 +323,8 @@ eval "$(uv run --project dev apollo-dev stack info my-task --format env)"
 | `relay_ws_url` | `RELAY_WS_URL` |
 | `fake_llm_port` | `FAKE_LLM_PORT` |
 | `fake_llm_url` | `FAKE_LLM_URL` |
+| `fake_voice_port` | `FAKE_VOICE_PORT` |
+| `fake_voice_url` | `FAKE_VOICE_URL` |
 | `android_adb_reverse` | `ANDROID_ADB_REVERSE` |
 
 Read logs from all containers or name a service. `exec-hermes` runs commands as the `hermes` user.
@@ -361,6 +364,87 @@ uv run --project dev apollo-dev llm queue my-task \
 
 Use `--file replies.json` or `--file -` for stdin in place of `--json`. Invalid payloads exit with code `2` before the CLI sends a request. To use a standalone `fake-llm`, replace `my-task` in `llm` commands with `--url http://127.0.0.1:<port>`. The server supports streaming and non-streaming replies.
 
+### Script a voice call
+
+Live calls in the stack go to `fake-voice`, so they need no ChatGPT sign-in and use no allowance. Without a script, it waits until you speak, always understands "Please find me a table for two tonight, around eight.", hands that over, and says "I'm on it."
+
+Queue one script per call, before the call starts. The simplest script sets only what the voice understands each time you speak.
+
+```bash
+uv run --project dev apollo-dev voice health my-task
+uv run --project dev apollo-dev voice queue my-task --hears "Is my parcel here?"
+uv run --project dev apollo-dev voice queue my-task --refuse not_signed_in
+uv run --project dev apollo-dev voice allowance my-task --used-percent 100
+uv run --project dev apollo-dev voice reset my-task
+```
+
+At `100` percent, every call is refused as used up. Add `--resets-at` with a Unix time to choose when the allowance comes back. `reset` hangs up and forgets all scripts, calls and the allowance.
+
+`calls` lists the calls and the audio they received. `inspect` shows every message of one call in both directions, and `audio` saves what the microphone sent as a WAV file. Both use the latest call unless you pass `--call <id>`.
+
+```bash
+uv run --project dev apollo-dev voice calls my-task
+uv run --project dev apollo-dev voice inspect my-task
+uv run --project dev apollo-dev voice audio my-task --output call.wav
+```
+
+For anything else, write the scripts as JSON and pass them with `--json`, `--file scripts.json` or `--file -` for stdin.
+
+```json
+{
+  "scripts": [
+    {
+      "steps": [
+        { "do": "wait_for_speech" },
+        { "do": "transcribe", "text": "Is my parcel here?" },
+        { "do": "hand_over", "say": "Let me check." },
+        { "do": "wait_for_result" },
+        { "do": "end" }
+      ],
+      "results": [{ "do": "cut_off", "after_words": 2, "user_says": "Wait." }]
+    }
+  ]
+}
+```
+
+| Script field | Meaning |
+| --- | --- |
+| `hears` | List of requests. The voice waits for speech before each one and then hands it over |
+| `steps` | The exact course of the call, instead of `hears` |
+| `results` | What the voice does with each result it gets, in order. After the last entry it decides by itself |
+| `commentary` | The same for messages on the `commentary` channel, which are otherwise never spoken |
+| `refuse` | Refuse the call: `{"as": "not_signed_in"}` or `{"as": "used_up"}`, with optional `resets_at` and `voice_limit_message` |
+| `interruptible` | Whether speaking stops the voice (default `true`) |
+| `repeat` | Start over after the last step (default `false`) |
+
+| Step | Meaning |
+| --- | --- |
+| `wait_for_speech`, `wait_for_silence`, `wait_for_result` | Wait until the user speaks, is quiet, or a result is dealt with |
+| `wait` | Wait for `seconds` |
+| `transcribe` | Understand `text` as said by the user. `"wait": false` goes on at once |
+| `hand_over` | Hand over `requests` (default: the last `transcribe`) and `say` something (default "I'm on it.", `null` for nothing) |
+| `say` | Say `text`. `"over_user": true` talks over the user, `"wait": false` goes on at once |
+| `end` | Close the call with `reason` (default `expired`) |
+| `drop` | Vanish without a word, as when the network fails |
+
+Each entry in `results` and `commentary` is one of these:
+
+| Reaction | Meaning |
+| --- | --- |
+| `speak` | Say it, or say the words in `say` instead |
+| `ignore` | Confirm it but never say it |
+| `cut_off` | Stop after `after_words` (default `3`) because the user says `user_says` |
+| `talk_over` | Finish although the user says `user_says` |
+
+Without an entry, the voice does what real calls showed:
+
+- It says a result that tells it to, such as `Tell the user now: <result>` or `Ask the user now: <question>`. With `in at most 30 words` before the colon, it says only that many.
+- It says a bare result only as the first answer to a request. Real calls often skip later ones, so the fake always does.
+- A reminder such as `The user has not heard this yet. Tell them now: <result>` is spoken only as far as the user hasn't heard it.
+- Texts above about 500 tokens are rejected, and a call that never sends audio expires after 30 seconds.
+
+To send a stack's calls somewhere else, export `APOLLO_LIVE_DEV_URL` before `stack up`. For a server on your Mac, use `http://host.docker.internal:<port>`.
+
 ### Pair a simulator or emulator
 
 Use a debug `dev` build and load the shell variables from [the local stack](#local-docker-stack). The iOS Simulator shares the Mac's loopback address. On Android, run `adb reverse tcp:$RELAY_PORT tcp:$RELAY_PORT` for the emulator first.
@@ -378,7 +462,7 @@ Paste the code into Apollo Dev. On Android you can skip `adb reverse` by using `
 
 If you changed the plugin ↔ relay protocol, [regenerate the protocol files](#protocol-generation) before rebuilding the relay image.
 
-Restart the Hermes container after editing the mounted Python source. Run `stack up` again after changing dependencies, the relay or `fake-llm`. It runs `docker compose up --build`.
+Restart the Hermes container after editing the mounted Python source. Run `stack up` again after changing dependencies, the relay, `fake-llm` or `fake-voice`. It runs `docker compose up --build`.
 
 ```bash
 docker compose -f dev/docker-compose.yml -p apollo-my-task restart hermes
@@ -390,7 +474,7 @@ The relay defaults to a debug build with console logs. Set `APOLLO_RELAY_PROFILE
 | Container | Settings |
 | --- | --- |
 | `relay` | `RELAY_PASSWORD` (also given to `hermes`), `RELAY_MAX_SESSIONS_PER_MAILBOX`, `RELAY_PING_INTERVAL_MS`, `RELAY_LIVENESS_TIMEOUT_MS`, `RELAY_PROOF_TIMEOUT_MS` |
-| `hermes` | `APOLLO_PLUGIN_MAX_DATA_SESSIONS`, `APOLLO_PLUGIN_NOISE_HANDSHAKE_TIMEOUT_SECONDS` |
+| `hermes` | `APOLLO_PLUGIN_MAX_DATA_SESSIONS`, `APOLLO_PLUGIN_NOISE_HANDSHAKE_TIMEOUT_SECONDS`, `APOLLO_LIVE_DEV_URL` |
 
 When you're done, remove the task's containers, network, volume and local images. This deletes the stack's Hermes data, including pairings.
 

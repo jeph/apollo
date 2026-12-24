@@ -6,6 +6,7 @@ import re
 import httpx
 import pytest
 
+from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain, http_adapter, schemas
 from apollo_dev.stack import domain as stack_domain
 
@@ -87,7 +88,7 @@ class TestLlmSchemas:
         self,
         bad_payload: str,
     ) -> None:
-        with pytest.raises(domain.SchemaError):
+        with pytest.raises(fakes_domain.SchemaError):
             schemas.parse_queue_payload_json(bad_payload)
 
 
@@ -185,10 +186,10 @@ class TestHttpFakeLlmClient:
                 "http://127.0.0.1:8000",
                 http_client,
             )
-            with pytest.raises(domain.SchemaError):
+            with pytest.raises(fakes_domain.SchemaError):
                 adapter.health()
 
-    def test_should_extract_server_error_message_on_non_200_response(self) -> None:
+    def test_should_show_why_the_server_rejected_a_request(self) -> None:
         def handler(_: httpx.Request) -> httpx.Response:
             return httpx.Response(
                 400,
@@ -201,7 +202,7 @@ class TestHttpFakeLlmClient:
                 http_client,
             )
             with pytest.raises(
-                domain.TransportError,
+                fakes_domain.SchemaError,
                 match=re.escape("Field 'replies' must be a list."),
             ):
                 adapter.reset()

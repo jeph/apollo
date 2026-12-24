@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from aiohttp import web
 
 from apollo_fake_voice import json_fields
-from apollo_fake_voice.calls import control_messages, desk
+from apollo_fake_voice.calls import control_messages, desk, sound
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -39,6 +39,7 @@ def create_app(voice_desk: desk.VoiceDesk) -> web.Application:
             web.post("/_control/usage", handlers.set_usage),
             web.post("/_control/reset", handlers.reset),
             web.get("/_control/calls", handlers.calls),
+            web.get("/_control/calls/{call_id}/audio", handlers.audio),
         ]
     )
     return app
@@ -55,6 +56,8 @@ async def _errors_as_json(
         return _error(error.status, f"{error.reason}: {request.method} {request.path}")
     except (json_fields.InvalidPayloadError, desk.InvalidOfferError) as error:
         return _error(http.HTTPStatus.BAD_REQUEST, str(error))
+    except desk.UnknownCallError as error:
+        return _error(http.HTTPStatus.NOT_FOUND, str(error))
     except (desk.NoMediaPortError, desk.HungUpWhileStartingError) as error:
         return _error(http.HTTPStatus.SERVICE_UNAVAILABLE, str(error))
 
@@ -117,6 +120,11 @@ class _Handlers:
 
     async def calls(self, _request: web.Request) -> web.Response:
         return web.json_response(control_messages.format_calls(self._desk.calls))
+
+    async def audio(self, request: web.Request) -> web.Response:
+        call = self._desk.find_call(request.match_info["call_id"])
+        wav = sound.to_wav(bytes(call.heard.recording))
+        return web.Response(body=wav, content_type="audio/wav")
 
 
 def _describe_headers(headers: Mapping[str, str]) -> dict[str, object]:

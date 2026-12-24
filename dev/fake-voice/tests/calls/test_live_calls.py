@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import array
 import asyncio
+import io
 import socket
+import wave
 
 import pytest
 
@@ -116,9 +119,9 @@ class TestScriptedHearing:
                 }
             )
             await phone.call()
-            heard = await phone.wait_for_turns("user", 1)
+            await phone.wait_until(lambda: phone.heard().endswith("👋🏽"))
 
-        assert heard == [" Olá, 你好 👋🏽"]
+        assert [phone.heard()] == [" Olá, 你好 👋🏽"]
 
     async def test_should_hand_over_two_requests_at_once(self) -> None:
         async with phones.phone_at_fake() as phone:
@@ -193,10 +196,10 @@ class TestScriptedResults:
             await phone.wait_for_turns("assistant", 1)
             phone.append(delegation, BOOKING)
             said = await phone.wait_for_turns("assistant", 2)
-            heard = await phone.wait_for_turns("user", 2)
+            await phone.wait_until(lambda: phone.heard().endswith("mind."))
 
         assert said[1] == " Canto da"
-        assert heard[1] == " Never mind."
+        assert phone.heard() == " Find me a table. Never mind."
 
     async def test_should_finish_a_result_the_user_talks_over(self) -> None:
         async with phones.phone_at_fake() as phone:
@@ -210,12 +213,11 @@ class TestScriptedResults:
             await phone.wait_for_turns("assistant", 1)
             phone.append(delegation, BOOKING)
             said = await phone.wait_for_turns("assistant", 2)
-            heard = await phone.wait_for_turns("user", 2)
 
         kinds = [event["type"] for event in phone.events]
         overlap = kinds.index("input_transcript.added", kinds.index("turn.done"))
         assert said[1] == f" {BOOKING}"
-        assert heard[1] == " What was that?"
+        assert phone.heard() == " Find me a table. What was that?"
         assert "output_transcript.added" in kinds[overlap:]
 
     async def test_should_speak_news_that_belongs_to_no_request(self) -> None:
@@ -225,7 +227,12 @@ class TestScriptedResults:
             phone.send(
                 {
                     "type": "session.context.append",
-                    "content": [{"type": "input_text", "text": "Your parcel is here."}],
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "Tell the user now: Your parcel is here.",
+                        }
+                    ],
                 }
             )
             said = await phone.wait_for_turns("assistant", 1)
@@ -345,14 +352,27 @@ class TestInspection:
         assert 0.2 < phones.number(call, "audio", "speech_seconds") < 0.7
         assert phones.number(call, "audio", "loudest_level") > 0.05
 
-    async def test_should_reject_a_result_above_the_byte_limit(self) -> None:
+    async def test_should_keep_the_audio_it_received(self) -> None:
         async with phones.phone_at_fake() as phone:
-            await phone.queue(heard_request())
+            await phone.queue({"steps": []})
             await phone.call()
-            delegation = await phone.hand_off()
-            phone.append(delegation, "é" * 251)
-            [error] = await phone.wait_for("error")
-            phone.append(delegation, "é" * 250)
-            await phone.wait_for("delegation.context.appended")
+            await phone.speak(0.4)
+            await asyncio.sleep(0.2)
+            call = await phone.inspect()
+            path = f"/_control/calls/{call['id']}/audio"
+            async with phone.http.get(path) as response:
+                recording = await response.read()
+            async with phone.http.get("/_control/calls/rtc_u0_x/audio") as response:
+                unknown = response.status
 
-        assert phones.field(error, "error", "param") == "content"
+        with wave.open(io.BytesIO(recording)) as wav:
+            samples = array.array("h", wav.readframes(wav.getnframes()))
+            seconds = wav.getnframes() / wav.getframerate()
+        loud = sum(abs(sample) > 1_000 for sample in samples) / wav.getframerate()
+        assert response.content_type == "application/json"
+        assert unknown == 404
+        assert wav.getnchannels() == 1
+        assert seconds == pytest.approx(
+            phones.number(call, "audio", "seconds"), abs=0.3
+        )
+        assert 0.2 < loud < 0.7

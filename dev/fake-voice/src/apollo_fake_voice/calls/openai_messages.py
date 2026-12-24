@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, assert_never
 
 from apollo_fake_voice import json_fields
@@ -8,10 +9,17 @@ from apollo_fake_voice.calls import events
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-MAX_APPEND_BYTES = 500
+MAX_APPEND_TOKENS = 500
 
+_TOKEN = re.compile(r"[A-Za-z]{1,8}|[0-9]{1,3}|[^\sA-Za-z0-9]")
 _CHANNELS = {"speakable", "commentary"}
-_SUPPORTED = ("session.context.append", "delegation.context.append", "session.close")
+_SUPPORTED = (
+    "input_audio.pause",
+    "input_audio.resume",
+    "session.context.append",
+    "delegation.context.append",
+    "session.close",
+)
 
 
 class _InvalidFieldError(ValueError):
@@ -23,15 +31,6 @@ class _InvalidFieldError(ValueError):
 def encode(event: events.Event) -> dict[str, object]:
     encoded: dict[str, object]
     match event:
-        case events.SessionStarted():
-            encoded = {
-                "type": "session.started",
-                "session": {
-                    "id": event.session_id,
-                    "status": "active",
-                    "expires_at": event.expires_at,
-                },
-            }
         case events.TranscriptAdded() | events.TurnCreated():
             encoded = _encode_opening_words(event)
         case events.TurnDelta():
@@ -50,21 +49,40 @@ def encode(event: events.Event) -> dict[str, object]:
             encoded = _encode_appended(event)
         case events.CommandRejected():
             encoded = _encode_rejection(event)
+        case _:
+            encoded = _encode_session_news(event)
+    return encoded
+
+
+def _encode_session_news(event: events.SessionNews) -> dict[str, object]:
+    match event:
+        case events.SessionStarted():
+            return {
+                "type": "session.started",
+                "session": {
+                    "id": event.session_id,
+                    "status": "active",
+                    "expires_at": event.expires_at,
+                },
+            }
+        case events.InputPaused():
+            return {"type": "input_audio.paused"}
+        case events.InputResumed():
+            return {"type": "input_audio.resumed"}
         case events.UsageUpdated():
-            encoded = {
+            return {
                 "type": "session.usage.updated",
                 "usage": _encode_usage(event.audio_duration_ms),
                 "usage_limit": {"status": None, "reset_seconds": None},
             }
         case events.SessionClosed():
-            encoded = {
+            return {
                 "type": "session.closed",
                 "reason": event.reason,
                 "usage": _encode_usage(event.audio_duration_ms),
             }
         case _:
             assert_never(event)
-    return encoded
 
 
 def _encode_opening_words(
@@ -151,6 +169,10 @@ def _decode(
     match message.get("type"):
         case "session.close":
             return events.Close()
+        case "input_audio.pause":
+            return events.PauseInput()
+        case "input_audio.resume":
+            return events.ResumeInput()
         case "session.context.append":
             delegation_id = None
         case "delegation.context.append":
@@ -185,9 +207,8 @@ def _read_content(message: Mapping[str, object]) -> str:
         json_fields.as_text(text, "content")
     except json_fields.InvalidPayloadError as error:
         raise _InvalidFieldError(str(error), "content") from error
-    size = len(text.encode())
-    if size > MAX_APPEND_BYTES:
-        problem = f"The text has {size} bytes. The limit is {MAX_APPEND_BYTES}."
+    if len(_TOKEN.findall(text)) > MAX_APPEND_TOKENS:
+        problem = f"Context append text must not exceed {MAX_APPEND_TOKENS} tokens."
         raise _InvalidFieldError(problem, "content")
     return text
 

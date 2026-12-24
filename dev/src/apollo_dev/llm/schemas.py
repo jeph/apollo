@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 import pydantic
 
+from apollo_dev.fakes import domain as fakes_domain
+from apollo_dev.fakes import schemas as fakes_schemas
 from apollo_dev.llm import domain
 
 _HTTP_OK = 200
@@ -160,21 +162,8 @@ class RecordedRequestsResponseDto(pydantic.BaseModel):
     requests: tuple[RecordedRequestDto, ...]
 
 
-def _format_validation_error(context: str, error: pydantic.ValidationError) -> str:
-    details: list[str] = []
-    for item in error.errors(include_url=False):
-        location = ".".join(str(part) for part in item["loc"])
-        prefix = f"{location}: " if location else ""
-        details.append(f"  - {prefix}{item['msg']}")
-    return f"{context}:\n" + "\n".join(details)
-
-
 def parse_tool_call_json(raw_json: str) -> domain.ToolCall:
-    try:
-        dto = ToolCallInputDto.model_validate_json(raw_json)
-    except pydantic.ValidationError as error:
-        msg = _format_validation_error("Invalid tool call JSON", error)
-        raise domain.SchemaError(msg) from error
+    dto = fakes_schemas.parse_json(ToolCallInputDto, raw_json, "Invalid tool call JSON")
     return dto.to_domain()
 
 
@@ -182,17 +171,15 @@ def parse_reply_fields(raw_fields: dict[str, object]) -> domain.ScriptedReply:
     try:
         dto = ScriptedReplyInputDto.model_validate(raw_fields)
     except pydantic.ValidationError as error:
-        msg = _format_validation_error("Invalid scripted reply", error)
-        raise domain.SchemaError(msg) from error
+        msg = fakes_schemas.format_validation_error("Invalid scripted reply", error)
+        raise fakes_domain.SchemaError(msg) from error
     return dto.to_domain()
 
 
 def parse_queue_payload_json(raw_json: str) -> tuple[domain.ScriptedReply, ...]:
-    try:
-        dto = QueueRepliesRequestDto.model_validate_json(raw_json)
-    except pydantic.ValidationError as error:
-        msg = _format_validation_error("Invalid queue payload", error)
-        raise domain.SchemaError(msg) from error
+    dto = fakes_schemas.parse_json(
+        QueueRepliesRequestDto, raw_json, "Invalid queue payload"
+    )
     return tuple(item.to_domain() for item in dto.replies)
 
 
@@ -224,20 +211,16 @@ def serialize_queue_payload(
 
 
 def parse_health_response(raw_json: str) -> domain.LlmHealth:
-    try:
-        dto = LlmHealthResponseDto.model_validate_json(raw_json)
-    except pydantic.ValidationError as error:
-        msg = _format_validation_error("Invalid fake-llm /health response", error)
-        raise domain.SchemaError(msg) from error
+    dto = fakes_schemas.parse_json(
+        LlmHealthResponseDto, raw_json, "Invalid fake-llm /health response"
+    )
     return domain.LlmHealth(status=dto.status, model=dto.model)
 
 
 def parse_models_response(raw_json: str) -> tuple[domain.ModelInfo, ...]:
-    try:
-        dto = ModelsResponseDto.model_validate_json(raw_json)
-    except pydantic.ValidationError as error:
-        msg = _format_validation_error("Invalid fake-llm /v1/models response", error)
-        raise domain.SchemaError(msg) from error
+    dto = fakes_schemas.parse_json(
+        ModelsResponseDto, raw_json, "Invalid fake-llm /v1/models response"
+    )
     return tuple(
         domain.ModelInfo(id=item.id, object=item.object, owned_by=item.owned_by)
         for item in dto.data
@@ -245,38 +228,25 @@ def parse_models_response(raw_json: str) -> tuple[domain.ModelInfo, ...]:
 
 
 def parse_queue_response(raw_json: str) -> domain.QueueResult:
-    try:
-        dto = QueueResponseDto.model_validate_json(raw_json)
-    except pydantic.ValidationError as error:
-        msg = _format_validation_error(
-            "Invalid fake-llm /_control/queue response",
-            error,
-        )
-        raise domain.SchemaError(msg) from error
+    dto = fakes_schemas.parse_json(
+        QueueResponseDto, raw_json, "Invalid fake-llm /_control/queue response"
+    )
     return domain.QueueResult(queued=dto.queued)
 
 
 def parse_reset_response(raw_json: str) -> domain.ResetResult:
-    try:
-        dto = ResetResponseDto.model_validate_json(raw_json)
-    except pydantic.ValidationError as error:
-        msg = _format_validation_error(
-            "Invalid fake-llm /_control/reset response",
-            error,
-        )
-        raise domain.SchemaError(msg) from error
+    dto = fakes_schemas.parse_json(
+        ResetResponseDto, raw_json, "Invalid fake-llm /_control/reset response"
+    )
     return domain.ResetResult(status=dto.status)
 
 
 def parse_requests_response(raw_json: str) -> tuple[domain.RecordedRequest, ...]:
-    try:
-        dto = RecordedRequestsResponseDto.model_validate_json(raw_json)
-    except pydantic.ValidationError as error:
-        msg = _format_validation_error(
-            "Invalid fake-llm /_control/requests response",
-            error,
-        )
-        raise domain.SchemaError(msg) from error
+    dto = fakes_schemas.parse_json(
+        RecordedRequestsResponseDto,
+        raw_json,
+        "Invalid fake-llm /_control/requests response",
+    )
     return tuple(
         domain.RecordedRequest(
             model=request.model,

@@ -7,11 +7,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from apollo_dev.cli import app, parser
+from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.stack import domain as stack_domain
+from apollo_dev.voice import domain as voice_domain
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Mapping
 
 
 class FakeComposeRunner:
@@ -19,8 +22,12 @@ class FakeComposeRunner:
         self._exec_exit_code = exec_exit_code
         self.calls: list[tuple[object, ...]] = []
 
-    def up(self, project: str) -> None:
-        self.calls.append(("up", project))
+    def up(self, project: str, media_ports: range) -> None:
+        self.calls.append(("up", project, media_ports))
+
+    def media_ports(self, project: str) -> range | None:
+        del project
+        return range(40_120, 40_130)
 
     def down(self, project: str) -> None:
         self.calls.append(("down", project))
@@ -34,7 +41,8 @@ class FakeComposeRunner:
         self.calls.append(("resolve_port", project, service, container_port))
         if service == "relay":
             return stack_domain.HostPort(host="127.0.0.1", port=32779)
-        return stack_domain.HostPort(host="127.0.0.1", port=32778)
+        port = 32778 if service == "fake-llm" else 32777
+        return stack_domain.HostPort(host="127.0.0.1", port=port)
 
     def list_services(self, project: str) -> tuple[stack_domain.ServiceStatus, ...]:
         self.calls.append(("list_services", project))
@@ -73,6 +81,18 @@ class FakeStackLlmHealthChecker:
         return stack_domain.LlmHealthSummary(status="ok", model="fake-gpt")
 
 
+class FakeStackVoiceHealthChecker:
+    def check_health(self, fake_voice_url: str) -> stack_domain.VoiceHealthSummary:
+        del fake_voice_url
+        return stack_domain.VoiceHealthSummary(status="ok")
+
+
+class FakeMediaPortPicker:
+    def pick(self, project: str) -> range:
+        del project
+        return range(40_120, 40_130)
+
+
 class FakeLlmClient:
     def __init__(self) -> None:
         self.queued_batches: list[tuple[llm_domain.ScriptedReply, ...]] = []
@@ -109,6 +129,84 @@ class FakeLlmClient:
         return llm_domain.ResetResult(status="reset")
 
 
+def voice_call(call_id: str) -> voice_domain.VoiceCall:
+    return voice_domain.VoiceCall(
+        id=call_id,
+        state="ended",
+        ended_by="client_request",
+        headers={"authorization": False},
+        session={"model": "gpt-live"},
+        audio=voice_domain.ReceivedAudio(2.0, 1.5, 0.25),
+        received=(voice_domain.LoggedMessage(1.5, {"type": "session.close"}),),
+        sent=(),
+    )
+
+
+class FakeVoiceClient:
+    def __init__(self) -> None:
+        self.queued: list[Mapping[str, object]] = []
+        self.allowances: list[voice_domain.Allowance] = []
+
+    def health(self) -> voice_domain.VoiceHealth:
+        return voice_domain.VoiceHealth(status="ok")
+
+    def queue_scripts(
+        self,
+        scripts: tuple[Mapping[str, object], ...],
+    ) -> voice_domain.QueueResult:
+        self.queued.extend(scripts)
+        return voice_domain.QueueResult(queued=len(self.queued))
+
+    def set_allowance(
+        self,
+        allowance: voice_domain.Allowance,
+    ) -> voice_domain.Allowance:
+        self.allowances.append(allowance)
+        return allowance
+
+    def reset(self) -> voice_domain.ResetResult:
+        return voice_domain.ResetResult(status="reset")
+
+    def calls(self) -> tuple[voice_domain.VoiceCall, ...]:
+        return (voice_call("rtc_1"), voice_call("rtc_2"))
+
+    def audio(self, call_id: str) -> bytes:
+        return f"RIFF {call_id}".encode()
+
+
+def _run_voice(
+    *arguments: str,
+    stdin_text: str = "",
+) -> tuple[object, FakeVoiceClient, list[str]]:
+    compose = FakeComposeRunner()
+    client = FakeVoiceClient()
+    urls: list[str] = []
+
+    def voice_factory(base_url: str) -> voice_domain.VoiceController:
+        urls.append(base_url)
+        return voice_domain.VoiceController(client)
+
+    stdout = io.StringIO()
+    cli_app = app.CliApp(
+        stack_controller=_stack_controller(compose),
+        llm_controller_factory=lambda _: llm_domain.LlmController(FakeLlmClient()),
+        voice_controller_factory=voice_factory,
+        streams=app.Streams(io.StringIO(stdin_text), stdout, io.StringIO()),
+    )
+    assert cli_app.execute(parser.parse_args(["voice", *arguments])) == 0
+    return json.loads(stdout.getvalue()), client, urls
+
+
+def _stack_controller(compose: FakeComposeRunner) -> stack_domain.StackController:
+    return stack_domain.StackController(
+        compose=compose,
+        relay_health=FakeRelayHealthChecker(),
+        llm_health=FakeStackLlmHealthChecker(),
+        voice_health=FakeStackVoiceHealthChecker(),
+        media_ports=FakeMediaPortPicker(),
+    )
+
+
 def _build_harness(
     *,
     exec_exit_code: int = 0,
@@ -122,11 +220,6 @@ def _build_harness(
     io.StringIO,
 ]:
     compose = FakeComposeRunner(exec_exit_code=exec_exit_code)
-    stack_controller = stack_domain.StackController(
-        compose=compose,
-        relay_health=FakeRelayHealthChecker(),
-        llm_health=FakeStackLlmHealthChecker(),
-    )
     llm_client = FakeLlmClient()
     resolved_urls: list[str] = []
 
@@ -137,11 +230,12 @@ def _build_harness(
     stdout = io.StringIO()
     stderr = io.StringIO()
     cli_app = app.CliApp(
-        stack_controller=stack_controller,
+        stack_controller=_stack_controller(compose),
         llm_controller_factory=llm_factory,
-        stdout=stdout,
-        stderr=stderr,
-        stdin=io.StringIO(stdin_text),
+        voice_controller_factory=lambda _: voice_domain.VoiceController(
+            FakeVoiceClient()
+        ),
+        streams=app.Streams(io.StringIO(stdin_text), stdout, stderr),
     )
     return cli_app, compose, llm_client, resolved_urls, stdout, stderr
 
@@ -159,9 +253,11 @@ class TestCliApp:
             "project": "apollo-smoke",
             "relay_port": 32779,
             "fake_llm_port": 32778,
+            "fake_voice_port": 32777,
             "relay_http_url": "http://127.0.0.1:32779",
             "relay_ws_url": "ws://127.0.0.1:32779",
             "fake_llm_url": "http://127.0.0.1:32778",
+            "fake_voice_url": "http://127.0.0.1:32777",
             "android_adb_reverse": "adb reverse tcp:32779 tcp:32779",
         }
 
@@ -173,9 +269,11 @@ class TestCliApp:
             "PROJECT=apollo-smoke\n"
             "RELAY_PORT=32779\n"
             "FAKE_LLM_PORT=32778\n"
+            "FAKE_VOICE_PORT=32777\n"
             "RELAY_HTTP_URL=http://127.0.0.1:32779\n"
             "RELAY_WS_URL=ws://127.0.0.1:32779\n"
             "FAKE_LLM_URL=http://127.0.0.1:32778\n"
+            "FAKE_VOICE_URL=http://127.0.0.1:32777\n"
             "ANDROID_ADB_REVERSE='adb reverse tcp:32779 tcp:32779'\n"
         )
 
@@ -191,9 +289,11 @@ class TestCliApp:
                 "project": "apollo-smoke",
                 "relay_port": 32779,
                 "fake_llm_port": 32778,
+                "fake_voice_port": 32777,
                 "relay_http_url": "http://127.0.0.1:32779",
                 "relay_ws_url": "ws://127.0.0.1:32779",
                 "fake_llm_url": "http://127.0.0.1:32778",
+                "fake_voice_url": "http://127.0.0.1:32777",
                 "android_adb_reverse": "adb reverse tcp:32779 tcp:32779",
             },
             "services": [
@@ -217,6 +317,7 @@ class TestCliApp:
             "project": "apollo-smoke",
             "relay": {"status": "ok", "service": "apollo-relay"},
             "llm": {"status": "ok", "model": "fake-gpt"},
+            "voice": {"status": "ok"},
         }
 
     def test_should_emit_stack_down_json(self) -> None:
@@ -346,7 +447,7 @@ class TestCliApp:
             ["llm", "queue", "smoke", "--json", '{"replies": [{"bad_key": 1}]}'],
         )
 
-        with pytest.raises(llm_domain.SchemaError):
+        with pytest.raises(fakes_domain.SchemaError):
             cli_app.execute(cmd)
 
         assert compose.calls == []
@@ -388,3 +489,94 @@ class TestCliApp:
         assert code == 2
         assert stdout.getvalue() == ""
         assert "Invalid queue payload" in stderr.getvalue()
+
+
+class TestVoiceCommands:
+    def test_should_queue_a_script_from_flags_for_a_stack(self) -> None:
+        output, client, urls = _run_voice(
+            "queue", "smoke", "--hears", "First.", "--hears", "Second."
+        )
+        _run_voice("queue", "smoke", "--refuse", "used_up")
+
+        assert output == {"queued": 1}
+        assert client.queued == [{"hears": ["First.", "Second."]}]
+        assert urls == ["http://127.0.0.1:32777"]
+
+    def test_should_queue_scripts_from_stdin_for_a_standalone_fake(self) -> None:
+        script = {"refuse": {"as": "used_up", "resets_at": 4_000_000_000}}
+
+        _, client, urls = _run_voice(
+            "queue",
+            "--url",
+            "http://127.0.0.1:9000",
+            "--file",
+            "-",
+            stdin_text=json.dumps({"scripts": [script, {}]}),
+        )
+
+        assert client.queued == [script, {}]
+        assert urls == ["http://127.0.0.1:9000"]
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            [],
+            ["--json", '{"scripts": [{}]}', "--hears", "Both"],
+            ["--json", '{"scripts": []}'],
+            ["--json", '{"replies": [{}]}'],
+            ["--json", "nonsense"],
+        ],
+    )
+    def test_should_reject_a_queue_without_one_clear_source(
+        self,
+        arguments: list[str],
+    ) -> None:
+        with pytest.raises((parser.UsageError, fakes_domain.SchemaError)):
+            _run_voice("queue", "smoke", *arguments)
+
+    def test_should_set_the_allowance(self) -> None:
+        output, client, _ = _run_voice(
+            "allowance", "smoke", "--used-percent", "100", "--resets-at", "4000000000"
+        )
+
+        assert output == {"used_percent": 100, "resets_at": 4_000_000_000}
+        assert client.allowances == [voice_domain.Allowance(100, 4_000_000_000)]
+
+    def test_should_list_calls_and_show_the_latest_in_full(self) -> None:
+        summary = {
+            "state": "ended",
+            "ended_by": "client_request",
+            "audio": {"seconds": 2.0, "speech_seconds": 1.5, "loudest_level": 0.25},
+        }
+
+        listed, _, _ = _run_voice("calls", "smoke")
+        latest, _, _ = _run_voice("inspect", "smoke")
+
+        assert listed == {
+            "calls": [{"id": "rtc_1", **summary}, {"id": "rtc_2", **summary}]
+        }
+        assert latest == {
+            "id": "rtc_2",
+            **summary,
+            "headers": {"authorization": False},
+            "session": {"model": "gpt-live"},
+            "received": [{"at": 1.5, "message": {"type": "session.close"}}],
+            "sent": [],
+        }
+
+    def test_should_save_the_audio_of_the_chosen_call(
+        self,
+        tmp_path: pathlib.Path,
+    ) -> None:
+        target = tmp_path / "call.wav"
+
+        output, _, _ = _run_voice(
+            "audio", "smoke", "--call", "rtc_1", "--output", str(target)
+        )
+
+        assert output == {"call_id": "rtc_1", "output": str(target)}
+        assert target.read_bytes() == b"RIFF rtc_1"
+
+    def test_should_name_an_unknown_call(self) -> None:
+        with pytest.raises(voice_domain.UnknownCallError, match="rtc_9"):
+            _run_voice("inspect", "smoke", "--call", "rtc_9")

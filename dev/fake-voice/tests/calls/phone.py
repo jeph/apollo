@@ -136,6 +136,12 @@ class Phone:
             if field(event, "turn", "role") == role
         ]
 
+    def heard(self) -> str:
+        return "".join(
+            str(field(event, "item", "text"))
+            for event in self.of_kind("input_transcript.added")
+        )
+
     async def inspect(self) -> Message:
         async with self.http.get("/_control/calls") as response:
             call = field(await response.json(), "calls", 0)

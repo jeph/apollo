@@ -21,6 +21,10 @@ class InvalidOfferError(ValueError):
     pass
 
 
+class UnknownCallError(LookupError):
+    pass
+
+
 class NoMediaPortError(RuntimeError):
     pass
 
@@ -53,6 +57,7 @@ class HeardAudio:
     seconds: float = 0.0
     speech_seconds: float = 0.0
     loudest_level: float = 0.0
+    recording: bytearray = dataclasses.field(default_factory=bytearray)
 
 
 class Call:
@@ -166,6 +171,13 @@ class VoiceDesk:
         self._allowance = Allowance()
         self.calls.clear()
         await self._connector.hang_up_all("reset")
+
+    def find_call(self, call_id: str) -> Call:
+        for call in self.calls:
+            if call.id == call_id:
+                return call
+        msg = f"Unknown call {call_id!r}."
+        raise UnknownCallError(msg)
 
     def usage(self) -> Usage:
         return self._usage(self._allowance)

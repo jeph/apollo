@@ -6,6 +6,7 @@ DEFAULT_HEARD = "Please find me a table for two tonight, around eight."
 DEFAULT_ACKNOWLEDGEMENT = "I'm on it."
 DEFAULT_CUT_AFTER_WORDS = 3
 DEFAULT_END_REASON = "expired"
+DEFAULT_INTERRUPTION = "Wait, hold on a second."
 
 
 @dataclasses.dataclass(frozen=True)
@@ -83,7 +84,7 @@ class Ignore:
 @dataclasses.dataclass(frozen=True)
 class CutOff:
     after_words: int = DEFAULT_CUT_AFTER_WORDS
-    user_says: str = ""
+    user_says: str = DEFAULT_INTERRUPTION
 
 
 @dataclasses.dataclass(frozen=True)
@@ -116,6 +117,7 @@ def conversation_about(heard: str) -> tuple[Step, ...]:
 class Script:
     steps: tuple[Step, ...]
     results: tuple[Reaction, ...] = ()
+    commentary: tuple[Reaction, ...] = ()
     refusal: Refusal | None = None
     interruptible: bool = True
     repeat: bool = False

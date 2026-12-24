@@ -72,6 +72,7 @@ class _Ear:
     def __init__(self, heard: desk.HeardAudio, pause_seconds: float) -> None:
         self._heard = heard
         self._pause_seconds = pause_seconds
+        self._recorder = av.AudioResampler("s16", "mono", sound.RECORDING_RATE)
         self._last_speech_at: float | None = None
 
     async def listen(self, track: aiortc.MediaStreamTrack) -> None:
@@ -92,6 +93,9 @@ class _Ear:
         if level >= sound.SPEECH_LEVEL:
             self._heard.speech_seconds += seconds
             self._last_speech_at = time.monotonic()
+        for part in self._recorder.resample(frame):
+            size = part.samples * array.array("h").itemsize
+            self._heard.recording += memoryview(part.planes[0])[:size]
 
     def hearing(self) -> conversation.Hearing:
         last = self._last_speech_at
@@ -122,7 +126,7 @@ class _LiveCall:
         self._peer.on("datachannel", self._on_channel)
 
     async def answer(self) -> str:
-        offer = sdp.keep_reachable_candidates(self._call.offer.sdp)
+        offer = sdp.without_candidates(self._call.offer.sdp)
         try:
             await self._peer.setRemoteDescription(
                 aiortc.RTCSessionDescription(sdp=offer, type="offer")

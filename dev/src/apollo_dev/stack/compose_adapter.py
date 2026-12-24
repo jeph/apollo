@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,14 @@ from apollo_dev.stack import domain
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Mapping
+
 _MAX_PORT = 65535
+_MEDIA_PORTS_VARIABLE = "APOLLO_FAKE_VOICE_MEDIA_PORTS"
+
+
+class _PublisherDto(pydantic.BaseModel):
+    published_port: int = pydantic.Field(alias="PublishedPort")
+    protocol: str = pydantic.Field(alias="Protocol")
 
 
 class _ComposePsRowDto(pydantic.BaseModel):
@@ -23,6 +31,10 @@ class _ComposePsRowDto(pydantic.BaseModel):
     name: str = pydantic.Field(alias="Name")
     state: str = pydantic.Field(alias="State")
     health: str = pydantic.Field(default="", alias="Health")
+    publishers: tuple[_PublisherDto, ...] | None = pydantic.Field(
+        default=None,
+        alias="Publishers",
+    )
 
 
 def parse_port_mapping(raw_output: str) -> domain.HostPort:
@@ -73,29 +85,45 @@ def _decode_ps_entries(raw_output: str) -> list[Mapping[str, object]]:
     return entries
 
 
-def parse_compose_ps_output(raw_output: str) -> tuple[domain.ServiceStatus, ...]:
+def _parse_ps_rows(raw_output: str) -> list[_ComposePsRowDto]:
     try:
         entries = _decode_ps_entries(raw_output)
     except json.JSONDecodeError as error:
         msg = f"Failed to parse docker compose ps JSON output: {error}"
         raise domain.CommandFailedError(msg) from error
 
-    statuses: list[domain.ServiceStatus] = []
+    rows: list[_ComposePsRowDto] = []
     for entry in entries:
         try:
-            row = _ComposePsRowDto.model_validate(entry)
+            rows.append(_ComposePsRowDto.model_validate(entry))
         except pydantic.ValidationError as error:
             msg = f"Unexpected docker compose ps row schema: {error}"
             raise domain.CommandFailedError(msg) from error
-        statuses.append(
-            domain.ServiceStatus(
-                service=row.service,
-                name=row.name,
-                state=row.state,
-                health=row.health,
-            ),
+    return rows
+
+
+def parse_compose_ps_output(raw_output: str) -> tuple[domain.ServiceStatus, ...]:
+    return tuple(
+        domain.ServiceStatus(
+            service=row.service,
+            name=row.name,
+            state=row.state,
+            health=row.health,
         )
-    return tuple(statuses)
+        for row in _parse_ps_rows(raw_output)
+    )
+
+
+def parse_media_ports(raw_output: str) -> range | None:
+    ports = [
+        publisher.published_port
+        for row in _parse_ps_rows(raw_output)
+        for publisher in row.publishers or ()
+        if row.service == "fake-voice"
+        and publisher.protocol == "udp"
+        and publisher.published_port
+    ]
+    return range(min(ports), max(ports) + 1) if ports else None
 
 
 class DockerComposeAdapter:
@@ -109,11 +137,15 @@ class DockerComposeAdapter:
         self._docker_binary = docker_binary
         self._stderr = sys.stderr if stderr is None else stderr
 
-    def up(self, project: str) -> None:
+    def up(self, project: str, media_ports: range) -> None:
         self._run_streaming_to_stderr(
             project,
             ("up", "-d", "--build", "--wait"),
+            {_MEDIA_PORTS_VARIABLE: f"{media_ports[0]}-{media_ports[-1]}"},
         )
+
+    def media_ports(self, project: str) -> range | None:
+        return parse_media_ports(self._list_containers(project))
 
     def down(self, project: str) -> None:
         self._run_streaming_to_stderr(
@@ -141,12 +173,15 @@ class DockerComposeAdapter:
         return parse_port_mapping(completed.stdout)
 
     def list_services(self, project: str) -> tuple[domain.ServiceStatus, ...]:
+        return parse_compose_ps_output(self._list_containers(project))
+
+    def _list_containers(self, project: str) -> str:
         completed = self._run_captured(project, ("ps", "--format", "json"))
         if completed.returncode != 0:
             detail = completed.stderr.strip() or completed.stdout.strip()
             msg = f"docker compose ps failed for project {project!r}: {detail}"
             raise domain.CommandFailedError(msg)
-        return parse_compose_ps_output(completed.stdout)
+        return completed.stdout
 
     def logs(
         self,
@@ -192,6 +227,7 @@ class DockerComposeAdapter:
         capture_output: bool = False,
         stdout: TextIO | None = None,
         stderr: TextIO | None = None,
+        settings: Mapping[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # noqa: S603 -- validated docker compose args
             argv,
@@ -200,6 +236,7 @@ class DockerComposeAdapter:
             stdout=stdout,
             stderr=stderr,
             text=True,
+            env=None if settings is None else {**os.environ, **settings},
         )
 
     def _run_captured(
@@ -213,11 +250,13 @@ class DockerComposeAdapter:
         self,
         project: str,
         args: tuple[str, ...],
+        settings: Mapping[str, str] | None = None,
     ) -> None:
         completed = self._run_docker(
             self._compose_argv(project, args),
             stdout=self._stderr,
             stderr=self._stderr,
+            settings=settings,
         )
         if completed.returncode != 0:
             msg = (

@@ -27,6 +27,16 @@ services:
     ports:
       - "127.0.0.1:${APOLLO_FAKE_LLM_PORT:-0}:8000"
 
+  fake-voice:
+    build:
+      context: ./fake-voice
+      dockerfile: Dockerfile
+    environment:
+      FAKE_VOICE_MEDIA_PORTS: "${APOLLO_FAKE_VOICE_MEDIA_PORTS:-40000-40009}"
+    ports:
+      - "127.0.0.1:${APOLLO_FAKE_VOICE_PORT:-0}:8000"
+      - "127.0.0.1:${APOLLO_FAKE_VOICE_MEDIA_PORTS:-40000-40009}:${APOLLO_FAKE_VOICE_MEDIA_PORTS:-40000-40009}/udp"
+
   hermes:
     build:
       context: ..
@@ -36,6 +46,8 @@ services:
         condition: service_healthy
       fake-llm:
         condition: service_healthy
+      fake-voice:
+        condition: service_healthy
     environment:
       HERMES_DISABLE_LAZY_INSTALLS: "1"
       HERMES_GATEWAY_NO_SUPERVISE: "1"
@@ -43,6 +55,7 @@ services:
       APOLLO_RELAY_URL: "ws://relay:8080"
       APOLLO_RELAY_PASSWORD: "${RELAY_PASSWORD:-}"
       APOLLO_ALLOW_INSECURE_WS: "1"
+      APOLLO_LIVE_DEV_URL: "${APOLLO_LIVE_DEV_URL:-http://fake-voice:8000}"
       APOLLO_PLUGIN_NOISE_HANDSHAKE_TIMEOUT_SECONDS:
       APOLLO_PLUGIN_MAX_DATA_SESSIONS:
     volumes:

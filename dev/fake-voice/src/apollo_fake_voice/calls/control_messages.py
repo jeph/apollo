@@ -10,7 +10,15 @@ if TYPE_CHECKING:
 
     from apollo_fake_voice.json_fields import JsonObject
 
-_SCRIPT_FIELDS = {"steps", "hears", "results", "refuse", "interruptible", "repeat"}
+_SCRIPT_FIELDS = {
+    "steps",
+    "hears",
+    "results",
+    "commentary",
+    "refuse",
+    "interruptible",
+    "repeat",
+}
 
 
 def parse_scripts(payload: JsonObject) -> tuple[scripts.Script, ...]:
@@ -31,10 +39,8 @@ def _parse_script(source: JsonObject) -> scripts.Script:
     try:
         return scripts.Script(
             steps=_parse_conversation(source),
-            results=tuple(
-                _parse_kind(item, "results", _REACTIONS)
-                for item in json_fields.as_list(source.get("results", []), "results")
-            ),
+            results=_parse_reactions(source, "results"),
+            commentary=_parse_reactions(source, "commentary"),
             refusal=None
             if refusal is None
             else _parse_kind(refusal, "refuse", _REFUSALS, tag="as"),
@@ -55,6 +61,11 @@ def _parse_conversation(source: JsonObject) -> tuple[scripts.Step, ...]:
         return tuple(_parse_kind(item, "steps", _STEPS) for item in raw_steps)
     heard = json_fields.read_texts(source, "hears") or (scripts.DEFAULT_HEARD,)
     return tuple(step for text in heard for step in scripts.conversation_about(text))
+
+
+def _parse_reactions(source: JsonObject, name: str) -> tuple[scripts.Reaction, ...]:
+    raw_reactions = json_fields.as_list(source.get(name, []), name)
+    return tuple(_parse_kind(item, name, _REACTIONS) for item in raw_reactions)
 
 
 def _parse_kind[T](
@@ -119,7 +130,8 @@ def _parse_cut_off(source: JsonObject) -> scripts.CutOff:
         after_words=json_fields.read_whole_number(
             source, "after_words", scripts.DEFAULT_CUT_AFTER_WORDS, low=1
         ),
-        user_says=json_fields.read_optional_text(source, "user_says") or "",
+        user_says=json_fields.read_optional_text(source, "user_says")
+        or scripts.DEFAULT_INTERRUPTION,
     )
 
 

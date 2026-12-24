@@ -18,7 +18,7 @@ class UsageError(ValueError):
 
 
 @dataclasses.dataclass(frozen=True)
-class LlmTarget:
+class ServiceTarget:
     task_id: str | None
     url: str | None
 
@@ -67,13 +67,13 @@ class StackDownCommand:
 @dataclasses.dataclass(frozen=True)
 class LlmHealthCommand:
     compose_file: pathlib.Path | None
-    target: LlmTarget
+    target: ServiceTarget
 
 
 @dataclasses.dataclass(frozen=True)
 class LlmModelsCommand:
     compose_file: pathlib.Path | None
-    target: LlmTarget
+    target: ServiceTarget
 
 
 @dataclasses.dataclass(frozen=True)
@@ -93,20 +93,76 @@ class LlmQueueOptions:
 @dataclasses.dataclass(frozen=True)
 class LlmQueueCommand:
     compose_file: pathlib.Path | None
-    target: LlmTarget
+    target: ServiceTarget
     options: LlmQueueOptions
 
 
 @dataclasses.dataclass(frozen=True)
 class LlmRequestsCommand:
     compose_file: pathlib.Path | None
-    target: LlmTarget
+    target: ServiceTarget
 
 
 @dataclasses.dataclass(frozen=True)
 class LlmResetCommand:
     compose_file: pathlib.Path | None
-    target: LlmTarget
+    target: ServiceTarget
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceHealthCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceQueueOptions:
+    raw_json: str | None = None
+    file_path: str | None = None
+    hears: tuple[str, ...] = ()
+    refuse: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceQueueCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+    options: VoiceQueueOptions
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceAllowanceCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+    used_percent: int
+    resets_at: int | None
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceResetCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceCallsCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceInspectCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+    call_id: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceAudioCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+    call_id: str | None
+    output: pathlib.Path
 
 
 StackCommand = (
@@ -124,20 +180,35 @@ LlmCommand = (
     | LlmRequestsCommand
     | LlmResetCommand
 )
-ParsedCommand = StackCommand | LlmCommand
+VoiceCommand = (
+    VoiceHealthCommand
+    | VoiceQueueCommand
+    | VoiceAllowanceCommand
+    | VoiceResetCommand
+    | VoiceCallsCommand
+    | VoiceInspectCommand
+    | VoiceAudioCommand
+)
+ParsedCommand = StackCommand | LlmCommand | VoiceCommand
+
+_TARGET_ONLY_VOICE_COMMANDS = {
+    "health": VoiceHealthCommand,
+    "reset": VoiceResetCommand,
+    "calls": VoiceCallsCommand,
+}
 
 
-def _add_llm_target_args(parser: argparse.ArgumentParser) -> None:
+def _add_target_args(parser: argparse.ArgumentParser, service: str) -> None:
     parser.add_argument(
         "task_id",
         nargs="?",
         default=None,
-        help="Task ID of a running dev stack (resolves fake-llm URL via Docker).",
+        help=f"Task ID of a running dev stack (resolves {service} URL via Docker).",
     )
     parser.add_argument(
         "--url",
         default=None,
-        help="Explicit fake-llm base URL (for standalone instances).",
+        help=f"Explicit {service} base URL (for standalone instances).",
     )
 
 
@@ -166,7 +237,7 @@ def _build_stack_subcommands(
 
     health_parser = stack_sub.add_parser(
         "health",
-        help="Verify relay and fake-llm /health endpoints.",
+        help="Verify relay, fake-llm and fake-voice /health endpoints.",
     )
     health_parser.add_argument("task_id")
 
@@ -204,16 +275,16 @@ def _build_llm_subcommands(
     llm_sub = llm_parser.add_subparsers(dest="llm_action", required=True)
 
     health_parser = llm_sub.add_parser("health", help="Check fake-llm /health.")
-    _add_llm_target_args(health_parser)
+    _add_target_args(health_parser, "fake-llm")
 
     models_parser = llm_sub.add_parser("models", help="List fake-llm /v1/models.")
-    _add_llm_target_args(models_parser)
+    _add_target_args(models_parser, "fake-llm")
 
     queue_parser = llm_sub.add_parser(
         "queue",
         help="Queue one or more schema-validated scripted replies.",
     )
-    _add_llm_target_args(queue_parser)
+    _add_target_args(queue_parser, "fake-llm")
     queue_parser.add_argument(
         "--json",
         dest="raw_json",
@@ -245,19 +316,84 @@ def _build_llm_subcommands(
         "requests",
         help="Inspect recorded /v1/chat/completions requests.",
     )
-    _add_llm_target_args(requests_parser)
+    _add_target_args(requests_parser, "fake-llm")
 
     reset_parser = llm_sub.add_parser(
         "reset",
         help="Clear queued replies and recorded requests.",
     )
-    _add_llm_target_args(reset_parser)
+    _add_target_args(reset_parser, "fake-llm")
+
+
+def _build_voice_subcommands(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    voice_parser = subparsers.add_parser(
+        "voice",
+        help="Script and inspect the calls of fake-voice.",
+    )
+    voice_sub = voice_parser.add_subparsers(dest="voice_action", required=True)
+
+    def add_action(name: str, summary: str) -> argparse.ArgumentParser:
+        action_parser = voice_sub.add_parser(name, help=summary)
+        _add_target_args(action_parser, "fake-voice")
+        return action_parser
+
+    add_action("health", "Check fake-voice /health.")
+
+    queue_parser = add_action("queue", "Queue one script per call.")
+    queue_parser.add_argument(
+        "--json",
+        dest="raw_json",
+        default=None,
+        help='Raw JSON matching {"scripts": [...]}.',
+    )
+    queue_parser.add_argument(
+        "--file",
+        dest="file_path",
+        default=None,
+        help="Path to a JSON file matching {'scripts': [...]} (or '-' for stdin).",
+    )
+    queue_parser.add_argument(
+        "--hears",
+        action="append",
+        default=[],
+        help="What the voice understands and hands over. Repeat for later requests.",
+    )
+    queue_parser.add_argument(
+        "--refuse",
+        default=None,
+        help="Refuse the next call as 'used_up' or 'not_signed_in'.",
+    )
+
+    allowance_parser = add_action("allowance", "Set how much voice time is used up.")
+    allowance_parser.add_argument("--used-percent", type=int, required=True)
+    allowance_parser.add_argument(
+        "--resets-at",
+        type=int,
+        default=None,
+        help="Unix time in seconds (default: in two days).",
+    )
+
+    add_action("reset", "Hang up and forget scripts, calls and the allowance.")
+    add_action("calls", "List the calls.")
+
+    inspect_parser = add_action("inspect", "Show everything about one call.")
+    audio_parser = add_action("audio", "Save the audio one call received as WAV.")
+    for call_parser in (inspect_parser, audio_parser):
+        call_parser.add_argument(
+            "--call",
+            dest="call_id",
+            default=None,
+            help="Call ID from 'voice calls' (default: the latest call).",
+        )
+    audio_parser.add_argument("--output", type=pathlib.Path, required=True)
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="apollo-dev",
-        description="Control Apollo's isolated local Docker test stack and fake-llm.",
+        description="Control Apollo's local Docker stack, fake-llm and fake-voice.",
     )
     parser.add_argument(
         "--compose-file",
@@ -268,10 +404,11 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="group", required=True)
     _build_stack_subcommands(subparsers)
     _build_llm_subcommands(subparsers)
+    _build_voice_subcommands(subparsers)
     return parser
 
 
-def _extract_llm_target(namespace: argparse.Namespace) -> LlmTarget:
+def _extract_target(namespace: argparse.Namespace) -> ServiceTarget:
     task_id = namespace.task_id
     url = namespace.url
     if task_id is None and url is None:
@@ -280,7 +417,7 @@ def _extract_llm_target(namespace: argparse.Namespace) -> LlmTarget:
     if task_id is not None and url is not None:
         msg = "Provide either <task-id> or --url, not both."
         raise UsageError(msg)
-    return LlmTarget(task_id=task_id, url=url)
+    return ServiceTarget(task_id=task_id, url=url)
 
 
 def _parse_stack_command(namespace: argparse.Namespace) -> StackCommand:
@@ -327,7 +464,7 @@ def _parse_stack_command(namespace: argparse.Namespace) -> StackCommand:
 def _parse_llm_command(namespace: argparse.Namespace) -> LlmCommand:
     action = namespace.llm_action
     compose_file = namespace.compose_file
-    target = _extract_llm_target(namespace)
+    target = _extract_target(namespace)
 
     if action == "health":
         return LlmHealthCommand(compose_file=compose_file, target=target)
@@ -358,8 +495,53 @@ def _parse_llm_command(namespace: argparse.Namespace) -> LlmCommand:
     raise UsageError(msg)
 
 
+def _parse_voice_command(namespace: argparse.Namespace) -> VoiceCommand:
+    action = namespace.voice_action
+    compose_file = namespace.compose_file
+    target = _extract_target(namespace)
+
+    if action in _TARGET_ONLY_VOICE_COMMANDS:
+        command = _TARGET_ONLY_VOICE_COMMANDS[action]
+        return command(compose_file=compose_file, target=target)
+    if action == "queue":
+        return VoiceQueueCommand(
+            compose_file=compose_file,
+            target=target,
+            options=VoiceQueueOptions(
+                raw_json=namespace.raw_json,
+                file_path=namespace.file_path,
+                hears=tuple(namespace.hears),
+                refuse=namespace.refuse,
+            ),
+        )
+    if action == "allowance":
+        return VoiceAllowanceCommand(
+            compose_file=compose_file,
+            target=target,
+            used_percent=namespace.used_percent,
+            resets_at=namespace.resets_at,
+        )
+    if action == "inspect":
+        return VoiceInspectCommand(
+            compose_file=compose_file,
+            target=target,
+            call_id=namespace.call_id,
+        )
+    if action == "audio":
+        return VoiceAudioCommand(
+            compose_file=compose_file,
+            target=target,
+            call_id=namespace.call_id,
+            output=namespace.output,
+        )
+    msg = f"Unknown voice action: {action!r}."
+    raise UsageError(msg)
+
+
 def parse_args(argv: Sequence[str] | None = None) -> ParsedCommand:
     namespace = build_parser().parse_args(argv)
     if namespace.group == "stack":
         return _parse_stack_command(namespace)
+    if namespace.group == "voice":
+        return _parse_voice_command(namespace)
     return _parse_llm_command(namespace)

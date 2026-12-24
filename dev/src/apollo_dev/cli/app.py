@@ -5,17 +5,25 @@ import json
 import pathlib
 import shlex
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TextIO
 
 import httpx
 
 from apollo_dev.cli import parser
+from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
-from apollo_dev.stack import compose_adapter, relay_http_adapter
+from apollo_dev.stack import (
+    compose_adapter,
+    media_ports_adapter,
+    relay_http_adapter,
+)
 from apollo_dev.stack import domain as stack_domain
+from apollo_dev.voice import domain as voice_domain
+from apollo_dev.voice import http_adapter as voice_http_adapter
+from apollo_dev.voice import schemas as voice_schemas
 
 _DEFAULT_HTTP_TIMEOUT_SECONDS = 15.0
 _EXIT_OK = 0
@@ -23,6 +31,7 @@ _EXIT_RUNTIME_ERROR = 1
 _EXIT_VALIDATION_ERROR = 2
 
 LlmControllerFactory = Callable[[str], llm_domain.LlmController]
+VoiceControllerFactory = Callable[[str], voice_domain.VoiceController]
 
 
 def default_compose_file() -> pathlib.Path:
@@ -34,9 +43,11 @@ def format_env_endpoints(endpoints: stack_domain.StackEndpoints) -> str:
         ("PROJECT", endpoints.project),
         ("RELAY_PORT", str(endpoints.relay_port)),
         ("FAKE_LLM_PORT", str(endpoints.fake_llm_port)),
+        ("FAKE_VOICE_PORT", str(endpoints.fake_voice_port)),
         ("RELAY_HTTP_URL", endpoints.relay_http_url),
         ("RELAY_WS_URL", endpoints.relay_ws_url),
         ("FAKE_LLM_URL", endpoints.fake_llm_url),
+        ("FAKE_VOICE_URL", endpoints.fake_voice_url),
         ("ANDROID_ADB_REVERSE", endpoints.android_adb_reverse),
     )
     return "\n".join(f"{key}={shlex.quote(value)}" for key, value in pairs)
@@ -49,7 +60,7 @@ def _decode_tool_calls(raw_tool_calls: tuple[str, ...]) -> list[object]:
             decoded.append(json.loads(raw_item))
         except json.JSONDecodeError as error:
             msg = f"Invalid JSON for --tool-call #{index + 1}: {error.msg}"
-            raise llm_domain.SchemaError(msg) from error
+            raise fakes_domain.SchemaError(msg) from error
     return decoded
 
 
@@ -113,24 +124,61 @@ def resolve_queue_replies(
     return (llm_schemas.parse_reply_fields(fields),)
 
 
+def resolve_voice_scripts(
+    options: parser.VoiceQueueOptions,
+    stdin: TextIO,
+) -> tuple[Mapping[str, object], ...]:
+    has_flags = bool(options.hears) or options.refuse is not None
+    sources = (options.raw_json is not None, options.file_path is not None, has_flags)
+    if sum(sources) != 1:
+        msg = "Provide exactly one of --json, --file or --hears/--refuse."
+        raise parser.UsageError(msg)
+    if options.raw_json is not None:
+        return voice_schemas.parse_scripts_json(options.raw_json)
+    if options.file_path is not None:
+        payload = _read_queue_file(options.file_path, stdin)
+        return voice_schemas.parse_scripts_json(payload)
+    script: dict[str, object] = {}
+    if options.hears:
+        script["hears"] = list(options.hears)
+    if options.refuse is not None:
+        script["refuse"] = {"as": options.refuse}
+    return (script,)
+
+
+def _save_recording(recording: voice_domain.Recording, output: pathlib.Path) -> None:
+    try:
+        output.write_bytes(recording.wav)
+    except OSError as error:
+        msg = f"Failed to write {str(output)!r}: {error}"
+        raise parser.UsageError(msg) from error
+
+
+@dataclasses.dataclass(frozen=True)
+class Streams:
+    stdin: TextIO
+    stdout: TextIO
+    stderr: TextIO
+
+
 class CliApp:
     def __init__(
         self,
         stack_controller: stack_domain.StackController,
         llm_controller_factory: LlmControllerFactory,
-        stdout: TextIO,
-        stderr: TextIO,
-        stdin: TextIO,
+        voice_controller_factory: VoiceControllerFactory,
+        streams: Streams,
     ) -> None:
         self._stack = stack_controller
         self._llm_factory = llm_controller_factory
-        self._stdout = stdout
-        self._stderr = stderr
-        self._stdin = stdin
+        self._voice_factory = voice_controller_factory
+        self._streams = streams
 
     def execute(self, command: parser.ParsedCommand) -> int:
         if isinstance(command, parser.StackCommand):
             return self._execute_stack(command)
+        if isinstance(command, parser.VoiceCommand):
+            return self._execute_voice(command)
         return self._execute_llm(command)
 
     def _execute_stack(self, command: parser.StackCommand) -> int:
@@ -149,7 +197,7 @@ class CliApp:
 
     def _execute_llm(self, command: parser.LlmCommand) -> int:
         if isinstance(command, parser.LlmQueueCommand):
-            replies = resolve_queue_replies(command.options, self._stdin)
+            replies = resolve_queue_replies(command.options, self._streams.stdin)
             controller = self._resolve_llm_controller(command.target)
             result = controller.queue_replies(replies)
             return self._write_json(dataclasses.asdict(result))
@@ -167,17 +215,52 @@ class CliApp:
             return self._write_json({"requests": requests})
         return self._write_json(dataclasses.asdict(controller.reset()))
 
+    def _execute_voice(self, command: parser.VoiceCommand) -> int:
+        if isinstance(command, parser.VoiceQueueCommand):
+            scripts = resolve_voice_scripts(command.options, self._streams.stdin)
+            result = self._resolve_voice_controller(command.target).queue_scripts(
+                scripts
+            )
+            return self._write_json(dataclasses.asdict(result))
+
+        controller = self._resolve_voice_controller(command.target)
+        payload: object
+        match command:
+            case parser.VoiceHealthCommand():
+                payload = dataclasses.asdict(controller.health())
+            case parser.VoiceAllowanceCommand():
+                allowance = voice_domain.Allowance(
+                    command.used_percent, command.resets_at
+                )
+                payload = dataclasses.asdict(controller.set_allowance(allowance))
+            case parser.VoiceResetCommand():
+                payload = dataclasses.asdict(controller.reset())
+            case parser.VoiceCallsCommand():
+                payload = {
+                    "calls": [dataclasses.asdict(call) for call in controller.calls()]
+                }
+            case parser.VoiceInspectCommand():
+                payload = dataclasses.asdict(controller.call(command.call_id))
+            case parser.VoiceAudioCommand():
+                recording = controller.recording(command.call_id)
+                _save_recording(recording, command.output)
+                payload = {
+                    "call_id": recording.call_id,
+                    "output": str(command.output),
+                }
+        return self._write_json(payload)
+
     def _handle_stack_up(self, command: parser.StackUpCommand) -> int:
         endpoints = self._stack.up(command.task_id)
         if command.output_format == "env":
-            self._stdout.write(format_env_endpoints(endpoints) + "\n")
+            self._streams.stdout.write(format_env_endpoints(endpoints) + "\n")
             return _EXIT_OK
         return self._write_json(dataclasses.asdict(endpoints))
 
     def _handle_stack_info(self, command: parser.StackInfoCommand) -> int:
         info = self._stack.info(command.task_id)
         if command.output_format == "env":
-            self._stdout.write(format_env_endpoints(info.endpoints) + "\n")
+            self._streams.stdout.write(format_env_endpoints(info.endpoints) + "\n")
             return _EXIT_OK
         return self._write_json(dataclasses.asdict(info))
 
@@ -187,18 +270,31 @@ class CliApp:
 
     def _resolve_llm_controller(
         self,
-        target: parser.LlmTarget,
+        target: parser.ServiceTarget,
     ) -> llm_domain.LlmController:
         if target.url is not None:
             return self._llm_factory(target.url)
+        return self._llm_factory(self._resolve_endpoints(target).fake_llm_url)
+
+    def _resolve_voice_controller(
+        self,
+        target: parser.ServiceTarget,
+    ) -> voice_domain.VoiceController:
+        if target.url is not None:
+            return self._voice_factory(target.url)
+        return self._voice_factory(self._resolve_endpoints(target).fake_voice_url)
+
+    def _resolve_endpoints(
+        self,
+        target: parser.ServiceTarget,
+    ) -> stack_domain.StackEndpoints:
         if target.task_id is None:
             msg = "Provide either <task-id> or --url."
             raise parser.UsageError(msg)
-        endpoints = self._stack.resolve_endpoints(target.task_id)
-        return self._llm_factory(endpoints.fake_llm_url)
+        return self._stack.resolve_endpoints(target.task_id)
 
     def _write_json(self, payload: object) -> int:
-        self._stdout.write(json.dumps(payload, indent=2) + "\n")
+        self._streams.stdout.write(json.dumps(payload, indent=2) + "\n")
         return _EXIT_OK
 
 
@@ -230,18 +326,23 @@ def run_cli(
             compose=compose,
             relay_health=relay_health,
             llm_health=llm_health,
+            voice_health=voice_http_adapter.HttpStackVoiceHealthChecker(http_client),
+            media_ports=media_ports_adapter.FreeMediaPorts(),
         )
 
         def create_llm_controller(base_url: str) -> llm_domain.LlmController:
             client = llm_http_adapter.HttpFakeLlmClient(base_url, http_client)
             return llm_domain.LlmController(client)
 
+        def create_voice_controller(base_url: str) -> voice_domain.VoiceController:
+            client = voice_http_adapter.HttpFakeVoiceClient(base_url, http_client)
+            return voice_domain.VoiceController(client)
+
         app = CliApp(
             stack_controller=stack_controller,
             llm_controller_factory=create_llm_controller,
-            stdout=out_stream,
-            stderr=err_stream,
-            stdin=in_stream,
+            voice_controller_factory=create_voice_controller,
+            streams=Streams(stdin=in_stream, stdout=out_stream, stderr=err_stream),
         )
         try:
             return app.execute(command)
@@ -249,7 +350,7 @@ def run_cli(
             parser.UsageError,
             stack_domain.InvalidTaskIdError,
             stack_domain.InvalidArgumentError,
-            llm_domain.SchemaError,
+            fakes_domain.SchemaError,
         ) as error:
             err_stream.write(f"error: {error}\n")
             return _EXIT_VALIDATION_ERROR
@@ -257,7 +358,8 @@ def run_cli(
             stack_domain.CommandFailedError,
             stack_domain.EndpointResolutionError,
             stack_domain.HealthCheckError,
-            llm_domain.TransportError,
+            fakes_domain.TransportError,
+            voice_domain.UnknownCallError,
         ) as error:
             err_stream.write(f"error: {error}\n")
             return _EXIT_RUNTIME_ERROR

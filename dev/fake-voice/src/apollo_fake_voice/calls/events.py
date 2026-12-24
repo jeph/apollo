@@ -69,6 +69,16 @@ class Appended:
 
 
 @dataclasses.dataclass(frozen=True)
+class InputPaused:
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class InputResumed:
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
 class CommandRejected:
     event_id: str
     message: str
@@ -87,17 +97,19 @@ class SessionClosed:
     audio_duration_ms: int
 
 
+type SessionNews = (
+    SessionStarted | InputPaused | InputResumed | UsageUpdated | SessionClosed
+)
+
 type Event = (
-    SessionStarted
-    | TranscriptAdded
+    TranscriptAdded
     | TurnCreated
     | TurnDelta
     | TurnDone
     | HandedOver
     | Appended
     | CommandRejected
-    | UsageUpdated
-    | SessionClosed
+    | SessionNews
 )
 
 
@@ -107,6 +119,16 @@ class Append:
     text: str
     is_speakable: bool
     client_event_id: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class PauseInput:
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class ResumeInput:
+    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -121,4 +143,4 @@ class Invalid:
     client_event_id: str | None = None
 
 
-type Command = Append | Close | Invalid
+type Command = Append | PauseInput | ResumeInput | Close | Invalid
