@@ -81,8 +81,8 @@ class _PhoneControlSectionState extends State<PhoneControlSection>
 
   Widget _content() {
     final stateError = _controller.errorOf(PhoneControlRequest.loadState);
-    final supported = _controller.state?.supported ?? false;
-    if (!supported && stateError == null) return const SizedBox.shrink();
+    final hasLoaded = _controller.state != null;
+    if (!hasLoaded && stateError == null) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -98,7 +98,7 @@ class _PhoneControlSectionState extends State<PhoneControlSection>
         ),
         ApolloGroupedCard(
           rows: [
-            if (supported) _enabledRow(),
+            if (hasLoaded) _enabledRow(),
             if (stateError != null)
               _retryRow(
                 icon: Icons.accessibility_new_rounded,

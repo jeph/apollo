@@ -8,7 +8,6 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.net.Uri
-import android.os.Build
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -31,16 +30,13 @@ internal class BubbleWindow(
         WindowParams.FLAG_HARDWARE_ACCELERATED or WindowParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT
     ).apply {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            setFitInsetsTypes(0)
-        }
+        setFitInsetsTypes(0)
         coverCutout()
     }
     private val flutter = FlutterPanel(
         app,
         app.claimEngine(),
         context,
-        requestStorage = { startAction(STORAGE, it) },
         dismiss = { host.dismiss() }
     )
     private val engine = flutter.engine
@@ -54,12 +50,10 @@ internal class BubbleWindow(
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                    ::back
-                )
-            }
+            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                ::back
+            )
         }
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {

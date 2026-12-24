@@ -13,14 +13,10 @@ import android.os.Build
 import android.provider.Settings
 import android.service.voice.VoiceInteractionService
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
-import androidx.annotation.ChecksSdkIntAtLeast
 
 internal class AssistantAccess(private val context: Context) {
-    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
-    val supported get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val selected get() = supported &&
-        requireNotNull(context.getSystemService(RoleManager::class.java))
-            .isRoleHeld(RoleManager.ROLE_ASSISTANT) &&
+    val selected get() = requireNotNull(context.getSystemService(RoleManager::class.java))
+        .isRoleHeld(RoleManager.ROLE_ASSISTANT) &&
         VoiceInteractionService.isActiveService(
             context,
             ComponentName(context, AssistantService::class.java)

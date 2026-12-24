@@ -132,7 +132,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         val busy get() = dragging || tracking
         val center: PointF
             get() {
-                screen = windows.safeArea(resources)
+                screen = windows.safeArea()
                 return PointF(screen.left + dockX, screen.top + dockY)
             }
         val spot
@@ -176,7 +176,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
 
         fun reposition() {
             stopTracking()
-            screen = windows.safeArea(resources)
+            screen = windows.safeArea()
             window.fitSafeArea()
             window.width = (BUBBLE_DIAMETER * density).roundToInt()
             window.height = (inset * 2).roundToInt()

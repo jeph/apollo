@@ -4,12 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.service.voice.VoiceInteractionSession
-import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class SessionLock(private val session: VoiceInteractionSession) {
     private var panel: LockedPanel? = null
     private var leaving = false
@@ -22,7 +19,6 @@ internal class SessionLock(private val session: VoiceInteractionSession) {
     }
 
     fun ask() {
-        if (!sessionCoversLockScreen) return unlock()
         leaving = false
         val panel = panel ?: createPanel()
         window.setTouchable(true)

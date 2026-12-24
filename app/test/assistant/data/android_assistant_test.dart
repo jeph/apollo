@@ -13,7 +13,6 @@ void main() {
   group('AndroidAssistant', () {
     const channel = MethodChannel('apollo/assistant');
     const closedState = {
-      'supported': true,
       'selected': true,
       'screenAccess': 'granted',
       'microphone': 'needed',
@@ -57,7 +56,6 @@ void main() {
         answer(() => closedState);
 
         expect(await invoke(), (
-          supported: true,
           selected: true,
           screenAccess: true,
           microphone: false,
@@ -79,7 +77,7 @@ void main() {
 
     for (final malformed in [
       null,
-      {...closedState}..remove('supported'),
+      {...closedState}..remove('selected'),
       {...closedState, 'selected': 'yes'},
       {...closedState, 'screenAccess': 'maybe'},
       {...closedState, 'microphone': true},

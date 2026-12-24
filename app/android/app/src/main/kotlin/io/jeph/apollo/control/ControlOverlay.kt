@@ -41,7 +41,7 @@ internal class ControlOverlay(
     private var pill: ControlPill? = null
     private var avoided: Rect? = null
     private val density get() = context.resources.displayMetrics.density
-    private val area get() = windows.safeArea(context.resources).toOverlayBox()
+    private val area get() = windows.safeArea().toOverlayBox()
     private val width get() = area.width.coerceAtMost((MAX_WIDTH_DP * density).roundToInt())
 
     /** Where the overlay is on the display, or null while nothing is shown. */

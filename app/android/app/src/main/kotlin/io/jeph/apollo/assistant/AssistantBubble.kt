@@ -101,7 +101,7 @@ internal class AssistantBubble(
     val chat get() = memory.chat(working)
     val screen
         get() = requireNotNull(context.getSystemService(WindowManager::class.java))
-            .safeArea(context.resources)
+            .safeArea()
     val place get() = window?.let { dock }
     val window get() = view?.takeIf { it.isAttachedToWindow }
     val windows get() = listOfNotNull(window, card.window)

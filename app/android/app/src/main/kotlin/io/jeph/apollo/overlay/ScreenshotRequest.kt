@@ -6,10 +6,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.graphics.Rect
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -62,12 +60,8 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
                 finish(failed = true)
                 return@afterFrame
             }
-            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                val config = MediaProjectionConfig.createConfigForDefaultDisplay()
-                manager.createScreenCaptureIntent(config)
-            } else {
-                manager.createScreenCaptureIntent()
-            }
+            val config = MediaProjectionConfig.createConfigForDefaultDisplay()
+            val intent = manager.createScreenCaptureIntent(config)
             asking = true
             handler.removeCallbacksAndMessages(null)
             try {
@@ -147,11 +141,7 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
             if (!activity.hasWindowFocus()) return cancel()
             val capture = binder as ScreenshotService.Capture
             session = capture
-            val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                activity.windowManager.maximumWindowMetrics.bounds
-            } else {
-                Rect(0, 0, activity.window.decorView.width, activity.window.decorView.height)
-            }
+            val bounds = activity.windowManager.maximumWindowMetrics.bounds
             capture.start(grant, bounds) { bytes ->
                 if (connection === this) finish(bytes, failed = bytes == null)
             }

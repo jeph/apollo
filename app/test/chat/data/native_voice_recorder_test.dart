@@ -11,7 +11,6 @@ void main() {
   group('NativeVoiceRecorder', () {
     late Microphone microphone;
     late _Recorder recorder;
-    late bool headset;
     late NativeVoiceRecorder voice;
 
     setUp(() async {
@@ -19,14 +18,12 @@ void main() {
       addTearDown(() => folder.delete(recursive: true));
       microphone = Microphone();
       recorder = _Recorder();
-      headset = true;
       voice = NativeVoiceRecorder(
         microphone: microphone,
         clock: const SystemChatClock(),
         temporaryDirectory: () async => folder,
         createRecorder: () => recorder,
         pausePlayback: () async {},
-        managesBluetooth: () async => headset,
       );
     });
 
@@ -53,17 +50,6 @@ void main() {
       });
     }
 
-    for (final uses in [true, false]) {
-      test('should ask Android for a Bluetooth headset: $uses', () async {
-        headset = uses;
-
-        final result = await voice.start();
-        addTearDown(result.recording!.cancel);
-
-        expect(recorder.config!.androidConfig.manageBluetooth, uses);
-      });
-    }
-
     test('should let Live in after the microphone was denied', () async {
       recorder.allowed = false;
 
@@ -87,7 +73,6 @@ final class _Recorder extends Fake implements AudioRecorder {
   bool allowed = true;
   Exception? failure;
   int starts = 0;
-  RecordConfig? config;
   late String _path;
 
   @override
@@ -97,7 +82,6 @@ final class _Recorder extends Fake implements AudioRecorder {
   Future<void> start(RecordConfig config, {required String path}) async {
     if (failure case final failure?) throw failure;
     starts++;
-    this.config = config;
     _path = path;
     await File(path).writeAsBytes([1, 2, 3]);
   }

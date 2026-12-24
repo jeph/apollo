@@ -19,15 +19,12 @@ final class AndroidPhoneControl implements PhoneControlPlatform {
   Future<PhoneControlState> state() async {
     try {
       final result = await _channel.invokeMethod<Object?>('state');
-      if (result case {
-        'supported': final bool supported,
-        'enabled': final bool enabled,
-      }) {
-        return (supported: supported, enabled: enabled);
+      if (result case {'enabled': final bool enabled}) {
+        return (enabled: enabled);
       }
       throw const PhoneControlFailure(PhoneControlError.failed);
     } on MissingPluginException {
-      return (supported: false, enabled: false);
+      throw const PhoneControlFailure(PhoneControlError.failed);
     } on PlatformException catch (error) {
       throw _failure(error);
     }

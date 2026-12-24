@@ -57,7 +57,7 @@ void main() {
       preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
-      phoneControl: FakePhoneControl(supported: false),
+      phoneControl: FakePhoneControl(),
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
       live: AssistantLive(
         platform: platform,
@@ -122,7 +122,6 @@ void main() {
   void refuseMicrophone(MicrophonePermission refusal) => platform
     ..microphoneRefusal = refusal
     ..currentState = (
-      supported: true,
       selected: true,
       screenAccess: true,
       microphone: false,

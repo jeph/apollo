@@ -6,7 +6,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.live.wire
 
-internal class ScreenShareChannel(private val share: () -> ScreenShare<Intent>?) {
+internal class ScreenShareChannel(private val share: () -> ScreenShare<Intent>) {
     private var channel: MethodChannel? = null
 
     fun attach(messenger: BinaryMessenger) {
@@ -18,11 +18,11 @@ internal class ScreenShareChannel(private val share: () -> ScreenShare<Intent>?)
     fun detach() {
         channel?.setMethodCallHandler(null)
         channel = null
-        share()?.stop()
+        share().stop()
     }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
-        val share = share() ?: return reply.notImplemented()
+        val share = share()
         when (call.method) {
             "start" -> share.start { reply.success(it?.wire()) }
 

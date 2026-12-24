@@ -2,7 +2,6 @@ package io.jeph.apollo.assistant.orb
 
 import android.content.res.Resources
 import android.graphics.Canvas
-import android.os.Build
 import androidx.core.graphics.withTranslation
 import io.jeph.apollo.overlay.FrameLoop
 
@@ -11,20 +10,10 @@ internal const val ORB_BODY_RATIO = 0.6f
 /** A bubble's diameter where the canvas around it reaches from -1 to 1. */
 internal const val BODY_REACH = 2 * ORB_BODY_RATIO
 
-internal interface OrbPainter {
-    val animated: Boolean
-
-    fun draw(canvas: Canvas, side: Float, motion: OrbMotion)
-}
-
 internal class AssistantOrb(resources: Resources) {
     private val motion = OrbMotion()
     private val muteBadge = MuteBadge(resources)
-    private val painter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ShaderOrbPainter(resources)
-    } else {
-        GradientOrbPainter()
-    }
+    private val painter = OrbPainter(resources)
 
     var level by motion::level
     var mirrored by motion::mirrored
@@ -52,7 +41,7 @@ internal class AssistantOrb(resources: Resources) {
         idle: OrbIdle,
         spot: OrbPlace?
     ) {
-        val animate = painter.animated && frames.enabled
+        val animate = frames.enabled
         motion.idle = if (frames.saving) OrbIdle.STILL else idle
         if (animate) motion.advance(now, spot) else motion.jumpToMood()
         val side = place.diameter / ORB_BODY_RATIO

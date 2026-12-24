@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
-import android.os.Build
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup.LayoutParams
@@ -313,7 +312,6 @@ private class OverlayPanel(
     }
 
     private fun updateDock(row: BubbleStrip, location: IntArray) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val types = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
         val safe = row.rootWindowInsets.getInsetsIgnoringVisibility(types)
         val density = row.resources.displayMetrics.density

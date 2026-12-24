@@ -1,7 +1,6 @@
 package io.jeph.apollo.live
 
 import android.content.Intent
-import android.os.Build
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -17,22 +16,14 @@ import java.util.Locale
 internal class LiveHost(app: ApolloApplication) {
     private var channel: MethodChannel? = null
     val consent = ScreenConsent(app)
-    val microphone = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-        null
-    } else {
-        LiveMicrophone(ForegroundMicrophone(app), VoiceCallAudio(app), ::send)
-    }
+    val microphone = LiveMicrophone(ForegroundMicrophone(app), VoiceCallAudio(app), ::send)
     private val screenChannel = ScreenShareChannel { screenShare }
-    val screenShare: ScreenShare<Intent>? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-        null
-    } else {
-        ScreenShare(
-            consent,
-            ForegroundSharing(app),
-            ProjectedScreen(app, FloatingApollo(app)),
-            screenChannel::send
-        )
-    }
+    val screenShare: ScreenShare<Intent> = ScreenShare(
+        consent,
+        ForegroundSharing(app),
+        ProjectedScreen(app, FloatingApollo(app)),
+        screenChannel::send
+    )
 
     fun attach(messenger: BinaryMessenger) {
         channel = MethodChannel(messenger, "apollo/live-microphone").apply {
@@ -45,11 +36,10 @@ internal class LiveHost(app: ApolloApplication) {
         channel?.setMethodCallHandler(null)
         channel = null
         screenChannel.detach()
-        microphone?.stop()
+        microphone.stop()
     }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
-        val microphone = microphone ?: return reply.notImplemented()
         when (call.method) {
             "start" -> microphone.start { reply.success(it?.wire()) }
 

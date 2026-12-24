@@ -7,11 +7,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Rect
-import android.os.Build
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
 import android.view.WindowManager.LayoutParams
-import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import io.jeph.apollo.R
 import io.jeph.apollo.overlay.ApolloApplication
@@ -20,7 +18,6 @@ import io.jeph.apollo.overlay.coverCutout
 internal const val RESUME = "resume"
 private const val GAP_EVERY_DP = 16
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class AssistantSession(context: Context, private val app: ApolloApplication) :
     VoiceInteractionSession(context) {
     private val host = app.assistant

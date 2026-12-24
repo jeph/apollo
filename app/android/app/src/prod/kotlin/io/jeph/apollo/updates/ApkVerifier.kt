@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
-import android.os.Build
-import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
 import java.security.MessageDigest
 
@@ -15,13 +13,7 @@ internal class ApkVerifier(private val context: Context) {
         verifyApk(file.sha256() == release.sha256, "APK SHA-256 mismatch")
 
         val packages = context.packageManager
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            PackageManager.GET_SIGNING_CERTIFICATES
-        } else {
-            // Lint's InlinedApi bars GET_SIGNING_CERTIFICATES below 28 for APK archives.
-            @Suppress("DEPRECATION")
-            PackageManager.GET_SIGNATURES
-        }
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
         val apk = packages.getPackageArchiveInfo(file.absolutePath, flags)
             ?: throw SecurityException("Android could not read the signed APK")
         verifyApk(apk.packageName == context.packageName, "APK belongs to a different app")
@@ -36,8 +28,7 @@ internal class ApkVerifier(private val context: Context) {
         )
         verifyApk(apk.versionName == release.version, "APK version does not match the release")
         verifyApk(
-            PackageInfoCompat.getLongVersionCode(apk) >
-                PackageInfoCompat.getLongVersionCode(installed),
+            apk.longVersionCode > installed.longVersionCode,
             "APK build is not newer than the installed app"
         )
     }
@@ -48,13 +39,7 @@ private fun verifyApk(condition: Boolean, message: String) {
 }
 
 private fun PackageInfo.currentSigners(): Set<Signature> {
-    val signers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        signingInfo?.apkContentsSigners
-    } else {
-        // Lint's NewApi bars signingInfo below 28. Only signatures exposes archive signers there.
-        @Suppress("DEPRECATION")
-        signatures
-    }
+    val signers = signingInfo?.apkContentsSigners
     if (signers.isNullOrEmpty()) throw SecurityException("Missing APK signing certificate")
     return signers.toSet()
 }

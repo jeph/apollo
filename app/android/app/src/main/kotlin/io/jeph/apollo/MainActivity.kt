@@ -15,7 +15,6 @@ import io.flutter.embedding.engine.systemchannels.PlatformChannel
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformPlugin
 import io.jeph.apollo.assistant.AssistantPrompts
-import io.jeph.apollo.attachments.StoragePermission
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.OverlayHost
 import io.jeph.apollo.overlay.hideFocusHighlight
@@ -65,7 +64,6 @@ class MainActivity :
     FlutterEngineProvider,
     FlutterEngineConfigurator {
     private val app get() = application as ApolloApplication
-    private val storage = StoragePermission(this)
     private val assistantPrompts = AssistantPrompts(this)
     private var attachments: MethodChannel? = null
     private var overlay: OverlayHost? = null
@@ -83,7 +81,7 @@ class MainActivity :
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         app.detachChat = { fragment?.detachFromFlutterEngine() }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        attachments = app.attachments.attach(messenger, storage::request)
+        attachments = app.attachments.attach(messenger)
         app.assistant.prompts = assistantPrompts
         updates = (app as? UpdateHost.Factory)?.attachUpdates(this, messenger)
         overlay = OverlayHost(this, app.overlayPreferences, messenger)
@@ -93,7 +91,6 @@ class MainActivity :
         app.detachChat = null
         attachments?.setMethodCallHandler(null)
         attachments = null
-        storage.cancel()
         app.assistant.prompts = null
         assistantPrompts.cancel()
         overlay?.dispose()

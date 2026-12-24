@@ -65,7 +65,7 @@ void main() {
       preferences: preferences,
       isPaired: () => paired,
       shelf: shelf,
-      phoneControl: FakePhoneControl(supported: false),
+      phoneControl: FakePhoneControl(),
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
     )..layout(dark: true, coversNavigationBar: true, seat: _seat);
     await assistant.initialize();
@@ -638,7 +638,6 @@ void main() {
 
     test('should keep the problem when the microphone stays blocked', () async {
       platform.currentState = (
-        supported: true,
         selected: true,
         screenAccess: true,
         microphone: false,
@@ -732,7 +731,7 @@ void main() {
         preferences: preferences,
         isPaired: () => paired,
         shelf: shelf,
-        phoneControl: FakePhoneControl(supported: false),
+        phoneControl: FakePhoneControl(),
         phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
       );
       unawaited(assistant.talk());
@@ -1695,7 +1694,6 @@ void main() {
 
     test('should get back to a question in another chat', () async {
       platform.currentState = (
-        supported: true,
         selected: true,
         screenAccess: true,
         microphone: true,
@@ -1764,14 +1762,8 @@ void main() {
   });
 
   group('Looks at the screen', () {
-    void androidAllowsScreen({required bool allowed}) =>
-        platform.currentState = (
-          supported: true,
-          selected: true,
-          screenAccess: allowed,
-          microphone: true,
-          open: true,
-        );
+    void androidAllowsScreen({required bool allowed}) => platform.currentState =
+        (selected: true, screenAccess: allowed, microphone: true, open: true);
 
     SharedScreen seen() => (
       image: platform.screen.image,

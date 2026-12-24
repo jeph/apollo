@@ -45,7 +45,7 @@ The emoji syncs across devices and stays the same when you rename a chat. If the
 
 ### Android
 
-Download `apollo-v<version>.apk` from the [latest release](https://github.com/jeph/apollo/releases/latest) on your phone. Open the file and tap **Install**. If Android prompts you, allow installs from the browser or file manager you used to open the APK. You can turn that permission off again afterward.
+Apollo needs Android 14 or later. Download `apollo-v<version>.apk` from the [latest release](https://github.com/jeph/apollo/releases/latest) on your phone. Open the file and tap **Install**. If Android prompts you, allow installs from the browser or file manager you used to open the APK. You can turn that permission off again afterward.
 
 When a daily check finds a new version, Apollo shows a one-time message in the app, even if Android notifications are off. Tap **View** to see the release notes. Purple dots on **Settings** and **Updates** stay visible while an update is available.
 
@@ -110,8 +110,6 @@ On iPhone, choose **Share → Apollo** (under **More** if needed). Tap **Save to
 Tap **To** to search recent conversations or choose **New chat**. You can add a question, preview the item or remove it. Nothing goes to Hermes until you tap **Send**.
 
 ### Use Apollo as the Android assistant
-
-Needs Android 12 or later.
 
 1. In Apollo, open **Settings → Assistant** and tap **Open settings**. Choose Apollo as the default digital assistant app. Android has no one-tap prompt for this.
 2. Tap **Allow** for the microphone and screen access.

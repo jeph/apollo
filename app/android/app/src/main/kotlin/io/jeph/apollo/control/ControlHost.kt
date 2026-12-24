@@ -72,12 +72,7 @@ internal class ControlHost(private val app: ApolloApplication) {
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
-            "state" -> reply.success(
-                mapOf(
-                    "supported" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S),
-                    "enabled" to (connection != null)
-                )
-            )
+            "state" -> reply.success(mapOf("enabled" to (connection != null)))
 
             "openAccessibilitySettings" -> open(app.accessibilitySettings(), reply)
 

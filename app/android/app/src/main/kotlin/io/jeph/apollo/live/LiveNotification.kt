@@ -8,9 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.ComponentName
 import android.content.Intent
-import android.os.Build
 import android.util.Log
-import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.R
@@ -18,7 +16,6 @@ import io.jeph.apollo.R
 private const val TAG = "LiveService"
 private const val CHANNEL_ID = "apollo_live"
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal fun Service.liveNotification(): NotificationCompat.Builder {
     val channel = NotificationChannel(CHANNEL_ID, "Live", NotificationManager.IMPORTANCE_LOW)
     channel.setShowBadge(false)
@@ -38,7 +35,6 @@ internal fun Service.liveNotification(): NotificationCompat.Builder {
 }
 
 /** Returns false if Android refuses, because Apollo is in the background. */
-@RequiresApi(Build.VERSION_CODES.S)
 internal inline fun startsInForeground(start: () -> Unit): Boolean = try {
     start()
     true

@@ -65,7 +65,7 @@ void main() {
       preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
-      phoneControl: FakePhoneControl(supported: false),
+      phoneControl: FakePhoneControl(),
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
     );
     await assistant.initialize();
@@ -608,7 +608,6 @@ void main() {
       tester,
     ) async {
       platform.currentState = (
-        supported: true,
         selected: true,
         screenAccess: true,
         microphone: false,
@@ -631,7 +630,6 @@ void main() {
       tester,
     ) async {
       platform.currentState = (
-        supported: true,
         selected: true,
         screenAccess: false,
         microphone: true,

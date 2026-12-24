@@ -9,8 +9,7 @@ class GestureTargetTest {
         val lock = PhoneLock(
             deviceLocked = true,
             keyguardShown = true,
-            secure = true,
-            coveredBySheet = true
+            secure = true
         )
 
         assertEquals(GestureTarget.UNLOCK, lock.gestureTarget(inApp = false))
@@ -21,8 +20,7 @@ class GestureTargetTest {
         val lock = PhoneLock(
             deviceLocked = true,
             keyguardShown = true,
-            secure = true,
-            coveredBySheet = true
+            secure = true
         )
 
         assertEquals(GestureTarget.UNLOCK, lock.gestureTarget(inApp = true))
@@ -33,8 +31,7 @@ class GestureTargetTest {
         val lock = PhoneLock(
             deviceLocked = false,
             keyguardShown = true,
-            secure = false,
-            coveredBySheet = true
+            secure = false
         )
 
         assertEquals(GestureTarget.UNLOCK, lock.gestureTarget(inApp = false))
@@ -45,23 +42,10 @@ class GestureTargetTest {
         val lock = PhoneLock(
             deviceLocked = false,
             keyguardShown = true,
-            secure = true,
-            coveredBySheet = true
+            secure = true
         )
 
         assertEquals(GestureTarget.SHEET, lock.gestureTarget(inApp = false))
-    }
-
-    @Test
-    fun shouldAskToUnlockWhenATrustedLockScreenWouldCoverTheSheet() {
-        val lock = PhoneLock(
-            deviceLocked = false,
-            keyguardShown = true,
-            secure = true,
-            coveredBySheet = false
-        )
-
-        assertEquals(GestureTarget.UNLOCK, lock.gestureTarget(inApp = false))
     }
 
     @Test
@@ -69,8 +53,7 @@ class GestureTargetTest {
         val lock = PhoneLock(
             deviceLocked = false,
             keyguardShown = false,
-            secure = true,
-            coveredBySheet = true
+            secure = true
         )
 
         assertEquals(GestureTarget.SHEET, lock.gestureTarget(inApp = false))
@@ -82,8 +65,7 @@ class GestureTargetTest {
         val unlocked = PhoneLock(
             deviceLocked = false,
             keyguardShown = false,
-            secure = true,
-            coveredBySheet = true
+            secure = true
         )
         val trustedLockScreen = unlocked.copy(keyguardShown = true)
         val locked = trustedLockScreen.copy(deviceLocked = true)

@@ -67,7 +67,7 @@ void main() {
       output = FakeSpeechOutput();
       preferences = MemoryAssistantPreferencesRepository();
       bubble = MemoryAssistantBubbleRepository();
-      phoneControl = FakePhoneControl(supported: false);
+      phoneControl = FakePhoneControl();
     });
 
     Future<void> pump(
@@ -122,7 +122,6 @@ void main() {
       bool screenAccess = true,
       bool microphone = true,
     }) => (
-      supported: true,
       selected: selected,
       screenAccess: screenAccess,
       microphone: microphone,
@@ -226,27 +225,6 @@ void main() {
         expect(find.textContaining('Not working'), findsOneWidget);
       },
     );
-
-    testWidgets('should offer nothing to set up below Android 12', (
-      tester,
-    ) async {
-      platform.currentState = (
-        supported: false,
-        selected: false,
-        screenAccess: true,
-        microphone: false,
-        open: false,
-      );
-      await pump(tester);
-
-      expect(find.text('Default assistant'), findsOneWidget);
-      expect(find.text('Needs Android 12 or later.'), findsOneWidget);
-      expect(find.byType(TextButton), findsNothing);
-      expect(find.byType(ApolloSwitch), findsNothing);
-      expect(find.text('English (United States)'), findsNothing);
-      expect(find.text('Microphone'), findsNothing);
-      expect(find.textContaining('Apollo opens the right'), findsNothing);
-    });
 
     testWidgets(
       'should open Android settings and show the choice after returning',
@@ -594,7 +572,6 @@ void main() {
       testWidgets('should save that the bubble stays, '
           '${selected ? 'as' : 'before it is'} the assistant', (tester) async {
         platform.currentState = (
-          supported: true,
           selected: selected,
           screenAccess: true,
           microphone: true,
@@ -725,7 +702,7 @@ void main() {
           bubble: MemoryAssistantBubbleRepository(),
           live: null,
           phoneControl: (
-            platform: FakePhoneControl(supported: false),
+            platform: FakePhoneControl(),
             preferences: MemoryPhoneControlPreferencesRepository(),
           ),
         ),

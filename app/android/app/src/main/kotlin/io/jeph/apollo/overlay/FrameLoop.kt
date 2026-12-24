@@ -5,10 +5,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.View
 import android.view.animation.AnimationUtils
 import androidx.core.content.ContextCompat
@@ -23,7 +21,7 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
     private val power = requireNotNull(view.context.getSystemService(PowerManager::class.java))
     private var scheduled = false
     private var due = 0L
-    val enabled get() = power.isInteractive && animationsEnabled()
+    val enabled get() = power.isInteractive && ValueAnimator.areAnimatorsEnabled()
     val saving get() = power.isPowerSaveMode
 
     // A dimmed always-on display still counts as on for View.onScreenStateChanged.
@@ -34,11 +32,7 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
     }
 
     // Android keeps only a weak reference and calls this from a binder thread.
-    private val onScaleChange = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ValueAnimator.DurationScaleChangeListener { view.post(draw) }
-    } else {
-        null
-    }
+    private val onScaleChange = ValueAnimator.DurationScaleChangeListener { view.post(draw) }
 
     init {
         view.addOnAttachStateChangeListener(this)
@@ -57,17 +51,13 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
             changes,
             ContextCompat.RECEIVER_EXPORTED
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && onScaleChange != null) {
-            ValueAnimator.registerDurationScaleChangeListener(onScaleChange)
-        }
+        ValueAnimator.registerDurationScaleChangeListener(onScaleChange)
     }
 
     override fun onViewDetachedFromWindow(view: View) {
         stop()
         view.context.unregisterReceiver(onPhoneChange)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && onScaleChange != null) {
-            ValueAnimator.unregisterDurationScaleChangeListener(onScaleChange)
-        }
+        ValueAnimator.unregisterDurationScaleChangeListener(onScaleChange)
     }
 
     fun next(wait: Long = FRAME_MS) {
@@ -90,15 +80,5 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
         if (!scheduled) return
         view.removeCallbacks(this)
         scheduled = false
-    }
-
-    private fun animationsEnabled() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        ValueAnimator.areAnimatorsEnabled()
-    } else {
-        Settings.Global.getFloat(
-            view.context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f
-        ) != 0f
     }
 }

@@ -77,13 +77,6 @@ void main() {
     bool isOn(WidgetTester tester, String title) =>
         tester.widget<ApolloSwitch>(switchIn(title)).value;
 
-    testWidgets('should show nothing on an unsupported phone', (tester) async {
-      platform = FakePhoneControl(supported: false);
-      await pump(tester);
-
-      expect(find.byType(Text), findsNothing);
-    });
-
     testWidgets('should start off', (tester) async {
       await pump(tester);
 
@@ -325,7 +318,7 @@ void main() {
       await pump(tester);
       expect(find.text(_serviceOff), findsOneWidget);
 
-      platform.currentState = (supported: true, enabled: true);
+      platform.currentState = (enabled: true);
       tester.binding
         ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
         ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -480,12 +473,12 @@ void main() {
 
       final older = controller.refresh();
       final newer = controller.refresh();
-      newerState.complete((supported: true, enabled: true));
+      newerState.complete((enabled: true));
       await newer;
-      olderState.complete((supported: true, enabled: false));
+      olderState.complete((enabled: false));
       await older;
 
-      expect(controller.state, (supported: true, enabled: true));
+      expect(controller.state, (enabled: true));
     });
   });
 }

@@ -326,10 +326,9 @@ void main() {
 
   group('What a call needs first', () {
     void microphoneIs({required bool allowed}) {
-      final (:supported, :selected, :screenAccess, microphone: _, :open) =
+      final (:selected, :screenAccess, microphone: _, :open) =
           platform.currentState;
       platform.currentState = (
-        supported: supported,
         selected: selected,
         screenAccess: screenAccess,
         microphone: allowed,

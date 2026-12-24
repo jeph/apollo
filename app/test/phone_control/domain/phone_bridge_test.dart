@@ -42,7 +42,6 @@ void main() {
   );
 
   void androidAllowsScreen({required bool allowed}) => platform.currentState = (
-    supported: true,
     selected: true,
     screenAccess: allowed,
     microphone: true,
@@ -242,12 +241,7 @@ void main() {
       ),
       (
         name: 'the service is off',
-        arrange: () => control.currentState = (supported: true, enabled: false),
-        offered: false,
-      ),
-      (
-        name: 'the phone cannot do it',
-        arrange: () => control.currentState = (supported: false, enabled: true),
+        arrange: () => control.currentState = (enabled: false),
         offered: false,
       ),
     ]) {
@@ -264,7 +258,7 @@ void main() {
     }
 
     test('should be offered as soon as the user turns it on', () async {
-      control.currentState = (supported: true, enabled: false);
+      control.currentState = (enabled: false);
       controlPreferences.enabled = false;
       await ask('Set an alarm');
       expect(assistant.canControlPhone, isFalse);

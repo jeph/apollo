@@ -1,13 +1,11 @@
 package io.jeph.apollo.speech
 
 import android.content.Context
-import android.os.Build
 import android.os.LocaleList
 import android.speech.ModelDownloadListener
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
 import android.speech.SpeechRecognizer
-import androidx.annotation.RequiresApi
 import java.util.Locale
 
 private const val STATUS_TIMEOUT_MS = 5000L
@@ -49,35 +47,21 @@ internal class RecognitionLanguage(
     override fun status(reply: (LanguageStatus) -> Unit) {
         val tag = deviceLanguage().toLanguageTag()
         val unsupported = LanguageStatus(Recognition.UNSUPPORTED, tag)
-        when {
-            !connection.available -> reply(unsupported)
-
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ->
-                reply(LanguageStatus(Recognition.READY, tag))
-
-            else -> {
-                val replyOnce = replyWithin(STATUS_TIMEOUT_MS, schedule, unsupported, reply)
-                check(replyOnce) {
-                    connection.close()
-                    check(replyOnce) { replyOnce(unsupported) }
-                }
-            }
+        if (!connection.available) return reply(unsupported)
+        val replyOnce = replyWithin(STATUS_TIMEOUT_MS, schedule, unsupported, reply)
+        check(replyOnce) {
+            connection.close()
+            check(replyOnce) { replyOnce(unsupported) }
         }
     }
 
-    override fun download(tag: String, listener: LanguagePacks.Listener) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return listener.ended()
-        val recognizer = connection.open()
-        val intent = recognitionIntent(tag)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            recognizer.triggerModelDownload(intent)
-            listener.ended()
-        } else {
-            recognizer.triggerModelDownload(intent, context.mainExecutor, DownloadEvents(listener))
-        }
-    }
+    override fun download(tag: String, listener: LanguagePacks.Listener) =
+        connection.open().triggerModelDownload(
+            recognitionIntent(tag),
+            context.mainExecutor,
+            DownloadEvents(listener)
+        )
 
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun check(reply: (LanguageStatus) -> Unit, disconnected: () -> Unit) {
         val device = deviceLanguage()
         val tag = device.toLanguageTag()
@@ -100,7 +84,6 @@ internal class RecognitionLanguage(
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 private class DownloadEvents(private val listener: LanguagePacks.Listener) : ModelDownloadListener {
     override fun onProgress(completedPercent: Int) = listener.progress()
 

@@ -5,13 +5,11 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.media.Image
 import android.media.ImageReader
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Surface
 import android.view.WindowManager
-import androidx.annotation.RequiresApi
 import io.jeph.apollo.assistant.PictureArea
 import io.jeph.apollo.assistant.PictureSize
 import io.jeph.apollo.overlay.SAFE_AREA
@@ -32,7 +30,6 @@ internal interface OwnWindows {
 }
 
 /** Keeps the newest frame of the capture, already as small as a picture. Main thread only. */
-@RequiresApi(Build.VERSION_CODES.S)
 internal class ScreenFrames(
     context: Context,
     private val own: OwnWindows,
@@ -62,10 +59,7 @@ internal class ScreenFrames(
                 maxOf(width(), height()) == maxOf(content.width(), content.height())
         }
 
-    /** Before Android 14 the capture doesn't tell when it gets another size. */
-    private val hasTurned
-        get() = screen.bounds.width() != content.width() &&
-            (isWholeScreen || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private val hasTurned get() = isWholeScreen && screen.bounds.width() != content.width()
     private var resizedAt = -TURNED_AFTER_MS
     private val isTurning get() = SystemClock.uptimeMillis() - resizedAt < TURNED_AFTER_MS
 

@@ -49,7 +49,7 @@ final class PhoneControlSettingsController extends ChangeNotifier {
       onDone: (state) => _state = state,
       failure: 'Couldn’t check Android’s settings. Try again.',
     );
-    if (!(_state?.supported ?? false) || _isTurnedOn != null) return;
+    if (_state == null || _isTurnedOn != null) return;
     await _run(
       PhoneControlRequest.loadChoice,
       _ports.preferences.isEnabled,

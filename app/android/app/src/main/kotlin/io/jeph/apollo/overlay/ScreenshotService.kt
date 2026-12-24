@@ -16,7 +16,6 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Binder
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -42,26 +41,20 @@ class ScreenshotService : Service() {
 
     private fun enterForeground() {
         val channel = "apollo_screenshot"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = requireNotNull(getSystemService(NotificationManager::class.java))
-            manager.createNotificationChannel(
-                NotificationChannel(channel, "Screenshots", NotificationManager.IMPORTANCE_LOW)
-            )
-        }
+        val manager = requireNotNull(getSystemService(NotificationManager::class.java))
+        manager.createNotificationChannel(
+            NotificationChannel(channel, "Screenshots", NotificationManager.IMPORTANCE_LOW)
+        )
         val notification = NotificationCompat.Builder(this, channel)
             .setSmallIcon(R.drawable.ic_apollo_bubble)
             .setContentTitle("Taking a screenshot")
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                CAPTURE_NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        } else {
-            startForeground(CAPTURE_NOTIFICATION_ID, notification)
-        }
+        startForeground(
+            CAPTURE_NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        )
     }
 
     inner class Capture : Binder() {

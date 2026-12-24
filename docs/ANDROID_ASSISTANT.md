@@ -1,6 +1,6 @@
 # Apollo as the Android assistant
 
-Needs Android 12 or later. The [README](../README.md#use-apollo-as-the-android-assistant) explains how to set it up.
+The [README](../README.md#use-apollo-as-the-android-assistant) explains how to set it up.
 
 Hold the power button over any app. A small Apollo sheet opens in a new chat with the keyboard up. Type, or tap the microphone and talk. Read the answer in place or hear it, then close the sheet. Apollo's bubble stays on screen.
 
@@ -13,7 +13,7 @@ Speech runs on the phone in both directions. Hermes receives and sends text, so 
 | Step | What happens |
 | --- | --- |
 | You tap the microphone | Above the text field, Apollo says when the microphone is on and shows "Hearing you" with moving bars while you speak. Android's on-device recognizer writes the words into the text field. |
-| You stop | After 1.5 seconds of quiet the microphone turns off and the words wait, so you can fix or add something. Tap the microphone to turn it off sooner. On Android 12 the recognizer decides when you have finished. |
+| You stop | After 1.5 seconds of quiet the microphone turns off and the words wait, so you can fix or add something. Tap the microphone to turn it off sooner. |
 | You send | Tap the arrow. It also works while you talk, and your last words still make it into the message, even if you close the sheet right after. |
 | Hermes answers | The reply appears as text. If you turned on **Read replies aloud** and asked by voice, Android's text-to-speech also reads it. |
 | You interrupt | Tap the microphone. The voice stops and Apollo listens. The written reply stays. If Hermes is still working, your new message stops that work. |
@@ -103,7 +103,7 @@ Apollo refuses these. Hermes has to leave them to you.
 - **Games and apps that draw their own screen** often have no list. Hermes then has to tap by the picture, which is less exact and needs a model that can read images.
 - **Apps that hide their screen** from screenshots give no picture, and Apollo never describes them to Hermes either. So Hermes can't work in them.
 - **On Android 12 and 13**, Hermes gets no list while the assistant's sheet is open, because Apollo can't tell there whether the app hides its screen. It gets the picture, and the list comes once the sheet has closed.
-- **Fields that apps mark as sensitive** are missing from the list, so Hermes can't type there. Android 14 and later reveal them only to accessibility services declared as tools for people with disabilities, and Apollo's isn't. A picture can still show them.
+- **Fields that apps mark as sensitive** are missing from the list, so Hermes can't type there. Android reveals them only to accessibility services declared as tools for people with disabilities, and Apollo's isn't. A picture can still show them.
 - **Long pages** are cut off in the list. Hermes has to scroll.
 - **Moving content** can change before Hermes gets to tap it. Apollo then refuses the tap and sends a new list.
 
@@ -149,14 +149,13 @@ When you close the assistant, the bubble waits at the edge of the screen.
 - Drag it onto the X to hide it until the next time you open the assistant or Apollo.
 - It moves like a drop of liquid: it stretches while you drag it and wobbles when it stops. It keeps its area, so it never grows.
 
-- Android 13 and later draw the bubble with a shader. Android 12 gets a simpler one that doesn't stretch.
 - On the edge of the screen, a resting bubble stays still between sloshes, which come about every 11 seconds.
 - A resting bubble stops moving in Battery Saver. Every bubble stops when the screen is off or the phone's animations are off.
 - The assistant role allows the bubble. It needs no notification and no "Display over other apps" permission.
 
 ## Tested
 
-Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes, scripted model replies and recorded speech. Screen capture also ran on Android 16, and the locked-phone panel on Android 12. Earlier builds also ran on a physical phone.
+Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes, scripted model replies and recorded speech. Screen capture also ran on Android 16. Earlier builds also ran on a physical phone.
 
 | Area | Result |
 | --- | --- |
@@ -200,7 +199,7 @@ Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes, sc
 - Reading replies aloud on a physical phone, where the microphone can hear the speaker.
 - Real voices, accents and background noise, and whether 1.5 seconds of quiet feels right.
 - Holding the power button on Pixel, Samsung and OnePlus phones. The emulator tests sent the assistant key directly.
-- Speech, the full sheet and looking from the bubble on Android 12 to 15.
+- Speech, the full sheet and looking from the bubble on Android 14 and 15.
 - Battery use of the animated bubble.
-- Phone control on a physical phone, on Android 12 to 15, and on other makers' phones.
+- Phone control on a physical phone, on Android 14 and 15, and on other makers' phones.
 - Phone control with a real model. The tests used scripted replies.

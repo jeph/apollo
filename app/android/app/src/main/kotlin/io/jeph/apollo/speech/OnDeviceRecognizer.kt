@@ -1,12 +1,10 @@
 package io.jeph.apollo.speech
 
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import androidx.annotation.RequiresApi
 
 private const val QUIET_DB = -2f
 private const val LOUD_DB = 10f
@@ -21,7 +19,6 @@ internal fun recognitionIntent(language: String): Intent =
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun Intent.listenThroughPauses(): Intent = putExtra(
     RecognizerIntent.EXTRA_SEGMENTED_SESSION,
     RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS
@@ -39,7 +36,7 @@ internal class OnDeviceRecognizer(
     private var starting: Start? = null
 
     override fun start(listener: Recognizer.Listener) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !connection.available) {
+        if (!connection.available) {
             listener.failure(ListenFailure.UNAVAILABLE)
             return
         }
@@ -57,12 +54,12 @@ internal class OnDeviceRecognizer(
     }
 
     override fun finish() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || abandonStart()) return
+        if (abandonStart()) return
         connection.open().stopListening()
     }
 
     override fun cancel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || abandonStart()) return
+        if (abandonStart()) return
         connection.open().cancel()
     }
 
@@ -71,13 +68,10 @@ internal class OnDeviceRecognizer(
         connection.close()
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
     private fun start(tag: String, listener: Recognizer.Listener) {
-        val intent = recognitionIntent(tag)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) intent.listenThroughPauses()
         val recognizer = connection.open()
         recognizer.setRecognitionListener(Callbacks(listener, connection))
-        recognizer.startListening(intent)
+        recognizer.startListening(recognitionIntent(tag).listenThroughPauses())
     }
 
     private fun abandonStart(): Boolean {

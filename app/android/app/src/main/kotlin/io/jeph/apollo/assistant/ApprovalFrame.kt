@@ -1,7 +1,6 @@
 package io.jeph.apollo.assistant
 
 import android.content.Context
-import android.os.Build
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewGroup
@@ -11,12 +10,8 @@ private const val PAUSE_MS = 1_000L
 internal const val RESTING_ALPHA = 0.45f
 private const val WAKE_MS = 150L
 
-private val COVERED = MotionEvent.FLAG_WINDOW_IS_OBSCURED or
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED
-    } else {
-        0
-    }
+private const val COVERED =
+    MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED
 
 /** Lets only touches through that the user can have meant for what it shows. */
 internal class ApprovalFrame(context: Context) : FrameLayout(context) {

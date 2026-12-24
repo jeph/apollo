@@ -261,8 +261,6 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     return null;
   }, failure: 'Couldn’t save this setting. Try again.');
 
-  bool get _supported => _state?.supported ?? true;
-
   bool get _screenNeedsAccess =>
       (_preferences?.screenAccess ?? false) && !(_state?.screenAccess ?? true);
 
@@ -286,32 +284,29 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
           ApolloGroupedCard(
             rows: [
               _assistantRow(),
-              if (_supported) ...[
-                if (widget.ports.live case final live?) _liveRow(live),
-                _bubbleRow(),
-                _screenRow(),
-                _speechRow(),
-                if (_state case AssistantState(microphone: false))
-                  _microphoneRow(),
-                _sendWhenQuietRow(),
-                _readAloudRow(),
-                if (_preferences?.readAloud ?? false) _voiceRow(),
-              ],
+              if (widget.ports.live case final live?) _liveRow(live),
+              _bubbleRow(),
+              _screenRow(),
+              _speechRow(),
+              if (_state case AssistantState(microphone: false))
+                _microphoneRow(),
+              _sendWhenQuietRow(),
+              _readAloudRow(),
+              if (_preferences?.readAloud ?? false) _voiceRow(),
             ],
           ),
-          if (_supported)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
-              child: Text(
-                'Android doesn’t let apps ask for this role. Apollo opens the '
-                'right settings page and you pick it there.',
-                textAlign: TextAlign.center,
-                style: ApolloTypography.caption(context.apolloColors)
-                    .copyWith(color: context.apolloColors.ink2),
-              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+            child: Text(
+              'Android doesn’t let apps ask for this role. Apollo opens the '
+              'right settings page and you pick it there.',
+              textAlign: TextAlign.center,
+              style: ApolloTypography.caption(context.apolloColors)
+                  .copyWith(color: context.apolloColors.ink2),
             ),
+          ),
           if (_preferences case final preferences?
-              when _supported && (_state?.selected ?? false))
+              when _state?.selected ?? false)
             PhoneControlSection(
               ports: widget.ports.phoneControl,
               seesScreen: preferences.screenAccess,
@@ -328,14 +323,12 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     return ApolloSettingRow(
       icon: Icons.chat_bubble_outline_rounded,
       title: 'Default assistant',
-      description: _supported
-          ? 'Hold the power button to ask Apollo'
-          : 'Needs Android 12 or later.',
+      description: 'Hold the power button to ask Apollo',
       error: loadError ?? (selected ? null : _errors[_Request.openSettings]),
       value: selected ? 'On' : null,
       action: loadError != null
           ? (label: 'Try again', onPressed: _refresh)
-          : _state != null && _supported && !selected
+          : _state != null && !selected
           ? (label: 'Open settings', onPressed: _openSettings)
           : null,
     );

@@ -26,7 +26,6 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   final List<AssistantRender> renders = [];
   final List<double> loudness = [];
   AssistantState currentState = (
-    supported: true,
     selected: true,
     screenAccess: true,
     microphone: true,

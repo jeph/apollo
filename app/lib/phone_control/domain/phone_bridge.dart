@@ -197,7 +197,7 @@ final class PhoneBridge {
     try {
       if (!await _preferences.isEnabled()) return false;
       final state = await _control.state().timeout(maxPhoneReadTime);
-      return state.supported && state.enabled;
+      return state.enabled;
     } on Exception {
       return false;
     }

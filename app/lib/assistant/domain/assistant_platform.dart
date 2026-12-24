@@ -7,7 +7,6 @@ import 'package:meta/meta.dart';
 enum AssistantMood { resting, listening, working, speaking }
 
 typedef AssistantState = ({
-  bool supported,
   bool selected,
   bool screenAccess,
   bool microphone,

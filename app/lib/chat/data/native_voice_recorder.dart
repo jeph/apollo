@@ -13,7 +13,6 @@ final class NativeVoiceRecorder implements VoiceRecorder {
     required this.temporaryDirectory,
     required this.createRecorder,
     required this.pausePlayback,
-    required this.managesBluetooth,
     this.onMicrophoneUse,
   });
 
@@ -23,10 +22,6 @@ final class NativeVoiceRecorder implements VoiceRecorder {
   final AudioRecorder Function() createRecorder;
   final Future<void> Function() pausePlayback;
 
-  /// Whether Android should switch to the microphone of a Bluetooth headset.
-  /// Before Android 12 it never did, because the app lacked a permission that
-  /// Live now brings.
-  final Future<bool> Function() managesBluetooth;
   final Future<void> Function(bool)? onMicrophoneUse;
 
   @override
@@ -52,13 +47,7 @@ final class NativeVoiceRecorder implements VoiceRecorder {
       final name = voiceMemoName(clock.now());
       final file = File.fromUri(folder.uri.resolve(name));
       await recorder.start(
-        RecordConfig(
-          bitRate: 64000,
-          numChannels: 1,
-          androidConfig: AndroidRecordConfig(
-            manageBluetooth: await managesBluetooth(),
-          ),
-        ),
+        const RecordConfig(bitRate: 64000, numChannels: 1),
         path: file.path,
       );
       started = true;

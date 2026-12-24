@@ -7,13 +7,11 @@ internal enum class GestureTarget { UNLOCK, APP, SHEET }
 internal data class PhoneLock(
     val deviceLocked: Boolean,
     val keyguardShown: Boolean,
-    val secure: Boolean,
-    val coveredBySheet: Boolean
+    val secure: Boolean
 ) {
     // Over a swipe-only lock screen the sheet would show chats before the swipe.
-    // Under any lock screen it would listen without being seen.
     private val blocksSheet
-        get() = deviceLocked || (keyguardShown && (!secure || !coveredBySheet))
+        get() = deviceLocked || (keyguardShown && !secure)
 
     fun gestureTarget(inApp: Boolean) = when {
         blocksSheet -> GestureTarget.UNLOCK
@@ -28,4 +26,4 @@ internal data class PhoneLock(
 }
 
 internal val KeyguardManager.phoneLock
-    get() = PhoneLock(isDeviceLocked, isKeyguardLocked, isDeviceSecure, sessionCoversLockScreen)
+    get() = PhoneLock(isDeviceLocked, isKeyguardLocked, isDeviceSecure)

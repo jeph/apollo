@@ -9,7 +9,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import android.os.Build
 import java.util.concurrent.TimeUnit
 
 private const val CHECK = 8041
@@ -35,23 +34,18 @@ internal class UpdateSchedule(context: Context) {
         if (!checks || !download) {
             scheduler.cancel(DOWNLOAD)
         } else if (scheduler.getPendingJob(DOWNLOAD) == null) {
-            val job = JobInfo.Builder(DOWNLOAD, component).setPersisted(true)
-            requireWifi(job)
-            scheduler.schedule(job.build())
-        }
-    }
-
-    private fun requireWifi(job: JobInfo.Builder) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            job.setRequiredNetwork(
-                NetworkRequest.Builder()
-                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            scheduler.schedule(
+                JobInfo.Builder(DOWNLOAD, component)
+                    .setRequiredNetwork(
+                        NetworkRequest.Builder()
+                            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                            .build()
+                    )
+                    .setPersisted(true)
                     .build()
             )
-        } else {
-            job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
         }
     }
 

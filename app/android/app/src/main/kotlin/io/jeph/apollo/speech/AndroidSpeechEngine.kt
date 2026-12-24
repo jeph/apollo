@@ -3,7 +3,6 @@ package io.jeph.apollo.speech
 import android.content.Context
 import android.media.AudioAttributes
 import android.net.ConnectivityManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -26,13 +25,7 @@ internal class AndroidSpeechEngine(context: Context, private val worker: Executo
     VoiceCatalog {
     private val main = Handler(Looper.getMainLooper())
     private val attributes = AudioAttributes.Builder()
-        .setUsage(
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
-            } else {
-                AudioAttributes.USAGE_ASSISTANT
-            }
-        )
+        .setUsage(AudioAttributes.USAGE_ASSISTANT)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
     private val focus = SpeechFocus(context, attributes) {

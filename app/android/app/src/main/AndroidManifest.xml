@@ -1,9 +1,7 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -17,7 +15,6 @@
         android:name="${apolloApplication}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
-        android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="false">
         <activity
@@ -94,16 +91,13 @@
         <activity
             android:name=".assistant.UnlockActivity"
             android:launchMode="singleTop"
-            android:enabled="@bool/assistant_supported"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@style/AssistantTheme"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
-            tools:targetApi="31" />
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
         <service
             android:name=".assistant.AssistantService"
-            android:enabled="@bool/assistant_supported"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <intent-filter>
@@ -115,13 +109,10 @@
         </service>
         <service
             android:name=".assistant.AssistantSessionService"
-            android:enabled="@bool/assistant_supported"
             android:exported="true"
-            android:permission="android.permission.BIND_VOICE_INTERACTION"
-            tools:targetApi="31" />
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
         <service
             android:name=".assistant.AssistantRecognitionService"
-            android:enabled="@bool/assistant_supported"
             android:exported="true"
             android:permission="android.permission.RECORD_AUDIO">
             <intent-filter>
@@ -130,13 +121,10 @@
         </service>
         <service
             android:name=".live.LiveService"
-            android:enabled="@bool/assistant_supported"
             android:exported="false"
-            android:foregroundServiceType="microphone"
-            tools:targetApi="31" />
+            android:foregroundServiceType="microphone" />
         <activity
             android:name=".live.screen.ScreenConsentActivity"
-            android:enabled="@bool/assistant_supported"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""
@@ -144,17 +132,13 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
         <service
             android:name=".live.screen.ScreenShareService"
-            android:enabled="@bool/assistant_supported"
             android:exported="false"
-            android:foregroundServiceType="mediaProjection"
-            tools:targetApi="31" />
+            android:foregroundServiceType="mediaProjection" />
         <service
             android:name=".control.ApolloAccessibilityService"
-            android:enabled="@bool/assistant_supported"
             android:exported="true"
             android:label="@string/phone_control_service"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            tools:targetApi="31">
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>

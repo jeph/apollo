@@ -3,7 +3,6 @@ package io.jeph.apollo.updates
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -31,8 +30,7 @@ private class UpdateChannel(
     private val channel: MethodChannel
 ) : UpdateHost {
     private var opening = false
-    private val allowed get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-        activity.packageManager.canRequestPackageInstalls()
+    private val allowed get() = activity.packageManager.canRequestPackageInstalls()
 
     init {
         channel.setMethodCallHandler(::handle)
@@ -82,7 +80,6 @@ private class UpdateChannel(
     }
 
     private fun requestPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val packageUri = "package:${activity.packageName}".toUri()
         open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri))
     }

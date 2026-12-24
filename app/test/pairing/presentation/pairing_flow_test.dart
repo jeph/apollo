@@ -65,7 +65,7 @@ Widget _buildApp({
             bubble: bubble,
             live: null,
             phoneControl: (
-              platform: FakePhoneControl(supported: false),
+              platform: FakePhoneControl(),
               preferences: MemoryPhoneControlPreferencesRepository(),
             ),
           ),
@@ -194,7 +194,7 @@ void main() {
         preferences: MemoryAssistantPreferencesRepository(),
         isPaired: () => pairing.state is PairingReady,
         shelf: await ChatShelf.load(removed),
-        phoneControl: FakePhoneControl(supported: false),
+        phoneControl: FakePhoneControl(),
         phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
       );
       addTearDown(assistant.dispose);

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     android:accessibilityEventTypes="typeWindowsChanged|typeWindowStateChanged|typeWindowContentChanged|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagInputMethodEditor"
@@ -9,5 +8,4 @@
     android:canTakeScreenshot="true"
     android:description="@string/phone_control_description"
     android:notificationTimeout="50"
-    android:summary="@string/phone_control_summary"
-    tools:targetApi="33" />
+    android:summary="@string/phone_control_summary" />

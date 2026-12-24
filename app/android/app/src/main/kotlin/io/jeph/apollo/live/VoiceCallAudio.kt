@@ -6,11 +6,8 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.os.Build
-import androidx.annotation.RequiresApi
 
 // Android would choose the earpiece, but nobody holds the phone to their ear for Live.
-@RequiresApi(Build.VERSION_CODES.S)
 private val DEVICES_BY_PREFERENCE = listOf(
     AudioDeviceInfo.TYPE_BLE_HEADSET,
     AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
@@ -21,7 +18,6 @@ private val DEVICES_BY_PREFERENCE = listOf(
     AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
 )
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class VoiceCallAudio(context: Context) : CallAudio {
     private val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -71,7 +67,6 @@ internal class VoiceCallAudio(context: Context) : CallAudio {
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 private class CommunicationDevices(private val audio: AudioManager) : CallDevices {
     private var callback: AudioDeviceCallback? = null
     override val available get() =

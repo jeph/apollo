@@ -11,7 +11,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -114,27 +113,20 @@ class BubbleService : Service() {
         if (foreground) return true
         val notification = notification()
         foreground = tryForegroundStart {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
         }
         return foreground
     }
 
     private fun notification(): Notification {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel =
-                NotificationChannel(CHANNEL_ID, "Bubbles", NotificationManager.IMPORTANCE_LOW)
-            channel.setShowBadge(false)
-            requireNotNull(getSystemService(NotificationManager::class.java))
-                .createNotificationChannel(channel)
-        }
+        val channel = NotificationChannel(CHANNEL_ID, "Bubbles", NotificationManager.IMPORTANCE_LOW)
+        channel.setShowBadge(false)
+        requireNotNull(getSystemService(NotificationManager::class.java))
+            .createNotificationChannel(channel)
         val launcher = Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         val openApp = PendingIntent.getActivity(this, 0, launcher, PendingIntent.FLAG_IMMUTABLE)
@@ -163,11 +155,7 @@ class BubbleService : Service() {
                 return
             }
             val intent = Intent(context, BubbleService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                tryForegroundStart { context.startForegroundService(intent) }
-            } else {
-                context.startService(intent)
-            }
+            tryForegroundStart { context.startForegroundService(intent) }
         }
 
         fun stop(context: Context) {
@@ -178,12 +166,7 @@ class BubbleService : Service() {
             try {
                 start()
                 return true
-            } catch (error: IllegalStateException) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                    error !is ForegroundServiceStartNotAllowedException
-                ) {
-                    throw error
-                }
+            } catch (error: ForegroundServiceStartNotAllowedException) {
                 Log.w(TAG, "Android restricted the background start of bubbles", error)
                 return false
             }

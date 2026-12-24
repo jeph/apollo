@@ -6,8 +6,7 @@ import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
 typedef PerformedAction = ({PhoneAction action, String task});
 
 final class FakePhoneControl implements PhoneControlPlatform {
-  new({bool supported = true, bool enabled = false})
-    : currentState = (supported: supported, enabled: enabled);
+  new({bool enabled = false}) : currentState = (enabled: enabled);
 
   final _changes = StreamController<void>.broadcast(sync: true);
   PhoneControlState currentState;
@@ -39,7 +38,7 @@ final class FakePhoneControl implements PhoneControlPlatform {
   Completer<ScreenDescription?>? pendingDescription;
 
   void change({required bool enabled}) {
-    currentState = (supported: true, enabled: enabled);
+    currentState = (enabled: enabled);
     _changes.add(null);
   }
 

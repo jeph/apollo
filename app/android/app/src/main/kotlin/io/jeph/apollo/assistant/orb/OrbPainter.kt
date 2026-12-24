@@ -4,14 +4,9 @@ import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RuntimeShader
-import android.os.Build
-import androidx.annotation.RequiresApi
 import io.jeph.apollo.R
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-internal class ShaderOrbPainter(resources: Resources) : OrbPainter {
-    override val animated = true
-
+internal class OrbPainter(resources: Resources) {
     private val shader = RuntimeShader(
         resources.openRawResource(R.raw.assistant_orb).bufferedReader().use { it.readText() }
     ).apply {
@@ -19,7 +14,7 @@ internal class ShaderOrbPainter(resources: Resources) : OrbPainter {
     }
     private val paint = Paint().also { it.shader = shader }
 
-    override fun draw(canvas: Canvas, side: Float, motion: OrbMotion) {
+    fun draw(canvas: Canvas, side: Float, motion: OrbMotion) {
         shader.setFloatUniform("side", side)
         shader.setFloatUniform("time", motion.time)
         shader.setFloatUniform("flow", motion.flow)

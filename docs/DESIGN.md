@@ -697,7 +697,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 ### Assistant
 
-- Android 12 and later. Apollo can be the default assistant. It opens in a small sheet over any app, with the text field ready, its open chats in a row above it, voice in both directions and a floating bubble of its own.
+- Apollo can be the default assistant. It opens in a small sheet over any app, with the text field ready, its open chats in a row above it, voice in both directions and a floating bubble of its own.
 - Hermes can look at the screen with the `look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or its bubble floating.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
 
@@ -784,7 +784,7 @@ Hermes can operate other Android apps while it works on a question asked in the 
 
 - Google Play [forbids using it to plan and carry out actions autonomously](https://support.google.com/googleplay/android-developer/answer/10964491?hl=en), except in verified accessibility tools (read 2026-12-24). Apollo is distributed outside Google Play. A Play version would have to leave phone control out.
 - Apollo doesn't declare itself an accessibility tool with `isAccessibilityTool`. It isn't made to assist people with disabilities, and nothing it does needs the declaration. Play Protect [can warn about apps](https://developers.google.com/android/play-protect/warning-dev-guidance) that declare it wrongly, also outside Google Play (read 2026-12-24).
-- So views that an app [marks as sensitive](https://developer.android.com/reference/android/R.attr#accessibilityDataSensitive) are missing from the list on Android 14 and later, and [Advanced Protection on Android 17](https://blog.google/security/android-advanced-protection-updates) blocks the service.
+- So views that an app [marks as sensitive](https://developer.android.com/reference/android/R.attr#accessibilityDataSensitive) are missing from the list, and [Advanced Protection on Android 17](https://blog.google/security/android-advanced-protection-updates) blocks the service.
 
 **Not chosen: AppFunctions.** Android apps can offer functions for assistants to call, which would be more reliable than tapping. Calling another app's functions needs the [privileged `EXECUTE_APP_FUNCTIONS` permission](https://developer.android.com/ai/appfunctions), which is open only to authorized system assistants (read 2026-12-24). Apollo can't get it, and only apps that offer functions could be used.
 

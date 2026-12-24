@@ -114,7 +114,7 @@ final class PhoneControlFailure implements Exception {
 }
 
 /// `enabled` is whether the user turned on Apollo's accessibility service.
-typedef PhoneControlState = ({bool supported, bool enabled});
+typedef PhoneControlState = ({bool enabled});
 
 abstract interface class PhoneControlPlatform {
   /// Fires when the user turned the accessibility service on or off.

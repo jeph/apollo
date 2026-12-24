@@ -54,7 +54,7 @@ void main() {
     platform = FakeAssistantPlatform();
     speech = FakeSpeechInput();
     edge = MemoryAssistantBubbleRepository();
-    phoneControl = FakePhoneControl(supported: false);
+    phoneControl = FakePhoneControl();
     bubbles = BubbleController(const AndroidBubbles(channel));
     await bubbles.initialize();
     assistant = AssistantController(
@@ -110,7 +110,7 @@ void main() {
             bubble: edge,
             live: null,
             phoneControl: (
-              platform: FakePhoneControl(supported: false),
+              platform: FakePhoneControl(),
               preferences: MemoryPhoneControlPreferencesRepository(),
             ),
           ),
@@ -455,13 +455,8 @@ void main() {
     testWidgets('should show the screen once Android allows it on return', (
       tester,
     ) async {
-      AssistantState access({required bool allowed}) => (
-        supported: true,
-        selected: true,
-        screenAccess: allowed,
-        microphone: true,
-        open: true,
-      );
+      AssistantState access({required bool allowed}) =>
+          (selected: true, screenAccess: allowed, microphone: true, open: true);
       platform.currentState = access(allowed: false);
       await launch(tester);
       await askInTrip(tester);

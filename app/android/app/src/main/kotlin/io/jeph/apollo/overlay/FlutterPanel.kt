@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.text.InputType
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
@@ -26,7 +25,6 @@ internal class FlutterPanel(
     private val app: ApolloApplication,
     val engine: FlutterEngine,
     context: Context,
-    requestStorage: (MethodChannel.Result) -> Unit,
     private val opensWithKeyboard: Boolean = false,
     private val dismiss: () -> Unit
 ) {
@@ -50,8 +48,7 @@ internal class FlutterPanel(
     private val clipboard by lazy {
         requireNotNull(context.getSystemService(ClipboardManager::class.java))
     }
-    private val attachments =
-        app.attachments.attach(engine.dartExecutor.binaryMessenger, requestStorage)
+    private val attachments = app.attachments.attach(engine.dartExecutor.binaryMessenger)
 
     init {
         surface.isScrollContainer = true
@@ -126,7 +123,7 @@ internal class FlutterPanel(
 
 // Android would tint the whole window grey after a key press.
 internal fun View.hideFocusHighlight() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
+    defaultFocusHighlightEnabled = false
 }
 
 internal fun Context.openLink(uri: Uri): Boolean = try {
@@ -137,9 +134,5 @@ internal fun Context.openLink(uri: Uri): Boolean = try {
 }
 
 internal fun LayoutParams.coverCutout() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-    }
+    layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
 }

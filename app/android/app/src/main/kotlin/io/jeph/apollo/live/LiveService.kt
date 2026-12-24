@@ -7,15 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.os.Build
 import android.os.IBinder
-import androidx.annotation.RequiresApi
 import io.jeph.apollo.overlay.ApolloApplication
 
 private const val NOTIFICATION_ID = 0x4C495645
 private const val HANG_UP = "io.jeph.apollo.live.HANG_UP"
 
-@RequiresApi(Build.VERSION_CODES.S)
 class LiveService : Service() {
     private val microphone get() = (application as ApolloApplication).live.microphone
 
@@ -23,16 +20,16 @@ class LiveService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == HANG_UP) {
-            microphone?.hangUp()
+            microphone.hangUp()
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (microphone?.serviceStarted(enterForeground()) != true) stopSelf(startId)
+        if (!microphone.serviceStarted(enterForeground())) stopSelf(startId)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        microphone?.hangUp()
+        microphone.hangUp()
         super.onDestroy()
     }
 
@@ -59,7 +56,6 @@ class LiveService : Service() {
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class ForegroundMicrophone(private val context: Context) : MicrophoneService {
     private val intent = Intent(context, LiveService::class.java)
 

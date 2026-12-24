@@ -4,7 +4,6 @@ import android.content.Context
 import android.view.animation.DecelerateInterpolator
 import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.jeph.apollo.assistant.orb.OrbTile
-import io.jeph.apollo.attachments.failed
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.FlutterPanel
 import io.jeph.apollo.overlay.OverlayHost
@@ -27,7 +26,6 @@ internal class SheetCard(
             app,
             app.engine(),
             context,
-            requestStorage = { it.failed() },
             opensWithKeyboard = true,
             dismiss
         )

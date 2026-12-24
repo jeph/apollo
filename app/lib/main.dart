@@ -341,8 +341,6 @@ Future<void> main() async {
     clock: const SystemChatClock(),
     temporaryDirectory: voiceDirectory,
     createRecorder: AudioRecorder.new,
-    managesBluetooth: () async =>
-        platform != null && (await platform.state()).supported,
     onMicrophoneUse: onMicrophoneUse,
   );
 

@@ -29,7 +29,7 @@ void main() {
     late Completer<void> answered;
 
     Object? android(MethodCall call) => switch (call.method) {
-      'state' => {'supported': true, 'enabled': true},
+      'state' => {'enabled': true},
       'perform' => _record(performed, call.arguments, onPerform),
       'describe' => {'app': 'Clock', 'elements': '[1] button "Add alarm"'},
       _ => null,

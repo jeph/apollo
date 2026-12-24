@@ -3,7 +3,6 @@ package io.jeph.apollo.assistant
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.os.Build
 import android.service.voice.VoiceInteractionSession
 import android.view.Window
 import android.view.WindowManager.LayoutParams
@@ -147,7 +146,7 @@ internal class AssistantSheet(
             app.refreshBubbles()
         }
         val bubble = assistant.bubble.window
-        if (bubble != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (bubble != null) {
             // The bubble's soft edge would flash if both windows drew it, even for one frame.
             container.changeWith(bubble, change = {
                 showBubble()

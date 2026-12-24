@@ -10,19 +10,16 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import io.jeph.apollo.overlay.overlayContext
 
 private const val TAG = "ProjectedScreen"
 
 /** Captures the screen or the one app the user chose. Main thread only. */
-@RequiresApi(Build.VERSION_CODES.S)
 internal class ProjectedScreen(app: Context, private val own: OwnWindows) : ScreenCapture<Intent> {
     private val context by lazy { app.overlayContext() }
     private var projected: Projected? = null
@@ -56,7 +53,6 @@ internal class ProjectedScreen(app: Context, private val own: OwnWindows) : Scre
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 private class Projected(
     private val context: Context,
     private val projection: MediaProjection,

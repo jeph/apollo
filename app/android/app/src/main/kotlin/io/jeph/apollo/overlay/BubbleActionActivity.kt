@@ -11,11 +11,9 @@ import androidx.fragment.app.FragmentActivity
 import io.flutter.embedding.android.ExclusiveAppComponent
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import io.jeph.apollo.attachments.StoragePermission
 
 internal const val MICROPHONE = "microphone"
 internal const val SCREENSHOT = "screenshot"
-internal const val STORAGE = "storage"
 internal const val FILE_PICKER = "filePicker"
 internal const val BUBBLE_ACTION_TIMEOUT_MS = 5_000L
 
@@ -25,7 +23,7 @@ internal class BubbleAction(
     val engine: FlutterEngine,
     private val finished: () -> Unit
 ) {
-    val usesFlutter get() = method != SCREENSHOT && method != STORAGE
+    val usesFlutter get() = method != SCREENSHOT
     private var activity: BubbleActionActivity? = null
     private var closed = false
     private val timeout = Runnable { close() }
@@ -61,7 +59,7 @@ internal class BubbleAction(
                 response.error(code, message, details)
             }
         }
-        if (method == STORAGE) host.storage.request(callback) else host.screenshot.request(callback)
+        host.screenshot.request(callback)
     }
 
     fun close() {
@@ -72,10 +70,10 @@ internal class BubbleAction(
         activity = null
         if (host != null) {
             host.detachFromFlutterEngine()
-            when (method) {
-                STORAGE -> host.storage.cancel()
-                SCREENSHOT -> host.screenshot.cancel()
-                else -> engine.activityControlSurface.detachFromActivity()
+            if (usesFlutter) {
+                engine.activityControlSurface.detachFromActivity()
+            } else {
+                host.screenshot.cancel()
             }
         }
         reply?.error("unavailable", "Android could not open the requested action", null)
@@ -88,7 +86,6 @@ class BubbleActionActivity :
     FragmentActivity(),
     ExclusiveAppComponent<Activity> {
     internal val screenshot = ScreenshotRequest(this)
-    internal val storage = StoragePermission(this)
     private var action: BubbleAction? = null
     private var attached = false
     private val recording get() = intent.getBooleanExtra("recording", false)

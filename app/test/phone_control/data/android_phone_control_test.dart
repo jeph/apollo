@@ -252,9 +252,9 @@ void main() {
     });
 
     test('should return the state Android reports', () async {
-      answer(() => {'supported': true, 'enabled': true});
+      answer(() => {'enabled': true});
 
-      expect(await control.state(), (supported: true, enabled: true));
+      expect(await control.state(), (enabled: true));
       expect(calls, [isMethodCall('state', arguments: null)]);
     });
 
@@ -267,9 +267,15 @@ void main() {
       );
     });
 
-    test('should be unsupported where the channel is missing', () async {
-      expect(await control.state(), (supported: false, enabled: false));
-    });
+    test(
+      'should fail to tell the state where the channel is missing',
+      () async {
+        await expectLater(
+          control.state(),
+          throwsFailure(PhoneControlError.failed),
+        );
+      },
+    );
 
     test('should fail an action where the channel is missing', () async {
       await expectLater(goBack(), throwsFailure(PhoneControlError.failed));
