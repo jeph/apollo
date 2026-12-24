@@ -128,6 +128,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required String text,
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
+    bool canShowScreen = false,
     bool resumeUpload = false,
   }) {
     return _runSessionCall((session) async {
@@ -139,6 +140,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           text: text,
           inboxCardId: inboxCardId,
           attachments: attachments,
+          canShowScreen: canShowScreen,
           resumeUpload: resumeUpload,
         );
       } on NotFoundRpcException catch (error) {

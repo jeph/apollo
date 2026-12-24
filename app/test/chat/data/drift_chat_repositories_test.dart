@@ -583,6 +583,7 @@ void main() {
         clientMessageId: 'out-1',
         conversationId: 'conv-a',
         text: 'First message',
+        canShowScreen: true,
         createdAt: _utc(10),
         updatedAt: _utc(10),
       );
@@ -596,10 +597,7 @@ void main() {
       await outbox.enqueue(second);
       await outbox.enqueue(first);
 
-      expect(
-        (await outbox.listPending()).map((m) => m.clientMessageId),
-        equals(['out-1', 'out-2']),
-      );
+      expect(await outbox.listPending(), [first, second]);
 
       await outbox.markSending('out-1', updatedAt: _utc(30));
       await outbox.markSending('out-2', updatedAt: _utc(31));

@@ -439,6 +439,31 @@ class TestHermesPlatformAdapter:
 
         assert adapter.handlers_wired is True
 
+    def test_should_remember_which_messages_came_from_the_phone_assistant(self) -> None:
+        adapter, _, _, _ = _create_test_adapter()
+
+        async def _exercise() -> None:
+            await adapter.connect()
+            adapter.set_message_handler(object())
+            sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+            for message_id, can_show_screen in (("phone", True), ("desktop", False)):
+                await adapter.dispatch_message(
+                    chat_domain.InboundChatMessage(
+                        "conv-1",
+                        message_id,
+                        "What is this?",
+                        sender,
+                        can_show_screen=can_show_screen,
+                    )
+                )
+
+        asyncio.run(_exercise())
+
+        assert [
+            adapter.can_show_screen(message_id)
+            for message_id in ("phone", "desktop", "unknown")
+        ] == [True, False, None]
+
     def test_should_dispatch_commands_and_emit_turn_and_reply_events(self) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
 

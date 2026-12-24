@@ -298,6 +298,9 @@ class SendParams(ApolloWireModel):
         default=None, exclude_if=lambda value: value is None
     )
     attachments: _OmitEmptyList[UploadWire] = pydantic.Field(max_length=media.MAX_COUNT)
+    can_show_screen: bool = pydantic.Field(
+        default=False, exclude_if=lambda value: not value
+    )
 
 
 class SendResult(ApolloWireModel):
@@ -890,6 +893,7 @@ def send_params_to_domain(
             )
             for item, payload in zip(params.attachments, data, strict=True)
         ),
+        can_show_screen=params.can_show_screen,
     )
 
 

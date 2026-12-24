@@ -1964,6 +1964,21 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
   );
+  static const VerificationMeta _canShowScreenMeta = const VerificationMeta(
+    'canShowScreen',
+  );
+  @override
+  late final GeneratedColumn<bool> canShowScreen = GeneratedColumn<bool>(
+    'can_show_screen',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("can_show_screen" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _contentMeta = const VerificationMeta(
     'content',
   );
@@ -2049,6 +2064,7 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     clientMessageId,
     conversationId,
     inboxCardId,
+    canShowScreen,
     content,
     hasAttachments,
     status,
@@ -2097,6 +2113,15 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         inboxCardId.isAcceptableOrUnknown(
           data['inbox_card_id']!,
           _inboxCardIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('can_show_screen')) {
+      context.handle(
+        _canShowScreenMeta,
+        canShowScreen.isAcceptableOrUnknown(
+          data['can_show_screen']!,
+          _canShowScreenMeta,
         ),
       );
     }
@@ -2186,6 +2211,10 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         DriftSqlType.int,
         data['${effectivePrefix}inbox_card_id'],
       ),
+      canShowScreen: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}can_show_screen'],
+      )!,
       content: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}content'],
@@ -2228,6 +2257,7 @@ class OutboxMessageRow extends DataClass
   final String clientMessageId;
   final String conversationId;
   final int? inboxCardId;
+  final bool canShowScreen;
   final String content;
   final bool hasAttachments;
   final String status;
@@ -2239,6 +2269,7 @@ class OutboxMessageRow extends DataClass
     required this.clientMessageId,
     required this.conversationId,
     this.inboxCardId,
+    required this.canShowScreen,
     required this.content,
     required this.hasAttachments,
     required this.status,
@@ -2255,6 +2286,7 @@ class OutboxMessageRow extends DataClass
     if (!nullToAbsent || inboxCardId != null) {
       map['inbox_card_id'] = Variable<int>(inboxCardId);
     }
+    map['can_show_screen'] = Variable<bool>(canShowScreen);
     map['content'] = Variable<String>(content);
     map['has_attachments'] = Variable<bool>(hasAttachments);
     map['status'] = Variable<String>(status);
@@ -2274,6 +2306,7 @@ class OutboxMessageRow extends DataClass
       inboxCardId: inboxCardId == null && nullToAbsent
           ? const Value.absent()
           : Value(inboxCardId),
+      canShowScreen: Value(canShowScreen),
       content: Value(content),
       hasAttachments: Value(hasAttachments),
       status: Value(status),
@@ -2295,6 +2328,7 @@ class OutboxMessageRow extends DataClass
       clientMessageId: serializer.fromJson<String>(json['clientMessageId']),
       conversationId: serializer.fromJson<String>(json['conversationId']),
       inboxCardId: serializer.fromJson<int?>(json['inboxCardId']),
+      canShowScreen: serializer.fromJson<bool>(json['canShowScreen']),
       content: serializer.fromJson<String>(json['content']),
       hasAttachments: serializer.fromJson<bool>(json['hasAttachments']),
       status: serializer.fromJson<String>(json['status']),
@@ -2311,6 +2345,7 @@ class OutboxMessageRow extends DataClass
       'clientMessageId': serializer.toJson<String>(clientMessageId),
       'conversationId': serializer.toJson<String>(conversationId),
       'inboxCardId': serializer.toJson<int?>(inboxCardId),
+      'canShowScreen': serializer.toJson<bool>(canShowScreen),
       'content': serializer.toJson<String>(content),
       'hasAttachments': serializer.toJson<bool>(hasAttachments),
       'status': serializer.toJson<String>(status),
@@ -2325,6 +2360,7 @@ class OutboxMessageRow extends DataClass
     String? clientMessageId,
     String? conversationId,
     Value<int?> inboxCardId = const Value.absent(),
+    bool? canShowScreen,
     String? content,
     bool? hasAttachments,
     String? status,
@@ -2336,6 +2372,7 @@ class OutboxMessageRow extends DataClass
     clientMessageId: clientMessageId ?? this.clientMessageId,
     conversationId: conversationId ?? this.conversationId,
     inboxCardId: inboxCardId.present ? inboxCardId.value : this.inboxCardId,
+    canShowScreen: canShowScreen ?? this.canShowScreen,
     content: content ?? this.content,
     hasAttachments: hasAttachments ?? this.hasAttachments,
     status: status ?? this.status,
@@ -2355,6 +2392,9 @@ class OutboxMessageRow extends DataClass
       inboxCardId: data.inboxCardId.present
           ? data.inboxCardId.value
           : this.inboxCardId,
+      canShowScreen: data.canShowScreen.present
+          ? data.canShowScreen.value
+          : this.canShowScreen,
       content: data.content.present ? data.content.value : this.content,
       hasAttachments: data.hasAttachments.present
           ? data.hasAttachments.value
@@ -2381,6 +2421,7 @@ class OutboxMessageRow extends DataClass
           ..write('clientMessageId: $clientMessageId, ')
           ..write('conversationId: $conversationId, ')
           ..write('inboxCardId: $inboxCardId, ')
+          ..write('canShowScreen: $canShowScreen, ')
           ..write('content: $content, ')
           ..write('hasAttachments: $hasAttachments, ')
           ..write('status: $status, ')
@@ -2397,6 +2438,7 @@ class OutboxMessageRow extends DataClass
     clientMessageId,
     conversationId,
     inboxCardId,
+    canShowScreen,
     content,
     hasAttachments,
     status,
@@ -2412,6 +2454,7 @@ class OutboxMessageRow extends DataClass
           other.clientMessageId == this.clientMessageId &&
           other.conversationId == this.conversationId &&
           other.inboxCardId == this.inboxCardId &&
+          other.canShowScreen == this.canShowScreen &&
           other.content == this.content &&
           other.hasAttachments == this.hasAttachments &&
           other.status == this.status &&
@@ -2425,6 +2468,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   final Value<String> clientMessageId;
   final Value<String> conversationId;
   final Value<int?> inboxCardId;
+  final Value<bool> canShowScreen;
   final Value<String> content;
   final Value<bool> hasAttachments;
   final Value<String> status;
@@ -2437,6 +2481,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     this.clientMessageId = const Value.absent(),
     this.conversationId = const Value.absent(),
     this.inboxCardId = const Value.absent(),
+    this.canShowScreen = const Value.absent(),
     this.content = const Value.absent(),
     this.hasAttachments = const Value.absent(),
     this.status = const Value.absent(),
@@ -2450,6 +2495,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     required String clientMessageId,
     required String conversationId,
     this.inboxCardId = const Value.absent(),
+    this.canShowScreen = const Value.absent(),
     required String content,
     this.hasAttachments = const Value.absent(),
     required String status,
@@ -2468,6 +2514,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Expression<String>? clientMessageId,
     Expression<String>? conversationId,
     Expression<int>? inboxCardId,
+    Expression<bool>? canShowScreen,
     Expression<String>? content,
     Expression<bool>? hasAttachments,
     Expression<String>? status,
@@ -2481,6 +2528,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       if (clientMessageId != null) 'client_message_id': clientMessageId,
       if (conversationId != null) 'conversation_id': conversationId,
       if (inboxCardId != null) 'inbox_card_id': inboxCardId,
+      if (canShowScreen != null) 'can_show_screen': canShowScreen,
       if (content != null) 'content': content,
       if (hasAttachments != null) 'has_attachments': hasAttachments,
       if (status != null) 'status': status,
@@ -2496,6 +2544,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Value<String>? clientMessageId,
     Value<String>? conversationId,
     Value<int?>? inboxCardId,
+    Value<bool>? canShowScreen,
     Value<String>? content,
     Value<bool>? hasAttachments,
     Value<String>? status,
@@ -2509,6 +2558,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       clientMessageId: clientMessageId ?? this.clientMessageId,
       conversationId: conversationId ?? this.conversationId,
       inboxCardId: inboxCardId ?? this.inboxCardId,
+      canShowScreen: canShowScreen ?? this.canShowScreen,
       content: content ?? this.content,
       hasAttachments: hasAttachments ?? this.hasAttachments,
       status: status ?? this.status,
@@ -2531,6 +2581,9 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     }
     if (inboxCardId.present) {
       map['inbox_card_id'] = Variable<int>(inboxCardId.value);
+    }
+    if (canShowScreen.present) {
+      map['can_show_screen'] = Variable<bool>(canShowScreen.value);
     }
     if (content.present) {
       map['content'] = Variable<String>(content.value);
@@ -2565,6 +2618,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
           ..write('clientMessageId: $clientMessageId, ')
           ..write('conversationId: $conversationId, ')
           ..write('inboxCardId: $inboxCardId, ')
+          ..write('canShowScreen: $canShowScreen, ')
           ..write('content: $content, ')
           ..write('hasAttachments: $hasAttachments, ')
           ..write('status: $status, ')
@@ -5403,6 +5457,7 @@ typedef $$OutboxMessagesTableTableCreateCompanionBuilder =
       required String clientMessageId,
       required String conversationId,
       Value<int?> inboxCardId,
+      Value<bool> canShowScreen,
       required String content,
       Value<bool> hasAttachments,
       required String status,
@@ -5417,6 +5472,7 @@ typedef $$OutboxMessagesTableTableUpdateCompanionBuilder =
       Value<String> clientMessageId,
       Value<String> conversationId,
       Value<int?> inboxCardId,
+      Value<bool> canShowScreen,
       Value<String> content,
       Value<bool> hasAttachments,
       Value<String> status,
@@ -5492,6 +5548,11 @@ class $$OutboxMessagesTableTableFilterComposer
 
   ColumnFilters<int> get inboxCardId => $composableBuilder(
     column: $table.inboxCardId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get canShowScreen => $composableBuilder(
+    column: $table.canShowScreen,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5581,6 +5642,11 @@ class $$OutboxMessagesTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get canShowScreen => $composableBuilder(
+    column: $table.canShowScreen,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get content => $composableBuilder(
     column: $table.content,
     builder: (column) => ColumnOrderings(column),
@@ -5638,6 +5704,11 @@ class $$OutboxMessagesTableTableAnnotationComposer
 
   GeneratedColumn<int> get inboxCardId => $composableBuilder(
     column: $table.inboxCardId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get canShowScreen => $composableBuilder(
+    column: $table.canShowScreen,
     builder: (column) => column,
   );
 
@@ -5738,6 +5809,7 @@ class $$OutboxMessagesTableTableTableManager
                 Value<String> clientMessageId = const Value.absent(),
                 Value<String> conversationId = const Value.absent(),
                 Value<int?> inboxCardId = const Value.absent(),
+                Value<bool> canShowScreen = const Value.absent(),
                 Value<String> content = const Value.absent(),
                 Value<bool> hasAttachments = const Value.absent(),
                 Value<String> status = const Value.absent(),
@@ -5750,6 +5822,7 @@ class $$OutboxMessagesTableTableTableManager
                 clientMessageId: clientMessageId,
                 conversationId: conversationId,
                 inboxCardId: inboxCardId,
+                canShowScreen: canShowScreen,
                 content: content,
                 hasAttachments: hasAttachments,
                 status: status,
@@ -5764,6 +5837,7 @@ class $$OutboxMessagesTableTableTableManager
                 required String clientMessageId,
                 required String conversationId,
                 Value<int?> inboxCardId = const Value.absent(),
+                Value<bool> canShowScreen = const Value.absent(),
                 required String content,
                 Value<bool> hasAttachments = const Value.absent(),
                 required String status,
@@ -5776,6 +5850,7 @@ class $$OutboxMessagesTableTableTableManager
                 clientMessageId: clientMessageId,
                 conversationId: conversationId,
                 inboxCardId: inboxCardId,
+                canShowScreen: canShowScreen,
                 content: content,
                 hasAttachments: hasAttachments,
                 status: status,

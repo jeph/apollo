@@ -1574,6 +1574,43 @@ void main() {
       ),
     );
 
+    for (final (:setting, :android, :offered) in [
+      (setting: true, android: true, offered: true),
+      (setting: true, android: false, offered: true),
+      (setting: false, android: true, offered: false),
+    ]) {
+      test('should ${offered ? '' : 'not '}be offered to Hermes '
+          'when the setting is ${setting ? 'on' : 'off'} and Android '
+          '${android ? 'allows' : 'blocks'} it', () async {
+        androidAllowsScreen(allowed: android);
+        preferences.stored = (
+          screenAccess: setting,
+          sendWhenQuiet: true,
+          readAloud: true,
+          voice: null,
+        );
+        await ask('What is this?');
+        await finishTurn('A tram');
+        await assistant.submit('Where does it go?');
+        await pumpEventQueue();
+        expect(
+          [
+            for (final message in stack.gatewayClient.sentMessages)
+              (message.text, message.canShowScreen),
+          ],
+          [('What is this?', offered), ('Where does it go?', offered)],
+        );
+      });
+    }
+
+    test('should not be offered with a message from the app', () async {
+      await ask('What is this?');
+      await finishTurn('A tram');
+      await assistant.chat.submitMessage('Thanks');
+      await pumpEventQueue();
+      expect(stack.gatewayClient.sentMessages.last.canShowScreen, isFalse);
+    });
+
     test('should share a fresh picture for the open chat', () async {
       await ask('What is this?');
       await look('look-1');

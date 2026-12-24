@@ -122,6 +122,9 @@ class OutboxMessagesTable extends Table {
 
   IntColumn get inboxCardId => integer().nullable().unique()();
 
+  BoolColumn get canShowScreen =>
+      boolean().withDefault(const Constant(false))();
+
   TextColumn get content => text()();
 
   BoolColumn get hasAttachments =>

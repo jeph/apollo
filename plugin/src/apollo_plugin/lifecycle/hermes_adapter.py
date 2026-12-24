@@ -13,7 +13,7 @@ from apollo_plugin.chat import (
     hermes_turn_hooks,
 )
 from apollo_plugin.inbox import domain as inbox_domain
-from apollo_plugin.screen import hermes_tool, tool_result
+from apollo_plugin.screen import hermes_notes, hermes_tool, tool_result
 
 if TYPE_CHECKING:
     import argparse
@@ -28,6 +28,7 @@ DEFAULT_FALLBACK_HERMES_HOME = pathlib.Path.home() / ".hermes"
 HOOK_ON_STREAM_DELTA = "on_stream_delta"
 HOOK_ON_STREAM_END = "on_stream_end"
 HOOK_API_REQUEST_ERROR = "api_request_error"
+HOOK_PRE_LLM_CALL = "pre_llm_call"
 HOOK_PRE_API_REQUEST = "pre_api_request"
 HOOK_POST_API_REQUEST = "post_api_request"
 HOOK_ON_INTERIM_MESSAGE = "on_interim_message"
@@ -211,6 +212,7 @@ def register_hermes_surfaces(
 
     _register_turn_hooks(ctx, surfaces.turn_hook_bridge)
     _register_screen_tool(ctx)
+    _register_screen_notes(ctx)
 
 
 def _register_turn_hooks(
@@ -250,6 +252,12 @@ def _register_screen_tool(ctx: HermesPluginContext) -> None:
         emoji="📱",
         default_platforms=(plugin_config.PLUGIN_NAME,),
     )
+
+
+def _register_screen_notes(ctx: HermesPluginContext) -> None:
+    screen_notes = hermes_notes.ScreenNotes(hermes_turn_hooks.read_hermes_session_env)
+    ctx.register_platform_handler(plugin_config.PLUGIN_NAME, screen_notes.attach)
+    ctx.register_hook(HOOK_PRE_LLM_CALL, screen_notes.handle_pre_llm_call)
 
 
 class HermesLifecycleAdapter:

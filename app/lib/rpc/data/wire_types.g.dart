@@ -1685,6 +1685,7 @@ final class SearchResult {
 final class SendParams {
   SendParams({
     this.attachments,
+    this.canShowScreen,
     required this.clientMessageId,
     required this.conversationId,
     this.inboxCardId,
@@ -1692,6 +1693,7 @@ final class SendParams {
   });
 
   final List<UploadWire>? attachments;
+  final bool? canShowScreen;
   final String clientMessageId;
   final String conversationId;
   final int? inboxCardId;
@@ -1705,6 +1707,9 @@ final class SendParams {
               for (final item in json['attachments'] as List<dynamic>)
                 UploadWire.fromJson(item),
             ],
+      canShowScreen: json['can_show_screen'] == null
+          ? null
+          : json['can_show_screen'] as bool,
       clientMessageId: json['client_message_id'] as String,
       conversationId: json['conversation_id'] as String,
       inboxCardId: json['inbox_card_id'] == null
@@ -1719,6 +1724,7 @@ final class SendParams {
       'attachments': attachments
           ?.map((item) => item.toJson())
           .toList(growable: false),
+    if (canShowScreen == true) 'can_show_screen': canShowScreen,
     'client_message_id': clientMessageId,
     'conversation_id': conversationId,
     if (inboxCardId != null) 'inbox_card_id': inboxCardId,

@@ -953,6 +953,7 @@ void main() {
         clientMessageId: 'post',
         text: 'caption',
         inboxCardId: 7,
+        canShowScreen: true,
         attachments: [
           OutgoingAttachment(
             name: file.name,
@@ -974,6 +975,7 @@ void main() {
           'client_message_id': 'post',
           'text': 'caption',
           'inbox_card_id': 7,
+          'can_show_screen': true,
           'attachments': [
             {
               'name': file.name,

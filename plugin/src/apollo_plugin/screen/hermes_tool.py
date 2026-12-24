@@ -19,9 +19,13 @@ SCHEMA: dict[str, object] = {
     "name": tool_result.TOOL_NAME,
     "description": (
         "Take one picture of what is on the user's phone screen right now. "
-        "Works while you answer something the user asked in Apollo's assistant on "
-        "that phone, with the assistant open or its bubble floating over another app. "
-        "Apollo itself is never in the picture."
+        "Expected to work only after an Apollo note says the user is asking from the "
+        "phone assistant, and until a note says they have left it. If the question may "
+        'be about something on their screen, such as "what is this?", call this right '
+        "away without asking permission. Look early: the picture shows the screen at "
+        "the moment of the call, and access ends when the user dismisses the "
+        "assistant, locks the phone or switches to the full Apollo app. It can fail "
+        "even when a note says it is available."
     ),
     "parameters": {"type": "object", "properties": {}},
 }
@@ -33,10 +37,9 @@ _OUTSIDE_APOLLO = "The user's screen can only be seen from an Apollo chat."
 _INTERRUPTED = "The user interrupted this before the screen was shared."
 _FAILURES = {
     domain.FailureReason.UNAVAILABLE: (
-        "Apollo may not look right now. It can only look while you answer something "
-        "asked in its assistant on the phone, and only with screen access turned on. "
-        "Ask the user to open the assistant over what they want you to see and ask "
-        "there."
+        "The user's screen is not available right now. Continue without it if you can. "
+        "Otherwise ask the user to attach a screenshot, describe what they see, or ask "
+        "again from Apollo's phone assistant with screen access turned on."
     ),
     domain.FailureReason.CLOSED: (
         "Apollo could no longer look: the user stopped this, dismissed its bubble, "

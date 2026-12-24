@@ -16,6 +16,7 @@ from apollo_plugin.inbox import domain as inbox_domain
 from apollo_plugin.inbox import hermes_adapter as inbox_hermes
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
+from apollo_plugin.screen import notes as screen_notes
 
 if TYPE_CHECKING:
     import concurrent.futures
@@ -239,6 +240,7 @@ class _ApolloAdapterCore:
         self._media_cleanup: dict[str, contextlib.ExitStack] = {}
         self._follow_ups: dict[tuple[str, str], asyncio.Future[str | None]] = {}
         self._processing: dict[str, _ProcessingTurn] = {}
+        self._screen_offers = screen_notes.ScreenOffers()
         self._loop: asyncio.AbstractEventLoop | None = None
 
     @property
@@ -262,6 +264,9 @@ class _ApolloAdapterCore:
         return asyncio.run_coroutine_threadsafe(
             self._runtime.screens.look(conversation_id), self._loop
         )
+
+    def can_show_screen(self, client_message_id: str) -> bool | None:
+        return self._screen_offers.can_show_screen(client_message_id)
 
     async def disconnect(self) -> None:
         self._loop = None
@@ -289,6 +294,9 @@ class _ApolloAdapterCore:
         if not host.is_ready_for_dispatch():
             raise chat_domain.GatewayUnavailableError
 
+        self._screen_offers.remember(
+            message.client_message_id, can_show_screen=message.can_show_screen
+        )
         source = host.build_inbound_source(
             message.conversation_id, message.client_message_id, message.sender
         )
@@ -969,6 +977,9 @@ class _ApolloAdapterMixin:
         self, conversation_id: str
     ) -> concurrent.futures.Future[screen_domain.Look] | None:
         return self._apollo_core.look_at_screen(conversation_id)
+
+    def can_show_screen(self, client_message_id: str) -> bool | None:
+        return self._apollo_core.can_show_screen(client_message_id)
 
     def is_ready_for_dispatch(self) -> bool:
         return bool(self._running and self._message_handler is not None)

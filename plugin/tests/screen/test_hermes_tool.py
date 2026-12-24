@@ -168,7 +168,7 @@ class TestLookAtScreenTool:
 
         assert advice in _error(asyncio.run(scenario()), reason.value)
 
-    def test_should_ask_for_the_assistant_when_no_phone_shows_the_chat(
+    def test_should_suggest_a_screenshot_when_no_phone_shows_the_chat(
         self, engine: sqlalchemy.Engine
     ) -> None:
         async def scenario() -> tuple[str | dict[str, object], str | dict[str, object]]:
@@ -177,7 +177,7 @@ class TestLookAtScreenTool:
 
         elsewhere, disconnected = asyncio.run(scenario())
 
-        assert "may not look right now" in _error(elsewhere, "unavailable")
+        assert "attach a screenshot" in _error(elsewhere, "unavailable")
         assert disconnected == elsewhere
 
     def test_should_say_the_phone_did_not_answer(

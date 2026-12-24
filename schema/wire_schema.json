@@ -2014,6 +2014,11 @@
           "title": "Attachments",
           "type": "array"
         },
+        "can_show_screen": {
+          "default": false,
+          "title": "Can Show Screen",
+          "type": "boolean"
+        },
         "client_message_id": {
           "title": "Client Message Id",
           "type": "string"

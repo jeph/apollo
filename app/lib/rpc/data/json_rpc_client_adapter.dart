@@ -166,6 +166,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String text,
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
+    bool canShowScreen = false,
     bool resumeUpload = false,
   }) async {
     final error = outgoingAttachmentValidationError(attachments);
@@ -178,6 +179,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         clientMessageId: clientMessageId,
         text: text,
         inboxCardId: inboxCardId,
+        canShowScreen: canShowScreen ? true : null,
       );
       return _callTyped(
         WireRequest.send(params).map(sendReceiptFromWire),

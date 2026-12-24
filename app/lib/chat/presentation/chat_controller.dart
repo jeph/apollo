@@ -1027,6 +1027,7 @@ final class ChatController extends ChangeNotifier {
   Future<String?> enqueueMessage(
     String rawText, {
     List<OutgoingAttachment> attachments = const [],
+    bool canShowScreen = false,
   }) async {
     if (showingInbox || _service.connectionSnapshot.isRelayUnreachable) {
       return null;
@@ -1050,10 +1051,15 @@ final class ChatController extends ChangeNotifier {
         conversationId: currentId,
         rawText: rawText,
         attachments: attachments,
+        canShowScreen: canShowScreen,
       );
       clientMessageId = enqueued.clientMessageId;
     } else {
-      clientMessageId = await _startThread(rawText, attachments);
+      clientMessageId = await _startThread(
+        rawText,
+        attachments,
+        canShowScreen: canShowScreen,
+      );
       if (clientMessageId == null) return null;
     }
     if (!_isDisposed) {
@@ -1065,8 +1071,9 @@ final class ChatController extends ChangeNotifier {
 
   Future<String?> _startThread(
     String rawText,
-    List<OutgoingAttachment> attachments,
-  ) async {
+    List<OutgoingAttachment> attachments, {
+    required bool canShowScreen,
+  }) async {
     final OutboxMessage enqueued;
     final origin = _page;
     final draft = origin.reply;
@@ -1075,6 +1082,7 @@ final class ChatController extends ChangeNotifier {
         rawText,
         inboxCardId: draft?.cardId,
         attachments: attachments,
+        canShowScreen: canShowScreen,
       );
     } on InboxReplyUnavailableException {
       if (!_isDisposed && _page == origin) {

@@ -569,6 +569,23 @@ class TestInboxWire:
             ],
         }
 
+    def test_should_say_when_a_message_comes_with_a_look_at_the_screen(self) -> None:
+        params = wire_models.SendParams.model_validate(
+            {
+                "conversation_id": "trip",
+                "client_message_id": "message-1",
+                "text": "What is this?",
+                "can_show_screen": True,
+            }
+        )
+
+        assert wire_models.send_params_to_domain(params) == rpc_domain.SendRequest(
+            conversation_id="trip",
+            client_message_id="message-1",
+            text="What is this?",
+            can_show_screen=True,
+        )
+
     def test_should_include_the_source_card_when_starting_a_reply(self) -> None:
         params = wire_models.SendParams(
             conversation_id="reply-1",

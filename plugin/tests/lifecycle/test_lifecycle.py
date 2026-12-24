@@ -286,6 +286,7 @@ class TestRegister:
             "on_interim_message",
             "on_tool_start",
             "post_tool_call",
+            "pre_llm_call",
         ]
 
     def test_should_send_tool_activity_to_the_connected_adapter_after_a_reload(

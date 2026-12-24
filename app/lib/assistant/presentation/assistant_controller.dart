@@ -973,7 +973,12 @@ final class AssistantController extends ChangeNotifier {
     if (chat.isActiveConversationWorking && !isCommand) {
       await _stopTurn(chat);
     }
-    final id = await chat.enqueueMessage(text, attachments: attachments);
+    final id = await chat.enqueueMessage(
+      text,
+      attachments: attachments,
+      // Even if Android blocks it: a failed look is what offers to fix that.
+      canShowScreen: _mayShowScreen,
+    );
     if (id == null) return false;
     final isDismissed =
         chat != _chat && !_errands.any((errand) => errand.chat == chat);

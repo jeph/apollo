@@ -168,6 +168,7 @@ class SendRequest:
     text: str
     inbox_card_id: int | None = None
     attachments: tuple[media.Upload, ...] = ()
+    can_show_screen: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

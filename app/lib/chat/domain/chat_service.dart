@@ -1085,6 +1085,7 @@ final class ChatService {
     String rawText, {
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
+    bool canShowScreen = false,
   }) {
     final text = validateOutgoingMessageText(rawText, attachments: attachments);
     final conversationId = validateConversationId(
@@ -1095,6 +1096,7 @@ final class ChatService {
       text: text,
       inboxCardId: inboxCardId,
       attachments: attachments,
+      canShowScreen: canShowScreen,
     );
   }
 
@@ -1102,6 +1104,7 @@ final class ChatService {
     required String conversationId,
     required String rawText,
     List<OutgoingAttachment> attachments = const [],
+    bool canShowScreen = false,
   }) {
     final validatedConversationId = validateConversationId(conversationId);
     final text = validateOutgoingMessageText(rawText, attachments: attachments);
@@ -1110,6 +1113,7 @@ final class ChatService {
       conversationId: validatedConversationId,
       text: text,
       attachments: attachments,
+      canShowScreen: canShowScreen,
     );
   }
 
@@ -1396,6 +1400,7 @@ final class ChatService {
         text: message.text,
         inboxCardId: message.inboxCardId,
         attachments: message.attachments,
+        canShowScreen: message.canShowScreen,
         resumeUpload: message.attemptCount > 0,
       );
       if (receipt.pending) {
@@ -1792,6 +1797,7 @@ final class ChatService {
     required String text,
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
+    bool canShowScreen = false,
   }) async {
     final clientMessageId = validateClientMessageId(
       _idGenerator.nextClientMessageId(),
@@ -1802,6 +1808,7 @@ final class ChatService {
       clientMessageId: clientMessageId,
       conversationId: conversationId,
       attachments: attachments,
+      canShowScreen: canShowScreen,
       text: text,
       createdAt: timestamp,
       updatedAt: timestamp,
