@@ -23,8 +23,9 @@ private const val CAPTURE_DEADLINE_MS = 3_000L
 internal class AssistantHost(private val app: ApolloApplication) {
     private val access = AssistantAccess(app)
     private var channel: MethodChannel? = null
-    var openings = AssistantOpenings(::send)
+    var openings = AssistantOpenings(::send, ::chat)
         private set
+    private val chat get() = bubble.chat
     var sheet: AssistantSheet? = null
     var prompts: AssistantPrompts? = null
     val openSheet get() = sheet?.takeIf { openings.open }
@@ -36,7 +37,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
     private val main = Handler(Looper.getMainLooper())
     val captures = AssistantCaptures<Bitmap> { main.postDelayed(it, CAPTURE_DEADLINE_MS) }
     val floating
-        get() = bubble.kept &&
+        get() = bubble.holdsChat &&
             app.bubbleWindow?.visible != true &&
             power.isInteractive &&
             keyguard.phoneLock.allowsUnattendedLook(inApp)
@@ -58,14 +59,15 @@ internal class AssistantHost(private val app: ApolloApplication) {
     fun detach() {
         channel?.setMethodCallHandler(null)
         channel = null
-        openings = AssistantOpenings(::send)
+        openings = AssistantOpenings(::send, ::chat)
         bubble.look = null
     }
 
     private fun render(look: AssistantLook) {
-        orb.mood = look.mood
         openSheet?.handover?.seat = look.seat
         bubble.look = look
+        orb.mood = if (openSheet == null) bubble.mood else look.mood
+        if (openSheet != null && look.title != null) bubble.dismissed = false
     }
 
     private fun send(method: String, arguments: Any?) {
@@ -74,9 +76,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
-            "state" -> openings.report { resume ->
-                reply.success(if (resume == null) state() else state() + (RESUME to resume))
-            }
+            "state" -> openings.report { opening -> reply.success(state() + opening.orEmpty()) }
 
             "openAssistantSettings" -> openSettings(reply)
 

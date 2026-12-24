@@ -20,8 +20,7 @@ internal class OrbTile(
     private val side = ceil(diameter / ORB_BODY_RATIO).toInt()
     private val seat = OrbPlace(side / 2f, side / 2f, diameter)
 
-    /** Draws nothing itself, but has to be in the window to follow its frames. */
-    val view = object : View(context) {
+    private val clock = object : View(context) {
         val frames = FrameLoop(this)
 
         override fun onDraw(canvas: Canvas) {
@@ -29,18 +28,21 @@ internal class OrbTile(
             if (live) draw { orb.draw(it, seat, drawingTime, frames, OrbIdle.ROLLING) }
         }
     }
+
+    /** Shows nothing, but has to be in the window to follow its frames. */
+    val view: View get() = clock
     val id get() = texture.id()
     var live = false
         set(value) {
             if (field == value) return
             field = value
-            if (value) view.invalidate() else view.frames.stop()
+            if (value) clock.invalidate() else clock.frames.stop()
         }
 
     init {
         texture.setSize(side, side)
         texture.setCallback(object : TextureRegistry.SurfaceProducer.Callback {
-            override fun onSurfaceAvailable() = view.invalidate()
+            override fun onSurfaceAvailable() = clock.invalidate()
         })
     }
 

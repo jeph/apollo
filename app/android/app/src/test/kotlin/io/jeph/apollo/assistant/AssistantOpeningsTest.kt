@@ -5,7 +5,11 @@ import org.junit.Test
 
 class AssistantOpeningsTest {
     private val log = mutableListOf<Any?>()
-    private val openings = AssistantOpenings { method, arguments -> log += method to arguments }
+    private var lastChat: String? = "lunch"
+    private val openings = AssistantOpenings(
+        send = { method, arguments -> log += method to arguments },
+        lastChat = { lastChat }
+    )
 
     private fun askForState() = openings.report { log += "state" to it }
 
@@ -26,7 +30,19 @@ class AssistantOpeningsTest {
         askForState()
         openings.closed()
 
-        assertEquals(listOf("state" to true, "state" to null, CLOSED), log)
+        assertEquals(listOf("state" to RESUMED.second, "state" to null, CLOSED), log)
+    }
+
+    @Test
+    fun shouldResumeTheChatThatIsLastWhenDartHearsOfTheOpening() {
+        openings.opened(resume = true)
+        lastChat = "travel"
+        askForState()
+
+        assertEquals(
+            listOf<Any?>("state" to mapOf("resume" to true, "open" to true, "chat" to "travel")),
+            log
+        )
     }
 
     @Test
@@ -67,9 +83,10 @@ class AssistantOpeningsTest {
     }
 
     private companion object {
-        val OPENED = "opened" to mapOf("resume" to false, "open" to true)
-        val RESUMED = "opened" to mapOf("resume" to true, "open" to true)
-        val REQUESTED_IN_APP = "opened" to mapOf("resume" to false, "open" to false)
+        val OPENED = "opened" to mapOf("resume" to false, "open" to true, "chat" to null)
+        val RESUMED = "opened" to mapOf("resume" to true, "open" to true, "chat" to "lunch")
+        val REQUESTED_IN_APP =
+            "opened" to mapOf("resume" to false, "open" to false, "chat" to null)
         val CLOSED = "closed" to null
     }
 }

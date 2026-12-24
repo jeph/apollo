@@ -594,10 +594,12 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         child: workspace,
       );
       final assistant = widget.assistantController;
-      if (assistant == null) return layer();
+      final ports = widget.assistant;
+      if (assistant == null || ports == null) return layer();
       return AssistantLayer(
         controller: assistant,
         primary: widget.chatController,
+        bubble: ports.bubble,
         builder: layer,
       );
     }

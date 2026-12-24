@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:flutter/services.dart';
 
 final class AndroidAssistant implements AssistantPlatform {
@@ -103,8 +104,11 @@ final class AndroidAssistant implements AssistantPlatform {
 
   Future<void> _receive(MethodCall call) async {
     switch ((call.method, call.arguments)) {
-      case ('opened', {'resume': final bool resume, 'open': true}):
-        _reportOpening(resume: resume);
+      case (
+        'opened',
+        {'resume': final bool resume, 'open': true, 'chat': final String? chat},
+      ):
+        _reportOpening(resume, chat);
       case ('opened', {'open': false}):
         _events.add(const AssistantRequestedInApp());
       case ('closed', null):
@@ -115,9 +119,16 @@ final class AndroidAssistant implements AssistantPlatform {
     }
   }
 
-  void _reportOpening({required bool resume}) {
+  void _reportOpening(bool resume, String? chat) {
     _openingReported = true;
-    _events.add(AssistantOpened(resume: resume));
+    _events.add(
+      AssistantOpened(
+        resume: resume,
+        conversationId: chat != null && isValidConversationId(chat)
+            ? chat
+            : null,
+      ),
+    );
   }
 
   Future<AssistantState> _invokeState(String method) async {
@@ -129,9 +140,9 @@ final class AndroidAssistant implements AssistantPlatform {
       'microphone': final String microphone && ('granted' || 'needed'),
       'open': final bool open,
     }) {
-      if (result['resume'] case final bool resume
+      if (result case {'resume': final bool resume, 'chat': final String? chat}
           when open && !_openingReported) {
-        _reportOpening(resume: resume);
+        _reportOpening(resume, chat);
       }
       return (
         supported: supported,

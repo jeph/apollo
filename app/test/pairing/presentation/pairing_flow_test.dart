@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
@@ -31,6 +32,7 @@ Widget _buildApp({
   required TestChatStack chatStack,
   UpdatePlatform? updates,
   AssistantController? assistant,
+  AssistantBubbleRepository? bubble,
   ValueChanged<String>? Function(ValueChanged<String> onDetect)? onScannerMount,
 }) {
   final config = AppConfig.forEnvironment(
@@ -47,6 +49,15 @@ Widget _buildApp({
     pairingController: pairingController,
     chatController: chatStack.controller,
     updates: updates,
+    assistant: bubble == null
+        ? null
+        : (
+            platform: FakeAssistantPlatform(),
+            speech: FakeSpeechInput(),
+            output: FakeSpeechOutput(),
+            preferences: MemoryAssistantPreferencesRepository(),
+            bubble: bubble,
+          ),
     assistantController: assistant,
     scannerViewBuilder: (context, onDetect) {
       onScannerMount?.call(onDetect);
@@ -169,11 +180,13 @@ void main() {
       );
       addTearDown(assistant.dispose);
       await assistant.initialize();
+      final bubble = MemoryAssistantBubbleRepository();
       await tester.pumpWidget(
         _buildApp(
           pairingController: pairing,
           chatStack: chatStack,
           assistant: assistant,
+          bubble: bubble,
         ),
       );
       platform.emit(const AssistantOpened(resume: false));

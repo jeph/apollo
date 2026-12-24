@@ -84,6 +84,7 @@ final class AssistantController extends ChangeNotifier {
   late final StreamSubscription<ChatScreenRequestEvent> _screenRequests;
   Future<void> _screenAnswers = Future.value();
   late ChatController _chat;
+  String? _lastId;
   Future<void> _delivery = Future.value();
   bool _updateScheduled = false;
   bool _isDisposed = false;
@@ -125,6 +126,18 @@ final class AssistantController extends ChangeNotifier {
   bool _wasWorking = false;
   bool _isStopping = false;
 
+  /// The chat that a tap on the bubble brings back while none has news. Null
+  /// when that is a question Hermes doesn't have yet.
+  String? get lastConversationId {
+    if (_chat.activeConversationId case final id?) return id;
+    final page = _chat.page;
+    return _question != null ||
+            page.draft.isNotEmpty ||
+            page.draftAttachments.isNotEmpty
+        ? null
+        : _lastId ?? _chat.conversations.firstOrNull?.id;
+  }
+
   /// Replaced for every new chat. The old one is disposed.
   ChatController get chat => _chat;
 
@@ -161,15 +174,25 @@ final class AssistantController extends ChangeNotifier {
 
   SpokenReply? get spokenReply => _spokenReply;
 
-  AssistantMood get mood =>
-      _voice ??
-      (_chat.activePrompt == null && _isWorking
-          ? AssistantMood.working
-          : AssistantMood.resting);
+  AssistantMood get mood {
+    if (_voice case final voice?) return voice;
+    final isWorking = _hasUnusedChat && !_isOpen
+        ? _isLastWorking && _chat.activePromptFor(_lastId!) == null
+        : _isWorking && _chat.activePrompt == null;
+    return isWorking ? AssistantMood.working : AssistantMood.resting;
+  }
+
+  /// Whether the sheet moved on to a new chat that nothing was asked in yet.
+  bool get _hasUnusedChat =>
+      _chat.activeConversationId == null && _question == null;
+
+  bool get _isLastWorking =>
+      _lastId != null && _chat.isConversationWorking(_lastId!);
 
   bool get needsConnection {
     final question = _question;
     if (_chat.isActiveConversationWorking) return true;
+    if (_hasUnusedChat) return _isLastWorking;
     return question != null &&
         !_hasFailed(question) &&
         (!question.started || !_chat.connectionSnapshot.isConnected);
@@ -203,9 +226,13 @@ final class AssistantController extends ChangeNotifier {
         .firstOrNull;
   }
 
-  String? get _title => _chat.activeConversationId == null && _question == null
-      ? null
-      : resolveConversationDisplayTitle(_chat.activeConversation);
+  String? get _title {
+    if (!_hasUnusedChat) {
+      return resolveConversationDisplayTitle(_chat.activeConversation);
+    }
+    final last = _chat.conversations.where((chat) => chat.id == _lastId);
+    return last.isEmpty ? null : resolveConversationDisplayTitle(last.first);
+  }
 
   Future<void> initialize() async {
     _events = _platform.events.listen(_receive);
@@ -362,8 +389,8 @@ final class AssistantController extends ChangeNotifier {
 
   void _receive(AssistantEvent event) {
     switch (event) {
-      case AssistantOpened(:final resume):
-        _open(resume: resume);
+      case AssistantOpened(:final resume, :final conversationId):
+        _open(resume: resume, conversationId: conversationId);
       case AssistantClosed():
         _isOpen = false;
         _problem = null;
@@ -375,9 +402,13 @@ final class AssistantController extends ChangeNotifier {
     }
   }
 
-  void _forgetChat() => startNewChat();
+  void _forgetChat() {
+    _showChat(_createChat());
+    _lastId = null;
+    _changed();
+  }
 
-  void _open({required bool resume}) {
+  void _open({required bool resume, required String? conversationId}) {
     if (!_isPaired()) {
       unawaited(openApp());
       return;
@@ -395,6 +426,10 @@ final class AssistantController extends ChangeNotifier {
       return;
     }
     _place = AssistantPlace.chat;
+    if (conversationId != null &&
+        conversationId != _chat.activeConversationId) {
+      _showChat(_createChat()..openConversation(conversationId));
+    }
     _chat.setAtBottom(_chat.page, atBottom: true);
     _update();
   }
@@ -492,6 +527,7 @@ final class AssistantController extends ChangeNotifier {
     _questions.clear();
     _askedMessageIds.clear();
     _isStopping = false;
+    _lastId = _chat.activeConversationId ?? _lastId;
     _wasWorking = next.isActiveConversationWorking;
     final previous = _chat..removeListener(_scheduleUpdate);
     unawaited(_delivery.whenComplete(previous.dispose));

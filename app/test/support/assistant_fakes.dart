@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
@@ -157,6 +158,37 @@ final class MemoryRemovedChatsRepository implements RemovedChatsRepository {
   Future<void> save(Map<String, int?> latestMessageIds) async {
     stored = latestMessageIds;
   }
+}
+
+final class MemoryAssistantBubbleRepository
+    implements AssistantBubbleRepository {
+  bool alwaysShown = false;
+  final List<AssistantBubbleReport> reports = [];
+  bool hasChats = false;
+
+  @override
+  Future<bool> isAlwaysShown() async => alwaysShown;
+
+  @override
+  Future<void> setAlwaysShown({required bool shown}) async =>
+      alwaysShown = shown;
+
+  @override
+  Future<void> report(AssistantBubbleReport report) async {
+    reports.add(report);
+    hasChats = true;
+  }
+
+  @override
+  Future<void> addNews(String conversationId, ChatNews news) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> markRead(String conversationId, int throughId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> forgetChats() async => hasChats = false;
 }
 
 final class FakeVoiceRecorder implements VoiceRecorder, VoiceRecording {

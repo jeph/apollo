@@ -1,0 +1,91 @@
+import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
+import 'package:apollo/assistant/domain/assistant_bubble.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+ChatNews _news(int milliseconds, [int? messageId]) => (
+  at: DateTime.fromMillisecondsSinceEpoch(milliseconds, isUtc: true),
+  messageId: messageId,
+);
+
+void main() {
+  group('SharedPreferencesAssistantBubble', () {
+    late SharedPreferencesAssistantBubble bubble;
+
+    setUp(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      bubble = SharedPreferencesAssistantBubble();
+    });
+
+    Future<Map<String, Object?>> stored() => SharedPreferencesAsync().getAll();
+
+    Future<void> report(
+      Map<String, ChatNews> news, {
+      String? lastChat = 'lunch',
+      bool complete = false,
+    }) => bubble.report((news: news, lastChat: lastChat, complete: complete));
+
+    test('should stay hidden until the user wants it', () async {
+      expect(await bubble.isAlwaysShown(), isFalse);
+      await bubble.setAlwaysShown(shown: true);
+      expect(await bubble.isAlwaysShown(), isTrue);
+    });
+
+    test('should leave Android the news and the last chat', () async {
+      await report({'lunch': _news(1000, 7), 'travel': _news(2000)});
+
+      expect(await stored(), {
+        'paired': true,
+        'last': 'lunch',
+        'news.lunch': '1000:7',
+        'news.travel': '2000:0',
+      });
+    });
+
+    test('should keep news of a push until Apollo is up to date', () async {
+      await bubble.addNews('travel', _news(3000, 9));
+      await report({'travel': _news(1000, 4)}, lastChat: null);
+      expect(await stored(), {'paired': true, 'news.travel': '3000:9'});
+
+      await report({'lunch': _news(1000, 7)}, complete: true);
+      expect(await stored(), {
+        'paired': true,
+        'last': 'lunch',
+        'news.lunch': '1000:7',
+      });
+    });
+
+    test('should drop a chat that was read before Apollo could sync', () async {
+      await report({'lunch': _news(1000, 7)});
+      await report({});
+
+      expect(await stored(), {'paired': true, 'last': 'lunch'});
+    });
+
+    for (final (messageId, throughId, isRead) in [
+      (7, 7, true),
+      (7, 6, false),
+      (null, 1, true),
+    ]) {
+      test('should ${isRead ? 'drop' : 'keep'} news of message $messageId '
+          'read elsewhere up to $throughId', () async {
+        await bubble.addNews('lunch', _news(1000, messageId));
+        await bubble.markRead('lunch', throughId);
+        await bubble.markRead('travel', throughId);
+
+        expect((await stored()).containsKey('news.lunch'), !isRead);
+      });
+    }
+
+    test('should forget the chats of a gateway, but not the setting', () async {
+      await bubble.setAlwaysShown(shown: true);
+      await report({'lunch': _news(1000, 7)});
+      await bubble.forgetChats();
+
+      expect(await stored(), {'always': true});
+    });
+  });
+}

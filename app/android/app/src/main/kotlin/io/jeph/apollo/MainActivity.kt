@@ -134,6 +134,7 @@ class MainActivity :
         super.onResume()
         if (isFinishing) return
         overlay?.resume()
+        app.assistant.bubble.dismissed = false
         app.shares.deliver()
     }
 

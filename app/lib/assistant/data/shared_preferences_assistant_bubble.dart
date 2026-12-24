@@ -1,0 +1,92 @@
+import 'package:apollo/assistant/domain/assistant_bubble.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_android/shared_preferences_android.dart';
+
+const _alwaysKey = 'always';
+const _pairedKey = 'paired';
+const _lastKey = 'last';
+const _newsPrefix = 'news.';
+
+String _encode(ChatNews news) =>
+    '${news.at.millisecondsSinceEpoch}:${news.messageId ?? 0}';
+
+/// Android draws the bubble from this file, so its keys and values are known to
+/// `BubbleMemory` too.
+final class SharedPreferencesAssistantBubble
+    implements AssistantBubbleRepository {
+  final _preferences = SharedPreferencesAsync(
+    options: const SharedPreferencesAsyncAndroidOptions(
+      backend: SharedPreferencesAndroidBackendLibrary.SharedPreferences,
+      originalSharedPreferencesOptions: AndroidSharedPreferencesStoreOptions(
+        fileName: 'apollo.assistant',
+      ),
+    ),
+  );
+  Set<String> _reported = const {};
+  Future<void> _changes = Future.value();
+
+  @override
+  Future<bool> isAlwaysShown() async =>
+      await _preferences.getBool(_alwaysKey) ?? false;
+
+  @override
+  Future<void> setAlwaysShown({required bool shown}) =>
+      _preferences.setBool(_alwaysKey, shown);
+
+  @override
+  Future<void> report(AssistantBubbleReport report) =>
+      _changes = _changes.then((_) => _report(report));
+
+  Future<void> _report(AssistantBubbleReport report) async {
+    final (:news, :lastChat, :complete) = report;
+    final stored = await _preferences.getAll();
+    if (stored[_pairedKey] != true) {
+      await _preferences.setBool(_pairedKey, true);
+    }
+    if (lastChat == null) {
+      await _preferences.remove(_lastKey);
+    } else if (stored[_lastKey] != lastChat) {
+      await _preferences.setString(_lastKey, lastChat);
+    }
+    for (final MapEntry(key: id, value: item) in news.entries) {
+      final key = '$_newsPrefix$id';
+      final value = _encode(item);
+      // A push can be ahead of Apollo until it is up to date again.
+      if (stored[key] == value || (!complete && stored.containsKey(key))) {
+        continue;
+      }
+      await _preferences.setString(key, value);
+    }
+    for (final key in stored.keys.where((key) => key.startsWith(_newsPrefix))) {
+      final id = key.substring(_newsPrefix.length);
+      if (!news.containsKey(id) && (complete || _reported.contains(id))) {
+        await _preferences.remove(key);
+      }
+    }
+    _reported = news.keys.toSet();
+  }
+
+  @override
+  Future<void> addNews(String conversationId, ChatNews news) =>
+      _preferences.setString('$_newsPrefix$conversationId', _encode(news));
+
+  @override
+  Future<void> markRead(String conversationId, int throughId) async {
+    final key = '$_newsPrefix$conversationId';
+    final stored = await _preferences.getString(key);
+    if (stored == null) return;
+    final messageId = int.parse(stored.substring(stored.indexOf(':') + 1));
+    if (messageId <= throughId) await _preferences.remove(key);
+  }
+
+  @override
+  Future<void> forgetChats() => _changes = _changes.then((_) async {
+    final stored = await _preferences.getKeys();
+    for (final key in stored) {
+      if (key == _pairedKey || key == _lastKey || key.startsWith(_newsPrefix)) {
+        await _preferences.remove(key);
+      }
+    }
+    _reported = const {};
+  });
+}

@@ -6,6 +6,7 @@ import 'package:apollo/appearance/data/shared_preferences_appearance_repository.
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/android_speech.dart';
+import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
 import 'package:apollo/assistant/data/shared_preferences_removed_chats.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
@@ -309,6 +310,7 @@ Future<void> main() async {
       speech: speech,
       output: speech,
       preferences: assistantPreferences,
+      bubble: SharedPreferencesAssistantBubble(),
     );
     assistantController = AssistantController(
       createChat: chatController.createView,

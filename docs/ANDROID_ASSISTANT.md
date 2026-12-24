@@ -68,6 +68,13 @@ The assistant has one animated bubble in the logo's colours. Chat bubbles keep t
 | Swirls | Hermes works |
 | Sends out ripples | Apollo reads a reply aloud |
 
+When you close the assistant, the bubble waits at the edge of the screen.
+
+- There it swirls while Hermes works on your last question. A small droplet means that one of your chats has something new.
+- Tap it to open the newest of those chats, or your last chat when there is nothing new.
+- **Always show the bubble** in **Settings → Assistant** keeps it there whenever you leave Apollo, with or without chat bubbles. Without a question asked in the assistant, it gives Hermes no access to the screen.
+- Drag it onto the X to hide it until the next time you open Apollo and leave it.
+
 - Android 13 and later draw the bubble with a shader. Android 12 gets a simpler one.
 - On the edge of the screen, a resting bubble stays still between sloshes, which come about every 11 seconds.
 - A resting bubble stops moving in Battery Saver. Every bubble stops when the screen is off or the phone's animations are off.
@@ -86,6 +93,7 @@ Run on 2026-12-23 on Android 17 emulators, with a real Hermes, scripted model re
 | Screen, from the bubble | On Android 16 and 17, Hermes looked at the home screen and at Chrome with its keyboard open in about 0.1 seconds. No Apollo bubble was in the picture and typing went on. Nothing was shared with the phone locked, the screen off, the bubble dismissed or Apollo in front |
 | Locked phone | No chat, microphone or screen capture was available before unlocking |
 | Chats | Switching between chats, All chats and the Inbox, and removing the open chat, all worked over other apps, also at the size of an unfolded phone, with large text and with animations off |
+| Both bubbles | The chat bubble and the assistant's bubble stayed on opposite edges. A reply that arrived with the sheet closed showed on both, and a tap opened that chat |
 | Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. At rest, the bubble drew about 480 frames a minute on the edge of the screen and 2,200 in the open sheet. It drew none in Battery Saver |
 
 ## How Android behaves

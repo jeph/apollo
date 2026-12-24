@@ -6,9 +6,10 @@ import org.junit.Test
 
 class AssistantBubbleTest {
     @Test
-    fun shouldNameTheChatAndOnlyTheMoodsWorthReturningFor() {
+    fun shouldNameTheLastChatUnlessTheNewsMayBeFromAnother() {
         assertEquals("Lunch, working", bubbleDescription("Lunch", OrbMood.WORKING))
-        assertEquals("Lunch, new reply", bubbleDescription("Lunch", OrbMood.UNREAD))
+        assertEquals("Apollo, new reply", bubbleDescription("Lunch", OrbMood.UNREAD))
         assertEquals("Lunch", bubbleDescription("Lunch", OrbMood.RESTING))
+        assertEquals("Apollo", bubbleDescription(null, OrbMood.RESTING))
     }
 }

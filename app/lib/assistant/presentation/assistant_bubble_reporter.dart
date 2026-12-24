@@ -1,0 +1,75 @@
+import 'dart:async';
+
+import 'package:apollo/assistant/domain/assistant_bubble.dart';
+import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_visibility.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+
+/// Tells the assistant's bubble about all chats for as long as there are any.
+final class AssistantBubbleReporter {
+  new({
+    required this._bubble,
+    required this._assistant,
+    required this._primary,
+  }) {
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _schedule());
+    _syncChanges = _primary.conversationSyncChanges.listen((_) => _schedule());
+    _primary.conversationListChanges.addListener(_schedule);
+    _assistant.addListener(_schedule);
+    _schedule();
+  }
+
+  final AssistantBubbleRepository _bubble;
+  final AssistantController _assistant;
+  final ChatController _primary;
+  late final AppLifecycleListener _lifecycle;
+  late final StreamSubscription<void> _syncChanges;
+  AssistantBubbleReport? _reported;
+  bool _isScheduled = false;
+  bool _isDisposed = false;
+
+  void _schedule() {
+    if (_isScheduled) return;
+    _isScheduled = true;
+    scheduleMicrotask(_report);
+  }
+
+  void _report() {
+    _isScheduled = false;
+    if (_isDisposed) return;
+    final chats = _primary.conversations;
+    final complete =
+        isChatVisible(WidgetsBinding.instance.lifecycleState) &&
+        _primary.conversationsSynced;
+    final haveLoaded = chats.isNotEmpty || complete;
+    if (!haveLoaded) return;
+    final report = (
+      news: {
+        for (final chat in chats)
+          if (_primary.isConversationUnread(chat.id))
+            chat.id: (at: chat.updatedAt, messageId: chat.latestMessageId),
+      },
+      lastChat: _assistant.lastConversationId,
+      complete: complete,
+    );
+    if (_reported case final reported?
+        when mapEquals(reported.news, report.news) &&
+            reported.lastChat == report.lastChat &&
+            reported.complete == report.complete) {
+      return;
+    }
+    _reported = report;
+    unawaited(_bubble.report(report));
+  }
+
+  void dispose() {
+    _isDisposed = true;
+    _lifecycle.dispose();
+    unawaited(_syncChanges.cancel());
+    _primary.conversationListChanges.removeListener(_schedule);
+    _assistant.removeListener(_schedule);
+    unawaited(_bubble.forgetChats());
+  }
+}

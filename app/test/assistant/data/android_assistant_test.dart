@@ -249,12 +249,12 @@ void main() {
     });
 
     test('should deliver sheet events in order', () async {
-      await send('opened', {'resume': true, 'open': true});
+      await send('opened', {'resume': true, 'open': true, 'chat': 'trip'});
       await send('closed');
       await send('dismissed');
 
       expect(events, const [
-        AssistantOpened(resume: true),
+        AssistantOpened(resume: true, conversationId: 'trip'),
         AssistantClosed(),
         AssistantDismissed(),
       ]);
@@ -262,9 +262,9 @@ void main() {
 
     test('should tell a gesture over another app from one in Apollo at '
         'once', () async {
-      unawaited(send('opened', {'resume': false, 'open': true}));
+      unawaited(send('opened', {'resume': false, 'open': true, 'chat': null}));
       unawaited(send('closed'));
-      unawaited(send('opened', {'resume': false, 'open': false}));
+      unawaited(send('opened', {'resume': false, 'open': false, 'chat': null}));
 
       expect(calls, isEmpty);
       expect(events, [
@@ -275,8 +275,8 @@ void main() {
     });
 
     test('should report a second gesture while the sheet is open', () async {
-      await send('opened', {'resume': false, 'open': true});
-      await send('opened', {'resume': false, 'open': true});
+      await send('opened', {'resume': false, 'open': true, 'chat': null});
+      await send('opened', {'resume': false, 'open': true, 'chat': null});
 
       expect(events, const [
         AssistantOpened(resume: false),
@@ -286,7 +286,7 @@ void main() {
 
     test('should ignore malformed and unknown calls', () async {
       await send('opened');
-      await send('opened', {'resume': 'yes', 'open': true});
+      await send('opened', {'resume': 'yes', 'open': true, 'chat': null});
       await send('closed', 1);
       await send('unknown');
 
@@ -294,25 +294,33 @@ void main() {
     });
 
     test('should report an opening from before Dart started once', () async {
-      answer(() => {...closedState, 'open': true, 'resume': true});
+      answer(
+        () => {...closedState, 'open': true, 'resume': true, 'chat': 'trip'},
+      );
 
       await assistant.state();
       await assistant.state();
 
-      expect(events, const [AssistantOpened(resume: true)]);
+      expect(events, const [
+        AssistantOpened(resume: true, conversationId: 'trip'),
+      ]);
     });
 
     test('should not repeat an opening that Android already sent', () async {
-      answer(() => {...closedState, 'open': true, 'resume': false});
+      answer(
+        () => {...closedState, 'open': true, 'resume': false, 'chat': null},
+      );
 
-      await send('opened', {'resume': false, 'open': true});
+      await send('opened', {'resume': false, 'open': true, 'chat': null});
       await assistant.state();
 
       expect(events, const [AssistantOpened(resume: false)]);
     });
 
     test('should report the next opening after the sheet closes', () async {
-      answer(() => {...closedState, 'open': true, 'resume': false});
+      answer(
+        () => {...closedState, 'open': true, 'resume': false, 'chat': null},
+      );
       await assistant.state();
 
       await send('closed');
@@ -326,7 +334,7 @@ void main() {
     });
 
     test('should not report an opening when resume is absent', () async {
-      answer(() => {...closedState, 'open': true});
+      answer(() => {...closedState, 'open': true, 'chat': null});
 
       await assistant.state();
 

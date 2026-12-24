@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
+import 'package:apollo/assistant/presentation/assistant_bubble_reporter.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
@@ -11,12 +13,14 @@ class AssistantLayer extends StatefulWidget {
   const new({
     required this.controller,
     required this.primary,
+    required this.bubble,
     required this.builder,
     super.key,
   });
 
   final AssistantController controller;
   final ChatController primary;
+  final AssistantBubbleRepository bubble;
 
   /// Builds the app underneath. It receives the sheet's chat while the sheet
   /// covers it, and stays alive but hidden during that time.
@@ -28,6 +32,7 @@ class AssistantLayer extends StatefulWidget {
 
 class _AssistantLayerState extends State<AssistantLayer> {
   late final AppLifecycleListener _lifecycle;
+  late AssistantBubbleReporter _reporter;
   ChatController? _chat;
 
   @override
@@ -37,8 +42,15 @@ class _AssistantLayerState extends State<AssistantLayer> {
       onResume: () => unawaited(widget.controller.checkScreenAccess()),
     );
     widget.controller.addListener(_changed);
+    _reporter = _createReporter();
     _sync();
   }
+
+  AssistantBubbleReporter _createReporter() => AssistantBubbleReporter(
+    bubble: widget.bubble,
+    assistant: widget.controller,
+    primary: widget.primary,
+  );
 
   @override
   void didUpdateWidget(AssistantLayer oldWidget) {
@@ -50,12 +62,19 @@ class _AssistantLayerState extends State<AssistantLayer> {
     if (oldWidget.primary != widget.primary) {
       oldWidget.primary.visibility.assistant(null, open: false);
     }
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.primary != widget.primary ||
+        oldWidget.bubble != widget.bubble) {
+      _reporter.dispose();
+      _reporter = _createReporter();
+    }
     _sync();
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    _reporter.dispose();
     widget.controller.removeListener(_changed);
     widget.primary.visibility.assistant(null, open: false);
     super.dispose();

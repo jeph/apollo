@@ -1,0 +1,22 @@
+package io.jeph.apollo.assistant
+
+private const val NEWS_PREFIX = "news."
+
+/** What Dart left for the bubble on the edge, which has to work while Flutter isn't running. */
+internal class BubbleMemory(stored: Map<String, *>) {
+    private val newest = stored.filterKeys { it.startsWith(NEWS_PREFIX) }
+        .maxByOrNull { (_, news) -> (news as String).substringBefore(':').toLong() }
+        ?.key?.removePrefix(NEWS_PREFIX)
+    private val last = stored["last"] as String?
+    val hasNews = newest != null
+    val dismissed = stored[DISMISSED] == true
+    val stays = stored["always"] == true && stored["paired"] == true && !dismissed
+
+    /** What a tap opens. The bubble shows no news while the last chat is [working]. */
+    fun chat(working: Boolean) = if (working) last else newest ?: last
+
+    companion object {
+        const val FILE = "apollo.assistant"
+        const val DISMISSED = "dismissed"
+    }
+}

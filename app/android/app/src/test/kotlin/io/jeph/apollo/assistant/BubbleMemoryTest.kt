@@ -1,0 +1,51 @@
+package io.jeph.apollo.assistant
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class BubbleMemoryTest {
+    private val news = mapOf(
+        "news.lunch" to "1700000000000:7",
+        "news.travel" to "1700000900000:0",
+        "last" to "plants"
+    )
+
+    @Test
+    fun shouldOpenTheChatWithTheNewestNewsBeforeTheLastOne() {
+        val memory = BubbleMemory(news)
+
+        assertEquals(true to "travel", memory.hasNews to memory.chat(working = false))
+    }
+
+    @Test
+    fun shouldOpenTheLastChatWhenNothingIsNew() {
+        val memory = BubbleMemory(mapOf("last" to "plants"))
+
+        assertEquals(false to "plants", memory.hasNews to memory.chat(working = false))
+    }
+
+    @Test
+    fun shouldHaveNoChatToOpenBeforeTheFirstOne() {
+        assertEquals(null, BubbleMemory(emptyMap<String, Any>()).chat(working = false))
+    }
+
+    @Test
+    fun shouldOpenTheChatThatHermesWorksInEvenWithNewsElsewhere() {
+        assertEquals("plants", BubbleMemory(news).chat(working = true))
+    }
+
+    @Test
+    fun shouldStayOnlyWhenWantedPairedAndNotRemoved() {
+        val wanted = mapOf("always" to true, "paired" to true)
+
+        assertEquals(
+            listOf(true, false, false, false),
+            listOf(
+                wanted,
+                wanted + ("dismissed" to true),
+                wanted - "paired",
+                wanted + ("always" to false)
+            ).map { BubbleMemory(it).stays }
+        )
+    }
+}

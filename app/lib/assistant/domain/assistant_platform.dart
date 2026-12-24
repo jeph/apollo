@@ -38,16 +38,21 @@ sealed class AssistantEvent {
 }
 
 final class AssistantOpened extends AssistantEvent {
-  const new({required this.resume});
+  const new({required this.resume, this.conversationId});
 
   final bool resume;
 
-  @override
-  bool operator ==(Object other) =>
-      other is AssistantOpened && resume == other.resume;
+  /// The chat to resume, or null for the one the sheet showed last.
+  final String? conversationId;
 
   @override
-  int get hashCode => resume.hashCode;
+  bool operator ==(Object other) =>
+      other is AssistantOpened &&
+      resume == other.resume &&
+      conversationId == other.conversationId;
+
+  @override
+  int get hashCode => Object.hash(resume, conversationId);
 }
 
 /// The assistant gesture was used while Apollo itself was in front.

@@ -55,12 +55,14 @@ void main() {
     late FakeSpeechInput speech;
     late FakeSpeechOutput output;
     late MemoryAssistantPreferencesRepository preferences;
+    late MemoryAssistantBubbleRepository bubble;
 
     setUp(() {
       platform = FakeAssistantPlatform();
       speech = FakeSpeechInput();
       output = FakeSpeechOutput();
       preferences = MemoryAssistantPreferencesRepository();
+      bubble = MemoryAssistantBubbleRepository();
     });
 
     Future<void> pump(
@@ -77,6 +79,7 @@ void main() {
               speech: speechInput ?? speech,
               output: output,
               preferences: repository ?? preferences,
+              bubble: bubble,
             ),
           ),
         ),
@@ -490,6 +493,37 @@ void main() {
       );
     });
 
+    for (final (selected, hint) in [
+      (true, ''),
+      (false, '. Make Apollo the default assistant first.'),
+    ]) {
+      testWidgets('should save that the bubble stays, '
+          '${selected ? 'as' : 'before it is'} the assistant', (tester) async {
+        platform.currentState = (
+          supported: true,
+          selected: selected,
+          screenAccess: true,
+          microphone: true,
+          open: false,
+        );
+        await pump(tester);
+        expect(switchIn(tester, 'Always show the bubble'), isFalse);
+
+        await tester.tap(find.text('Always show the bubble'));
+        await tester.pump();
+
+        expect(bubble.alwaysShown, isTrue);
+        expect(switchIn(tester, 'Always show the bubble'), isTrue);
+        expect(
+          find.text(
+            'Also after you leave Apollo. Otherwise it appears once you ask '
+            'something$hint',
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+
     testWidgets('should put a switch back when saving fails', (tester) async {
       await pump(tester, repository: _BrokenPreferences());
 
@@ -510,7 +544,7 @@ void main() {
       platform.failure = AssistantFailure.failed;
       speech.failure = SpeechFailure.failed;
       await pump(tester, repository: repository);
-      expect(find.text('Try again'), findsNWidgets(5));
+      expect(find.text('Try again'), findsNWidgets(6));
 
       platform.failure = null;
       speech.failure = null;
@@ -521,7 +555,7 @@ void main() {
       expect(find.text('Try again'), findsNothing);
       expect(find.text('On'), findsOneWidget);
       expect(find.text('Ready'), findsOneWidget);
-      expect(find.byType(ApolloSwitch), findsNWidgets(3));
+      expect(find.byType(ApolloSwitch), findsNWidgets(4));
     });
 
     testWidgets(
@@ -593,6 +627,7 @@ void main() {
           speech: FakeSpeechInput(),
           output: FakeSpeechOutput(),
           preferences: MemoryAssistantPreferencesRepository(),
+          bubble: MemoryAssistantBubbleRepository(),
         ),
       );
 

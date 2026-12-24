@@ -1,8 +1,11 @@
 package io.jeph.apollo.assistant
 
 import android.app.KeyguardManager
+import android.content.Context
+import android.content.SharedPreferences
 import android.provider.Settings
 import android.view.WindowManager
+import androidx.core.content.edit
 import androidx.core.graphics.withScale
 import androidx.core.os.bundleOf
 import io.jeph.apollo.assistant.orb.OrbIdle
@@ -19,10 +22,13 @@ import io.jeph.apollo.overlay.safeArea
 
 private const val START_POSITION = 0.7f
 
-internal fun bubbleDescription(title: String, mood: OrbMood) = when (mood) {
-    OrbMood.WORKING -> "$title, working"
-    OrbMood.UNREAD -> "$title, new reply"
-    else -> title
+internal fun bubbleDescription(title: String?, mood: OrbMood) = when (mood) {
+    // The news may be from another chat than the last one.
+    OrbMood.UNREAD -> "Apollo, new reply"
+
+    OrbMood.WORKING -> "${title ?: "Apollo"}, working"
+
+    else -> title ?: "Apollo"
 }
 
 internal class AssistantBubble(
@@ -32,6 +38,13 @@ internal class AssistantBubble(
     private val context by lazy { app.overlayContext() }
     private val density get() = context.resources.displayMetrics.density
     private val chats get() = app.overlayPreferences.takeIf { it.enabled }?.dock
+    private val preferences =
+        app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
+    private val onStored = SharedPreferences.OnSharedPreferenceChangeListener { stored, _ ->
+        memory = BubbleMemory(stored.all)
+        refresh()
+    }
+    private var memory = BubbleMemory(preferences.all)
     private var view: DockedBubble? = null
     var service: AssistantService? = null
         set(value) {
@@ -43,7 +56,26 @@ internal class AssistantBubble(
             field = value
             refresh()
         }
-    val kept get() = service != null && look?.title != null && Settings.canDrawOverlays(app)
+    private val allowed get() = service != null && Settings.canDrawOverlays(app)
+
+    /** Something was asked in the assistant. Only that keeps Flutter and screen looks going. */
+    val holdsChat get() = allowed && look?.title != null
+    val kept get() = holdsChat || (allowed && memory.stays)
+    var dismissed
+        get() = memory.dismissed
+        set(value) {
+            if (memory.dismissed != value) {
+                preferences.edit { putBoolean(BubbleMemory.DISMISSED, value) }
+            }
+        }
+    private val working get() = look?.mood == OrbMood.WORKING
+    val mood
+        get() = when {
+            working -> OrbMood.WORKING
+            memory.hasNews -> OrbMood.UNREAD
+            else -> OrbMood.RESTING
+        }
+    val chat get() = memory.chat(working)
     val screen
         get() = requireNotNull(context.getSystemService(WindowManager::class.java))
             .safeArea(context.resources)
@@ -55,17 +87,21 @@ internal class AssistantBubble(
             return OrbPlace(center.x, center.y, BUBBLE_DIAMETER * density)
         }
 
+    init {
+        preferences.registerOnSharedPreferenceChangeListener(onStored)
+    }
+
     fun refresh() {
         val covered =
             app.assistant.sheet?.visible == true || app.overlayPreferences.activityVisible
-        val look = look
-        val title = look?.title
-        if (title == null || covered || !kept) {
+        if (covered || !kept) {
             view?.hide()
             return
         }
+        val mood = mood
+        app.assistant.orb.mood = mood
         view().apply {
-            contentDescription = bubbleDescription(title, look.mood)
+            contentDescription = bubbleDescription(look?.title, mood)
             show()
             invalidate()
         }
@@ -104,6 +140,7 @@ internal class AssistantBubble(
     }
 
     private fun dismiss() {
+        dismissed = true
         look = null
         view = null
         onDismiss()

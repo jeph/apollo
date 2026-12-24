@@ -78,8 +78,8 @@ void main() {
     await pumpEventQueue();
   }
 
-  Future<void> open({bool resume = false}) =>
-      android(AssistantOpened(resume: resume));
+  Future<void> open({bool resume = false, String? chat}) =>
+      android(AssistantOpened(resume: resume, conversationId: chat));
   Future<void> close() => android(const AssistantClosed());
 
   Future<void> pressMic() async {
@@ -202,16 +202,16 @@ void main() {
       expect(platform.renders.last, (
         mood: AssistantMood.resting,
         dark: true,
-        title: null,
+        title: 'First question',
         seat: _seat,
       ));
     });
 
-    test('should return to an unread reply without listening', () async {
+    test('should return to a reply without listening', () async {
       await ask('Which stop?');
       await close();
       await finishTurn('Portas do Sol');
-      await open(resume: true);
+      await open(resume: true, chat: 'conv-1');
       expect(assistant.mood, AssistantMood.resting);
       expect(assistant.chat.activeConversationId, 'conv-1');
       expect(input.isListening, isFalse);
@@ -289,6 +289,78 @@ void main() {
       await pressMic();
       await hear(const Heard('Hello'));
       expect(sentTexts(), ['Hello']);
+    });
+  });
+
+  group('The chat behind the bubble', () {
+    test('should be the one Android names, without listening', () async {
+      await ask('First');
+      await finishTurn('Yes');
+      final first = assistant.chat.activeConversationId!;
+      await ask('Second');
+      await close();
+
+      await open(resume: true, chat: first);
+
+      expect(assistant.chat.activeConversationId, first);
+      expect(input.isListening, isFalse);
+    });
+
+    test('should stay the last one after an unused new chat', () async {
+      await ask('Which stop?');
+      final id = assistant.chat.activeConversationId;
+      await open();
+      expect(assistant.mood, AssistantMood.resting);
+      await close();
+
+      expect(assistant.lastConversationId, id);
+      expect(platform.renders.last.title, 'Which stop?');
+      expect(platform.renders.last.mood, AssistantMood.working);
+      expect(assistant.needsConnection, isTrue);
+
+      await finishTurn('Portas do Sol');
+      expect(platform.renders.last.mood, AssistantMood.resting);
+      expect(assistant.needsConnection, isFalse);
+    });
+
+    test('should not be one that was dismissed', () async {
+      await ask('Which stop?');
+      await open();
+      await close();
+      await android(const AssistantDismissed());
+
+      expect(platform.renders.last.title, isNull);
+      expect(platform.renders.last.mood, AssistantMood.resting);
+      expect(assistant.needsConnection, isFalse);
+    });
+
+    test('should be the newest of all until one was used here', () async {
+      expect(assistant.lastConversationId, isNull);
+      for (final (index, id) in ['older', 'newest', 'old'].indexed) {
+        await stack.conversations.upsert(
+          Conversation(
+            id: id,
+            createdAt: stack.clock.now(),
+            updatedAt: stack.clock.now().add(Duration(hours: index % 2)),
+          ),
+        );
+      }
+      await pumpEventQueue();
+
+      expect(assistant.lastConversationId, 'newest');
+      expect(assistant.needsConnection, isFalse);
+      expect(platform.renders.last.title, isNull);
+    });
+
+    test('should be an unsent one before any other', () async {
+      await ask('Which stop?');
+      await open();
+      assistant.chat.page.draft = 'And the way back?';
+      await close();
+      expect(assistant.lastConversationId, isNull);
+
+      await open(resume: true);
+      expect(assistant.chat.page.draft, 'And the way back?');
     });
   });
 
@@ -1330,6 +1402,19 @@ void main() {
         (requestId: 'late', reason: ScreenCaptureFailure.closed),
       ]);
       expect(platform.captures, 1);
+    });
+
+    test('should end when a new chat takes the place of the asking '
+        'one', () async {
+      await ask('What is this?');
+      await open();
+      await close();
+      expect(assistant.screenConversationId, isNull);
+      await look('look-1');
+      expect(stack.gatewayClient.refusedScreens, [
+        (requestId: 'look-1', reason: ScreenCaptureFailure.closed),
+      ]);
+      expect(platform.captures, 0);
     });
 
     test(

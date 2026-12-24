@@ -28,6 +28,7 @@ void main() {
   late TestChatStack stack;
   late FakeAssistantPlatform platform;
   late AssistantController assistant;
+  late MemoryAssistantBubbleRepository edge;
   late BubbleController bubbles;
   late bool expanded;
 
@@ -43,6 +44,7 @@ void main() {
         });
     stack = await TestChatStack.open();
     platform = FakeAssistantPlatform();
+    edge = MemoryAssistantBubbleRepository();
     bubbles = BubbleController(const AndroidBubbles(channel));
     await bubbles.initialize();
     assistant = AssistantController(
@@ -86,6 +88,13 @@ void main() {
           onPairDifferentGateway: () {},
           onUnpair: () {},
           bubbles: bubbles,
+          assistant: (
+            platform: platform,
+            speech: FakeSpeechInput(),
+            output: FakeSpeechOutput(),
+            preferences: MemoryAssistantPreferencesRepository(handsFree),
+            bubble: edge,
+          ),
           assistantController: assistant,
         ),
       ),
@@ -138,9 +147,10 @@ void main() {
 
   void moveToBackground(WidgetTester tester) {
     addTearDown(
-      () => tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.resumed,
-      ),
+      () => tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed),
     );
     tester.binding
       ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
@@ -377,6 +387,46 @@ void main() {
       expect(stack.gatewayClient.conversationReads, [
         (conversationId: 'trip', throughId: 7),
       ]);
+    });
+  });
+
+  group('The bubble', () {
+    testWidgets('should hear of news in a chat the assistant never '
+        'had open', (tester) async {
+      await launch(tester);
+      await openSheet(tester);
+      moveToBackground(tester);
+      await closeSheet(tester);
+
+      await reply(tester, answered);
+
+      final chat = stack.controller.conversations.single;
+      final (:news, :lastChat, :complete) = edge.reports.last;
+      expect(news, {'trip': (at: chat.updatedAt, messageId: 7)});
+      expect((lastChat, complete), ('trip', false));
+      expect(assistant.needsConnection, isFalse);
+    });
+
+    testWidgets('should hear that the sheet read the news', (tester) async {
+      await launch(tester);
+      await reply(tester, answered);
+      expect(edge.reports.last.news.keys, ['trip']);
+
+      await openTrip(tester);
+
+      expect(edge.reports.last.news, isEmpty);
+    });
+
+    testWidgets('should have no chats once Apollo is without them', (
+      tester,
+    ) async {
+      await launch(tester);
+      await reply(tester, answered);
+      expect(edge.hasChats, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      expect(edge.hasChats, isFalse);
     });
   });
 

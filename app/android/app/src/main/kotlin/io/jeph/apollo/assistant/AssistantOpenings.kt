@@ -1,6 +1,9 @@
 package io.jeph.apollo.assistant
 
-internal class AssistantOpenings(private val send: (method: String, arguments: Any?) -> Unit) {
+internal class AssistantOpenings(
+    private val send: (method: String, arguments: Any?) -> Unit,
+    private val lastChat: () -> String?
+) {
     var open = false
         private set
     var heard = false
@@ -19,16 +22,22 @@ internal class AssistantOpenings(private val send: (method: String, arguments: A
         if (heard) send("closed", null) else missed = null
     }
 
-    fun report(reply: (resume: Boolean?) -> Unit) {
+    fun report(reply: (opening: Map<String, Any?>?) -> Unit) {
         val resume = missed
         missed = null
         heard = true
-        if (open || resume == null) return reply(resume)
+        if (open || resume == null) return reply(resume?.let(::opening))
         reply(null)
         announce(resume)
     }
 
     private fun announce(resume: Boolean) {
-        if (heard) send("opened", mapOf("resume" to resume, "open" to open)) else missed = resume
+        if (heard) send("opened", opening(resume)) else missed = resume
     }
+
+    private fun opening(resume: Boolean) = mapOf(
+        RESUME to resume,
+        "open" to open,
+        "chat" to if (resume) lastChat() else null
+    )
 }

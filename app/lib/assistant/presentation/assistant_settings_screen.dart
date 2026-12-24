@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/speech.dart';
@@ -15,6 +16,7 @@ typedef AssistantSettingsPorts = ({
   SpeechInput speech,
   SpeechOutput output,
   AssistantPreferencesRepository preferences,
+  AssistantBubbleRepository bubble,
 });
 
 enum _Request {
@@ -26,6 +28,7 @@ enum _Request {
   allowScreen,
   allowMicrophone,
   download,
+  saveBubble,
   saveScreen,
   saveSendWhenQuiet,
   saveReadAloud,
@@ -34,6 +37,9 @@ enum _Request {
 const _screenRule =
     'Only while the assistant is open, or its bubble is working on what you '
     'asked';
+
+const _bubbleRule =
+    'Also after you leave Apollo. Otherwise it appears once you ask something';
 
 class AssistantSettingsScreen extends StatefulWidget {
   const new({required this.ports, super.key});
@@ -52,6 +58,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   AssistantState? _state;
   SpeechStatus? _speech;
   AssistantPreferences? _preferences;
+  bool? _bubbleStays;
   List<SpeechVoice>? _voices;
 
   @override
@@ -104,6 +111,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     if (_preferences != null) return;
     unawaited(
       _run(_Request.loadPreferences, () async {
+        _bubbleStays = await widget.ports.bubble.isAlwaysShown();
         _preferences = await widget.ports.preferences.load();
         return null;
       }, failure: 'Couldn’t load this setting. Try again.'),
@@ -221,6 +229,17 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     ),
   );
 
+  Future<void> _toggleBubble() => _run(_Request.saveBubble, () async {
+    final stays = _bubbleStays = !_bubbleStays!;
+    try {
+      await widget.ports.bubble.setAlwaysShown(shown: stays);
+    } on Exception {
+      _bubbleStays = !stays;
+      rethrow;
+    }
+    return null;
+  }, failure: 'Couldn’t save this setting. Try again.');
+
   bool get _supported => _state?.supported ?? true;
 
   bool get _screenNeedsAccess =>
@@ -247,6 +266,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
             rows: [
               _assistantRow(),
               if (_supported) ...[
+                _bubbleRow(),
                 _screenRow(),
                 _speechRow(),
                 if (_state case AssistantState(microphone: false))
@@ -288,6 +308,20 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
           : _state != null && _supported && !selected
           ? (label: 'Open settings', onPressed: _openSettings)
           : null,
+    );
+  }
+
+  Widget _bubbleRow() {
+    final needsRole = (_bubbleStays ?? false) && !(_state?.selected ?? true);
+    return _switchRow(
+      icon: Icons.bubble_chart_outlined,
+      title: 'Always show the bubble',
+      description: needsRole
+          ? '$_bubbleRule. Make Apollo the default assistant first.'
+          : _bubbleRule,
+      error: _errors[_Request.saveBubble],
+      value: _bubbleStays,
+      onToggle: _toggleBubble,
     );
   }
 

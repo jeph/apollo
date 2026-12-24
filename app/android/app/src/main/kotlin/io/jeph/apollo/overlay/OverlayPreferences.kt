@@ -52,7 +52,7 @@ open class ApolloApplication : Application() {
 
     internal fun releaseEngine() {
         if (detachChat != null || bubbleWindow != null) return
-        if (assistant.sheet != null || assistant.bubble.kept) return
+        if (assistant.sheet != null || assistant.bubble.holdsChat) return
         shares.detach()
         assistant.detach()
         speech.detach()
