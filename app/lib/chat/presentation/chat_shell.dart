@@ -63,6 +63,17 @@ class ChatShell extends StatefulWidget {
 }
 
 class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
+  static const List<LogicalKeyboardKey> _recentChatKeys = [
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+    LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
+    LogicalKeyboardKey.digit9,
+  ];
   late final ValueNotifier<_GatewaySnapshot> _gatewaySnapshot;
   final FocusNode? _searchFocus = isDesktop ? FocusNode() : null;
   FocusNode? _composerFocus = isDesktop ? FocusNode() : null;
@@ -406,19 +417,36 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     }
   }
 
-  void _setSidebar({required bool open}) {
+  void _setSidebar({required bool open, bool focusSearch = true}) {
     if (!isDesktop) FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _sidebar = open);
     _syncSidebarEntry(open && (!isDesktop || !_defaultSplit));
     if (!isDesktop) return;
-    if (open) {
-      _searchFocus?.requestFocus();
-    } else {
+    if (!open) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _focusComposer());
+    } else if (focusSearch) {
+      _searchFocus?.requestFocus();
     }
   }
 
   void _dismissSidebar() => _setSidebar(open: false);
+
+  void _toggleSidebar() =>
+      _setSidebar(open: !_sidebar, focusSearch: !_defaultSplit);
+
+  void _focusSearch() {
+    if (!_sidebar) {
+      _setSidebar(open: true);
+      return;
+    }
+    final focus = _searchFocus!..requestFocus();
+    if (focus.context case final field?) {
+      Actions.maybeInvoke(
+        field,
+        const SelectAllTextIntent(SelectionChangedCause.keyboard),
+      );
+    }
+  }
 
   void _selectPage(VoidCallback open) {
     final previous = widget.chatController.page;
@@ -430,16 +458,77 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     }
   }
 
-  Widget _desktopShortcuts(Widget child) {
+  void _openRecentChat(int index) {
+    final controller = widget.chatController;
+    final chat = controller.conversations.elementAtOrNull(index);
+    if (chat == null) return;
+    _selectPage(() => controller.openConversation(chat.id));
+  }
+
+  void _cycle(int step) {
+    const search = 0;
+    const inbox = 1;
+    const firstChat = 2;
+    final controller = widget.chatController;
+    final chats = controller.conversations;
+    final activeId = controller.activeConversationId;
+    final active = chats.indexWhere((chat) => chat.id == activeId);
+    final int current;
+    if (_searchFocus!.hasFocus) {
+      current = search;
+    } else if (controller.showingInbox) {
+      current = inbox;
+    } else if (active >= 0) {
+      current = firstChat + active;
+    } else {
+      // An unlisted chat sits between the inbox and the most recent chat.
+      current = step > 0 ? inbox : firstChat;
+    }
+    switch ((current + step) % (firstChat + chats.length)) {
+      case search:
+        _focusSearch();
+      case inbox:
+        _selectPage(controller.openInbox);
+      case final next:
+        _openRecentChat(next - firstChat);
+    }
+  }
+
+  SingleActivator _shortcut(LogicalKeyboardKey key, {bool shift = false}) {
     final mac = defaultTargetPlatform == TargetPlatform.macOS;
-    SingleActivator shortcut(LogicalKeyboardKey key) =>
-        SingleActivator(key, meta: mac, control: !mac, includeRepeats: false);
+    return SingleActivator(
+      key,
+      meta: mac,
+      control: !mac,
+      shift: shift,
+      includeRepeats: false,
+    );
+  }
+
+  Widget _desktopShortcuts(Widget child) {
+    final controller = widget.chatController;
     return CallbackShortcuts(
       bindings: {
-        shortcut(LogicalKeyboardKey.keyK): () => _setSidebar(open: true),
-        shortcut(LogicalKeyboardKey.keyN): () =>
-            _selectPage(widget.chatController.startNewConversation),
-        shortcut(LogicalKeyboardKey.comma): () => _openSettings(context),
+        _shortcut(LogicalKeyboardKey.keyL): _focusSearch,
+        _shortcut(LogicalKeyboardKey.keyK): _toggleSidebar,
+        _shortcut(LogicalKeyboardKey.keyT): () =>
+            _selectPage(controller.startNewConversation),
+        _shortcut(LogicalKeyboardKey.digit0): () =>
+            _selectPage(controller.openInbox),
+        for (final (index, key) in _recentChatKeys.indexed)
+          _shortcut(key): () => _openRecentChat(index),
+        // macOS reports the shifted character and Windows the unshifted one.
+        for (final key in const [
+          LogicalKeyboardKey.bracketLeft,
+          LogicalKeyboardKey.braceLeft,
+        ])
+          _shortcut(key, shift: true): () => _cycle(-1),
+        for (final key in const [
+          LogicalKeyboardKey.bracketRight,
+          LogicalKeyboardKey.braceRight,
+        ])
+          _shortcut(key, shift: true): () => _cycle(1),
+        _shortcut(LogicalKeyboardKey.comma): () => _openSettings(context),
         const SingleActivator(
           LogicalKeyboardKey.escape,
           includeRepeats: false,
@@ -540,7 +629,16 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           ),
         );
     if (isDesktop) {
-      showDialog<void>(context: context, builder: settings);
+      showDialog<void>(
+        context: context,
+        builder: (routeContext) => CallbackShortcuts(
+          bindings: {
+            _shortcut(LogicalKeyboardKey.comma): () =>
+                Navigator.of(routeContext).pop(),
+          },
+          child: FocusScope(autofocus: true, child: settings(routeContext)),
+        ),
+      );
     } else {
       Navigator.of(context).push(MaterialPageRoute<void>(builder: settings));
     }

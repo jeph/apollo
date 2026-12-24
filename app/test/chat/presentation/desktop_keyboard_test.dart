@@ -10,6 +10,7 @@ import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -492,7 +493,7 @@ void main() {
           return null;
         });
 
-        await _chord(tester, modifier, LogicalKeyboardKey.keyN);
+        await _chord(tester, modifier, LogicalKeyboardKey.keyT);
         await _chord(tester, modifier, LogicalKeyboardKey.keyV);
         expect(
           tester.widget<TextField>(_input).controller!.text,
@@ -521,7 +522,7 @@ void main() {
       await _chord(
         tester,
         LogicalKeyboardKey.metaLeft,
-        LogicalKeyboardKey.keyK,
+        LogicalKeyboardKey.keyL,
       );
       expect(tester.getRect(_input), bounds);
       expect(tester.widget<TextField>(_search).focusNode!.hasFocus, isTrue);
@@ -546,7 +547,7 @@ void main() {
       await _chord(
         tester,
         LogicalKeyboardKey.controlLeft,
-        LogicalKeyboardKey.keyK,
+        LogicalKeyboardKey.keyL,
       );
       expect(tester.widget<TextField>(_search).focusNode!.hasFocus, isTrue);
       await _chord(
@@ -562,7 +563,7 @@ void main() {
       await _chord(
         tester,
         LogicalKeyboardKey.controlLeft,
-        LogicalKeyboardKey.keyN,
+        LogicalKeyboardKey.keyT,
       );
       expect(tester.widget<TextField>(_input).focusNode!.hasFocus, isTrue);
       expect(tester.widget<TextField>(_input).controller!.text, isEmpty);
@@ -570,5 +571,215 @@ void main() {
       await settleLiveStreams(tester);
       expect(find.text('Existing idea'), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    void syncChats(int count) {
+      final now = stack.clock.now();
+      stack.gatewayClient.syncedConversations = [
+        for (var rank = 1; rank <= count; rank++)
+          ChatConversationSummary(
+            conversationId: 'chat-$rank',
+            title: 'Chat $rank',
+            createdAt: now,
+            updatedAt: now.subtract(Duration(minutes: rank)),
+          ),
+      ];
+    }
+
+    Future<void> press(
+      WidgetTester tester,
+      LogicalKeyboardKey key, {
+      PhysicalKeyboardKey? physicalKey,
+      bool shift = false,
+    }) async {
+      final modifier = defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(modifier);
+      if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(key, physicalKey: physicalKey);
+      if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(modifier);
+      await settleLiveStreams(tester);
+    }
+
+    Future<void> next(WidgetTester tester) => press(
+      tester,
+      defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.braceRight
+          : LogicalKeyboardKey.bracketRight,
+      physicalKey: PhysicalKeyboardKey.bracketRight,
+      shift: true,
+    );
+
+    Future<void> previous(WidgetTester tester) => press(
+      tester,
+      defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.braceLeft
+          : LogicalKeyboardKey.bracketLeft,
+      physicalKey: PhysicalKeyboardKey.bracketLeft,
+      shift: true,
+    );
+
+    bool hasFocus(WidgetTester tester, Finder field) =>
+        tester.widget<TextField>(field).focusNode!.hasFocus;
+
+    String place(WidgetTester tester) {
+      if (hasFocus(tester, _search)) return 'search';
+      if (stack.controller.showingInbox) return 'inbox';
+      final id = stack.controller.activeConversationId ?? 'new';
+      return hasFocus(tester, _input) ? id : '$id without focus';
+    }
+
+    testWidgets(
+      'should cycle through search, Inbox and chats and wrap at both ends',
+      (tester) async {
+        syncChats(2);
+        await launch(tester, 1100);
+        await press(tester, LogicalKeyboardKey.keyL);
+
+        final forward = [place(tester)];
+        for (var i = 0; i < 4; i++) {
+          await next(tester);
+          forward.add(place(tester));
+        }
+        final backward = <String>[];
+        for (var i = 0; i < 4; i++) {
+          await previous(tester);
+          backward.add(place(tester));
+        }
+
+        expect(forward, ['search', 'inbox', 'chat-1', 'chat-2', 'search']);
+        expect(backward, ['chat-2', 'chat-1', 'inbox', 'search']);
+      },
+      variant: _desktop,
+    );
+
+    testWidgets(
+      'should place a new chat between Inbox and the most recent chat',
+      (tester) async {
+        syncChats(2);
+        await launch(tester, 1100);
+
+        await press(tester, LogicalKeyboardKey.keyT);
+        await next(tester);
+        final after = place(tester);
+        await press(tester, LogicalKeyboardKey.keyT);
+        await previous(tester);
+
+        expect((after, place(tester)), ('chat-1', 'inbox'));
+      },
+      variant: _desktop,
+    );
+
+    testWidgets('should cycle between search and Inbox without any chats', (
+      tester,
+    ) async {
+      await launch(tester, 1100);
+
+      await next(tester);
+      final first = place(tester);
+      await next(tester);
+      final second = place(tester);
+      await previous(tester);
+
+      expect((first, second, place(tester)), ('search', 'inbox', 'search'));
+    }, variant: _desktop);
+
+    testWidgets(
+      'should open chats by recency and Inbox by number, even from search',
+      (tester) async {
+        syncChats(10);
+        await launch(tester, 1100);
+
+        await press(tester, LogicalKeyboardKey.digit1);
+        final first = place(tester);
+        await press(tester, LogicalKeyboardKey.keyL);
+        await tester.enterText(_search, 'Chat 3');
+        await press(tester, LogicalKeyboardKey.digit9);
+        final ninth = place(tester);
+        await press(tester, LogicalKeyboardKey.digit0);
+
+        expect((first, ninth, place(tester)), ('chat-1', 'chat-9', 'inbox'));
+      },
+      variant: _desktop,
+    );
+
+    testWidgets('should stay put when a number has no chat', (tester) async {
+      syncChats(2);
+      await launch(tester, 1100);
+      await press(tester, LogicalKeyboardKey.digit2);
+
+      await press(tester, LogicalKeyboardKey.digit3);
+
+      expect(place(tester), 'chat-2');
+    }, variant: _desktop);
+
+    testWidgets('should select the existing query when search is reopened', (
+      tester,
+    ) async {
+      await launch(tester, 1100);
+      await press(tester, LogicalKeyboardKey.keyL);
+      await tester.enterText(_search, 'Olá 東京');
+
+      await press(tester, LogicalKeyboardKey.keyL);
+
+      expect(place(tester), 'search');
+      expect(
+        tester.widget<TextField>(_search).controller!.selection,
+        const TextSelection(baseOffset: 0, extentOffset: 6),
+      );
+    }, variant: _desktop);
+
+    testWidgets('should open a collapsed sidebar to search', (tester) async {
+      await launch(tester, 1100);
+      await press(tester, LogicalKeyboardKey.keyK);
+      expect(_list, findsNothing);
+
+      await press(tester, LogicalKeyboardKey.keyL);
+
+      expect(place(tester), 'search');
+    }, variant: _desktop);
+
+    testWidgets(
+      'should keep typing in the draft while the wide sidebar toggles',
+      (tester) async {
+        await launch(tester, 1100);
+
+        await press(tester, LogicalKeyboardKey.keyK);
+        expect(_list, findsNothing);
+        expect(hasFocus(tester, _input), isTrue);
+        await press(tester, LogicalKeyboardKey.keyK);
+
+        expect(_list, findsOneWidget);
+        expect(hasFocus(tester, _input), isTrue);
+      },
+      variant: _desktop,
+    );
+
+    testWidgets('should move focus with the sidebar when it covers the chat', (
+      tester,
+    ) async {
+      await launch(tester, 700);
+
+      await press(tester, LogicalKeyboardKey.keyK);
+      expect(hasFocus(tester, _search), isTrue);
+      await press(tester, LogicalKeyboardKey.keyK);
+
+      expect(_list, findsNothing);
+      expect(hasFocus(tester, _input), isTrue);
+    }, variant: _desktop);
+
+    testWidgets('should close Settings with the shortcut that opened it', (
+      tester,
+    ) async {
+      await launch(tester, 1100);
+      await press(tester, LogicalKeyboardKey.comma);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+
+      await press(tester, LogicalKeyboardKey.comma);
+
+      expect(find.byType(SettingsScreen), findsNothing);
+      expect(hasFocus(tester, _input), isTrue);
+    }, variant: _desktop);
   });
 }

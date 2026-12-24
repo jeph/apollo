@@ -19,7 +19,19 @@ On Windows, enable Developer Mode for plugin symlinks. The first build needs int
 
 1. On the Hermes machine, run `hermes apollo pair` and copy the complete `apollo://pair…` code. Keep it private.
 2. In Apollo, type or paste the code and press Enter. Each computer needs a fresh code. Desktop pairing never needs a camera. Phones can still scan a QR code.
-3. Send with Enter. Use Shift+Enter for a new line. Press ⌘K to search, ⌘N for a new conversation and ⌘, for Settings. On Windows use Ctrl in place of ⌘.
+3. Send with Enter. Use Shift+Enter for a new line.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘L | Search conversations |
+| ⌘T | Start a new conversation |
+| ⌘1 to ⌘9 | Open one of your nine most recent conversations |
+| ⌘0 | Open Inbox |
+| ⌘⇧] and ⌘⇧[ | Move down or up through search, Inbox and your conversations, wrapping at either end |
+| ⌘K | Show or hide the sidebar |
+| ⌘, | Open or close Settings |
+
+On Windows use Ctrl in place of ⌘.
 
 Click the menu button at the top left of the chat to open Conversations. In wide windows, click the split rectangle beside Apollo to collapse the sidebar. Messages and the composer stay centred in the remaining space. In windows narrower than 800 logical pixels, the list slides over the chat. Click the circular X to close it.
 

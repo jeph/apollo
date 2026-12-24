@@ -39,9 +39,9 @@ function setPlatform(os) {
   desktop.dataset.os = os;
   const key = os === 'mac' ? '⌘' : 'Ctrl+';
   document.querySelectorAll('button[data-os]').forEach(button => button.setAttribute('aria-pressed', button.dataset.os === os));
-  desktop.querySelector('.lookup kbd').textContent = `${key}K`;
+  desktop.querySelector('.lookup kbd').textContent = `${key}L`;
   desktop.querySelector('.code-entry kbd').textContent = `${key}V`;
-  desktop.querySelector('[data-page=new]').title = `New conversation (${key}N)`;
+  desktop.querySelector('[data-page=new]').title = `New conversation (${key}T)`;
 }
 
 function setMode(theme) {
@@ -165,8 +165,9 @@ document.addEventListener('keydown', event => {
   }
   if (!modal.hidden || desktop.dataset.page === 'pair' || !(event.metaKey || event.ctrlKey)) return;
   switch (event.key.toLowerCase()) {
-    case 'k': event.preventDefault(); showSidebar(true); search.focus(); break;
-    case 'n': event.preventDefault(); navigate('new'); break;
+    case 'l': event.preventDefault(); showSidebar(true); search.select(); break;
+    case 'k': event.preventDefault(); showSidebar(sidebar.getAttribute('aria-expanded') !== 'true'); break;
+    case 't': event.preventDefault(); navigate('new'); break;
     case ',': event.preventDefault(); navigate('settings'); break;
   }
 });

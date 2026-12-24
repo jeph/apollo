@@ -783,8 +783,8 @@ class _ConversationsSearchBar extends StatelessWidget {
                       padding: const EdgeInsets.only(right: 12),
                       child: Text(
                         defaultTargetPlatform == TargetPlatform.macOS
-                            ? '⌘K'
-                            : 'Ctrl K',
+                            ? '⌘L'
+                            : 'Ctrl L',
                         style: ApolloTypography.mono(colors)
                             .copyWith(fontSize: 12),
                       ),
