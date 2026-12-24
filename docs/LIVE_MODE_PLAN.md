@@ -469,6 +469,7 @@ flowchart LR
   T1 --> T31[T31 Repeatable voice cases]
   T4 --> T31
   T31 --> T21
+  T31 --> T33[T33 Told too early] --> T21
   T26 --> T32[T32 Several approvals] --> T20
   T27[T27 Can the voice see?] --> T28[T28 Screen capture] --> T30[T30 Share the screen]
   T27 --> T29[T29 Quick look] --> T30
@@ -554,6 +555,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 **Together**
 
 - [x] **T26 Live and the chat.** Sends the voice's requests to Hermes and turns Hermes's events into news for the voice, by [these rules](#which-result-belongs-to-which-request). A request keeps its Live mark through a retry or restart, and lets Hermes see the screen and control the phone as a typed one does.
+- [ ] **T33 Told too early.** With real calls, the app sometimes counts a result as told although the voice was cut off after a few words, and then it is lost. When in doubt it must stay unread.
 - [ ] **T32 Several approvals.** The app keeps one question or approval per chat, so a second one hides the first until the next sync. Keep all, and show them in order.
 - [ ] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases. Dropping the bubble on the X always ends the call on screen, even if hanging up fails.
 - [ ] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
@@ -574,6 +576,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Live screen sharing dropped. The voice can't see it.
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
 - **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
+- **2026-12-24.** T31 ran the app's own delivery code in real calls for the first time and found results counted as told too early. T33 fixes that.
 - **2026-12-24.** T17 decided what the plan left open: a call goes on while the phone is locked or rotated and while Apollo is open. Opening the card ends it. During a phone call, Live neither hears nor speaks.
 - **2026-12-24.** T32 added. T16 found that the app already loses sight of an approval when a second one comes.
 - **2026-12-24.** The voice can't choose the text of a hand-off (T8). The app now adds the conversation before it, and recognises "stop" by the voice's own words.
