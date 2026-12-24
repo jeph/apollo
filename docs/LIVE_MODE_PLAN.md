@@ -209,7 +209,13 @@ Everyday work runs against a fake voice service, so it needs no allowance. Real 
 
 **Speech** is recorded and played into the emulator's microphone, so a run is the same every time.
 
-**The sign-in for real calls** stays on the computer that has it. A helper there, separate from Hermes, reads the current login into memory, starts the call and returns only OpenAI's connection answer. It never prints, copies, refreshes or changes the login. Refreshing it would sign Hermes out.
+**Do not touch the production Hermes on the Mac mini.** It is in daily use and is not a test system.
+
+- Never run its `hermes` commands, restart or update it, change its settings, install or change plugins, send it messages, or write anything under `~/.hermes`.
+- Test plugin changes only in the `dev/` stack's own Hermes.
+- The one exception is reading its current ChatGPT login to start a test call, as described below.
+
+**The sign-in for real calls** stays on the Mac mini. A helper runs there only while it starts a call, separate from Hermes. It reads the login into memory and returns only OpenAI's connection answer, which the emulator uses. It never prints, saves, copies, refreshes or changes the login. Refreshing it would sign Hermes out. If the login has expired or been revoked, stop and ask Jeph to sign in again.
 
 **Before each real call**, check the allowance and stop if it is used up. Keep calls to a minute or two.
 
