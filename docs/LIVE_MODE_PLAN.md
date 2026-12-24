@@ -157,7 +157,7 @@ This comes from the source of Codex and Hermes and from other projects. OpenAI d
 
 | Part | Detail |
 | --- | --- |
-| Sign-in | `hermes_cli.plugin_provider_requests.credentialed_provider_request("openai-codex", …)` in Hermes 1.0.0 and later. `plugin.yaml` needs `requires_auth: [openai-codex]` |
+| Sign-in | `hermes_cli.plugin_provider_requests.credentialed_provider_request("openai-codex", …)` in Hermes 1.0.0 and later. `plugin.yaml` needs `requires_auth: [openai-codex]`, and the call must come from the plugin's own folder |
 | Start | `POST https://chatgpt.com/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas` with `OpenAI-Alpha: quicksilver=v2` and `{sdp, session}` |
 | Session | `model`, `instructions`, `audio.output.voice`, `delegation: {type: client}`, `initial_items` |
 | Answer | The SDP is the body. The call ID is in `Location` |
@@ -321,7 +321,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 - [ ] **T2 Fake voice.** A small service that takes a real WebRTC call and follows a script, with audio and OpenAI's messages. It can refuse a call, lose a result and drop the connection. Starts from the recorded calls.
 - [ ] **T3 Fake in the stack.** Add it to Docker Compose, with `apollo-dev voice` commands to script and inspect it.
-- [ ] **T4 Real-call bridge.** The same start request as the fake, but it starts a real call with the Mac mini's login. Checks the allowance first and always ends the call after a set time.
+- [ ] **T4 Real-call bridge.** The same start request as the fake, but it starts a real call with the Mac mini's login. Checks the allowance first and always ends the call after a set time. Sends exactly what the plugin sends, including Hermes's own headers, to prove that OpenAI accepts them.
 
 **Plugin and protocol**
 
@@ -350,17 +350,19 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [ ] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
 - [ ] **T19 Settings.** Sign-in status, voice, **Open in Live** and hanging up when quiet.
 - [ ] **T20 Emulator, fake voice.** Every flow in this plan, start to end, including the failures. Screenshots and a recording.
-- [ ] **T21 Emulator, real voice.** The same main flows with real calls and the `dev/` stack's Hermes.
+- [ ] **T21 Emulator, real voice.** The same main flows with real calls and the `dev/` stack's Hermes. The bridge adds the sign-in here, not the plugin.
 
 **Replace and finish**
 
 - [ ] **T22 Remove speech, Dart.** Everything under [What Live replaces](#what-live-replaces) in the app. Turns Live on.
 - [ ] **T23 Remove speech, Android.** The native half. Apollo can still be the default assistant, and voice messages in the main chat still work.
-- [ ] **T24 Guides.** The assistant guide, README and design document.
-- [ ] **T25 Real phone.** With Jeph: speaker, wired and Bluetooth, interruptions, a phone call arriving, locking the screen, a lost connection and a long call. Live isn't released before this.
+- [ ] **T24 Guides.** The assistant guide, README and design document. The release notes say that this plugin update asks to use the ChatGPT sign-in, so Hermes doesn't install it by itself.
+- [ ] **T25 Real phone.** Jeph updates the plugin on his own Hermes. First check that the plugin's own ChatGPT sign-in starts a call, because no earlier test can. Then, with Jeph: speaker, wired and Bluetooth, interruptions, a phone call arriving, locking the screen, a lost connection and a long call. Live isn't released before this.
 
 ### Changes
 
 - **2026-12-24.** Sending results one at a time was the plan. A real call showed it isn't enough, so T1 now comes first and T12 waits for it.
 - **2026-12-24.** Live screen sharing dropped. The voice can't see it.
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
+- **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
+- **2026-12-24.** T21 can't test the plugin's own sign-in, because only the production Hermes has one. T4 now checks the exact request, and T25 checks the sign-in itself.
