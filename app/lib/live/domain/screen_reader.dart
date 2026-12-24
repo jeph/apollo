@@ -13,7 +13,18 @@ abstract interface class ScreenReader {
   Future<String?> answer(String question, Uint8List jpeg);
 }
 
-enum LookProblem { notSignedIn, usedUp, tooSlow, unavailable }
+enum LookProblem {
+  notSignedIn(isLasting: true),
+  usedUp(isLasting: true),
+  pluginTooOld(isLasting: true),
+  tooSlow(isLasting: false),
+  unavailable(isLasting: false);
+
+  new({required this.isLasting});
+
+  /// The next picture would fail too, so there is no point in sending it.
+  final bool isLasting;
+}
 
 @immutable
 final class LookFailure implements Exception {

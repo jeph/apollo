@@ -750,7 +750,7 @@ ApolloRpcException mapRpcErrorToDomain({
       return InvalidRpcParamsException(details);
     }
     if (code == rpcErrorMethodNotFound) {
-      return GatewayUnavailableRpcException(details);
+      return UnknownMethodRpcException(details);
     }
     return RpcTransportException(details, errorCode: code);
   }

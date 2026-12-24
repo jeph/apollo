@@ -8,6 +8,7 @@ sealed class ApolloRpcException implements Exception {
       'UnsupportedProtocolVersionException',
     PairingUnavailableException() => 'PairingUnavailableException',
     UnauthorizedRpcException() => 'UnauthorizedRpcException',
+    UnknownMethodRpcException() => 'UnknownMethodRpcException',
     GatewayUnavailableRpcException() => 'GatewayUnavailableRpcException',
     NotFoundRpcException() => 'NotFoundRpcException',
     ConflictRpcException() => 'ConflictRpcException',
@@ -40,6 +41,11 @@ final class UnauthorizedRpcException extends ApolloRpcException {
 }
 
 final class GatewayUnavailableRpcException extends ApolloRpcException {
+  const new(super.message);
+}
+
+/// The plugin is older than the app and doesn't know the request.
+final class UnknownMethodRpcException extends GatewayUnavailableRpcException {
   const new(super.message);
 }
 

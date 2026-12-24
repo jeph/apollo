@@ -51,6 +51,8 @@ void main() {
     for (final (refusal, problem) in <(ApolloRpcException, LookProblem)>[
       (const LiveNotSignedInRpcException('No'), LookProblem.notSignedIn),
       (const LiveUsedUpRpcException('Used up'), LookProblem.usedUp),
+      (const UnknownMethodRpcException('What?'), LookProblem.pluginTooOld),
+      (const GatewayUnavailableRpcException('Off'), LookProblem.unavailable),
       (const LiveTooSlowRpcException('Slow'), LookProblem.tooSlow),
       (const LiveRefusedRpcException('Refused'), LookProblem.unavailable),
       (const LiveUnavailableRpcException('Down'), LookProblem.unavailable),

@@ -12,6 +12,37 @@ const lookPatience = Duration(seconds: 10);
 const _maxNotesAtOnce = 2;
 
 @immutable
+sealed class ScreenNote {
+  const new();
+}
+
+final class NoteTaken extends ScreenNote {
+  const new(this.text);
+
+  final String text;
+
+  @override
+  bool operator ==(Object other) => other is NoteTaken && text == other.text;
+
+  @override
+  int get hashCode => text.hashCode;
+}
+
+/// `problem` says why the look failed. It is null when there is nothing to
+/// tell, or when the picture went out of date meanwhile.
+final class NoNote extends ScreenNote {
+  const new({this.problem});
+
+  final LookProblem? problem;
+
+  @override
+  bool operator ==(Object other) => other is NoNote && problem == other.problem;
+
+  @override
+  int get hashCode => problem.hashCode;
+}
+
+@immutable
 sealed class LookAnswer {
   const new();
 }
@@ -52,21 +83,22 @@ final class QuickLook {
   final _running = <Future<void>>{};
   int _newest = 0;
 
-  /// What is on the screen now. Null without anything to tell, after a failure,
-  /// and when the picture went out of date meanwhile.
-  Future<String?> describe(Uint8List jpeg) async {
+  /// What is on the screen now.
+  Future<ScreenNote> describe(Uint8List jpeg) async {
     final number = ++_newest;
     while (_running.length >= _maxNotesAtOnce) {
       await Future.any(_running);
-      if (number != _newest) return null;
+      if (number != _newest) return const NoNote();
     }
     final ended = Completer<void>();
     _running.add(ended.future);
     try {
-      final note = await _inTime(_reader.describe(jpeg));
-      return number == _newest ? note : null;
-    } on LookFailure {
-      return null;
+      final text = await _inTime(_reader.describe(jpeg));
+      return text == null || number != _newest
+          ? const NoNote()
+          : NoteTaken(text);
+    } on LookFailure catch (failure) {
+      return NoNote(problem: failure.problem);
     } finally {
       _running.remove(ended.future);
       ended.complete();

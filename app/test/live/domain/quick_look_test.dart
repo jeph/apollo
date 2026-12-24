@@ -37,7 +37,7 @@ void main() {
       final note = look.describe(_picture(1));
       reader.notes[1]!.complete('A chat with Nadia.');
 
-      expect(await note, 'A chat with Nadia.');
+      expect(await note, const NoteTaken('A chat with Nadia.'));
     });
 
     test('should drop the note on a picture that was replaced', () async {
@@ -46,7 +46,10 @@ void main() {
       reader.notes[2]!.complete('Settings.');
       reader.notes[1]!.complete('A chat with Nadia.');
 
-      expect(await Future.wait([older, newer]), [null, 'Settings.']);
+      expect(await Future.wait([older, newer]), [
+        const NoNote(),
+        const NoteTaken('Settings.'),
+      ]);
     });
 
     test('should drop the note once the screen has changed again', () async {
@@ -54,7 +57,7 @@ void main() {
       look.forgetPictures();
       reader.notes[1]!.complete('A chat with Nadia.');
 
-      expect(await note, isNull);
+      expect(await note, const NoNote());
     });
 
     test('should only read the newest picture while others are read', () async {
@@ -68,21 +71,43 @@ void main() {
       reader.notes[4]!.complete('Four.');
       reader.notes[2]!.complete('Two.');
 
-      expect(await Future.wait(notes), [null, null, null, 'Four.']);
+      expect(await Future.wait(notes), [
+        const NoNote(),
+        const NoNote(),
+        const NoNote(),
+        const NoteTaken('Four.'),
+      ]);
       expect(reader.notes.keys, [1, 2, 4]);
     });
 
-    test('should go on after a failed or a slow look', () async {
+    test('should say when there is nothing to tell', () async {
+      final note = look.describe(_picture(1));
+      reader.notes[1]!.complete(null);
+
+      expect(await note, const NoNote());
+    });
+
+    for (final problem in LookProblem.values) {
+      test('should say that a look failed as ${problem.name}', () async {
+        final note = look.describe(_picture(1));
+        look.forgetPictures();
+        reader.notes[1]!.completeError(LookFailure(problem));
+
+        expect(await note, NoNote(problem: problem));
+      });
+    }
+
+    test('should go on after a slow look', () async {
       look = QuickLook(reader, patience: const Duration(milliseconds: 200));
-      final failed = look.describe(_picture(1));
-      reader.notes[1]!.completeError(const LookFailure(LookProblem.usedUp));
-      expect(await failed, isNull);
-      expect(await look.describe(_picture(2)), isNull);
+      expect(
+        await look.describe(_picture(1)),
+        const NoNote(problem: LookProblem.tooSlow),
+      );
 
-      final next = look.describe(_picture(3));
-      reader.notes[3]!.complete('Settings.');
+      final next = look.describe(_picture(2));
+      reader.notes[2]!.complete('Settings.');
 
-      expect(await next, 'Settings.');
+      expect(await next, const NoteTaken('Settings.'));
     });
   });
 

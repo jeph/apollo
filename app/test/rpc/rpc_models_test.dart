@@ -417,6 +417,16 @@ void main() {
       expect(unavailable.message, equals('Hermes is restarting'));
     });
 
+    test('should recognise a plugin that does not know the request', () {
+      final mapped = mapRpcErrorToDomain(
+        code: -32601,
+        message: 'Method not found',
+        data: 'look_at_screen',
+      );
+
+      expect(mapped, isA<UnknownMethodRpcException>());
+    });
+
     test('should fall back to RpcTransportException for unknown reasons', () {
       final mapped = mapRpcErrorToDomain(
         code: -32099,
