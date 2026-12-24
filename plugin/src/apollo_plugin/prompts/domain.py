@@ -723,7 +723,7 @@ class PromptService:
             reason=PromptCloseReason.CANCELLED,
         )
 
-        prompt_id = validate_prompt_id(build_model_picker_prompt_id(self._id_factory()))
+        prompt_id = build_model_picker_prompt_id(self._id_factory())
         prompt = ActivePrompt(
             prompt_id=prompt_id,
             conversation_id=conversation_id,
@@ -772,9 +772,7 @@ class PromptService:
             reason=PromptCloseReason.CANCELLED,
         )
 
-        prompt_id = validate_prompt_id(
-            build_choice_picker_prompt_id(self._id_factory()),
-        )
+        prompt_id = build_choice_picker_prompt_id(self._id_factory())
         prompt = ActivePrompt(
             prompt_id=prompt_id,
             conversation_id=conversation_id,
@@ -1249,9 +1247,7 @@ class PromptService:
         on_confirm: Callable[[], Awaitable[str | None]],
     ) -> ActivePrompt:
         timeout_seconds = DEFAULT_PICKER_TIMEOUT_SECONDS
-        prompt_id = validate_prompt_id(
-            build_slash_confirm_prompt_id(f"guard-{self._id_factory()}"),
-        )
+        prompt_id = build_slash_confirm_prompt_id(f"guard-{self._id_factory()}")
         prompt = ActivePrompt(
             prompt_id=prompt_id,
             conversation_id=source_entry.prompt.conversation_id,
