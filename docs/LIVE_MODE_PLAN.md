@@ -326,7 +326,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 **Plugin and protocol**
 
 - [x] **T5 Wire contract.** A request to start a call, its errors (not signed in, used up with the reset time, refused) and a mark on messages that come from Live. Schemas and generated code included.
-- [ ] **T6 Start a call.** The plugin adds the ChatGPT sign-in and returns the answer. Default model, override and a development address for the fake or the bridge. A slow start must not hold up the phone's other requests.
+- [x] **T6 Start a call.** The plugin adds the ChatGPT sign-in and returns the answer. Default model, override and a development address for the fake or the bridge. A slow start must not hold up the phone's other requests.
 - [ ] **T7 Always steer.** Requests from Live steer whatever the `/busy` mode is. "Stop" ends the work.
 - [ ] **T8 Voice prompt.** What the voice answers itself, what it hands over, and enough context to hear names right. Tuned with real calls.
 
