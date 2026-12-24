@@ -53,11 +53,11 @@ final class HermesLiveChat implements LiveChat {
       _service.watchOutbox(conversationId).listen(_onOutbox),
       _service.readPositions.listen(_onReadPositions),
       _service.watchDeletedConversations().listen(_onDeleted),
-      _service.watchActivePrompts().listen((_) => _showPrompt()),
+      _service.watchOpenPrompts().listen((_) => _showPrompts()),
       _service.watchRespondingPromptIds().listen((_) => _showApproval()),
-      _service.conversationSyncChanges.listen((_) => _showPrompt()),
+      _service.conversationSyncChanges.listen((_) => _showPrompts()),
     ];
-    _showPrompt();
+    _showPrompts();
   }
 
   /// Goes on in the given chat, or in a new one.
@@ -96,8 +96,9 @@ final class HermesLiveChat implements LiveChat {
   Timer? _retry;
   Timer? _settling;
 
-  ChatActivePrompt? _prompt;
+  ChatActivePrompt? _question;
   bool _isQuestionTold = false;
+  ChatActivePrompt? _approvalPrompt;
   LiveApproval? _approval;
   String? _approvalError;
 
@@ -178,20 +179,22 @@ final class HermesLiveChat implements LiveChat {
   /// Only once the voice has asked it. Before that, the user can't have meant
   /// the question.
   Future<bool> _answerQuestion(String requestId, List<String> said) async {
-    final question = _prompt?.question;
-    if (question == null || !_isQuestionTold || !_isPromptWaiting) return false;
+    final prompt = _question;
+    final question = prompt?.question;
+    if (prompt == null || question == null) return false;
+    if (!_isQuestionTold || !_isOpen(prompt)) return false;
     final answer = answerTo(question, said);
     if (answer == null) return false;
     _follower.addAnswer(requestId);
-    final isAccepted = await _respond(answer);
+    final isAccepted = await _respond(prompt.promptId, answer);
     if (!isAccepted) _follower.takeBackAnswer(requestId);
     return isAccepted;
   }
 
-  Future<bool> _respond(ChatPromptResponse response) async {
+  Future<bool> _respond(String promptId, ChatPromptResponse response) async {
     try {
       final receipt = await _service.respondToPrompt(
-        conversationId: conversationId,
+        promptId: promptId,
         response: response,
       );
       return receipt?.accepted ?? false;
@@ -260,7 +263,7 @@ final class HermesLiveChat implements LiveChat {
   Future<void> answerApproval(String promptId, String choice) async {
     final approval = _approval;
     if (approval == null || approval.promptId != promptId) return;
-    if (approval.isSubmitting || !_isPromptWaiting) return;
+    if (approval.isSubmitting || !_isOpen(_approvalPrompt)) return;
     final action = approval.prompt.actions
         .where((action) => action.choice == choice)
         .firstOrNull;
@@ -268,22 +271,22 @@ final class HermesLiveChat implements LiveChat {
     _approvalError = null;
     try {
       await _service.respondToPrompt(
-        conversationId: conversationId,
+        promptId: promptId,
         response: ChatApprovalDecisionResponse(
           choice: choice,
           label: action.label,
         ),
       );
     } on ChatException catch (error) {
-      _approvalError = error.message;
+      if (_approvalPrompt?.promptId == promptId) _approvalError = error.message;
     }
-    _showPrompt();
+    _showPrompts();
   }
 
   @override
   void report(NewsReport report) {
     if (report.outcome != NewsOutcome.told) return;
-    if (report.newsId == _prompt?.promptId) _isQuestionTold = true;
+    if (report.newsId == _question?.promptId) _isQuestionTold = true;
     _follower.onTold(report.newsId);
   }
 
@@ -469,24 +472,39 @@ final class HermesLiveChat implements LiveChat {
     _showPhoneTask();
   }
 
-  bool get _isPromptWaiting =>
-      _service.activePrompts[conversationId]?.promptId == _prompt?.promptId;
+  ChatActivePrompt? _oldest(ChatPromptKind kind) => _service
+      .openPromptsFor(conversationId)
+      .where((prompt) => prompt.kind == kind)
+      .firstOrNull;
 
-  /// Without a connection the app knows no prompts, although they still wait.
-  void _showPrompt() {
-    final waiting = _service.activePrompts[conversationId];
-    final next = waiting?.kind.isTurnBound ?? false ? waiting : null;
-    final previous = _prompt;
-    final isSame = next?.promptId == previous?.promptId;
-    if (!isSame && (next != null || _service.conversationsSynced)) {
-      if (previous != null) _emit(NewsWithdrawn(previous.promptId));
-      _prompt = next;
+  bool _isOpen(ChatActivePrompt? prompt) => _service
+      .openPromptsFor(conversationId)
+      .any((open) => open.promptId == prompt?.promptId);
+
+  /// One of each can show at once: the voice asks the question, and only a tap
+  /// answers the approval.
+  void _showPrompts() {
+    final question = _oldest(ChatPromptKind.question);
+    if (_replaceNews(_question, question)) {
+      _question = question;
       _isQuestionTold = false;
+      if (question != null) _spoken.onQuestion();
+    }
+    final approval = _oldest(ChatPromptKind.approval);
+    if (_replaceNews(_approvalPrompt, approval)) {
+      _approvalPrompt = approval;
       _approvalError = null;
-      if (next != null) _emit(NewsArrived(_newsOf(next)));
-      if (next?.question != null) _spoken.onQuestion();
     }
     _showApproval();
+  }
+
+  /// Without a connection the app knows no prompts, although they still wait.
+  bool _replaceNews(ChatActivePrompt? previous, ChatActivePrompt? next) {
+    if (next?.promptId == previous?.promptId) return false;
+    if (next == null && !_service.conversationsSynced) return false;
+    if (previous != null) _emit(NewsWithdrawn(previous.promptId));
+    if (next != null) _emit(NewsArrived(_newsOf(next)));
+    return true;
   }
 
   News _newsOf(ChatActivePrompt prompt) {
@@ -504,7 +522,7 @@ final class HermesLiveChat implements LiveChat {
   }
 
   void _showApproval() {
-    final prompt = _isPromptWaiting ? _prompt : null;
+    final prompt = _isOpen(_approvalPrompt) ? _approvalPrompt : null;
     final approval = prompt?.approval;
     final next = prompt == null || approval == null
         ? null

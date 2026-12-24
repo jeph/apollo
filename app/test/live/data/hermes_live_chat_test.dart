@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -105,13 +106,15 @@ final _question = ChatActivePrompt(
   question: ChatQuestionPrompt(question: 'Which **station**?'),
 );
 
-final _approval = ChatActivePrompt(
-  promptId: 'approval:1',
+final ChatActivePrompt _approval = _approvalOf('approval:1', 'rm x');
+
+ChatActivePrompt _approvalOf(String id, String command) => ChatActivePrompt(
+  promptId: id,
   conversationId: _chat,
   kind: ChatPromptKind.approval,
   timestamp: _now,
   approval: ChatApprovalPrompt(
-    command: 'rm x',
+    command: command,
     actions: const [
       ChatApprovalAction(
         label: 'Allow Once',
@@ -813,6 +816,82 @@ There is a file in the chat: times.csv.''',
 
       expect(call.gateway.promptResponses, isEmpty);
       expect(call.gateway.sentMessages.last.text, 'Yes');
+    });
+  });
+
+  group('Several prompts at once', () {
+    final second = _approvalOf('approval:2', 'rm y');
+
+    Future<_Call> askTwice(
+      ChatActivePrompt first,
+      ChatActivePrompt next,
+    ) async {
+      final call = await _Call.start();
+      await call.hear([ChatPromptEvent(first), ChatPromptEvent(next)]);
+      return call;
+    }
+
+    test('should show the oldest approval, then the next', () async {
+      final call = await askTwice(_approval, second);
+      expect(await call.news, ['approval', 'approval of "rm x"']);
+
+      await call.live.answerApproval(second.promptId, 'once');
+      expect(call.gateway.promptResponses, isEmpty);
+
+      await call.live.answerApproval(_approval.promptId, 'once');
+      expect(await call.news, [
+        'approval of "rm x" submitting',
+        'withdrawn approval',
+        'approval',
+        'approval of "rm y"',
+      ]);
+
+      await call.live.answerApproval(_approval.promptId, 'once');
+      expect(call.gateway.promptResponses, hasLength(1));
+    });
+
+    test('should tell nothing when a later one closes', () async {
+      final call = await askTwice(_approval, second);
+      await call.news;
+
+      await call.hear([_closed(second)]);
+
+      expect(await call.news, isEmpty);
+    });
+
+    test('should not blame the next one when an answer fails', () async {
+      final call = await askTwice(_approval, second);
+      await call.news;
+      final answer = Completer<ChatRespondReceipt>();
+      call.gateway.onRespondToPrompt = (_) => answer.future;
+
+      final answering = call.live.answerApproval(_approval.promptId, 'once');
+      await call.hear([_closed(_approval)]);
+      answer.completeError(_unavailable);
+      await answering;
+
+      expect(await call.news, [
+        'approval of "rm x" submitting',
+        'withdrawn approval',
+        'approval',
+        'approval of "rm y"',
+      ]);
+    });
+
+    test('should ask a question next to an approval', () async {
+      final call = await askTwice(_approval, _question);
+      expect(await call.news, [
+        'approval',
+        'approval of "rm x"',
+        'question\n→ Which station?',
+      ]);
+      call.report(_question.promptId, NewsOutcome.told);
+
+      await call.ask('item_1', 'Oriente');
+
+      expect(call.gateway.promptResponses.single.promptId, _question.promptId);
+      expect(await call.news, contains('withdrawn clarify'));
+      expect(call.stack.service.openPromptsFor(_chat), [_approval]);
     });
   });
 

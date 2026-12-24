@@ -500,7 +500,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               isUnread: widget.chatController.isConversationUnread(
                 conversation.id,
               ),
-              activePrompt: widget.chatController.activePromptFor(
+              waitingPrompt: widget.chatController.waitingPromptFor(
                 conversation.id,
               ),
               isWorking: widget.chatController.isConversationWorking(
@@ -996,7 +996,7 @@ class _ConversationListTile extends StatelessWidget {
     required this.selected,
     required this.isWorking,
     required this.isUnread,
-    required this.activePrompt,
+    required this.waitingPrompt,
     required this.onTap,
     required this.onOpenActions,
     required this.onRename,
@@ -1018,7 +1018,7 @@ class _ConversationListTile extends StatelessWidget {
   final bool? selected;
   final bool isWorking;
   final bool isUnread;
-  final ChatActivePrompt? activePrompt;
+  final ChatActivePrompt? waitingPrompt;
   final ValueListenable<String>? streamingText;
   final List<ActivityStep> liveActivitySteps;
   final VoidCallback onTap;
@@ -1077,9 +1077,7 @@ class _ConversationListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final prompt = (activePrompt?.kind.isTurnBound ?? false)
-        ? activePrompt
-        : null;
+    final prompt = waitingPrompt;
     final timestamp = formatConversationListTimestamp(
       match?.sentAt ?? conversation.updatedAt,
       now: now,

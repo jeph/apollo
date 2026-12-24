@@ -1008,6 +1008,15 @@ void main() {
       await askPermission();
       await pressMic();
       await hear(const Heard('Yes'));
+      await hermes(
+        ChatPromptClosedEvent(
+          promptId: 'prompt:1',
+          conversationId: 'conv-1',
+          kind: ChatPromptKind.approval,
+          reason: ChatPromptCloseReason.answered,
+          timestamp: stack.clock.now(),
+        ),
+      );
       await finishTurn('Done');
       expect(output.texts, ['Done']);
     });

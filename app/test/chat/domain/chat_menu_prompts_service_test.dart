@@ -121,7 +121,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(stack.service.activeTurnConversations, isEmpty);
-      expect(stack.service.activePrompts['conv-1'], modelPrompt);
+      expect(stack.service.openPromptsFor('conv-1'), [modelPrompt]);
     });
 
     test(
@@ -191,7 +191,7 @@ void main() {
         await Future<void>.delayed(Duration.zero);
 
         await stack.service.respondToPrompt(
-          conversationId: 'conv-1',
+          promptId: modelPrompt.promptId,
           response: const ChatModelSelectionResponse(
             provider: 'anthropic',
             modelId: 'claude-opus-4.5',
@@ -208,11 +208,11 @@ void main() {
             choice: 'claude-opus-4.5',
           ),
         );
-        expect(stack.service.activePrompts['conv-1'], guardPrompt);
+        expect(stack.service.openPromptsFor('conv-1'), [guardPrompt]);
         expect(stack.service.liveActivitySteps['conv-1'], isNull);
 
         await stack.service.respondToPrompt(
-          conversationId: 'conv-1',
+          promptId: guardPrompt.promptId,
           response: const ChatSlashConfirmDecisionResponse('once'),
         );
 
@@ -224,7 +224,7 @@ void main() {
             choice: 'once',
           ),
         );
-        expect(stack.service.activePrompts, isEmpty);
+        expect(stack.service.openPrompts, isEmpty);
       },
     );
 
@@ -263,14 +263,14 @@ void main() {
           ..emitEvent(ChatPromptEvent(offerPrompt));
         await Future<void>.delayed(Duration.zero);
 
-        expect(stack.service.activePrompts['conv-1'], offerPrompt);
+        expect(stack.service.openPromptsFor('conv-1'), [offerPrompt]);
         expect(
           stack.service.failedTurns['conv-1']?.error,
           'Usage limit reached',
         );
 
         await stack.service.respondToPrompt(
-          conversationId: 'conv-1',
+          promptId: offerPrompt.promptId,
           response: const ChatCancelPromptResponse(),
         );
 
@@ -282,7 +282,7 @@ void main() {
             cancel: true,
           ),
         );
-        expect(stack.service.activePrompts, isEmpty);
+        expect(stack.service.openPrompts, isEmpty);
       },
     );
   });

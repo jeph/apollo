@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
@@ -132,7 +133,7 @@ final class ChatController extends ChangeNotifier {
       _activeTurnConversations = _service.activeTurnConversations,
       _stoppingConversations = _service.stoppingConversations,
       _liveActivitySteps = _service.liveActivitySteps,
-      _activePrompts = _service.activePrompts,
+      _openPrompts = _service.openPrompts,
       _respondingPromptIds = _service.respondingPromptIds,
       _slashCommands = _service.commands,
       _failedTurns = _service.failedTurns,
@@ -202,17 +203,17 @@ final class ChatController extends ChangeNotifier {
       _liveActivitySteps = steps;
       _notify(list: true, pane: activeChanged);
     });
-    _activePromptsSub = _service.watchActivePrompts().listen((prompts) {
-      final previousPrompt = activePrompt;
-      _activePrompts = prompts;
+    _openPromptsSub = _service.watchOpenPrompts().listen((prompts) {
+      final previous = _activeOpenPrompts;
+      _openPrompts = prompts;
       _seenPrompts.removeWhere(
-        (id, promptId) => prompts[id]?.promptId != promptId,
+        (id, promptId) => waitingPromptFor(id)?.promptId != promptId,
       );
-      final nextPrompt = activePrompt;
-      if (nextPrompt?.promptId != previousPrompt?.promptId) {
+      final next = _activeOpenPrompts;
+      if (next.firstOrNull?.promptId != previous.firstOrNull?.promptId) {
         _promptError = null;
       }
-      _notify(list: true, pane: nextPrompt != previousPrompt);
+      _notify(list: true, pane: !listsEqual(next, previous));
     });
     _respondingPromptIdsSub = _service.watchRespondingPromptIds().listen((ids) {
       final promptId = activePrompt?.promptId;
@@ -286,8 +287,8 @@ final class ChatController extends ChangeNotifier {
   _streamingDraftsSub;
   late final StreamSubscription<Map<String, List<ActivityStep>>>
   _liveActivityStepsSub;
-  late final StreamSubscription<Map<String, ChatActivePrompt>>
-  _activePromptsSub;
+  late final StreamSubscription<Map<String, List<ChatActivePrompt>>>
+  _openPromptsSub;
   late final StreamSubscription<Set<String>> _respondingPromptIdsSub;
   late final StreamSubscription<List<SlashCommand>> _commandsSub;
   late final StreamSubscription<Map<String, FailedTurnState>> _failedTurnsSub;
@@ -329,7 +330,7 @@ final class ChatController extends ChangeNotifier {
   Set<String> _stoppingConversations;
   final _streamingText = <String, StreamingTextNotifier>{};
   Map<String, List<ActivityStep>> _liveActivitySteps;
-  Map<String, ChatActivePrompt> _activePrompts;
+  Map<String, List<ChatActivePrompt>> _openPrompts;
   Set<String> _respondingPromptIds;
   List<SlashCommand> _slashCommands;
   Map<String, FailedTurnState> _failedTurns;
@@ -410,20 +411,17 @@ final class ChatController extends ChangeNotifier {
   }
 
   bool isConversationUnread(String id) {
-    final prompt = _activePrompts[id];
+    final prompt = waitingPromptFor(id);
     return _unread.contains(id) ||
         _transientUnread.containsKey(id) ||
-        (prompt != null &&
-            prompt.kind.isTurnBound &&
-            _seenPrompts[id] != prompt.promptId);
+        (prompt != null && _seenPrompts[id] != prompt.promptId);
   }
 
   void markVisibleConversationRead() {
     final id = _activeConversationId;
     if (id == null) return;
     if (atBottom && _transientUnread.remove(id) != null) _notify(list: true);
-    final prompt = _activePrompts[id];
-    if (prompt != null && prompt.kind.isTurnBound) {
+    if (waitingPromptFor(id) case final prompt?) {
       _seenPrompts[id] = prompt.promptId;
     }
     final latest = _activeConversation?.latestMessageId;
@@ -480,14 +478,26 @@ final class ChatController extends ChangeNotifier {
 
   List<SlashCommand> get slashCommands => _slashCommands;
 
-  Map<String, ChatActivePrompt> get activePrompts => _activePrompts;
-
+  /// The prompt to answer first.
   ChatActivePrompt? activePromptFor(String conversationId) =>
-      _activePrompts[conversationId];
+      _openPrompts[conversationId]?.firstOrNull;
 
-  ChatActivePrompt? get activePrompt => _activeConversationId == null
-      ? null
-      : _activePrompts[_activeConversationId];
+  /// The first prompt that Hermes itself can't go on without.
+  ChatActivePrompt? waitingPromptFor(String conversationId) =>
+      _openPrompts[conversationId]
+          ?.where((prompt) => prompt.kind.isHermesWaiting)
+          .firstOrNull;
+
+  bool isPromptOpen(String conversationId, String promptId) =>
+      _openPrompts[conversationId]?.any((p) => p.promptId == promptId) ?? false;
+
+  List<ChatActivePrompt> get _activeOpenPrompts =>
+      _openPrompts[_activeConversationId] ?? const [];
+
+  ChatActivePrompt? get activePrompt => _activeOpenPrompts.firstOrNull;
+
+  /// How many prompts come after the [activePrompt].
+  int get laterPromptCount => math.max(0, _activeOpenPrompts.length - 1);
 
   bool get isActivePromptResponding {
     final prompt = activePrompt;
@@ -1172,25 +1182,23 @@ final class ChatController extends ChangeNotifier {
     }
   }
 
-  Future<bool> respondToActivePrompt(ChatPromptResponse response) async {
-    final activeId = _activeConversationId;
-    if (activeId == null ||
-        activePrompt == null ||
-        _service.connectionSnapshot.isUnreachable) {
-      return false;
-    }
+  Future<bool> respondToPrompt(
+    String promptId,
+    ChatPromptResponse response,
+  ) async {
+    if (_service.connectionSnapshot.isUnreachable) return false;
     if (_promptError != null) {
       _promptError = null;
       _notify(pane: true);
     }
     try {
       final receipt = await _service.respondToPrompt(
-        conversationId: activeId,
+        promptId: promptId,
         response: response,
       );
       return receipt?.accepted ?? false;
     } on ChatException catch (error) {
-      if (!_isDisposed) {
+      if (!_isDisposed && activePrompt?.promptId == promptId) {
         _promptError = error.message;
         _notify(pane: true);
       }
@@ -1344,7 +1352,7 @@ final class ChatController extends ChangeNotifier {
       text.dispose();
     }
     unawaited(_liveActivityStepsSub.cancel());
-    unawaited(_activePromptsSub.cancel());
+    unawaited(_openPromptsSub.cancel());
     unawaited(_respondingPromptIdsSub.cancel());
     unawaited(_commandsSub.cancel());
     unawaited(_failedTurnsSub.cancel());

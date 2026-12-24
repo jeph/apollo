@@ -294,6 +294,47 @@ void main() {
       expect(stack.gatewayClient.acknowledgedEventIds, ['waiting']);
     });
 
+    testWidgets('should keep the alert of a later approval until that one is '
+        'answered', (tester) async {
+      await launch(tester);
+      ChatActivePrompt approval(String id) => ChatActivePrompt(
+        conversationId: 'trip',
+        promptId: id,
+        timestamp: now,
+        kind: ChatPromptKind.approval,
+        approval: ChatApprovalPrompt(command: 'rm x', actions: const []),
+      );
+      Future<void> close(String id) async {
+        stack.gatewayClient.emitEvent(
+          ChatPromptClosedEvent(
+            promptId: id,
+            conversationId: 'trip',
+            kind: ChatPromptKind.approval,
+            reason: ChatPromptCloseReason.answered,
+            timestamp: now,
+          ),
+        );
+        await settleLiveStreams(tester);
+      }
+
+      stack.gatewayClient.emitEvent(
+        ChatPromptEvent(approval('approval:1'), eventId: 'first'),
+      );
+      await settleLiveStreams(tester);
+      stack.gatewayClient.emitEvent(
+        ChatPromptEvent(approval('approval:2'), eventId: 'second'),
+      );
+      await settleLiveStreams(tester);
+
+      await close('approval:1');
+      expect(find.text('Waiting for your OK'), findsOneWidget);
+      expect(stack.controller.isConversationUnread('trip'), isTrue);
+
+      await close('approval:2');
+      expect(banner, findsNothing);
+      expect(stack.controller.isConversationUnread('trip'), isFalse);
+    });
+
     testWidgets('should replace a failure banner and open the new Inbox card', (
       tester,
     ) async {

@@ -1115,7 +1115,10 @@ final class AssistantController extends ChangeNotifier {
       final canAnswer =
           attachments.isEmpty && (prompt.question?.acceptsText ?? false);
       if (!canAnswer ||
-          !await chat.respondToActivePrompt(ChatFreeTextResponse(text))) {
+          !await chat.respondToPrompt(
+            prompt.promptId,
+            ChatFreeTextResponse(text),
+          )) {
         return false;
       }
       question

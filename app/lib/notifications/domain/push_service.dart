@@ -109,7 +109,7 @@ final class PushService {
       }
     });
     unawaited(_dismissCachedReads(gateway));
-    _prompts = _chat.watchActivePrompts().listen(
+    _prompts = _chat.watchOpenPrompts().listen(
       (_) => unawaited(_dismissAnswered(gateway)),
     );
     _syncs = _chat.conversationSyncChanges.listen(
@@ -171,8 +171,9 @@ final class PushService {
     }
     try {
       await _messaging.dismissAnswered(pairing, {
-        for (final prompt in _chat.activePrompts.values)
-          if (prompt.kind.isTurnBound) prompt.conversationId,
+        for (final MapEntry(key: id, value: prompts)
+            in _chat.openPrompts.entries)
+          if (prompts.any((prompt) => prompt.kind.isHermesWaiting)) id,
       });
     } on MessagingUnavailable {
       return;

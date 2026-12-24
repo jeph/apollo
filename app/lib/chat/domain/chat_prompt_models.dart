@@ -12,7 +12,7 @@ enum ChatPromptKind {
   choicePicker,
   slashConfirm;
 
-  bool get isTurnBound => this == question || this == approval;
+  bool get isHermesWaiting => this == question || this == approval;
 
   String get waitingLabel => this == approval
       ? waitingForApprovalActivityLabel

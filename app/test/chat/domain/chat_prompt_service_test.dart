@@ -99,11 +99,13 @@ void main() {
         addTearDown(stack.dispose);
         await stack.service.connect(_gatewayTarget());
         await stack.service.syncConversations();
-        expect(stack.service.activePrompts, {'conv-1': prompt});
+        expect(stack.service.openPrompts, {
+          'conv-1': [prompt],
+        });
         final pending = stack.gatewayClient.pendingSync =
             Completer<ChatSyncSnapshot>();
         final syncing = stack.service.syncConversations();
-        final cleared = stack.service.watchActivePrompts().firstWhere(
+        final cleared = stack.service.watchOpenPrompts().firstWhere(
           (prompts) => prompts.isEmpty,
         );
         stack.gatewayClient.emitEvent(
@@ -120,7 +122,7 @@ void main() {
           ChatSyncSnapshot(conversations: const [], prompts: [prompt]),
         );
         await syncing;
-        expect(stack.service.activePrompts, isEmpty);
+        expect(stack.service.openPrompts, isEmpty);
       },
     );
     test(
@@ -166,7 +168,7 @@ void main() {
 
         stack.clock.advance(const Duration(seconds: 8));
         await stack.service.respondToPrompt(
-          conversationId: 'conv-1',
+          promptId: 'clarify:q1',
           response: const ChatFreeTextResponse('Four'),
         );
 
@@ -183,7 +185,7 @@ void main() {
 
         stack.clock.advance(const Duration(seconds: 4));
         await stack.service.respondToPrompt(
-          conversationId: 'conv-1',
+          promptId: 'clarify:q2',
           response: const ChatSingleChoiceResponse('7:30 PM'),
         );
 
@@ -270,7 +272,7 @@ void main() {
       await pumpEventQueue();
 
       final respondFuture = stack.service.respondToPrompt(
-        conversationId: 'conv-1',
+        promptId: firstPrompt.promptId,
         response: const ChatSingleChoiceResponse('7:30 PM'),
       );
       stack.gatewayClient.emitEvent(ChatPromptEvent(secondPrompt));
@@ -286,7 +288,7 @@ void main() {
       );
       await respondFuture;
 
-      expect(stack.service.activePrompts['conv-1'], equals(secondPrompt));
+      expect(stack.service.openPromptsFor('conv-1'), [secondPrompt]);
     });
 
     test(
@@ -314,12 +316,12 @@ void main() {
         await pumpEventQueue();
 
         final receipt = await stack.service.respondToPrompt(
-          conversationId: 'conv-1',
+          promptId: 'clarify:multi',
           response: ChatMultiChoiceResponse(const ['Calendar', 'Weather']),
         );
 
         expect(receipt?.accepted, isTrue);
-        expect(stack.service.activePrompts['conv-1'], isNull);
+        expect(stack.service.openPromptsFor('conv-1'), isEmpty);
         expect(
           stack.gatewayClient.promptResponses,
           equals([
@@ -360,7 +362,7 @@ void main() {
         await pumpEventQueue();
 
         await stack.service.respondToPrompt(
-          conversationId: 'conv-1',
+          promptId: 'clarify:skip',
           response: const ChatSkipQuestionResponse(),
         );
 
@@ -414,7 +416,7 @@ void main() {
         await pumpEventQueue();
 
         await stack.service.respondToPrompt(
-          conversationId: 'conv-1',
+          promptId: 'approval:req-1',
           response: const ChatApprovalDecisionResponse(
             choice: 'once',
             label: 'Allow Once',
@@ -446,13 +448,16 @@ void main() {
     test(
       'should restore waiting prompt on sync and mark turn active',
       () async {
-        final syncedPrompt = _approvalPrompt(promptId: 'approval:synced');
+        final syncedPrompt = _questionPrompt(
+          promptId: 'clarify:synced',
+          question: 'Which day?',
+        );
         final stack = await TestChatStack.open(syncedPrompts: [syncedPrompt]);
         addTearDown(stack.dispose);
 
         await stack.service.connect(_gatewayTarget());
 
-        expect(stack.service.activePrompts['conv-1'], equals(syncedPrompt));
+        expect(stack.service.openPromptsFor('conv-1'), [syncedPrompt]);
         expect(stack.service.activeTurnConversations, contains('conv-1'));
       },
     );
@@ -510,7 +515,7 @@ void main() {
       stack.gatewayClient.respondError =
           const ChatConversationConflictException('prompt already answered');
       final staleResult = await stack.service.respondToPrompt(
-        conversationId: 'conv-1',
+        promptId: syncedPrompt.promptId,
         response: const ChatApprovalDecisionResponse(
           choice: 'once',
           label: 'Allow Once',
@@ -518,7 +523,7 @@ void main() {
       );
 
       expect(staleResult, isNull);
-      expect(stack.service.activePrompts['conv-1'], isNull);
+      expect(stack.service.openPromptsFor('conv-1'), isEmpty);
     });
 
     test(
@@ -534,7 +539,7 @@ void main() {
         );
         stack.gatewayClient.emitEvent(ChatPromptEvent(livePrompt));
         await pumpEventQueue();
-        expect(stack.service.activePrompts['conv-1'], equals(livePrompt));
+        expect(stack.service.openPromptsFor('conv-1'), [livePrompt]);
 
         stack.gatewayClient.emitEvent(
           ChatPromptClosedEvent(
@@ -546,8 +551,182 @@ void main() {
           ),
         );
         await pumpEventQueue();
-        expect(stack.service.activePrompts['conv-1'], isNull);
+        expect(stack.service.openPromptsFor('conv-1'), isEmpty);
       },
     );
+  });
+
+  group('Several prompts in one chat', () {
+    final first = _approvalPrompt(promptId: 'approval:1', command: 'rm a');
+    final second = _approvalPrompt(promptId: 'approval:2', command: 'rm b');
+    final elsewhere = _approvalPrompt(
+      promptId: 'approval:3',
+      conversationId: 'conv-2',
+    );
+    const allow = ChatApprovalDecisionResponse(
+      choice: 'once',
+      label: 'Allow Once',
+    );
+
+    ChatPromptClosedEvent closed(ChatActivePrompt prompt) =>
+        ChatPromptClosedEvent(
+          promptId: prompt.promptId,
+          conversationId: prompt.conversationId,
+          kind: prompt.kind,
+          reason: ChatPromptCloseReason.timedOut,
+          timestamp: DateTime.utc(2026, 12, 12, 18, 1),
+        );
+
+    ChatTurnEvent turn(ChatTurnStatus status) => ChatTurnEvent(
+      conversationId: 'conv-1',
+      status: status,
+      timestamp: DateTime.utc(2026, 12, 12, 18, 1),
+    );
+
+    Future<TestChatStack> open(List<ChatGatewayEvent> events) async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      await stack.service.connect(_gatewayTarget());
+      events.forEach(stack.gatewayClient.emitEvent);
+      await pumpEventQueue();
+      return stack;
+    }
+
+    test('should all stay open, oldest first', () async {
+      final stack = await open([
+        ChatPromptEvent(first),
+        ChatPromptEvent(elsewhere),
+        ChatPromptEvent(second),
+      ]);
+
+      expect(stack.service.openPrompts, {
+        'conv-1': [first, second],
+        'conv-2': [elsewhere],
+      });
+    });
+
+    for (final (:answered, :left) in [
+      (answered: first, left: second),
+      (answered: second, left: first),
+    ]) {
+      test('should leave ${left.promptId} open when ${answered.promptId} is '
+          'answered', () async {
+        final stack = await open([
+          ChatPromptEvent(first),
+          ChatPromptEvent(second),
+        ]);
+
+        await stack.service.respondToPrompt(
+          promptId: answered.promptId,
+          response: allow,
+        );
+
+        expect(stack.gatewayClient.promptResponses, [
+          RecordedPromptResponse(
+            promptId: answered.promptId,
+            conversationId: 'conv-1',
+            choice: 'once',
+          ),
+        ]);
+        expect(stack.service.openPromptsFor('conv-1'), [left]);
+      });
+    }
+
+    test('should not pass an answer on once its prompt has closed', () async {
+      final stack = await open([
+        ChatPromptEvent(first),
+        ChatPromptEvent(second),
+        closed(first),
+      ]);
+
+      final receipt = await stack.service.respondToPrompt(
+        promptId: first.promptId,
+        response: allow,
+      );
+
+      expect(receipt, isNull);
+      expect(stack.gatewayClient.promptResponses, isEmpty);
+      expect(stack.service.openPromptsFor('conv-1'), [second]);
+    });
+
+    test('should keep approvals but no question after the turn', () async {
+      final question = _questionPrompt(
+        promptId: 'clarify:q1',
+        question: 'Which day?',
+      );
+      final stack = await open([
+        turn(ChatTurnStatus.started),
+        ChatPromptEvent(first),
+        ChatPromptEvent(question),
+        ChatPromptEvent(second),
+        turn(ChatTurnStatus.finished),
+      ]);
+
+      expect(stack.service.openPromptsFor('conv-1'), [first, second]);
+    });
+
+    test('should not make Hermes look busy when no turn runs', () async {
+      final stack = await open([ChatPromptEvent(first)]);
+      expect(stack.service.activeTurnConversations, isEmpty);
+
+      await stack.service.respondToPrompt(
+        promptId: first.promptId,
+        response: allow,
+      );
+
+      expect(stack.service.activeTurnConversations, isEmpty);
+      expect(stack.service.liveActivitySteps, isEmpty);
+    });
+
+    test('should all go with their chat', () async {
+      final stack = await open([
+        ChatPromptEvent(first),
+        ChatPromptEvent(elsewhere),
+        ChatPromptEvent(second),
+      ]);
+
+      await stack.service.deleteConversation('conv-1');
+
+      expect(stack.service.openPrompts, {
+        'conv-2': [elsewhere],
+      });
+    });
+
+    test('should stay in order over a lost connection', () async {
+      final third = _approvalPrompt(promptId: 'approval:4', command: 'rm c');
+      final stack = await open([
+        ChatPromptEvent(first),
+        ChatPromptEvent(second),
+      ]);
+
+      stack.gatewayClient
+        ..syncedPrompts = [first, second, third]
+        ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+      await pumpEventQueue();
+      expect(stack.service.openPrompts, isEmpty);
+      stack.gatewayClient.emitConnectionState(
+        ChatGatewayConnectionState.connected,
+      );
+      await pumpEventQueue();
+
+      expect(stack.service.openPromptsFor('conv-1'), [first, second, third]);
+    });
+
+    test('should keep one that opens while another closes during the '
+        'sync', () async {
+      final stack = await open([ChatPromptEvent(first)]);
+      final pending = stack.gatewayClient.pendingSync =
+          Completer<ChatSyncSnapshot>();
+      final syncing = stack.service.syncConversations();
+      await pumpEventQueue();
+      stack.gatewayClient
+        ..emitEvent(ChatPromptEvent(second))
+        ..emitEvent(closed(first));
+      await pumpEventQueue();
+      pending.complete(ChatSyncSnapshot(conversations: const []));
+      await syncing;
+
+      expect(stack.service.openPromptsFor('conv-1'), [second]);
+    });
   });
 }

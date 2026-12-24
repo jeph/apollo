@@ -96,9 +96,8 @@ class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
         _dismiss();
         return;
       }
-      if (notice.promptId != null) {
-        final active = _controller.activePromptFor(notice.conversationId);
-        if (active?.promptId == notice.promptId) {
+      if (notice.promptId case final promptId?) {
+        if (_controller.isPromptOpen(notice.conversationId, promptId)) {
           _promptShown = true;
         } else if (_promptShown) {
           _dismiss();

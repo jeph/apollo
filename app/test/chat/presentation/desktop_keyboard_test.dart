@@ -392,7 +392,7 @@ void main() {
                   actions.add(text);
                   return true;
                 },
-                onRespondToPrompt: (_) async {
+                onRespondToPrompt: (_, _) async {
                   actions.add('approval');
                   return true;
                 },

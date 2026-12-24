@@ -46,6 +46,7 @@ class ConversationScreen extends StatefulWidget {
     this.liveActivitySteps = const [],
     this.slashCommands = const [],
     this.activePrompt,
+    this.laterPromptCount = 0,
     this.isRespondingToPrompt = false,
     this.promptError,
     this.failedTurn,
@@ -94,6 +95,7 @@ class ConversationScreen extends StatefulWidget {
       liveActivitySteps: controller.activeLiveActivitySteps,
       slashCommands: controller.slashCommands,
       activePrompt: controller.activePrompt,
+      laterPromptCount: controller.laterPromptCount,
       isRespondingToPrompt: controller.isActivePromptResponding,
       promptError: controller.promptError,
       failedTurn: controller.activeFailedTurn,
@@ -112,7 +114,7 @@ class ConversationScreen extends StatefulWidget {
       onStopTurn: () async {
         await controller.stopActiveTurn();
       },
-      onRespondToPrompt: controller.respondToActivePrompt,
+      onRespondToPrompt: controller.respondToPrompt,
       onRetryOutboxMessage: controller.retryOutboxMessage,
       onRetryFailedTurn: controller.retryActiveFailedTurn,
       composerError: controller.composerError,
@@ -135,6 +137,7 @@ class ConversationScreen extends StatefulWidget {
   final List<ActivityStep> liveActivitySteps;
   final List<SlashCommand> slashCommands;
   final ChatActivePrompt? activePrompt;
+  final int laterPromptCount;
   final bool isRespondingToPrompt;
   final String? promptError;
   final FailedTurnState? failedTurn;
@@ -151,7 +154,8 @@ class ConversationScreen extends StatefulWidget {
   final VoidCallback onStartNewConversation;
   final SubmitChatMessage onSubmitMessage;
   final Future<void> Function()? onStopTurn;
-  final ChatPromptResponseHandler? onRespondToPrompt;
+  final Future<bool> Function(String promptId, ChatPromptResponse response)?
+  onRespondToPrompt;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final Future<void> Function()? onRetryFailedTurn;
   final String? composerError;
@@ -810,11 +814,12 @@ class _ConversationScreenState extends State<ConversationScreen>
                 maintainState: true,
                 child: PromptPanel(
                   prompt: prompt,
+                  laterCount: widget.laterPromptCount,
                   connectionSnapshot: widget.connectionSnapshot,
                   isSubmitting: widget.isRespondingToPrompt,
                   errorText: widget.promptError,
                   maxHeight: maxHeight,
-                  onRespond: onRespond,
+                  onRespond: (response) => onRespond(prompt.promptId, response),
                 ),
               ),
             ),
@@ -1542,7 +1547,8 @@ _ConversationRows _buildConversationRows({
     return rows;
   }
 
-  final turnBoundPrompt = activePrompt != null && activePrompt.kind.isTurnBound
+  final turnBoundPrompt =
+      activePrompt != null && activePrompt.kind.isHermesWaiting
       ? activePrompt
       : null;
   final hasActivity = streamingText != null

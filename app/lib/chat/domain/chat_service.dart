@@ -142,8 +142,10 @@ final class ChatService implements PhoneRequests {
   int _nextDraftGeneration = 1;
   final Map<String, List<ActivityStep>> _liveActivitySteps =
       <String, List<ActivityStep>>{};
-  final Map<String, ChatActivePrompt> _activePrompts =
-      <String, ChatActivePrompt>{};
+
+  /// By ID, oldest first. Several can wait in one chat, because background
+  /// subagents ask for approvals next to each other and to the chat itself.
+  final _openPrompts = <String, ChatActivePrompt>{};
   final Set<String> _respondingPromptIds = <String>{};
   List<SlashCommand> _commands = const [];
   final Map<String, Set<String>> _suppressedClarifyStepIds =
@@ -162,9 +164,8 @@ final class ChatService implements PhoneRequests {
   final StreamController<Map<String, List<ActivityStep>>>
   _liveActivityStepsController =
       StreamController<Map<String, List<ActivityStep>>>.broadcast();
-  final StreamController<Map<String, ChatActivePrompt>>
-  _activePromptsController =
-      StreamController<Map<String, ChatActivePrompt>>.broadcast();
+  final _openPromptsController =
+      StreamController<Map<String, List<ChatActivePrompt>>>.broadcast();
   final StreamController<Set<String>> _respondingPromptIdsController =
       StreamController<Set<String>>.broadcast();
   final StreamController<List<SlashCommand>> _commandsController =
@@ -397,11 +398,22 @@ final class ChatService implements PhoneRequests {
   Map<String, List<ActivityStep>> get liveActivitySteps =>
       Map<String, List<ActivityStep>>.unmodifiable(_liveActivitySteps);
 
-  Stream<Map<String, ChatActivePrompt>> watchActivePrompts() =>
-      _activePromptsController.stream;
+  Stream<Map<String, List<ChatActivePrompt>>> watchOpenPrompts() =>
+      _openPromptsController.stream;
 
-  Map<String, ChatActivePrompt> get activePrompts =>
-      Map<String, ChatActivePrompt>.unmodifiable(_activePrompts);
+  /// The prompts of each chat, oldest first.
+  Map<String, List<ChatActivePrompt>> get openPrompts {
+    final prompts = <String, List<ChatActivePrompt>>{};
+    for (final prompt in _openPrompts.values) {
+      (prompts[prompt.conversationId] ??= []).add(prompt);
+    }
+    return prompts;
+  }
+
+  List<ChatActivePrompt> openPromptsFor(String conversationId) => [
+    for (final prompt in _openPrompts.values)
+      if (prompt.conversationId == conversationId) prompt,
+  ];
 
   Stream<Set<String>> watchRespondingPromptIds() =>
       _respondingPromptIdsController.stream;
@@ -702,7 +714,7 @@ final class ChatService implements PhoneRequests {
         generation == _connectionGeneration &&
         identical(_inboxUpdatesDuringSync, updates);
     try {
-      final prompts = {..._suspendedPrompts, ..._activePrompts};
+      final prompts = {..._suspendedPrompts, ..._openPrompts};
       final changes = await _syncPages(isCurrent, updates, prompts);
       if (changes == null || !isCurrent()) return;
       final result = await _localStore.reconcileSyncedConversations(
@@ -715,14 +727,14 @@ final class ChatService implements PhoneRequests {
       );
       if (!isCurrent()) return;
       for (final conversationId in result.deletedIds) {
-        _clearConversationLiveState(conversationId);
+        _clearConversationLiveState(conversationId, clearPrompts: true);
         _clearFailedTurn(conversationId);
         _clearConversationHistoryState(conversationId);
         _emitDeletedConversation(conversationId);
       }
       for (final id in promptUpdates) {
         prompts.remove(id);
-        if (_activePrompts[id] case final live?) prompts[id] = live;
+        if (_openPrompts[id] case final live?) prompts[id] = live;
       }
       _suspendedPrompts.clear();
       _reconcileSyncedPrompts(prompts.values, deletedIds: result.deletedIds);
@@ -778,9 +790,7 @@ final class ChatService implements PhoneRequests {
       final page = await _gatewayClient.sync(
         conversationCursor: position.conversationCursor,
         inboxRevision: revision,
-        knownPromptIds: continuation == null
-            ? [for (final prompt in prompts.values) prompt.promptId]
-            : const [],
+        knownPromptIds: continuation == null ? prompts.keys.toList() : const [],
         continuation: continuation,
       );
       if (!isCurrent()) return null;
@@ -791,12 +801,9 @@ final class ChatService implements PhoneRequests {
       }
       summaries.addAll(page.conversations);
       deleted.addAll(page.deletedConversationIds);
-      if (page.closedPromptIds.isNotEmpty) {
-        final closed = page.closedPromptIds.toSet();
-        prompts.removeWhere((_, prompt) => closed.contains(prompt.promptId));
-      }
+      page.closedPromptIds.forEach(prompts.remove);
       for (final prompt in page.prompts) {
-        prompts[prompt.conversationId] = prompt;
+        prompts[prompt.promptId] = prompt;
       }
       if (page.inbox.isNotEmpty || page.inboxRevision != revision) {
         revision = page.inboxRevision;
@@ -1107,7 +1114,7 @@ final class ChatService implements PhoneRequests {
     );
     _invalidateConversationHistory(validatedId);
     await _localStore.deleteConversation(validatedId);
-    _clearConversationLiveState(validatedId);
+    _clearConversationLiveState(validatedId, clearPrompts: true);
     _clearFailedTurn(validatedId);
     _clearConversationHistoryState(validatedId);
     _emitDeletedConversation(validatedId);
@@ -1272,12 +1279,11 @@ final class ChatService implements PhoneRequests {
   }
 
   Future<ChatRespondReceipt?> respondToPrompt({
-    required String conversationId,
+    required String promptId,
     required ChatPromptResponse response,
   }) async {
-    final validatedId = validateConversationId(conversationId);
-    final prompt = _activePrompts[validatedId];
-    if (prompt == null || !_respondingPromptIds.add(prompt.promptId)) {
+    final prompt = _openPrompts[promptId];
+    if (prompt == null || !_respondingPromptIds.add(promptId)) {
       return null;
     }
     _emitRespondingPromptIds();
@@ -1289,17 +1295,17 @@ final class ChatService implements PhoneRequests {
           response: response,
           answeredAt: _clock.now().toUtc(),
         );
-        _clearActivePromptIfMatches(validatedId, prompt.promptId);
+        _closePrompt(promptId);
       }
       return receipt;
     } on ChatConversationNotFoundException {
-      _clearActivePromptIfMatches(validatedId, prompt.promptId);
+      _closePrompt(promptId);
       return null;
     } on ChatConversationConflictException {
-      _clearActivePromptIfMatches(validatedId, prompt.promptId);
+      _closePrompt(promptId);
       return null;
     } finally {
-      if (_respondingPromptIds.remove(prompt.promptId)) {
+      if (_respondingPromptIds.remove(promptId)) {
         _emitRespondingPromptIds();
       }
     }
@@ -1343,7 +1349,7 @@ final class ChatService implements PhoneRequests {
     await _stoppingTurnsController.close();
     await _streamingDraftsController.close();
     await _liveActivityStepsController.close();
-    await _activePromptsController.close();
+    await _openPromptsController.close();
     await _respondingPromptIdsController.close();
     await _commandsController.close();
     await _failedTurnsController.close();
@@ -2185,18 +2191,15 @@ final class ChatService implements PhoneRequests {
         }
         await _localStore.applyConversationEvent(event);
         if (event.action == ChatConversationAction.deleted) {
-          _clearConversationLiveState(
-            event.conversationId,
-            clearMenuPrompts: true,
-          );
+          _clearConversationLiveState(event.conversationId, clearPrompts: true);
           _clearFailedTurn(event.conversationId);
           _clearConversationHistoryState(event.conversationId);
           _emitDeletedConversation(event.conversationId);
         }
       case ChatPromptEvent(:final prompt):
-        _applyActivePrompt(prompt);
-      case ChatPromptClosedEvent(:final conversationId, :final promptId):
-        _clearActivePromptIfMatches(conversationId, promptId);
+        _openPrompt(prompt);
+      case ChatPromptClosedEvent(:final promptId):
+        _closePrompt(promptId);
       case ChatPhoneRequestEvent():
         if (!_disposed && _isGatewayConnected) _phoneRequests.add(event);
       case ChatConnectionLostEvent():
@@ -2365,7 +2368,7 @@ final class ChatService implements PhoneRequests {
 
   void _clearConversationLiveState(
     String conversationId, {
-    bool clearMenuPrompts = false,
+    bool clearPrompts = false,
   }) {
     _turnMessageIds.remove(conversationId);
     if (_activeTurnConversations.remove(conversationId)) {
@@ -2374,14 +2377,11 @@ final class ChatService implements PhoneRequests {
     _clearStreamingDraft(conversationId);
     _clearLiveActivitySteps(conversationId);
     _suppressedClarifyStepIds.remove(conversationId);
-    final activePrompt =
-        _activePrompts[conversationId] ?? _suspendedPrompts[conversationId];
-    if (activePrompt != null &&
-        (clearMenuPrompts || activePrompt.kind.isTurnBound)) {
-      _promptUpdatesDuringSync?.add(conversationId);
-      _suspendedPrompts.remove(conversationId);
-      _activePrompts.remove(conversationId);
-      _emitActivePrompts();
+    for (final prompt in {..._suspendedPrompts, ..._openPrompts}.values) {
+      if (prompt.conversationId == conversationId &&
+          (clearPrompts || prompt.kind == ChatPromptKind.question)) {
+        _closePrompt(prompt.promptId);
+      }
     }
   }
 
@@ -2420,7 +2420,7 @@ final class ChatService implements PhoneRequests {
 
   void _clearAllLiveState({bool suspendPrompts = false}) {
     if (suspendPrompts) {
-      _suspendedPrompts.addAll(_activePrompts);
+      _suspendedPrompts.addAll(_openPrompts);
     } else {
       _suspendedPrompts.clear();
     }
@@ -2440,9 +2440,9 @@ final class ChatService implements PhoneRequests {
       _emitLiveActivitySteps();
     }
     _suppressedClarifyStepIds.clear();
-    if (_activePrompts.isNotEmpty) {
-      _activePrompts.clear();
-      _emitActivePrompts();
+    if (_openPrompts.isNotEmpty) {
+      _openPrompts.clear();
+      _emitOpenPrompts();
     }
     if (_respondingPromptIds.isNotEmpty) {
       _respondingPromptIds.clear();
@@ -2512,59 +2512,52 @@ final class ChatService implements PhoneRequests {
     Iterable<ChatActivePrompt> prompts, {
     required Set<String> deletedIds,
   }) {
-    final nextPrompts = <String, ChatActivePrompt>{};
+    final next = [
+      for (final prompt in prompts)
+        if (!deletedIds.contains(prompt.conversationId)) prompt,
+    ];
     var turnsChanged = false;
-    for (final prompt in prompts) {
-      if (deletedIds.contains(prompt.conversationId)) {
-        continue;
-      }
-      nextPrompts[prompt.conversationId] = prompt;
-      if (_bindPromptToTurn(prompt)) {
-        turnsChanged = true;
-      }
+    for (final prompt in next) {
+      if (_bindPromptToTurn(prompt)) turnsChanged = true;
     }
     if (turnsChanged) {
       _emitActiveTurns();
     }
-    if (_promptMapsEqual(_activePrompts, nextPrompts)) {
+    if (listsEqual(_openPrompts.values.toList(), next)) {
       return;
     }
-    _activePrompts
+    _openPrompts
       ..clear()
-      ..addAll(nextPrompts);
-    _emitActivePrompts();
+      ..addEntries([
+        for (final prompt in next) MapEntry(prompt.promptId, prompt),
+      ]);
+    _emitOpenPrompts();
   }
 
   bool _bindPromptToTurn(ChatActivePrompt prompt) {
-    if (!prompt.kind.isTurnBound) {
+    if (prompt.kind != ChatPromptKind.question) {
       return false;
     }
     _clearFailedTurn(prompt.conversationId);
     return _activeTurnConversations.add(prompt.conversationId);
   }
 
-  void _applyActivePrompt(ChatActivePrompt prompt) {
-    _promptUpdatesDuringSync?.add(prompt.conversationId);
-    _suspendedPrompts.remove(prompt.conversationId);
+  void _openPrompt(ChatActivePrompt prompt) {
+    _promptUpdatesDuringSync?.add(prompt.promptId);
     if (_bindPromptToTurn(prompt)) {
       _emitActiveTurns();
     }
-    if (_activePrompts[prompt.conversationId] == prompt) {
+    if (_openPrompts[prompt.promptId] == prompt) {
       return;
     }
-    _activePrompts[prompt.conversationId] = prompt;
-    _emitActivePrompts();
+    _openPrompts[prompt.promptId] = prompt;
+    _emitOpenPrompts();
   }
 
-  void _clearActivePromptIfMatches(String conversationId, String promptId) {
-    final current =
-        _activePrompts[conversationId] ?? _suspendedPrompts[conversationId];
-    if (current != null && current.promptId != promptId) return;
-    _promptUpdatesDuringSync?.add(conversationId);
-    _suspendedPrompts.remove(conversationId);
-    if (current == null) return;
-    _activePrompts.remove(conversationId);
-    _emitActivePrompts();
+  void _closePrompt(String promptId) {
+    _promptUpdatesDuringSync?.add(promptId);
+    _suspendedPrompts.remove(promptId);
+    if (_openPrompts.remove(promptId) != null) _emitOpenPrompts();
   }
 
   void _recordAnsweredPromptStep({
@@ -2581,9 +2574,7 @@ final class ChatService implements PhoneRequests {
       return;
     }
     final conversationId = prompt.conversationId;
-    if (_activeTurnConversations.add(conversationId)) {
-      _emitActiveTurns();
-    }
+    if (!_activeTurnConversations.contains(conversationId)) return;
     final baseSteps = prompt.kind == ChatPromptKind.question
         ? _suppressRunningClarifySteps(conversationId)
         : null;
@@ -2715,7 +2706,7 @@ final class ChatService implements PhoneRequests {
 
   void _updateAwaitingReply() => _gatewayClient.setAwaitingReply(
     awaiting: _activeTurnConversations.any(
-      (conversation) => !_activePrompts.containsKey(conversation),
+      (conversation) => openPromptsFor(conversation).isEmpty,
     ),
   );
 
@@ -2744,10 +2735,10 @@ final class ChatService implements PhoneRequests {
     }
   }
 
-  void _emitActivePrompts() {
+  void _emitOpenPrompts() {
     _updateAwaitingReply();
-    if (!_activePromptsController.isClosed) {
-      _activePromptsController.add(activePrompts);
+    if (!_openPromptsController.isClosed) {
+      _openPromptsController.add(openPrompts);
     }
   }
 
@@ -2812,21 +2803,6 @@ bool _isRunningRawClarifyStep(ActivityStep step) {
       step.status == ActivityStepStatus.running &&
       step.toolName?.trim().toLowerCase() == clarifyToolName &&
       !step.stepId.startsWith(clarifyPromptIdPrefix);
-}
-
-bool _promptMapsEqual(
-  Map<String, ChatActivePrompt> left,
-  Map<String, ChatActivePrompt> right,
-) {
-  if (left.length != right.length) {
-    return false;
-  }
-  for (final entry in left.entries) {
-    if (right[entry.key] != entry.value) {
-      return false;
-    }
-  }
-  return true;
 }
 
 int _validateHistoryPageSize(int pageSize) {

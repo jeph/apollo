@@ -51,15 +51,16 @@ final class Notice {
           deriveMessagePreview(message.content),
           messageId: message.serverMessageId,
         ),
-      ChatPromptEvent(:final prompt) when prompt.kind.isTurnBound => Notice._(
-        id,
-        prompt.conversationId,
-        prompt.kind == ChatPromptKind.approval
-            ? NoticeKind.approval
-            : NoticeKind.question,
-        prompt.kind.waitingLabel,
-        promptId: prompt.promptId,
-      ),
+      ChatPromptEvent(:final prompt) when prompt.kind.isHermesWaiting =>
+        Notice._(
+          id,
+          prompt.conversationId,
+          prompt.kind == ChatPromptKind.approval
+              ? NoticeKind.approval
+              : NoticeKind.question,
+          prompt.kind.waitingLabel,
+          promptId: prompt.promptId,
+        ),
       ChatInboxEvent(:final card)
           when !card.isRead && card.conversationId == null =>
         Notice._(

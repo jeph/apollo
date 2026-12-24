@@ -245,7 +245,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
 
   bool _isWorking(String id) =>
       widget.chat.isConversationWorking(id) &&
-      !(widget.chat.activePromptFor(id)?.kind.isTurnBound ?? false);
+      widget.chat.waitingPromptFor(id) == null;
 
   @override
   Widget build(BuildContext context) => OverlayPortal(

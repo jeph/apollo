@@ -138,7 +138,7 @@ Future<void> _pumpPromptScreen(
         onOpenMenu: () {},
         onStartNewConversation: () {},
         onSubmitMessage: (_, {required attachments}) async => true,
-        onRespondToPrompt: (response) async {
+        onRespondToPrompt: (_, response) async {
           submitted?.add(response);
           return true;
         },
@@ -720,6 +720,100 @@ void main() {
     );
   });
 
+  group('Several approvals in ConversationScreen', () {
+    ChatPromptEvent approval(String id, String command) => ChatPromptEvent(
+      ChatActivePrompt(
+        promptId: id,
+        conversationId: 'conv-1',
+        kind: ChatPromptKind.approval,
+        timestamp: DateTime.utc(2026, 12, 12, 10),
+        approval: ChatApprovalPrompt(
+          command: command,
+          actions: const [
+            ChatApprovalAction(
+              label: 'Allow Once',
+              choice: 'once',
+              style: ChatPromptActionStyle.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    Future<TestChatStack> openChat(WidgetTester tester) async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      await stack.service.connect(
+        ChatGatewayTarget(
+          relayUri: Uri.parse('wss://relay.example.com'),
+          mailboxId: 'mailbox-1',
+          deviceId: 'device-1',
+          deviceSecret: Uint8List.fromList(List<int>.filled(32, 1)),
+          pluginPublicKey: Uint8List.fromList(List<int>.filled(32, 2)),
+        ),
+      );
+      stack.controller.openConversation('conv-1');
+      await tester.pumpWidget(
+        _wrapScreen(
+          ListenableBuilder(
+            listenable: stack.controller,
+            builder: (context, _) => ConversationScreen.fromController(
+              controller: stack.controller,
+              onOpenMenu: () {},
+            ),
+          ),
+        ),
+      );
+      stack.gatewayClient
+        ..emitEvent(approval('approval:1', 'rm first'))
+        ..emitEvent(approval('approval:2', 'rm second'));
+      await tester.pump();
+      await tester.pump();
+      return stack;
+    }
+
+    final allow = find.byKey(const ValueKey<String>('approval-action-once'));
+    List<String> answered(TestChatStack stack) => [
+      for (final response in stack.gatewayClient.promptResponses)
+        response.promptId,
+    ];
+
+    testWidgets('should show the oldest, then the next', (tester) async {
+      final stack = await openChat(tester);
+      expect(find.text('rm first'), findsOneWidget);
+      expect(find.text('1 more after this'), findsOneWidget);
+
+      await tester.tap(allow);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('rm second'), findsOneWidget);
+      expect(find.textContaining('more after this'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(allow);
+      await tester.pump();
+      await tester.pump();
+      expect(answered(stack), ['approval:1', 'approval:2']);
+      expect(find.byType(ChatComposer), findsOneWidget);
+    });
+
+    testWidgets('should not take a tap meant for the one before', (
+      tester,
+    ) async {
+      final stack = await openChat(tester);
+      await tester.tap(allow);
+      await tester.pump();
+      await tester.pump();
+
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.tap(allow);
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(answered(stack), ['approval:1']);
+      expect(find.text('rm second'), findsOneWidget);
+    });
+  });
+
   group('Answered prompt activity integration', () {
     testWidgets(
       'should restore composer on answer and show Question and Answer in '
@@ -755,7 +849,7 @@ void main() {
                 onOpenMenu: () {},
                 onStartNewConversation: () {},
                 onSubmitMessage: stack.controller.submitMessage,
-                onRespondToPrompt: stack.controller.respondToActivePrompt,
+                onRespondToPrompt: stack.controller.respondToPrompt,
               ),
             ),
           ),

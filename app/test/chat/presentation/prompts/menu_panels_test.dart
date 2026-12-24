@@ -665,7 +665,7 @@ void main() {
             onOpenMenu: () {},
             onStartNewConversation: () {},
             onSubmitMessage: (_, {required attachments}) async => true,
-            onRespondToPrompt: (_) async => true,
+            onRespondToPrompt: (_, _) async => true,
           ),
         ),
       );

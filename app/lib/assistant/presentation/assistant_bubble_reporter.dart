@@ -51,7 +51,8 @@ final class AssistantBubbleReporter {
         .where((card) => !card.isRead)
         .lastOrNull;
     final lastChat = _assistant.lastConversationId;
-    final prompt = lastChat == null ? null : _primary.activePromptFor(lastChat);
+    final needsAnswer =
+        lastChat != null && _primary.waitingPromptFor(lastChat) != null;
     final report = (
       news: {
         for (final chat in chats)
@@ -64,7 +65,7 @@ final class AssistantBubbleReporter {
           ),
       },
       lastChat: lastChat,
-      needsAnswer: switch (prompt?.kind.isTurnBound ?? false) {
+      needsAnswer: switch (needsAnswer) {
         true => true,
         false => _primary.conversationsSynced ? false : null,
       },
