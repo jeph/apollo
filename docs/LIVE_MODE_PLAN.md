@@ -12,14 +12,14 @@ The [interactive mockup](mockups/live.html) opens in a browser and connects to n
 
 - Android, in the assistant.
 - Voice through the ChatGPT sign-in on the Hermes computer. No API keys and no paid minutes.
-- Screen questions through Hermes, one picture at a time.
+- Screen questions through Hermes, one picture at a time, or much faster while you [share the screen](#sharing-the-screen-live).
 - Live [replaces the assistant's microphone and read-aloud](#what-live-replaces). Their code goes.
 
 Left out for now:
 
 - Grok, Gemini, API keys and a provider picker
 - Switching models during a call
-- [Live screen sharing](#sharing-the-screen-live), unless T27 finds that it works
+- Real video to the voice. It [can't see it](#can-the-voice-see-video) with a ChatGPT sign-in.
 - iPhone, Mac and Windows. On an iPhone, Live would have to start inside the app.
 
 ## Design
@@ -99,7 +99,7 @@ After that, the assistant can't be spoken to without a ChatGPT sign-in or withou
 | --- | --- |
 | Small talk | Anything current, such as news, weather or prices |
 | Simple facts | Anything personal, such as mail, calendar or memory |
-| How Hermes's work is going | Anything on the screen |
+| How Hermes's work is going | Anything on the screen, unless you [share it](#sharing-the-screen-live) |
 | | Anything that does something |
 
 Hermes's own Live prompt hands over every question, so Apollo needs its own.
@@ -195,34 +195,54 @@ The result stays in the chat either way.
 
 The voice says "Let me look" and hands the question to Hermes, which uses its existing [screen tool](ANDROID_ASSISTANT.md#screen). The voice gets Hermes's answer, not the picture. The current limits and the **Hermes can see my screen** setting still apply. [OpenAI recommends the same split](https://developers.openai.com/api/docs/guides/live-delegation#add-images-and-visual-context) when an app brings its own agent.
 
-Each look waits for Hermes, so expect a pause. It hasn't been timed.
+Expect the answer about 6 seconds after your question. That is [an estimate from real calls](#how-fast-are-screen-answers) with an imitation of Hermes. A long chat or a slower model takes longer.
 
 ### Sharing the screen live
 
-**Only if T27 shows that the voice can see video with a ChatGPT sign-in.** OpenAI documents it for GPT-Live-1.2, but our first two calls couldn't see it.
+**Still pictures, not video.** The voice [can't see video](#can-the-voice-see-video) on this route. Instead, a fast OpenAI model reads the screen and tells the voice what is on it, before you ask. The voice then answers about 1.6 seconds after your question.
 
-- **Route.** The video goes straight from the phone to OpenAI, in the same connection as the voice. It never passes through the relay, the plugin or Hermes.
-- **Start it yourself.** The assistant's card gets a **Share screen** button next to Live, which starts Live and sharing together. During Live, hold the bubble. Either way, the video starts as soon as you accept Android's prompt, with nothing else to tap.
+- **Route.** The phone sends a picture through the relay to the plugin, encrypted as always. The plugin asks `gpt-6-luna` with the same ChatGPT sign-in and passes the answer back as text. Hermes takes no turn, and neither the phone nor the plugin keeps the picture.
+- **When the screen changes,** the phone tells the voice at once that its note is out of date. Once the screen is still, it sends a picture, and the voice gets a new note 3 to 7 seconds later. Nothing is sent while the screen stays the same.
+- **When the note isn't enough,** because the screen just changed or the answer isn't in it, the voice says "Let me look". The question goes to the same model with a fresh picture, which takes about 4 seconds in all.
+- **Everything else goes to Hermes.** Every hand-off while sharing first goes to the fast model, which replies `HERMES` when the picture doesn't answer it or you want something done. That adds about 1 second to those requests.
+- **Start it yourself.** The assistant's card gets a **Share screen** button next to Live, which starts Live and sharing together. During Live, hold the bubble. Either way, sharing starts as soon as you accept Android's prompt, with nothing else to tap.
 - **The voice can ask.** When a question needs the screen, or you say "look at my screen", it brings up Android's prompt itself. It does this only for something you just said. If you decline, it doesn't ask again in that call unless you bring it up.
 - **Android always asks.** Each time, you choose one app or the whole screen, and Android then shows that the screen is being shared. Apollo adds no question of its own.
 - **Stop.** Say so, use Android's own sharing notice, lock the phone or hang up. The voice carries on without the picture.
-- **Who sees it.** Only the voice. Hermes gets no video. When a task needs the screen, Hermes still takes its own picture with its existing tool.
-- **Limits.** OpenAI looks at samples of the video, so it can miss quick changes and misread small text. Apps that block screenshots appear black.
-- **No setting to find first.** The first-use card says that the video goes to OpenAI. **Hermes can see my screen** stays separate, because that picture goes to Hermes.
+- **Who sees it.** OpenAI gets each picture, and the voice gets the text. Hermes gets neither. When a task needs the screen, Hermes still takes its own picture with its existing tool.
+- **Limits.** It doesn't follow movement, such as a video or a game, and can't speak up about something it sees. The voice knows only what the note says, so questions about looks, such as a color or an icon, need a look. Apps that block screenshots appear black, so nothing is sent for them.
+- **Text on the screen can try to trick it.** The fast model is told to treat it as content, and it has no tools. The note still reaches the voice, which can hand things to Hermes. This wasn't tested.
+- **No setting to find first.** The first-use card says that pictures of the screen go to OpenAI whenever it changes. **Hermes can see my screen** stays separate, because that picture goes to Hermes.
+
+#### Messages while sharing
+
+These go out like [the others](#messages), on `commentary`, except the answer to a look, which is a normal result.
+
+| When | Text |
+| --- | --- |
+| The screen changes | `The user's screen has just changed. The earlier note is out of date. A new one follows.` |
+| The new note | `The user's screen now, only for when they ask: <note>` |
+
+- **The first message matters.** Without it, the voice gave the old departure time in 2 of 2 calls, and once started with an old payment before correcting itself. With it, it was right 9 of 9 times.
+- **The voice's instructions while sharing:** "The user is sharing their screen with you. You get a note with what is on it whenever it changes. Answer questions about the screen yourself, at once, from the newest note only. When you are told that the screen has changed and the new note hasn't come yet, or the note doesn't have the answer, hand the question over and say "Let me look." Never answer from an older note. Never mention the notes, and don't talk about the screen until the user asks."
+- **The picture:** JPEG at quality 80, 720 × 1600, about 60 to 100 KB. Reasoning is `none`.
+- **The request** is the one Hermes sends for `openai-codex`: `POST https://chatgpt.com/backend-api/codex/responses`, with `input_image`, `store: false` and `stream: true`.
+- **Still to prove:** sharing that starts in the middle of a call. In the tests, the voice had these instructions from the start.
 
 ## How it connects
 
 ```mermaid
 flowchart LR
-  phone[Apollo on the phone] <-->|voice, and video if shared| openai[OpenAI voice model]
+  phone[Apollo on the phone] <-->|voice| openai[OpenAI voice model]
   phone <-->|requests and results| relay[Relay]
   relay <--> plugin[Apollo plugin]
   plugin <--> hermes[Hermes]
   plugin -->|starts the call| openai
+  plugin <-->|pictures while sharing| look[Fast OpenAI model]
 ```
 
 - **Voice goes directly between the phone and OpenAI.** It never passes through the relay.
-- **The plugin only starts the call.** It adds the ChatGPT sign-in to the phone's connection offer and returns the answer, so the sign-in never reaches the phone.
+- **The plugin starts the call and reads shared pictures.** It adds the ChatGPT sign-in to both requests and returns only the answers, so the sign-in never reaches the phone.
 - **Provider code stays separate.** The bubble, hand-offs and results use Apollo's own events, such as listening, talking, hand this over and say this. One ChatGPT adapter translates them. Another provider would be another adapter.
 
 ### Model name
@@ -268,7 +288,7 @@ Calls on 2026-12-24 with `gpt-live-1.2-codex`, recorded speech and a script in p
 | Does it hand over things it shouldn't? | Once in 21 interruptions it passed "Wait, hold on a second" to Hermes |
 | Does muting end the call? | No. With silence, a muted track, no audio packets for a minute or `input_audio.pause`, the call goes on and results are still spoken. While paused, it hears nothing |
 | When does OpenAI end a quiet call? | After 30 seconds with the reason `expired`, if not one audio packet has arrived since the start. Muting right away is fine if the track still sends silence |
-| Can it see shared video? | **No.** OpenAI received every frame. Told to read the word itself, it said "I can't see it" |
+| Can it see shared video? | **No,** with [any setting](#can-the-voice-see-video) |
 | Does it hear place names? | Not always. "Portas do Sol" became "Porte d'Auteuil" in two calls. The speech was synthetic, and the voice had no context |
 | How long can a call last? | The session says it expires after two hours |
 | What did it cost? | About three hours of calls showed 1% of a week on the $200 plan |
@@ -295,6 +315,57 @@ Calls on 2026-12-24 with `gpt-live-1.2-codex`, recorded speech and a script in p
 
 Not tested: other languages, a real microphone, echo, and more than four minutes in one call.
 
+#### Can the voice see video?
+
+No. T27 showed it random words on colored backgrounds, in 22 calls with video and 9 without, and OpenAI's network confirmed the packets. Asked for the word, it never once got it right.
+
+| Tried | Result |
+| --- | --- |
+| `gpt-live-1.2` and `gpt-live-1.2-codex`, with OpenAI's own instructions | Handed the question over |
+| Told that it sees the video and must answer itself | "I see no video", or an invented word |
+| Delegation to the app, left out, and to a second OpenAI model | No difference. OpenAI says that the second model gets camera frames. It said there was no picture |
+| Video from the start, or attached after the call began | No difference |
+| H.264 baseline, main and high, 640 × 360 to 1280 × 720, 5 to 30 frames a second, fresh key frames, constant movement | No difference. OpenAI always answers with H.264 baseline |
+| Telling it that sharing has started | No difference. `session.instructions.append` is refused, so this went through `session.context.append` |
+| Naming only the color, forced to guess | Right 7 of 40 times with video and 5 of 40 without |
+| A still picture at the start, in `session.context.append` or for the second model | Refused. Every message takes only text |
+
+**The likely reason is the route.** It takes the video track but doesn't pass it on. The documented API counts `video_seconds`, while this route reports only audio. [OpenAI offers sharing](https://help.openai.com/en/articles/20001274-chatgpt-voice) in the ChatGPT app on phones and in its paid API, and Codex's source has no video. OpenAI doesn't say this anywhere, so it is a conclusion, not a fact.
+
+Not tried: Codex's newer `voice/connections` address, because the request has to say that it comes from Codex. Two of OpenAI's documented options also differ here: the voice `marin` is refused with "Session access denied", and most of its event names don't exist.
+
+#### How fast are screen answers?
+
+Invented screens (a chat, settings, an article, a map, a dark bank page and a timetable with tiny print), recorded questions and real calls.
+
+| From the end of the question to the spoken answer | Median | Slowest | Right |
+| --- | --- | --- | --- |
+| Note ready before the question | 1.6 s | 2.3 s | 12 of 12 |
+| Screen just changed, so it looks | 4.4 s | 5.8 s | 9 of 9 |
+| Always looking, without notes | 4.3 s | 5.4 s | 12 of 12 |
+| Imitated Hermes: `gpt-6-sol` with medium reasoning, Hermes's instructions and one screen tool | 5.8 s | 6.6 s | 12 of 12 |
+
+- Taking the picture (0.1 to 0.2 seconds) and sending it through the relay come on top. The real Hermes adds about 0.2 seconds of its own, and more with more tools and a longer chat.
+- With five changing screens and nobody asking, the voice stayed silent in 2 of 2 calls. Asked for something the screen didn't show, it looked and said so, without inventing anything.
+
+**The fast model.** All 11 models that the sign-in lists take pictures, and each got 10 of 10 questions right. Lowest reasoning, 720 × 1600, 10 looks each:
+
+| Model | Median | Slowest |
+| --- | --- | --- |
+| `gpt-5.6-luna` | 1.1 s | 2.8 s |
+| **`gpt-6-luna`** | 1.1 s | 3.2 s |
+| `gpt-6-sol` | 1.1 s | 3.2 s |
+| `gpt-5.6-sol` | 1.2 s | 1.4 s |
+| `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-5.6-terra` | 1.3 to 1.4 s | 1.6 to 1.9 s |
+| `gpt-6.1-sol`, `gpt-6.2-astra` | 1.5 s | 3.8 s, 2.0 s |
+| `gpt-6-astra`, `gpt-6.3-astra` | 1.8 s, 2.2 s | 9.1 s, 3.0 s |
+
+- `gpt-6-luna` got 60 of 60 questions right across 540 × 1200, 720 × 1600 and full size, tiny print included, and 15 of 15 on what changed between two pictures. `gpt-6-sol` misspelled a name in both smaller sizes.
+- It told screen questions from work for Hermes 29 of 29 times. That was tried on its own, not inside a call.
+- Full size takes 0.2 seconds longer and twice the tokens. The faster service tier made no real difference.
+
+**What it uses.** About 1,460 tokens in and 14 out for a look, and 170 out for a note. If the screen changes every 10 seconds, that is six notes, or about 10,000 tokens a minute. Everything T27 did, about 480 looks and 50 minutes of calls, didn't move the allowance from 1%, so one look is too small to measure.
+
 ### On the phone
 
 - `flutter_webrtc` supports Android, iOS, macOS and Windows.
@@ -317,7 +388,10 @@ Not tested: other languages, a real microphone, echo, and more than four minutes
 - **App size.** Real-time voice adds about 36 MB to the APK (97.9 to 133.5 MB), because it holds the code for every processor type. One APK per type would add about 13 MB on a current phone.
 - **Microphone indicator.** On Android it stays on while Live is muted. Turning the microphone off completely would stop all audio, and OpenAI ends a call that starts without any.
 - **Lost results.** Solved in real calls, but it depends on wording, so a new model can bring it back. Repeat the T1 cases whenever the model or the voice's instructions change. The check of the transcript and the unread result in the chat stay as the safety net.
-- **Live screen sharing.** ChatGPT's own app has it on Plus and Pro. Our test agrees with [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) that this route doesn't. Worth another try when OpenAI changes something.
+- **Live screen sharing.** ChatGPT's own app has real video. This route [doesn't](#can-the-voice-see-video), and [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) found the same. Apollo shares still pictures instead. Real video would need a paid key, and none of these were tried:
+  - **The same voice through OpenAI's API:** [$0.07 a minute](https://developers.openai.com/api/docs/pricing#live-session-duration) with video, $0.05 without. It samples the video and can misread small text.
+  - **Gemini Live 1:** [about $0.04 a minute](https://ai.google.dev/gemini-api/docs/pricing) if both sides talk all the time, or **Duplex 1** for $0.105. Both take one frame a second. Google has a free tier, but uses what you send to improve its products. Live 1 [stops after 2 minutes](https://ai.google.dev/gemini-api/docs/live-session) with video unless the app manages the session, and Duplex 1 is made for English.
+- **What sharing sends.** Every screen you stop on goes to OpenAI, including messages and bank pages, unless the app blocks screenshots. Choosing one app in Android's prompt limits it to that app.
 - **Echo and Bluetooth.** An emulator can't show whether the voice hears itself. This needs a real phone.
 - **Battery and data** during long calls are unknown.
 - **Allowance.** Voice stops when the Codex allowance is used up, and the other way round. It isn't known exactly how much a minute of voice uses, or what happens when the allowance runs out during a call.
@@ -397,8 +471,8 @@ flowchart LR
   T31 --> T21
   T26 --> T32[T32 Several approvals] --> T20
   T27[T27 Can the voice see?] --> T28[T28 Screen capture] --> T30[T30 Share the screen]
-  T27 --> T29[T29 Video in the call] --> T30
-  T11 --> T29
+  T27 --> T29[T29 Quick look] --> T30
+  T6 --> T29
   T18 --> T30
   T30 --> T20
   T18 --> T20[T20 Emulator, fake voice]
@@ -417,8 +491,8 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 | --- | --- |
 | 1 | T1, T2, T5, T9, T13, T14, T27 |
 | 2 | T3, T6, T7, T10, T12, T15, T28 |
-| 3 | T4, T11, T16, T26 |
-| 4 | T8, T17, T29, T31, T32 |
+| 3 | T4, T11, T16, T26, T29 |
+| 4 | T8, T17, T31, T32 |
 | 5 | T18, T19 |
 | 6 | T30 |
 | 7 | T20 |
@@ -440,7 +514,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
   - The user interrupts a result
   - Afterwards the voice can answer questions about the result, and about progress it was only told quietly, without asking Hermes again
 
-- [ ] **T27 Can the voice see?** With real calls and OpenAI's documented settings, read a random word from shared video, then another after the picture changes, in 3 calls out of 3. If it can't, drop T28 to T30.
+- [x] **T27 Can the voice see?** With real calls and OpenAI's documented settings, read a random word from shared video, then another after the picture changes. [It can't](#can-the-voice-see-video), so T28 to T30 share still pictures, which T27 [measured](#how-fast-are-screen-answers) too.
 
 **Test tools** (`dev/`)
 
@@ -471,11 +545,11 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T15 Bubble touch.** Bottom corner, tap to mute, tap twice for the chat, X to hang up and TalkBack actions.
 - [x] **T16 Approvals.** The question and its buttons on the inner side of the bubble.
 
-**Screen sharing** (only if T27 passes)
+**Screen sharing** ([still pictures](#sharing-the-screen-live))
 
-- [ ] **T28 Screen capture.** Android's permission prompt, the capture itself and every way it ends: Android's notice, locking the phone, the shared app closing, hanging up. The bubble isn't in the picture.
-- [ ] **T29 Video in the call.** Every call is ready for video but sends none until you share. Starting and stopping doesn't interrupt the voice. The fake voice can check what it received.
-- [ ] **T30 Share the screen.** The **Share screen** button, holding the bubble, the voice asking for it, stopping, a bubble look for sharing, and telling the voice when it can and can't see. Starts with a mockup for Jeph.
+- [ ] **T28 Screen capture.** Android's [permission prompt](https://developer.android.com/media/grow/media-projection), the capture itself, which can build on the assistant's existing `ScreenshotService`, and every way it ends: Android's notice, locking the phone, the shared app closing, hanging up. Says at once when the screen changes, and gives one picture when it is still again or when asked. A blinking cursor, the clock and a playing video don't count as changes. A blocked, black screen is reported, not sent. The bubble isn't in the picture. Measures battery use.
+- [ ] **T29 Quick look.** A request to the plugin with a picture, and a question or none. Without one it returns a note of at most 1,000 bytes, otherwise a short answer or "this is for Hermes". Model as one constant with an override, like the voice. An old look is dropped when a newer picture comes. Clear errors for used up, not signed in and too slow, and Hermes answers then. The `dev/` stack gets a fake for it.
+- [ ] **T30 Share the screen.** The **Share screen** button, holding the bubble, the voice asking for it, stopping, a bubble look for sharing, the [messages](#messages-while-sharing) that tell the voice what is on the screen or that it can no longer see, and sending each hand-off to the quick look or Hermes. Repeats T27's cases with real calls, with sharing started in the middle, plus a screen with text that tries to trick it. Starts with a mockup for Jeph.
 
 **Together**
 
@@ -505,6 +579,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** The voice can't choose the text of a hand-off (T8). The app now adds the conversation before it, and recognises "stop" by the voice's own words.
 - **2026-12-24.** T1's method depends on wording, so its cases become a command (T31).
 - **2026-12-24.** Live screen sharing is back as T27 to T30. OpenAI documents video for this model, and our first test may have used the wrong settings.
+- **2026-12-24.** T27 found no setting with which the voice sees video. T28 to T30 now share still pictures, read by a fast model before you ask. T29 changed from video in the call to that quick look.
 - **2026-12-24.** T17 was too big. Its link to the chat is now T26.
 - **2026-12-24.** Not every request can steer. T7 found cases where Hermes would lose the answer, so those run next instead.
 - **2026-12-24.** T21 can't test the plugin's own sign-in, because only the production Hermes has one. T4 now checks the exact request, and T25 checks the sign-in itself.
