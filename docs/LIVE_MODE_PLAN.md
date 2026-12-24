@@ -65,7 +65,7 @@ It is the assistant's bubble as it is today. Its size (64 dp) and shape don't ch
 
 ![First use, settings and what happens when the plan's voice is used up](mockups/renders/live-setup.png)
 
-When the plan's voice runs out, Apollo says so and goes back to Text. Hermes keeps working. You can still dictate with the keyboard's own microphone.
+When the plan's voice runs out, Apollo says so, tells you when it is back, and goes back to Text. Hermes keeps working. You can still dictate with the keyboard's own microphone.
 
 ## What Live replaces
 
@@ -163,6 +163,10 @@ This comes from the source of Codex and Hermes and from other projects. OpenAI d
 | Hand-off | `delegation.created` arrives on the data channel |
 | Results | `delegation.context.append` or `session.context.append`, at most 500 bytes each. The `speakable` channel is said aloud, `commentary` is not |
 | Heard | `output_transcript.added` |
+| Allowance left | `GET https://chatgpt.com/backend-api/wham/usage` gives the percentage used and the reset time. It uses none of the allowance |
+| Used up | The start returns 429 with `usage_limit_reached`, `resets_at` and a `voice_limit_message` |
+
+The last two rows were seen with a real sign-in on 2026-12-24. No call has started yet, so the rest is untested.
 
 ### On the phone
 
@@ -186,14 +190,38 @@ This comes from the source of Codex and Hermes and from other projects. OpenAI d
 - **Live screen sharing.** ChatGPT's own app has it on Plus and Pro. Through this route, OpenAI accepted video, but the voice couldn't say what was in it in two projects' tests, [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) on December 18 and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) on December 22. Nobody has said why.
 - **Echo and Bluetooth.** An emulator can't show whether the voice hears itself. This needs a real phone.
 - **Battery and data** during long calls are unknown.
-- **Allowance.** It isn't known whether OpenAI tells us how much voice is left, or when it comes back.
+- **Allowance.** Voice stops when the Codex allowance is used up, and the other way round. It isn't known how much a minute of voice uses, or what happens when the allowance runs out during a call.
+- **One sign-in per account.** Hermes warns that when the same ChatGPT account signs in again, OpenAI revokes the older login. Signing in to Codex elsewhere could stop Live until you sign in to Hermes again.
 - **Hanging up when quiet.** The mockup uses two minutes. That is a guess.
+
+## Testing
+
+Everyday work runs against a fake voice service, so it needs no allowance. Real calls only confirm that the fake is right.
+
+| Layer | Voice | Hermes | Uses allowance |
+| --- | --- | --- | --- |
+| Automated tests and emulator | Fake | The `dev/` stack with its fake model | No |
+| Real call from a script | OpenAI | None. The script answers hand-offs | Voice only |
+| Real call from the emulator | OpenAI | The `dev/` stack with its fake model | Voice only |
+| Real phone | OpenAI | Your own | Voice, and your Hermes model |
+
+**The fake** joins the `dev/` stack next to the fake model. It takes a real WebRTC call and follows a script, with real audio and the messages listed under [ChatGPT route](#chatgpt-route). It must be able to refuse a call as used up, lose a result, send two at once, talk over a result and drop the connection. Its messages start from Codex's public source, then from recordings of the first real calls with anything private removed.
+
+**Speech** is recorded and played into the emulator's microphone, so a run is the same every time.
+
+**The sign-in for real calls** stays on the computer that has it. A helper there, separate from Hermes, reads the current login into memory, starts the call and returns only OpenAI's connection answer. It never prints, copies, refreshes or changes the login. Refreshing it would sign Hermes out.
+
+**Before each real call**, check the allowance and stop if it is used up. Keep calls to a minute or two.
+
+Until a real call works, Live stays hidden and the assistant keeps today's speech.
 
 ## Steps
 
+Steps 2 and 3 can start before step 1, against the fake.
+
 ### 1. Test call
 
-Do this before building any screens. It uses the ChatGPT allowance. Pass means all of these work with Hermes and the plugin:
+This uses the ChatGPT allowance. Pass means all of these work with Hermes and the plugin:
 
 - [ ] The plugin starts a call with the ChatGPT sign-in
 - [ ] A spoken request reaches Hermes
@@ -205,13 +233,15 @@ Do this before building any screens. It uses the ChatGPT allowance. Pass means a
 Then find out, without needing a pass:
 
 - [ ] Can the voice read a random word from shared video that it was told nowhere else?
-- [ ] What happens when the allowance runs out?
+- [x] What happens when the allowance is used up before a call? It is refused, with the reset time.
+- [ ] What happens when it runs out during a call?
+- [ ] How much of the allowance does a minute use?
 
 ### 2. Plugin
 
 - [ ] Start a call, with the model setting and clear errors for not signed in, used up and refused
 - [ ] Always steer for requests from Live
-- [ ] Tests with a fake voice service in `dev/`
+- [ ] The fake voice service in `dev/`, and tests against it
 
 ### 3. Android
 
