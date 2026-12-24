@@ -132,6 +132,12 @@ async def inbound(
     }
 
 
+def _is_inside(path: pathlib.Path, directory: pathlib.Path) -> bool:
+    return directory.exists() and any(
+        parent.samefile(directory) for parent in path.parents
+    )
+
+
 def read_delivery(
     path: str,
     name: str | None,
@@ -140,7 +146,7 @@ def read_delivery(
     private_dir: pathlib.Path,
 ) -> attachments.Upload:
     safe = validate_path(path)
-    if safe is None or pathlib.Path(safe).is_relative_to(private_dir):
+    if safe is None or _is_inside(pathlib.Path(safe), private_dir):
         msg = "Attachment cannot be delivered"
         raise ValueError(msg)
     filename = name or pathlib.Path(safe).name

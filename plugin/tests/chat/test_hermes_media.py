@@ -81,6 +81,53 @@ class TestOutboundMedia:
                 str(path), "document.txt", validate_path=str, private_dir=private_dir
             )
 
+    def test_should_refuse_private_plugin_files_reached_through_another_path(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        private_dir = tmp_path / "private"
+        nested = private_dir / "nested"
+        nested.mkdir(parents=True)
+        (nested / "secrets.json").write_bytes(b"private")
+        alias = tmp_path / "alias"
+        alias.symlink_to(private_dir, target_is_directory=True)
+
+        with pytest.raises(ValueError, match="cannot be delivered"):
+            hermes_media.read_delivery(
+                str(alias / "nested" / "secrets.json"),
+                None,
+                validate_path=str,
+                private_dir=private_dir,
+            )
+
+    def test_should_refuse_private_plugin_files_spelled_in_another_case(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        private_dir = tmp_path / "private"
+        private_dir.mkdir()
+        (private_dir / "secrets.json").write_bytes(b"private")
+        respelled = tmp_path / "PRIVATE" / "secrets.json"
+        if not respelled.exists():
+            pytest.skip("needs a case-insensitive file system")
+
+        with pytest.raises(ValueError, match="cannot be delivered"):
+            hermes_media.read_delivery(
+                str(respelled), None, validate_path=str, private_dir=private_dir
+            )
+
+    def test_should_deliver_files_stored_beside_the_private_directory(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        private_dir = tmp_path / "private"
+        private_dir.mkdir()
+        path = tmp_path / "private-notes.txt"
+        path.write_bytes(b"notes")
+
+        upload = hermes_media.read_delivery(
+            str(path), None, validate_path=str, private_dir=private_dir
+        )
+
+        assert upload == attachments.Upload("private-notes.txt", "text/plain", b"notes")
+
     @pytest.mark.parametrize("size", [0, attachments.MAX_BYTES + 1])
     def test_should_refuse_invalid_file_sizes(
         self, tmp_path: pathlib.Path, size: int
