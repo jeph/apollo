@@ -132,6 +132,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String text,
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
+    bool resumeUpload = false,
   }) async {
     final error = outgoingAttachmentValidationError(attachments);
     if (error != null) throw InvalidRpcParamsException(error);
@@ -165,7 +166,8 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     _stagedSends = done.future;
     try {
       await previous;
-      final chunks = await _uploadChunks(clientMessageId, files);
+      final uploaded = resumeUpload ? await _uploadOffset(clientMessageId) : 0;
+      final chunks = await _uploadChunks(clientMessageId, files, uploaded);
       final receipt = submit([
         for (final file in files)
           UploadWire(
@@ -185,10 +187,18 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   Future<Iterable<Future<void>>> _uploadChunks(
     String clientMessageId,
     List<OutgoingAttachment> files,
+    int uploaded,
   ) async {
     final inFlight = Queue<Future<void>>();
+    final missing = Queue.of(files.expand(_chunksOf));
     var offset = 0;
-    for (final chunk in files.expand(_chunksOf)) {
+    while (offset < uploaded && missing.isNotEmpty) {
+      offset += missing.removeFirst().length;
+    }
+    if (offset != uploaded) {
+      return await _uploadChunks(clientMessageId, files, 0);
+    }
+    for (final chunk in missing) {
       final encoded = await _encodeChunk(chunk);
       if (inFlight.length == maxInFlightAttachmentChunks) {
         await inFlight.removeFirst();
@@ -207,6 +217,13 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     }
     return inFlight;
   }
+
+  Future<int> _uploadOffset(String clientMessageId) => _callTyped(
+    WireRequest.uploadOffset(
+      UploadOffsetParams(clientMessageId: clientMessageId),
+    ).map((result) => result.nextOffset),
+    failureMessage: _sendAttachmentsFailure,
+  );
 
   Future<void> _uploadChunk(
     UploadChunkParams params, {

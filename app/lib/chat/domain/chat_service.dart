@@ -295,6 +295,9 @@ final class ChatService {
   Future<List<OutgoingAttachment>> takeQueuedMessage(
     PendingChatMessage message,
   ) async {
+    if (!_isGatewayConnected) {
+      throw const ChatGatewayUnavailableException('Not connected to Hermes');
+    }
     final files = <OutgoingAttachment>[];
     for (final file in message.attachments) {
       files.add(
@@ -1385,6 +1388,7 @@ final class ChatService {
         text: message.text,
         inboxCardId: message.inboxCardId,
         attachments: message.attachments,
+        resumeUpload: message.attemptCount > 0,
       );
       if (receipt.pending) {
         await _outbox.remove(message.clientMessageId);

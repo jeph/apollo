@@ -121,6 +121,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required String text,
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
+    bool resumeUpload = false,
   }) {
     return _runSessionCall((session) async {
       final SendReceipt receipt;
@@ -131,6 +132,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           text: text,
           inboxCardId: inboxCardId,
           attachments: attachments,
+          resumeUpload: resumeUpload,
         );
       } on NotFoundRpcException catch (error) {
         if (inboxCardId == null) rethrow;
@@ -219,6 +221,9 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         );
       } on NotFoundRpcException {
         throw const ChatAttachmentUnavailableException('Attachment not found.');
+      } on RpcTransportException catch (error) {
+        if (error.errorCode == null) rethrow;
+        throw GatewayUnavailableRpcException(error.message);
       } on InvalidRpcParamsException {
         throw const ChatAttachmentUnavailableException('Invalid attachment.');
       }

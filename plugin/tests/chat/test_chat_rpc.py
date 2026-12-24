@@ -36,7 +36,12 @@ from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
-from apollo_plugin.rpc import jsonrpc_adapter, session_handler, wire_models
+from apollo_plugin.rpc import (
+    jsonrpc_adapter,
+    session_handler,
+    upload_buffer,
+    wire_models,
+)
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import rpc_adapter as screen_rpc
 from apollo_plugin.storage import sqlalchemy_db
@@ -185,6 +190,7 @@ class _InMemoryConversationStore:
 
 @dataclasses.dataclass
 class _RpcHarness:
+    devices: credentials_domain.SecretsService
     keypair: credentials_domain.KeyPair
     pairing_psk: bytes
     pairing_challenge_id: str
@@ -339,6 +345,8 @@ def _build_rpc_harness(
         ),
     )
 
+    uploads = upload_buffer.UploadStore(flush_scheduler)
+
     def _build_server(
         context: rpc_domain.RpcSessionContext,
     ) -> rpc_domain.RpcSessionServer:
@@ -386,16 +394,21 @@ def _build_rpc_harness(
         return jsonrpc_adapter.JsonRpcNoiseServer(
             rpc_service,
             event_observer=observer,
+            uploads=uploads.connect(context.authenticated_device.device_id)
+            if context.authenticated_device
+            else None,
         )
 
     handler = session_handler.NoiseRpcSessionHandler(
         secrets_provider=secrets_service,
         cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
         rpc_server_factory=_build_server,
+        on_device_revoked=uploads.discard,
         pairing_challenge_provider=pairing_service,
     )
     return _RpcHarness(
         inbox=inbox,
+        devices=secrets_service,
         keypair=keypair,
         pairing_psk=pairing_session.payload.pairing_secret,
         pairing_challenge_id=pairing_session.token.challenge_id,
@@ -429,6 +442,39 @@ async def _request(
         jsonrpcclient.request_json(method, params=data, id=1).encode()
     )
     return await _recv_json(channel)
+
+
+def _upload_chunk(offset: int, data: bytes) -> dict[str, Any]:
+    return {
+        "client_message_id": "upload",
+        "offset": offset,
+        "data_base64": base64.b64encode(data).decode(),
+    }
+
+
+async def _upload_offset(
+    channel: noise_domain.NoiseEncryptedChannel, message_id: str
+) -> int:
+    reply = await _request(channel, "upload_offset", {"client_message_id": message_id})
+    offset = reply["result"]["next_offset"]
+    assert isinstance(offset, int)
+    return offset
+
+
+def _staged_send(size: int) -> dict[str, Any]:
+    return {
+        "conversation_id": "thread",
+        "client_message_id": "upload",
+        "text": "",
+        "attachments": [
+            {
+                "name": "photo.jpg",
+                "mime_type": "image/jpeg",
+                "size_bytes": size,
+                "inline_image": False,
+            }
+        ],
+    }
 
 
 async def _select_conversation(
@@ -1334,7 +1380,7 @@ class TestChatRpcOverNoise:
 
         asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
 
-    def test_should_restart_an_interrupted_upload_from_zero_on_reconnect(
+    def test_should_continue_an_interrupted_upload_on_the_next_connection(
         self, tmp_path: pathlib.Path
     ) -> None:
         async def _scenario() -> None:
@@ -1342,23 +1388,74 @@ class TestChatRpcOverNoise:
             phone, task = await _connect_client(
                 harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
             )
-            chunk = {"client_message_id": "upload", "offset": 0, "data_base64": "YWJj"}
-            first = await _request(phone, "upload_chunk", chunk)
+            first = await _request(phone, "upload_chunk", _upload_chunk(0, b"abc"))
             assert first["result"] == {"next_offset": 3}
             await phone.close()
             await task
-            reconnect = await _connect_client(
+            again = await _connect_client(
                 harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="second"
             )
-            channel = reconnect[0]
+            peer = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="peer"
+            )
             try:
-                resumed = await _request(channel, "upload_chunk", dict(chunk, offset=3))
-                assert resumed["error"]["data"]["reason"] == "invalid_params"
-                restarted = await _request(channel, "upload_chunk", chunk)
-                assert restarted["result"] == {"next_offset": 3}
-                assert harness.dispatcher.messages == []
+                assert await _upload_offset(peer[0], "upload") == 0
+                assert await _upload_offset(again[0], "other") == 0
+                assert await _upload_offset(again[0], "upload") == 3
+                await _request(again[0], "upload_chunk", _upload_chunk(3, b"d"))
+                await _request(again[0], "send", _staged_send(4))
+                assert harness.dispatcher.messages[0].attachments == (
+                    attachments.Upload("photo.jpg", "image/jpeg", b"abcd"),
+                )
             finally:
-                await _close_sessions(harness, [reconnect])
+                await _close_sessions(harness, [again, peer])
+
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
+
+    def test_should_keep_an_upload_when_hermes_could_not_take_the_message(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
+            )
+            try:
+                await _request(phone[0], "upload_chunk", _upload_chunk(0, b"abc"))
+                harness.dispatcher.fail_unavailable = True
+                refused = await _request(phone[0], "send", _staged_send(3))
+                assert refused["error"]["data"]["reason"] == "gateway_unavailable"
+                assert await _upload_offset(phone[0], "upload") == 3
+                harness.dispatcher.fail_unavailable = False
+                await _request(phone[0], "send", _staged_send(3))
+                await _recv_json(phone[0])
+                assert await _upload_offset(phone[0], "upload") == 0
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
+
+    def test_should_drop_an_unfinished_upload_when_the_phone_is_revoked(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def _scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone, task = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="first"
+            )
+            device = harness.devices.get_device("phone-a")
+            assert device is not None
+            await _request(phone, "upload_chunk", _upload_chunk(0, b"abc"))
+            harness.devices.revoke_device("phone-a")
+            await task
+            harness.devices.add_device(device)
+            again = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="second"
+            )
+            try:
+                assert await _upload_offset(again[0], "upload") == 0
+            finally:
+                await _close_sessions(harness, [again])
 
         asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
 

@@ -66,24 +66,17 @@ class _DeviceChannel:
         await self.transport.close()
 
 
+@dataclasses.dataclass(frozen=True, kw_only=True)
 class NoiseRpcSessionHandler:
-    def __init__(
-        self,
-        *,
-        secrets_provider: DeviceSecretsProvider,
-        cipher_factory: noise_domain.NoiseCipherFactory,
-        rpc_server_factory: Callable[
-            [rpc_domain.RpcSessionContext],
-            rpc_domain.RpcSessionServer,
-        ],
-        pairing_challenge_provider: rpc_domain.PairingChallengeProvider | None = None,
-        limits: relay_domain.RelayLimits = relay_domain.DEFAULT_LIMITS,
-    ) -> None:
-        self._secrets_provider = secrets_provider
-        self._cipher_factory = cipher_factory
-        self._rpc_server_factory = rpc_server_factory
-        self._pairing_challenge_provider = pairing_challenge_provider
-        self._limits = limits
+    secrets_provider: DeviceSecretsProvider
+    cipher_factory: noise_domain.NoiseCipherFactory
+    rpc_server_factory: Callable[
+        [rpc_domain.RpcSessionContext],
+        rpc_domain.RpcSessionServer,
+    ]
+    pairing_challenge_provider: rpc_domain.PairingChallengeProvider | None = None
+    on_device_revoked: Callable[[str], None] | None = None
+    limits: relay_domain.RelayLimits = relay_domain.DEFAULT_LIMITS
 
     def admit(
         self, signal: relay_domain.AppConnectSignal
@@ -107,15 +100,21 @@ class NoiseRpcSessionHandler:
                 await self._serve(auth, data_channel)
                 return
             channel = _DeviceChannel(
-                data_channel, self._secrets_provider, device.device_id, auth.psk
+                data_channel, self.secrets_provider, device.device_id, auth.psk
             )
             await self._serve_device(auth, channel)
         except _DeviceRevokedError:
             _LOGGER.info("closing session without valid device credentials")
+            if device is not None:
+                self._device_revoked(device.device_id)
         except credentials_domain.CorruptedSecretsStoreError:
             _LOGGER.warning("closing session because credentials are unavailable")
         finally:
             await data_channel.close()
+
+    def _device_revoked(self, device_id: str) -> None:
+        if self.on_device_revoked is not None:
+            self.on_device_revoked(device_id)
 
     async def _serve_device(
         self, auth: _ResolvedSessionAuth, channel: _DeviceChannel
@@ -140,19 +139,19 @@ class NoiseRpcSessionHandler:
         if encrypted is None:
             return
         device = auth.context.authenticated_device
-        if device is not None and not self._secrets_provider.touch_device_last_seen(
+        if device is not None and not self.secrets_provider.touch_device_last_seen(
             device.device_id
         ):
             raise _DeviceRevokedError
-        await self._rpc_server_factory(auth.context).serve_channel(encrypted)
+        await self.rpc_server_factory(auth.context).serve_channel(encrypted)
 
     async def _accept_encrypted_channel(
         self,
         data_channel: relay_domain.DataChannel,
         psk: bytes,
     ) -> noise_domain.NoiseEncryptedChannel | None:
-        bundle = self._secrets_provider.ensure_bundle()
-        cipher = self._cipher_factory.create(
+        bundle = self.secrets_provider.ensure_bundle()
+        cipher = self.cipher_factory.create(
             noise_domain.NoiseHandshakeConfig(
                 role=noise_domain.NoiseRole.RESPONDER,
                 psk=psk,
@@ -160,7 +159,7 @@ class NoiseRpcSessionHandler:
             ),
         )
         try:
-            async with asyncio.timeout(self._limits.noise_handshake_timeout_seconds):
+            async with asyncio.timeout(self.limits.noise_handshake_timeout_seconds):
                 return await noise_domain.perform_responder_handshake(
                     data_channel, cipher
                 )
@@ -173,8 +172,9 @@ class NoiseRpcSessionHandler:
         signal: relay_domain.AppConnectSignal,
     ) -> _ResolvedSessionAuth | None:
         if signal.device_id is not None:
-            device = self._secrets_provider.get_device(signal.device_id)
+            device = self.secrets_provider.get_device(signal.device_id)
             if device is None:
+                self._device_revoked(signal.device_id)
                 return None
             return _ResolvedSessionAuth(
                 psk=device.shared_secret,
@@ -187,9 +187,9 @@ class NoiseRpcSessionHandler:
                 ),
             )
 
-        if self._pairing_challenge_provider is None or signal.challenge_id is None:
+        if self.pairing_challenge_provider is None or signal.challenge_id is None:
             return None
-        challenge = self._pairing_challenge_provider.active_challenge()
+        challenge = self.pairing_challenge_provider.active_challenge()
         if challenge is None or not hmac.compare_digest(
             challenge.challenge_id.encode(), signal.challenge_id.encode()
         ):

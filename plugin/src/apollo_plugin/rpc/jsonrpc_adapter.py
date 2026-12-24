@@ -184,7 +184,7 @@ def _bind_async_method(
 
 def build_rpc_methods(
     service: rpc_domain.CoreRpcService,
-    uploads: upload_buffer.UploadBuffer,
+    uploads: upload_buffer.UploadSession | None,
     *,
     on_hello: Callable[[], None] | None = None,
 ) -> dict[str, JsonRpcMethod]:
@@ -194,11 +194,23 @@ def build_rpc_methods(
             on_hello()
         return wire_models.hello_result_from_domain(response)
 
+    def _require_uploads() -> upload_buffer.UploadSession:
+        service.require_send_handler()
+        if uploads is None:
+            message = "Uploads need a paired device"
+            raise rpc_domain.UnauthorizedError(message)
+        return uploads
+
+    async def _upload_offset(
+        params: wire_models.UploadOffsetParams,
+    ) -> wire_models.UploadOffsetResult:
+        offset = await _require_uploads().offset(params.client_message_id)
+        return wire_models.UploadOffsetResult(next_offset=offset)
+
     async def _upload_chunk(
         params: wire_models.UploadChunkParams,
     ) -> wire_models.UploadChunkResult:
-        service.require_send_handler()
-        offset = await uploads.append(
+        offset = await _require_uploads().append(
             params.client_message_id,
             params.offset,
             wire_models.decode_chunk(params.data_base64),
@@ -207,13 +219,18 @@ def build_rpc_methods(
 
     async def _send(params: wire_models.SendParams) -> wire_models.SendResult:
         handler = service.require_send_handler()
-        staged = ()
-        if params.attachments and params.attachments[0].size_bytes is not None:
-            staged = await uploads.take(
-                params.client_message_id, wire_models.staged_sizes(params.attachments)
+        if not params.attachments or params.attachments[0].size_bytes is None:
+            request = wire_models.send_params_to_domain(params)
+            return wire_models.send_result_from_domain(
+                await handler.handle_send(request)
             )
+        staged = await _require_uploads().read(
+            params.client_message_id, wire_models.staged_sizes(params.attachments)
+        )
         request = wire_models.send_params_to_domain(params, staged)
-        return wire_models.send_result_from_domain(await handler.handle_send(request))
+        response = await handler.handle_send(request)
+        await _require_uploads().finish(params.client_message_id)
+        return wire_models.send_result_from_domain(response)
 
     return dict(
         (
@@ -248,6 +265,7 @@ def build_rpc_methods(
                 service.handle_ack,
                 wire_models.ack_result_from_domain,
             ),
+            _make_typed_method(contract.UPLOAD_OFFSET, _upload_offset),
             _make_typed_method(contract.UPLOAD_CHUNK, _upload_chunk),
             _make_typed_method(contract.SEND, _send),
             _bind_async_method(
@@ -333,16 +351,16 @@ class JsonRpcNoiseSession:
         service: rpc_domain.CoreRpcService,
         *,
         event_observer: rpc_domain.SessionEventObserver | None = None,
+        uploads: upload_buffer.UploadSession | None = None,
         max_pending_pushes: int = relay_domain.DEFAULT_LIMITS.max_pending_pushes,
     ) -> None:
         self._max_pending_pushes = max_pending_pushes
         self._channel = channel
         self._service = service
-        self._uploads = upload_buffer.UploadBuffer()
         self._event_observer = event_observer
         self._methods = build_rpc_methods(
             service,
-            self._uploads,
+            uploads,
             on_hello=self._on_hello if event_observer is not None else None,
         )
         name, handler = _make_typed_method(contract.SHARE_SCREEN, self._share_screen)
@@ -415,6 +433,7 @@ class JsonRpcNoiseSession:
             request_text,
             methods=self._methods,
             deserializer=lambda _: request,
+            max_batch_size=1,
         )
         if not response_text:
             return None
@@ -432,7 +451,6 @@ class JsonRpcNoiseSession:
         try:
             await self._serve_requests()
         finally:
-            self._uploads.close()
             for task in self._push_tasks:
                 task.cancel()
             if self._push_tasks:
@@ -466,10 +484,12 @@ class JsonRpcNoiseServer:
         service: rpc_domain.CoreRpcService,
         *,
         event_observer: rpc_domain.SessionEventObserver | None = None,
+        uploads: upload_buffer.UploadSession | None = None,
         max_pending_pushes: int = relay_domain.DEFAULT_LIMITS.max_pending_pushes,
     ) -> None:
         self._max_pending_pushes = max_pending_pushes
         self._service = service
+        self._uploads = uploads
         self._event_observer = event_observer
 
     async def serve_channel(
@@ -480,6 +500,7 @@ class JsonRpcNoiseServer:
             channel,
             self._service,
             event_observer=self._event_observer,
+            uploads=self._uploads,
             max_pending_pushes=self._max_pending_pushes,
         )
         try:

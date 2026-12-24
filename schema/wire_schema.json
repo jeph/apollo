@@ -2681,6 +2681,36 @@
       "title": "UploadChunkResult",
       "type": "object"
     },
+    "UploadOffsetParams": {
+      "properties": {
+        "client_message_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Client Message Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_message_id"
+      ],
+      "title": "UploadOffsetParams",
+      "type": "object"
+    },
+    "UploadOffsetResult": {
+      "properties": {
+        "next_offset": {
+          "maximum": 134217728,
+          "minimum": 0,
+          "title": "Next Offset",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "next_offset"
+      ],
+      "title": "UploadOffsetResult",
+      "type": "object"
+    },
     "UploadWire": {
       "additionalProperties": false,
       "properties": {
@@ -3045,6 +3075,12 @@
     "upload_chunk_result": {
       "$ref": "#/$defs/UploadChunkResult"
     },
+    "upload_offset_params": {
+      "$ref": "#/$defs/UploadOffsetParams"
+    },
+    "upload_offset_result": {
+      "$ref": "#/$defs/UploadOffsetResult"
+    },
     "visibility_params": {
       "$ref": "#/$defs/VisibilityParams"
     },
@@ -3066,6 +3102,8 @@
     "clear_push_result",
     "ack_params",
     "ack_result",
+    "upload_offset_params",
+    "upload_offset_result",
     "upload_chunk_params",
     "upload_chunk_result",
     "send_params",
@@ -3223,6 +3261,10 @@
       "upload_chunk": {
         "params": "UploadChunkParams",
         "result": "UploadChunkResult"
+      },
+      "upload_offset": {
+        "params": "UploadOffsetParams",
+        "result": "UploadOffsetResult"
       }
     },
     "notifications": {

@@ -438,6 +438,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   final downloads = <String, Uint8List>{};
+  final resumedUploads = <String>[];
   ChatException? downloadError;
 
   @override
@@ -470,7 +471,9 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     required String text,
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
+    bool resumeUpload = false,
   }) async {
+    if (resumeUpload) resumedUploads.add(clientMessageId);
     final recorded = RecordedChatSend(
       attachments: attachments,
       inboxCardId: inboxCardId,

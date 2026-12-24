@@ -752,6 +752,72 @@ void main() {
       },
     );
 
+    for (final (:uploaded, :sent, :description) in [
+      (
+        uploaded: 2 * rpcAttachmentChunkBytes,
+        sent: [2 * rpcAttachmentChunkBytes],
+        description: 'continue an interrupted upload from the missing chunk',
+      ),
+      (
+        uploaded: 2 * rpcAttachmentChunkBytes + 3,
+        sent: <int>[],
+        description: 'only send the message when every chunk had arrived',
+      ),
+      (
+        uploaded: 5,
+        sent: [0, rpcAttachmentChunkBytes, 2 * rpcAttachmentChunkBytes],
+        description: 'start over when Hermes stopped inside a chunk',
+      ),
+    ]) {
+      test('should $description', () async {
+        final offsets = <int>[];
+        var messages = 0;
+        final gateway = await _connectChat((peer) {
+          peer
+            ..registerMethod('upload_offset', (json_rpc_2.Parameters params) {
+              expect(params.asMap, {'client_message_id': 'post'});
+              return {'next_offset': uploaded};
+            })
+            ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
+              final offset = params['offset'].asInt;
+              offsets.add(offset);
+              final data = base64Decode(params['data_base64'].asString);
+              return {'next_offset': offset + data.length};
+            })
+            ..registerMethod('send', (json_rpc_2.Parameters _) {
+              messages++;
+              return {
+                'conversation_id': 'thread',
+                'client_message_id': 'post',
+                'deduplicated': false,
+              };
+            });
+        });
+
+        await gateway.client.sendMessage(
+          conversationId: 'thread',
+          clientMessageId: 'post',
+          text: '',
+          attachments: [
+            OutgoingAttachment(
+              name: 'a.bin',
+              mimeType: 'application/octet-stream',
+              bytes: Uint8List(rpcAttachmentChunkBytes),
+            ),
+            OutgoingAttachment(
+              name: 'b.bin',
+              mimeType: 'application/octet-stream',
+              bytes: Uint8List(rpcAttachmentChunkBytes + 3),
+            ),
+          ],
+          resumeUpload: true,
+        );
+
+        expect(offsets, sent);
+        expect(messages, 1);
+      });
+    }
+
     test('should round-trip a large file with a partial last chunk', () async {
       final bytes = Uint8List(rpcAttachmentChunkBytes + 3)
         ..first = 254
@@ -1136,6 +1202,27 @@ void main() {
 
       expect(await download, bytes);
       expect(requested.skip(beforeReconnect), isNot(contains(0)));
+    });
+
+    test('should not reconnect when Hermes fails to read a file', () async {
+      var requests = 0;
+      final gateway = await _connectChat((peer) {
+        peer.registerMethod('get_attachment', (json_rpc_2.Parameters _) {
+          requests++;
+          throw json_rpc_2.RpcException(-32000, 'Server error');
+        });
+      });
+
+      await expectLater(
+        _download(gateway.client, file),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+
+      expect(requests, 1);
+      expect(
+        gateway.client.connectionState,
+        ChatGatewayConnectionState.connected,
+      );
     });
 
     test('should give up when every new connection drops at once', () async {

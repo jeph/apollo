@@ -11,7 +11,7 @@ from apollo_plugin.commands import domain as commands_domain
 from apollo_plugin.commands import hermes_adapter as commands_hermes
 from apollo_plugin.commands import rpc_adapter as commands_rpc
 from apollo_plugin.rpc import domain as rpc_domain
-from apollo_plugin.rpc import jsonrpc_adapter, upload_buffer
+from apollo_plugin.rpc import jsonrpc_adapter
 
 
 class _FakeCatalog:
@@ -274,9 +274,7 @@ class TestCommandsRpcAdapter:
                     ),
                 ),
             )
-            methods = jsonrpc_adapter.build_rpc_methods(
-                rpc_service, upload_buffer.UploadBuffer()
-            )
+            methods = jsonrpc_adapter.build_rpc_methods(rpc_service, None)
             raw_reply = await jsonrpcserver.async_dispatch(
                 json.dumps(
                     {

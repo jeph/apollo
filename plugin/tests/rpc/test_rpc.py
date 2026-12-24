@@ -414,6 +414,8 @@ class TestWireSchemaExport:
             "TurnEventParams",
             "UploadChunkParams",
             "UploadChunkResult",
+            "UploadOffsetParams",
+            "UploadOffsetResult",
             "UploadWire",
             "VisibilityParams",
             "VisibilityResult",
@@ -654,6 +656,26 @@ class TestJsonRpcNoiseSession:
 
             await init_ch.close()
             await server_task
+
+        asyncio.run(_scenario())
+
+    def test_should_refuse_several_calls_in_one_message(self) -> None:
+        async def _scenario() -> None:
+            init_ch, resp_ch = await _open_noise_pair()
+            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
+            call = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": rpc_domain.METHOD_HELLO,
+                "params": {"protocol_version": rpc_domain.PROTOCOL_VERSION},
+            }
+
+            reply = await server.handle_raw_message(json.dumps([call, call]).encode())
+
+            assert reply is not None
+            assert "result" not in json.loads(reply)
+            await init_ch.close()
 
         asyncio.run(_scenario())
 

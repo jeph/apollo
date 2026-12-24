@@ -56,7 +56,7 @@ from apollo_plugin.push import service as push_service
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.relay import status_store, ws_adapter
 from apollo_plugin.rpc import domain as rpc_domain
-from apollo_plugin.rpc import jsonrpc_adapter, session_handler
+from apollo_plugin.rpc import jsonrpc_adapter, session_handler, upload_buffer
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import rpc_adapter as screen_rpc
 from apollo_plugin.status import domain as status_domain
@@ -149,6 +149,28 @@ def _build_attachments(
     return attachments, screens
 
 
+def _build_prompts(
+    event_publisher: event_broadcaster.RpcChatEventPublisher,
+    scheduler: event_broadcaster.AsyncioDeltaFlushScheduler,
+    reply_publisher: _ChatPromptReplyPublisher,
+) -> tuple[prompts_hermes.HermesPromptBridge, prompts_domain.PromptService]:
+    bridge = prompts_hermes.HermesPromptBridge()
+    service = prompts_domain.PromptService(
+        prompts_domain.PromptDependencies(
+            clarify_resolver=bridge,
+            approval_resolver=bridge,
+            slash_confirm_resolver=bridge,
+            model_selection_guard=bridge,
+            reply_publisher=reply_publisher,
+            timer_scheduler=scheduler,
+            event_publisher=event_publisher,
+            clock=_utc_now,
+            id_factory=lambda: uuid.uuid4().hex,
+        ),
+    )
+    return bridge, service
+
+
 def _build_pushes(
     devices: credentials_domain.SecretsService,
     conversation_store: conversations.ConversationStore,
@@ -184,6 +206,7 @@ def _build_session(
     ctx: _CompositionContext,
     rpc_server: Callable[[rpc_domain.RpcSessionContext], rpc_domain.RpcSessionServer],
     on_connected: Callable[[], None],
+    on_device_revoked: Callable[[str], None],
 ) -> lifecycle_domain.ApolloGatewaySession:
     return lifecycle_domain.ApolloGatewaySession(
         runtime_config=ctx.runtime_config,
@@ -200,6 +223,7 @@ def _build_session(
             secrets_provider=ctx.secrets_service,
             cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
             rpc_server_factory=rpc_server,
+            on_device_revoked=on_device_revoked,
             limits=ctx.runtime_config.limits,
             pairing_challenge_provider=ctx.pairing_service,
         ).admit,
@@ -236,22 +260,8 @@ def _build_platform_runtime(
         event_hub, invalidate=index.invalidate
     )
     chat_service_ref: list[chat_domain.ChatService] = []
-    prompt_bridge = prompts_hermes.HermesPromptBridge()
-    prompt_service = prompts_domain.PromptService(
-        prompts_domain.PromptDependencies(
-            clarify_resolver=prompt_bridge,
-            approval_resolver=prompt_bridge,
-            slash_confirm_resolver=prompt_bridge,
-            model_selection_guard=prompt_bridge,
-            reply_publisher=_ChatPromptReplyPublisher(chat_service_ref),
-            timer_scheduler=flush_scheduler,
-            event_publisher=event_publisher,
-            clock=_utc_now,
-            id_factory=lambda: uuid.uuid4().hex,
-        ),
-    )
-    prompt_rpc_adapter = prompts_rpc_adapter.PromptRpcAdapter(
-        prompt_service=prompt_service,
+    prompt_bridge, prompt_service = _build_prompts(
+        event_publisher, flush_scheduler, _ChatPromptReplyPublisher(chat_service_ref)
     )
     commands_rpc = commands_rpc_adapter.CommandsRpcAdapter(
         command_service=commands_domain.CommandRegistryService(
@@ -289,6 +299,7 @@ def _build_platform_runtime(
         ),
     )
     attachments, screens = _build_attachments(engine, event_hub)
+    upload_store = upload_buffer.UploadStore(flush_scheduler)
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
             dedup_store=dedup_store,
@@ -354,7 +365,9 @@ def _build_platform_runtime(
                 search_handler=rpc_adapter.SearchRpcAdapter(
                     search_service=search_service
                 ),
-                respond_handler=prompt_rpc_adapter,
+                respond_handler=prompts_rpc_adapter.PromptRpcAdapter(
+                    prompt_service=prompt_service
+                ),
                 commands_handler=commands_rpc,
                 read_inbox_handler=inbox_rpc.InboxRpcAdapter(inbox),
                 push_handler=push_rpc.PushRpcAdapter(
@@ -370,6 +383,9 @@ def _build_platform_runtime(
         return jsonrpc_adapter.JsonRpcNoiseServer(
             rpc_service,
             event_observer=observer,
+            uploads=upload_store.connect(context.authenticated_device.device_id)
+            if context.authenticated_device
+            else None,
             max_pending_pushes=ctx.runtime_config.limits.max_pending_pushes,
         )
 
@@ -390,10 +406,13 @@ def _build_platform_runtime(
     def _close_resources() -> None:
         conversation_service.close()
         pushes.close()
+        upload_store.close()
         flush_scheduler.close()
         dedup_store.close()
 
-    session = _build_session(ctx, _build_rpc_server, pushes.retry_dismissals)
+    session = _build_session(
+        ctx, _build_rpc_server, pushes.retry_dismissals, upload_store.discard
+    )
     return hermes_platform_adapter.PlatformAdapterRuntime(
         session=session,
         chat_service=chat_service,

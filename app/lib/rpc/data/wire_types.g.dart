@@ -2241,6 +2241,32 @@ final class UploadChunkResult {
   Map<String, dynamic> toJson() => {'next_offset': nextOffset};
 }
 
+final class UploadOffsetParams {
+  UploadOffsetParams({required this.clientMessageId});
+
+  final String clientMessageId;
+
+  factory UploadOffsetParams.fromJson(Map<String, dynamic> json) {
+    return UploadOffsetParams(
+      clientMessageId: json['client_message_id'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'client_message_id': clientMessageId};
+}
+
+final class UploadOffsetResult {
+  UploadOffsetResult({required this.nextOffset});
+
+  final int nextOffset;
+
+  factory UploadOffsetResult.fromJson(Map<String, dynamic> json) {
+    return UploadOffsetResult(nextOffset: json['next_offset'] as int);
+  }
+
+  Map<String, dynamic> toJson() => {'next_offset': nextOffset};
+}
+
 final class UploadWire {
   UploadWire({
     this.dataBase64,
@@ -2517,6 +2543,7 @@ const rpcMethodShareScreen = 'share_screen';
 const rpcMethodStop = 'stop';
 const rpcMethodSync = 'sync';
 const rpcMethodUploadChunk = 'upload_chunk';
+const rpcMethodUploadOffset = 'upload_offset';
 const rpcMethodVisibility = 'visibility';
 
 const rpcEventActivity = 'activity';
@@ -2666,6 +2693,14 @@ final class WireRequest<T> {
         params.toJson(),
         UploadChunkResult.fromJson,
       );
+
+  static WireRequest<UploadOffsetResult> uploadOffset(
+    UploadOffsetParams params,
+  ) => WireRequest._(
+    rpcMethodUploadOffset,
+    params.toJson(),
+    UploadOffsetResult.fromJson,
+  );
 }
 
 final class WireNotification {

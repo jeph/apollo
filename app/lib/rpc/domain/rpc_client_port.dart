@@ -36,6 +36,7 @@ abstract interface class ApolloRpcClient {
     required String text,
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
+    bool resumeUpload = false,
   });
 
   Future<void> downloadAttachment(

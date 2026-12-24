@@ -207,6 +207,16 @@ _MAX_BASE64_LENGTH = _base64_length(media.CHUNK_BYTES)
 _Offset: TypeAlias = Annotated[int, pydantic.Field(ge=0, lt=media.MAX_BYTES)]
 
 
+class UploadOffsetParams(ApolloWireModel):
+    client_message_id: str = pydantic.Field(
+        min_length=1, max_length=chat_domain.MAX_IDENTIFIER_LENGTH
+    )
+
+
+class UploadOffsetResult(ApolloWireModel):
+    next_offset: int = pydantic.Field(ge=0, le=media.MAX_BYTES)
+
+
 class UploadChunkParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
     client_message_id: str = pydantic.Field(

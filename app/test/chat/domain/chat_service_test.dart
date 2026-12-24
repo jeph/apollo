@@ -979,6 +979,7 @@ void main() {
       final failed = await stack.outbox.findByClientMessageId('msg-1');
       expect(failed?.status, OutboxMessageStatus.failed);
       expect(failed?.attachments, [upload]);
+      expect(stack.gatewayClient.resumedUploads, isEmpty);
       stack.gatewayClient
         ..sendError = null
         ..downloads[photo.id] = upload.bytes
@@ -998,6 +999,7 @@ void main() {
         attachments: [upload],
       );
       expect(stack.gatewayClient.sentMessages, [expected, expected]);
+      expect(stack.gatewayClient.resumedUploads, ['msg-1']);
       expect(await stack.outbox.findByClientMessageId('msg-1'), isNull);
       final stored = await stack.messages.listByConversation('conv-1');
       expect(stored.single.attachments, const [photo]);

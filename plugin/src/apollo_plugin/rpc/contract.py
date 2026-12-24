@@ -29,6 +29,9 @@ CLEAR_PUSH = Method(
     domain.METHOD_CLEAR_PUSH, wire.ClearPushParams, wire.ClearPushResult
 )
 ACK = Method(domain.METHOD_ACK, wire.AckParams, wire.AckResult)
+UPLOAD_OFFSET = Method(
+    domain.METHOD_UPLOAD_OFFSET, wire.UploadOffsetParams, wire.UploadOffsetResult
+)
 UPLOAD_CHUNK = Method(
     domain.METHOD_UPLOAD_CHUNK, wire.UploadChunkParams, wire.UploadChunkResult
 )
@@ -69,6 +72,7 @@ METHODS = (
     CONFIRM_PUSH,
     CLEAR_PUSH,
     ACK,
+    UPLOAD_OFFSET,
     UPLOAD_CHUNK,
     SEND,
     GET_ATTACHMENT,
