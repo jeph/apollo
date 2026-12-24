@@ -1,0 +1,121 @@
+import 'dart:async';
+
+import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/live/domain/voice_call.dart';
+import 'package:apollo/live/domain/voice_event.dart';
+
+/// One call from start to end. Never hangs up by itself when `quietTime` is
+/// null.
+final class LiveCall {
+  new({
+    required this._voice,
+    required this._quietTime,
+    required this._startTimer,
+  });
+
+  final VoiceCall _voice;
+  final Duration? _quietTime;
+  final Timer Function(Duration, void Function()) _startTimer;
+
+  final _states = StreamController<LiveState>.broadcast();
+  final _events = StreamController<VoiceEvent>.broadcast();
+  final _handedOver = <String>{};
+  final _open = <String>{};
+  LiveState _state = const LiveIdle();
+  StreamSubscription<VoiceEvent>? _subscription;
+  Timer? _quietTimer;
+
+  LiveState get state => _state;
+
+  Stream<LiveState> get states => _states.stream;
+
+  /// What the voice call reports, without a request handed over twice.
+  Stream<VoiceEvent> get events => _events.stream;
+
+  void start() {
+    if (_state is! LiveIdle) return;
+    _become(const LiveOngoing());
+    _subscription = _voice.start().listen(_onEvent);
+  }
+
+  Future<void> setMuted({required bool muted}) async {
+    final current = _state;
+    if (current is! LiveOngoing) return;
+    _become(current.copyWith(isMuted: muted));
+    await _voice.setMuted(muted: muted);
+  }
+
+  Future<void> hangUp() => _hangUp(const HungUp());
+
+  void requestFinished(String id) {
+    final current = _state;
+    if (current is! LiveOngoing || !_open.remove(id)) return;
+    _become(current.copyWith(openRequests: _open.length));
+  }
+
+  /// Whether the voice still has a result to tell. Set it before
+  /// [requestFinished], so that the bubble goes straight from one to the other.
+  void setResultNext({required bool isNext}) {
+    final current = _state;
+    if (current is! LiveOngoing) return;
+    _become(current.copyWith(isResultNext: isNext));
+  }
+
+  void _onEvent(VoiceEvent event) {
+    final current = _state;
+    if (current is! LiveOngoing) return;
+    if (event case RequestHandedOver(:final id)) {
+      if (!_handedOver.add(id)) return;
+      _open.add(id);
+    }
+    _events.add(event);
+    _become(switch (event) {
+      CallReady() when current.phase == LivePhase.starting => current.copyWith(
+        phase: LivePhase.listening,
+      ),
+      VoiceStartedSpeaking() => current.copyWith(phase: LivePhase.talking),
+      VoiceStoppedSpeaking() when current.phase == LivePhase.talking =>
+        current.copyWith(phase: LivePhase.listening),
+      UserStartedSpeaking() => current.copyWith(isUserSpeaking: true),
+      UserStoppedSpeaking() => current.copyWith(isUserSpeaking: false),
+      RequestHandedOver() => current.copyWith(openRequests: _open.length),
+      CallEnded(:final reason) => LiveEnded(reason),
+      CallReady() ||
+      VoiceStoppedSpeaking() ||
+      UserSaid() ||
+      VoiceSaid() ||
+      AllowanceUsed() => current,
+    });
+  }
+
+  Future<void> _hangUp(CallEnd reason) async {
+    if (_state is! LiveOngoing) return;
+    _become(LiveEnded(reason));
+    await _voice.hangUp();
+  }
+
+  void _become(LiveState next) {
+    if (next == _state) return;
+    _state = next;
+    _states.add(next);
+    _restartQuietTimer();
+    if (next is! LiveEnded) return;
+    unawaited(_subscription?.cancel());
+    unawaited(_states.close());
+    unawaited(_events.close());
+  }
+
+  void _restartQuietTimer() {
+    _quietTimer?.cancel();
+    final current = _state;
+    final quietTime = _quietTime;
+    if (current is! LiveOngoing || !current.isQuiet || quietTime == null) {
+      return;
+    }
+    _quietTimer = _startTimer(
+      quietTime,
+      () => unawaited(_hangUp(const WentQuiet())),
+    );
+  }
+}
