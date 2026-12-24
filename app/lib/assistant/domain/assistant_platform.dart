@@ -142,6 +142,10 @@ abstract interface class AssistantPlatform {
     required BubbleApproval? approval,
   });
 
+  /// How loud the user is in a Live call, from 0 to 1. The bubble moves with it
+  /// while it listens.
+  Future<void> showLoudness(double loudness);
+
   /// Starts the opening of the sheet.
   Future<AssistantEntrance> enter();
 

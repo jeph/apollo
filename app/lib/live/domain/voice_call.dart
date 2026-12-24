@@ -14,6 +14,9 @@ abstract interface class VoiceCall {
   /// Before [CallReady], this decides whether the microphone starts muted.
   Future<void> setMuted({required bool muted});
 
+  /// Whether the user hears the voice.
+  Future<void> setAudible({required bool audible});
+
   /// Asks the voice to tell the user. Only [VoiceSaid] shows whether it did.
   Future<void> say(Telling telling);
 

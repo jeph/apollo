@@ -10,6 +10,10 @@ final class FakeVoiceCall implements VoiceCall {
 
   bool isStarted = false;
   bool isMuted = false;
+  bool isAudible = true;
+
+  /// Muting throws this.
+  Exception? brokenMute;
   int hangUps = 0;
   final List<Telling> tellings = [];
   final List<Telling> notedRests = [];
@@ -36,7 +40,13 @@ final class FakeVoiceCall implements VoiceCall {
   Stream<double> get microphoneLevel => _microphoneLevel.stream;
 
   @override
-  Future<void> setMuted({required bool muted}) async => isMuted = muted;
+  Future<void> setMuted({required bool muted}) async {
+    if (brokenMute case final error?) throw error;
+    isMuted = muted;
+  }
+
+  @override
+  Future<void> setAudible({required bool audible}) async => isAudible = audible;
 
   @override
   Future<void> say(Telling telling) async => tellings.add(telling);

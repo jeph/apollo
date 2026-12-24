@@ -86,6 +86,10 @@ final class AndroidAssistant implements AssistantPlatform {
   }
 
   @override
+  Future<void> showLoudness(double loudness) =>
+      _invoke('showLoudness', loudness);
+
+  @override
   Future<AssistantEntrance> enter() async {
     if (await _invoke('enter') case {
       'bubble': final int bubble,

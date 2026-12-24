@@ -27,6 +27,7 @@ final class ChatVisibility {
   bool _expanded = false;
   String? _assistant;
   bool _assistantOpen = false;
+  String? _live;
   String? _screen;
   bool _canControlPhone = false;
   bool _isScreenInUse = false;
@@ -53,19 +54,22 @@ final class ChatVisibility {
 
   /// An open assistant covers both the app and the bubble panel. [screen] is
   /// the chat Hermes may look at the screen for. While the screen is in use,
-  /// Hermes still waits for an answer that has to go out first.
+  /// Hermes still waits for an answer that has to go out first. [live] is the
+  /// chat of a Live call, which counts as visible while nothing else is.
   void assistant(
     String? id, {
     required bool open,
     String? screen,
     bool canControlPhone = false,
     bool isScreenInUse = false,
+    String? live,
   }) {
     if (_assistant == id &&
         _assistantOpen == open &&
         _screen == screen &&
         _canControlPhone == canControlPhone &&
-        _isScreenInUse == isScreenInUse) {
+        _isScreenInUse == isScreenInUse &&
+        _live == live) {
       return;
     }
     _assistant = id;
@@ -73,6 +77,7 @@ final class ChatVisibility {
     _screen = screen;
     _canControlPhone = canControlPhone;
     _isScreenInUse = isScreenInUse;
+    _live = live;
     _schedule();
   }
 
@@ -95,13 +100,14 @@ final class ChatVisibility {
 
   void _publish() {
     _scheduled = false;
-    final selected = !_foreground
+    final shown = !_foreground
         ? null
         : _assistantOpen
         ? _assistant
         : _expanded
         ? _overlay
         : _primary;
+    final selected = shown ?? _live;
     final surface = _assistantOpen
         ? ChatSurface.assistant
         : _expanded

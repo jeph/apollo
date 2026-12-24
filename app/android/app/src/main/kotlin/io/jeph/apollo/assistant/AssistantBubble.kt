@@ -123,7 +123,9 @@ internal class AssistantBubble(
     fun refresh() {
         val sheet = app.assistant.sheet
         val behindSheet = sheet?.visible == true && !sheet.landing
-        val covered = behindSheet || app.overlayPreferences.activityVisible
+        // Apollo has nothing else to mute a call with or to hang up.
+        val inApp = app.overlayPreferences.activityVisible && look?.live == null
+        val covered = behindSheet || inApp
         if (covered || hangingUp || !kept) {
             card.hide()
             view?.let {

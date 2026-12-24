@@ -9,6 +9,7 @@ final class FakeVoiceLine implements VoiceLine {
   final sent = <Object?>[];
   String? answer;
   bool isMicrophoneOn = false;
+  bool isVoiceOn = true;
   bool isSilent = false;
   bool isClosed = false;
   int measurements = 0;
@@ -40,6 +41,9 @@ final class FakeVoiceLine implements VoiceLine {
   @override
   Future<void> setMicrophoneOn({required bool isOn}) async =>
       isMicrophoneOn = isOn;
+
+  @override
+  Future<void> setVoiceOn({required bool isOn}) async => isVoiceOn = isOn;
 
   @override
   Future<void> send(String message) async {

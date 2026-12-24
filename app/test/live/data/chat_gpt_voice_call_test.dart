@@ -100,6 +100,14 @@ void main() {
       expect(line.isMicrophoneOn, isFalse);
     });
 
+    test('should start silent when put on hold before it is ready', () async {
+      await call.setAudible(audible: false);
+
+      await startAndGetReady();
+
+      expect(line.isVoiceOn, isFalse);
+    });
+
     test('should end with the reason when it is refused', () async {
       final usedUp = UsedUp(resetsAt: DateTime.utc(2026, 12, 25, 8));
       starter.reply = () => Future.error(usedUp);

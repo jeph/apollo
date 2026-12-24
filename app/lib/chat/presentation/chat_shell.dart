@@ -87,7 +87,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   final _bubbleShares = StreamController<SharedContent>.broadcast(sync: true);
   Timer? _destinationUpdate;
   StreamSubscription<SharedContent>? _sharedContentSub;
-  StreamSubscription<void>? _assistantRequests;
+  StreamSubscription<AssistantAppRequest>? _assistantRequests;
   ChatPage? _currentPage;
   bool _onScreen = false;
 
@@ -262,10 +262,19 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   void _listenToAssistant() {
     final assistant = widget.assistantController
       ?..addListener(_updateForeground);
-    _assistantRequests = assistant?.appRequests.listen((_) {
+    _assistantRequests = assistant?.appRequests.listen((request) {
       if (!mounted) return;
+      final (:conversationId, :notice) = request;
+      final chat = widget.chatController;
       Navigator.of(context).popUntil((route) => route.isFirst);
-      _selectPage(widget.chatController.startNewConversation);
+      _selectPage(
+        conversationId == null
+            ? chat.startNewConversation
+            : () => chat.openConversation(conversationId),
+      );
+      if (notice == null) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(notice)));
     });
   }
 

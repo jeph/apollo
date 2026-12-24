@@ -5,6 +5,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
+import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
@@ -16,6 +17,8 @@ import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart'
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/live/domain/live_chat.dart';
+import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/spoken_text.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
@@ -35,6 +38,9 @@ enum AssistantProblem {
 /// without Markdown, so the range does not index the message's own content.
 typedef SpokenReply = ({String messageId, String text, int start, int end});
 
+/// A chat to open in Apollo, or a new one, and what to tell the user there.
+typedef AssistantAppRequest = ({String? conversationId, String? notice});
+
 typedef _Draft = ({
   String text,
   List<OutgoingAttachment> attachments,
@@ -46,6 +52,8 @@ typedef _Frame = ({
   bool dark,
   String? title,
   OrbPlace? seat,
+  BubbleLook? live,
+  LiveApproval? approval,
 });
 
 final class _Question {
@@ -111,6 +119,7 @@ final class AssistantController extends ChangeNotifier {
     required this.shelf,
     required PhoneControlPlatform phoneControl,
     required PhoneControlPreferencesRepository phoneControlPreferences,
+    this._live,
   }) {
     _chat = _createChat()..addListener(_scheduleUpdate);
     _phone = PhoneBridge(
@@ -125,6 +134,7 @@ final class AssistantController extends ChangeNotifier {
       onChanged: _changed,
     );
     _deletions = _chat.deletedConversations.listen(_unshelve);
+    _live?.addListener(_changed);
   }
 
   final ChatController Function() _createChat;
@@ -135,7 +145,12 @@ final class AssistantController extends ChangeNotifier {
   final AssistantPreferencesRepository _preferences;
   final bool Function() _isPaired;
   final ChatShelf shelf;
-  final _appRequests = StreamController<void>.broadcast(sync: true);
+
+  /// Null while Live mode isn't offered.
+  final AssistantLive? _live;
+  final _appRequests = StreamController<AssistantAppRequest>.broadcast(
+    sync: true,
+  );
 
   StreamSubscription<AssistantEvent>? _events;
   late final PhoneBridge _phone;
@@ -214,11 +229,24 @@ final class AssistantController extends ChangeNotifier {
   ChatController get chat => _chat;
 
   /// The assistant gesture was used in Apollo, which should start a new chat.
-  Stream<void> get appRequests => _appRequests.stream;
+  /// Or a Live call ended there, which should show its chat.
+  Stream<AssistantAppRequest> get appRequests => _appRequests.stream;
 
   bool get isOpen => _isOpen;
 
   bool get isPaired => _isPaired();
+
+  bool get offersLive => _live != null;
+
+  bool get isLive => _live?.isOn ?? false;
+
+  bool get isLiveStarting => _live?.isStarting ?? false;
+
+  /// The chat of the Live call.
+  String? get liveConversationId => _live?.conversationId;
+
+  /// Why the last Live call ended.
+  String? get liveNotice => _live?.notice;
 
   /// Counts the openings, so that each one starts with a fresh sheet.
   int get openings => _openings;
@@ -279,7 +307,8 @@ final class AssistantController extends ChangeNotifier {
 
   bool get needsConnection {
     final question = _question;
-    if (_chat.isActiveConversationWorking) return true;
+    if (isLive || _chat.isActiveConversationWorking) return true;
+    if (_chat.activeTimeline.any(_isQueued)) return true;
     if (_errands.any(
       (errand) => errand.needsConnection || _awaits(errand.question),
     )) {
@@ -322,6 +351,11 @@ final class AssistantController extends ChangeNotifier {
   }
 
   PhoneTask? get _phoneTask {
+    final typed = _typedTask;
+    return _live == null ? typed : _live.phoneTaskBesides(typed);
+  }
+
+  PhoneTask? get _typedTask {
     final chat = _answeringChat;
     if (chat == null) return null;
     final id = _currentQuestionId(chat);
@@ -388,6 +422,7 @@ final class AssistantController extends ChangeNotifier {
 
   /// Adds what the user says to the draft.
   Future<void> talk() async {
+    if (isLive) return;
     final interruptsReply = _voice == AssistantMood.speaking;
     _silence();
     _problem = null;
@@ -402,6 +437,32 @@ final class AssistantController extends ChangeNotifier {
       return;
     }
     _speech = _input.listen().listen(_onListenEvent, onDone: _rest);
+  }
+
+  /// Starts a Live call in the open chat, or in a new one.
+  Future<void> startLive() async {
+    final live = _live;
+    if (live == null || isLive || !_isPaired()) return;
+    final interruptsReply = _voice == AssistantMood.speaking;
+    _leaveVoice();
+    if (interruptsReply) await Future<void>.delayed(_replyFadesWithin);
+    await live.start(
+      conversationId: _place == AssistantPlace.chat
+          ? _chat.activeConversationId
+          : null,
+      phoneAccess: () => (
+        canShowScreen: _mayShowScreen,
+        canControlPhone: _phone.canControlPhone,
+      ),
+      onRequestSent: _followLiveRequest,
+    );
+  }
+
+  /// Hermes may go on with it after the call, as if it had been typed here.
+  void _followLiveRequest(String conversationId, String messageId) {
+    if (!_isOpen) openConversation(conversationId);
+    _askedMessageIds.add(messageId);
+    _changed();
   }
 
   /// Stops listening. The words wait in the draft, but a recording is sent.
@@ -473,6 +534,7 @@ final class AssistantController extends ChangeNotifier {
 
   /// Drops everything that belongs to the gateway Apollo was paired with.
   void unpair() {
+    _live?.hangUp();
     _silence();
     _drafts = {};
     _chat.page.fillDraft('', attachments: const []);
@@ -571,9 +633,14 @@ final class AssistantController extends ChangeNotifier {
   }
 
   void _receive(AssistantEvent event) {
+    final opensLiveChat = _live?.opensChat ?? false;
+    _live?.receive(event);
     switch (event) {
       case AssistantOpened(:final resume, :final conversationId):
-        _open(resume: resume, conversationId: conversationId);
+        _open(
+          resume: resume,
+          conversationId: opensLiveChat ? null : conversationId,
+        );
       case AssistantClosed():
         _isOpen = false;
         _problem = null;
@@ -582,7 +649,10 @@ final class AssistantController extends ChangeNotifier {
       case AssistantDismissed():
         _forgetChat();
       case AssistantRequestedInApp():
-        _appRequests.add(null);
+        _appRequests.add((
+          conversationId: opensLiveChat ? _chat.activeConversationId : null,
+          notice: opensLiveChat ? _live?.takeNotice() : null,
+        ));
       case BubbleTouched() || ApprovalAnswered():
         break;
     }
@@ -1162,6 +1232,7 @@ final class AssistantController extends ChangeNotifier {
         !_isOpen ||
         _place != AssistantPlace.chat ||
         !_readAloud ||
+        isLive ||
         _voice != null ||
         _chat.activePrompt != null) {
       return;
@@ -1225,7 +1296,14 @@ final class AssistantController extends ChangeNotifier {
   void _render() {
     final look = _look;
     if (look == null) return;
-    final frame = (mood: mood, dark: look.dark, title: _title, seat: look.seat);
+    final frame = (
+      mood: mood,
+      dark: look.dark,
+      title: _title,
+      seat: look.seat,
+      live: _live?.look,
+      approval: _live?.approval,
+    );
     if (frame == _rendered) return;
     _rendered = frame;
     unawaited(_showFrame(frame));
@@ -1238,8 +1316,8 @@ final class AssistantController extends ChangeNotifier {
         dark: frame.dark,
         title: frame.title,
         seat: frame.seat,
-        live: null,
-        approval: null,
+        live: frame.live,
+        approval: frame.approval,
       );
     } on AssistantFailure {
       _rendered = null;
@@ -1250,6 +1328,8 @@ final class AssistantController extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     unawaited(_events?.cancel());
+    _live?.removeListener(_changed);
+    _live?.dispose();
     _phone.dispose();
     unawaited(_deletions.cancel());
     unawaited(_appRequests.close());

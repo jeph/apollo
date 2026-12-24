@@ -28,6 +28,7 @@ final class WebRtcVoiceLine implements VoiceLine {
   MediaStreamTrack? _microphone;
   RTCDataChannel? _channel;
   MediaStreamTrack? _voice;
+  bool _isVoiceOn = true;
 
   static Future<VoiceLine> open() => _during('open', () async {
     final line = WebRtcVoiceLine._(
@@ -48,7 +49,7 @@ final class WebRtcVoiceLine implements VoiceLine {
   Future<void> _prepare() async {
     _connection
       ..onConnectionState = _onConnectionState
-      ..onTrack = (event) => _voice = event.track;
+      ..onTrack = _onTrack;
     final sound = await navigator.mediaDevices.getUserMedia(const {
       'audio': true,
       'video': false,
@@ -87,6 +88,15 @@ final class WebRtcVoiceLine implements VoiceLine {
       _during('mute', () => Helper.setMicrophoneMuted(!isOn));
 
   @override
+  Future<void> setVoiceOn({required bool isOn}) async {
+    _isVoiceOn = isOn;
+    _voice?.enabled = isOn;
+  }
+
+  void _onTrack(RTCTrackEvent event) =>
+      _voice = event.track..enabled = _isVoiceOn;
+
+  @override
   Future<void> send(String message) => _during(
     'send',
     () async => await _channel?.send(RTCDataChannelMessage(message)),
@@ -106,7 +116,7 @@ final class WebRtcVoiceLine implements VoiceLine {
   @override
   Future<void> silence() async {
     _microphone?.enabled = false;
-    _voice?.enabled = false;
+    await setVoiceOn(isOn: false);
   }
 
   /// Turns the track off first. The library records from the offer on, and

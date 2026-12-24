@@ -42,6 +42,9 @@ internal class AssistantHost(private val app: ApolloApplication) {
             app.bubbleWindow?.visible != true &&
             power.isInteractive &&
             keyguard.phoneLock.allowsUnattendedLook(inApp)
+    private val unlocked
+        get() = power.isInteractive &&
+            keyguard.phoneLock.gestureTarget(inApp) != GestureTarget.UNLOCK
     val floatingBubbles
         get() = bubble.windows + listOfNotNull(app.overlayPreferences.collapsedBubble)
     val orb by lazy { AssistantOrb(app.resources) }
@@ -107,23 +110,15 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 reply.success(null)
             }
 
+            "showLoudness" -> {
+                orb.level = (call.arguments as Number).toFloat()
+                reply.success(null)
+            }
+
             "enter", "takeOver" ->
                 openSheet?.handover?.handle(call.method, reply) ?: reply.unavailable()
 
-            "close" -> {
-                sheet?.hide()
-                reply.success(null)
-            }
-
-            "openSheet" -> {
-                bubble.openSheet()
-                reply.success(null)
-            }
-
-            "openApp" -> {
-                openApp()
-                reply.success(null)
-            }
+            "close", "openSheet", "openApp" -> switch(call.method, reply)
 
             "capture" -> capture(access.screen, reply, app.control::onPicture)
 
@@ -161,11 +156,19 @@ internal class AssistantHost(private val app: ApolloApplication) {
         reply.success(opened)
     }
 
-    private fun openApp() {
-        app.startActivity(
-            Intent.makeMainActivity(ComponentName(app, MainActivity::class.java))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+    private fun switch(to: String, reply: MethodChannel.Result) {
+        when (to) {
+            "close" -> sheet?.hide()
+
+            // Otherwise Android would ask for the PIN when a call ends by itself.
+            "openSheet" -> if (unlocked) bubble.openSheet() else return reply.unavailable()
+
+            "openApp" -> app.startActivity(
+                Intent.makeMainActivity(ComponentName(app, MainActivity::class.java))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        reply.success(null)
     }
 
     private fun state(): Map<String, Any> = mapOf(

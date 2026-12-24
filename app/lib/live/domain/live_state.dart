@@ -26,18 +26,27 @@ final class LiveOngoing extends LiveState {
     this.phase = LivePhase.starting,
     this.isUserSpeaking = false,
     this.isMuted = false,
+    this.isOnHold = false,
     this.openRequests = 0,
     this.isResultNext = false,
   });
 
   final LivePhase phase;
   final bool isUserSpeaking;
+
+  /// The user's own choice, which outlasts [isOnHold].
   final bool isMuted;
+
+  /// Something else, such as a phone call, has the phone's sound.
+  final bool isOnHold;
   final int openRequests;
   final bool isResultNext;
 
+  bool get hearsUser => !isMuted && !isOnHold;
+
   bool get isQuiet =>
       phase == LivePhase.listening &&
+      !isOnHold &&
       (isMuted || !isUserSpeaking) &&
       openRequests == 0 &&
       !isResultNext;
@@ -53,7 +62,7 @@ final class LiveOngoing extends LiveState {
   }
 
   LiveLook get _look {
-    if (isMuted) return LiveLook.muted;
+    if (!hearsUser) return LiveLook.muted;
     if (phase == LivePhase.talking) return LiveLook.talking;
     if (isResultNext) return LiveLook.resultNext;
     if (phase == LivePhase.listening) return LiveLook.listening;
@@ -64,12 +73,14 @@ final class LiveOngoing extends LiveState {
     LivePhase? phase,
     bool? isUserSpeaking,
     bool? isMuted,
+    bool? isOnHold,
     int? openRequests,
     bool? isResultNext,
   }) => LiveOngoing(
     phase: phase ?? this.phase,
     isUserSpeaking: isUserSpeaking ?? this.isUserSpeaking,
     isMuted: isMuted ?? this.isMuted,
+    isOnHold: isOnHold ?? this.isOnHold,
     openRequests: openRequests ?? this.openRequests,
     isResultNext: isResultNext ?? this.isResultNext,
   );
@@ -80,12 +91,19 @@ final class LiveOngoing extends LiveState {
       phase == other.phase &&
       isUserSpeaking == other.isUserSpeaking &&
       isMuted == other.isMuted &&
+      isOnHold == other.isOnHold &&
       openRequests == other.openRequests &&
       isResultNext == other.isResultNext;
 
   @override
-  int get hashCode =>
-      Object.hash(phase, isUserSpeaking, isMuted, openRequests, isResultNext);
+  int get hashCode => Object.hash(
+    phase,
+    isUserSpeaking,
+    isMuted,
+    isOnHold,
+    openRequests,
+    isResultNext,
+  );
 }
 
 final class LiveEnded extends LiveState {

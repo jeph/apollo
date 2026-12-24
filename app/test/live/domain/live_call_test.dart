@@ -209,6 +209,51 @@ void main() {
     });
   });
 
+  group('On hold', () {
+    test('should neither hear nor be heard', () async {
+      startAndGetReady();
+
+      await call.setOnHold(onHold: true);
+
+      expect((voice.isMuted, voice.isAudible), (true, false));
+      expect(call.state.bubble.look, LiveLook.muted);
+    });
+
+    test('should go on afterwards', () async {
+      startAndGetReady();
+      await call.setOnHold(onHold: true);
+
+      await call.setOnHold(onHold: false);
+
+      expect((voice.isMuted, voice.isAudible), (false, true));
+      expect(call.state, const LiveOngoing(phase: LivePhase.listening));
+    });
+
+    test('should stay muted afterwards when the user had muted', () async {
+      startAndGetReady();
+      await call.setMuted(muted: true);
+      await call.setOnHold(onHold: true);
+
+      await call.setOnHold(onHold: false);
+
+      expect((voice.isMuted, voice.isAudible), (true, true));
+      expect(
+        call.state,
+        const LiveOngoing(phase: LivePhase.listening, isMuted: true),
+      );
+    });
+
+    test('should stay silent when the user unmutes meanwhile', () async {
+      startAndGetReady();
+      await call.setMuted(muted: true);
+      await call.setOnHold(onHold: true);
+
+      await call.setMuted(muted: false);
+
+      expect((voice.isMuted, voice.isAudible), (true, false));
+    });
+  });
+
   group('Hermes working', () {
     test('should work on a request handed over while the voice talks', () {
       startAndGetReady();
@@ -623,6 +668,15 @@ void main() {
       timers.elapse(const Duration(minutes: 2));
 
       expect(call.state, const LiveEnded(WentQuiet()));
+    });
+
+    test('should wait while on hold', () async {
+      startAndGetReady();
+      await call.setOnHold(onHold: true);
+
+      timers.elapse(const Duration(hours: 1));
+
+      expect(call.state, isA<LiveOngoing>());
     });
 
     test('should never hang up by itself without a quiet time', () {

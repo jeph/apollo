@@ -1,0 +1,207 @@
+import 'dart:async';
+
+import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/live_call.dart';
+import 'package:apollo/live/domain/live_chat.dart';
+import 'package:apollo/live/domain/live_microphone.dart';
+import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/live/domain/news.dart';
+import 'package:apollo/live/domain/news_delivery.dart';
+import 'package:apollo/live/domain/voice_call.dart';
+import 'package:apollo/live/domain/voice_event.dart';
+import 'package:apollo/phone_control/domain/phone_bridge.dart';
+
+/// What the user allows Hermes on this phone at the moment.
+typedef PhoneAccess = ({bool canShowScreen, bool canControlPhone});
+
+/// A step of hanging up takes a second, or six when the call was still
+/// starting. The bubble must not stay on the screen for one that never ends.
+const longestEndingStep = Duration(seconds: 8);
+
+/// One Live call with everything around it: the microphone, the chat Hermes
+/// answers in, and what the voice tells from there.
+final class LiveSession {
+  new({
+    required this._microphone,
+    required this._chat,
+    required this._voice,
+    required this._phoneAccess,
+    required this._startTimer,
+    required this._onChanged,
+    required this._onRequestSent,
+    Duration? quietTime,
+  }) {
+    _call = LiveCall(
+      voice: _voice,
+      quietTime: quietTime,
+      startTimer: _startTimer,
+    );
+    // Before the news, which settles what the voice was telling.
+    _call.events.listen(_onVoiceEvent);
+    _call.states.listen(_onState);
+    _delivery = NewsDelivery(
+      call: _call,
+      voice: _voice,
+      startTimer: _startTimer,
+    );
+    _reported = _delivery.reports.forEach(_chat.report);
+  }
+
+  final LiveMicrophone _microphone;
+  final LiveChat _chat;
+  final VoiceCall _voice;
+  final PhoneAccess Function() _phoneAccess;
+  final Timer Function(Duration, void Function()) _startTimer;
+  final void Function() _onChanged;
+
+  /// Gets the ID of the message in the chat.
+  final void Function(String messageId) _onRequestSent;
+
+  late final LiveCall _call;
+  late final NewsDelivery _delivery;
+  late final Future<void> _reported;
+  StreamSubscription<LiveMicrophoneEvent>? _held;
+  final _ended = Completer<CallEnd>();
+  LiveApproval? _approval;
+  PhoneTask? _phoneTask;
+
+  String get conversationId => _chat.conversationId;
+
+  LiveState get state => _call.state;
+
+  LiveApproval? get approval => state is LiveOngoing ? _approval : null;
+
+  PhoneTask? get phoneTask => _phoneTask;
+
+  /// How loud the user is, from 0 to 1.
+  Stream<double> get microphoneLevel => _voice.microphoneLevel;
+
+  /// Completes once the call is over and the microphone is free, whatever went
+  /// wrong on the way.
+  Future<CallEnd> run() async {
+    final events = _chat.events.listen(_onChatEvent);
+    if (state is! LiveEnded) {
+      _held = _microphone.hold().listen(_onMicrophoneEvent);
+    }
+    final end = await _ended.future;
+    await _inTime(_call.hangUp);
+    await _inTime(() async => await _held?.cancel());
+    await _inTime(() => _reported);
+    await events.cancel();
+    await _inTime(_chat.close);
+    return end;
+  }
+
+  /// Unmuting also takes the sound back from whatever interrupted the call. A
+  /// phone call keeps it until it is over.
+  void toggleMute() {
+    final current = state;
+    if (current is! LiveOngoing) return;
+    if (current.isOnHold) unawaited(_attempt(_microphone.resume));
+    final muted = !current.isOnHold && !current.isMuted;
+    unawaited(_changeSound(() => _call.setMuted(muted: muted)));
+  }
+
+  void hangUp() => unawaited(_call.hangUp());
+
+  void answerApproval(String promptId, String choice) {
+    final waiting = approval;
+    if (waiting?.promptId != promptId || waiting!.isSubmitting) return;
+    unawaited(_chat.answerApproval(promptId, choice));
+  }
+
+  void _onState(LiveState state) {
+    if (state case LiveEnded(:final reason)) _ended.complete(reason);
+    _onChanged();
+  }
+
+  void _onMicrophoneEvent(LiveMicrophoneEvent event) {
+    switch (event) {
+      case LiveMicrophoneStarted():
+        _call.start();
+      case LiveMicrophoneRefused(:final reason):
+        unawaited(_call.hangUp(MicrophoneRefused(reason)));
+      case LiveMicrophoneInterrupted():
+        unawaited(_changeSound(() => _call.setOnHold(onHold: true)));
+      case LiveMicrophoneResumed():
+        unawaited(_changeSound(() => _call.setOnHold(onHold: false)));
+      case LiveHangUpRequested():
+        hangUp();
+    }
+  }
+
+  void _onVoiceEvent(VoiceEvent event) {
+    _chat.hear(event, isTellingNews: _delivery.isTelling);
+    if (event case RequestHandedOver(:final id, :final text)) {
+      unawaited(_handOver(id, text));
+    }
+  }
+
+  Future<void> _handOver(String requestId, String text) async {
+    final (:canShowScreen, :canControlPhone) = _phoneAccess();
+    final String? messageId;
+    try {
+      messageId = await _chat.handOver(
+        requestId: requestId,
+        text: text,
+        canShowScreen: canShowScreen,
+        canControlPhone: canControlPhone,
+      );
+    } on Exception {
+      _delivery.add(
+        News(
+          id: requestId,
+          kind: NewsKind.failure,
+          text: 'The request could not be passed on to Hermes.',
+          request: text,
+        ),
+      );
+      _call.requestFinished(requestId);
+      return;
+    }
+    if (messageId != null) _onRequestSent(messageId);
+  }
+
+  void _onChatEvent(LiveChatEvent event) {
+    switch (event) {
+      case NewsArrived(:final news):
+        _delivery.add(news);
+      case NewsWithdrawn(:final newsId):
+        _delivery.withdraw(newsId);
+      case ProgressNoted(:final text):
+        _delivery.note(text);
+      case RequestFinished(:final requestId):
+        _call.requestFinished(requestId);
+      case ApprovalChanged(:final approval):
+        _approval = approval;
+        _onChanged();
+      case PhoneTaskChanged(:final task):
+        _phoneTask = task;
+        _onChanged();
+    }
+  }
+
+  /// Rather ends the call than listens on when the user believes it doesn't.
+  Future<void> _changeSound(Future<void> Function() change) async {
+    try {
+      await change();
+    } on Exception {
+      hangUp();
+    }
+  }
+
+  Future<void> _attempt(Future<void> Function() action) async {
+    try {
+      await action();
+    } on Exception {
+      return;
+    }
+  }
+
+  Future<void> _inTime(Future<void> Function() step) async {
+    final late = Completer<void>();
+    final timer = _startTimer(longestEndingStep, late.complete);
+    await Future.any([_attempt(step), late.future]);
+    timer.cancel();
+  }
+}

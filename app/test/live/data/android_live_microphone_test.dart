@@ -42,7 +42,11 @@ void main() {
       calls = [];
       events = [];
       microphone = Microphone();
-      live = AndroidLiveMicrophone(channel, microphone);
+      live = AndroidLiveMicrophone(
+        channel,
+        microphone,
+        pausePlayback: () async => calls.add('pause'),
+      );
       answerStart(() => null);
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       addTearDown(() => channel.setMethodCallHandler(null));
@@ -104,7 +108,7 @@ void main() {
       await subscription.cancel();
 
       expect(microphone.claim(MicrophoneUse.voiceMessage), isNotNull);
-      expect(calls, ['start', 'stop']);
+      expect(calls, ['pause', 'start', 'stop']);
     });
 
     test('should stop when cancelled while Android is starting it', () async {
@@ -116,7 +120,7 @@ void main() {
       starting.complete(null);
       await pumpEventQueue();
 
-      expect(calls, ['start', 'stop']);
+      expect(calls, ['pause', 'start', 'stop']);
       expect(events, isEmpty);
       expect(microphone.claim(MicrophoneUse.voiceMessage), isNotNull);
     });

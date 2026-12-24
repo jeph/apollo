@@ -48,6 +48,20 @@ void main() {
       expect(sent, [(reading: null, screen: 'trip', control: false)]);
     });
 
+    test('should show the chat of a Live call while no other is', () async {
+      visibility
+        ..primary('main', foreground: false)
+        ..assistant(null, open: false, live: 'trip');
+      await pumpEventQueue();
+      visibility.primary('main', foreground: true);
+      await pumpEventQueue();
+
+      expect(sent, [
+        (reading: 'trip', screen: null, control: false),
+        (reading: 'main', screen: null, control: false),
+      ]);
+    });
+
     test(
       'should withdraw the screen while Apollo itself is in front',
       () async {

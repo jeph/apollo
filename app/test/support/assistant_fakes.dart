@@ -22,6 +22,7 @@ typedef AssistantRender = ({
 final class FakeAssistantPlatform implements AssistantPlatform {
   final _events = StreamController<AssistantEvent>.broadcast(sync: true);
   final List<AssistantRender> renders = [];
+  final List<double> loudness = [];
   AssistantState currentState = (
     supported: true,
     selected: true,
@@ -31,6 +32,9 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   );
   ScreenCapture screen = (image: Uint8List.fromList([1]), app: 'Chrome');
   AssistantFailure? failure;
+
+  /// Android refuses the sheet, as it does on a locked phone.
+  bool refusesSheet = false;
   ScreenCaptureFailure? captureFailure;
   Completer<ScreenCapture>? pendingCapture;
   int settingsOpenings = 0;
@@ -96,6 +100,12 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   }
 
   @override
+  Future<void> showLoudness(double loudness) async {
+    _throwFailure();
+    this.loudness.add(loudness);
+  }
+
+  @override
   Future<AssistantEntrance> enter() async {
     _throwFailure();
     entrances++;
@@ -117,6 +127,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   @override
   Future<void> openSheet() async {
     _throwFailure();
+    if (refusesSheet) throw AssistantFailure.unavailable;
     sheetOpenings++;
   }
 

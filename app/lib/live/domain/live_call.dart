@@ -47,13 +47,25 @@ final class LiveCall {
   Future<void> setMuted({required bool muted}) async {
     final current = _state;
     if (current is! LiveOngoing) return;
-    _become(current.copyWith(isMuted: muted));
-    await _voice.setMuted(muted: muted);
+    await _setSound(current.copyWith(isMuted: muted));
+  }
+
+  /// Nobody hears or is heard while on hold, whatever [setMuted] says.
+  Future<void> setOnHold({required bool onHold}) async {
+    final current = _state;
+    if (current is! LiveOngoing) return;
+    await _setSound(current.copyWith(isOnHold: onHold));
+  }
+
+  Future<void> _setSound(LiveOngoing next) async {
+    _become(next);
+    await _voice.setMuted(muted: !next.hearsUser);
+    await _voice.setAudible(audible: !next.isOnHold);
   }
 
   /// Completes when the microphone is free, whatever ended the call.
-  Future<void> hangUp() {
-    _end(const HungUp());
+  Future<void> hangUp([CallEnd reason = const HungUp()]) {
+    _end(reason);
     return _microphoneFreed;
   }
 

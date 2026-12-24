@@ -67,6 +67,22 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
         ),
         SmoothHeight(
           alignment: Alignment.topCenter,
+          child: switch (_controller.liveNotice) {
+            null => const SizedBox(width: double.infinity),
+            final notice => _LiveNotice(notice),
+          },
+        ),
+        if (_controller.offersLive)
+          TextButton(
+            onPressed: _controller.isLive
+                ? null
+                : () => unawaited(_controller.startLive()),
+            child: Text(
+              _controller.isLiveStarting ? 'Starting Live…' : 'Try Live',
+            ),
+          ),
+        SmoothHeight(
+          alignment: Alignment.topCenter,
           child: _controller.isDictating
               ? MicrophoneStatus(soundLevel: _controller.soundLevel)
               : const SizedBox(width: double.infinity),
@@ -254,6 +270,27 @@ class _Wave extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _LiveNotice extends StatelessWidget {
+  const new(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+        child: Text(
+          text,
+          style: ApolloTypography.message(colors).copyWith(color: colors.ink2),
+        ),
+      ),
+    );
+  }
 }
 
 class _ProblemLine extends StatefulWidget {

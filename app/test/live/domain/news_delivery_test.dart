@@ -443,6 +443,84 @@ void main() {
     });
   });
 
+  group('Whether it is telling', () {
+    test('should be so from giving the news until it was told', () async {
+      delivery.add(_table);
+      final whileWaiting = delivery.isTelling;
+      await conversation.giveNext();
+      final onceGiven = delivery.isTelling;
+      await conversation.voiceSays(_tableTold);
+
+      expect(
+        (whileWaiting, onceGiven, delivery.isTelling),
+        (false, true, false),
+      );
+    });
+
+    test('should be over once the user cuts it off', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+
+      await conversation.voiceIsCutOff('Canto da Vila', byUser: 'Stop.');
+
+      expect(delivery.isTelling, isFalse);
+    });
+  });
+
+  group('On hold', () {
+    Future<void> holdFor(Duration time) async {
+      await conversation.call.setOnHold(onHold: true);
+      await conversation.pass(time);
+      await conversation.call.setOnHold(onHold: false);
+      await pumpEventQueue();
+    }
+
+    test('should keep a result until the user can hear it', () async {
+      await conversation.call.setOnHold(onHold: true);
+      delivery.add(_table);
+      await conversation.pass(const Duration(minutes: 5));
+      final toldOnHold = [...conversation.tellings];
+
+      await conversation.call.setOnHold(onHold: false);
+      await pumpEventQueue();
+      await conversation.giveNext();
+
+      expect(toldOnHold, isEmpty);
+      expect(conversation.tellings, [_telling(_table)]);
+    });
+
+    test('should tell a result again when the hold swallowed it', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.call.setOnHold(onHold: true);
+      await pumpEventQueue();
+      await conversation.voiceSays(_tableTold);
+      final reportedOnHold = [...conversation.reports];
+
+      await holdFor(const Duration(minutes: 5));
+      await conversation.pass(const Duration(seconds: 4));
+      await conversation.voiceSays(_tableTold);
+
+      expect(reportedOnHold, isEmpty);
+      expect(conversation.tellings, [_telling(_table), _telling(_table)]);
+      expect(conversation.reports, [_told(_table)]);
+    });
+
+    test('should not tell again what was withdrawn meanwhile', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.call.setOnHold(onHold: true);
+      await pumpEventQueue();
+      delivery.withdraw(_table.id);
+
+      await holdFor(const Duration(minutes: 5));
+      await conversation.pass(const Duration(seconds: 10));
+
+      expect(conversation.tellings, [_telling(_table)]);
+      expect(conversation.reports, isEmpty);
+    });
+  });
+
   group('Progress', () {
     test('should pass on a note at once while a result is told', () async {
       delivery
@@ -971,6 +1049,39 @@ void main() {
         _telling(_table),
         _telling(_table, reason: TellingReason.wasSkipped),
       ]);
+    });
+  });
+
+  group('Settled elsewhere', () {
+    test('should let the voice know that its question was answered', () async {
+      delivery.add(_question);
+      await conversation.giveNext();
+      await conversation.voiceSays(_question.text);
+
+      delivery.withdraw(_question.id);
+
+      expect(conversation.voice.notes, [
+        'This question is settled, so do not ask it again: ${_question.text}',
+      ]);
+    });
+
+    test('should let the voice know that an approval was decided', () async {
+      delivery.add(_approval);
+      await conversation.giveNext();
+
+      delivery.withdraw(_approval.id);
+
+      expect(conversation.voice.notes, [
+        'The approval Hermes was waiting for is settled.',
+      ]);
+    });
+
+    test('should not mention a question the voice never got', () {
+      delivery
+        ..add(_question)
+        ..withdraw(_question.id);
+
+      expect(conversation.voice.notes, isEmpty);
     });
   });
 

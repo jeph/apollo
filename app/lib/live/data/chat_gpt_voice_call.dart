@@ -62,6 +62,7 @@ final class ChatGptVoiceCall implements VoiceCall {
   bool _isConnected = false;
   bool _isReady = false;
   bool _isMuted = false;
+  bool _isAudible = true;
   Future<void> _microphoneFreed = Future.value();
   Future<void>? _hangingUp;
 
@@ -76,6 +77,13 @@ final class ChatGptVoiceCall implements VoiceCall {
     if (_hasEnded) return;
     _isMuted = muted;
     await _line?.setMicrophoneOn(isOn: !muted);
+  }
+
+  @override
+  Future<void> setAudible({required bool audible}) async {
+    if (_hasEnded) return;
+    _isAudible = audible;
+    await _line?.setVoiceOn(isOn: audible);
   }
 
   @override
@@ -139,6 +147,7 @@ final class ChatGptVoiceCall implements VoiceCall {
       _line = line;
       _lineEvents = line.events.listen(_onLineEvent);
       await line.setMicrophoneOn(isOn: !_isMuted);
+      await line.setVoiceOn(isOn: _isAudible);
       final offer = await line.offer();
       if (_hasEnded) return;
       final answer = await _starter.answer(

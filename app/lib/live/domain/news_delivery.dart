@@ -22,8 +22,9 @@ final class NewsDelivery {
   }) : _pause = ConversationPause(startTimer: startTimer, rules: _rules) {
     _subscriptions = [
       _call.events.listen(_onEvent, onDone: _onEnd),
+      _call.states.listen(_followHold),
       _voice.microphoneLevel.listen(
-        (level) => _pause.hearMicrophone(_isMuted ? 0 : level),
+        (level) => _pause.hearMicrophone(_hearsUser ? level : 0),
       ),
     ];
   }
@@ -40,6 +41,8 @@ final class NewsDelivery {
   final _earlyNotes = <String>[];
   final _settled = <GivenNews>[];
   GivenNews? _outstanding;
+  bool _wasAnswered = false;
+  bool _isOnHold = false;
 
   String? _turnId;
   String? _turnIdBeforeTelling;
@@ -56,10 +59,14 @@ final class NewsDelivery {
     _ => false,
   };
 
-  bool get _isMuted => switch (_call.state) {
-    LiveOngoing(:final isMuted) => isMuted,
+  bool get _hearsUser => switch (_call.state) {
+    LiveOngoing(:final hearsUser) => hearsUser,
     _ => false,
   };
+
+  /// Whether what the voice says now is probably news. Once the user has said
+  /// something, it is more likely the answer to that.
+  bool get isTelling => _outstanding != null && !_wasAnswered;
 
   /// Add a result before [LiveCall.requestFinished], so that the bubble goes
   /// straight from one to the other. The same news is only told once.
@@ -84,6 +91,7 @@ final class NewsDelivery {
   /// Hermes took back. It is not reported.
   void withdraw(String newsId) {
     _queue.removeWhere((news) => news.id == newsId);
+    _noteSettled(newsId);
     _settled.removeWhere((given) => given.news.id == newsId);
     final outstanding = _outstanding;
     if (outstanding?.news.id == newsId) outstanding?.isWithdrawn = true;
@@ -91,16 +99,56 @@ final class NewsDelivery {
     _waitForGap();
   }
 
+  /// The voice would otherwise go on asking.
+  void _noteSettled(String newsId) {
+    final known = [
+      ..._settled,
+      ?_outstanding,
+    ].where((given) => given.news.id == newsId && !given.isWithdrawn);
+    for (final GivenNews(:news) in known) {
+      switch (news.kind) {
+        case NewsKind.question:
+          note(
+            'This question is settled, so do not ask it again: ${news.text}',
+          );
+        case NewsKind.approval:
+          note('The approval Hermes was waiting for is settled.');
+        case NewsKind.result || NewsKind.failure || NewsKind.unrequested:
+      }
+    }
+  }
+
   void _showWhetherResultIsNext() =>
       _call.setResultNext(isNext: _queue.isNotEmpty);
 
   void _waitForGap() {
-    if (_outstanding != null || !_isReady) return;
+    if (_outstanding != null || !_isReady || _isOnHold) return;
     if (_queue.isEmpty) {
       _pause.stopWaiting();
       return;
     }
     _pause.waitFor(_rules.gap, _tellNext);
+  }
+
+  /// Nobody hears the voice meanwhile, so what it was telling is told again.
+  void _followHold(LiveState state) {
+    final isOnHold = state is LiveOngoing && state.isOnHold;
+    if (isOnHold == _isOnHold) return;
+    _isOnHold = isOnHold;
+    final outstanding = _outstanding;
+    if (isOnHold) {
+      _pause.stopWaiting();
+    } else if (outstanding == null) {
+      _waitForGap();
+    } else {
+      _turnIdBeforeTelling = _turnId;
+      _pause.waitFor(_rules.retryPause, () => _tellMissed(outstanding));
+    }
+  }
+
+  void _tellMissed(GivenNews given) {
+    if (given.isWithdrawn) return _settle(given, NewsOutcome.leftUnread);
+    _tell(given, given.lastTelling.reason);
   }
 
   void _tellNext() {
@@ -114,6 +162,7 @@ final class NewsDelivery {
   /// about the news.
   void _tell(GivenNews given, TellingReason reason) {
     _hasUserSpoken = false;
+    _wasAnswered = false;
     _turnIdBeforeTelling = _turnId;
     unawaited(_voice.say(given.tell(reason)));
     _pause.waitFor(_rules.skippedAfter, () => _onNotTold(given));
@@ -156,6 +205,7 @@ final class NewsDelivery {
         _waitForGap();
       case UserStartedSpeaking() || UserSaid(isFinal: false):
         _hasUserSpoken = true;
+        _wasAnswered = true;
         _onUserSpoke();
       case VoiceSaid():
         _onVoiceSaid(event);
@@ -177,7 +227,7 @@ final class NewsDelivery {
       _mayTurnBeAnswer = _hasUserSpoken;
       _hasUserSpoken = false;
     }
-    if (said.turn == VoiceTurn.ongoing) return;
+    if (said.turn == VoiceTurn.ongoing || _isOnHold) return;
     final words = longWordsOf(said.text);
     final wasInterrupted = said.turn == VoiceTurn.cutOff || _hasUserSpoken;
     final outstanding = _outstanding;

@@ -1,3 +1,4 @@
+import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:meta/meta.dart';
 
 @immutable
@@ -19,6 +20,21 @@ final class ConnectionLost extends CallEnd {
 
 final class TimeLimitReached extends CallEnd {
   const new();
+}
+
+/// The call never started, because Android or another part of Apollo didn't let
+/// it have the microphone.
+final class MicrophoneRefused extends CallEnd {
+  const new(this.reason);
+
+  final LiveMicrophoneRefusal reason;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MicrophoneRefused && reason == other.reason;
+
+  @override
+  int get hashCode => reason.hashCode;
 }
 
 sealed class CallFailure extends CallEnd implements Exception {

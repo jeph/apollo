@@ -5,12 +5,13 @@ import 'package:apollo/shared/microphone.dart';
 import 'package:flutter/services.dart';
 
 final class AndroidLiveMicrophone implements LiveMicrophone {
-  new(this._channel, this._microphone) {
+  new(this._channel, this._microphone, {required this._pausePlayback}) {
     _channel.setMethodCallHandler(_receive);
   }
 
   final MethodChannel _channel;
   final Microphone _microphone;
+  final Future<void> Function() _pausePlayback;
   StreamController<LiveMicrophoneEvent>? _held;
 
   @override
@@ -47,6 +48,7 @@ final class AndroidLiveMicrophone implements LiveMicrophone {
 
   Future<LiveMicrophoneRefusal?> _start() async {
     try {
+      await _pausePlayback();
       final reason = await _channel.invokeMethod<String>('start');
       if (reason == null) return null;
       return LiveMicrophoneRefusal.values.asNameMap()[reason] ??

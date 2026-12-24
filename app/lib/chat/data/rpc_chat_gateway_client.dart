@@ -46,6 +46,9 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   bool _canControlPhone = false;
   bool _awaitingReply = false;
 
+  /// Null while the phone isn't connected to Hermes.
+  ApolloRpcClient? get rpcClient => _session?.client;
+
   @override
   void setAwaitingReply({required bool awaiting}) {
     _awaitingReply = awaiting;

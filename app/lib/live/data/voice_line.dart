@@ -40,6 +40,9 @@ abstract interface class VoiceLine {
   /// nothing.
   Future<void> setMicrophoneOn({required bool isOn});
 
+  /// Can be called before the voice is there.
+  Future<void> setVoiceOn({required bool isOn});
+
   Future<void> send(String message);
 
   /// How loud the user is, from 0 to 1.

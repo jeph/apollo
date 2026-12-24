@@ -100,6 +100,8 @@ final class _RemoteLine implements VoiceLine {
 
   @override
   Future<void> setMicrophoneOn({required bool isOn}) async {}
+  @override
+  Future<void> setVoiceOn({required bool isOn}) async {}
 
   @override
   Future<void> send(String message) async =>

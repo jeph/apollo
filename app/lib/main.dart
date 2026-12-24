@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -11,6 +12,7 @@ import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.d
 import 'package:apollo/assistant/data/shared_preferences_chat_shelf.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/data/dart_chat_delay_scheduler.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
@@ -29,6 +31,7 @@ import 'package:apollo/chat/data/system_chat_clock.dart';
 import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/voice_playback.dart';
+import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
@@ -36,6 +39,11 @@ import 'package:apollo/config/data/developer_log_sink.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
+import 'package:apollo/live/data/android_live_microphone.dart';
+import 'package:apollo/live/data/chat_gpt_voice_call.dart';
+import 'package:apollo/live/data/hermes_live_chat.dart';
+import 'package:apollo/live/data/rpc_call_starter.dart';
+import 'package:apollo/live/data/web_rtc_voice_line.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
@@ -100,6 +108,17 @@ Stream<LicenseEntry> _androidLicenses() async* {
   }
 }
 
+void _logStart(AppLogger logger, AppConfig config) => logger
+  ..info(
+    'Starting ${config.appName} (${config.appId}) '
+    'in ${config.environment.name} environment',
+    tag: 'bootstrap',
+  )
+  ..debug(
+    'Debug logging enabled (cleartextRelay=${config.allowCleartextRelay})',
+    tag: 'bootstrap',
+  );
+
 Future<void> main() async {
   // Flutter pins the first registered license above the alphabetical list.
   LicenseRegistry.addLicense(() async* {
@@ -119,19 +138,11 @@ Future<void> main() async {
     environment,
     isReleaseMode: kReleaseMode,
   );
-  FilteringAppLogger(
-      minimumLevel: config.minimumLogLevel,
-      sink: const DeveloperLogSink(),
-    )
-    ..info(
-      'Starting ${config.appName} (${config.appId}) '
-      'in ${config.environment.name} environment',
-      tag: 'bootstrap',
-    )
-    ..debug(
-      'Debug logging enabled (cleartextRelay=${config.allowCleartextRelay})',
-      tag: 'bootstrap',
-    );
+  final logger = FilteringAppLogger(
+    minimumLevel: config.minimumLogLevel,
+    sink: const DeveloperLogSink(),
+  );
+  _logStart(logger, config);
 
   final preferences = SharedPreferencesAsync();
   final appearanceController = AppearanceController(
@@ -200,6 +211,7 @@ Future<void> main() async {
     cacheDirectory: getApplicationCacheDirectory,
     clock: const SystemChatClock(),
   );
+  final idGenerator = RandomChatIdGenerator();
   final chatService = ChatService(
     conversations: DriftConversationRepository(database),
     messages: messageRepository,
@@ -215,7 +227,7 @@ Future<void> main() async {
       sha256: sha256OfBytes,
       store: attachmentStore,
     ),
-    idGenerator: RandomChatIdGenerator(),
+    idGenerator: idGenerator,
     clock: const SystemChatClock(),
     sha256: sha256,
     delayScheduler: const DartChatDelayScheduler(),
@@ -350,6 +362,33 @@ Future<void> main() async {
       shelf: await ChatShelf.load(SharedPreferencesChatShelf(preferences)),
       phoneControl: phoneControl,
       phoneControlPreferences: phoneControlPreferences,
+      live: config.hasLiveMode
+          ? AssistantLive(
+              platform: platform,
+              microphone: AndroidLiveMicrophone(
+                const MethodChannel('apollo/live-microphone'),
+                microphone,
+                pausePlayback: playback.pause,
+              ),
+              openChat: (conversationId) => HermesLiveChat.open(
+                service: chatService,
+                idGenerator: idGenerator,
+                conversationId: conversationId,
+                startTimer: Timer.new,
+                describeStep: formatLiveActivityLabel,
+              ),
+              createVoice: (conversationId) => ChatGptVoiceCall(
+                openLine: WebRtcVoiceLine.open,
+                starter: RpcCallStarter(() => gatewayClient.rpcClient),
+                conversationId: conversationId,
+                startTimer: Timer.new,
+                log: logger,
+              ),
+              isConnected: () => chatService.connectionSnapshot.isConnected,
+              startTimer: Timer.new,
+              now: DateTime.now,
+            )
+          : null,
     );
     await assistantController.initialize();
   }
