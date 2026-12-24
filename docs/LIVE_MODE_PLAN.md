@@ -13,6 +13,7 @@ The [interactive mockup](mockups/live.html) opens in a browser and connects to n
 - Android, in the assistant.
 - Voice through the ChatGPT sign-in on the Hermes computer. No API keys and no paid minutes.
 - Screen questions through Hermes, one picture at a time.
+- Live [replaces the assistant's microphone and read-aloud](#what-live-replaces). Their code goes.
 
 Left out for now:
 
@@ -29,7 +30,7 @@ Left out for now:
 
 ![Tap Live, the card closes, then just talk](mockups/renders/live-start.png)
 
-- A Live button sits next to the microphone in the text field. Tapping it closes the card, and the bubble moves to the bottom corner.
+- The empty text field has one button, Live. Tapping it closes the card, and the bubble moves to the bottom corner. Once you type, the button becomes the send arrow.
 - **Open in Live** in settings makes the power button start Live right away. It is off at first.
 - The first time, a card explains where your voice and screen pictures go.
 
@@ -64,7 +65,29 @@ It is the assistant's bubble as it is today. Its size (64 dp) and shape don't ch
 
 ![First use, settings and what happens when the plan's voice is used up](mockups/renders/live-setup.png)
 
-When the plan's voice runs out, Apollo says so and goes back to Text. Hermes keeps working.
+When the plan's voice runs out, Apollo says so and goes back to Text. Hermes keeps working. You can still dictate with the keyboard's own microphone.
+
+## What Live replaces
+
+Text in the assistant becomes typing and reading only. Live is the only way to talk to it.
+
+| Goes | Stays |
+| --- | --- |
+| The microphone in the assistant's text field | Typing, and the keyboard's own dictation |
+| Speech to text: the recognizer, language downloads and **Send when I stop talking** | The empty `AssistantRecognitionService`. Android only accepts a default assistant that declares one |
+| Reading aloud: **Read replies aloud**, the voice list and voice downloads | The microphone permission. Setup stops asking for it, and the first Live call asks instead |
+| The assistant's fallback of recording a voice message for Hermes to transcribe | Voice messages in the main chat, on every platform, and playing audio |
+
+In the code, these go with their tests:
+
+- Android: the `speech/` package and its channel in `OverlayPreferences.kt`. The bubble's `orb.level` stays, and Live feeds it instead.
+- Dart: `speech.dart`, `android_speech.dart`, `assistant_voice_screen.dart`, `microphone_status.dart`, `voice_labels.dart` and `spoken_text.dart`
+- Dictating, recording and speaking in `AssistantController`, and the matching settings, setup step and saved preferences
+- The Voice section of the [assistant guide](ANDROID_ASSISTANT.md#voice) and the matching parts of the README
+
+Nothing goes before the [test call](#1-test-call) passes, and the removal ships together with Live. Otherwise the assistant would have no voice at all.
+
+After that, the assistant can't be spoken to without a ChatGPT sign-in or without internet. Today's speech needs neither.
 
 ## Behavior
 
@@ -144,8 +167,8 @@ This comes from the source of Codex and Hermes and from other projects. OpenAI d
 ### On the phone
 
 - `flutter_webrtc` supports Android, iOS, macOS and Windows.
-- Closing the card stops the microphone today. Live needs a foreground service of type `microphone`, which the manifest doesn't have.
-- Live and the existing speech code must never hold the microphone together.
+- Live needs a foreground service of type `microphone`, which the manifest doesn't have.
+- Live and recording a voice message in the main chat must never hold the microphone together.
 - The bubble is already its own window with docking, dragging and the X. Live reuses it.
 
 ## Why ChatGPT first
@@ -159,7 +182,7 @@ This comes from the source of Codex and Hermes and from other projects. OpenAI d
 
 ## Risks and open questions
 
-- **Undocumented route.** OpenAI can change or close it. Live would stop until it is fixed. Text and the rest of Apollo would keep working.
+- **Undocumented route.** OpenAI can change or close it. Live would stop until it is fixed. Text and the rest of Apollo would keep working, but the assistant would have no voice until then.
 - **Live screen sharing.** ChatGPT's own app has it on Plus and Pro. Through this route, OpenAI accepted video, but the voice couldn't say what was in it in two projects' tests, [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) on December 18 and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) on December 22. Nobody has said why.
 - **Echo and Bluetooth.** An emulator can't show whether the voice hears itself. This needs a real phone.
 - **Battery and data** during long calls are unknown.
@@ -193,10 +216,13 @@ Then find out, without needing a pass:
 ### 3. Android
 
 - [ ] The ChatGPT adapter behind Apollo's own voice events
-- [ ] The microphone service, and switching with the existing speech code
+- [ ] Remove [what Live replaces](#what-live-replaces)
+- [ ] The microphone service
 - [ ] Results spoken at a pause, checked and retried
 - [ ] Bubble looks, the bottom corner, mute, double tap, the X and approvals
-- [ ] First-use card, settings and the way back to Text
+- [ ] First-use card with the microphone permission, settings and the way back to Text
+- [ ] Apollo can still be chosen as the default assistant
+- [ ] Voice messages in the main chat still record and play
 
 ### 4. Real phone
 

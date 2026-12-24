@@ -26,8 +26,8 @@ const corner = [363, 734];
 const target = [195, 712];
 const at = ([x, y]) => `--x:${x}px;--y:${y}px`;
 const sheet = body => `<div class="sheet-up">${body}</div>`;
-const composer = text => `<div class="input"><span class="ghost">${text}</span>${round('mic', 'Dictate')}${round('wave', 'Live', true)}</div>`;
-const row = `<div class="row-up"><canvas class="orb" data-mood="resting"></canvas><span>D</span><span>P</span><span>${icon('history')}</span></div>`;
+const composer = text => `<div class="input"><span class="ghost">${text}</span>${round('wave', 'Live', true)}</div>`;
+const row = `<div class="row-up"><i class="ring"></i><canvas class="orb" data-mood="resting"></canvas><span style="background:#ffe6a8">🍲</span><span style="background:#b7ead8">🪴</span><span>${icon('notes')}</span></div>`;
 const ball = (mood, place, extra = '', inner = '') => `<div class="ball" style="${at(place)}" ${extra}><canvas class="orb" data-mood="${mood}"></canvas><i class="sat"></i>${inner}</div>`;
 const ghosts = places => places.map((place, i) => ball('resting', place, `data-ghost="${i}"`)).join('');
 const finger = place => `<i class="tap" style="${at(place)};opacity:1"></i>`;
@@ -47,7 +47,7 @@ const phone = (page, over) => `<div class="device"><div class="screen ${page ===
 
 const scenarios = {
   start: ['The bubble keeps today’s size and shape. The app underneath stays in view and usable.', [
-    ['Tap Live, next to the mic', guide, `${row}${sheet(composer('Ask Apollo'))}`],
+    ['Tap Live', guide, `${row}${sheet(composer('Ask Apollo'))}`],
     ['The card closes', guide, `<div class="closing">${row}${sheet(composer('Ask Apollo'))}</div>${ghosts([[42, 652], [150, 650]])}${ball('resting', [262, 676])}`],
     ['Just talk', guide, ball('listening', corner)],
   ]],
@@ -143,7 +143,7 @@ function watch() {
       ['task', 'merge'].forEach(kind => el.toggleAttribute(`data-${kind}`, extra === kind));
     }
     close(root, clamp((t - 2) / .5));
-    root.querySelector('.row-up canvas').style.opacity = t < 2 ? 1 : 0;
+    root.querySelectorAll('.row-up canvas, .ring').forEach(part => { part.style.opacity = t < 2 ? 1 : 0; });
     const fly = glide((t - 2) / .6);
     const moved = glide((t - 20.2) / 1.2);
     const left = glide((t - 38.4) / 1);

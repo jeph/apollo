@@ -1,10 +1,11 @@
 .head { margin-right:0; }
 .input .round { width:42px; height:42px; }
 .row-up { position:absolute; left:8px; right:8px; bottom:122px; display:flex; align-items:center; gap:10px; padding:0 6px; }
-.row-up canvas.orb { position:static; width:90px; height:90px; margin:-19px -17px; transition:none; }
-.row-up span { width:52px; height:52px; border-radius:50%; background:#45475a; color:#cdd6f4; display:grid; place-items:center; font-weight:600; font-size:20px; box-shadow:0 5px 12px #19112f4d; }
+.row-up canvas.orb { position:static; width:90px; height:90px; margin:-19px -17px; transition:none; z-index:1; }
+.row-up .ring { position:absolute; left:3px; width:62px; height:62px; border-radius:50%; background:#1e1e2e; border:3px solid #cba6f7; }
+.row-up span { width:52px; height:52px; border-radius:50%; color:#cdd6f4; display:grid; place-items:center; font-size:27px; box-shadow:0 4px 12px #17102a3d; }
 .row-up span:last-child { margin-left:auto; background:#1e1e2e; }
-.closing .row-up canvas { visibility:hidden; }
+.closing .row-up canvas, .closing .ring { visibility:hidden; }
 .sheet-up { transition:none; }
 .sheet-up h4 { font-size:21px; line-height:27px; letter-spacing:-.03em; padding:12px 4px 0; }
 /* The body fills .576 of its canvas, so this draws Android's 64 dp bubble. */
