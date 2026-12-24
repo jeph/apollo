@@ -31,6 +31,7 @@ final class GivenNews {
       .toList();
 
   final _heard = <String>{};
+  int _heardLength = 0;
   final _usedReasons = <TellingReason>{};
   late Telling lastTelling;
   double _shareBeforeTelling = 0;
@@ -88,7 +89,13 @@ final class GivenNews {
     );
   }
 
-  void hear(Set<String> words) => _heard.addAll(words);
+  void hear(Set<String> words, {required int length}) {
+    _heard.addAll(words);
+    if (shareIn(words) != 0) _heardLength += length;
+  }
+
+  bool get isHeardInFullLength =>
+      _heardLength >= news.text.length * _rules.toldLength;
 
   double? get shareHeard => shareIn(_heard);
 

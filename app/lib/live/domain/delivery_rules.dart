@@ -8,6 +8,7 @@ final class DeliveryRules {
     this.toldShare = 0.6,
     this.toldShareOfSummary = 0.25,
     this.toldShareInSilence = 0.15,
+    this.toldLength = 0.8,
     this.longWordsInSummary = 20,
     this.fewestOwnWords = 2,
     this.longestToldInFull = 300,
@@ -38,6 +39,11 @@ final class DeliveryRules {
   /// The same when the user was silent. A telling in other words had 0.33, and
   /// one that confused two results had 0.07.
   final double toldShareInSilence;
+
+  /// How long a telling must be, compared with the news, when the user spoke
+  /// before or during it. Almost all complete ones had 0.84 or more. Those
+  /// cut off with all the words to recognize had up to 0.79.
+  final double toldLength;
 
   /// However long the result is, a summary has only about this many words to
   /// recognize it by.

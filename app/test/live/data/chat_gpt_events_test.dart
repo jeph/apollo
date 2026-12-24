@@ -293,6 +293,26 @@ void main() {
       );
     });
 
+    test('should be cut off when the voice trails off', () {
+      receive([
+        _voiceWords(' Canto da Vila...'),
+        _turnCreated('result', 'assistant', ' Canto da Vila...'),
+        _userWords(' So'),
+        _turnDone('result', 'assistant', ' Canto da Vila...'),
+      ]);
+
+      expect(
+        events,
+        contains(
+          const VoiceSaid(
+            turnId: 'result',
+            text: 'Canto da Vila...',
+            turn: VoiceTurn.cutOff,
+          ),
+        ),
+      );
+    });
+
     test('should be finished when the user answers a whole sentence', () {
       receive([
         _voiceWords(' “Book it?”'),

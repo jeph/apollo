@@ -5,13 +5,18 @@ import 'package:characters/characters.dart';
 const _sentenceEnd = r'''[\p{Sentence_Terminal}…][\p{Pe}\p{Pf}"']*''';
 
 final _finalSentenceEnd = RegExp('$_sentenceEnd\\s*\$', unicode: true);
+final _trailingOff = RegExp(
+  r'''(\.\.|…)[\p{Pe}\p{Pf}"']*\s*$''',
+  unicode: true,
+);
 final _betweenSentences = RegExp(
   '$_sentenceEnd(?=\\s)|[。！？]\\p{Pe}*|\\n',
   unicode: true,
 );
 final _betweenWords = RegExp(r'(?=\s)');
 
-bool endsWithSentence(String text) => _finalSentenceEnd.hasMatch(text);
+bool endsWithSentence(String text) =>
+    _finalSentenceEnd.hasMatch(text) && !_trailingOff.hasMatch(text);
 
 /// Parts of at most `maxBytes` in UTF-8, without the spaces between them. Only
 /// a word that is too long by itself is split.

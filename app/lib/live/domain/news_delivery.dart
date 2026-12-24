@@ -235,7 +235,7 @@ final class NewsDelivery {
       if (said.turn == VoiceTurn.finished) _findToldLate(words);
       return;
     }
-    outstanding.hear(words);
+    outstanding.hear(words, length: said.text.length);
     if (said.turn == VoiceTurn.finished) {
       if (_wasTold(outstanding, words, wasInterrupted: wasInterrupted)) {
         _settle(outstanding, NewsOutcome.told);
@@ -251,7 +251,11 @@ final class NewsDelivery {
   }
 
   /// When the user was silent, the voice had hardly another reason to speak, so
-  /// little of the news is enough. Otherwise most of it must be there.
+  /// little of the news is enough. Otherwise nothing may be missing: what the
+  /// user interrupted is lost when the voice goes on after it, and words right
+  /// after a sentence don't show whether it was the last one. A summary leaves
+  /// things out anyway, so there the voice must have told it in one go, or have
+  /// been asked to finish it.
   bool _wasTold(
     GivenNews given,
     Set<String> words, {
@@ -268,32 +272,22 @@ final class NewsDelivery {
     final isAboutOther = _settled.any(
       (other) => (other.shareIn(words) ?? 0) > share,
     );
-    if (isAboutOther && !wasUserSilent) return false;
-    if (wasInterrupted || given.wasInterrupted) {
-      return _wasToldDespiteInterruption(given, share, shareHeard);
+    if (wasUserSilent && !given.wasInterrupted) {
+      final needed = given.isSummary
+          ? _rules.toldShareOfSummary
+          : _rules.toldShare;
+      if (shareHeard >= needed) return true;
+      return share > 0 &&
+          shareHeard >= _rules.toldShareInSilence &&
+          !isAboutOther;
     }
-    final needed = given.isSummary
-        ? _rules.toldShareOfSummary
-        : _rules.toldShare;
-    if (shareHeard >= needed) return true;
-    return wasUserSilent &&
-        share > 0 &&
-        shareHeard >= _rules.toldShareInSilence &&
-        !isAboutOther;
-  }
-
-  /// What the user interrupted is lost when the voice goes on after it. A
-  /// summary leaves things out anyway, so only the voice can finish it: in one
-  /// go, or when it is asked to.
-  bool _wasToldDespiteInterruption(
-    GivenNews given,
-    double share,
-    double shareHeard,
-  ) {
-    if (share == 0) return false;
-    if (!given.isSummary) return given.isHeardWithoutGap;
-    final shareOfSummary = given.isBeingFinished ? shareHeard : share;
-    return shareOfSummary >= _rules.toldShareOfSummary;
+    if (share == 0 || (isAboutOther && !wasUserSilent)) return false;
+    if (given.isSummary) {
+      final shareOfSummary = given.isBeingFinished ? shareHeard : share;
+      return shareOfSummary >= _rules.toldShareOfSummary;
+    }
+    return given.isHeardWithoutGap &&
+        (wasUserSilent || given.isHeardInFullLength);
   }
 
   bool _isAbout(GivenNews given, Set<String> words) =>

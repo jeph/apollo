@@ -997,7 +997,8 @@ void main() {
       delivery.add(_terrace);
       await conversation.giveNext();
       await conversation.voiceIsCutOff(
-        'Canto da Vila has a terrace table, six minutes',
+        'Canto da Vila has a terrace table for two at eight fifteen, six '
+        'minutes',
         byUser: 'Okay, thanks.',
       );
       await conversation.voiceSays(
@@ -1028,6 +1029,33 @@ void main() {
         conversation.tellings.last,
         _telling(_terrace, reason: TellingReason.wasCutOff),
       );
+    });
+
+    test('should notice a telling that is too short to be complete', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      final turnId = await conversation.voiceBegins('Canto da Vila.');
+      await conversation.emit([
+        const UserStartedSpeaking(),
+        VoiceSaid(
+          turnId: turnId,
+          text: 'Canto da Vila.',
+          turn: VoiceTurn.finished,
+        ),
+        const VoiceStoppedSpeaking(),
+      ]);
+
+      expect(conversation.reports, isEmpty);
+    });
+
+    test('should notice a short start after the user spoke', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.userSays('So this morning');
+
+      await conversation.voiceSays('Canto da Vila.');
+
+      expect(conversation.reports, isEmpty);
     });
 
     test('should notice that only the last sentence is missing', () async {
