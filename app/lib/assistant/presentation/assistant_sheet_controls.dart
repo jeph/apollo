@@ -74,7 +74,7 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
         ),
         if (_controller.offersLive)
           TextButton(
-            onPressed: _controller.isLive
+            onPressed: _controller.isLive || recording
                 ? null
                 : () => unawaited(_controller.startLive()),
             child: Text(

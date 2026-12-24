@@ -46,6 +46,9 @@ final class AssistantLive extends ChangeNotifier {
   LiveSession? _session;
   bool _isOn = false;
   bool _isHungUp = false;
+
+  /// What the user chose while the chat was still opening.
+  bool _startsMuted = false;
   bool _isSheetOpen = false;
   bool _hasClosedSheet = false;
   bool _isDisposed = false;
@@ -63,8 +66,9 @@ final class AssistantLive extends ChangeNotifier {
     null => _isOn,
   };
 
-  BubbleLook? get look =>
-      _isOn ? (_session?.state ?? const LiveIdle()).bubble : null;
+  BubbleLook? get look => _isOn
+      ? (_session?.state ?? LiveIdle(isMuted: _startsMuted)).bubble
+      : null;
 
   String? get conversationId => _session?.conversationId;
 
@@ -90,32 +94,40 @@ final class AssistantLive extends ChangeNotifier {
         (_messageIds.contains(typed?.id) ? null : typed);
   }
 
-  /// [onRequestSent] gets the IDs of the chat and of the message in it.
+  /// [onRequestSent] gets the IDs of the chat and of the message in it, and
+  /// [onStopAsked] those of everything that was sent in the call.
   Future<void> start({
     required String? conversationId,
     required PhoneAccess Function() phoneAccess,
     required void Function(String conversationId, String messageId)
     onRequestSent,
+    required void Function(String conversationId, Set<String> messageIds)
+    onStopAsked,
   }) async {
     if (_isOn) return;
     _isOn = true;
     _isHungUp = false;
+    _startsMuted = false;
     _hasClosedSheet = false;
     _notice = null;
     _messageIds.clear();
     _changed();
-    final end = await _run(
-      conversationId,
-      phoneAccess: phoneAccess,
-      onRequestSent: onRequestSent,
-    );
-    _notice = liveNotice(end, isConnected: _isConnected(), now: _now());
-    if (_notice != null) _openSheet();
-    await _openingSheet?.future;
-    _openingSheet = null;
-    _isOn = false;
-    _session = null;
-    _changed();
+    try {
+      final end = await _run(
+        conversationId,
+        phoneAccess: phoneAccess,
+        onRequestSent: onRequestSent,
+        onStopAsked: onStopAsked,
+      );
+      _notice = liveNotice(end, isConnected: _isConnected(), now: _now());
+      if (_notice != null) _openSheet();
+      await _openingSheet?.future;
+    } finally {
+      _openingSheet = null;
+      _isOn = false;
+      _session = null;
+      _changed();
+    }
   }
 
   void hangUp() {
@@ -137,7 +149,7 @@ final class AssistantLive extends ChangeNotifier {
       case AssistantDismissed():
         hangUp();
       case BubbleTouched(gesture: BubbleGesture.tap):
-        _session?.toggleMute();
+        _toggleMute();
       case BubbleTouched(gesture: BubbleGesture.doubleTap):
         if (!_isOn) return;
         _openSheet();
@@ -149,11 +161,20 @@ final class AssistantLive extends ChangeNotifier {
     }
   }
 
+  void _toggleMute() {
+    if (_session case final session?) return session.toggleMute();
+    if (!_isOn) return;
+    _startsMuted = !_startsMuted;
+    _changed();
+  }
+
   Future<CallEnd> _run(
     String? conversationId, {
     required PhoneAccess Function() phoneAccess,
     required void Function(String conversationId, String messageId)
     onRequestSent,
+    required void Function(String conversationId, Set<String> messageIds)
+    onStopAsked,
   }) async {
     final LiveChat chat;
     try {
@@ -172,8 +193,10 @@ final class AssistantLive extends ChangeNotifier {
         _messageIds.add(messageId);
         onRequestSent(chat.conversationId, messageId);
       },
+      onStopAsked: () => onStopAsked(chat.conversationId, _messageIds),
     );
     _session = session;
+    if (_startsMuted) session.toggleMute();
     if (_isHungUp) session.hangUp();
     final levels = session.microphoneLevel
         .map(_loudness)

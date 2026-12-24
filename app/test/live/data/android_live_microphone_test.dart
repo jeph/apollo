@@ -17,6 +17,7 @@ void main() {
     late AndroidLiveMicrophone live;
     late List<String> calls;
     late List<LiveMicrophoneEvent> events;
+    late Future<void> Function() pausePlayback;
 
     void answerStart(FutureOr<String?> Function() answer) {
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -45,8 +46,12 @@ void main() {
       live = AndroidLiveMicrophone(
         channel,
         microphone,
-        pausePlayback: () async => calls.add('pause'),
+        pausePlayback: () {
+          calls.add('pause');
+          return pausePlayback();
+        },
       );
+      pausePlayback = () async {};
       answerStart(() => null);
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       addTearDown(() => channel.setMethodCallHandler(null));
@@ -109,6 +114,20 @@ void main() {
 
       expect(microphone.claim(MicrophoneUse.voiceMessage), isNotNull);
       expect(calls, ['pause', 'start', 'stop']);
+    });
+
+    test('should not start when cancelled while playback pauses', () async {
+      final pausing = Completer<void>();
+      pausePlayback = () => pausing.future;
+      final subscription = await hold();
+
+      await subscription.cancel();
+      pausing.complete();
+      await pumpEventQueue();
+
+      expect(calls, isNot(contains('start')));
+      expect(events, isEmpty);
+      expect(microphone.claim(MicrophoneUse.voiceMessage), isNotNull);
     });
 
     test('should stop when cancelled while Android is starting it', () async {

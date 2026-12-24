@@ -149,6 +149,11 @@ final class ApprovalChanged extends LiveChatEvent {
   String toString() => 'ApprovalChanged(${approval?.promptId})';
 }
 
+/// The user said that Hermes should stop, which it may take a while to do.
+final class StopAsked extends LiveChatEvent {
+  const new();
+}
+
 /// The spoken request Hermes may see the screen and control the phone for. Null
 /// once Hermes is done, was asked to stop, or can't be reached, and while it
 /// works on something else.

@@ -201,7 +201,7 @@ final class ChatGptVoiceCall implements VoiceCall {
         _isConnected = false;
         _watchConnection();
       case LineClosed():
-        _chatGpt.end(_reasonWhenLost);
+        _endLost('The line to OpenAI closed');
       case LineMessage(:final text):
         _chatGpt.receive(text);
     }
@@ -215,8 +215,19 @@ final class ChatGptVoiceCall implements VoiceCall {
     }
     _withoutConnection ??= _startTimer(
       _longestWithoutConnection,
-      () => _chatGpt.end(_reasonWhenLost),
+      () => _endLost('No working line to OpenAI in time'),
     );
+  }
+
+  /// Tells a line that never connected from one on which OpenAI stayed silent.
+  void _endLost(String what) {
+    if (_hangingUp == null) {
+      _log.warning(
+        '$what (connected: $_isConnected, ready: $_isReady)',
+        tag: liveLogTag,
+      );
+    }
+    _chatGpt.end(_reasonWhenLost);
   }
 
   void _onEvent(VoiceEvent event) {

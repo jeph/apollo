@@ -11,10 +11,12 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/voice_event.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/domain/fake_live_microphone.dart';
@@ -35,6 +37,9 @@ void main() {
   late FakeLiveMicrophone microphone;
   late FakeVoiceCall voice;
   late FakeTimers timers;
+  late FakeVoiceRecorder recorder;
+  late FakePhoneControl phone;
+  late Future<LiveChat> Function(String? conversationId) openChat;
   late AssistantController assistant;
   late int lastMessageId;
 
@@ -47,27 +52,32 @@ void main() {
     voice = FakeVoiceCall();
     timers = FakeTimers();
     lastMessageId = 0;
+    recorder = FakeVoiceRecorder();
+    phone = FakePhoneControl(enabled: true);
+    openChat = (conversationId) => HermesLiveChat.open(
+      service: stack.service,
+      idGenerator: stack.idGenerator,
+      conversationId: conversationId,
+      startTimer: timers.start,
+      describeStep: (step) => step.toolName ?? '',
+    );
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
       input: input,
       output: output,
-      recorder: FakeVoiceRecorder(),
+      recorder: recorder,
       preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
-      phoneControl: FakePhoneControl(supported: false),
-      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
+      phoneControl: phone,
+      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
+        enabled: true,
+      ),
       live: AssistantLive(
         platform: platform,
         microphone: microphone,
-        openChat: (conversationId) => HermesLiveChat.open(
-          service: stack.service,
-          idGenerator: stack.idGenerator,
-          conversationId: conversationId,
-          startTimer: timers.start,
-          describeStep: (step) => step.toolName ?? '',
-        ),
+        openChat: (conversationId) => openChat(conversationId),
         createVoice: (_) => voice,
         isConnected: () => stack.service.connectionSnapshot.isConnected,
         startTimer: timers.start,
@@ -123,8 +133,8 @@ void main() {
     await android(const AssistantClosed());
   }
 
-  /// Hermes starts on what was sent last.
-  Future<String> startTurn() async {
+  /// Hermes takes what was sent last, into the turn if there is one.
+  Future<RecordedChatSend> record() async {
     final sent = stack.gatewayClient.sentMessages.last;
     await hermes(
       ChatIncomingMessageEvent(
@@ -138,6 +148,11 @@ void main() {
         ),
       ),
     );
+    return sent;
+  }
+
+  Future<String> startTurn() async {
+    final sent = await record();
     await hermes(
       ChatTurnEvent(
         conversationId: sent.conversationId,
@@ -149,11 +164,28 @@ void main() {
     return sent.conversationId;
   }
 
-  Future<String> askForTable() async {
-    await hear(_table);
+  Future<void> say(RequestHandedOver request) async {
+    await hear(request);
     timers.elapse(const Duration(seconds: 3));
     await pumpEventQueue();
+  }
+
+  Future<String> askForTable() async {
+    await say(_table);
     return await startTurn();
+  }
+
+  Future<void> sayStop() async {
+    await hear(
+      const UserSaid(turnId: 'user', text: 'Stop all that.', isFinal: true),
+    );
+    await hear(
+      const VoiceSaid(
+        turnId: 'voice',
+        text: 'Hermes, stop.',
+        turn: VoiceTurn.finished,
+      ),
+    );
   }
 
   BubbleLook? bubble() => platform.renders.last.live;
@@ -230,6 +262,31 @@ void main() {
       expect(output.texts, isEmpty);
     });
 
+    test('should leave a voice message alone that is being recorded', () async {
+      input.currentStatus = (
+        recognition: SpeechRecognition.unsupported,
+        language: 'English (United States)',
+      );
+      await open();
+      await assistant.talk();
+
+      await assistant.startLive();
+
+      expect((assistant.isRecording, recorder.discarded), (true, 0));
+      expect((assistant.isLive, microphone.holds), (false, 0));
+    });
+
+    test('should be able to start again after an unexpected error', () async {
+      final openChatAsUsual = openChat;
+      openChat = (_) => throw StateError('unexpected');
+      await expectLater(assistant.startLive(), throwsStateError);
+      openChat = openChatAsUsual;
+
+      await talk();
+
+      expect(bubble()?.look, LiveLook.listening);
+    });
+
     test('should say so when a voice message has the microphone', () async {
       microphone.answer = const LiveMicrophoneRefused(
         LiveMicrophoneRefusal.inUse,
@@ -257,6 +314,26 @@ void main() {
 
       expect(voice.isMuted, isTrue);
       expect(bubble()?.look, LiveLook.muted);
+    });
+
+    test('should start muted when tapped while the chat opens', () async {
+      final openChatAsUsual = openChat;
+      final opening = Completer<void>();
+      openChat = (conversationId) async {
+        await opening.future;
+        return await openChatAsUsual(conversationId);
+      };
+      await tapLive();
+      await android(const BubbleTouched(BubbleGesture.tap));
+      final whileOpening = bubble()?.look;
+
+      opening.complete();
+      await pumpEventQueue();
+      await hear(const CallReady());
+
+      expect(whileOpening, LiveLook.muted);
+      expect(bubble()?.look, LiveLook.muted);
+      expect(voice.isMuted, isTrue);
     });
 
     test('should move the bubble with the loudness of speech', () async {
@@ -316,6 +393,57 @@ void main() {
       final chat = await askForTable();
 
       expect(before, isNull);
+      expect(assistant.screenConversationId, chat);
+    });
+  });
+
+  group('Telling Hermes to stop', () {
+    test('should take the phone from a typed question at once', () async {
+      await open();
+      await assistant.submit('What is on my screen?');
+      await pumpEventQueue();
+      final chat = await startTurn();
+      unawaited(assistant.startLive());
+      await pumpEventQueue();
+      await hear(const CallReady());
+      final before = assistant.screenConversationId;
+
+      await sayStop();
+
+      expect(before, chat);
+      expect(assistant.chat.isActiveConversationWorking, isTrue);
+      expect(assistant.screenConversationId, isNull);
+    });
+
+    test('should not give the phone back when the call ends first', () async {
+      await talk();
+      await askForTable();
+      await sayStop();
+
+      await android(const BubbleTouched(BubbleGesture.drop));
+
+      expect(assistant.isLive, isFalse);
+      expect(assistant.chat.isActiveConversationWorking, isTrue);
+      expect(assistant.screenConversationId, isNull);
+    });
+
+    test('should let Hermes use the phone for the next request', () async {
+      await talk();
+      final chat = await askForTable();
+      await sayStop();
+      await hermes(
+        ChatTurnEvent(
+          conversationId: chat,
+          status: ChatTurnStatus.stopped,
+          timestamp: stack.clock.now(),
+        ),
+      );
+
+      const words = 'Find a train.';
+      await hear(const UserSaid(turnId: 'next', text: words, isFinal: true));
+      await say(const RequestHandedOver(id: 'train', text: words));
+      await startTurn();
+
       expect(assistant.screenConversationId, chat);
     });
   });
@@ -524,6 +652,31 @@ void main() {
       expect(assistant.screenConversationId, chat);
       expect(assistant.needsConnection, isTrue);
     });
+  });
+
+  test('should not interrupt Hermes on the phone when the call ends after '
+      'something was added', () async {
+    await talk();
+    final chat = await askForTable();
+    await say(const RequestHandedOver(id: 'three', text: 'Make it three.'));
+    final added = await record();
+    final action = phone.pendingAction = Completer();
+    await hermes(
+      ChatPhoneActionEvent(
+        requestId: 'open',
+        conversationId: chat,
+        action: const OpenAppAction('Clock'),
+      ),
+    );
+
+    await hear(const CallEnded(WentQuiet()));
+    action.complete(phone.result);
+    await pumpEventQueue();
+
+    expect(assistant.isLive, isFalse);
+    expect(phone.performed.single.task, added.clientMessageId);
+    expect(phone.ends, 0);
+    expect(stack.gatewayClient.phoneReports.single.error, isNull);
   });
 
   group('Something else during a call', () {

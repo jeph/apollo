@@ -29,9 +29,11 @@ final class _FakeCallStarter implements CallStarter {
   }
 }
 
-final class _QuietLogSink implements LogSink {
+final class _RecordingLogSink implements LogSink {
+  final messages = <String>[];
+
   @override
-  void write(LogEntry entry) {}
+  void write(LogEntry entry) => messages.add(entry.message);
 }
 
 const _started = {'type': 'session.started'};
@@ -44,6 +46,7 @@ void main() {
   late FakeTimers timers;
   late Future<VoiceLine> Function() openLine;
   late ChatGptVoiceCall call;
+  late _RecordingLogSink log;
   late List<VoiceEvent> events;
 
   setUp(() {
@@ -52,16 +55,14 @@ void main() {
     timers = FakeTimers();
     openLine = () async => line;
     events = [];
+    log = _RecordingLogSink();
     call = ChatGptVoiceCall(
       openLine: () => openLine(),
       starter: starter,
       conversationId: 'chat',
       voice: 'juniper',
       startTimer: timers.start,
-      log: FilteringAppLogger(
-        minimumLevel: LogLevel.debug,
-        sink: _QuietLogSink(),
-      ),
+      log: FilteringAppLogger(minimumLevel: LogLevel.debug, sink: log),
     );
   });
 
@@ -156,6 +157,21 @@ void main() {
 
       expect(events, const [CallEnded(CallUnavailable())]);
       expect(line.isClosed, isTrue);
+      expect(log.messages, [
+        'No working line to OpenAI in time (connected: false, ready: false)',
+      ]);
+    });
+
+    test('should log when OpenAI stays silent on a working line', () async {
+      await start();
+      line.report(const LineConnected());
+
+      timers.elapse(const Duration(seconds: 15));
+      await pumpEventQueue();
+
+      expect(log.messages, [
+        'No working line to OpenAI in time (connected: true, ready: false)',
+      ]);
     });
   });
 
@@ -269,6 +285,9 @@ void main() {
       await pumpEventQueue();
 
       expect(events, const [CallEnded(CallUnavailable())]);
+      expect(log.messages, [
+        'The line to OpenAI closed (connected: false, ready: false)',
+      ]);
     });
   });
 

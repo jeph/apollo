@@ -16,7 +16,21 @@ sealed class LiveState {
 }
 
 final class LiveIdle extends LiveState {
-  const new();
+  const new({this.isMuted = false});
+
+  /// Whether the call starts muted.
+  final bool isMuted;
+
+  @override
+  BubbleLook get bubble =>
+      isMuted ? (look: LiveLook.muted, isHermesWorking: false) : super.bubble;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiveIdle && isMuted == other.isMuted;
+
+  @override
+  int get hashCode => isMuted.hashCode;
 }
 
 enum LivePhase { starting, listening, talking }

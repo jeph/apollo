@@ -10,6 +10,7 @@ String describe(LiveChatEvent event) => switch (event) {
   NewsWithdrawn(:final newsId) => 'withdrawn ${newsId.split(':').first}',
   ProgressNoted(:final text) => 'note\n→ $text',
   RequestFinished(:final requestId) => 'finished $requestId',
+  StopAsked() => 'stop asked',
   PhoneTaskChanged(task: null) => 'phone off limits',
   PhoneTaskChanged(:final task?) => 'phone for ${task.id}',
   ApprovalChanged(approval: null) => 'approval gone',

@@ -389,6 +389,7 @@ finished B
 phone off limits
 ''',
       'stop': '''
+stop asked
 note
 → Hermes no longer works on "Also check the weather".
 finished B
@@ -402,6 +403,7 @@ finished C
 phone off limits
 ''',
       'stop-now': '''
+stop asked
 note
 → Hermes has stopped.
 finished stop
@@ -414,6 +416,7 @@ phone off limits
       'stop-prompt': '''
 approval
 approval of "rm -rf /tmp/apollo-t7-folder"
+stop asked
 withdrawn approval
 approval gone
 note
@@ -427,6 +430,7 @@ result for "Find me a train to Porto"
 finished A
 phone off limits
 phone for B
+stop asked
 phone off limits
 note
 → Hermes has stopped.
@@ -447,6 +451,7 @@ result for "Find me a train to Porto"
 finished A
 phone off limits
 phone for B
+stop asked
 phone off limits
 note
 → Hermes has stopped.
@@ -469,6 +474,7 @@ result for "Start the backup"
 → I started the backup.
 finished A
 phone off limits
+stop asked
 note
 → Hermes no longer works on "Check the weather".
 finished B

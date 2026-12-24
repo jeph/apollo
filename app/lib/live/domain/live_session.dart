@@ -29,6 +29,7 @@ final class LiveSession {
     required this._startTimer,
     required this._onChanged,
     required this._onRequestSent,
+    required this._onStopAsked,
     Duration? quietTime,
   }) {
     _call = LiveCall(
@@ -56,6 +57,7 @@ final class LiveSession {
 
   /// Gets the ID of the message in the chat.
   final void Function(String messageId) _onRequestSent;
+  final void Function() _onStopAsked;
 
   late final LiveCall _call;
   late final NewsDelivery _delivery;
@@ -96,11 +98,17 @@ final class LiveSession {
   /// phone call keeps it until it is over.
   void toggleMute() {
     final current = state;
-    if (current is! LiveOngoing) return;
-    if (current.isOnHold) unawaited(_attempt(_microphone.resume));
-    final muted = !current.isOnHold && !current.isMuted;
+    if (current is LiveEnded) return;
+    final isOnHold = current is LiveOngoing && current.isOnHold;
+    if (isOnHold) unawaited(_attempt(_microphone.resume));
+    final muted = !isOnHold && !_isMuted;
     unawaited(_changeSound(() => _call.setMuted(muted: muted)));
   }
+
+  bool get _isMuted => switch (state) {
+    LiveIdle(:final isMuted) || LiveOngoing(:final isMuted) => isMuted,
+    LiveEnded() => false,
+  };
 
   void hangUp() => unawaited(_call.hangUp());
 
@@ -175,6 +183,8 @@ final class LiveSession {
       case ApprovalChanged(:final approval):
         _approval = approval;
         _onChanged();
+      case StopAsked():
+        _onStopAsked();
       case PhoneTaskChanged(:final task):
         _phoneTask = task;
         _onChanged();

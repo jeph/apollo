@@ -35,8 +35,16 @@ final class LiveCall {
   Stream<VoiceEvent> get events => _events.stream;
 
   void start() {
-    if (_state is! LiveIdle) return;
-    _become(const LiveOngoing());
+    final current = _state;
+    if (current is! LiveIdle) return;
+    _become(LiveOngoing(isMuted: current.isMuted));
+    if (current.isMuted) {
+      unawaited(
+        _voice
+            .setMuted(muted: true)
+            .onError<Exception>((_, _) => _end(const HungUp())),
+      );
+    }
     _subscription = _voice.start().listen(
       _onEvent,
       onError: (Object _) => _end(const ConnectionLost()),
@@ -44,10 +52,16 @@ final class LiveCall {
     );
   }
 
+  /// Before [start], this decides whether the call starts muted.
   Future<void> setMuted({required bool muted}) async {
-    final current = _state;
-    if (current is! LiveOngoing) return;
-    await _setSound(current.copyWith(isMuted: muted));
+    switch (_state) {
+      case LiveIdle():
+        _become(LiveIdle(isMuted: muted));
+      case final LiveOngoing current:
+        await _setSound(current.copyWith(isMuted: muted));
+      case LiveEnded():
+        break;
+    }
   }
 
   /// Nobody hears or is heard while on hold, whatever [setMuted] says.

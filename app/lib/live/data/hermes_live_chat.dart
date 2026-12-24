@@ -201,6 +201,7 @@ final class HermesLiveChat implements LiveChat {
   }
 
   Future<void> _stop(String? words) async {
+    _emit(const StopAsked());
     _follower.askToStop();
     _showPhoneTask();
     final isOneOnItsWay = await _holdBackUnsent();
@@ -289,7 +290,10 @@ final class HermesLiveChat implements LiveChat {
   @override
   Future<void> close() async {
     _spoken.release();
-    await _handOvers.toList().wait;
+    // Whoever handed it over learns about a failure.
+    await [
+      for (final handOver in _handOvers) handOver.then((_) {}, onError: (_) {}),
+    ].wait;
     _progress.stop();
     _retry?.cancel();
     _settling?.cancel();

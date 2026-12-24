@@ -31,6 +31,7 @@ void main() {
   late FakeTimers timers;
   late LiveSession session;
   late List<String> sent;
+  late int stops;
   CallEnd? end;
 
   setUp(() {
@@ -39,6 +40,7 @@ void main() {
     voice = FakeVoiceCall();
     timers = FakeTimers();
     sent = [];
+    stops = 0;
     end = null;
     session = LiveSession(
       microphone: microphone,
@@ -48,6 +50,7 @@ void main() {
       startTimer: timers.start,
       onChanged: () {},
       onRequestSent: sent.add,
+      onStopAsked: () => stops++,
     );
   });
 
@@ -209,6 +212,14 @@ void main() {
     });
   });
 
+  test('should say at once that the user wants Hermes to stop', () async {
+    await talk();
+
+    await hermes([const StopAsked()]);
+
+    expect(stops, 1);
+  });
+
   group('Muting', () {
     test('should mute and unmute', () async {
       await talk();
@@ -218,6 +229,31 @@ void main() {
       session.toggleMute();
 
       expect((afterOneTap, voice.isMuted), (true, false));
+    });
+
+    test('should start muted when tapped before there is a call', () async {
+      microphone.answer = null;
+      await run();
+      session.toggleMute();
+      final before = session.state.bubble.look;
+
+      await android(const LiveMicrophoneStarted());
+      await hear(const CallReady());
+
+      expect(before, LiveLook.muted);
+      expect(session.state.bubble.look, LiveLook.muted);
+      expect(voice.isMuted, isTrue);
+    });
+
+    test('should not start to listen when muting fails', () async {
+      microphone.answer = null;
+      voice.brokenMute = Exception('no line');
+      await run();
+      session.toggleMute();
+
+      await android(const LiveMicrophoneStarted());
+
+      expect(end, const HungUp());
     });
 
     test('should go on by itself after a phone call', () async {

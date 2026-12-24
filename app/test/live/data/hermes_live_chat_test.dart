@@ -946,6 +946,18 @@ There is a file in the chat: times.csv.''',
       expect(await handOver, isNotNull);
       expect(call.gateway.sentMessages.single.text, 'Find a train');
     });
+
+    test('should not keep the call from ending when it fails', () async {
+      final call = await _Call.start();
+      final handOver = call.handOverOnly('item_1', 'Find a train');
+      final failure = expectLater(handOver, throwsException);
+      await call.stack.db.customStatement('DROP TABLE outbox_messages');
+
+      await call.live.close();
+
+      await failure;
+      expect(call.gateway.sentMessages, isEmpty);
+    });
   });
 
   group('Stop everything', () {
@@ -960,6 +972,7 @@ There is a file in the chat: times.csv.''',
       expect(call.gateway.stopRequests, [_chat]);
       expect(call.gateway.sentMessages, hasLength(1));
       expect(before, [
+        'stop asked',
         'phone off limits',
         'note\n→ Hermes has stopped.',
         'finished item_2',
@@ -1031,6 +1044,7 @@ There is a file in the chat: times.csv.''',
 
       expect(call.gateway.stopRequests, [_chat]);
       expect(await call.news, [
+        'stop asked',
         'note\n→ Hermes has stopped.',
         'finished item_1',
       ]);
@@ -1044,6 +1058,7 @@ There is a file in the chat: times.csv.''',
       await call.ask('item_1', 'Stop all that', answer: 'Hermes, stop.');
 
       expect(await call.news, [
+        'stop asked',
         'note\n→ Hermes had nothing to stop.',
         'finished item_1',
       ]);
@@ -1062,6 +1077,7 @@ There is a file in the chat: times.csv.''',
       await pumpEventQueue();
 
       expect(events, [
+        'stop asked',
         'note\n→ Hermes no longer works on "Find a train".',
         'finished item_1',
         'withdrawn outage-1',
@@ -1079,6 +1095,7 @@ There is a file in the chat: times.csv.''',
       await call.ask('item_2', 'Stop all that', answer: 'Hermes, stop.');
 
       expect(await call.news, [
+        'stop asked',
         'phone off limits',
         '''
 failure for "Stop all that"

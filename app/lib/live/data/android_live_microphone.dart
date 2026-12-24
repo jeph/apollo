@@ -31,7 +31,7 @@ final class AndroidLiveMicrophone implements LiveMicrophone {
           claim.release();
         }
       };
-      final refusal = await _start();
+      final refusal = await _start(events);
       if (_held != events) return;
       if (refusal == null) {
         events.add(const LiveMicrophoneStarted());
@@ -46,9 +46,12 @@ final class AndroidLiveMicrophone implements LiveMicrophone {
   @override
   Future<void> resume() => _channel.invokeMethod<void>('resume');
 
-  Future<LiveMicrophoneRefusal?> _start() async {
+  Future<LiveMicrophoneRefusal?> _start(
+    StreamController<LiveMicrophoneEvent> events,
+  ) async {
     try {
       await _pausePlayback();
+      if (_held != events) return null;
       final reason = await _channel.invokeMethod<String>('start');
       if (reason == null) return null;
       return LiveMicrophoneRefusal.values.asNameMap()[reason] ??

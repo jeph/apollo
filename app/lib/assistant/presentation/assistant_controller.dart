@@ -202,6 +202,9 @@ final class AssistantController extends ChangeNotifier {
 
   /// What was asked here, in that order and in any chat.
   final _askedMessageIds = <String>{};
+
+  /// Those of them that were said in a Live call.
+  final _spokenMessageIds = <String>{};
   bool _wasWorking = false;
   bool _isStopping = false;
 
@@ -379,12 +382,13 @@ final class AssistantController extends ChangeNotifier {
         .whereType<PersistedMessageEntry>()
         .map(_questionId)
         .nonNulls;
-    // Another device can add to a turn. A new question starts its turn just
-    // before the chat shows it as recorded.
+    // Another device and a Live call can add to a turn. A new question starts
+    // its turn just before the chat shows it as recorded.
     final latest = recorded.firstOrNull;
-    return recorded.contains(id) && !_askedMessageIds.contains(latest)
-        ? latest
-        : id;
+    final wasAdded =
+        !_askedMessageIds.contains(latest) ||
+        _spokenMessageIds.contains(latest);
+    return recorded.contains(id) && wasAdded ? latest : id;
   }
 
   String? get _title {
@@ -439,10 +443,11 @@ final class AssistantController extends ChangeNotifier {
     _speech = _input.listen().listen(_onListenEvent, onDone: _rest);
   }
 
-  /// Starts a Live call in the open chat, or in a new one.
+  /// Starts a Live call in the open chat, or in a new one. A voice message has
+  /// to be sent or discarded first.
   Future<void> startLive() async {
     final live = _live;
-    if (live == null || isLive || !_isPaired()) return;
+    if (live == null || isLive || isRecording || !_isPaired()) return;
     final interruptsReply = _voice == AssistantMood.speaking;
     _leaveVoice();
     if (interruptsReply) await Future<void>.delayed(_replyFadesWithin);
@@ -455,6 +460,7 @@ final class AssistantController extends ChangeNotifier {
         canControlPhone: _phone.canControlPhone,
       ),
       onRequestSent: _followLiveRequest,
+      onStopAsked: _followLiveStop,
     );
   }
 
@@ -462,6 +468,21 @@ final class AssistantController extends ChangeNotifier {
   void _followLiveRequest(String conversationId, String messageId) {
     if (!_isOpen) openConversation(conversationId);
     _askedMessageIds.add(messageId);
+    _spokenMessageIds.add(messageId);
+    _changed();
+  }
+
+  /// Takes the phone back at once, also for what was typed in that chat.
+  void _followLiveStop(String conversationId, Set<String> messageIds) {
+    final chats = [_chat, for (final errand in _errands) errand.chat];
+    _askedMessageIds.removeAll({
+      ...messageIds,
+      for (final chat in chats)
+        if (chat.activeConversationId == conversationId) ...[
+          _currentQuestionId(chat),
+          ...chat.activeTimeline.map(_questionId),
+        ],
+    });
     _changed();
   }
 
@@ -665,6 +686,7 @@ final class AssistantController extends ChangeNotifier {
     }
     _errands.clear();
     _askedMessageIds.clear();
+    _spokenMessageIds.clear();
     _lastId = null;
     _changed();
   }
