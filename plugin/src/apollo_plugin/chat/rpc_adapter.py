@@ -32,6 +32,7 @@ class ChatRpcAdapter:
                     inbox_card_id=request.inbox_card_id,
                     attachments=request.attachments,
                     can_show_screen=request.can_show_screen,
+                    can_control_phone=request.can_control_phone,
                 ),
                 sender=self._sender,
             )

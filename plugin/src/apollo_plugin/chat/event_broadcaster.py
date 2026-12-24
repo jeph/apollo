@@ -116,11 +116,15 @@ class SessionEventHub:
         self._stream_snapshot: Callable[[str], chat_domain.DeltaEvent | None] | None = (
             None
         )
-        self._screen_observer: rpc_domain.ScreenObserver | None = None
+        self._screen_observer: rpc_domain.RequestObserver | None = None
+        self._control_observer: rpc_domain.RequestObserver | None = None
         self._screen_requests: set[asyncio.Task[None]] = set()
 
-    def set_screen_observer(self, observer: rpc_domain.ScreenObserver) -> None:
+    def set_screen_observer(self, observer: rpc_domain.RequestObserver) -> None:
         self._screen_observer = observer
+
+    def set_control_observer(self, observer: rpc_domain.RequestObserver) -> None:
+        self._control_observer = observer
 
     def set_catchup_events_factory(
         self,
@@ -157,8 +161,9 @@ class SessionEventHub:
         self._slots.remove(slot)
         for preview in slot.previews.values():
             preview.cancel()
-        if self._screen_observer is not None:
-            self._screen_observer.disconnect(sender)
+        for observer in (self._screen_observer, self._control_observer):
+            if observer is not None:
+                observer.disconnect(sender)
 
     async def set_visibility(
         self, sender: rpc_domain.EventSender, visibility: rpc_domain.SessionVisibility
@@ -168,7 +173,18 @@ class SessionEventHub:
             return
         previous = slot.visibility
         slot.visibility = visibility
-        self._withdraw_screen(sender, previous, visibility)
+        _withdraw(
+            self._screen_observer,
+            sender,
+            previous.screen_conversation_id,
+            visibility.screen_conversation_id,
+        )
+        _withdraw(
+            self._control_observer,
+            sender,
+            previous.controlled_conversation_id,
+            visibility.controlled_conversation_id,
+        )
         for key in slot.previews.keys() - visibility.previews:
             slot.previews.pop(key).cancel()
         selected = visibility.conversation_id
@@ -192,21 +208,6 @@ class SessionEventHub:
                 )
         if events:
             await asyncio.create_task(self._deliver(slot, events))
-
-    def _withdraw_screen(
-        self,
-        sender: rpc_domain.EventSender,
-        previous: rpc_domain.SessionVisibility,
-        current: rpc_domain.SessionVisibility,
-    ) -> None:
-        shown = previous.screen_conversation_id
-        if (
-            self._screen_observer is None
-            or shown is None
-            or shown == current.screen_conversation_id
-        ):
-            return
-        self._screen_observer.withdraw(sender)
 
     def notify(self, notice: push_service.Notice) -> str | None:
         if self._pushes is None:
@@ -250,17 +251,23 @@ class SessionEventHub:
                 batches.append((slot, events))
         await self._deliver_to_all(batches)
 
+    def _screen_slot(self, conversation_id: str) -> _SessionSlot | None:
+        showing = [
+            slot
+            for slot in reversed(self._slots)
+            if slot.visibility.screen_conversation_id == conversation_id
+        ]
+        controllable = (slot for slot in showing if slot.visibility.can_control_phone)
+        return next(controllable, showing[0] if showing else None)
+
+    def can_control_phone(self, conversation_id: str) -> bool:
+        slot = self._screen_slot(conversation_id)
+        return slot is not None and slot.visibility.can_control_phone
+
     def send_to_screen(
         self, conversation_id: str, method: str, params: Mapping[str, object]
     ) -> rpc_domain.EventSender | None:
-        slot = next(
-            (
-                item
-                for item in reversed(self._slots)
-                if item.visibility.screen_conversation_id == conversation_id
-            ),
-            None,
-        )
+        slot = self._screen_slot(conversation_id)
         if slot is None:
             return None
         task = asyncio.create_task(self._deliver(slot, ((method, params),)))
@@ -374,6 +381,17 @@ class SessionEventHub:
                     "failed to send %s event to a connected device: %s", method, exc
                 )
                 return
+
+
+def _withdraw(
+    observer: rpc_domain.RequestObserver | None,
+    sender: rpc_domain.EventSender,
+    previous: str | None,
+    current: str | None,
+) -> None:
+    if observer is None or previous is None or previous == current:
+        return
+    observer.withdraw(sender)
 
 
 def _delta_payload(event: chat_domain.DeltaEvent) -> Mapping[str, object]:

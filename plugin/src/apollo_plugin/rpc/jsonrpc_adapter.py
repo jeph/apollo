@@ -365,6 +365,10 @@ class JsonRpcNoiseSession:
         )
         name, handler = _make_typed_method(contract.SHARE_SCREEN, self._share_screen)
         self._methods[name] = handler
+        name, handler = _make_typed_method(
+            contract.REPORT_PHONE_ACTION, self._report_phone_action
+        )
+        self._methods[name] = handler
         self._send_lock = asyncio.Lock()
         self._push_tasks: set[asyncio.Task[None]] = set()
         self._pending_registration = False
@@ -392,6 +396,14 @@ class JsonRpcNoiseSession:
             self, wire_models.share_screen_params_to_domain(params)
         )
         return wire_models.ShareScreenResult(accepted=response.accepted)
+
+    async def _report_phone_action(
+        self, params: wire_models.ReportPhoneActionParams
+    ) -> wire_models.ReportPhoneActionResult:
+        response = await self._service.handle_report_phone_action(
+            self, wire_models.report_phone_action_params_to_domain(params)
+        )
+        return wire_models.ReportPhoneActionResult(accepted=response.accepted)
 
     async def handle_raw_message(
         self, raw_message: bytes, *, defer_push: bool = False

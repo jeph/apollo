@@ -13,6 +13,7 @@ from apollo_plugin.chat import attachment_store, event_broadcaster
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import jsonrpc_adapter
 from apollo_plugin.screen import domain, rpc_adapter
+from apollo_plugin.shared import session_requests
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
@@ -66,6 +67,7 @@ class _Gateway:
         look_ids = itertools.count(1)
         self.screens = domain.ScreenService(
             requester=rpc_adapter.HubScreenRequester(self.hub),
+            queue=session_requests.RequestQueue(),
             attachments=attachment_store.SqlAlchemyAttachmentStore(
                 engine, id_factory=lambda: "picture"
             ),
@@ -164,7 +166,111 @@ class TestScreenRequestRouting:
         asyncio.run(scenario())
 
 
+class TestScreenRequestContents:
+    @pytest.mark.parametrize(
+        ("picture", "can_control_phone", "extra"),
+        [
+            pytest.param(True, True, {"elements": True}, id="both"),
+            pytest.param(
+                False, True, {"picture": False, "elements": True}, id="elements only"
+            ),
+            pytest.param(False, False, {}, id="a picture when nothing else is offered"),
+        ],
+    )
+    def test_should_ask_for_elements_only_while_the_phone_offers_control(
+        self,
+        engine: sqlalchemy.Engine,
+        *,
+        picture: bool,
+        can_control_phone: bool,
+        extra: dict[str, bool],
+    ) -> None:
+        async def scenario() -> None:
+            gateway = _Gateway(engine)
+            phone = await gateway.connect(
+                dataclasses.replace(_SHOWING_TRIP, can_control_phone=can_control_phone)
+            )
+            look = asyncio.create_task(gateway.screens.look("trip", picture=picture))
+
+            asked = await phone.channel.received.get()
+            await phone.share(request_id="look-1", error="failed")
+            await look
+
+            assert asked["params"] == {
+                "request_id": "look-1",
+                "conversation_id": "trip",
+                **extra,
+            }
+
+        asyncio.run(scenario())
+
+    def test_should_look_at_the_phone_that_can_also_be_controlled(
+        self, engine: sqlalchemy.Engine
+    ) -> None:
+        async def scenario() -> None:
+            gateway = _Gateway(engine)
+            controllable = await gateway.connect(
+                dataclasses.replace(_SHOWING_TRIP, can_control_phone=True)
+            )
+            screen_only = await gateway.connect(_SHOWING_TRIP)
+
+            look = asyncio.create_task(gateway.screens.look("trip"))
+            await controllable.channel.received.get()
+            await controllable.share(request_id="look-1", error="failed")
+            await look
+
+            assert screen_only.channel.received.empty()
+
+        asyncio.run(scenario())
+
+
 class TestScreenAnswers:
+    @pytest.mark.parametrize(
+        ("params", "expected"),
+        [
+            pytest.param(
+                {"image_base64": _image(_JPEG), "elements": '[1] button "重庆"'},
+                domain.Picture(
+                    "Maps",
+                    "picture",
+                    _JPEG,
+                    '[1] button "重庆"',
+                    can_control_phone=True,
+                ),
+                id="picture and elements",
+            ),
+            pytest.param(
+                {"image_base64": _image(_JPEG)},
+                domain.Picture("Maps", "picture", _JPEG, can_control_phone=True),
+                id="picture without elements",
+            ),
+            pytest.param(
+                {"elements": '[1] button "重庆"'},
+                domain.ElementList("Maps", '[1] button "重庆"'),
+                id="elements only",
+            ),
+        ],
+    )
+    def test_should_return_what_a_controllable_phone_shared(
+        self,
+        engine: sqlalchemy.Engine,
+        params: dict[str, object],
+        expected: domain.Look,
+    ) -> None:
+        async def scenario() -> None:
+            gateway = _Gateway(engine)
+            phone = await gateway.connect(
+                dataclasses.replace(_SHOWING_TRIP, can_control_phone=True)
+            )
+            look = asyncio.create_task(gateway.screens.look("trip"))
+            await phone.channel.received.get()
+
+            await phone.share(request_id="look-1", app="Maps", **params)
+
+            assert await look == expected
+
+        asyncio.run(scenario())
+
     @pytest.mark.parametrize("reason", ["closed", "denied", "blocked", "failed"])
     def test_should_report_why_the_phone_could_not_take_a_picture(
         self, engine: sqlalchemy.Engine, reason: str
@@ -300,8 +406,9 @@ class TestEndedLooks:
         [
             dataclasses.replace(_SHOWING_TRIP, conversation_id="trip"),
             dataclasses.replace(_SHOWING_TRIP, previews=frozenset({"work"})),
+            dataclasses.replace(_SHOWING_TRIP, can_control_phone=True),
         ],
-        ids=["assistant opened", "previews changed"],
+        ids=["assistant opened", "previews changed", "control turned on"],
     )
     def test_should_keep_waiting_while_the_phone_still_shows_the_same_screen(
         self, engine: sqlalchemy.Engine, visibility: rpc_domain.SessionVisibility

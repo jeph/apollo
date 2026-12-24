@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, Protocol
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import activity, hermes_persistence
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.screen import tool_result
+from apollo_plugin.phone import tool_result as phone_result
+from apollo_plugin.screen import tool_result as screen_result
 
 if TYPE_CHECKING:
     import asyncio
@@ -500,8 +501,12 @@ def _step_result(tool_name: str, result: object) -> object:
         result = result.get("text_summary") or hermes_persistence.extract_text_content(
             result.get("content")
         )
-    if tool_name == tool_result.TOOL_NAME and isinstance(result, str):
-        return tool_result.for_step(result)
+    if not isinstance(result, str):
+        return result
+    if tool_name == screen_result.TOOL_NAME:
+        return screen_result.for_step(result)
+    if tool_name in phone_result.TOOL_NAMES:
+        return phone_result.for_step(result)
     return result
 
 

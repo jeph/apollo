@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import functools
 import importlib
 import pathlib
 from typing import TYPE_CHECKING, Any, Protocol
@@ -13,7 +14,10 @@ from apollo_plugin.chat import (
     hermes_turn_hooks,
 )
 from apollo_plugin.inbox import domain as inbox_domain
-from apollo_plugin.screen import hermes_notes, hermes_tool, tool_result
+from apollo_plugin.phone import hermes_tool as phone_tool
+from apollo_plugin.screen import hermes_notes, tool_result
+from apollo_plugin.screen import hermes_tool as screen_tool
+from apollo_plugin.shared import hermes_tool
 
 if TYPE_CHECKING:
     import argparse
@@ -212,6 +216,7 @@ def register_hermes_surfaces(
 
     _register_turn_hooks(ctx, surfaces.turn_hook_bridge)
     _register_screen_tool(ctx)
+    _register_phone_tools(ctx)
     _register_screen_notes(ctx)
 
 
@@ -242,16 +247,33 @@ def _register_turn_hooks(
 
 
 def _register_screen_tool(ctx: HermesPluginContext) -> None:
-    tool = hermes_tool.LookAtScreenTool(hermes_tool.hermes_runtime())
+    tool = screen_tool.LookAtScreenTool(screen_tool.hermes_runtime())
     ctx.register_platform_handler(plugin_config.PLUGIN_NAME, tool.attach)
     ctx.register_tool(
         name=tool_result.TOOL_NAME,
         toolset=hermes_tool.TOOLSET,
-        schema=hermes_tool.SCHEMA,
+        schema=screen_tool.SCHEMA,
         handler=tool.handle,
         emoji="📱",
         default_platforms=(plugin_config.PLUGIN_NAME,),
     )
+
+
+def _register_phone_tools(ctx: HermesPluginContext) -> None:
+    turn = hermes_tool.hermes_turn(hermes_turn_hooks.read_hermes_session_env)
+    tools = phone_tool.PhoneControlTools(turn)
+    ctx.register_platform_handler(plugin_config.PLUGIN_NAME, tools.attach)
+    for definition in phone_tool.DEFINITIONS:
+        # Hermes freezes a running chat's tool list, so a check_fn that waits for a
+        # phone to offer control would hide these from the chat that needs them.
+        ctx.register_tool(
+            name=definition.name,
+            toolset=hermes_tool.TOOLSET,
+            schema=definition.schema,
+            handler=functools.partial(tools.handle, definition.arguments),
+            emoji="📱",
+            default_platforms=(plugin_config.PLUGIN_NAME,),
+        )
 
 
 def _register_screen_notes(ctx: HermesPluginContext) -> None:

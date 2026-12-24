@@ -46,6 +46,8 @@ from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
 from apollo_plugin.pairing import qr_adapter
+from apollo_plugin.phone import rpc_adapter as phone_rpc
+from apollo_plugin.phone import service as phone_service
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 from apollo_plugin.prompts import rpc_adapter as prompts_rpc_adapter
@@ -59,6 +61,7 @@ from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import jsonrpc_adapter, session_handler, upload_buffer
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import rpc_adapter as screen_rpc
+from apollo_plugin.shared import session_requests
 from apollo_plugin.status import domain as status_domain
 from apollo_plugin.storage import sqlalchemy_db
 
@@ -134,19 +137,27 @@ def _build_inbox(
     )
 
 
-def _build_attachments(
+def _build_screen_access(
     engine: sqlalchemy.Engine, event_hub: event_broadcaster.SessionEventHub
-) -> tuple[media.Store, screen_domain.ScreenService]:
+) -> tuple[media.Store, screen_domain.ScreenService, phone_service.PhoneControlService]:
     attachments = attachment_store.SqlAlchemyAttachmentStore(
         engine, id_factory=lambda: uuid.uuid4().hex
     )
+    queue = session_requests.RequestQueue()
     screens = screen_domain.ScreenService(
         requester=screen_rpc.HubScreenRequester(event_hub),
+        queue=queue,
         attachments=attachments,
         next_id=lambda: uuid.uuid4().hex,
     )
     event_hub.set_screen_observer(screens)
-    return attachments, screens
+    phone = phone_service.PhoneControlService(
+        sender=phone_rpc.HubActionSender(event_hub),
+        queue=queue,
+        next_id=lambda: uuid.uuid4().hex,
+    )
+    event_hub.set_control_observer(phone)
+    return attachments, screens, phone
 
 
 def _build_prompts(
@@ -298,7 +309,7 @@ def _build_platform_runtime(
             on_conversation_deleted=_on_conversation_deleted,
         ),
     )
-    attachments, screens = _build_attachments(engine, event_hub)
+    attachments, screens, phone = _build_screen_access(engine, event_hub)
     upload_store = upload_buffer.UploadStore(flush_scheduler)
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
@@ -374,6 +385,7 @@ def _build_platform_runtime(
                     context.authenticated_device, registrations, pushes.acknowledge
                 ),
                 share_screen_handler=screen_rpc.ScreenRpcAdapter(screens),
+                report_phone_action_handler=phone_rpc.PhoneRpcAdapter(phone),
             )
             observer = event_hub
         rpc_service = rpc_domain.CoreRpcService(
@@ -427,6 +439,7 @@ def _build_platform_runtime(
         close_resources=_close_resources,
         suggest_emoji=conversation_service.suggest_emoji,
         screens=screens,
+        phone=phone,
     )
 
 

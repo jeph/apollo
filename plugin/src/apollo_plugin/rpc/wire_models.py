@@ -11,8 +11,10 @@ from apollo_plugin.chat import activity
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.noise import domain as noise_domain
+from apollo_plugin.phone import domain as phone_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.screen import domain as screen_domain
+from apollo_plugin.screen import jpeg as screen_jpeg
 from apollo_plugin.shared import schema
 
 PAGE_BUDGET = noise_domain.DEFAULT_MAX_MESSAGE_BYTES - 1024
@@ -112,11 +114,60 @@ class WireScreenError(enum.StrEnum):
     FAILED = "failed"
 
 
+class WirePhoneActionKind(enum.StrEnum):
+    OPEN_APP = "open_app"
+    OPEN_LINK = "open_link"
+    TAP = "tap"
+    TYPE = "type"
+    SCROLL = "scroll"
+    SWIPE = "swipe"
+    PRESS_KEY = "press_key"
+    PERFORM = "perform"
+
+
+class WireTapGesture(enum.StrEnum):
+    TAP = "tap"
+    DOUBLE_TAP = "double_tap"
+    LONG_PRESS = "long_press"
+
+
+class WireScrollDirection(enum.StrEnum):
+    UP = "up"
+    DOWN = "down"
+    LEFT = "left"
+    RIGHT = "right"
+
+
+class WirePhoneKey(enum.StrEnum):
+    BACK = "back"
+    HOME = "home"
+    RECENTS = "recents"
+    ENTER = "enter"
+    NOTIFICATIONS = "notifications"
+    QUICK_SETTINGS = "quick_settings"
+
+
+class WirePhoneError(enum.StrEnum):
+    CLOSED = "closed"
+    STOPPED = "stopped"
+    OFF = "off"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+    FORBIDDEN = "forbidden"
+    STALE = "stale"
+    NOT_FOUND = "not_found"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"
+
+
 class VisibilityParams(ApolloWireModel):
     conversation_id: str | None
     previews: list[str]
     screen_conversation_id: str | None = pydantic.Field(
         default=None, exclude_if=lambda value: value is None
+    )
+    can_control_phone: bool = pydantic.Field(
+        default=False, exclude_if=lambda value: not value
     )
 
     def to_domain(self) -> rpc_domain.SessionVisibility:
@@ -130,7 +181,10 @@ class VisibilityParams(ApolloWireModel):
         except chat_domain.InvalidChatParamsError as exc:
             raise rpc_domain.InvalidParamsError(exc.details) from exc
         return rpc_domain.SessionVisibility(
-            self.conversation_id, previews, self.screen_conversation_id
+            conversation_id=self.conversation_id,
+            previews=previews,
+            screen_conversation_id=self.screen_conversation_id,
+            can_control_phone=self.can_control_phone,
         )
 
 
@@ -299,6 +353,9 @@ class SendParams(ApolloWireModel):
     )
     attachments: _OmitEmptyList[UploadWire] = pydantic.Field(max_length=media.MAX_COUNT)
     can_show_screen: bool = pydantic.Field(
+        default=False, exclude_if=lambda value: not value
+    )
+    can_control_phone: bool = pydantic.Field(
         default=False, exclude_if=lambda value: not value
     )
 
@@ -506,9 +563,17 @@ class CommandsResult(ApolloWireModel):
     commands: list[SlashCommandWire] = pydantic.Field(default_factory=list)
 
 
+_Elements: TypeAlias = Annotated[
+    str,
+    pydantic.Field(max_length=screen_domain.MAX_ELEMENTS_LENGTH),
+]
+
+
 class ScreenRequestEventParams(ApolloWireModel):
     request_id: str
     conversation_id: str
+    picture: bool = pydantic.Field(default=True, exclude_if=lambda value: value)
+    elements: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
 
 
 class ShareScreenParams(ApolloWireModel):
@@ -524,12 +589,93 @@ class ShareScreenParams(ApolloWireModel):
         repr=False,
         exclude_if=lambda value: value is None,
     )
+    elements: _Elements | None = pydantic.Field(
+        default=None, repr=False, exclude_if=lambda value: value is None
+    )
     error: WireScreenError | None = pydantic.Field(
         default=None, strict=False, exclude_if=lambda value: value is None
     )
 
 
 class ShareScreenResult(ApolloWireModel):
+    accepted: bool
+
+
+class PhoneActionWire(ApolloWireModel):
+    kind: WirePhoneActionKind
+    app: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    link: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    element: int | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    x: int | None = pydantic.Field(default=None, exclude_if=lambda value: value is None)
+    y: int | None = pydantic.Field(default=None, exclude_if=lambda value: value is None)
+    gesture: WireTapGesture | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    text: str | None = pydantic.Field(
+        default=None, repr=False, exclude_if=lambda value: value is None
+    )
+    replace: bool | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    submit: bool | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    direction: WireScrollDirection | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    to_x: int | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    to_y: int | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    hold: bool | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    key: WirePhoneKey | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    name: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    value: str | None = pydantic.Field(
+        default=None, repr=False, exclude_if=lambda value: value is None
+    )
+
+
+class PhoneActionEventParams(ApolloWireModel):
+    request_id: str
+    conversation_id: str
+    action: PhoneActionWire
+
+
+class ReportPhoneActionParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
+    request_id: str
+    app: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    target: str | None = pydantic.Field(
+        default=None, max_length=200, exclude_if=lambda value: value is None
+    )
+    elements: _Elements | None = pydantic.Field(
+        default=None, repr=False, exclude_if=lambda value: value is None
+    )
+    error: WirePhoneError | None = pydantic.Field(
+        default=None, strict=False, exclude_if=lambda value: value is None
+    )
+    detail: str | None = pydantic.Field(
+        default=None, max_length=500, exclude_if=lambda value: value is None
+    )
+
+
+class ReportPhoneActionResult(ApolloWireModel):
     accepted: bool
 
 
@@ -894,6 +1040,7 @@ def send_params_to_domain(
             for item, payload in zip(params.attachments, data, strict=True)
         ),
         can_show_screen=params.can_show_screen,
+        can_control_phone=params.can_control_phone,
     )
 
 
@@ -1187,19 +1334,99 @@ def share_screen_params_to_domain(
     params: ShareScreenParams,
 ) -> rpc_domain.ShareScreenRequest:
     answer: screen_domain.Answer
-    match params.image_base64, params.error:
-        case str(encoded), None:
-            jpeg = _decode_base64(encoded, screen_domain.MAX_JPEG_BYTES)
-            if not screen_domain.is_jpeg(jpeg):
-                msg = "image must be a JPEG"
-                raise rpc_domain.InvalidParamsError(msg)
-            answer = screen_domain.Capture(params.app, jpeg)
-        case None, WireScreenError(value=reason):
+    match params.image_base64, params.elements, params.error:
+        case None, None, WireScreenError(value=reason):
             answer = screen_domain.Failure(screen_domain.FailureReason(reason))
-        case _:
-            msg = "exactly one of image_base64 and error is required"
+        case (None, None, None) | (_, _, WireScreenError()):
+            msg = "either error alone or image_base64 and/or elements is required"
             raise rpc_domain.InvalidParamsError(msg)
+        case encoded, elements, None:
+            jpeg = _decode_jpeg(encoded) if encoded is not None else None
+            answer = screen_domain.Capture(params.app, jpeg, elements)
     return rpc_domain.ShareScreenRequest(params.request_id, answer)
+
+
+def _decode_jpeg(encoded: str) -> bytes:
+    jpeg = _decode_base64(encoded, screen_domain.MAX_JPEG_BYTES)
+    if not screen_jpeg.is_jpeg(jpeg):
+        msg = "image must be a JPEG"
+        raise rpc_domain.InvalidParamsError(msg)
+    return jpeg
+
+
+def phone_action_from_domain(action: phone_domain.Action) -> PhoneActionWire:
+    match action:
+        case phone_domain.OpenApp():
+            wire = PhoneActionWire(kind=WirePhoneActionKind.OPEN_APP, app=action.app)
+        case phone_domain.OpenLink():
+            wire = PhoneActionWire(kind=WirePhoneActionKind.OPEN_LINK, link=action.link)
+        case phone_domain.TapElement():
+            wire = PhoneActionWire(
+                kind=WirePhoneActionKind.TAP,
+                element=action.element,
+                gesture=WireTapGesture(action.gesture.value),
+            )
+        case phone_domain.TapPoint():
+            wire = PhoneActionWire(
+                kind=WirePhoneActionKind.TAP,
+                x=action.point.x,
+                y=action.point.y,
+                gesture=WireTapGesture(action.gesture.value),
+            )
+        case phone_domain.TypeText():
+            wire = PhoneActionWire(
+                kind=WirePhoneActionKind.TYPE,
+                text=action.text,
+                element=action.element,
+                replace=action.replace,
+                submit=action.submit,
+            )
+        case phone_domain.Scroll():
+            wire = PhoneActionWire(
+                kind=WirePhoneActionKind.SCROLL,
+                direction=WireScrollDirection(action.direction.value),
+                element=action.element,
+            )
+        case phone_domain.Swipe():
+            wire = PhoneActionWire(
+                kind=WirePhoneActionKind.SWIPE,
+                x=action.start.x,
+                y=action.start.y,
+                to_x=action.end.x,
+                to_y=action.end.y,
+                hold=action.hold,
+            )
+        case phone_domain.PressKey():
+            wire = PhoneActionWire(
+                kind=WirePhoneActionKind.PRESS_KEY, key=WirePhoneKey(action.key.value)
+            )
+        case phone_domain.Perform():
+            wire = PhoneActionWire(
+                kind=WirePhoneActionKind.PERFORM,
+                element=action.element,
+                name=action.name,
+                value=action.value,
+            )
+    return wire
+
+
+def report_phone_action_params_to_domain(
+    params: ReportPhoneActionParams,
+) -> rpc_domain.ReportPhoneActionRequest:
+    return rpc_domain.ReportPhoneActionRequest(
+        request_id=params.request_id,
+        report=phone_domain.Report(
+            app=params.app,
+            target=params.target,
+            elements=params.elements,
+            error=(
+                phone_domain.PhoneError(params.error.value)
+                if params.error is not None
+                else None
+            ),
+            detail=params.detail,
+        ),
+    )
 
 
 def rename_params_to_domain(params: RenameParams) -> rpc_domain.RenameRequest:

@@ -45,6 +45,7 @@ from apollo_plugin.rpc import (
 )
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import rpc_adapter as screen_rpc
+from apollo_plugin.shared import session_requests
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
@@ -301,6 +302,7 @@ def _build_rpc_harness(
     )
     screens = screen_domain.ScreenService(
         requester=screen_rpc.HubScreenRequester(hub),
+        queue=session_requests.RequestQueue(),
         attachments=files,
         next_id=lambda: "look",
     )
@@ -843,6 +845,44 @@ class TestScreenOverNoise:
                 assert (await _recv_json(phone[0]))["result"]["deleted"] is True
                 missing = await _request(phone[0], "get_attachment", download)
                 assert missing["error"]["data"]["reason"] == "not_found"
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+
+    @pytest.mark.parametrize(
+        ("offer", "passed_on"),
+        [
+            ({"can_show_screen": True, "can_control_phone": True}, (True, True)),
+            ({"can_show_screen": True}, (True, False)),
+            ({}, (False, False)),
+        ],
+        ids=["screen and control", "screen only", "neither"],
+    )
+    def test_should_pass_on_what_the_phone_offers_with_a_message(
+        self,
+        tmp_path: pathlib.Path,
+        offer: dict[str, bool],
+        passed_on: tuple[bool, bool],
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            try:
+                await _request(
+                    phone[0],
+                    "send",
+                    {
+                        "conversation_id": "trip",
+                        "client_message_id": "message-1",
+                        "text": "Öffne die Karte 🗺",
+                        **offer,
+                    },
+                )
+                [message] = harness.dispatcher.messages
+                assert (message.can_show_screen, message.can_control_phone) == passed_on
             finally:
                 await _close_sessions(harness, [phone])
 

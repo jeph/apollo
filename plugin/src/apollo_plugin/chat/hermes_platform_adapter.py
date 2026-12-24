@@ -24,7 +24,10 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
 
     from apollo_plugin.chat import hermes_turn_hooks
+    from apollo_plugin.phone import domain as phone_domain
+    from apollo_plugin.phone import service as phone_service
     from apollo_plugin.screen import domain as screen_domain
+    from apollo_plugin.shared import session_requests
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,6 +120,7 @@ class PlatformAdapterRuntime:
     close_resources: Callable[[], None] | None = None
     suggest_emoji: Callable[[str, str], None] | None = None
     screens: screen_domain.ScreenService | None = None
+    phone: phone_service.PhoneControlService | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -257,16 +261,28 @@ class _ApolloAdapterCore:
         return True
 
     def look_at_screen(
-        self, conversation_id: str
+        self, conversation_id: str, *, picture: bool
     ) -> concurrent.futures.Future[screen_domain.Look] | None:
         if self._loop is None or self._runtime.screens is None:
             return None
         return asyncio.run_coroutine_threadsafe(
-            self._runtime.screens.look(conversation_id), self._loop
+            self._runtime.screens.look(conversation_id, picture=picture), self._loop
         )
 
-    def can_show_screen(self, client_message_id: str) -> bool | None:
-        return self._screen_offers.can_show_screen(client_message_id)
+    def control_phone(
+        self,
+        conversation_id: str,
+        action: phone_domain.Action,
+        permit: session_requests.SendPermit,
+    ) -> concurrent.futures.Future[phone_domain.Report] | None:
+        if self._loop is None or self._runtime.phone is None:
+            return None
+        return asyncio.run_coroutine_threadsafe(
+            self._runtime.phone.act(conversation_id, action, permit), self._loop
+        )
+
+    def screen_access(self, client_message_id: str) -> screen_notes.Access | None:
+        return self._screen_offers.screen_access(client_message_id)
 
     async def disconnect(self) -> None:
         self._loop = None
@@ -295,7 +311,11 @@ class _ApolloAdapterCore:
             raise chat_domain.GatewayUnavailableError
 
         self._screen_offers.remember(
-            message.client_message_id, can_show_screen=message.can_show_screen
+            message.client_message_id,
+            screen_notes.offered(
+                can_show_screen=message.can_show_screen,
+                can_control_phone=message.can_control_phone,
+            ),
         )
         source = host.build_inbound_source(
             message.conversation_id, message.client_message_id, message.sender
@@ -974,12 +994,20 @@ class _ApolloAdapterMixin:
         return self._apollo_core.turn_hook_bridge
 
     def look_at_screen(
-        self, conversation_id: str
+        self, conversation_id: str, *, picture: bool
     ) -> concurrent.futures.Future[screen_domain.Look] | None:
-        return self._apollo_core.look_at_screen(conversation_id)
+        return self._apollo_core.look_at_screen(conversation_id, picture=picture)
 
-    def can_show_screen(self, client_message_id: str) -> bool | None:
-        return self._apollo_core.can_show_screen(client_message_id)
+    def control_phone(
+        self,
+        conversation_id: str,
+        action: phone_domain.Action,
+        permit: session_requests.SendPermit,
+    ) -> concurrent.futures.Future[phone_domain.Report] | None:
+        return self._apollo_core.control_phone(conversation_id, action, permit)
+
+    def screen_access(self, client_message_id: str) -> screen_notes.Access | None:
+        return self._apollo_core.screen_access(client_message_id)
 
     def is_ready_for_dispatch(self) -> bool:
         return bool(self._running and self._message_handler is not None)

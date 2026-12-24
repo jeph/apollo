@@ -1480,6 +1480,229 @@
       "title": "PendingMessageParams",
       "type": "object"
     },
+    "PhoneActionEventParams": {
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/PhoneActionWire"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "conversation_id",
+        "action"
+      ],
+      "title": "PhoneActionEventParams",
+      "type": "object"
+    },
+    "PhoneActionWire": {
+      "properties": {
+        "app": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App"
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireScrollDirection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "element": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Element"
+        },
+        "gesture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireTapGesture"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "hold": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hold"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WirePhoneKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "$ref": "#/$defs/WirePhoneActionKind"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Link"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replace"
+        },
+        "submit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Submit"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "to_x": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To X"
+        },
+        "to_y": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Y"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Y"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "PhoneActionWire",
+      "type": "object"
+    },
     "PromptChoiceWire": {
       "properties": {
         "label": {
@@ -1780,6 +2003,95 @@
       "title": "RenameResult",
       "type": "object"
     },
+    "ReportPhoneActionParams": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "elements": {
+          "anyOf": [
+            {
+              "maxLength": 24000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Elements"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WirePhoneError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "title": "ReportPhoneActionParams",
+      "type": "object"
+    },
+    "ReportPhoneActionResult": {
+      "properties": {
+        "accepted": {
+          "title": "Accepted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "accepted"
+      ],
+      "title": "ReportPhoneActionResult",
+      "type": "object"
+    },
     "RespondParams": {
       "properties": {
         "cancel": {
@@ -1942,6 +2254,16 @@
           "title": "Conversation Id",
           "type": "string"
         },
+        "elements": {
+          "default": false,
+          "title": "Elements",
+          "type": "boolean"
+        },
+        "picture": {
+          "default": true,
+          "title": "Picture",
+          "type": "boolean"
+        },
         "request_id": {
           "title": "Request Id",
           "type": "string"
@@ -2013,6 +2335,11 @@
           "minItems": 1,
           "title": "Attachments",
           "type": "array"
+        },
+        "can_control_phone": {
+          "default": false,
+          "title": "Can Control Phone",
+          "type": "boolean"
         },
         "can_show_screen": {
           "default": false,
@@ -2104,6 +2431,19 @@
           ],
           "default": null,
           "title": "App"
+        },
+        "elements": {
+          "anyOf": [
+            {
+              "maxLength": 24000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Elements"
         },
         "error": {
           "anyOf": [
@@ -2800,6 +3140,11 @@
     },
     "VisibilityParams": {
       "properties": {
+        "can_control_phone": {
+          "default": false,
+          "title": "Can Control Phone",
+          "type": "boolean"
+        },
         "conversation_id": {
           "anyOf": [
             {
@@ -2860,6 +3205,48 @@
       "title": "WireMessageRole",
       "type": "string"
     },
+    "WirePhoneActionKind": {
+      "enum": [
+        "open_app",
+        "open_link",
+        "tap",
+        "type",
+        "scroll",
+        "swipe",
+        "press_key",
+        "perform"
+      ],
+      "title": "WirePhoneActionKind",
+      "type": "string"
+    },
+    "WirePhoneError": {
+      "enum": [
+        "closed",
+        "stopped",
+        "off",
+        "declined",
+        "expired",
+        "forbidden",
+        "stale",
+        "not_found",
+        "failed",
+        "interrupted"
+      ],
+      "title": "WirePhoneError",
+      "type": "string"
+    },
+    "WirePhoneKey": {
+      "enum": [
+        "back",
+        "home",
+        "recents",
+        "enter",
+        "notifications",
+        "quick_settings"
+      ],
+      "title": "WirePhoneKey",
+      "type": "string"
+    },
     "WirePromptActionStyle": {
       "enum": [
         "primary",
@@ -2900,6 +3287,16 @@
       "title": "WireScreenError",
       "type": "string"
     },
+    "WireScrollDirection": {
+      "enum": [
+        "up",
+        "down",
+        "left",
+        "right"
+      ],
+      "title": "WireScrollDirection",
+      "type": "string"
+    },
     "WireStepKind": {
       "enum": [
         "thought",
@@ -2915,6 +3312,15 @@
         "failed"
       ],
       "title": "WireStepStatus",
+      "type": "string"
+    },
+    "WireTapGesture": {
+      "enum": [
+        "tap",
+        "double_tap",
+        "long_press"
+      ],
+      "title": "WireTapGesture",
       "type": "string"
     },
     "WireTitleSource": {
@@ -3025,6 +3431,9 @@
     "pending_message_event_params": {
       "$ref": "#/$defs/PendingMessageParams"
     },
+    "phone_action_event_params": {
+      "$ref": "#/$defs/PhoneActionEventParams"
+    },
     "prompt_closed_event_params": {
       "$ref": "#/$defs/PromptClosedEventParams"
     },
@@ -3048,6 +3457,12 @@
     },
     "rename_result": {
       "$ref": "#/$defs/RenameResult"
+    },
+    "report_phone_action_params": {
+      "$ref": "#/$defs/ReportPhoneActionParams"
+    },
+    "report_phone_action_result": {
+      "$ref": "#/$defs/ReportPhoneActionResult"
     },
     "respond_params": {
       "$ref": "#/$defs/RespondParams"
@@ -3165,6 +3580,8 @@
     "commands_result",
     "share_screen_params",
     "share_screen_result",
+    "report_phone_action_params",
+    "report_phone_action_result",
     "visibility_params",
     "visibility_result",
     "turn_event_params",
@@ -3179,7 +3596,8 @@
     "inbox_event_params",
     "prompt_event_params",
     "prompt_closed_event_params",
-    "screen_request_event_params"
+    "screen_request_event_params",
+    "phone_action_event_params"
   ],
   "title": "ApolloWireSchema",
   "type": "object",
@@ -3201,6 +3619,7 @@
       "inbox": "InboxCardWire",
       "message": "MessageEventParams",
       "pending_message": "PendingMessageParams",
+      "phone_action": "PhoneActionEventParams",
       "prompt": "PromptEventParams",
       "prompt_closed": "PromptClosedEventParams",
       "screen_request": "ScreenRequestEventParams",
@@ -3264,6 +3683,10 @@
       "rename": {
         "params": "RenameParams",
         "result": "RenameResult"
+      },
+      "report_phone_action": {
+        "params": "ReportPhoneActionParams",
+        "result": "ReportPhoneActionResult"
       },
       "respond": {
         "params": "RespondParams",

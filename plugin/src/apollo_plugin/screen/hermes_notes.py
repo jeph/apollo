@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 
 class NoteHost(Protocol):
-    def can_show_screen(self, client_message_id: str) -> bool | None: ...
+    def screen_access(self, client_message_id: str) -> notes.Access | None: ...
 
 
 class ScreenNotes:
@@ -29,14 +29,11 @@ class ScreenNotes:
         message_id = self._session_env("HERMES_SESSION_MESSAGE_ID")
         if message_id is None:
             return None
-        can_show_screen = self._host.can_show_screen(message_id)
+        access = self._host.screen_access(message_id)
         rows = payload.get("conversation_history")
-        if can_show_screen is None or not isinstance(rows, list):
+        if access is None or not isinstance(rows, list):
             return None
-        note = notes.next_note(
-            (_sent_text(row) for row in reversed(rows)),
-            can_show_screen=can_show_screen,
-        )
+        note = notes.next_note((_sent_text(row) for row in reversed(rows)), access)
         return None if note is None else {"context": note}
 
 

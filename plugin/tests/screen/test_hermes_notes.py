@@ -9,29 +9,40 @@ from apollo_plugin.screen import hermes_notes, notes
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-_FROM_ASSISTANT = {"role": "user", "content": "What is this?"}
-_NOW_AVAILABLE = {
-    "role": "user",
-    "content": "What is this?",
-    "api_content": f"What is this?\n\n{notes.AVAILABLE}",
-}
-_LEFT = {
-    "role": "user",
-    "content": "Thanks",
-    "api_content": f"Thanks\n\n{notes.UNAVAILABLE}",
-}
+_SCREEN_NOTE = (
+    "[Apollo: The user is now asking from the phone assistant, so look_at_screen is "
+    "available. If seeing their screen would help, call it first, before other work, "
+    "because they may switch apps or close the assistant at any time. It can still "
+    "fail.]"
+)
+_LEFT_NOTE = (
+    "[Apollo: The user has left the phone assistant, so look_at_screen is not expected "
+    "to work anymore.]"
+)
+_CONTROL_NOTE = notes.CONTROL_AVAILABLE
+_CONTROL_OFF_NOTE = notes.CONTROL_OFF
+_CONTROL_LEFT_NOTE = notes.CONTROL_LEFT
+_PLAIN = {"role": "user", "content": "What is this?"}
 _REPLY = {"role": "assistant", "content": "A tram."}
+
+
+def _noted(note: str) -> dict[str, object]:
+    return {
+        "role": "user",
+        "content": "What is this?",
+        "api_content": f"What is this?\n\n{note}",
+    }
 
 
 def _note(
     history: list[object],
+    access: notes.Access,
     *,
-    can_show_screen: bool,
     platform: str = "apollo",
     session: Mapping[str, str] | None = None,
 ) -> dict[str, str] | None:
     offers = notes.ScreenOffers()
-    offers.remember("message-1", can_show_screen=can_show_screen)
+    offers.remember("message-1", access)
     if session is None:
         session = {"HERMES_SESSION_MESSAGE_ID": "message-1"}
     screen_notes = hermes_notes.ScreenNotes(session.get)
@@ -43,36 +54,95 @@ def _note(
 
 class TestScreenNotes:
     @pytest.mark.parametrize(
-        "history",
+        ("history", "access", "note"),
         [
-            pytest.param([_FROM_ASSISTANT], id="new chat"),
-            pytest.param([_NOW_AVAILABLE, _REPLY, _LEFT], id="back after leaving"),
+            pytest.param(
+                [_PLAIN], notes.Access.SCREEN, _SCREEN_NOTE, id="nothing to screen"
+            ),
+            pytest.param(
+                [_PLAIN], notes.Access.CONTROL, _CONTROL_NOTE, id="nothing to control"
+            ),
+            pytest.param(
+                [_noted(_SCREEN_NOTE), _REPLY, _PLAIN],
+                notes.Access.NONE,
+                _LEFT_NOTE,
+                id="screen to nothing",
+            ),
+            pytest.param(
+                [_noted(_SCREEN_NOTE), _REPLY],
+                notes.Access.CONTROL,
+                _CONTROL_NOTE,
+                id="screen to control",
+            ),
+            pytest.param(
+                [_noted(_CONTROL_NOTE), _REPLY],
+                notes.Access.SCREEN,
+                _CONTROL_OFF_NOTE,
+                id="control to screen",
+            ),
+            pytest.param(
+                [_noted(_CONTROL_NOTE), _REPLY, _PLAIN],
+                notes.Access.NONE,
+                _CONTROL_LEFT_NOTE,
+                id="control to nothing",
+            ),
+            pytest.param(
+                [_noted(_CONTROL_NOTE), _noted(_CONTROL_LEFT_NOTE)],
+                notes.Access.CONTROL,
+                _CONTROL_NOTE,
+                id="back with control",
+            ),
+            pytest.param(
+                [_noted(_CONTROL_NOTE), _noted(_CONTROL_LEFT_NOTE)],
+                notes.Access.SCREEN,
+                _SCREEN_NOTE,
+                id="back without control",
+            ),
         ],
     )
-    def test_should_announce_the_tool_when_the_user_starts_asking_from_the_assistant(
-        self, history: list[object]
+    def test_should_tell_hermes_when_the_access_changes(
+        self, history: list[object], access: notes.Access, note: str
     ) -> None:
-        assert _note(history, can_show_screen=True) == {"context": notes.AVAILABLE}
-
-    def test_should_say_the_user_left_on_their_first_message_from_elsewhere(
-        self,
-    ) -> None:
-        history: list[object] = [_NOW_AVAILABLE, _REPLY, _FROM_ASSISTANT]
-
-        assert _note(history, can_show_screen=False) == {"context": notes.UNAVAILABLE}
+        assert _note(history, access) == {"context": note}
 
     @pytest.mark.parametrize(
-        ("history", "can_show_screen"),
+        ("history", "access"),
         [
-            pytest.param([_FROM_ASSISTANT], False, id="never in the assistant"),
-            pytest.param([_NOW_AVAILABLE, _REPLY], True, id="still in the assistant"),
-            pytest.param([_NOW_AVAILABLE, _LEFT, _REPLY], False, id="still elsewhere"),
+            pytest.param([_PLAIN], notes.Access.NONE, id="never in the assistant"),
+            pytest.param(
+                [_noted(_SCREEN_NOTE), _REPLY], notes.Access.SCREEN, id="still screen"
+            ),
+            pytest.param(
+                [_noted(_CONTROL_NOTE), _REPLY, _PLAIN],
+                notes.Access.CONTROL,
+                id="still control",
+            ),
+            pytest.param(
+                [_noted(_CONTROL_NOTE), _noted(_CONTROL_OFF_NOTE), _REPLY],
+                notes.Access.SCREEN,
+                id="control still off",
+            ),
+            pytest.param(
+                [_noted(_SCREEN_NOTE), _noted(_LEFT_NOTE), _REPLY],
+                notes.Access.NONE,
+                id="still elsewhere",
+            ),
+            pytest.param(
+                [_noted(_CONTROL_NOTE), _noted(_CONTROL_LEFT_NOTE), _REPLY],
+                notes.Access.NONE,
+                id="still elsewhere after control",
+            ),
         ],
     )
     def test_should_stay_silent_while_nothing_changes(
-        self, history: list[object], *, can_show_screen: bool
+        self, history: list[object], access: notes.Access
     ) -> None:
-        assert _note(history, can_show_screen=can_show_screen) is None
+        assert _note(history, access) is None
+
+    def test_should_go_by_the_last_note_in_a_message(self) -> None:
+        merged = _noted(f"{_CONTROL_NOTE}\n\nThanks\n\n{_CONTROL_OFF_NOTE}")
+
+        assert _note([merged], notes.Access.SCREEN) is None
 
     def test_should_find_the_note_in_a_message_with_a_picture(self) -> None:
         with_picture = {
@@ -80,16 +150,29 @@ class TestScreenNotes:
             "content": [
                 {"type": "text", "text": "What is this?"},
                 {"type": "image_url", "image_url": {"url": "data:image/png;base64,"}},
-                {"type": "text", "text": notes.AVAILABLE},
+                {"type": "text", "text": _SCREEN_NOTE},
             ],
         }
 
-        assert _note([with_picture, _REPLY], can_show_screen=True) is None
+        assert _note([with_picture, _REPLY], notes.Access.SCREEN) is None
 
     def test_should_ignore_a_note_that_hermes_only_quotes(self) -> None:
-        quoted = {"role": "assistant", "content": notes.AVAILABLE}
+        quoted = {"role": "assistant", "content": _CONTROL_NOTE}
 
-        assert _note([quoted], can_show_screen=False) is None
+        assert _note([quoted], notes.Access.NONE) is None
+
+    def test_should_name_every_phone_tool_when_control_starts(self) -> None:
+        for name in (
+            "look_at_screen",
+            "phone_open_app",
+            "phone_tap",
+            "phone_type",
+            "phone_scroll",
+            "phone_swipe",
+            "phone_press_key",
+            "phone_perform_action",
+        ):
+            assert name in _CONTROL_NOTE
 
     @pytest.mark.parametrize(
         ("platform", "session"),
@@ -106,7 +189,7 @@ class TestScreenNotes:
     def test_should_stay_silent_when_the_source_is_unknown(
         self, platform: str, session: dict[str, str] | None
     ) -> None:
-        note = _note([], can_show_screen=True, platform=platform, session=session)
+        note = _note([], notes.Access.CONTROL, platform=platform, session=session)
 
         assert note is None
 
@@ -116,7 +199,7 @@ class TestScreenOffers:
         offers = notes.ScreenOffers()
 
         for number in range(300):
-            offers.remember(f"message-{number}", can_show_screen=True)
+            offers.remember(f"message-{number}", notes.Access.CONTROL)
 
-        assert offers.can_show_screen("message-0") is None
-        assert offers.can_show_screen("message-299") is True
+        assert offers.screen_access("message-0") is None
+        assert offers.screen_access("message-299") is notes.Access.CONTROL

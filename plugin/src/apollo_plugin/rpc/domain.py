@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
     from apollo_plugin.chat import attachments as media
     from apollo_plugin.chat import search
+    from apollo_plugin.phone import domain as phone_domain
     from apollo_plugin.screen import domain as screen_domain
 
 PROTOCOL_VERSION = 3
@@ -38,6 +39,7 @@ METHOD_SEARCH = "search"
 METHOD_RESPOND = "respond"
 METHOD_COMMANDS = "commands"
 METHOD_SHARE_SCREEN = "share_screen"
+METHOD_REPORT_PHONE_ACTION = "report_phone_action"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
@@ -52,6 +54,7 @@ EVENT_INBOX = "inbox"
 EVENT_PROMPT = "prompt"
 EVENT_PROMPT_CLOSED = "prompt_closed"
 EVENT_SCREEN_REQUEST = "screen_request"
+EVENT_PHONE_ACTION = "phone_action"
 
 
 class ConversationTitleSource(enum.StrEnum):
@@ -169,6 +172,7 @@ class SendRequest:
     inbox_card_id: int | None = None
     attachments: tuple[media.Upload, ...] = ()
     can_show_screen: bool = False
+    can_control_phone: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -442,6 +446,17 @@ class ShareScreenResponse:
 
 
 @dataclasses.dataclass(frozen=True)
+class ReportPhoneActionRequest:
+    request_id: str
+    report: phone_domain.Report
+
+
+@dataclasses.dataclass(frozen=True)
+class ReportPhoneActionResponse:
+    accepted: bool
+
+
+@dataclasses.dataclass(frozen=True)
 class RenameRequest:
     conversation_id: str
     title: str
@@ -706,14 +721,25 @@ class ShareScreenHandler(Protocol):
     ) -> ShareScreenResponse: ...
 
 
+class ReportPhoneActionHandler(Protocol):
+    async def handle_report_phone_action(
+        self, session: EventSender, request: ReportPhoneActionRequest
+    ) -> ReportPhoneActionResponse: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class SessionVisibility:
     conversation_id: str | None = None
     previews: frozenset[str] = frozenset()
     screen_conversation_id: str | None = None
+    can_control_phone: bool = False
+
+    @property
+    def controlled_conversation_id(self) -> str | None:
+        return self.screen_conversation_id if self.can_control_phone else None
 
 
-class ScreenObserver(Protocol):
+class RequestObserver(Protocol):
     def withdraw(self, session: EventSender) -> None: ...
 
     def disconnect(self, session: EventSender) -> None: ...
@@ -751,6 +777,7 @@ class RpcHandlers:
     read_conversation_handler: ReadConversationHandler | None = None
     push_handler: PushHandler | None = None
     share_screen_handler: ShareScreenHandler | None = None
+    report_phone_action_handler: ReportPhoneActionHandler | None = None
 
 
 class CoreRpcService:
@@ -778,6 +805,7 @@ class CoreRpcService:
         self._respond_handler = resolved.respond_handler
         self._commands_handler = resolved.commands_handler
         self._share_screen_handler = resolved.share_screen_handler
+        self._report_phone_action_handler = resolved.report_phone_action_handler
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if request.protocol_version != PROTOCOL_VERSION:
@@ -891,6 +919,15 @@ class CoreRpcService:
         if self._share_screen_handler is None:
             raise UnauthorizedError
         return await self._share_screen_handler.handle_share_screen(session, request)
+
+    async def handle_report_phone_action(
+        self, session: EventSender, request: ReportPhoneActionRequest
+    ) -> ReportPhoneActionResponse:
+        if self._report_phone_action_handler is None:
+            raise UnauthorizedError
+        return await self._report_phone_action_handler.handle_report_phone_action(
+            session, request
+        )
 
 
 def _normalize_device_name(raw_name: str) -> str:

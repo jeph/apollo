@@ -16,12 +16,15 @@ import apollo_plugin
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import activity, hermes_turn_hooks
 from apollo_plugin.lifecycle import domain, hermes_api
+from apollo_plugin.phone import domain as phone_domain
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.screen import domain as screen_domain
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
+
+    from apollo_plugin.shared import session_requests
 
 
 class FakeLifecycleRegistrar:
@@ -330,19 +333,29 @@ class TestRegister:
             )
         ]
 
-    def test_should_offer_the_screen_tool_only_in_apollo_chats_by_default(self) -> None:
+    def test_should_always_offer_the_phone_tools_only_in_apollo_chats_by_default(
+        self,
+    ) -> None:
         ctx = FakeHermesContext()
 
         apollo_plugin.register(ctx)
 
-        [tool] = ctx.registered_tools
-        assert (tool["name"], tool["toolset"], tool["default_platforms"]) == (
-            "look_at_screen",
-            "apollo",
-            ("apollo",),
-        )
+        assert [
+            (tool["name"], tool["toolset"], tool["default_platforms"])
+            for tool in ctx.registered_tools
+            if "check_fn" not in tool
+        ] == [
+            ("look_at_screen", "apollo", ("apollo",)),
+            ("phone_open_app", "apollo", ("apollo",)),
+            ("phone_tap", "apollo", ("apollo",)),
+            ("phone_type", "apollo", ("apollo",)),
+            ("phone_scroll", "apollo", ("apollo",)),
+            ("phone_swipe", "apollo", ("apollo",)),
+            ("phone_press_key", "apollo", ("apollo",)),
+            ("phone_perform_action", "apollo", ("apollo",)),
+        ]
 
-    def test_should_look_through_the_connected_adapter_after_a_reload(
+    def test_should_use_the_phone_of_the_connected_adapter_after_a_reload(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("HERMES_SESSION_PLATFORM", "apollo")
@@ -359,25 +372,43 @@ class TestRegister:
         looked_at: list[str] = []
 
         def look_at_screen(
-            conversation_id: str,
+            conversation_id: str, *, picture: bool
         ) -> concurrent.futures.Future[screen_domain.Look]:
+            assert picture
             looked_at.append(conversation_id)
             look = concurrent.futures.Future[screen_domain.Look]()
             look.set_result(screen_domain.Failure(screen_domain.FailureReason.BLOCKED))
             return look
 
+        actions: list[tuple[str, phone_domain.Action]] = []
+
+        def control_phone(
+            conversation_id: str,
+            action: phone_domain.Action,
+            _permit: session_requests.SendPermit,
+        ) -> concurrent.futures.Future[phone_domain.Report]:
+            actions.append((conversation_id, action))
+            done = concurrent.futures.Future[phone_domain.Report]()
+            done.set_result(phone_domain.Report(app="Maps"))
+            return done
+
         connected_adapter = types.SimpleNamespace(
             turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
             look_at_screen=look_at_screen,
+            control_phone=control_phone,
         )
         reloaded = FakeHermesContext()
         apollo_plugin.register(reloaded)
 
         reloaded.wire_adapter("apollo", connected_adapter)
-        result = reloaded.registered_tools[0]["handler"]({})
+        handlers = {tool["name"]: tool["handler"] for tool in reloaded.registered_tools}
+        look = handlers["look_at_screen"]({})
+        opened = handlers["phone_open_app"]({"app": "Maps"})
 
         assert looked_at == ["trip"]
-        assert "hides its contents" in json.loads(result)["error"]
+        assert "hides its contents" in json.loads(look)["error"]
+        assert actions == [("trip", phone_domain.OpenApp("Maps"))]
+        assert json.loads(opened)["app"] == "Maps"
 
     def test_should_route_hermes_home_delivery_to_the_inbox(
         self,

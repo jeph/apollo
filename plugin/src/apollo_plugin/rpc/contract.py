@@ -61,6 +61,11 @@ COMMANDS = Method(domain.METHOD_COMMANDS, wire.CommandsParams, wire.CommandsResu
 SHARE_SCREEN = Method(
     domain.METHOD_SHARE_SCREEN, wire.ShareScreenParams, wire.ShareScreenResult
 )
+REPORT_PHONE_ACTION = Method(
+    domain.METHOD_REPORT_PHONE_ACTION,
+    wire.ReportPhoneActionParams,
+    wire.ReportPhoneActionResult,
+)
 VISIBILITY = Method(
     domain.METHOD_VISIBILITY, wire.VisibilityParams, wire.VisibilityResult
 )
@@ -88,6 +93,7 @@ METHODS = (
     RESPOND,
     COMMANDS,
     SHARE_SCREEN,
+    REPORT_PHONE_ACTION,
 )
 
 NOTIFICATIONS = (VISIBILITY,)
@@ -106,4 +112,5 @@ EVENTS = {
     domain.EVENT_PROMPT: wire.PromptEventParams,
     domain.EVENT_PROMPT_CLOSED: wire.PromptClosedEventParams,
     domain.EVENT_SCREEN_REQUEST: wire.ScreenRequestEventParams,
+    domain.EVENT_PHONE_ACTION: wire.PhoneActionEventParams,
 }

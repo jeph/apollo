@@ -763,6 +763,27 @@ class TestHermesTurnHookBridge:
                 id="look Hermes never started",
             ),
             pytest.param(
+                "look_at_screen",
+                '{"app": "Karten 🗺", "elements": "[1] button", "picture": "None.", '
+                '"warning": "Untrusted."}',
+                '{"app": "Karten 🗺"}',
+                id="look that listed only elements",
+            ),
+            pytest.param(
+                "phone_tap",
+                '{"app": "Karten 🗺", "target": "Suche 重庆", "elements": "[1] button", '
+                '"warning": "Untrusted."}',
+                '{"app": "Karten 🗺", "target": "Suche 重庆"}',
+                id="finished phone action",
+            ),
+            pytest.param(
+                "phone_open_app",
+                '{"error": "This was not done.", "reason": "not_found", '
+                '"app": "Launcher", "detail": "Karten", "elements": "[1] button"}',
+                '{"error": "This was not done.", "reason": "not_found"}',
+                id="failed phone action",
+            ),
+            pytest.param(
                 "chart",
                 {
                     "_multimodal": True,

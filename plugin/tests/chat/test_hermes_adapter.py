@@ -21,7 +21,11 @@ from apollo_plugin.chat import (
     hermes_turn_hooks,
 )
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.phone import domain as phone_domain
+from apollo_plugin.phone import service as phone_service
 from apollo_plugin.screen import domain as screen_domain
+from apollo_plugin.screen import notes as screen_notes
+from apollo_plugin.shared import session_requests
 
 if TYPE_CHECKING:
     import pathlib
@@ -308,6 +312,7 @@ def _create_test_adapter(
     *,
     relay_url: str | None = "wss://r.example",
     screens: screen_domain.ScreenService | None = None,
+    phone: phone_service.PhoneControlService | None = None,
 ) -> tuple[Any, _FakeGatewaySession, _RecordingPublisher, list[bool]]:
     fake_session = _FakeGatewaySession()
     publisher = _RecordingPublisher()
@@ -346,6 +351,7 @@ def _create_test_adapter(
             turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
             close_resources=_close,
             screens=screens,
+            phone=phone,
         )
 
     symbols = hermes_platform_adapter.HermesPlatformSymbols(
@@ -408,29 +414,58 @@ class TestHermesPlatformAdapter:
     def test_should_look_at_the_screen_from_a_tool_thread_only_while_connected(
         self,
     ) -> None:
-        picture = screen_domain.Picture("Maps", "picture-1", b"jpeg")
+        seen = screen_domain.Picture("Maps", "picture-1", b"jpeg")
 
-        async def _look(conversation_id: str) -> screen_domain.Look:
+        async def _look(conversation_id: str, *, picture: bool) -> screen_domain.Look:
             assert conversation_id == "trip"
-            return picture
+            return seen if picture else screen_domain.ElementList("Maps", "[1] map")
 
         screens: Any = types.SimpleNamespace(look=_look)
         adapter, _, _, _ = _create_test_adapter(screens=screens)
 
         async def _exercise() -> tuple[object, object, object]:
-            before = adapter.look_at_screen("trip")
+            before = adapter.look_at_screen("trip", picture=True)
             await adapter.connect()
             during = await asyncio.to_thread(
-                lambda: adapter.look_at_screen("trip").result(timeout=5)
+                lambda: adapter.look_at_screen("trip", picture=True).result(timeout=5)
             )
             await adapter.disconnect()
-            return before, during, adapter.look_at_screen("trip")
+            return before, during, adapter.look_at_screen("trip", picture=True)
 
         assert asyncio.run(_exercise()) == (
             None,
-            picture,
+            seen,
             None,
         )
+
+    def test_should_control_the_phone_from_a_tool_thread_only_while_connected(
+        self,
+    ) -> None:
+        action = phone_domain.PressKey(phone_domain.PhoneKey.HOME)
+        permit = session_requests.SendPermit()
+        report = phone_domain.Report(app="Launcher")
+
+        async def _act(
+            conversation_id: str,
+            requested: phone_domain.Action,
+            given: session_requests.SendPermit,
+        ) -> phone_domain.Report:
+            assert (conversation_id, requested, given) == ("trip", action, permit)
+            return report
+
+        phone: Any = types.SimpleNamespace(act=_act)
+        adapter, _, _, _ = _create_test_adapter(phone=phone)
+
+        async def _exercise() -> tuple[object, object, object]:
+            before = adapter.control_phone("trip", action, permit)
+            await adapter.connect()
+            during = await asyncio.to_thread(
+                lambda: adapter.control_phone("trip", action, permit).result(timeout=5)
+            )
+            await adapter.disconnect()
+            return before, during, adapter.control_phone("trip", action, permit)
+
+        assert asyncio.run(_exercise()) == (None, report, None)
 
     def test_should_opt_in_to_hermes_plugin_rewiring_when_connected(self) -> None:
         adapter, _, _, _ = _create_test_adapter()
@@ -439,14 +474,19 @@ class TestHermesPlatformAdapter:
 
         assert adapter.handlers_wired is True
 
-    def test_should_remember_which_messages_came_from_the_phone_assistant(self) -> None:
+    def test_should_remember_what_the_phone_offered_with_each_message(self) -> None:
         adapter, _, _, _ = _create_test_adapter()
 
         async def _exercise() -> None:
             await adapter.connect()
             adapter.set_message_handler(object())
             sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
-            for message_id, can_show_screen in (("phone", True), ("desktop", False)):
+            for message_id, can_show_screen, can_control_phone in (
+                ("controlled", True, True),
+                ("phone", True, False),
+                ("desktop", False, False),
+                ("control without a screen", False, True),
+            ):
                 await adapter.dispatch_message(
                     chat_domain.InboundChatMessage(
                         "conv-1",
@@ -454,15 +494,28 @@ class TestHermesPlatformAdapter:
                         "What is this?",
                         sender,
                         can_show_screen=can_show_screen,
+                        can_control_phone=can_control_phone,
                     )
                 )
 
         asyncio.run(_exercise())
 
-        assert [
-            adapter.can_show_screen(message_id)
-            for message_id in ("phone", "desktop", "unknown")
-        ] == [True, False, None]
+        assert {
+            message_id: adapter.screen_access(message_id)
+            for message_id in (
+                "controlled",
+                "phone",
+                "desktop",
+                "control without a screen",
+                "unknown",
+            )
+        } == {
+            "controlled": screen_notes.Access.CONTROL,
+            "phone": screen_notes.Access.SCREEN,
+            "desktop": screen_notes.Access.NONE,
+            "control without a screen": screen_notes.Access.NONE,
+            "unknown": None,
+        }
 
     def test_should_dispatch_commands_and_emit_turn_and_reply_events(self) -> None:
         adapter, _, publisher, _ = _create_test_adapter()

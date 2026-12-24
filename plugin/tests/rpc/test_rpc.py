@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 import jsonrpcclient
+import pydantic
 import pytest
 
 from apollo_plugin.credentials import crypto_adapter
@@ -19,6 +20,7 @@ from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
+from apollo_plugin.phone import domain as phone_domain
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import (
@@ -27,7 +29,10 @@ from apollo_plugin.rpc import (
     session_handler,
     wire_models,
 )
+from apollo_plugin.screen import domain as screen_domain
 
+_JPEG = b"\xff\xd8\xffpicture"
+_JPEG_BASE64 = "/9j/cGljdHVyZQ=="
 _PUSH_FID = "c1234567890123456789-_"
 _PUSH_REQUEST = "r" * 42 + "A"
 _CHALLENGE = "x" * 42 + "8"
@@ -89,6 +94,21 @@ class _ReadInboxHandler:
     ) -> rpc_domain.ReadInboxResponse:
         self.through_id = request.through_id
         return rpc_domain.ReadInboxResponse(through_id=request.through_id)
+
+
+class _ReportPhoneActionHandler:
+    def __init__(self) -> None:
+        self.reports: list[
+            tuple[rpc_domain.EventSender, rpc_domain.ReportPhoneActionRequest]
+        ] = []
+
+    async def handle_report_phone_action(
+        self,
+        session: rpc_domain.EventSender,
+        request: rpc_domain.ReportPhoneActionRequest,
+    ) -> rpc_domain.ReportPhoneActionResponse:
+        self.reports.append((session, request))
+        return rpc_domain.ReportPhoneActionResponse(accepted=True)
 
 
 class _PushHandler:
@@ -384,6 +404,8 @@ class TestWireSchemaExport:
             "PairParams",
             "PairResult",
             "PendingMessageParams",
+            "PhoneActionEventParams",
+            "PhoneActionWire",
             "PromptChoiceWire",
             "PromptClosedEventParams",
             "PromptEventParams",
@@ -394,6 +416,8 @@ class TestWireSchemaExport:
             "ReadInboxResult",
             "RenameParams",
             "RenameResult",
+            "ReportPhoneActionParams",
+            "ReportPhoneActionResult",
             "RespondParams",
             "RespondResult",
             "RpcErrorData",
@@ -421,12 +445,17 @@ class TestWireSchemaExport:
             "VisibilityResult",
             "WireConversationAction",
             "WireMessageRole",
+            "WirePhoneActionKind",
+            "WirePhoneError",
+            "WirePhoneKey",
             "WirePromptActionStyle",
             "WirePromptCloseReason",
             "WirePromptKind",
             "WireScreenError",
+            "WireScrollDirection",
             "WireStepKind",
             "WireStepStatus",
+            "WireTapGesture",
             "WireTitleSource",
             "WireTurnStatus",
         }
@@ -600,6 +629,316 @@ class TestInboxWire:
             text="Tell me more",
             inbox_card_id=7,
         )
+
+
+class TestScreenWire:
+    @pytest.mark.parametrize(
+        ("params", "expected"),
+        [
+            (
+                wire_models.ScreenRequestEventParams(
+                    request_id="look-1", conversation_id="trip"
+                ),
+                {"request_id": "look-1", "conversation_id": "trip"},
+            ),
+            (
+                wire_models.ScreenRequestEventParams(
+                    request_id="look-1",
+                    conversation_id="trip",
+                    picture=False,
+                    elements=True,
+                ),
+                {
+                    "request_id": "look-1",
+                    "conversation_id": "trip",
+                    "picture": False,
+                    "elements": True,
+                },
+            ),
+        ],
+        ids=["picture only", "elements only"],
+    )
+    def test_should_only_mention_what_differs_from_asking_for_a_picture(
+        self,
+        params: wire_models.ScreenRequestEventParams,
+        expected: dict[str, object],
+    ) -> None:
+        assert params.model_dump(mode="json") == expected
+
+    @pytest.mark.parametrize(
+        ("shared", "answer"),
+        [
+            (
+                {"app": "Maps", "image_base64": _JPEG_BASE64},
+                screen_domain.Capture("Maps", _JPEG),
+            ),
+            (
+                {"app": "Maps", "elements": '[1] button "Go 🚆"'},
+                screen_domain.Capture("Maps", elements='[1] button "Go 🚆"'),
+            ),
+            (
+                {"image_base64": _JPEG_BASE64, "elements": "[1] button"},
+                screen_domain.Capture(None, _JPEG, "[1] button"),
+            ),
+            (
+                {"error": "blocked"},
+                screen_domain.Failure(screen_domain.FailureReason.BLOCKED),
+            ),
+        ],
+        ids=["picture", "elements", "picture and elements", "error"],
+    )
+    def test_should_accept_a_picture_or_elements_or_an_error(
+        self, shared: dict[str, object], answer: screen_domain.Answer
+    ) -> None:
+        params = wire_models.ShareScreenParams.model_validate(
+            {"request_id": "look-1", **shared}
+        )
+
+        request = wire_models.share_screen_params_to_domain(params)
+
+        assert request == rpc_domain.ShareScreenRequest("look-1", answer)
+
+    @pytest.mark.parametrize(
+        "shared",
+        [
+            {},
+            {"app": "Maps"},
+            {"error": "failed", "image_base64": _JPEG_BASE64},
+            {"error": "failed", "elements": "[1] button"},
+            {
+                "error": "failed",
+                "image_base64": _JPEG_BASE64,
+                "elements": "[1] button",
+            },
+        ],
+        ids=[
+            "nothing",
+            "only an app",
+            "error with a picture",
+            "error with elements",
+            "everything",
+        ],
+    )
+    def test_should_reject_an_empty_or_contradictory_answer(
+        self, shared: dict[str, object]
+    ) -> None:
+        params = wire_models.ShareScreenParams.model_validate(
+            {"request_id": "look-1", **shared}
+        )
+
+        with pytest.raises(rpc_domain.InvalidParamsError):
+            wire_models.share_screen_params_to_domain(params)
+
+    def test_should_limit_elements_to_24000_characters(self) -> None:
+        longest = wire_models.ShareScreenParams(
+            request_id="look-1", elements="é" * 24_000
+        )
+
+        assert longest.elements == "é" * 24_000
+        with pytest.raises(pydantic.ValidationError, match="elements"):
+            wire_models.ShareScreenParams(request_id="look-1", elements="é" * 24_001)
+
+
+class TestPhoneControlWire:
+    def test_should_leave_out_phone_control_when_it_is_not_offered(self) -> None:
+        send = wire_models.SendParams(
+            conversation_id="trip", client_message_id="message-1", text="Hi"
+        )
+        visibility = wire_models.VisibilityParams(conversation_id=None, previews=[])
+
+        assert send.model_dump(mode="json") == {
+            "conversation_id": "trip",
+            "client_message_id": "message-1",
+            "text": "Hi",
+        }
+        assert visibility.model_dump(mode="json") == {
+            "conversation_id": None,
+            "previews": [],
+        }
+
+    def test_should_say_when_a_message_comes_with_phone_control(self) -> None:
+        params = wire_models.SendParams.model_validate(
+            {
+                "conversation_id": "trip",
+                "client_message_id": "message-1",
+                "text": "Book it",
+                "can_control_phone": True,
+            }
+        )
+
+        assert wire_models.send_params_to_domain(params) == rpc_domain.SendRequest(
+            conversation_id="trip",
+            client_message_id="message-1",
+            text="Book it",
+            can_control_phone=True,
+        )
+
+    def test_should_say_when_the_visible_chat_can_control_the_phone(self) -> None:
+        params = wire_models.VisibilityParams.model_validate(
+            {
+                "conversation_id": None,
+                "previews": ["work"],
+                "screen_conversation_id": "trip",
+                "can_control_phone": True,
+            }
+        )
+
+        assert params.to_domain() == rpc_domain.SessionVisibility(
+            conversation_id=None,
+            previews=frozenset({"work"}),
+            screen_conversation_id="trip",
+            can_control_phone=True,
+        )
+
+    @pytest.mark.parametrize(
+        ("action", "expected"),
+        [
+            (phone_domain.OpenApp("Karten"), {"kind": "open_app", "app": "Karten"}),
+            (
+                phone_domain.OpenLink("geo:0,0?q=Café"),
+                {"kind": "open_link", "link": "geo:0,0?q=Café"},
+            ),
+            (
+                phone_domain.TapElement(7, phone_domain.TapGesture.LONG_PRESS),
+                {"kind": "tap", "element": 7, "gesture": "long_press"},
+            ),
+            (
+                phone_domain.TapPoint(
+                    phone_domain.PicturePoint(0, 640),
+                    phone_domain.TapGesture.DOUBLE_TAP,
+                ),
+                {"kind": "tap", "x": 0, "y": 640, "gesture": "double_tap"},
+            ),
+            (
+                phone_domain.TypeText(
+                    text="Grüße 👋", element=3, replace=True, submit=False
+                ),
+                {
+                    "kind": "type",
+                    "text": "Grüße 👋",
+                    "element": 3,
+                    "replace": True,
+                    "submit": False,
+                },
+            ),
+            (
+                phone_domain.TypeText(
+                    text="", element=None, replace=False, submit=True
+                ),
+                {"kind": "type", "text": "", "replace": False, "submit": True},
+            ),
+            (
+                phone_domain.Scroll(phone_domain.ScrollDirection.DOWN, 4),
+                {"kind": "scroll", "direction": "down", "element": 4},
+            ),
+            (
+                phone_domain.Scroll(phone_domain.ScrollDirection.LEFT, None),
+                {"kind": "scroll", "direction": "left"},
+            ),
+            (
+                phone_domain.Swipe(
+                    start=phone_domain.PicturePoint(10, 20),
+                    end=phone_domain.PicturePoint(30, 40),
+                    hold=True,
+                ),
+                {
+                    "kind": "swipe",
+                    "x": 10,
+                    "y": 20,
+                    "to_x": 30,
+                    "to_y": 40,
+                    "hold": True,
+                },
+            ),
+            (
+                phone_domain.PressKey(phone_domain.PhoneKey.QUICK_SETTINGS),
+                {"kind": "press_key", "key": "quick_settings"},
+            ),
+            (
+                phone_domain.Perform(5, "Set value", "0.5"),
+                {
+                    "kind": "perform",
+                    "element": 5,
+                    "name": "Set value",
+                    "value": "0.5",
+                },
+            ),
+            (
+                phone_domain.Perform(5, "Archive", None),
+                {"kind": "perform", "element": 5, "name": "Archive"},
+            ),
+        ],
+    )
+    def test_should_send_only_the_fields_an_action_uses(
+        self, action: phone_domain.Action, expected: dict[str, object]
+    ) -> None:
+        event = wire_models.PhoneActionEventParams(
+            request_id="action-1",
+            conversation_id="trip",
+            action=wire_models.phone_action_from_domain(action),
+        )
+
+        assert event.model_dump(mode="json") == {
+            "request_id": "action-1",
+            "conversation_id": "trip",
+            "action": expected,
+        }
+
+    @pytest.mark.parametrize(
+        ("reported", "report"),
+        [
+            ({}, phone_domain.Report()),
+            (
+                {"app": "Mail", "target": 'button "Archive"', "elements": "[9] list"},
+                phone_domain.Report(
+                    app="Mail", target='button "Archive"', elements="[9] list"
+                ),
+            ),
+            (
+                {
+                    "app": "Mail",
+                    "elements": "[9] list",
+                    "error": "not_found",
+                    "detail": "Close matches: Archive",
+                },
+                phone_domain.Report(
+                    app="Mail",
+                    elements="[9] list",
+                    error=phone_domain.PhoneError.NOT_FOUND,
+                    detail="Close matches: Archive",
+                ),
+            ),
+        ],
+        ids=["done", "done with the new screen", "error with the current screen"],
+    )
+    def test_should_read_what_the_phone_reports(
+        self, reported: dict[str, object], report: phone_domain.Report
+    ) -> None:
+        params = wire_models.ReportPhoneActionParams.model_validate(
+            {"request_id": "action-1", **reported}
+        )
+
+        request = wire_models.report_phone_action_params_to_domain(params)
+
+        assert request == rpc_domain.ReportPhoneActionRequest("action-1", report)
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("elements", "x" * 24_001),
+            ("target", "x" * 201),
+            ("detail", "x" * 501),
+            ("error", "timed_out"),
+        ],
+        ids=["long elements", "long target", "long detail", "gateway-only error"],
+    )
+    def test_should_reject_a_report_outside_the_limits(
+        self, field: str, value: str
+    ) -> None:
+        with pytest.raises(pydantic.ValidationError, match=field):
+            wire_models.ReportPhoneActionParams.model_validate(
+                {"request_id": "action-1", field: value}
+            )
 
 
 class TestJsonRpcNoiseSession:
@@ -989,6 +1328,55 @@ class TestJsonRpcNoiseSession:
 
             assert handler.through_id == 13
             assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"through_id": 13}}
+            await init_ch.close()
+            await server_task
+
+        asyncio.run(_scenario())
+
+    def test_should_hand_a_phone_action_report_over_with_its_session(self) -> None:
+        async def _scenario() -> None:
+            init_ch, resp_ch = await _open_noise_pair()
+            handler = _ReportPhoneActionHandler()
+            service = rpc_domain.CoreRpcService(
+                plugin_version="0.1.0",
+                handlers=rpc_domain.RpcHandlers(report_phone_action_handler=handler),
+            )
+            server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
+            server_task = asyncio.create_task(server.serve())
+
+            reply = await _send_rpc(
+                init_ch,
+                "report_phone_action",
+                {"request_id": "action-1", "error": "stopped"},
+            )
+
+            assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"accepted": True}}
+            assert handler.reports == [
+                (
+                    server,
+                    rpc_domain.ReportPhoneActionRequest(
+                        "action-1",
+                        phone_domain.Report(error=phone_domain.PhoneError.STOPPED),
+                    ),
+                )
+            ]
+            await init_ch.close()
+            await server_task
+
+        asyncio.run(_scenario())
+
+    def test_should_refuse_a_phone_action_report_from_an_unpaired_phone(self) -> None:
+        async def _scenario() -> None:
+            init_ch, resp_ch = await _open_noise_pair()
+            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
+            server_task = asyncio.create_task(server.serve())
+
+            reply = await _send_rpc(
+                init_ch, "report_phone_action", {"request_id": "action-1"}
+            )
+
+            assert reply["error"]["data"]["reason"] == "unauthorized"
             await init_ch.close()
             await server_task
 
