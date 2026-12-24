@@ -566,7 +566,6 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         ),
       ).map((result) => result.text),
       failureMessage: 'Could not look at the screen.',
-      isUpload: true,
     );
   }
 

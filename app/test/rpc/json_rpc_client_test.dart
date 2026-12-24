@@ -207,6 +207,18 @@ void main() {
       expect(checks, [quiet, quiet]);
     });
 
+    test(
+      'should keep checking while looks at the screen get no answer',
+      () async {
+        for (var look = 1; look <= 2; look++) {
+          client.lookAtScreen(Uint8List(3)).ignore();
+          await pumpEventQueue();
+        }
+
+        expect(checks, [quiet, waiting]);
+      },
+    );
+
     test('should give a slow upload more time', () async {
       final reply = Completer<Map<String, Object?>>();
       hermes.registerMethod('send', (json_rpc_2.Parameters _) => reply.future);
