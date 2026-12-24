@@ -19,6 +19,9 @@ _CODE = re.compile(r"[a-z_]{1,64}")
 _CLAIMS = "https://api.openai.com/auth"
 _JWT_DOTS = 2
 _SUCCESS = range(200, 300)
+_EVENT = b"data:"
+_WRITTEN_TEXT = "response.output_text.delta"
+_ENDS = ("response.completed", "response.incomplete", "response.failed")
 _SWITCHING_PROTOCOLS = 101
 _UNKNOWN_CALL = (404, 410)
 _FINAL_TEXT = 0x81
@@ -38,7 +41,7 @@ class _BadAnswerError(Exception):
 def main(raw_job: str) -> None:
     job = json.loads(raw_job)
     signal.alarm(job["seconds"])
-    run = {"request": _request, "hang_up": _hang_up}[job["do"]]
+    run = {"request": _request, "look": _request, "hang_up": _hang_up}[job["do"]]
     try:
         answer = run(job, _login_headers(job["login_path"]))
     except _NoLoginError:
@@ -113,12 +116,32 @@ def _request(job: dict[str, Any], login: dict[str, str]) -> dict[str, Any]:
             "location": response.getheader("Location"),
             "body": body.decode(),
         }
+    if response.status in _SUCCESS and job["do"] == "look":
+        return {
+            "status": response.status,
+            "content_type": "text/event-stream",
+            "location": None,
+            "body": _written_text(body),
+        }
     return {
         "status": response.status,
         "content_type": "application/json",
         "location": None,
         "body": _without_private_parts(body, job["keep"]),
     }
+
+
+def _written_text(stream: bytes) -> str:
+    events = []
+    for line in stream.splitlines():
+        if not line.startswith(_EVENT):
+            continue
+        event = json.loads(line[len(_EVENT) :])
+        if event.get("type") == _WRITTEN_TEXT:
+            events.append({"type": _WRITTEN_TEXT, "delta": event.get("delta")})
+        elif event.get("type") in _ENDS:
+            events.append({"type": event["type"]})
+    return "".join(f"data: {json.dumps(event)}\n\n" for event in events)
 
 
 def _decoded(body: bytes, encoding: str | None) -> bytes:

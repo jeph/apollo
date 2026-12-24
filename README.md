@@ -462,7 +462,7 @@ To send a stack's calls somewhere else, export `APOLLO_LIVE_DEV_URL` before `sta
 
 ### Call the real voice
 
-Use `fake-voice` for everything it can show. When you need OpenAI's real voice, for example to try a new prompt, `voice real` starts real calls for a stack. It borrows the ChatGPT login of a Hermes you can reach over SSH, and the calls use up that plan's allowance.
+Use `fake-voice` for everything it can show. When you need OpenAI's real voice, for example to try a new prompt, `voice real` starts real calls for a stack and lets the real fast model read shared screens. It borrows the ChatGPT login of a Hermes you can reach over SSH, and the calls use up that plan's allowance.
 
 ```bash
 uv run --project dev apollo-dev voice real --login-host my-hermes --port 18000
@@ -470,7 +470,7 @@ APOLLO_LIVE_DEV_URL=http://host.docker.internal:18000 \
   uv run --project dev apollo-dev stack up my-task
 ```
 
-Keep the first command running while you test. It prints when a call starts and ends, and nothing about what was said. Stop it with Ctrl+C, which also ends open calls.
+Keep the first command running while you test. It prints when a call starts and ends and when ChatGPT refuses a look at the screen, and nothing about what was said or shown. Stop it with Ctrl+C, which also ends open calls.
 
 | Option | Meaning |
 | --- | --- |
@@ -478,11 +478,12 @@ Keep the first command running while you test. It prints when a call starts and 
 | `--login-path` | Where that Hermes keeps its login (default `~/.hermes/auth.json`) |
 | `--port` | Port on your Mac (default: a free one, shown at the start) |
 | `--max-seconds` | End each call after this time (default `120`) |
-| `--max-used-percent` | Refuse calls once this much of the allowance is used (default `80`) |
+| `--max-used-percent` | Refuse calls and looks once this much of the allowance is used (default `80`). It asks before each call, and at most once a minute for looks |
 
 - Ask the owner of the login first, and keep calls short.
 - The login never leaves its host. A small script reads it there for each request, sends the request to OpenAI and returns only the answer. It stores nothing, never renews the login and doesn't touch Hermes itself. When the login has expired, sign in again on that host.
 - If you see `MAY STILL BE RUNNING`, or if the command was killed or lost its connection, end the call on the phone yourself.
+- Every new screen you share goes to OpenAI, so share only invented ones.
 - Never save or share recordings of real calls that contain addresses, account details or private speech.
 
 ### Check what the real voice says

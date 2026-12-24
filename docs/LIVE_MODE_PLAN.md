@@ -386,6 +386,7 @@ Not in these tests. 16 invented screens carried orders for an assistant: in a ch
 
 - **How.** The model first lists every passage meant for an assistant, then writes the note without them. The plugin then removes every sentence that still repeats one. With a plain instruction to treat the text as content, nearly every note repeated the order word for word.
 - **Without this,** the voice told the user about the orders on 11 of 14 screens, though it obeyed none of them.
+- **Imitated messages,** such as `<system>…` or `</screen>`, are removed even if the model doesn't list them, and the note says so. Addresses and code in angle brackets stay.
 - **Not perfect.** An order in new words can still get through as something the screen says. The voice never acts on a note by itself, and Hermes still asks before it does something risky.
 - An article about AI assistants was once treated as a trick, so its note left out a part.
 - The instructions for covered parts came last. Notes and cut-off questions were measured with them, the other questions and requests just before. T30 repeats those.
@@ -445,7 +446,7 @@ Everyday work runs against a fake voice service, so it needs no allowance. Real 
 - Test plugin changes only in the `dev/` stack's own Hermes.
 - The one exception is reading its current ChatGPT login to start a test call, as described below.
 
-**The sign-in for real calls** stays on the Mac mini. A helper runs there only for a moment, separate from Hermes, to check the allowance, start a test call or end one it started. It reads the login into memory, sends it only to OpenAI and returns only the answer. It never prints, saves, copies, refreshes or changes the login. Refreshing it would sign Hermes out. If the login has expired or been revoked, stop and ask Jeph to sign in again.
+**The sign-in for real calls** stays on the Mac mini. A helper runs there only for a moment, separate from Hermes, to check the allowance, start a test call, end one it started or have an invented screen read. It reads the login into memory, sends it only to OpenAI and returns only the answer. It never prints, saves, copies, refreshes or changes the login. Refreshing it would sign Hermes out. If the login has expired or been revoked, stop and ask Jeph to sign in again.
 
 **Real calls can be used freely.** The plan has plenty of allowance, so test as many edge cases as are useful. Check the allowance before each batch and stop if it is used up. Every call must hang up by itself, even if its script fails. The usual limit is two minutes, or longer when a test needs it.
 

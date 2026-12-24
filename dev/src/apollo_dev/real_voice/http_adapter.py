@@ -19,7 +19,7 @@ _LOOPBACK = "127.0.0.1"
 _OWN_NAMES = {_LOOPBACK, "localhost", "host.docker.internal"}
 _IDLE_SECONDS = 5.0
 _CONNECTION_HEADERS = {"host", "connection", "accept-encoding", "content-length"}
-_PLUGIN_ONLY_HEADER = "OpenAI-Alpha"
+_PLUGIN_ONLY_HEADER = "originator"
 
 
 class BridgeServer(http.server.ThreadingHTTPServer):
@@ -51,7 +51,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        if not self._is_meant_for(ssh_adapter.CALL_PATH):
+        if not self._is_meant_for(ssh_adapter.CALL_PATH, ssh_adapter.LOOK_PATH):
             return
         if _PLUGIN_ONLY_HEADER not in self.headers:
             self._fail(
@@ -59,21 +59,28 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             )
             return
         try:
-            request = domain.StartRequest(self._plugin_headers(), _as_httpx_sends(body))
+            request = domain.PluginRequest(
+                self._plugin_headers(), _as_httpx_sends(body)
+            )
         except ValueError:
             self._fail(http.HTTPStatus.BAD_REQUEST, "The body is not JSON.")
             return
-        self._answer(lambda: self._calls.start(request))
+        ask = (
+            self._calls.look
+            if self.path == ssh_adapter.LOOK_PATH
+            else self._calls.start
+        )
+        self._answer(lambda: ask(request))
 
     @override
     def log_message(self, format: str, *args: Any) -> None:
         pass
 
-    def _is_meant_for(self, path: str) -> bool:
+    def _is_meant_for(self, *paths: str) -> bool:
         if self.headers.get("Host", "").partition(":")[0].lower() not in _OWN_NAMES:
             self._fail(http.HTTPStatus.FORBIDDEN, "Unknown host name.")
             return False
-        if self.path != path:
+        if self.path not in paths:
             self._fail(http.HTTPStatus.NOT_FOUND, "Unknown path.")
             return False
         return True

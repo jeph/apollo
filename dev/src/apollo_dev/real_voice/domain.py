@@ -15,6 +15,7 @@ DEFAULT_MAX_SECONDS = 120
 DEFAULT_MAX_USED_PERCENT = 80
 
 _HANG_UP_ATTEMPTS = 3
+_LOOKS_CHECK_ALLOWANCE_EVERY_SECONDS = 60
 _SUCCESS = range(200, 300)
 _CALL_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 
@@ -44,7 +45,7 @@ class Limits:
 
 
 @dataclasses.dataclass(frozen=True)
-class StartRequest:
+class PluginRequest:
     headers: Mapping[str, str]
     body: bytes = dataclasses.field(repr=False)
 
@@ -75,7 +76,9 @@ class StartedCall:
 
 
 class ChatGpt(Protocol):
-    def start(self, request: StartRequest) -> Reply: ...
+    def start(self, request: PluginRequest) -> Reply: ...
+
+    def look(self, request: PluginRequest) -> Reply: ...
 
     def allowance(self, headers: Mapping[str, str]) -> Reply: ...
 
@@ -86,10 +89,22 @@ class Timer(Protocol):
     def cancel(self) -> None: ...
 
 
+class Clock(Protocol):
+    def monotonic_seconds(self) -> float: ...
+
+    def call_later(self, seconds: float, run: Callable[[], None]) -> Timer: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class _RunningCall:
     call: StartedCall
     timer: Timer
+
+
+@dataclasses.dataclass(frozen=True)
+class _AllowanceCheck:
+    used: UsedShare
+    valid_until: float
 
 
 class RealCalls:
@@ -99,23 +114,24 @@ class RealCalls:
         limits: Limits,
         *,
         read_used_share: Callable[[Reply], UsedShare],
-        call_later: Callable[[float, Callable[[], None]], Timer],
+        clock: Clock,
         report: Callable[[str], None],
     ) -> None:
         self._chatgpt = chatgpt
         self._limits = limits
         self._read_used_share = read_used_share
-        self._call_later = call_later
+        self._clock = clock
         self._report = report
         self._lock = threading.Lock()
         self._started = 0
         self._running: dict[int, _RunningCall] = {}
+        self._last_check: _AllowanceCheck | None = None
 
     def allowance(self, headers: Mapping[str, str]) -> Reply:
         return self._chatgpt.allowance(headers)
 
-    def start(self, request: StartRequest) -> Reply | UsedShare:
-        used = self._read_used_share(self._chatgpt.allowance(request.headers))
+    def start(self, request: PluginRequest) -> Reply | UsedShare:
+        used = self._check_allowance(request)
         if used.percent >= self._limits.max_used_percent:
             self._report(f"Refused a call: {used.percent}% of the allowance is used.")
             return used
@@ -127,6 +143,20 @@ class RealCalls:
         self._report(
             f"Call {number} started. {used.percent}% of the allowance is used."
         )
+        return reply
+
+    def look(self, request: PluginRequest) -> Reply | UsedShare:
+        check = self._last_check
+        if check is None or self._clock.monotonic_seconds() >= check.valid_until:
+            used = self._check_allowance(request)
+        else:
+            used = check.used
+        if used.percent >= self._limits.max_used_percent:
+            self._report(f"Refused a look: {used.percent}% of the allowance is used.")
+            return used
+        reply = self._chatgpt.look(request)
+        if reply.status not in _SUCCESS:
+            self._report(f"ChatGPT refused a look with HTTP {reply.status}.")
         return reply
 
     def forget(self, call_id: str) -> None:
@@ -142,11 +172,18 @@ class RealCalls:
         for number in numbers:
             self._hang_up(number)
 
+    def _check_allowance(self, request: PluginRequest) -> UsedShare:
+        used = self._read_used_share(self._chatgpt.allowance(request.headers))
+        self._last_check = _AllowanceCheck(
+            used, self._clock.monotonic_seconds() + _LOOKS_CHECK_ALLOWANCE_EVERY_SECONDS
+        )
+        return used
+
     def _end_in_time(self, call: StartedCall) -> int:
         with self._lock:
             self._started += 1
             number = self._started
-            timer = self._call_later(
+            timer = self._clock.call_later(
                 self._limits.max_seconds, lambda: self._hang_up(number)
             )
             self._running[number] = _RunningCall(call, timer)

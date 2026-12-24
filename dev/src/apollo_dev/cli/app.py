@@ -17,11 +17,11 @@ from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
+from apollo_dev.real_voice import clock_adapter as real_voice_clock_adapter
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.real_voice import http_adapter as real_voice_http_adapter
 from apollo_dev.real_voice import schemas as real_voice_schemas
 from apollo_dev.real_voice import ssh_adapter as real_voice_ssh_adapter
-from apollo_dev.real_voice import timer_adapter as real_voice_timer_adapter
 from apollo_dev.stack import (
     compose_adapter,
     media_ports_adapter,
@@ -353,7 +353,7 @@ def _voice_runners(out: TextIO, err: TextIO) -> VoiceRunners:
             real_voice_ssh_adapter.SshChatGpt(login_host),
             limits,
             read_used_share=real_voice_schemas.read_used_share,
-            call_later=real_voice_timer_adapter.call_later,
+            clock=real_voice_clock_adapter.SystemClock(),
             report=lambda line: print(
                 time.strftime("%H:%M:%S"), line, file=err, flush=True
             ),

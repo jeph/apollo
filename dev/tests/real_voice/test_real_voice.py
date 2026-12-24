@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator
 
 _START_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
+_LOOK_PATH = "/backend-api/codex/responses"
 _ALLOWANCE_PATH = "/backend-api/wham/usage"
 _PLUGIN_HEADERS = {
     "OpenAI-Alpha": "quicksilver=v2",
@@ -31,6 +32,13 @@ _PLUGIN_HEADERS = {
 }
 _START_BODY = {"sdp": "v=0 private-offer", "session": {"instructions": "Sé breve"}}
 _ANSWER = b"v=0 private-answer"
+_LOOK_HEADERS = {
+    "Accept": "text/event-stream",
+    "User-Agent": "HermesAgent/1.0.6",
+    "originator": "hermes-agent",
+}
+_PICTURE = base64.b64encode(b"\xff\xd8\xff" + b"private-picture" * 70_000).decode()
+_LOOK_BODY = {"input": [{"image_url": f"data:image/jpeg;base64,{_PICTURE}"}]}
 _RESETS_AT = 1_798_743_088
 _ACCOUNT_ID = "synthetic-account"
 
@@ -150,6 +158,12 @@ def _frame(data: bytes) -> bytes:
     return bytes([0x81, 127]) + len(data).to_bytes(8, "big") + data
 
 
+def _stream(*events: dict[str, object]) -> bytes:
+    return "".join(
+        f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events
+    ).encode()
+
+
 def _token(name: str, *, expires_in: int = 3600, **account: str) -> str:
     claims = {
         "exp": int(time.time()) + expires_in,
@@ -162,6 +176,10 @@ def _token(name: str, *, expires_in: int = 3600, **account: str) -> str:
 class _Clock:
     def __init__(self) -> None:
         self.waiting: list[tuple[float, Callable[[], None]]] = []
+        self.seconds = 1000.0
+
+    def monotonic_seconds(self) -> float:
+        return self.seconds
 
     def call_later(self, seconds: float, run: Callable[[], None]) -> _Clock:
         self.waiting.append((seconds, run))
@@ -188,7 +206,7 @@ class _Bridge:
             ),
             domain.Limits(max_seconds=90, max_used_percent=50),
             read_used_share=schemas.read_used_share,
-            call_later=self.clock.call_later,
+            clock=self.clock,
             report=self.reports.append,
         )
         self.server = http_adapter.BridgeServer(0, self.calls)
@@ -231,6 +249,12 @@ class _Bridge:
     def start(self) -> tuple[int, str | None, bytes]:
         headers = {**_PLUGIN_HEADERS, "Content-Type": "application/json"}
         return self.ask("POST", _START_PATH, headers, json.dumps(_START_BODY).encode())
+
+    def look(self) -> tuple[int, bytes]:
+        headers = {**_LOOK_HEADERS, "Content-Type": "application/json"}
+        body = json.dumps(_LOOK_BODY).encode()
+        status, _, answer = self.ask("POST", _LOOK_PATH, headers, body)
+        return status, answer
 
 
 @contextlib.contextmanager
@@ -408,13 +432,15 @@ class TestStartingACall:
     def test_should_not_start_for_a_web_page_in_a_browser(
         self, bridge: _Bridge, openai: _OpenAi
     ) -> None:
-        status, _, _ = bridge.ask("POST", _START_PATH, {}, b"{}")
+        started, _, _ = bridge.ask("POST", _START_PATH, {}, b"{}")
+        looked, _, _ = bridge.ask("POST", _LOOK_PATH, {}, b"{}")
 
-        assert (status, openai.received) == (400, [])
+        assert (started, looked, openai.received) == (400, 400, [])
 
     @pytest.mark.parametrize("name", ["evil.example", "evil.example:18000", ""])
     @pytest.mark.parametrize(
-        ("method", "path"), [("POST", _START_PATH), ("GET", _ALLOWANCE_PATH)]
+        ("method", "path"),
+        [("POST", _START_PATH), ("POST", _LOOK_PATH), ("GET", _ALLOWANCE_PATH)],
     )
     def test_should_not_answer_under_a_foreign_host_name(
         self, bridge: _Bridge, openai: _OpenAi, method: str, path: str, name: str
@@ -444,6 +470,88 @@ class TestStartingACall:
         status, _, _ = bridge.start()
 
         assert status == 503
+
+
+class TestLookingAtTheScreen:
+    def test_should_send_the_picture_and_return_only_what_the_model_wrote(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        openai.start_status = 200
+        openai.start_body = _stream(
+            {"type": "response.created", "response": {"user": "user-synthetic"}},
+            {"type": "response.output_text.delta", "delta": "Write to é", "id": "1"},
+            {"type": "response.output_text.delta", "delta": "@example.com"},
+            {"type": "response.output_text.done", "text": "Write to é@example.com"},
+            {"type": "response.completed", "response": {"user": "user-synthetic"}},
+        )
+
+        status, answer = bridge.look()
+
+        assert status == 200
+        assert [
+            json.loads(line.removeprefix(b"data: "))
+            for line in answer.splitlines()
+            if line
+        ] == [
+            {"type": "response.output_text.delta", "delta": "Write to é"},
+            {"type": "response.output_text.delta", "delta": "@example.com"},
+            {"type": "response.completed"},
+        ]
+        assert openai.paths == [_ALLOWANCE_PATH, _LOOK_PATH]
+        sent = openai.received[1]
+        assert json.loads(sent.body) == _LOOK_BODY
+        assert (
+            sent.headers.items()
+            >= {**_LOOK_HEADERS, "ChatGPT-Account-ID": _ACCOUNT_ID}.items()
+        )
+
+    def test_should_write_and_report_nothing_about_a_look(
+        self, bridge: _Bridge, tmp_path: pathlib.Path
+    ) -> None:
+        bridge.look()
+
+        assert bridge.reports == []
+        assert sorted(path.name for path in tmp_path.iterdir()) == [
+            "arguments.json",
+            "auth.json",
+            "ssh.py",
+        ]
+        assert "/9j/" not in str(bridge.ssh_arguments)
+
+    def test_should_check_the_allowance_once_a_minute(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        bridge.look()
+        bridge.clock.seconds += 59
+        bridge.look()
+        openai.primary_percent = 50
+        bridge.clock.seconds += 1
+
+        status, body = bridge.look()
+
+        assert status == 429
+        assert json.loads(body)["error"]["resets_at"] == _RESETS_AT
+        assert openai.paths == [
+            _ALLOWANCE_PATH,
+            _LOOK_PATH,
+            _LOOK_PATH,
+            _ALLOWANCE_PATH,
+        ]
+        assert bridge.reports == ["Refused a look: 50% of the allowance is used."]
+
+    def test_should_pass_on_a_refused_look_without_private_parts(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        openai.start_status = 400
+        openai.start_body = json.dumps(
+            {"error": {"message": "Not for user-synthetic"}, "account": _ACCOUNT_ID}
+        ).encode()
+
+        status, body = bridge.look()
+
+        assert status == 400
+        assert json.loads(body) == {"error": {"message": "Not for <hidden>"}}
+        assert bridge.reports == ["ChatGPT refused a look with HTTP 400."]
 
 
 class TestAskingForTheAllowance:

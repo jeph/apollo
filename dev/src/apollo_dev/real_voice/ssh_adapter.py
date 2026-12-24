@@ -4,7 +4,7 @@ import dataclasses
 import importlib.resources
 import json
 import subprocess
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from apollo_dev.real_voice import domain, schemas
 
@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 CALL_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
+LOOK_PATH = "/backend-api/codex/responses"
 ALLOWANCE_PATH = "/backend-api/wham/usage"
 
 _IDENTITY_HEADERS = ("User-Agent", "originator")
@@ -34,6 +35,13 @@ class OpenAiAddresses:
     running_calls: str = "https://api.openai.com/v1/live"
 
 
+@dataclasses.dataclass(frozen=True)
+class _Route:
+    do: Literal["request", "look"]
+    method: str
+    path: str
+
+
 class SshChatGpt:
     def __init__(
         self,
@@ -48,10 +56,17 @@ class SshChatGpt:
         remote = importlib.resources.files(__package__) / "remote.py"
         self._program = remote.read_text("utf-8")
 
-    def start(self, request: domain.StartRequest) -> domain.Reply:
+    def start(self, request: domain.PluginRequest) -> domain.Reply:
         return self._request(
-            "POST",
-            CALL_PATH,
+            _Route("request", "POST", CALL_PATH),
+            headers=request.headers,
+            body=request.body.decode(),
+            keep=_ERROR_FIELDS,
+        )
+
+    def look(self, request: domain.PluginRequest) -> domain.Reply:
+        return self._request(
+            _Route("look", "POST", LOOK_PATH),
             headers=request.headers,
             body=request.body.decode(),
             keep=_ERROR_FIELDS,
@@ -59,8 +74,7 @@ class SshChatGpt:
 
     def allowance(self, headers: Mapping[str, str]) -> domain.Reply:
         return self._request(
-            "GET",
-            ALLOWANCE_PATH,
+            _Route("request", "GET", ALLOWANCE_PATH),
             headers=_pick(headers, _IDENTITY_HEADERS),
             body="",
             keep=(*_ALLOWANCE_FIELDS, *_ERROR_FIELDS),
@@ -80,8 +94,7 @@ class SshChatGpt:
 
     def _request(
         self,
-        method: str,
-        path: str,
+        route: _Route,
         *,
         headers: Mapping[str, str],
         body: str,
@@ -89,9 +102,9 @@ class SshChatGpt:
     ) -> domain.Reply:
         answer = self._run(
             {
-                "do": "request",
-                "method": method,
-                "url": self._addresses.chatgpt + path,
+                "do": route.do,
+                "method": route.method,
+                "url": self._addresses.chatgpt + route.path,
                 "headers": {**_HTTPX_HEADERS, **headers},
                 "body": body,
                 "keep": keep,
