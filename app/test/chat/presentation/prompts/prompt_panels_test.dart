@@ -431,6 +431,30 @@ void main() {
       expect(submitted, isEmpty);
     });
 
+    testWidgets('should keep selected choices while they are being sent', (
+      tester,
+    ) async {
+      final submitted = <ChatPromptResponse>[];
+      final prompt = _multiSelectPrompt();
+      await _pumpPromptScreen(tester, prompt: prompt, submitted: submitted);
+      await tester.tap(find.byKey(const ValueKey<String>('question-choice-2')));
+      await _pumpPromptScreen(
+        tester,
+        prompt: prompt,
+        submitted: submitted,
+        isRespondingToPrompt: true,
+      );
+
+      await tester.tap(find.byKey(const ValueKey<String>('question-choice-0')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('question-multi-submit')),
+      );
+      await tester.pump();
+
+      expect(find.text('Send 1 choice'), findsOneWidget);
+      expect(submitted, isEmpty);
+    });
+
     testWidgets('should submit skip response when Skip is tapped', (
       tester,
     ) async {

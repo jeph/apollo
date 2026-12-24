@@ -187,6 +187,21 @@ void main() {
       ),
     );
 
+    Widget modelPanel(
+      ChatActivePrompt prompt, {
+      required bool isSubmitting,
+      required List<ChatPromptResponse> responses,
+    }) => _wrapScreen(
+      PromptPanel(
+        prompt: prompt,
+        isSubmitting: isSubmitting,
+        onRespond: (response) async {
+          responses.add(response);
+          return true;
+        },
+      ),
+    );
+
     testWidgets(
       'should navigate providers to models, filter, and submit chosen model',
       (tester) async {
@@ -396,17 +411,9 @@ void main() {
             ],
           ),
         );
-        Widget panel({required bool isSubmitting}) => _wrapScreen(
-          PromptPanel(
-            prompt: prompt,
-            isSubmitting: isSubmitting,
-            onRespond: (response) async {
-              responses.add(response);
-              return true;
-            },
-          ),
+        await tester.pumpWidget(
+          modelPanel(prompt, isSubmitting: false, responses: responses),
         );
-        await tester.pumpWidget(panel(isSubmitting: false));
         await tester.tap(
           find.byKey(const ValueKey<String>('model-provider-local')),
         );
@@ -415,7 +422,9 @@ void main() {
           find.byKey(const ValueKey<String>('model-picker-custom-input')),
           'qwen3-coder',
         );
-        await tester.pumpWidget(panel(isSubmitting: true));
+        await tester.pumpWidget(
+          modelPanel(prompt, isSubmitting: true, responses: responses),
+        );
 
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.tap(
@@ -430,10 +439,74 @@ void main() {
         await tester.pump();
 
         expect(responses, isEmpty);
-        expect(find.text('Local server'), findsOneWidget);
+        expect(find.text('Providers'), findsOneWidget);
         expect(find.text('qwen3-coder'), findsOneWidget);
       },
       variant: TargetPlatformVariant.all(),
+    );
+
+    testWidgets('should ignore taps on providers while a model is being sent', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        modelPanel(modelPrompt, isSubmitting: true, responses: []),
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('model-provider-anthropic')),
+      );
+      await tester.pump();
+
+      expect(find.text('Providers'), findsNothing);
+      expect(find.text('OpenRouter'), findsOneWidget);
+    });
+
+    testWidgets(
+      'should ignore taps on listed models while a model is being sent',
+      (tester) async {
+        final responses = <ChatPromptResponse>[];
+        await tester.pumpWidget(
+          modelPanel(modelPrompt, isSubmitting: false, responses: responses),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey<String>('model-provider-anthropic')),
+        );
+        await tester.pumpWidget(
+          modelPanel(modelPrompt, isSubmitting: true, responses: responses),
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('model-option-claude-opus-4.5')),
+        );
+        await tester.pump();
+
+        expect(responses, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'should ignore taps on found models while a model is being sent',
+      (tester) async {
+        final responses = <ChatPromptResponse>[];
+        await tester.pumpWidget(
+          modelPanel(modelPrompt, isSubmitting: false, responses: responses),
+        );
+        await tester.enterText(find.byType(TextField), 'opus');
+        await tester.pumpWidget(
+          modelPanel(modelPrompt, isSubmitting: true, responses: responses),
+        );
+
+        await tester.tap(
+          find.byKey(
+            const ValueKey<String>(
+              'model-search-match-anthropic-claude-opus-4.5',
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(responses, isEmpty);
+      },
     );
 
     testWidgets('should submit cancel when Cancel is tapped', (tester) async {
