@@ -414,6 +414,7 @@ class ChatService:
         self._pending_messages: dict[str, ChatMessageEvent] = {}
         self._submitting: dict[str, ChatMessageEvent] = {}
         self._active_turns: dict[str, _ActiveTurnState] = {}
+        self._stopping: set[str] = set()
         self._completed_turn_ids: collections.deque[str] = collections.deque(
             maxlen=_COMPLETED_TURN_ID_HISTORY_SIZE,
         )
@@ -744,11 +745,14 @@ class ChatService:
                 conversation_id,
                 sender=sender,
             )
+            if stopped:
+                await self._settle_pending(conversation_id, TurnStatus.STOPPED)
             return StopTurnResult(conversation_id=conversation_id, stopped=stopped)
 
         prior_stop_requested = turn.stop_requested
         prior_sealed = turn.stream_sealed
         turn.stop_requested = True
+        self._stopping.add(conversation_id)
         self._seal_turn_stream(turn)
 
         try:
@@ -759,11 +763,23 @@ class ChatService:
         except Exception:
             turn.stop_requested = prior_stop_requested
             turn.stream_sealed = prior_sealed
+            if not prior_stop_requested:
+                self._stopping.discard(conversation_id)
             raise
         return StopTurnResult(conversation_id=conversation_id, stopped=True)
 
     def has_active_turn(self, conversation_id: str) -> bool:
         return conversation_id in self._active_turns
+
+    def has_queued_messages(self, conversation_id: str) -> bool:
+        return any(
+            event.conversation_id == conversation_id
+            and event.pending_kind in {PendingKind.QUEUED, PendingKind.DEFERRED_STEER}
+            for event in self._pending_messages.values()
+        )
+
+    def is_stopping(self, conversation_id: str) -> bool:
+        return conversation_id in self._stopping
 
     def is_stop_requested(self, conversation_id: str) -> bool:
         turn = self._active_turns.get(conversation_id)
@@ -802,6 +818,7 @@ class ChatService:
         for turn in self._active_turns.values():
             self._cancel_flush_timer(turn)
         self._active_turns.clear()
+        self._stopping.clear()
         self._pending_messages.clear()
 
     async def on_turn_started(
@@ -821,6 +838,7 @@ class ChatService:
             processing_client_id=client_message_id,
         )
         self._active_turns[conversation_id] = turn
+        self._stopping.discard(conversation_id)
         if client_message_id is not None:
             await self._admit_turn_message(turn, client_message_id)
         await self._publish_start(turn)
@@ -1236,6 +1254,7 @@ class ChatService:
                 error=effective_error,
             ),
         )
+        self._stopping.discard(conversation_id)
         if self._turn_lifecycle_listener is not None:
             self._turn_lifecycle_listener.on_turn_completed(conversation_id)
 

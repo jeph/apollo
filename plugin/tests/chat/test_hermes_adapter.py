@@ -249,6 +249,8 @@ def _saved_message(
 
 
 class _FakeGatewaySession:
+    chat: chat_domain.ChatService
+
     def __init__(self) -> None:
         self.connect_overrides: list[str | None] = []
         self.disconnected = False
@@ -333,6 +335,7 @@ def _create_test_adapter(
                 flush_scheduler=scheduler,
             ),
         )
+        fake_session.chat = chat_service
 
         def _close() -> None:
             scheduler.close()
@@ -1133,12 +1136,14 @@ class TestHermesBusyInput:
 
 
 _FIRST = "Find me a train"
+_PHONE = chat_domain.AuthenticatedSender("dev-1", "Phone")
 _WORDS = "Also check the weather — /please"
 
 
 class _BusyGateway:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.adapter, _, _, _ = _create_test_adapter()
+        self.adapter, session, self.publisher, _ = _create_test_adapter()
+        self.chat = session.chat
         self.mode = "interrupt"
         self.is_waiting_for_an_answer = False
         self.steers: list[tuple[str | None, str]] = []
@@ -1210,6 +1215,17 @@ class _BusyGateway:
         await self.adapter.on_processing_start(first)
         return first
 
+    async def say(self, message_id: str, text: str) -> chat_domain.SendMessageResult:
+        return await self.chat.send_message(
+            chat_domain.SendMessageRequest("conv-1", message_id, text, from_live=True),
+            sender=_PHONE,
+        )
+
+    async def stop(self) -> chat_domain.StopTurnResult:
+        return await self.chat.stop_turn(
+            chat_domain.StopTurnRequest("conv-1"), sender=_PHONE
+        )
+
     def _queue(self, event: _FakeMessageEvent) -> None:
         self.queued.append(event)
         event.admit()
@@ -1234,11 +1250,7 @@ def _message(
     message_id: str, text: str, *, from_live: bool = False
 ) -> chat_domain.InboundChatMessage:
     return chat_domain.InboundChatMessage(
-        "conv-1",
-        message_id,
-        text,
-        chat_domain.AuthenticatedSender("dev-1", "Phone"),
-        from_live=from_live,
+        "conv-1", message_id, text, _PHONE, from_live=from_live
     )
 
 
@@ -1434,6 +1446,144 @@ class TestLiveRequests:
         assert asyncio.run(_exercise()) is chat_domain.PendingKind.DEFERRED_STEER
         assert [event.text for event in gateway.queued] == [_WORDS]
         assert (gateway.steers, adapter.handled_events) == ([], [])
+
+    def test_should_run_behind_an_earlier_request_that_still_waits(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+        gateway.turn.agent = gateway.starting
+
+        async def _exercise() -> None:
+            await gateway.start_first_turn()
+            await gateway.say("msg-2", "Book ten tables")
+            gateway.turn.agent = gateway.agent
+            await gateway.say("msg-3", "Make it two instead")
+            await gateway.adapter.disconnect()
+
+        asyncio.run(_exercise())
+        assert [event.text for event in gateway.queued] == [
+            "Book ten tables",
+            "Make it two instead",
+        ]
+        assert gateway.steers == []
+
+    def test_should_not_overtake_a_first_request_hermes_has_not_taken_yet(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+        gateway.turn.agent = None
+
+        async def _exercise() -> list[_FakeMessageEvent]:
+            await gateway.start_first_turn()
+            second = asyncio.create_task(gateway.say("msg-2", _WORDS))
+            await asyncio.sleep(0.05)
+            too_early = list(gateway.queued)
+            gateway.turn.agent = gateway.starting
+            await second
+            await gateway.adapter.disconnect()
+            return too_early
+
+        assert asyncio.run(_exercise()) == []
+        assert [event.text for event in gateway.queued] == [_WORDS]
+
+    def test_should_stop_background_work_and_drop_the_request_behind_it(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+
+        async def _exercise() -> chat_domain.StopTurnResult:
+            await gateway.adapter.connect()
+            gateway.adapter.set_message_handler(object())
+            await gateway.say("msg-1", _WORDS)
+            result = await gateway.stop()
+            await gateway.adapter.disconnect()
+            return result
+
+        assert asyncio.run(_exercise()) == chat_domain.StopTurnResult(
+            "conv-1", stopped=True
+        )
+        assert [event.text for event in gateway.adapter.handled_events] == ["/stop"]
+        assert [
+            (event.client_message_id, event.pending_kind)
+            for event in gateway.publisher.messages
+        ] == [
+            ("msg-1", chat_domain.PendingKind.DEFERRED_STEER),
+            ("msg-1", chat_domain.PendingKind.REMOVED),
+        ]
+
+    def test_should_finish_a_stop_only_once_hermes_has_handled_it(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+        adapter = gateway.adapter
+        commands: list[_FakeMessageEvent] = []
+
+        async def _start(event: _FakeMessageEvent) -> None:
+            commands.append(event)
+            event.admit()
+
+        async def _exercise() -> bool:
+            await gateway.start_first_turn()
+            monkeypatch.setattr(adapter, "handle_message", _start)
+            stop = asyncio.create_task(gateway.stop())
+            await asyncio.sleep(0.05)
+            was_finished = stop.done()
+            await adapter.on_processing_complete(commands[0], _FakeOutcome.SUCCESS)
+            await stop
+            await adapter.disconnect()
+            return was_finished
+
+        assert asyncio.run(_exercise()) is False
+
+    def test_should_wait_for_a_stopped_turn_to_end_and_then_run(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+        adapter = gateway.adapter
+
+        async def _exercise() -> list[str]:
+            first = await gateway.start_first_turn()
+            await gateway.stop()
+            request = asyncio.create_task(gateway.say("msg-2", _WORDS))
+            await asyncio.sleep(0.05)
+            before: list[str] = [str(event.text) for event in adapter.handled_events]
+            gateway.turn.agent = None
+            await adapter.on_processing_complete(first, _FakeOutcome.CANCELLED)
+            await request
+            await adapter.disconnect()
+            return before
+
+        assert asyncio.run(_exercise()) == [_FIRST, "/stop"]
+        assert [event.text for event in adapter.handled_events] == [
+            _FIRST,
+            "/stop",
+            _WORDS,
+        ]
+        assert (gateway.steers, gateway.queued) == ([], [])
+        assert [
+            (event.client_message_id, event.pending_kind)
+            for event in gateway.publisher.messages
+        ] == [("msg-2", None)]
+
+    def test_should_refuse_a_request_when_a_stop_never_ends_and_allow_a_retry(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+        monkeypatch.setattr(hermes_platform_adapter, "_STOP_TIMEOUT_SECONDS", 0)
+
+        async def _exercise() -> chat_domain.SendMessageResult:
+            first = await gateway.start_first_turn()
+            await gateway.stop()
+            with pytest.raises(chat_domain.GatewayUnavailableError):
+                await gateway.say("msg-2", _WORDS)
+            await gateway.adapter.on_processing_complete(first, _FakeOutcome.CANCELLED)
+            gateway.turn.agent = None
+            retry = await gateway.say("msg-2", _WORDS)
+            await gateway.adapter.disconnect()
+            return retry
+
+        assert not asyncio.run(_exercise()).deduplicated
+        assert gateway.adapter.handled_events[-1].text == _WORDS
 
 
 class TestSessionResolver:

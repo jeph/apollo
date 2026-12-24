@@ -35,6 +35,9 @@ APOLLO_MAX_MESSAGE_LENGTH = chat_domain.MAX_MESSAGE_TEXT_BYTES
 _INTERNAL_STOP_ANCHOR_PREFIX = "__apollo_stop__"
 _INTERNAL_STOP_ANCHOR_HISTORY_SIZE = 64
 _FOLLOW_UP_ACK_TIMEOUT_SECONDS = 10
+_STOP_TIMEOUT_SECONDS = 10
+_START_TIMEOUT_SECONDS = 2
+_POLL_SECONDS = 0.02
 _APPROVAL_ACTION_TUPLE_LEN = 2
 _APPROVAL_ACTION_WITH_STYLE_LEN = 3
 
@@ -246,6 +249,7 @@ class _ApolloAdapterCore:
         self._internal_stop_anchors: collections.deque[str] = collections.deque(
             maxlen=_INTERNAL_STOP_ANCHOR_HISTORY_SIZE,
         )
+        self._running_stops: dict[str, asyncio.Event] = {}
         self._background_tasks: set[asyncio.Task[object]] = set()
         self._media_cleanup: dict[str, contextlib.ExitStack] = {}
         self._follow_ups: dict[tuple[str, str], _FollowUp] = {}
@@ -361,6 +365,8 @@ class _ApolloAdapterCore:
         event: hermes_busy.Event,
         message: chat_domain.InboundChatMessage,
     ) -> chat_domain.PendingKind | None:
+        if message.from_live:
+            await self._wait_for_earlier_input(host, event, message.conversation_id)
         guarded = host.has_active_session(event)
         busy = guarded or self._runtime.chat_service.has_active_turn(
             message.conversation_id
@@ -383,6 +389,26 @@ class _ApolloAdapterCore:
             raise chat_domain.GatewayUnavailableError
         return None
 
+    async def _wait_for_earlier_input(
+        self, host: _AdapterHost, event: hermes_busy.Event, conversation_id: str
+    ) -> None:
+        chat = self._runtime.chat_service
+        key = host.session_key_for_source(event.source)
+        if not await _wait_until(
+            lambda: not chat.is_stopping(conversation_id), _STOP_TIMEOUT_SECONDS
+        ):
+            raise chat_domain.GatewayUnavailableError
+        await _wait_until(
+            lambda: (
+                hermes_busy.is_working(host, key)
+                or not (
+                    host.has_active_session(event)
+                    or chat.has_active_turn(conversation_id)
+                )
+            ),
+            _START_TIMEOUT_SECONDS,
+        )
+
     async def _deliver_live(
         self,
         host: _AdapterHost,
@@ -392,10 +418,12 @@ class _ApolloAdapterCore:
         guarded: bool,
     ) -> chat_domain.PendingKind | None:
         key = host.session_key_for_source(event.source)
+        chat = self._runtime.chat_service
         words = message.follow_up_text or message.text
         if (
             message.attachments
-            or not self._runtime.chat_service.has_active_turn(message.conversation_id)
+            or chat.has_queued_messages(message.conversation_id)
+            or not chat.has_active_turn(message.conversation_id)
             or not hermes_busy.can_steer(
                 await hermes_busy.agent_for_input(host, key, event)
             )
@@ -542,7 +570,9 @@ class _ApolloAdapterCore:
 
         if not self._runtime.chat_service.has_active_turn(conversation_id):
             probe = self._build_stop_event(host, conversation_id, sender, anchor="")
-            if not host.has_active_session(probe):
+            if not host.has_active_session(probe) and not hermes_busy.is_working(
+                host, host.session_key_for_source(probe.source)
+            ):
                 return False
 
         anchor = (
@@ -550,7 +580,15 @@ class _ApolloAdapterCore:
         )
         event = self._build_stop_event(host, conversation_id, sender, anchor=anchor)
         self._internal_stop_anchors.append(anchor)
-        await host.handle_message(event)
+        handled = self._running_stops[anchor] = asyncio.Event()
+        try:
+            await host.handle_message(event)
+            if getattr(event, "_gateway_accepted", False):
+                with contextlib.suppress(TimeoutError):
+                    async with asyncio.timeout(_STOP_TIMEOUT_SECONDS):
+                        await handled.wait()
+        finally:
+            del self._running_stops[anchor]
         return True
 
     def _build_stop_event(
@@ -560,9 +598,9 @@ class _ApolloAdapterCore:
         sender: chat_domain.AuthenticatedSender,
         *,
         anchor: str,
-    ) -> object:
+    ) -> hermes_busy.Event:
         source = host.build_inbound_source(conversation_id, anchor, sender)
-        return self._symbols.message_event_cls(
+        event: Any = self._symbols.message_event_cls(
             text="/stop",
             message_type=self._symbols.command_message_type,
             user_id=sender.device_id,
@@ -570,6 +608,7 @@ class _ApolloAdapterCore:
             source=source,
             message_id=anchor,
         )
+        return event
 
     def _is_internal_stop_anchor(self, message_id: str | None) -> bool:
         return message_id is not None and message_id in self._internal_stop_anchors
@@ -965,7 +1004,12 @@ class _ApolloAdapterCore:
         outcome: object,
     ) -> None:
         client_message_id = _extract_client_message_id(event)
-        if self._is_internal_stop_anchor(client_message_id):
+        if client_message_id is not None and self._is_internal_stop_anchor(
+            client_message_id
+        ):
+            handled = self._running_stops.get(client_message_id)
+            if handled is not None:
+                handled.set()
             return
         conversation_id = _extract_conversation_id(event)
         if conversation_id is None:
@@ -1344,6 +1388,14 @@ def create_apollo_platform_adapter(
     adapter = _ApolloPlatformAdapter()
     dispatcher_proxy.bind(adapter)
     return adapter
+
+
+async def _wait_until(is_ready: Callable[[], bool], seconds: float) -> bool:
+    for _ in range(round(seconds / _POLL_SECONDS)):
+        if is_ready():
+            return True
+        await asyncio.sleep(_POLL_SECONDS)
+    return is_ready()
 
 
 def _call_optional(target: object, method_name: str) -> None:
