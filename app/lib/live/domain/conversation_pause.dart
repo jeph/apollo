@@ -17,7 +17,7 @@ final class ConversationPause {
   Timer? _wordsTimer;
   bool _isVoiceTalking = false;
   bool _isUserUnanswered = false;
-  bool _isMicrophoneLoud = false;
+  bool _hasSoundSinceWords = false;
   bool _isMicrophoneNoisy = false;
 
   /// Calls `onPause` once nobody has talked for `length`, counted from now.
@@ -48,6 +48,7 @@ final class ConversationPause {
         _isVoiceTalking = false;
         _restart();
       case UserStartedSpeaking() || UserSaid(isFinal: false):
+        _hasSoundSinceWords = false;
         _isMicrophoneNoisy = false;
         _expectWords();
         _onUserSound();
@@ -55,13 +56,9 @@ final class ConversationPause {
     }
   }
 
-  void hearVoice(double level) {
-    if (level >= _rules.soundLevel) _restart();
-  }
-
   void hearMicrophone(double level) {
-    _isMicrophoneLoud = level >= _rules.soundLevel;
-    if (!_isMicrophoneLoud || _isMicrophoneNoisy) return;
+    if (level < _rules.soundLevel || _isMicrophoneNoisy) return;
+    _hasSoundSinceWords = true;
     if (_wordsTimer == null) _expectWords();
     _onUserSound();
   }
@@ -79,7 +76,7 @@ final class ConversationPause {
   void _onNoWords() {
     _wordsTimer = null;
     _isUserUnanswered = false;
-    if (!_isMicrophoneLoud) return;
+    if (!_hasSoundSinceWords) return;
     _isMicrophoneNoisy = true;
     _restart();
   }

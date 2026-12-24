@@ -25,7 +25,6 @@ final class NewsDelivery {
       _voice.microphoneLevel.listen(
         (level) => _pause.hearMicrophone(_isMuted ? 0 : level),
       ),
-      _voice.voiceLevel.listen(_pause.hearVoice),
     ];
   }
 
@@ -43,6 +42,7 @@ final class NewsDelivery {
   GivenNews? _outstanding;
 
   String? _turnId;
+  String? _turnIdBeforeTelling;
   bool _hasUserSpoken = false;
   bool _mayTurnBeAnswer = false;
 
@@ -110,11 +110,11 @@ final class NewsDelivery {
     _tell(next, TellingReason.isNew);
   }
 
-  /// The voice had time to answer the user before this. Only a turn that began
-  /// earlier can still be about something else.
+  /// The voice had time to answer the user before this, so its next turn is
+  /// about the news.
   void _tell(GivenNews given, TellingReason reason) {
     _hasUserSpoken = false;
-    _mayTurnBeAnswer = true;
+    _turnIdBeforeTelling = _turnId;
     unawaited(_voice.say(given.tell(reason)));
     _pause.waitFor(_rules.skippedAfter, () => _onNotTold(given));
   }
@@ -168,7 +168,7 @@ final class NewsDelivery {
     final words = longWordsOf(said.text);
     final wasInterrupted = said.turn == VoiceTurn.cutOff || _hasUserSpoken;
     final outstanding = _outstanding;
-    if (outstanding == null) {
+    if (outstanding == null || said.turnId == _turnIdBeforeTelling) {
       _findToldLate(words);
       return;
     }
@@ -178,9 +178,10 @@ final class NewsDelivery {
       return;
     }
     _findToldLate(words);
-    if (!wasInterrupted || outstanding.shareIn(words) == 0) return;
-    outstanding.isPartlyHeard = true;
-    _pause.waitFor(_rules.cutOffPause, () => _onNotTold(outstanding));
+    if (wasInterrupted && outstanding.shareIn(words) != 0) {
+      outstanding.isPartlyHeard = true;
+    }
+    _pause.waitFor(_rules.retryPause, () => _onNotTold(outstanding));
   }
 
   /// When the user was silent, the voice had hardly another reason to speak, so
@@ -191,22 +192,29 @@ final class NewsDelivery {
     Set<String> words,
     bool wasInterrupted,
   ) {
+    final wasUserSilent = !_mayTurnBeAnswer && !wasInterrupted;
+    final share = given.shareIn(words);
+    final shareHeard = given.shareHeard;
+    if (share == null || shareHeard == null) {
+      return wasUserSilent && !_settled.any((other) => _isAbout(other, words));
+    }
     final needed = given.isSummary && turn == VoiceTurn.finished
         ? _rules.toldShareOfSummary
         : _rules.toldShare;
-    final shareHeard = given.shareHeard ?? _rules.toldShareInSilence;
     if (shareHeard >= needed) return true;
-    if (_mayTurnBeAnswer || wasInterrupted) return false;
-    if (shareHeard < _rules.toldShareInSilence) return false;
-    final share = given.shareIn(words) ?? _rules.toldShare;
-    return share > 0 &&
+    return wasUserSilent &&
+        share > 0 &&
+        shareHeard >= _rules.toldShareInSilence &&
         _settled.every((other) => (other.shareIn(words) ?? 0) <= share);
   }
+
+  bool _isAbout(GivenNews given, Set<String> words) =>
+      (given.shareIn(words) ?? 0) >= _rules.toldShare;
 
   void _findToldLate(Set<String> words) {
     for (final given in _settled) {
       if (given.outcome == NewsOutcome.told) continue;
-      if ((given.shareIn(words) ?? 0) < _rules.toldShare) continue;
+      if (!_isAbout(given, words)) continue;
       given.outcome = NewsOutcome.told;
       _report(given.news, NewsOutcome.told);
     }

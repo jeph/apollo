@@ -98,15 +98,9 @@ final class _Conversation {
     await pumpEventQueue();
   }
 
-  Future<void> pass(
-    Duration time, {
-    double microphone = 0,
-    double voiceLevel = 0,
-  }) async {
+  Future<void> pass(Duration time, {double microphone = 0}) async {
     for (var passed = Duration.zero; passed < time; passed += _step) {
-      voice
-        ..hearMicrophone(microphone)
-        ..hearVoice(voiceLevel);
+      voice.hearMicrophone(microphone);
       timers.elapse(_step);
     }
     await pumpEventQueue();
@@ -294,7 +288,7 @@ void main() {
       await conversation.giveNext();
       final turnId = await conversation.voiceBegins('Canto da Vila has');
       delivery.add(_parcel);
-      await conversation.pass(const Duration(seconds: 3), voiceLevel: _loud);
+      await conversation.pass(const Duration(seconds: 3));
       expect(conversation.tellings, [_telling(_table)]);
 
       await conversation.emit([
@@ -331,17 +325,6 @@ void main() {
       await conversation.emit([const VoiceStoppedSpeaking()]);
       await conversation.giveNext();
 
-      expect(conversation.tellings, [_telling(_table)]);
-    });
-
-    test('should wait while the voice is still heard after its turn', () async {
-      await conversation.voiceSays('That was the story of the fox.');
-      delivery.add(_table);
-
-      await conversation.pass(const Duration(seconds: 4), voiceLevel: _loud);
-      expect(conversation.tellings, isEmpty);
-
-      await conversation.giveNext();
       expect(conversation.tellings, [_telling(_table)]);
     });
 
@@ -397,6 +380,17 @@ void main() {
       delivery.add(_table);
 
       await conversation.pass(const Duration(seconds: 5), microphone: _loud);
+
+      expect(conversation.tellings, [_telling(_table)]);
+    });
+
+    test('should tell a result while someone types', () async {
+      delivery.add(_table);
+
+      for (var key = 0; key < 20; key++) {
+        await conversation.pass(_step, microphone: _loud);
+        await conversation.pass(_step * 2);
+      }
 
       expect(conversation.tellings, [_telling(_table)]);
     });
@@ -584,14 +578,28 @@ void main() {
       ]);
     });
 
+    test('should ask again without waiting for a long silence', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.userSays('How are you?');
+      await conversation.voiceSays('I’m doing well.');
+
+      await conversation.pass(const Duration(seconds: 4));
+
+      expect(conversation.tellings, [
+        _telling(_table),
+        _telling(_table, reason: TellingReason.wasSkipped),
+      ]);
+    });
+
     test('should not take the words of the request for the result', () async {
-      const upstairs = News(
-        id: 'upstairs',
+      const arrived = News(
+        id: 'arrived',
         kind: NewsKind.result,
-        text: 'Your parcel arrived upstairs.',
+        text: 'Yes, your parcel has arrived.',
         request: 'Has my parcel arrived?',
       );
-      delivery.add(upstairs);
+      delivery.add(arrived);
       await conversation.giveNext();
       await conversation.userSays('Any news?');
       await conversation.voiceSays('Still checking if your parcel arrived.');
@@ -666,6 +674,36 @@ void main() {
         expect(conversation.reports, [_told(done)]);
       },
     );
+
+    test('should trust the voice in a language without spaces', () async {
+      const ramen = News(
+        id: 'ramen',
+        kind: NewsKind.result,
+        text: '東京ラーメンに席があります。八時半から入れます。',
+        request: '今夜の席を探して',
+      );
+      delivery.add(ramen);
+      await conversation.giveNext();
+
+      await conversation.voiceSays('八時半に東京ラーメンの席が取れます。');
+
+      expect(conversation.reports, [_told(ramen)]);
+    });
+
+    test('should not trust the voice when it tells an older result', () async {
+      const done = News(id: 'done', kind: NewsKind.result, text: '👍');
+      delivery
+        ..add(_backup)
+        ..add(done);
+      await conversation.giveNext();
+      await conversation.staySilentUntilSkipped();
+      await conversation.staySilentUntilSkipped();
+      expect(conversation.tellings.last, _telling(done));
+
+      await conversation.voiceSays(_backupTold);
+
+      expect(conversation.reports, [_unread(_backup), _told(_backup)]);
+    });
 
     test('should doubt an answer when nothing can be compared', () async {
       const done = News(id: 'done', kind: NewsKind.result, text: '👍');

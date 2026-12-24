@@ -4,10 +4,16 @@ import 'package:apollo/live/domain/delivery_rules.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/telling.dart';
 
-final _longWord = RegExp(r'[\p{L}\p{M}]{4,}', unicode: true);
+final _longWord = RegExp(
+  r'(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}'
+  r'\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])'
+  r'[\p{L}\p{M}]){4,}',
+  unicode: true,
+);
 
 /// The words that show what a text is about. Numbers are left out, because the
-/// voice may say "eight fifteen" for 8:15.
+/// voice may say "eight fifteen" for 8:15, and so are scripts that don't put
+/// spaces between words.
 Set<String> longWordsOf(String text) => {
   for (final match in _longWord.allMatches(text.toLowerCase())) match[0]!,
 };
@@ -23,12 +29,8 @@ final class GivenNews {
     news.text.runes.take(_rules.longestGiven),
   );
 
-  /// Without the words of the request, which also fit "I'm still looking".
-  late final Set<String> _words = () {
-    final all = longWordsOf(_text);
-    final own = all.difference(longWordsOf(news.request ?? ''));
-    return own.isEmpty ? all : own;
-  }();
+  late final Set<String> _ownWords = longWordsOf(_text)
+      .difference(longWordsOf(news.request ?? ''));
 
   final _heard = <String>{};
   TellingReason _reason = TellingReason.isNew;
@@ -66,12 +68,12 @@ final class GivenNews {
 
   double? get shareHeard => shareIn(_heard);
 
-  /// Null when the news has no words to recognize it by.
+  /// Null when the news has too few words to recognize it by.
   double? shareIn(Set<String> words) {
-    if (_words.isEmpty) return null;
+    if (_ownWords.length < _rules.fewestOwnWords) return null;
     final expected = isSummary
-        ? math.min(_words.length, _rules.longWordsInSummary)
-        : _words.length;
-    return math.min(1, _words.where(words.contains).length / expected);
+        ? math.min(_ownWords.length, _rules.longWordsInSummary)
+        : _ownWords.length;
+    return math.min(1, _ownWords.where(words.contains).length / expected);
   }
 }

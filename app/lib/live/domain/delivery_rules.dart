@@ -3,13 +3,14 @@ final class DeliveryRules {
   const new({
     this.gap = const Duration(milliseconds: 700),
     this.answerPause = const Duration(seconds: 3),
-    this.cutOffPause = const Duration(seconds: 3),
+    this.retryPause = const Duration(seconds: 3),
     this.skippedAfter = const Duration(seconds: 6),
     this.maxTellings = 2,
     this.toldShare = 0.6,
     this.toldShareOfSummary = 0.25,
     this.toldShareInSilence = 0.15,
     this.longWordsInSummary = 20,
+    this.fewestOwnWords = 2,
     this.longestToldInFull = 300,
     this.longestGiven = 4000,
     this.soundLevel = 0.02,
@@ -22,8 +23,9 @@ final class DeliveryRules {
   /// The same after the user's words, because the voice may still answer them.
   final Duration answerPause;
 
-  /// The same before the voice goes on with something the user interrupted.
-  final Duration cutOffPause;
+  /// The same before the voice is asked again, after the user interrupted it or
+  /// it talked about something else.
+  final Duration retryPause;
 
   /// In silence, the voice starts to tell a result within 2 seconds or not at
   /// all.
@@ -45,6 +47,10 @@ final class DeliveryRules {
   /// recognize it by.
   final int longWordsInSummary;
 
+  /// With fewer words that aren't in the request too, news can't be told apart
+  /// from "I'm still looking".
+  final int fewestOwnWords;
+
   /// In characters. The voice reads about 15 of them in a second.
   final int longestToldInFull;
 
@@ -54,7 +60,7 @@ final class DeliveryRules {
   /// From 0 to 1. Not measured on a phone.
   final double soundLevel;
 
-  /// A louder microphone without recognized words is noise. Words arrive up to
+  /// Sound without recognized words is noise after this. Words arrive up to
   /// 1.5 seconds late.
   final Duration longestSoundWithoutWords;
 }
