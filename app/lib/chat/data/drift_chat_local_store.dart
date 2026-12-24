@@ -118,13 +118,12 @@ final class DriftChatLocalStore implements ChatLocalStore {
     required bool hasMore,
     Set<int> liveServerIds = const {},
   }) async {
-    final validatedId = validateConversationId(conversationId);
     for (final message in messages) {
-      if (message.conversationId != validatedId) {
+      if (message.conversationId != conversationId) {
         throw ArgumentError.value(
           message.conversationId,
           'messages',
-          'must match conversationId $validatedId',
+          'must match conversationId $conversationId',
         );
       }
       if (message.serverMessageId == null) {
@@ -145,7 +144,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
 
     await _db.transaction(() async {
       await _deleteStaleMessagesInWindow(
-        conversationId: validatedId,
+        conversationId: conversationId,
         beforeServerMessageId: beforeServerMessageId,
         firstFreshServerId: firstFreshServerId,
         freshServerIds: freshServerIds..addAll(liveServerIds),
@@ -159,7 +158,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
                   if (!liveServerIds.contains(message.serverMessageId)) message,
               ],
       );
-      await _messages.recalculateConversationSummary(validatedId);
+      await _messages.recalculateConversationSummary(conversationId);
     });
   }
 
