@@ -14,6 +14,7 @@ from apollo_plugin.chat import (
     hermes_turn_hooks,
 )
 from apollo_plugin.inbox import domain as inbox_domain
+from apollo_plugin.live import hermes_notes as live_notes
 from apollo_plugin.phone import hermes_tool as phone_tool
 from apollo_plugin.screen import hermes_notes, tool_result
 from apollo_plugin.screen import hermes_tool as screen_tool
@@ -220,6 +221,7 @@ def register_hermes_surfaces(
     _register_screen_tool(ctx)
     _register_phone_tools(ctx)
     _register_screen_notes(ctx)
+    _register_call_notes(ctx)
 
 
 def _register_turn_hooks(
@@ -282,6 +284,12 @@ def _register_screen_notes(ctx: HermesPluginContext) -> None:
     screen_notes = hermes_notes.ScreenNotes(hermes_turn_hooks.read_hermes_session_env)
     ctx.register_platform_handler(plugin_config.PLUGIN_NAME, screen_notes.attach)
     ctx.register_hook(HOOK_PRE_LLM_CALL, screen_notes.handle_pre_llm_call)
+
+
+def _register_call_notes(ctx: HermesPluginContext) -> None:
+    call_notes = live_notes.HermesCallNotes(hermes_turn_hooks.read_hermes_session_env)
+    ctx.register_platform_handler(plugin_config.PLUGIN_NAME, call_notes.attach)
+    ctx.register_hook(HOOK_PRE_LLM_CALL, call_notes.handle_pre_llm_call)
 
 
 class HermesLifecycleAdapter:

@@ -6,6 +6,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/news.dart';
+import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
@@ -142,6 +143,7 @@ final class _Call {
   final LiveChat live;
   final FakeTimers timers;
   final _events = <String>[];
+  int _turns = 0;
 
   FakeChatGatewayClient get gateway => stack.gatewayClient;
 
@@ -153,16 +155,41 @@ final class _Call {
     return news;
   }
 
-  Future<String?> ask(String requestId, String text) async {
-    final messageId = await live.handOver(
-      requestId: requestId,
-      text: text,
-      canShowScreen: true,
-      canControlPhone: true,
-    );
+  /// The voice says [answer] once it handed over what the user said.
+  Future<String?> ask(
+    String requestId,
+    String text, {
+    String answer = 'On it.',
+  }) async {
+    userSays(text);
+    final handOver = handOverOnly(requestId, text);
+    voiceSays(answer);
+    final messageId = await handOver;
     await pumpEventQueue();
     return messageId;
   }
+
+  Future<String?> handOverOnly(String requestId, String text) => live.handOver(
+    requestId: requestId,
+    text: text,
+    canShowScreen: true,
+    canControlPhone: true,
+  );
+
+  void userSays(String text, {String? turnId}) => live.hear(
+    UserSaid(turnId: turnId ?? 'turn-${++_turns}', text: text, isFinal: false),
+    isTellingNews: false,
+  );
+
+  void voiceSays(
+    String text, {
+    String? turnId,
+    VoiceTurn turn = VoiceTurn.finished,
+    bool isTellingNews = false,
+  }) => live.hear(
+    VoiceSaid(turnId: turnId ?? 'turn-${++_turns}', text: text, turn: turn),
+    isTellingNews: isTellingNews,
+  );
 
   Future<void> hear(List<ChatGatewayEvent> events) async {
     events.forEach(gateway.emitEvent);
@@ -750,12 +777,119 @@ There is a file in the chat: times.csv.''',
     });
   });
 
+  group('What was said in the call', () {
+    test('should explain a request that is only a yes', () async {
+      final call = await _Call.start();
+      await call.ask('item_1', 'Find a train');
+      call
+        ..voiceSays('There is one at 9.')
+        ..userSays("Text Ana that I'm late")
+        ..voiceSays('To Ana Silva, shall I?');
+
+      await call.ask('item_2', 'Yes.');
+
+      expect(
+        [
+          for (final sent in call.gateway.sentMessages)
+            (sent.text, sent.callContext),
+        ],
+        [
+          ('Find a train', null),
+          (
+            "Text Ana that I'm late. Yes.",
+            '''
+Voice: On it.
+Voice: There is one at 9.
+User: Text Ana that I'm late
+Voice: To Ana Silva, shall I?''',
+          ),
+        ],
+      );
+    });
+
+    test('should be sent once when a turn goes on', () async {
+      final call = await _Call.start();
+      call.userSays('Find a train', turnId: 'user');
+      final first = call.handOverOnly('item_1', 'Find a train');
+      call.userSays('Find a train and book a table.', turnId: 'user');
+      final second = call.handOverOnly('item_2', 'and book a table.');
+      call.voiceSays('On it.');
+      await [first, second].wait;
+      await pumpEventQueue();
+
+      expect(
+        [for (final sent in call.gateway.sentMessages) sent.text],
+        ['Find a train', 'and book a table.'],
+      );
+    });
+
+    test('should have the handed over words when others are missing', () async {
+      final call = await _Call.start();
+      call.userSays('Book it for');
+
+      final handOver = call.handOverOnly('item_1', 'Book it for two.');
+      call.voiceSays('On it.');
+      await handOver;
+      await pumpEventQueue();
+
+      expect(call.gateway.sentMessages.single.text, 'Book it for two.');
+    });
+
+    test('should keep the latest when it gets long', () async {
+      final call = await _Call.start();
+      for (var i = 0; i < 100; i++) {
+        call
+          ..userSays('Tell me fact number $i')
+          ..voiceSays('Here is fact $i. ${'It goes on. ' * 100}');
+      }
+
+      await call.ask('item_1', 'Text it to Ana.');
+
+      final sent = call.gateway.sentMessages.single;
+      final context = sent.callContext!.split('\n');
+      expect(
+        sent.text,
+        endsWith(
+          'number 98. Tell me fact number 99. '
+          'Text it to Ana.',
+        ),
+      );
+      expect(sent.text.length, lessThan(1100));
+      expect(context.first, startsWith('User: Tell me fact'));
+      expect(context.last, startsWith('Voice: …'));
+      expect(sent.callContext!.length, lessThan(1100));
+    });
+
+    test('should be waited for, but not for long', () async {
+      final call = await _Call.start();
+      final handOver = call.handOverOnly('item_1', 'Find a train');
+      await pumpEventQueue();
+      final sentBefore = [...call.gateway.sentMessages];
+
+      call.timers.elapse(const Duration(milliseconds: 1500));
+
+      expect(await handOver, isNotNull);
+      expect(sentBefore, isEmpty);
+    });
+
+    test('should still reach Hermes when the call ends', () async {
+      final call = await _Call.start();
+      final handOver = call.handOverOnly('item_1', 'Find a train');
+
+      await call.live.close();
+      await pumpEventQueue();
+
+      expect(await handOver, isNotNull);
+      expect(call.gateway.sentMessages.single.text, 'Find a train');
+    });
+  });
+
   group('Stop everything', () {
     test('should stop the turn and end its requests', () async {
       final call = await _Call.start();
       final id = await call.askAndStart('item_1', 'Find a train', 1);
 
-      await call.ask('item_2', ' stop everything. ');
+      await call.ask('item_2', 'Stop all that', answer: 'Hermes, stop.');
       final before = await call.news;
       await call.hear([_turn(ChatTurnStatus.stopped, id)]);
 
@@ -772,20 +906,78 @@ There is a file in the chat: times.csv.''',
       ]);
     });
 
-    test('should be sent as a request when more is said', () async {
+    test('should wait until the voice has said the whole phrase', () async {
       final call = await _Call.start();
+      call.userSays('Stop all that');
+      final handOver = call.handOverOnly('item_1', 'Stop all that');
 
-      await call.ask('item_1', 'Stop everything on my list');
+      call.voiceSays('Hermes,', turnId: 'answer', turn: VoiceTurn.ongoing);
+      call.timers.elapse(const Duration(seconds: 2));
+      call.voiceSays('Hermes, stop', turnId: 'answer', turn: VoiceTurn.ongoing);
+      await pumpEventQueue();
+      final stopsBefore = [...call.gateway.stopRequests];
+      call.voiceSays('Hermes, stop.', turnId: 'answer');
+
+      expect(await handOver, null);
+      expect(stopsBefore, isEmpty);
+      expect(call.gateway.stopRequests, [_chat]);
+      expect(call.gateway.sentMessages, isEmpty);
+    });
+
+    final notMeant = <String, void Function(_Call)>{
+      'more is said': (call) => call.voiceSays('Hermes, stop the music.'),
+      'it is a result': (call) =>
+          call.voiceSays('Hermes, stop.', isTellingNews: true),
+      'the user cuts it off': (call) =>
+          call.voiceSays('Hermes, stop', turn: VoiceTurn.cutOff),
+      'it sounds alike': (call) => call.voiceSays('Hermes stopped.'),
+    };
+    for (final MapEntry(key: reason, value: speak) in notMeant.entries) {
+      test('should be sent as a request when $reason', () async {
+        final call = await _Call.start();
+        call.userSays('Stop everything');
+        final handOver = call.handOverOnly('item_1', 'Stop everything');
+
+        speak(call);
+
+        expect(await handOver, isNotNull);
+        expect(call.gateway.stopRequests, isEmpty);
+      });
+    }
+
+    test('should need the user to say something first', () async {
+      final call = await _Call.start();
+      await call.ask('item_1', 'Find a train');
+
+      call.voiceSays('Hermes, stop.');
+      await pumpEventQueue();
 
       expect(call.gateway.stopRequests, isEmpty);
-      expect(call.gateway.sentMessages, hasLength(1));
+    });
+
+    test('should not need a hand-off, or wait for a late one', () async {
+      final call = await _Call.start();
+      call
+        ..userSays('Stop all that')
+        ..voiceSays('Hermes, stop.');
+      await pumpEventQueue();
+
+      await call.handOverOnly('item_1', 'Stop all that');
+      await call.ask('item_2', 'Find a train');
+
+      expect(call.gateway.stopRequests, [_chat]);
+      expect(await call.news, [
+        'note\n→ Hermes has stopped.',
+        'finished item_1',
+      ]);
+      expect(call.gateway.sentMessages.single.text, 'Find a train');
     });
 
     test('should say when there was nothing to stop', () async {
       final call = await _Call.start();
       call.gateway.stopResult = false;
 
-      await call.ask('item_1', 'Stop everything');
+      await call.ask('item_1', 'Stop all that', answer: 'Hermes, stop.');
 
       expect(await call.news, [
         'note\n→ Hermes had nothing to stop.',
@@ -799,7 +991,7 @@ There is a file in the chat: times.csv.''',
       await call.news;
       call.gateway.stopError = _unavailable;
 
-      await call.ask('item_2', 'Stop everything');
+      await call.ask('item_2', 'Stop all that', answer: 'Hermes, stop.');
       final events = await call.news;
       call.gateway.connectError = null;
       await call.stack.service.reconnectNow();
@@ -820,12 +1012,12 @@ There is a file in the chat: times.csv.''',
       await call.askAndStart('item_1', 'Find a train', 1);
       call.gateway.stopError = _unavailable;
 
-      await call.ask('item_2', 'Stop everything');
+      await call.ask('item_2', 'Stop all that', answer: 'Hermes, stop.');
 
       expect(await call.news, [
         'phone off limits',
         '''
-failure for "Stop everything"
+failure for "Stop all that"
 → Hermes can't be reached, so what it is doing goes on.''',
         'finished item_2',
       ]);

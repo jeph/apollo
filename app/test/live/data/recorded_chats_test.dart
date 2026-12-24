@@ -5,7 +5,8 @@ import 'dart:io';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/domain/live_chat.dart';
-import 'package:apollo/live/domain/stop_request.dart';
+import 'package:apollo/live/domain/stop_phrase.dart';
+import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 
@@ -152,7 +153,7 @@ final class _Replay {
         entry.params['removed'] == true;
     if (!isStop || _stopAsked.isCompleted) return;
     await _arrived();
-    unawaited(_handOver('stop', stopRequest));
+    unawaited(_handOver('stop', 'Stop all of that', answer: stopPhrase));
     await _stopAsked.future;
   }
 
@@ -178,12 +179,31 @@ final class _Replay {
     await sent.future;
   }
 
-  Future<void> _handOver(String requestId, String text) => _chat.handOver(
-    requestId: requestId,
-    text: text,
-    canShowScreen: true,
-    canControlPhone: true,
-  );
+  Future<void> _handOver(
+    String requestId,
+    String text, {
+    String answer = 'On it.',
+  }) {
+    _chat.hear(
+      UserSaid(turnId: 'user-$requestId', text: text, isFinal: true),
+      isTellingNews: false,
+    );
+    final handOver = _chat.handOver(
+      requestId: requestId,
+      text: text,
+      canShowScreen: true,
+      canControlPhone: true,
+    );
+    _chat.hear(
+      VoiceSaid(
+        turnId: 'voice-$requestId',
+        text: answer,
+        turn: VoiceTurn.finished,
+      ),
+      isTellingNews: false,
+    );
+    return handOver;
+  }
 
   Future<_Json> _withRealIds(_Json params) async => {
     ...params,

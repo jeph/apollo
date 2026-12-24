@@ -130,6 +130,8 @@ class OutboxMessagesTable extends Table {
 
   BoolColumn get fromLive => boolean().withDefault(const Constant(false))();
 
+  TextColumn get callContext => text().nullable()();
+
   TextColumn get content => text()();
 
   BoolColumn get hasAttachments =>

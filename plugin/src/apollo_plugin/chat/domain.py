@@ -103,6 +103,7 @@ class SendMessageRequest:
     can_show_screen: bool = False
     can_control_phone: bool = False
     from_live: bool = False
+    call_context: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -136,6 +137,7 @@ class InboundChatMessage:
     can_show_screen: bool = False
     can_control_phone: bool = False
     from_live: bool = False
+    call_context: str | None = None
 
     @property
     def follow_up_text(self) -> str | None:
@@ -472,6 +474,7 @@ class ChatService:
             can_show_screen=request.can_show_screen,
             can_control_phone=request.can_control_phone,
             from_live=request.from_live,
+            call_context=request.call_context,
         )
         saved, event = await self._dispatch_once(
             inbound, key, request.inbox_card_id, now

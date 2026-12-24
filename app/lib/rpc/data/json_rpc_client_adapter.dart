@@ -188,6 +188,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
+    String? callContext,
     bool resumeUpload = false,
   }) async {
     final error = outgoingAttachmentValidationError(attachments);
@@ -203,6 +204,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         canShowScreen: canShowScreen ? true : null,
         canControlPhone: canControlPhone ? true : null,
         fromLive: fromLive ? true : null,
+        callContext: callContext,
       );
       return _callTyped(
         WireRequest.send(params).map(sendReceiptFromWire),

@@ -2366,6 +2366,18 @@
           "title": "Attachments",
           "type": "array"
         },
+        "call_context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Call Context"
+        },
         "can_control_phone": {
           "default": false,
           "title": "Can Control Phone",

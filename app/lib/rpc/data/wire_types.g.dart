@@ -1888,6 +1888,7 @@ final class SearchResult {
 final class SendParams {
   SendParams({
     this.attachments,
+    this.callContext,
     this.canControlPhone,
     this.canShowScreen,
     required this.clientMessageId,
@@ -1898,6 +1899,7 @@ final class SendParams {
   });
 
   final List<UploadWire>? attachments;
+  final String? callContext;
   final bool? canControlPhone;
   final bool? canShowScreen;
   final String clientMessageId;
@@ -1914,6 +1916,9 @@ final class SendParams {
               for (final item in json['attachments'] as List<dynamic>)
                 UploadWire.fromJson(item),
             ],
+      callContext: json['call_context'] == null
+          ? null
+          : json['call_context'] as String,
       canControlPhone: json['can_control_phone'] == null
           ? null
           : json['can_control_phone'] as bool,
@@ -1935,6 +1940,7 @@ final class SendParams {
       'attachments': attachments
           ?.map((item) => item.toJson())
           .toList(growable: false),
+    if (callContext != null) 'call_context': callContext,
     if (canControlPhone == true) 'can_control_phone': canControlPhone,
     if (canShowScreen == true) 'can_show_screen': canShowScreen,
     'client_message_id': clientMessageId,

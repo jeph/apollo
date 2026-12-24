@@ -10,7 +10,8 @@ import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/progress_notes.dart';
 import 'package:apollo/live/domain/spoken_question.dart';
-import 'package:apollo/live/domain/stop_request.dart';
+import 'package:apollo/live/domain/spoken_requests.dart';
+import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 
 const _retryDelay = Duration(seconds: 2);
@@ -32,6 +33,10 @@ final class HermesLiveChat implements LiveChat {
           unawaited(_service.markRead(conversationId, messageId)),
       lastMessageId: conversation?.latestMessageId ?? 0,
       hasUnread: conversation?.hasUnread ?? false,
+    );
+    _spoken = SpokenRequests(
+      startTimer: _startTimer,
+      onStop: (words) => _stopping = _stop(words),
     );
     _progress = ProgressNotes(
       startTimer: _startTimer,
@@ -76,11 +81,13 @@ final class HermesLiveChat implements LiveChat {
   final Timer Function(Duration, void Function()) _startTimer;
   final String Function(ActivityStep step) _describeStep;
   late final ChatFollower _follower;
+  late final SpokenRequests _spoken;
   late final ProgressNotes _progress;
   late final List<StreamSubscription<void>> _subscriptions;
 
   final _events = StreamController<LiveChatEvent>();
   final _handedOver = <String>{};
+  final _handOvers = <Future<String?>>{};
   Map<String, OutboxMessage> _unsent = const {};
 
   /// Held back while it isn't known what happened before them.
@@ -95,6 +102,9 @@ final class HermesLiveChat implements LiveChat {
   String? _approvalError;
 
   PhoneTask? _phoneTask;
+
+  Future<void>? _stopping;
+  int _stops = 0;
 
   String? _outageId;
   int _outages = 0;
@@ -112,6 +122,10 @@ final class HermesLiveChat implements LiveChat {
       _service.activeTurnConversations.contains(conversationId);
 
   @override
+  void hear(VoiceEvent event, {required bool isTellingNews}) =>
+      _spoken.hear(event, isTellingNews: isTellingNews);
+
+  @override
   Future<String?> handOver({
     required String requestId,
     required String text,
@@ -119,20 +133,43 @@ final class HermesLiveChat implements LiveChat {
     required bool canControlPhone,
   }) async {
     if (!_handedOver.add(requestId)) return null;
-    if (isStopRequest(text)) {
-      await _stop(requestId);
+    final handOver = _handOver(
+      requestId,
+      text,
+      canShowScreen: canShowScreen,
+      canControlPhone: canControlPhone,
+    );
+    _handOvers.add(handOver);
+    try {
+      return await handOver;
+    } finally {
+      _handOvers.remove(handOver);
+    }
+  }
+
+  Future<String?> _handOver(
+    String requestId,
+    String handedOver, {
+    required bool canShowScreen,
+    required bool canControlPhone,
+  }) async {
+    final request = await _spoken.take(handedOver);
+    if (request == null) {
+      await _stopping;
+      _emit(RequestFinished(requestId));
       return null;
     }
-    if (await _answerQuestion(requestId, text)) return null;
+    if (await _answerQuestion(requestId, request.sinceQuestion)) return null;
     final message = await _service.enqueueMessage(
       conversationId: conversationId,
-      rawText: text,
+      rawText: request.text,
       canShowScreen: canShowScreen,
       canControlPhone: canControlPhone,
       fromLive: true,
+      callContext: request.context,
     );
     final messageId = message.clientMessageId;
-    _follower.addRequest(requestId, messageId: messageId, text: text.trim());
+    _follower.addRequest(requestId, messageId: messageId, text: request.text);
     _showOutage();
     unawaited(_service.flushOutbox(userInitiated: true));
     return messageId;
@@ -140,10 +177,10 @@ final class HermesLiveChat implements LiveChat {
 
   /// Only once the voice has asked it. Before that, the user can't have meant
   /// the question.
-  Future<bool> _answerQuestion(String requestId, String text) async {
+  Future<bool> _answerQuestion(String requestId, List<String> said) async {
     final question = _prompt?.question;
     if (question == null || !_isQuestionTold || !_isPromptWaiting) return false;
-    final answer = answerTo(question, text);
+    final answer = answerTo(question, said);
     if (answer == null) return false;
     _follower.addAnswer(requestId);
     final isAccepted = await _respond(answer);
@@ -163,7 +200,7 @@ final class HermesLiveChat implements LiveChat {
     }
   }
 
-  Future<void> _stop(String requestId) async {
+  Future<void> _stop(String? words) async {
     _follower.askToStop();
     _showPhoneTask();
     final isOneOnItsWay = await _holdBackUnsent();
@@ -177,9 +214,8 @@ final class HermesLiveChat implements LiveChat {
       );
       if (!hasStopped || !_follower.isHermesWorking) await _settle();
     } on ChatException {
-      _onStopFailed(requestId);
+      _onStopFailed(words);
     }
-    _emit(RequestFinished(requestId));
   }
 
   Future<bool> _holdBackUnsent() async {
@@ -198,7 +234,7 @@ final class HermesLiveChat implements LiveChat {
     return isOneOnItsWay;
   }
 
-  void _onStopFailed(String requestId) {
+  void _onStopFailed(String? words) {
     if (_follower.openMessageIds.isEmpty && !_follower.isHermesWorking) {
       _emit(
         const ProgressNoted(
@@ -210,10 +246,10 @@ final class HermesLiveChat implements LiveChat {
     _emit(
       NewsArrived(
         News(
-          id: 'stop-$requestId',
+          id: 'stop-${++_stops}',
           kind: NewsKind.failure,
           text: "Hermes can't be reached, so what it is doing goes on.",
-          request: stopRequest,
+          request: words,
         ),
       ),
     );
@@ -252,6 +288,8 @@ final class HermesLiveChat implements LiveChat {
 
   @override
   Future<void> close() async {
+    _spoken.release();
+    await _handOvers.toList().wait;
     _progress.stop();
     _retry?.cancel();
     _settling?.cancel();
@@ -442,6 +480,7 @@ final class HermesLiveChat implements LiveChat {
       _isQuestionTold = false;
       _approvalError = null;
       if (next != null) _emit(NewsArrived(_newsOf(next)));
+      if (next?.question != null) _spoken.onQuestion();
     }
     _showApproval();
   }

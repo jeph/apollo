@@ -34,6 +34,7 @@ class ChatRpcAdapter:
                     can_show_screen=request.can_show_screen,
                     can_control_phone=request.can_control_phone,
                     from_live=request.from_live,
+                    call_context=request.call_context,
                 ),
                 sender=self._sender,
             )

@@ -1725,6 +1725,7 @@ void main() {
         clientMessageId: 'spoken',
         text: 'Also book a table 🍽',
         fromLive: true,
+        callContext: 'Voice: For how many?',
       );
       await client.send(
         conversationId: 'trip',
@@ -1738,6 +1739,7 @@ void main() {
           'client_message_id': 'spoken',
           'text': 'Also book a table 🍽',
           'from_live': true,
+          'call_context': 'Voice: For how many?',
         },
         {
           'conversation_id': 'trip',

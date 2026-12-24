@@ -50,6 +50,7 @@ abstract interface class ApolloRpcClient {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
+    String? callContext,
     bool resumeUpload = false,
   });
 

@@ -366,6 +366,9 @@ class SendParams(ApolloWireModel):
         default=False, exclude_if=lambda value: not value
     )
     from_live: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
+    call_context: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class SendResult(ApolloWireModel):
@@ -1077,6 +1080,7 @@ def send_params_to_domain(
         can_show_screen=params.can_show_screen,
         can_control_phone=params.can_control_phone,
         from_live=params.from_live,
+        call_context=params.call_context,
     )
 
 

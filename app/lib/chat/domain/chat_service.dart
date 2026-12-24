@@ -1171,6 +1171,7 @@ final class ChatService implements PhoneRequests {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
+    String? callContext,
   }) {
     final validatedConversationId = validateConversationId(conversationId);
     final text = validateOutgoingMessageText(rawText, attachments: attachments);
@@ -1182,6 +1183,7 @@ final class ChatService implements PhoneRequests {
       canShowScreen: canShowScreen,
       canControlPhone: canControlPhone,
       fromLive: fromLive,
+      callContext: callContext,
     );
   }
 
@@ -1486,6 +1488,7 @@ final class ChatService implements PhoneRequests {
         canShowScreen: message.canShowScreen,
         canControlPhone: message.canControlPhone,
         fromLive: message.fromLive,
+        callContext: message.callContext,
         resumeUpload: message.attemptCount > 0,
       );
       if (receipt.pending) {
@@ -1885,6 +1888,7 @@ final class ChatService implements PhoneRequests {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
+    String? callContext,
   }) async {
     final clientMessageId = validateClientMessageId(
       _idGenerator.nextClientMessageId(),
@@ -1898,6 +1902,7 @@ final class ChatService implements PhoneRequests {
       canShowScreen: canShowScreen,
       canControlPhone: canControlPhone,
       fromLive: fromLive,
+      callContext: callContext,
       text: text,
       createdAt: timestamp,
       updatedAt: timestamp,

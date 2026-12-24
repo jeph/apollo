@@ -31,18 +31,27 @@ They can pick more than one of these: Oriente; Santa Apolónia.''',
 
     test('should accept a choice in the words of the user', () {
       expect(
-        answerTo(_stations(), 'From santa apolónia, please'),
+        answerTo(_stations(), ['From santa apolónia, please']),
         const ChatSingleChoiceResponse('Santa Apolónia'),
       );
       expect(
-        answerTo(_stations(multiSelect: true), 'Oriente and Santa Apolónia'),
+        answerTo(_stations(multiSelect: true), ['Oriente and Santa Apolónia']),
         ChatMultiChoiceResponse(const ['Oriente', 'Santa Apolónia']),
       );
     });
 
+    test('should accept a choice that the user confirmed or changed', () {
+      const oriente = ChatSingleChoiceResponse('Oriente');
+      expect(answerTo(_stations(), ['Oriente.', 'Yes.']), oriente);
+      expect(
+        answerTo(_stations(), ['Santa Apolónia.', 'No, Oriente.']),
+        oriente,
+      );
+    });
+
     test('should accept nothing that leaves the choice open', () {
-      expect(answerTo(_stations(), 'Oriente or Santa Apolónia'), null);
-      expect(answerTo(_stations(), 'What do they cost?'), null);
+      expect(answerTo(_stations(), ['Oriente or Santa Apolónia']), null);
+      expect(answerTo(_stations(), ['What do they cost?']), null);
     });
   });
 }

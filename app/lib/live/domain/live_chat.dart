@@ -1,5 +1,6 @@
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/domain/news.dart';
+import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:meta/meta.dart';
 
@@ -22,6 +23,16 @@ abstract interface class LiveChat {
   /// For a single listener. Holds back what happens before that.
   Stream<LiveChatEvent> get events;
 
+  /// Takes everything the call reports, in order. Hermes needs what was said
+  /// before a request to understand it, and stops everything when the voice
+  /// answers the user with exactly "Hermes, stop."
+  ///
+  /// [isTellingNews] is whether the voice is telling news right now. It no
+  /// longer is once the user cut it off.
+  void hear(VoiceEvent event, {required bool isTellingNews});
+
+  /// For every [RequestHandedOver], right after it went to [hear].
+  ///
   /// Every request gets one [RequestFinished] at some point, also when Hermes
   /// fails or never receives it. The same [requestId] only counts once.
   ///
@@ -29,8 +40,10 @@ abstract interface class LiveChat {
   /// a message from the assistant. They only tell Hermes what to expect: it can
   /// use the phone while [PhoneTaskChanged] says so.
   ///
-  /// Returns the ID of the message in the chat, or null when it wasn't sent as
-  /// one: [text] was a stop request, or answered a question from Hermes.
+  /// Waits for the voice's next words, for up to 1.5 seconds or until it has
+  /// finished saying "Hermes, stop." Then returns the ID of the message in the
+  /// chat, or null when it wasn't sent as one: the user wanted Hermes to stop,
+  /// or answered a question from it.
   Future<String?> handOver({
     required String requestId,
     required String text,
@@ -44,6 +57,7 @@ abstract interface class LiveChat {
   /// Told news counts as read in the chat.
   void report(NewsReport report);
 
+  /// Still sends what was handed over before.
   Future<void> close();
 }
 

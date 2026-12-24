@@ -150,6 +150,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
+    String? callContext,
     bool resumeUpload = false,
   }) {
     return _runSessionCall((session) async {
@@ -164,6 +165,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           canShowScreen: canShowScreen,
           canControlPhone: canControlPhone,
           fromLive: fromLive,
+          callContext: callContext,
           resumeUpload: resumeUpload,
         );
       } on NotFoundRpcException catch (error) {

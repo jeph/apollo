@@ -855,19 +855,22 @@ class TestScreenOverNoise:
         [
             (
                 {"can_show_screen": True, "can_control_phone": True},
-                (True, True, False),
+                (True, True, False, None),
             ),
-            ({"can_show_screen": True}, (True, False, False)),
-            ({"from_live": True}, (False, False, True)),
-            ({}, (False, False, False)),
+            ({"can_show_screen": True}, (True, False, False, None)),
+            (
+                {"from_live": True, "call_context": "Voice: Tomorrow?"},
+                (False, False, True, "Voice: Tomorrow?"),
+            ),
+            ({}, (False, False, False, None)),
         ],
         ids=["screen and control", "screen only", "from Live", "nothing"],
     )
     def test_should_pass_on_what_the_phone_says_with_a_message(
         self,
         tmp_path: pathlib.Path,
-        offer: dict[str, bool],
-        passed_on: tuple[bool, bool, bool],
+        offer: dict[str, object],
+        passed_on: tuple[bool, bool, bool, str | None],
     ) -> None:
         async def scenario() -> None:
             harness = _build_rpc_harness(tmp_path)
@@ -890,6 +893,7 @@ class TestScreenOverNoise:
                     message.can_show_screen,
                     message.can_control_phone,
                     message.from_live,
+                    message.call_context,
                 ) == passed_on
             finally:
                 await _close_sessions(harness, [phone])

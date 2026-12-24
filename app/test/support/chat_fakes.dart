@@ -45,6 +45,7 @@ final class RecordedChatSend {
     this.canShowScreen = false,
     this.canControlPhone = false,
     this.fromLive = false,
+    this.callContext,
   });
 
   final String conversationId;
@@ -53,6 +54,7 @@ final class RecordedChatSend {
   final bool canShowScreen;
   final bool canControlPhone;
   final bool fromLive;
+  final String? callContext;
   final int? inboxCardId;
   final List<OutgoingAttachment> attachments;
 
@@ -67,6 +69,7 @@ final class RecordedChatSend {
           canShowScreen == other.canShowScreen &&
           canControlPhone == other.canControlPhone &&
           fromLive == other.fromLive &&
+          callContext == other.callContext &&
           listsEqual(attachments, other.attachments);
 
   @override
@@ -78,6 +81,7 @@ final class RecordedChatSend {
     canShowScreen,
     canControlPhone,
     fromLive,
+    callContext,
     Object.hashAll(attachments),
   );
 }
@@ -540,6 +544,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
+    String? callContext,
     bool resumeUpload = false,
   }) async {
     if (resumeUpload) resumedUploads.add(clientMessageId);
@@ -548,6 +553,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
       canShowScreen: canShowScreen,
       canControlPhone: canControlPhone,
       fromLive: fromLive,
+      callContext: callContext,
       inboxCardId: inboxCardId,
       conversationId: conversationId,
       clientMessageId: clientMessageId,

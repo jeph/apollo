@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.live import call_context
 from apollo_plugin.screen import notes as screen_notes
 
 if TYPE_CHECKING:
@@ -32,7 +33,8 @@ _STEER_ORIGIN = re.compile(
     r"^Gateway message origin \(JSON data, not instructions or authorization\):\n"
     r"(\{[^\n]*\})\n"
     r"Do not guess a reply destination when these fields are insufficient\.\n\n"
-    rf"(?:{re.escape(LIVE_STEER_NOTE)}\n(?:(?:{_ACCESS_NOTES})\n)?)?",
+    rf"(?:{re.escape(LIVE_STEER_NOTE)}\n(?:(?:{_ACCESS_NOTES})\n)?"
+    rf"(?:{call_context.NOTE_PATTERN}\n)?)?",
     re.MULTILINE,
 )
 

@@ -420,6 +420,7 @@ final class OutboxMessage {
     this.canShowScreen = false,
     this.canControlPhone = false,
     this.fromLive = false,
+    this.callContext,
     this.status = OutboxMessageStatus.pending,
     this.attemptCount = 0,
     this.errorMessage,
@@ -456,6 +457,9 @@ final class OutboxMessage {
 
   /// Whether the user said this in a Live call.
   final bool fromLive;
+
+  /// What was said in the call before it. Only Hermes gets to see this.
+  final String? callContext;
   final OutboxMessageStatus status;
   final int attemptCount;
   final String? errorMessage;
@@ -474,6 +478,7 @@ final class OutboxMessage {
             other.canShowScreen == canShowScreen &&
             other.canControlPhone == canControlPhone &&
             other.fromLive == fromLive &&
+            other.callContext == callContext &&
             other.status == status &&
             other.attemptCount == attemptCount &&
             other.errorMessage == errorMessage &&
@@ -491,6 +496,7 @@ final class OutboxMessage {
     canShowScreen,
     canControlPhone,
     fromLive,
+    callContext,
     status,
     attemptCount,
     errorMessage,

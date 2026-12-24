@@ -176,6 +176,7 @@ class SendRequest:
     can_show_screen: bool = False
     can_control_phone: bool = False
     from_live: bool = False
+    call_context: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)

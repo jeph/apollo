@@ -14,6 +14,7 @@ from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.chat import hermes_busy, hermes_media
 from apollo_plugin.inbox import domain as inbox_domain
 from apollo_plugin.inbox import hermes_adapter as inbox_hermes
+from apollo_plugin.live import call_context
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 from apollo_plugin.screen import notes as screen_notes
@@ -255,6 +256,7 @@ class _ApolloAdapterCore:
         self._follow_ups: dict[tuple[str, str], _FollowUp] = {}
         self._processing: dict[str, _ProcessingTurn] = {}
         self._screen_offers = screen_notes.ScreenOffers()
+        self._call_notes = call_context.CallNotes()
         self._loop: asyncio.AbstractEventLoop | None = None
 
     @property
@@ -294,6 +296,9 @@ class _ApolloAdapterCore:
     def screen_access(self, client_message_id: str) -> screen_notes.Access | None:
         return self._screen_offers.screen_access(client_message_id)
 
+    def call_note(self, client_message_id: str) -> str | None:
+        return self._call_notes.call_note(client_message_id)
+
     async def disconnect(self) -> None:
         self._loop = None
         try:
@@ -327,6 +332,8 @@ class _ApolloAdapterCore:
                 can_control_phone=message.can_control_phone,
             ),
         )
+        if message.call_context is not None:
+            self._call_notes.remember(message.client_message_id, message.call_context)
         source = host.build_inbound_source(
             message.conversation_id, message.client_message_id, message.sender
         )
@@ -440,7 +447,8 @@ class _ApolloAdapterCore:
             if turn is not None and turn.client_id is not None
             else None
         )
-        steer, text = hermes_busy.live_steer(event, words, access_note)
+        call_note = self._call_notes.call_note(message.client_message_id)
+        steer, text = hermes_busy.live_steer(event, words, (access_note, call_note))
         return await self._deliver_busy(
             host, steer, dataclasses.replace(message, text=text), guarded=guarded
         )
@@ -1099,6 +1107,9 @@ class _ApolloAdapterMixin:
 
     def screen_access(self, client_message_id: str) -> screen_notes.Access | None:
         return self._apollo_core.screen_access(client_message_id)
+
+    def call_note(self, client_message_id: str) -> str | None:
+        return self._apollo_core.call_note(client_message_id)
 
     def is_ready_for_dispatch(self) -> bool:
         return bool(self._running and self._message_handler is not None)
