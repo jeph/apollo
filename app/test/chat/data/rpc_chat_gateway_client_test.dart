@@ -6,6 +6,7 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
@@ -451,6 +452,60 @@ void main() {
         ),
       ]);
       expect(snapshot.prompts, [prompt]);
+    });
+
+    group('Inbox cards', () {
+      const linked = {
+        'card_id': 42,
+        'content': 'Rain tomorrow',
+        'created_at_ms': 1000,
+        'is_read': false,
+        'conversation_id': 'trip',
+        'event_id': 'evt-1',
+      };
+      final arriving = [..._withInvalidIds(linked), linked];
+      InboxCard card(String? conversationId) => InboxCard(
+        cardId: 42,
+        title: null,
+        content: 'Rain tomorrow',
+        createdAt: timestamp,
+        isRead: false,
+        conversationId: conversationId,
+      );
+      final expected = [
+        for (final _ in _invalidIds['conversation_id']!) card(null),
+        card('trip'),
+      ];
+
+      test('should arrive as events without an invalid linked chat', () async {
+        final gateway = await connectChat((_) {});
+        final events = gateway.client.events.take(arriving.length).toList();
+
+        for (final params in arriving) {
+          gateway.peer.sendNotification('inbox', params);
+        }
+
+        expect(await events, [
+          for (final card in expected)
+            ChatInboxEvent(card: card, eventId: 'evt-1'),
+        ]);
+      });
+
+      test('should arrive by sync without an invalid linked chat', () async {
+        final gateway = await connectChat((peer) {
+          peer.registerMethod(
+            'sync',
+            (_) => {
+              ...emptySyncMetadata,
+              'conversations': <Object>[],
+              'prompts': <Object>[],
+              'inbox': arriving,
+            },
+          );
+        });
+
+        expect((await gateway.client.sync()).inbox, expected);
+      });
     });
 
     test('should leave out history messages with an invalid client message '

@@ -1,6 +1,7 @@
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
@@ -315,7 +316,10 @@ InboxCard _inboxCardFromWire(InboxCardWire wire, {String prefix = ''}) =>
         isUtc: true,
       ),
       isRead: wire.isRead,
-      conversationId: wire.conversationId,
+      conversationId: switch (wire.conversationId) {
+        final id? when isValidConversationId(id) => id,
+        _ => null,
+      },
     );
 
 SyncSnapshot syncSnapshotFromWire(SyncResult wire, {String prefix = ''}) {
