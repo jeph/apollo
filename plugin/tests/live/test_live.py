@@ -204,6 +204,93 @@ class TestStartingACall:
         assert reply["error"]["data"]["reason"] == "unauthorized"
 
 
+class _PhoneChannel:
+    def __init__(self) -> None:
+        self.inbound = asyncio.Queue[bytes | None]()
+        self.outbound = asyncio.Queue[bytes]()
+
+    async def send_message(self, payload: bytes) -> None:
+        self.outbound.put_nowait(payload)
+
+    async def recv_message(self) -> bytes | None:
+        return await self.inbound.get()
+
+    async def close(self) -> None:
+        return None
+
+    def request(self, request_id: int, method: str, **params: object) -> None:
+        request = {"jsonrpc": "2.0", "id": request_id, "method": method}
+        self.inbound.put_nowait(json.dumps({**request, "params": params}).encode())
+
+    async def reply(self) -> dict[str, Any]:
+        parsed: dict[str, Any] = json.loads(await self.outbound.get())
+        return parsed
+
+
+class _SlowCalls:
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.finish = asyncio.Event()
+        self.abandoned = False
+
+    async def start(self, offer: domain.Offer) -> domain.Call:
+        self.started.set()
+        try:
+            await self.finish.wait()
+        except asyncio.CancelledError:
+            self.abandoned = True
+            raise
+        return domain.Call(call_id=offer.conversation_id, answer_sdp="v=0")
+
+
+def _serve(channel: _PhoneChannel, calls: domain.CallStarter) -> asyncio.Task[None]:
+    live = rpc_adapter.LiveRpcAdapter(domain.LiveService(calls))
+    session = jsonrpc_adapter.JsonRpcNoiseSession(
+        channel,
+        rpc_domain.CoreRpcService(
+            plugin_version="0.1.0", handlers=rpc_domain.RpcHandlers(live_handler=live)
+        ),
+    )
+    return asyncio.create_task(session.serve())
+
+
+class TestSlowStart:
+    def test_should_answer_other_requests_while_a_call_starts(self) -> None:
+        async def exercise() -> tuple[dict[str, Any], dict[str, Any]]:
+            channel, calls = _PhoneChannel(), _SlowCalls()
+            serving = _serve(channel, calls)
+            channel.request(1, "start_live", conversation_id="trip", offer_sdp="v=0")
+            await calls.started.wait()
+            channel.request(2, "hello", protocol_version=rpc_domain.PROTOCOL_VERSION)
+            other = await channel.reply()
+            calls.finish.set()
+            started = await channel.reply()
+            channel.inbound.put_nowait(None)
+            await serving
+            return other, started
+
+        other, started = asyncio.run(asyncio.wait_for(exercise(), 5))
+
+        assert other["id"] == 2
+        assert started == {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"call_id": "trip", "answer_sdp": "v=0"},
+        }
+
+    def test_should_give_up_the_start_when_the_phone_disconnects(self) -> None:
+        async def exercise() -> tuple[bool, bool]:
+            channel, calls = _PhoneChannel(), _SlowCalls()
+            serving = _serve(channel, calls)
+            channel.request(1, "start_live", conversation_id="trip", offer_sdp="v=0")
+            await calls.started.wait()
+            channel.inbound.put_nowait(None)
+            await serving
+            return calls.abandoned, channel.outbound.empty()
+
+        assert asyncio.run(asyncio.wait_for(exercise(), 5)) == (True, True)
+
+
 class TestAvailability:
     @pytest.mark.parametrize(
         ("calls", "extra"),

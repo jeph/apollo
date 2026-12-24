@@ -35,6 +35,14 @@ ERROR_CODE_LIVE_USED_UP = -32008
 ERROR_CODE_LIVE_REFUSED = -32009
 ERROR_CODE_LIVE_UNAVAILABLE = -32010
 
+_DEFERRED_METHODS = frozenset(
+    {
+        rpc_domain.METHOD_BEGIN_PUSH,
+        rpc_domain.METHOD_CONFIRM_PUSH,
+        rpc_domain.METHOD_START_LIVE,
+    }
+)
+
 _ParamsT = TypeVar("_ParamsT", bound=wire_models.ApolloWireModel)
 _ResultT = TypeVar("_ResultT", bound=wire_models.ApolloWireModel)
 _DomainReqT = TypeVar("_DomainReqT")
@@ -417,7 +425,7 @@ class JsonRpcNoiseSession:
         )
         self._methods[name] = handler
         self._send_lock = asyncio.Lock()
-        self._push_tasks: set[asyncio.Task[None]] = set()
+        self._deferred: set[asyncio.Task[None]] = set()
         self._pending_registration = False
         self._registered = False
         if event_observer is not None:
@@ -453,7 +461,7 @@ class JsonRpcNoiseSession:
         return wire_models.ReportPhoneActionResult(accepted=response.accepted)
 
     async def handle_raw_message(
-        self, raw_message: bytes, *, defer_push: bool = False
+        self, raw_message: bytes, *, can_defer: bool = False
     ) -> bytes | None:
         try:
             request_text = raw_message.decode("utf-8")
@@ -462,28 +470,27 @@ class JsonRpcNoiseSession:
             return _parse_error_payload("Invalid JSON")
 
         if (
-            defer_push
-            and len(self._push_tasks) < self._max_pending_pushes
+            can_defer
+            and len(self._deferred) < self._max_pending_pushes
             and isinstance(request, dict)
-            and request.get("method")
-            in (rpc_domain.METHOD_BEGIN_PUSH, rpc_domain.METHOD_CONFIRM_PUSH)
+            and request.get("method") in _DEFERRED_METHODS
         ):
-            task = asyncio.create_task(self._reply_push(request_text, request))
-            self._push_tasks.add(task)
-            task.add_done_callback(self._push_done)
+            task = asyncio.create_task(self._reply_later(request_text, request))
+            self._deferred.add(task)
+            task.add_done_callback(self._reply_done)
             await asyncio.sleep(0)
             return None
         return await self._dispatch(request_text, request)
 
-    async def _reply_push(self, text: str, request: dict[str, Any]) -> None:
+    async def _reply_later(self, text: str, request: dict[str, Any]) -> None:
         reply = await self._dispatch(text, request)
         if reply is not None:
             await self._send_bytes(reply)
 
-    def _push_done(self, task: asyncio.Task[None]) -> None:
-        self._push_tasks.discard(task)
+    def _reply_done(self, task: asyncio.Task[None]) -> None:
+        self._deferred.discard(task)
         if not task.cancelled() and (error := task.exception()) is not None:
-            _LOGGER.warning("Push response failed: %s", type(error).__name__)
+            _LOGGER.warning("Deferred response failed: %s", type(error).__name__)
 
     async def _dispatch(
         self, request_text: str, request: dict[str, Any] | list[dict[str, Any]]
@@ -510,10 +517,10 @@ class JsonRpcNoiseSession:
         try:
             await self._serve_requests()
         finally:
-            for task in self._push_tasks:
+            for task in self._deferred:
                 task.cancel()
-            if self._push_tasks:
-                await asyncio.gather(*self._push_tasks, return_exceptions=True)
+            if self._deferred:
+                await asyncio.gather(*self._deferred, return_exceptions=True)
 
     async def _serve_requests(self) -> None:
         while True:
@@ -524,7 +531,7 @@ class JsonRpcNoiseSession:
                 break
             if raw_message is None:
                 break
-            reply = await self.handle_raw_message(raw_message, defer_push=True)
+            reply = await self.handle_raw_message(raw_message, can_defer=True)
             if reply is not None:
                 await self._send_bytes(reply)
             if self._pending_registration and self._event_observer is not None:

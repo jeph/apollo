@@ -6,7 +6,7 @@ import datetime as dt
 import os
 import secrets
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import sqlalchemy.exc
 
@@ -42,6 +42,7 @@ from apollo_plugin.inbox import rpc_adapter as inbox_rpc
 from apollo_plugin.inbox import sqlalchemy_store as inbox_storage
 from apollo_plugin.lifecycle import domain as lifecycle_domain
 from apollo_plugin.lifecycle import hermes_adapter, hermes_api
+from apollo_plugin.live import calls as live_calls
 from apollo_plugin.live import domain as live_domain
 from apollo_plugin.live import rpc_adapter as live_rpc
 from apollo_plugin.noise import noiseprotocol_adapter
@@ -450,7 +451,8 @@ def _build_platform_runtime(
 def _compose_surfaces(
     api: hermes_api.HermesApi,
     env: Mapping[str, str],
-    emoji_picker: hermes_emoji.HermesEmojiPicker,
+    ctx: hermes_adapter.HermesPluginContext,
+    request_signed_in: Callable[..., Any] | None,
 ) -> hermes_adapter.HermesSurfaces:
     default_home = hermes_adapter.default_hermes_home()
     hermes_home = plugin_config.resolve_hermes_home(env, default_home)
@@ -506,8 +508,16 @@ def _compose_surfaces(
         file_status=file_status,
         pairing_service=pairing_service,
         turn_hook_bridge=turn_hook_bridge,
-        emoji_picker=emoji_picker,
-        live=live_domain.LiveService(calls=None),
+        emoji_picker=hermes_emoji.HermesEmojiPicker(ctx),
+        live=live_domain.LiveService(
+            live_calls.build_calls(
+                dev_address=runtime_config.live_dev_address,
+                request_signed_in=request_signed_in,
+                hermes_version=api.version,
+                get_setting=ctx.get_config,
+                now_ms=_now_ms,
+            )
+        ),
     )
     return hermes_adapter.HermesSurfaces(
         runtime_config=runtime_config,
@@ -531,11 +541,13 @@ def _compose_surfaces(
 
 def register(
     ctx: hermes_adapter.HermesPluginContext,
+    *,
+    request_signed_in: Callable[..., Any] | None = None,
 ) -> lifecycle_domain.RegistrationStatus:
     api = hermes_api.load()
     lifecycle = lifecycle_domain.PluginLifecycle(PLUGIN_METADATA)
     registrar = hermes_adapter.HermesLifecycleAdapter(ctx)
     status = lifecycle.activate(registrar)
-    surfaces = _compose_surfaces(api, os.environ, hermes_emoji.HermesEmojiPicker(ctx))
+    surfaces = _compose_surfaces(api, os.environ, ctx, request_signed_in)
     hermes_adapter.register_hermes_surfaces(ctx, surfaces)
     return status

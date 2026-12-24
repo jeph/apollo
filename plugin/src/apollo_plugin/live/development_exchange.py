@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+import contextlib
+import http.client
+import json
+import logging
+from typing import TYPE_CHECKING
+
+from apollo_plugin.live import chatgpt_calls, domain
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from apollo_plugin import config as plugin_config
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class DevelopmentExchange:
+    def __init__(self, address: plugin_config.LiveDevAddress) -> None:
+        self._address = address
+
+    def post(self, request: Mapping[str, object]) -> chatgpt_calls.Reply:
+        connection = http.client.HTTPConnection(
+            self._address.host,
+            self._address.port,
+            timeout=chatgpt_calls.REQUEST_TIMEOUT_SECONDS,
+        )
+        try:
+            with contextlib.closing(connection):
+                connection.request(
+                    "POST",
+                    chatgpt_calls.CALL_PATH,
+                    body=json.dumps(request).encode(),
+                    headers={
+                        **chatgpt_calls.CALL_HEADERS,
+                        "Content-Type": "application/json",
+                    },
+                )
+                response = connection.getresponse()
+                return chatgpt_calls.Reply(
+                    status=response.status,
+                    location=response.getheader("Location"),
+                    body=response.read(chatgpt_calls.MAX_REPLY_BYTES + 1),
+                )
+        except (OSError, http.client.HTTPException) as error:
+            _LOGGER.warning(
+                "Live development address failed (%s)", type(error).__name__
+            )
+            raise domain.UnavailableError from None

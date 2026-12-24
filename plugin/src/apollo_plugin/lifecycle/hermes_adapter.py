@@ -53,6 +53,8 @@ _REQUIRED_DEPENDENCIES: tuple[tuple[str, str], ...] = (
 
 
 class HermesPluginContext(Protocol):
+    def get_config(self, key: str) -> object: ...
+
     def on_unload(self, callback: Callable[[], None]) -> object: ...
 
     def register_platform(

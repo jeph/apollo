@@ -29,6 +29,7 @@ class UnsupportedHermesError(RuntimeError):
 
 @dataclasses.dataclass(frozen=True)
 class HermesApi:
+    version: str
     persistence: hermes_persistence.Persistence
     commands: commands.HermesCommandSymbols
 
@@ -53,7 +54,7 @@ def _method(module: ModuleType, name: str) -> Callable[..., Any]:
     return target
 
 
-def _check_version() -> None:
+def _supported_version() -> str:
     identity = _method(_module("hermes_cli.version_info"), "get_version_info")()
     installed = getattr(identity, "base_version", None)
     try:
@@ -64,6 +65,7 @@ def _check_version() -> None:
     if current < MINIMUM_VERSION:
         reason = f"Found Hermes {current}"
         raise UnsupportedHermesError(reason)
+    return str(current)
 
 
 def _load_persistence() -> hermes_persistence.Persistence:
@@ -122,11 +124,12 @@ def _load_persistence() -> hermes_persistence.Persistence:
 
 
 def load() -> HermesApi:
-    _check_version()
+    installed = _supported_version()
     registry = _module("hermes_cli.commands")
     _method(registry, "CommandDef.describe")
     try:
         return HermesApi(
+            version=installed,
             persistence=_load_persistence(),
             commands=commands.HermesCommandSymbols(
                 command_registry=registry.COMMAND_REGISTRY,

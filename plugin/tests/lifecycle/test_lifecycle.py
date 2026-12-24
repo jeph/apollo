@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import importlib.util
+import inspect
 import json
 import os
 import pathlib
@@ -37,12 +39,16 @@ class FakeLifecycleRegistrar:
 
 class FakeHermesContext:
     def __init__(self) -> None:
+        self.settings: dict[str, object] = {}
         self.unload_callbacks: list[Callable[[], None]] = []
         self.registered_platforms: list[dict[str, Any]] = []
         self.registered_cli_commands: list[dict[str, Any]] = []
         self.registered_hooks: list[tuple[str, Callable[..., object]]] = []
         self.platform_handlers: list[tuple[str, Callable[[object, Any], object]]] = []
         self.registered_tools: list[dict[str, Any]] = []
+
+    def get_config(self, key: str) -> object:
+        return self.settings.get(key)
 
     def on_unload(self, callback: Callable[[], None]) -> object:
         self.unload_callbacks.append(callback)
@@ -432,6 +438,35 @@ class TestRegister:
         ) == {"success": True, "message_id": "1"}
 
 
+class TestInstalledPluginFolder:
+    def test_should_make_signed_in_requests_from_its_own_file(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        callers: list[str] = []
+
+        def credentialed_provider_request(*_args: object, **_kwargs: object) -> None:
+            callers.append(inspect.stack()[1].filename)
+
+        module = types.ModuleType("hermes_cli.plugin_provider_requests")
+        vars(module).update(credentialed_provider_request=credentialed_provider_request)
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+        monkeypatch.setattr(
+            apollo_plugin,
+            "register",
+            lambda _ctx, *, request_signed_in: request_signed_in("openai-codex"),
+        )
+        entry = pathlib.Path(__file__).parents[2] / "__init__.py"
+        spec = importlib.util.spec_from_file_location("hermes_plugins.apollo", entry)
+        assert spec is not None
+        assert spec.loader is not None
+        plugin = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(plugin)
+
+        plugin.register(FakeHermesContext())
+
+        assert callers == [str(entry)]
+
+
 class TestRuntimeConfig:
     def test_should_preserve_connection_limits_on_a_hermes_url_override(self) -> None:
         runtime = plugin_config.resolve_runtime_config(
@@ -506,6 +541,45 @@ class TestRuntimeConfig:
             "wss://override.example.com", relay_password=expected
         )
         assert "open sesame" not in repr(runtime)
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            (None, None),
+            (" ", None),
+            ("http://fake-voice", plugin_config.LiveDevAddress("fake-voice", 80)),
+            (
+                " http://127.0.0.1:8001/ ",
+                plugin_config.LiveDevAddress("127.0.0.1", 8001),
+            ),
+        ],
+    )
+    def test_should_read_the_live_development_address(
+        self, url: str | None, expected: plugin_config.LiveDevAddress | None
+    ) -> None:
+        env = {} if url is None else {"APOLLO_LIVE_DEV_URL": url}
+
+        runtime = plugin_config.resolve_runtime_config(env, pathlib.Path("/opt/hermes"))
+
+        assert runtime.live_dev_address == expected
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://chatgpt.com",
+            "fake-voice:8000",
+            "http://",
+            "http://user@fake-voice",
+            "http://fake-voice/calls",
+            "http://fake-voice?x=1",
+            "http://fake-voice:port",
+        ],
+    )
+    def test_should_reject_an_invalid_live_development_address(self, url: str) -> None:
+        with pytest.raises(plugin_config.LiveConfigError):
+            plugin_config.resolve_runtime_config(
+                {"APOLLO_LIVE_DEV_URL": url}, pathlib.Path("/opt/hermes")
+            )
 
     def test_should_require_explicit_development_opt_in_for_plaintext(self) -> None:
         home = pathlib.Path("/opt/default-hermes")

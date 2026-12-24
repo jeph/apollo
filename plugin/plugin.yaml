@@ -14,3 +14,5 @@ optional_env:
     description: >-
       Password for a relay that sets RELAY_PASSWORD. Pairing codes include it.
     password: true
+requires_auth:
+  - openai-codex

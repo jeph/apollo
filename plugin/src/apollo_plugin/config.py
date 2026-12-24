@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import dataclasses
+import http.client
 import pathlib
+import urllib.parse
 from importlib import metadata as importlib_metadata
 from typing import TYPE_CHECKING
 
@@ -16,6 +18,7 @@ PLUGIN_DIST_NAME = "apollo-plugin"
 APOLLO_RELAY_URL_ENV = "APOLLO_RELAY_URL"
 APOLLO_RELAY_ACCESS_ENV = "APOLLO_RELAY_PASSWORD"
 APOLLO_ALLOW_INSECURE_WS_ENV = "APOLLO_ALLOW_INSECURE_WS"
+APOLLO_LIVE_DEV_URL_ENV = "APOLLO_LIVE_DEV_URL"
 APOLLO_DATA_DIR_ENV = "APOLLO_DATA_DIR"
 HERMES_HOME_ENV = "HERMES_HOME"
 
@@ -35,6 +38,40 @@ def non_blank(raw: str | None) -> str | None:
         return None
     trimmed = raw.strip()
     return trimmed or None
+
+
+class LiveConfigError(ValueError):
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class LiveDevAddress:
+    host: str
+    port: int
+
+
+def _live_dev_address(env: Mapping[str, str]) -> LiveDevAddress | None:
+    url = non_blank(env.get(APOLLO_LIVE_DEV_URL_ENV))
+    if url is None:
+        return None
+    message = f"{APOLLO_LIVE_DEV_URL_ENV} must look like http://host:port"
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        raise LiveConfigError(message) from None
+    if (
+        parsed.scheme != "http"
+        or parsed.hostname is None
+        or parsed.username is not None
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise LiveConfigError(message)
+    return LiveDevAddress(
+        host=parsed.hostname, port=http.client.HTTP_PORT if port is None else port
+    )
 
 
 def _relay_limits(env: Mapping[str, str]) -> relay_domain.RelayLimits:
@@ -60,6 +97,7 @@ class PluginRuntimeConfig:
     allow_insecure_ws: bool = False
     limits: relay_domain.RelayLimits = relay_domain.DEFAULT_LIMITS
     relay_password: str | None = dataclasses.field(default=None, repr=False)
+    live_dev_address: LiveDevAddress | None = None
     relay_config: relay_domain.RelayConfig | None = dataclasses.field(init=False)
 
     def __post_init__(self, raw_relay_url: str | None) -> None:
@@ -122,6 +160,7 @@ def resolve_runtime_config(
         allow_insecure_ws=env.get(APOLLO_ALLOW_INSECURE_WS_ENV) == "1",
         limits=_relay_limits(env),
         relay_password=non_blank(env.get(APOLLO_RELAY_ACCESS_ENV)),
+        live_dev_address=_live_dev_address(env),
     )
 
 

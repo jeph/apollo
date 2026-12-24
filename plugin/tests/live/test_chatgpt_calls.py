@@ -1,0 +1,307 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from apollo_plugin.live import chatgpt_calls, domain
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+_NOW_MS = 1_797_000_000_000
+_OFFER_SDP = "v=0\r\na=ice-pwd:offer-secret\r\n"
+_ANSWER_SDP = "v=0\r\na=ice-pwd:answer-secret\r\n"
+
+
+class _Exchange:
+    def __init__(self, reply: chatgpt_calls.Reply) -> None:
+        self._reply = reply
+        self.requests: list[dict[str, Any]] = []
+
+    def post(self, request: Mapping[str, object]) -> chatgpt_calls.Reply:
+        self.requests.append(dict(request))
+        return self._reply
+
+
+class _StuckExchange:
+    def __init__(self) -> None:
+        self.release = threading.Event()
+
+    def post(self, request: Mapping[str, object]) -> chatgpt_calls.Reply:
+        self.release.wait(5)
+        return _answer(str(request).encode())
+
+
+def _answer(
+    body: bytes = _ANSWER_SDP.encode(), location: str | None = "/v1/live/rtc_Ab-1"
+) -> chatgpt_calls.Reply:
+    return chatgpt_calls.Reply(status=201, location=location, body=body)
+
+
+def _refusal(status: int, body: object) -> chatgpt_calls.Reply:
+    return chatgpt_calls.Reply(
+        status=status, location=None, body=json.dumps(body).encode()
+    )
+
+
+def _calls(
+    exchange: chatgpt_calls.CallExchange,
+    model: Callable[[], str] = lambda: chatgpt_calls.DEFAULT_MODEL,
+    timeout_seconds: float = 5,
+) -> chatgpt_calls.ChatGptCalls:
+    return chatgpt_calls.ChatGptCalls(
+        exchange,
+        model=model,
+        now_ms=lambda: _NOW_MS,
+        timeout_seconds=timeout_seconds,
+    )
+
+
+def _start(
+    reply: chatgpt_calls.Reply,
+) -> domain.Call:
+    return asyncio.run(
+        _calls(_Exchange(reply)).start(domain.Offer("trip", sdp=_OFFER_SDP))
+    )
+
+
+def _failure(reply: chatgpt_calls.Reply) -> domain.LiveError:
+    with pytest.raises(domain.LiveError) as raised:
+        _start(reply)
+    return raised.value
+
+
+class TestStartingACall:
+    def test_should_return_the_answer_and_the_id_from_the_location(self) -> None:
+        assert _start(_answer()) == domain.Call("rtc_Ab-1", _ANSWER_SDP)
+
+    def test_should_send_the_offer_with_the_session_for_a_hermes_voice(self) -> None:
+        exchange = _Exchange(_answer())
+
+        asyncio.run(
+            _calls(exchange).start(domain.Offer("trip", sdp=_OFFER_SDP, voice="sol"))
+        )
+
+        (request,) = exchange.requests
+        session = request["session"]
+        instructions = session.pop("instructions")
+        assert "Hermes" in instructions
+        assert request == {
+            "sdp": _OFFER_SDP,
+            "session": {
+                "model": "gpt-live-1.2-codex",
+                "audio": {"output": {"voice": "sol"}},
+                "delegation": {"type": "client"},
+                "initial_items": [
+                    {
+                        "type": "message",
+                        "role": "developer",
+                        "content": [{"type": "input_text", "text": instructions}],
+                    }
+                ],
+            },
+        }
+
+    def test_should_use_a_changed_model_from_the_next_call(self) -> None:
+        settings: dict[str, object] = {}
+        exchange = _Exchange(_answer())
+        calls = _calls(exchange, lambda: chatgpt_calls.read_model(settings.get))
+        offer = domain.Offer("trip", sdp=_OFFER_SDP)
+
+        for setting in (None, " gpt-live-2 ", "  ", 7):
+            settings["live_model"] = setting
+            asyncio.run(calls.start(offer))
+
+        assert [request["session"]["model"] for request in exchange.requests] == [
+            "gpt-live-1.2-codex",
+            "gpt-live-2",
+            "gpt-live-1.2-codex",
+            "gpt-live-1.2-codex",
+        ]
+
+
+class TestAnswersThatAreNoCall:
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            _answer(b"<html>Just a moment...</html>"),
+            _answer(b""),
+            _answer(b"\xff\xfe"),
+            _answer(b"v=0\r\n" + b"a" * domain.MAX_SDP_LENGTH),
+            _answer(location=None),
+            _answer(location="/v1/live/not an id"),
+            chatgpt_calls.Reply(302, "https://example.com/login", b""),
+            _refusal(503, {"error": {"message": "overloaded"}}),
+        ],
+        ids=[
+            "web page",
+            "empty",
+            "not text",
+            "too large",
+            "no location",
+            "no call ID",
+            "redirect",
+            "server error",
+        ],
+    )
+    def test_should_say_live_is_unavailable(self, reply: chatgpt_calls.Reply) -> None:
+        assert type(_failure(reply)) is domain.UnavailableError
+
+    def test_should_accept_the_largest_answer(self) -> None:
+        sdp = "v=0".ljust(domain.MAX_SDP_LENGTH, "a")
+
+        assert _start(_answer(sdp.encode())).answer_sdp == sdp
+
+    def test_should_stop_waiting_for_a_provider_that_does_not_answer(self) -> None:
+        exchange = _StuckExchange()
+
+        async def start() -> None:
+            try:
+                await _calls(exchange, timeout_seconds=0.02).start(
+                    domain.Offer("trip", sdp=_OFFER_SDP)
+                )
+            finally:
+                exchange.release.set()
+
+        with pytest.raises(domain.UnavailableError):
+            asyncio.run(start())
+
+
+class TestUsedUpAllowance:
+    @pytest.mark.parametrize(
+        ("times", "resets_at_ms"),
+        [
+            ({"resets_at": 1_798_000_000, "resets_in_seconds": 9}, 1_798_000_000_000),
+            ({"resets_at": None, "resets_in_seconds": 90}, _NOW_MS + 90_000),
+        ],
+        ids=["clock time", "seconds left"],
+    )
+    def test_should_say_when_the_voice_is_back(
+        self, times: dict[str, object], resets_at_ms: int
+    ) -> None:
+        notice = "Voice is unavailable until usage resets in 6 hours."
+
+        error = _failure(
+            _refusal(
+                429,
+                {
+                    "error": {"type": "usage_limit_reached", **times},
+                    "voice_limit_message": {"description": notice},
+                },
+            )
+        )
+
+        assert isinstance(error, domain.UsedUpError)
+        assert (error.resets_at_ms, error.message) == (resets_at_ms, notice)
+
+    @pytest.mark.parametrize(
+        ("notice", "message"),
+        [
+            (
+                {"description": "Voice is back\n tomorrow 😴"},
+                "Voice is back tomorrow 😴",
+            ),
+            (None, "The voice allowance of your ChatGPT plan is used up."),
+        ],
+        ids=["with a notice", "without a notice"],
+    )
+    def test_should_refuse_with_a_reason_when_no_reset_time_is_known(
+        self, notice: object, message: str
+    ) -> None:
+        error = _failure(
+            _refusal(
+                429,
+                {
+                    "error": {"type": "usage_limit_reached", "resets_at": "soon"},
+                    "voice_limit_message": notice,
+                },
+            )
+        )
+
+        assert isinstance(error, domain.RefusedError)
+        assert error.message == message
+
+    @pytest.mark.parametrize(
+        "description",
+        [
+            "Limit reached for someone@example.com",
+            "Limit reached for 0b9f6a52-3c1e-4c5e-9a55-1f2e3d4c5b6a",
+            "Limit \x1b[31mreached",
+            {"text": "Limit reached"},
+        ],
+        ids=["email", "account ID", "control characters", "not text"],
+    )
+    def test_should_drop_an_unsafe_notice(self, description: object) -> None:
+        error = _failure(
+            _refusal(
+                429,
+                {
+                    "error": {"type": "usage_limit_reached", "resets_at": 1},
+                    "voice_limit_message": {"description": description},
+                },
+            )
+        )
+
+        assert isinstance(error, domain.UsedUpError)
+        assert error.message is None
+
+
+class TestRefusals:
+    def test_should_ask_for_a_sign_in_when_the_login_is_rejected(self) -> None:
+        error = _failure(_refusal(401, {"error": {"code": "token_revoked"}}))
+
+        assert type(error) is domain.NotSignedInError
+
+    @pytest.mark.parametrize(
+        ("reply", "message"),
+        [
+            (_refusal(400, ["unknown voice"]), "ChatGPT refused the call."),
+            (_refusal(403, {"error": "no access"}), "ChatGPT refused the call."),
+            (
+                chatgpt_calls.Reply(404, None, b"[" * 60_000),
+                "ChatGPT refused the call.",
+            ),
+            (
+                _refusal(429, {"error": {"type": "rate_limit_exceeded"}}),
+                "ChatGPT is limiting calls right now. Try again later.",
+            ),
+        ],
+        ids=["bad request", "forbidden", "unreadable", "too many requests"],
+    )
+    def test_should_explain_other_refusals_in_apollos_words(
+        self, reply: chatgpt_calls.Reply, message: str
+    ) -> None:
+        error = _failure(reply)
+
+        assert isinstance(error, domain.RefusedError)
+        assert error.message == message
+
+
+class TestPrivacy:
+    @pytest.mark.parametrize("status", [201, 302, 400, 401, 429, 500])
+    def test_should_keep_sdp_and_provider_text_out_of_logs_and_errors(
+        self, status: int, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        private = "private-7f3a"
+        body = {
+            "error": {"type": private, "code": private, "message": private},
+            "sdp": private,
+        }
+
+        with caplog.at_level("DEBUG"), pytest.raises(domain.LiveError) as raised:
+            _start(
+                chatgpt_calls.Reply(status, f"/{private} x", json.dumps(body).encode())
+            )
+
+        seen = f"{caplog.text}{raised.value!r}{vars(raised.value)}"
+        assert private not in seen
+        assert "offer-secret" not in seen
+
+    def test_should_hide_sdp_when_a_call_or_reply_is_printed(self) -> None:
+        printed = f"{_answer()!r}{_start(_answer())!r}"
+
+        assert "answer-secret" not in printed
