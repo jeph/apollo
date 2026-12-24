@@ -251,7 +251,7 @@ Everyday work runs against a fake voice service, so it needs no allowance. Real 
 - Test plugin changes only in the `dev/` stack's own Hermes.
 - The one exception is reading its current ChatGPT login to start a test call, as described below.
 
-**The sign-in for real calls** stays on the Mac mini. A helper runs there only while it starts a call, separate from Hermes. It reads the login into memory and returns only OpenAI's connection answer, which the emulator uses. It never prints, saves, copies, refreshes or changes the login. Refreshing it would sign Hermes out. If the login has expired or been revoked, stop and ask Jeph to sign in again.
+**The sign-in for real calls** stays on the Mac mini. A helper runs there only for a moment, separate from Hermes, to check the allowance, start a test call or end one it started. It reads the login into memory, sends it only to OpenAI and returns only the answer. It never prints, saves, copies, refreshes or changes the login. Refreshing it would sign Hermes out. If the login has expired or been revoked, stop and ask Jeph to sign in again.
 
 **Real calls can be used freely.** The plan has plenty of allowance, so test as many edge cases as are useful. Check the allowance before each batch and stop if it is used up. Every call must hang up by itself, even if its script fails. The usual limit is two minutes, or longer when a test needs it.
 
