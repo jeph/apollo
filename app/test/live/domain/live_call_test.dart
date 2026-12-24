@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_call.dart';
 import 'package:apollo/live/domain/live_state.dart';
@@ -75,7 +77,17 @@ void main() {
       voice.emit(const CallReady());
 
       expect(call.state, const LiveEnded(HungUp()));
-      expect(voice.isHungUp, isTrue);
+      expect(voice.hangUps, 1);
+    });
+
+    test('should never start once it was hung up', () async {
+      await call.hangUp();
+
+      call.start();
+
+      expect(call.state, const LiveEnded(HungUp()));
+      expect(voice.isStarted, isFalse);
+      expect(voice.hangUps, 0);
     });
 
     test('should stay muted when muted while starting', () async {
@@ -337,7 +349,7 @@ void main() {
 
       expect(call.state, const LiveEnded(TimeLimitReached()));
       expect(voice.isMuted, isFalse);
-      expect(voice.isHungUp, isFalse);
+      expect(voice.hangUps, 1);
     });
 
     test(
@@ -351,6 +363,124 @@ void main() {
         expect(call.state, const LiveEnded(HungUp()));
       },
     );
+
+    test('should lose the connection when the voice just stops', () async {
+      startAndGetReady();
+      voice
+        ..emit(const VoiceStartedSpeaking())
+        ..close();
+      await pumpEventQueue();
+
+      expect(call.state, const LiveEnded(ConnectionLost()));
+      expect(voice.hangUps, 1);
+    });
+
+    test('should lose the connection when the voice fails', () {
+      startAndGetReady();
+
+      voice.fail(const FormatException('Unreadable message'));
+
+      expect(call.state, const LiveEnded(ConnectionLost()));
+      expect(voice.hangUps, 1);
+      expect(voice.isListenedTo, isFalse);
+    });
+
+    test('should stop listening to the voice when hung up', () async {
+      startAndGetReady();
+
+      await call.hangUp();
+
+      expect(voice.isListenedTo, isFalse);
+    });
+
+    test('should stop listening to the voice when the call drops', () {
+      startAndGetReady();
+
+      voice.emit(const CallEnded(ConnectionLost()));
+
+      expect(voice.isListenedTo, isFalse);
+    });
+
+    test('should stop listening to the voice when it went quiet', () {
+      startAndGetReady();
+
+      timers.elapse(const Duration(minutes: 2));
+
+      expect(voice.isListenedTo, isFalse);
+    });
+  });
+
+  group('Freeing the microphone', () {
+    late Completer<void> microphone;
+    late List<String> freed;
+
+    setUp(() {
+      microphone = Completer();
+      freed = [];
+      voice.freeMicrophone = () => microphone.future;
+    });
+
+    void hangUpAs(String name) =>
+        unawaited(call.hangUp().then((_) => freed.add(name)));
+
+    test('should let every hang-up wait for the same microphone', () async {
+      startAndGetReady();
+      hangUpAs('first');
+      hangUpAs('second');
+      await pumpEventQueue();
+      expect(freed, isEmpty);
+
+      microphone.complete();
+      await pumpEventQueue();
+
+      expect(freed, ['first', 'second']);
+      expect(voice.hangUps, 1);
+    });
+
+    test('should wait for the microphone after it went quiet', () async {
+      startAndGetReady();
+      timers.elapse(const Duration(minutes: 2));
+      hangUpAs('user');
+      await pumpEventQueue();
+      expect(freed, isEmpty);
+
+      microphone.complete();
+      await pumpEventQueue();
+
+      expect(freed, ['user']);
+    });
+
+    test('should wait for the microphone after the call dropped', () async {
+      startAndGetReady();
+      voice.emit(const CallEnded(ConnectionLost()));
+      hangUpAs('user');
+      await pumpEventQueue();
+      expect(freed, isEmpty);
+
+      microphone.complete();
+      await pumpEventQueue();
+
+      expect(freed, ['user']);
+    });
+
+    test('should end quietly when nobody waits for a failed hang-up', () async {
+      startAndGetReady();
+      timers.elapse(const Duration(minutes: 2));
+
+      microphone.completeError(Exception('Still in use'));
+      await pumpEventQueue();
+
+      expect(call.state, const LiveEnded(WentQuiet()));
+    });
+
+    test('should tell whoever waits that a hang-up failed', () async {
+      startAndGetReady();
+      final hangUp = call.hangUp();
+
+      microphone.completeError(Exception('Still in use'));
+
+      await expectLater(hangUp, throwsException);
+    });
   });
 
   group('Quiet time', () {
@@ -360,7 +490,7 @@ void main() {
       timers.elapse(const Duration(minutes: 2));
 
       expect(call.state, const LiveEnded(WentQuiet()));
-      expect(voice.isHungUp, isTrue);
+      expect(voice.hangUps, 1);
     });
 
     test('should stay on the line just before the quiet time is over', () {

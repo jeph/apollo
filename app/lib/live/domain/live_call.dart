@@ -25,6 +25,7 @@ final class LiveCall {
   LiveState _state = const LiveIdle();
   StreamSubscription<VoiceEvent>? _subscription;
   Timer? _quietTimer;
+  Future<void> _microphoneFreed = Future.value();
 
   LiveState get state => _state;
 
@@ -36,7 +37,11 @@ final class LiveCall {
   void start() {
     if (_state is! LiveIdle) return;
     _become(const LiveOngoing());
-    _subscription = _voice.start().listen(_onEvent);
+    _subscription = _voice.start().listen(
+      _onEvent,
+      onError: (Object _) => _end(const ConnectionLost()),
+      onDone: () => _end(const ConnectionLost()),
+    );
   }
 
   Future<void> setMuted({required bool muted}) async {
@@ -46,7 +51,11 @@ final class LiveCall {
     await _voice.setMuted(muted: muted);
   }
 
-  Future<void> hangUp() => _hangUp(const HungUp());
+  /// Completes when the microphone is free, whatever ended the call.
+  Future<void> hangUp() {
+    _end(const HungUp());
+    return _microphoneFreed;
+  }
 
   void requestFinished(String id) {
     final current = _state;
@@ -89,21 +98,23 @@ final class LiveCall {
     });
   }
 
-  Future<void> _hangUp(CallEnd reason) async {
-    if (_state is! LiveOngoing) return;
+  void _end(CallEnd reason) {
+    if (_state is LiveEnded) return;
     _become(LiveEnded(reason));
-    await _voice.hangUp();
   }
 
   void _become(LiveState next) {
-    if (next == _state) return;
+    final previous = _state;
+    if (next == previous) return;
     _state = next;
     _states.add(next);
     _restartQuietTimer();
     if (next is! LiveEnded) return;
-    unawaited(_subscription?.cancel());
     unawaited(_states.close());
     unawaited(_events.close());
+    if (previous is! LiveOngoing) return;
+    unawaited(_subscription?.cancel());
+    _microphoneFreed = _voice.hangUp()..ignore();
   }
 
   void _restartQuietTimer() {
@@ -113,9 +124,6 @@ final class LiveCall {
     if (current is! LiveOngoing || !current.isQuiet || quietTime == null) {
       return;
     }
-    _quietTimer = _startTimer(
-      quietTime,
-      () => unawaited(_hangUp(const WentQuiet())),
-    );
+    _quietTimer = _startTimer(quietTime, () => _end(const WentQuiet()));
   }
 }

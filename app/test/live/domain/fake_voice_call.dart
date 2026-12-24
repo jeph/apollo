@@ -8,9 +8,16 @@ final class FakeVoiceCall implements VoiceCall {
 
   bool isStarted = false;
   bool isMuted = false;
-  bool isHungUp = false;
+  int hangUps = 0;
+  Future<void> Function() freeMicrophone = () async {};
+
+  bool get isListenedTo => _events.hasListener;
 
   void emit(VoiceEvent event) => _events.add(event);
+
+  void fail(Exception error) => _events.addError(error);
+
+  void close() => unawaited(_events.close());
 
   @override
   Stream<VoiceEvent> start() {
@@ -31,5 +38,8 @@ final class FakeVoiceCall implements VoiceCall {
   Future<void> note(String text, {String? requestId}) async {}
 
   @override
-  Future<void> hangUp() async => isHungUp = true;
+  Future<void> hangUp() {
+    hangUps++;
+    return freeMicrophone();
+  }
 }

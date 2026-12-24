@@ -1,7 +1,7 @@
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 
-/// One call. Commands do nothing once it has ended.
+/// One call. Once it has ended, every command but [hangUp] does nothing.
 abstract interface class VoiceCall {
   /// Starts when subscribed. [CallEnded] is the last event, also when the call
   /// couldn't start.
@@ -20,8 +20,8 @@ abstract interface class VoiceCall {
   /// Lets the voice know without telling the user.
   Future<void> note(String text, {String? requestId});
 
-  /// Also stops a call that is still starting. The microphone is free when this
-  /// completes.
+  /// Also stops a call that is still starting, and follows [CallEnded]. The
+  /// microphone is free when this completes.
   Future<void> hangUp();
 }
 
