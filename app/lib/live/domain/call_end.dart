@@ -45,9 +45,9 @@ final class UsedUp extends CallFailure {
 }
 
 final class CallRefused extends CallFailure {
-  const new(this.providerMessage);
+  const new({this.providerMessage});
 
-  final String providerMessage;
+  final String? providerMessage;
 
   @override
   bool operator ==(Object other) =>
