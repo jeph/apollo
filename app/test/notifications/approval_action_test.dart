@@ -86,10 +86,7 @@ void main() {
           await press(approve, outcome: outcome);
 
           final notice = posted.single;
-          expect(
-            (notice.title, notice.destination, notice.tag),
-            (title, 'abc', 'ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0'),
-          );
+          expect((notice.title, notice.destination), (title, 'abc'));
           expect(notice.approval, isNull);
         },
       );

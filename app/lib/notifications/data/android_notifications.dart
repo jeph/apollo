@@ -9,6 +9,8 @@ import 'package:apollo/notifications/domain/system_notice.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+const _waitingChannel = 'waiting';
+
 final class AndroidNotifications {
   new(this._plugin, this._preferences, {required this._onAction});
 
@@ -45,7 +47,9 @@ final class AndroidNotifications {
     final messageId = notice.messageId;
     final approval = notice.approval;
     final key = _readKey(pairing, notice.destination);
-    final tag = messageId == null ? notice.tag : '$key:$messageId';
+    final tag = messageId == null
+        ? 'notice:$pairing:${notice.destination}'
+        : '$key:$messageId';
     if (messageId != null &&
         (await _preferences.getInt(key) ?? 0) >= messageId) {
       return false;
@@ -57,7 +61,7 @@ final class AndroidNotifications {
       payload: [pairing, notice.destination, ?approval?.promptId].join(':'),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          notice.waiting ? 'waiting' : 'messages',
+          notice.waiting ? _waitingChannel : 'messages',
           notice.waiting ? 'Waiting for your input' : 'Messages',
           tag: tag,
           importance: notice.waiting
@@ -114,6 +118,16 @@ final class AndroidNotifications {
           _preferences.setInt(entry.key, entry.value),
     ]);
     await _remove(await _plugin.getActiveNotifications(), pairing, reads);
+  }
+
+  Future<void> dismissAnswered(String pairing, Set<String> unanswered) async {
+    for (final notification in await _plugin.getActiveNotifications()) {
+      if (notification.channelId != _waitingChannel) continue;
+      if (notification.tag?.split(':') case ['notice', final owner, final chat]
+          when owner == pairing && !unanswered.contains(chat)) {
+        await _plugin.cancel(id: notification.id!, tag: notification.tag);
+      }
+    }
   }
 
   Future<void> _remove(

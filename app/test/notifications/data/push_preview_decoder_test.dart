@@ -34,7 +34,7 @@ void main() {
         'tag': tag,
         'preview': preview,
       };
-      fallback = _notice(destination, tag, body: 'New reply');
+      fallback = _notice(destination, body: 'New reply');
     });
 
     Future<String> seal(List<int> plaintext, {String kind = 'reply'}) async {
@@ -49,7 +49,6 @@ void main() {
     test('should open the shared plugin preview including Unicode', () async {
       final expected = _notice(
         destination,
-        tag,
         title: vector['title']! as String,
         body: vector['body']! as String,
       );
@@ -74,7 +73,6 @@ void main() {
         notice,
         _notice(
           destination,
-          tag,
           title: vector['title']! as String,
           body: vector['body']! as String,
           waiting: true,
@@ -151,11 +149,10 @@ void main() {
 
       expect(
         first,
-        _notice('abc', abcTag, body: 'Waiting for your answer', waiting: true),
+        _notice('abc', body: 'Waiting for your answer', waiting: true),
       );
       expect(other!.id, isNot(first!.id));
       expect(timeout!.id, first.id);
-      expect(timeout.tag, first.tag);
     });
 
     test('should use the Inbox fallback without a preview', () async {
@@ -169,7 +166,7 @@ void main() {
         'tag': inboxTag,
       }, key: key);
 
-      expect(notice, _notice('inbox', inboxTag, body: 'New in your Inbox'));
+      expect(notice, _notice('inbox', body: 'New in your Inbox'));
       expect(notice?.messageId, 17);
     });
 
@@ -188,7 +185,7 @@ void main() {
           'preview': sealed,
         }, key: key);
 
-        expect(notice, _notice(destination, tag, body: body));
+        expect(notice, _notice(destination, body: body));
       });
     }
 
@@ -201,7 +198,7 @@ void main() {
           'tag': abcTag,
         }, key: key);
 
-        expect(notice, _notice('abc', abcTag, body: 'New reply'));
+        expect(notice, _notice('abc', body: 'New reply'));
       },
     );
 
@@ -209,7 +206,7 @@ void main() {
       final failure = {...push, 'kind': 'failure'};
       final notice = await decoder.decode(failure, key: key);
 
-      expect(notice, _notice(destination, tag, body: 'Something went wrong'));
+      expect(notice, _notice(destination, body: 'Something went wrong'));
     });
 
     test('should fall back for missing, malformed or incorrect keys', () async {
@@ -241,7 +238,7 @@ void main() {
         ...push,
         'preview': sealed,
       }, key: key);
-      expect(valid, _notice(destination, tag, title: 'a', body: 'b'));
+      expect(valid, _notice(destination, title: 'a', body: 'b'));
 
       for (final invalid in [
         null,
@@ -288,7 +285,7 @@ void main() {
 
       expect(
         await decoder.decode({...push, 'preview': exact}, key: key),
-        _notice(destination, tag, title: 'a', body: body),
+        _notice(destination, title: 'a', body: body),
       );
       expect(
         await decoder.decode({...push, 'preview': large}, key: key),
@@ -299,14 +296,12 @@ void main() {
 }
 
 Matcher _notice(
-  String destination,
-  String tag, {
+  String destination, {
   required String body,
   String title = 'Hermes',
   bool waiting = false,
 }) => isA<SystemNotice>()
     .having((n) => n.destination, 'destination', destination)
-    .having((n) => n.tag, 'tag', tag)
     .having((n) => n.id, 'id', inInclusiveRange(1, 0x7fffffff))
     .having((n) => n.title, 'title', title)
     .having((n) => n.body, 'body', body)

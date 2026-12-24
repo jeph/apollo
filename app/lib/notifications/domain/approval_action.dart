@@ -79,7 +79,6 @@ final class ApprovalActionHandler {
     await _post(
       SystemNotice(
         destination: action.conversationId,
-        tag: identity.tag,
         id: identity.id,
         title: title,
         body: body,

@@ -69,6 +69,12 @@ final class FirebasePushMessaging implements PushMessaging {
       });
 
   @override
+  Future<void> dismissAnswered(String pairing, Set<String> unanswered) =>
+      _call(() async {
+        await _notifications?.dismissAnswered(pairing, unanswered);
+      });
+
+  @override
   Stream<PushTap> get opened =>
       _notifications?.opened ??
       FirebaseMessaging.onMessageOpenedApp

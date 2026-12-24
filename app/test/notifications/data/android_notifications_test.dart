@@ -40,8 +40,8 @@ void main() {
       );
     }
 
-    Object? tag(Map<Object?, Object?> item) =>
-        (item['platformSpecifics']! as Map<Object?, Object?>)['tag'];
+    Object? android(Map<Object?, Object?> item, String key) =>
+        (item['platformSpecifics']! as Map<Object?, Object?>)[key];
 
     setUp(() async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -57,12 +57,19 @@ void main() {
             posted.add(call.arguments as Map<Object?, Object?>);
           case 'getActiveNotifications':
             return [
-              for (final item in posted) {'id': item['id'], 'tag': tag(item)},
+              for (final item in posted)
+                {
+                  'id': item['id'],
+                  'tag': android(item, 'tag'),
+                  'channelId': android(item, 'channelId'),
+                },
             ];
           case 'cancel':
             final args = call.arguments! as Map<Object?, Object?>;
             posted.removeWhere(
-              (item) => item['id'] == args['id'] && tag(item) == args['tag'],
+              (item) =>
+                  item['id'] == args['id'] &&
+                  android(item, 'tag') == args['tag'],
             );
           case 'cancelAll':
             posted.clear();
@@ -87,7 +94,6 @@ void main() {
 
     const waiting = SystemNotice(
       destination: 'chat-7',
-      tag: 'conversation-tag',
       id: 702,
       title: 'Waiting for your answer',
       body: 'Choose a city\nZürich or 東京?',
@@ -97,7 +103,6 @@ void main() {
     test('should replace a high priority prompt with its timeout', () async {
       const timeout = SystemNotice(
         destination: 'chat-7',
-        tag: 'conversation-tag',
         id: 702,
         title: 'Question timed out',
         body: 'The question expired.',
@@ -129,7 +134,7 @@ void main() {
       expect(
         prompt,
         allOf(
-          containsPair('tag', 'conversation-tag'),
+          containsPair('tag', 'notice:$pairing:chat-7'),
           containsPair('importance', Importance.high.value),
           containsPair('priority', Priority.high.value),
           containsPair(
@@ -141,7 +146,7 @@ void main() {
       expect(
         expiry,
         allOf(
-          containsPair('tag', 'conversation-tag'),
+          containsPair('tag', 'notice:$pairing:chat-7'),
           containsPair('importance', Importance.defaultImportance.value),
           containsPair('priority', Priority.defaultPriority.value),
         ),
@@ -153,7 +158,6 @@ void main() {
       await notifications.show(
         const SystemNotice(
           destination: 'chat-7',
-          tag: 'conversation-tag',
           id: 702,
           title: 'Approval needed · Trip',
           body: 'rm notes.txt',
@@ -207,7 +211,6 @@ void main() {
 
     SystemNotice reply(int id, {String chat = 'chat-7'}) => SystemNotice(
       destination: chat,
-      tag: 'conversation-tag',
       id: 702,
       title: 'Trip',
       body: '$chat reply $id',
@@ -237,6 +240,37 @@ void main() {
         ]);
       },
     );
+
+    test('should take back only the prompts that have an answer', () async {
+      SystemNotice prompt(String chat) => SystemNotice(
+        destination: chat,
+        id: chat.hashCode,
+        title: chat,
+        body: '$chat asks',
+        waiting: true,
+      );
+      const timeout = SystemNotice(
+        destination: 'chat-9',
+        id: 709,
+        title: 'chat-9',
+        body: 'The question timed out',
+        waiting: false,
+      );
+      await notifications.show(prompt('chat-7'), pairing);
+      await notifications.show(prompt('chat-8'), pairing);
+      await notifications.show(prompt('chat-7'), 'other');
+      await notifications.show(timeout, pairing);
+      await notifications.show(reply(42), pairing);
+
+      await notifications.dismissAnswered(pairing, {'chat-8'});
+
+      expect(posted.map((item) => item['body']), [
+        'chat-8 asks',
+        'chat-7 asks',
+        'The question timed out',
+        'chat-7 reply 42',
+      ]);
+    });
 
     test('should never restore a reply delivered after its read', () async {
       await notifications.dismissRead(pairing, {'chat-7': 43});

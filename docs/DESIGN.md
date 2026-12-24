@@ -515,6 +515,7 @@ Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, n
 - Each phone keeps its own cache and outbox.
 - The plugin opens one connection per phone.
 - **Clearing delivered notifications.** Reading an Inbox card or saved chat reply clears alerts through that card or reply, including when reading in an expanded Android chat bubble. Other phones clear them when they receive the read update. Each phone checks again at startup, on resume and after sync. Newer alerts, questions, approvals and unnumbered notifications stay in place.
+- **Clearing answered questions and approvals.** On Android, a question or approval alert goes away once it has an answer, whether you gave it here or on another device. A phone that isn't connected clears it when Apollo opens and syncs. On iOS it stays until you clear it.
 
 ### Setup on the Hermes machine
 

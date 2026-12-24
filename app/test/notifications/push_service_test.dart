@@ -5,6 +5,7 @@ import 'package:apollo/app.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
@@ -51,6 +52,7 @@ final class _Messaging implements PushMessaging {
   final requests = StreamController<PushChallenge>.broadcast();
   final readUpdates = StreamController<PushRead>.broadcast();
   final replies = <String, int>{};
+  final waiting = <String>{};
   bool enabled = true;
   bool offline = false;
   bool reuse = false;
@@ -79,6 +81,11 @@ final class _Messaging implements PushMessaging {
   Future<void> dismissRead(String pairing, Map<String, int> reads) async {
     if (pairing != _pairing) return;
     replies.removeWhere((id, message) => (reads[id] ?? 0) >= message);
+  }
+
+  @override
+  Future<void> dismissAnswered(String pairing, Set<String> unanswered) async {
+    if (pairing == _pairing) waiting.retainAll(unanswered);
   }
 
   @override
@@ -277,6 +284,64 @@ void main() {
       isRead: read,
       conversationId: null,
     );
+
+    ChatActivePrompt prompt(String chat, ChatPromptKind kind) =>
+        ChatActivePrompt(
+          promptId: 'prompt:$chat',
+          conversationId: chat,
+          kind: kind,
+          timestamp: stack.clock.now(),
+        );
+
+    testWidgets('should take back a prompt answered on another device', (
+      tester,
+    ) async {
+      client.syncedPrompts = [
+        prompt('trip', ChatPromptKind.approval),
+        prompt('home', ChatPromptKind.question),
+      ];
+      await launch(tester);
+      messaging.waiting.addAll({'trip', 'home'});
+      client.emitEvent(
+        ChatPromptClosedEvent(
+          promptId: 'prompt:trip',
+          conversationId: 'trip',
+          kind: ChatPromptKind.approval,
+          reason: ChatPromptCloseReason.answered,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await settleLiveStreams(tester);
+      expect(messaging.waiting, {'home'});
+    });
+
+    testWidgets('should keep a prompt until Apollo knows it has an answer', (
+      tester,
+    ) async {
+      client
+        ..syncedPrompts = [prompt('trip', ChatPromptKind.approval)]
+        ..pendingConnect = Completer<void>();
+      messaging.waiting.addAll({'trip', 'home'});
+      await launch(tester);
+      expect(messaging.waiting, {'trip', 'home'});
+      client.pendingConnect!.complete();
+      await settleLiveStreams(tester);
+      expect(messaging.waiting, {'trip'});
+      await tester.runAsync(stack.service.disconnect);
+      await settleLiveStreams(tester);
+      expect(messaging.waiting, {'trip'});
+    });
+
+    testWidgets('should take back a late alert for an answered prompt', (
+      tester,
+    ) async {
+      await launch(tester);
+      push.setForeground(active: false);
+      messaging.waiting.add('trip');
+      push.setForeground(active: true);
+      await settleLiveStreams(tester);
+      expect(messaging.waiting, isEmpty);
+    });
 
     testWidgets('should dismiss an Inbox alert while offline', (tester) async {
       client.syncedInbox = [card(8)];

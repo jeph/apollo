@@ -10,6 +10,10 @@ abstract interface class PushMessaging {
   Stream<PushTap> get opened;
   Stream<PushRead> get reads;
   Future<void> dismissRead(String pairing, Map<String, int> reads);
+
+  /// Takes back the notices of every question and approval, except those of the
+  /// [unanswered] conversations.
+  Future<void> dismissAnswered(String pairing, Set<String> unanswered);
   Future<PushTap?> initialDestination();
   Future<bool> requestPermission();
   Future<bool> isEnabled();

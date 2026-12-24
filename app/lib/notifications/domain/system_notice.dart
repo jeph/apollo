@@ -24,7 +24,6 @@ Future<NoticeIdentity> noticeIdentity(
 final class SystemNotice {
   const new({
     required this.destination,
-    required this.tag,
     required this.id,
     required this.title,
     required this.body,
@@ -34,7 +33,6 @@ final class SystemNotice {
   });
 
   final String destination;
-  final String tag;
   final int id;
   final String title;
   final String body;

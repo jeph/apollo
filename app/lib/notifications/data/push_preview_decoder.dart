@@ -43,7 +43,6 @@ final class PushPreviewDecoder {
     };
     return SystemNotice(
       destination: destination,
-      tag: tag,
       id: identity.id,
       title: preview?.title ?? 'Hermes',
       body: preview?.body ?? _fallbackBodies[kind]!,

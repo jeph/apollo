@@ -43,6 +43,8 @@ final class PushService {
   StreamSubscription<PushTap>? _opened;
   StreamSubscription<PushRead>? _remoteReads;
   StreamSubscription<Map<String, int>>? _reads;
+  StreamSubscription<void>? _prompts;
+  StreamSubscription<void>? _syncs;
   StreamSubscription<ChatGatewayConnectionState>? _connections;
   int _revision = 0;
   int _tap = 0;
@@ -107,6 +109,12 @@ final class PushService {
       }
     });
     unawaited(_dismissCachedReads(gateway));
+    _prompts = _chat.watchActivePrompts().listen(
+      (_) => unawaited(_dismissAnswered(gateway)),
+    );
+    _syncs = _chat.conversationSyncChanges.listen(
+      (_) => unawaited(_dismissAnswered(gateway)),
+    );
     _opened = _messaging.opened.listen((tap) {
       if (tap.pairing == _installation.enabledPairing) {
         unawaited(_open(gateway, tap, ++_tap, navigate));
@@ -156,6 +164,21 @@ final class PushService {
     }
   }
 
+  Future<void> _dismissAnswered(PairedGateway gateway) async {
+    final pairing = _installation.enabledPairing;
+    if (pairing == null || _attached != gateway || !_chat.conversationsSynced) {
+      return;
+    }
+    try {
+      await _messaging.dismissAnswered(pairing, {
+        for (final prompt in _chat.activePrompts.values)
+          if (prompt.kind.isTurnBound) prompt.conversationId,
+      });
+    } on MessagingUnavailable {
+      return;
+    }
+  }
+
   Future<void> _openInitial(
     PairedGateway gateway,
     int tap,
@@ -193,6 +216,7 @@ final class PushService {
     if (active) {
       if (_attached case final gateway?) {
         unawaited(_dismissCachedReads(gateway));
+        unawaited(_dismissAnswered(gateway));
       }
       unawaited(refresh());
     } else {
@@ -391,6 +415,8 @@ final class PushService {
     _attached = null;
     unawaited(_opened?.cancel());
     unawaited(_reads?.cancel());
+    unawaited(_prompts?.cancel());
+    unawaited(_syncs?.cancel());
     unawaited(_remoteReads?.cancel());
     unawaited(_registered?.cancel());
     unawaited(_unregistered?.cancel());
