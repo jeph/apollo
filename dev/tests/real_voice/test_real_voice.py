@@ -55,6 +55,9 @@ class _OpenAi(http.server.ThreadingHTTPServer):
         self.hang_up_status = 101
         self.says_closed = True
         self.commands: list[object] = []
+        self.is_starting = threading.Event()
+        self.start_may_finish = threading.Event()
+        self.start_may_finish.set()
 
     @property
     def url(self) -> str:
@@ -87,6 +90,8 @@ class _OpenAiHandler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         openai = self._record()
+        openai.is_starting.set()
+        openai.start_may_finish.wait(5)
         self._send(openai.start_status, openai.start_body, openai.location)
 
     @override
@@ -533,6 +538,43 @@ class TestEndingACall:
                 ).start(),
                 idle_seconds=0.2,
             )
+
+        assert openai.commands == [{"type": "session.close"}]
+
+    @pytest.mark.usefixtures("own_signals")
+    @pytest.mark.parametrize("stop", ["SIGINT", "SIGTERM"])
+    def test_should_hang_up_in_the_background_when_stopped_twice(
+        self, bridge: _Bridge, openai: _OpenAi, stop: str
+    ) -> None:
+        def stop_while_talking() -> None:
+            with http_adapter.serving_in_background(bridge.calls) as port:
+                bridge.port = port
+                bridge.start()
+                bridge.replace_ssh(
+                    "import signal\n"
+                    f"os.kill(os.getppid(), signal.{stop})\n"
+                    "subprocess.run([sys.executable, '-B', '-'], check=True)"
+                )
+                raise KeyboardInterrupt
+
+        with pytest.raises(KeyboardInterrupt):
+            stop_while_talking()
+
+        assert openai.commands == [{"type": "session.close"}]
+        assert bridge.reports[1:] == ["Call 1: closed."]
+
+    @pytest.mark.usefixtures("own_signals")
+    def test_should_hang_up_a_call_that_starts_while_stopping(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        openai.start_may_finish.clear()
+        with http_adapter.serving_in_background(bridge.calls) as port:
+            bridge.port = port
+            caller = threading.Thread(target=bridge.start)
+            caller.start()
+            assert openai.is_starting.wait(5)
+            threading.Timer(0.8, openai.start_may_finish.set).start()
+        caller.join()
 
         assert openai.commands == [{"type": "session.close"}]
 

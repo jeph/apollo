@@ -104,6 +104,7 @@ class Performance:
         self._given_at: float | None = None
         self._settled: set[object] = set()
         self._is_over = False
+        self._has_hung_up = False
 
     async def perform(self) -> domain.Recording:
         try:
@@ -227,6 +228,7 @@ class Performance:
         await self._sleep_at_most(
             _LONGEST_SENTENCE_SECONDS, lambda: self._is_over or not self._talking
         )
+        self._has_hung_up = True
         self._delivery.hang_up()
         await self._sleep_at_most(_GOODBYE_SECONDS, lambda: self._is_over)
 
@@ -237,7 +239,8 @@ class Performance:
 
     def _hear(self, message: str) -> None:
         event = json.loads(message)
-        self._write("event", event)
+        # The session holds the call ID, which must not end up in recordings.
+        self._write("event", {k: v for k, v in event.items() if k != "session"})
         self._delivery.hear(message)
         match event:
             case {"type": "turn.created", "turn": {"role": "assistant", "id": turn_id}}:
@@ -251,6 +254,9 @@ class Performance:
             }:
                 self._hand_offs.append(text)
             case {"type": "session.closed"}:
+                if not self._has_hung_up:
+                    reason = f"the call ended early: {event.get('reason')}"
+                    self._write("problem", {"problem": reason})
                 self._is_over = True
             case _:
                 pass

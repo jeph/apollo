@@ -31,13 +31,20 @@ class _Call:
     microphone_level = 0.4
     voice_level = 0.0
 
-    def __init__(self, *, hands_over: bool = True, is_lost: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        hands_over: bool = True,
+        is_lost: bool = False,
+        ends_early: bool = False,
+    ) -> None:
         self.time = 100.0
         self.news: list[performance.News] = []
         self.levels: set[float] = set()
         self.closed = 0
         self._hands_over = hands_over
         self._is_lost = is_lost
+        self._ends_early = ends_early
         self._due: list[tuple[float, Callable[[], None]]] = []
 
     async def sleep(self, seconds: float) -> None:
@@ -62,9 +69,11 @@ class _Call:
         self, on_message: Callable[[str], None], on_lost: Callable[[], None]
     ) -> None:
         self._on_message = on_message
-        self._say({"type": "session.started"})
+        self._say({"type": "session.started", "session": {"id": "rtc_private"}})
         if self._is_lost:
             self._after(1, on_lost)
+        if self._ends_early:
+            self._after(1, lambda: self._say(_CLOSED))
 
     def play(self, text: str) -> float:
         if text == _HI and self._hands_over:
@@ -189,6 +198,16 @@ class TestPerformance:
             ("sent", {"type": "session.close"}),
             ("event", _CLOSED),
         ]
+
+    def test_should_report_a_call_that_ended_before_its_last_step(self) -> None:
+        entries = _perform(_Call(ends_early=True), domain.Wait(60), domain.Say(_HI))
+
+        assert entries[:3] == [
+            ("event", {"type": "session.started"}),
+            ("event", _CLOSED),
+            ("problem", {"problem": "the call ended early: client_request"}),
+        ]
+        assert "step" not in [kind for kind, _ in entries]
 
     def test_should_report_a_lost_call_and_stop(self) -> None:
         entries = _perform(_Call(is_lost=True), domain.Wait(60), domain.Say(_HI))

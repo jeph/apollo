@@ -8,11 +8,7 @@ import urllib.parse
 from typing import TYPE_CHECKING
 
 from apollo_plugin import config as plugin_config
-from apollo_plugin.live import (
-    chatgpt_calls,
-    development_exchange,
-    voice_prompt,
-)
+from apollo_plugin.live import chatgpt_calls, development_exchange
 from apollo_plugin.live import domain as live_domain
 
 from apollo_dev.voice_cases import performance
@@ -62,7 +58,12 @@ class _OtherInstructions:
         self._instructions = instructions
 
     def post(self, request: Mapping[str, object]) -> chatgpt_calls.Reply:
-        changed = json.dumps(request).replace(
-            json.dumps(voice_prompt.INSTRUCTIONS), json.dumps(self._instructions)
-        )
-        return self._exchange.post(json.loads(changed))
+        match request:
+            case {"session": {"instructions": str(original)}}:
+                changed = json.dumps(request).replace(
+                    json.dumps(original), json.dumps(self._instructions)
+                )
+                return self._exchange.post(json.loads(changed))
+            case _:
+                msg = "the plugin sent no instructions to replace"
+                raise performance.CallFailedError(msg)

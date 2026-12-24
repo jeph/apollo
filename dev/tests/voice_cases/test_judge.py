@@ -143,6 +143,37 @@ class TestJudge:
             == verdict
         )
 
+    def test_should_call_a_case_broken_when_a_step_was_not_played(self) -> None:
+        recording = _real_call("every_result_told")
+        *_, last_step = [entry for entry in recording.entries if entry.kind == "step"]
+        entries = tuple(entry for entry in recording.entries if entry != last_step)
+
+        assert _judge(
+            dataclasses.replace(recording, entries=entries)
+        ) == domain.Verdict("broken", ("steps not played: 1",))
+
+    def test_should_judge_a_case_in_which_the_user_says_nothing(self) -> None:
+        case = domain.Case(
+            "backup",
+            "News in silence",
+            0,
+            (domain.Deliver("unrequested", (("backup",),), "The backup is done."),),
+        )
+        turn = {"id": "turn_1", "role": "assistant", "transcript": "Backup is done."}
+        told: tuple[domain.Entry, ...] = (
+            domain.Entry(3, "step", {"step": 0}),
+            domain.Entry(3, "sent", {"channel": "speakable"}),
+            domain.Entry(4, "event", {"type": "turn.created", "turn": turn}),
+            domain.Entry(6, "event", {"type": "turn.done", "turn": turn}),
+            domain.Entry(
+                20, "event", {"type": "session.closed", "reason": "client_request"}
+            ),
+        )
+
+        assert judge.judge(case, domain.Recording("backup", told)) == domain.Verdict(
+            "pass"
+        )
+
     def test_should_fail_a_call_that_expired(self) -> None:
         recording = _real_call("every_result_told")
         expired = domain.Entry(

@@ -47,10 +47,17 @@ class _Call:
         self.problems = [
             str(entry.data["problem"]) for entry in self.of_kind("problem")
         ]
-        self.steps = [
-            (entry.at, case.steps[index])
+        played = {
+            index: entry.at
             for entry in self.of_kind("step")
             if isinstance(index := entry.data["step"], int)
+        }
+        self.steps = [(at, case.steps[index]) for index, at in played.items()]
+        self.unplayed = [
+            step
+            for index, step in enumerate(case.steps)
+            if isinstance(step, domain.Say | domain.Deliver | domain.Note)
+            and index not in played
         ]
         self.voice_turns = [
             turn
@@ -74,7 +81,7 @@ class _Call:
     @property
     def questions(self) -> list[_Asked]:
         said = [(at, step) for at, step in self.steps if isinstance(step, domain.Say)]
-        ends = [at for at, _ in said[1:]] + [float("inf")]
+        ends = [*(at for at, _ in said), float("inf")][1:]
         return [
             _Asked(say, at, until)
             for (at, say), until in zip(said, ends, strict=True)
@@ -111,8 +118,12 @@ def judge(case: domain.Case, recording: domain.Recording) -> domain.Verdict:
     call = _Call(case, recording)
     if call.problems:
         return domain.Verdict("broken", tuple(call.problems))
+    waits = tuple(_fruitless_waits(call))
+    if call.unplayed and not waits:
+        reason = f"steps not played: {len(call.unplayed)}"
+        return domain.Verdict("broken", (reason,))
     failures = (
-        *_fruitless_waits(call),
+        *waits,
         *_untold_facts(call),
         *_repeats(call),
         *_talking_without_reason(call),

@@ -138,15 +138,18 @@ def _json_reply(status: http.HTTPStatus, payload: object) -> domain.Reply:
 
 @contextlib.contextmanager
 def serving_in_background(calls: domain.RealCalls) -> Generator[int]:
-    with BridgeServer(0, calls) as server:
-        thread = threading.Thread(target=server.serve_forever)
-        thread.start()
-        try:
-            yield server.server_port
-        finally:
-            server.shutdown()
-            thread.join()
-            calls.hang_up_all()
+    try:
+        with BridgeServer(0, calls) as server:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                yield server.server_port
+            finally:
+                _ignore_stop_signals()
+                server.shutdown()
+                thread.join()
+    finally:
+        calls.hang_up_all()
 
 
 def serve(
@@ -161,6 +164,10 @@ def serve(
         with contextlib.suppress(KeyboardInterrupt):
             announce(server.server_port)
             server.serve_forever()
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        _ignore_stop_signals()
     calls.hang_up_all()
+
+
+def _ignore_stop_signals() -> None:
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
