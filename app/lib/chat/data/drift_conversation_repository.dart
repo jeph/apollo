@@ -71,7 +71,6 @@ final class DriftConversationRepository implements ConversationRepository {
     required String? title,
     DateTime? updatedAt,
   }) async {
-    final validatedId = validateConversationId(conversationId);
     final companion = ConversationsTableCompanion(
       title: Value(title),
       updatedAtMs: updatedAt == null
@@ -80,7 +79,7 @@ final class DriftConversationRepository implements ConversationRepository {
     );
     await (_db.update(
       _db.conversationsTable,
-    )..where((table) => table.id.equals(validatedId))).write(companion);
+    )..where((table) => table.id.equals(conversationId))).write(companion);
   }
 
   @override

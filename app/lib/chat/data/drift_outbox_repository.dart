@@ -94,10 +94,9 @@ final class DriftOutboxRepository implements OutboxRepository {
 
   @override
   Future<OutboxMessage?> findByClientMessageId(String clientMessageId) async {
-    final validatedId = validateClientMessageId(clientMessageId);
     final row =
         await (_db.select(_db.outboxMessagesTable)
-              ..where((table) => table.clientMessageId.equals(validatedId)))
+              ..where((table) => table.clientMessageId.equals(clientMessageId)))
             .getSingleOrNull();
     if (row == null) return null;
     return (await _hydrate([row], {})).singleOrNull;
@@ -142,11 +141,10 @@ final class DriftOutboxRepository implements OutboxRepository {
   UpdateStatement<$OutboxMessagesTableTable, OutboxMessageRow> _updatePending(
     String clientMessageId,
   ) {
-    final validatedId = validateClientMessageId(clientMessageId);
     final pendingStatus = outboxStatusToStorage(OutboxMessageStatus.pending);
     return _db.update(_db.outboxMessagesTable)..where(
       (table) =>
-          table.clientMessageId.equals(validatedId) &
+          table.clientMessageId.equals(clientMessageId) &
           table.status.equals(pendingStatus),
     );
   }
@@ -156,10 +154,9 @@ final class DriftOutboxRepository implements OutboxRepository {
     String clientMessageId, {
     required DateTime updatedAt,
   }) async {
-    final validatedId = validateClientMessageId(clientMessageId);
     await (_db.update(
       _db.outboxMessagesTable,
-    )..where((table) => table.clientMessageId.equals(validatedId))).write(
+    )..where((table) => table.clientMessageId.equals(clientMessageId))).write(
       OutboxMessagesTableCompanion(
         status: Value(outboxStatusToStorage(OutboxMessageStatus.pending)),
         errorMessage: const Value(null),
@@ -174,9 +171,8 @@ final class DriftOutboxRepository implements OutboxRepository {
     required String errorMessage,
     required DateTime updatedAt,
   }) async {
-    final validatedId = validateClientMessageId(clientMessageId);
     await (_db.update(_db.outboxMessagesTable)
-          ..where((table) => table.clientMessageId.equals(validatedId)))
+          ..where((table) => table.clientMessageId.equals(clientMessageId)))
         .write(_failed(errorMessage, updatedAt));
   }
 
@@ -216,18 +212,16 @@ final class DriftOutboxRepository implements OutboxRepository {
 
   @override
   Future<void> remove(String clientMessageId) async {
-    final validatedId = validateClientMessageId(clientMessageId);
     await (_db.delete(
       _db.outboxMessagesTable,
-    )..where((table) => table.clientMessageId.equals(validatedId))).go();
+    )..where((table) => table.clientMessageId.equals(clientMessageId))).go();
   }
 
   @override
   Future<void> deleteByConversation(String conversationId) async {
-    final validatedId = validateConversationId(conversationId);
     await (_db.delete(
       _db.outboxMessagesTable,
-    )..where((table) => table.conversationId.equals(validatedId))).go();
+    )..where((table) => table.conversationId.equals(conversationId))).go();
   }
 
   SimpleSelectStatement<$OutboxMessagesTableTable, OutboxMessageRow>

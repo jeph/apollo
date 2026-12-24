@@ -469,10 +469,8 @@ final class DriftChatLocalStore implements ChatLocalStore {
   }
 
   @override
-  Future<void> deleteConversation(String conversationId) {
-    final validatedId = validateConversationId(conversationId);
-    return _db.transaction(() => _deleteConversationInTransaction(validatedId));
-  }
+  Future<void> deleteConversation(String conversationId) =>
+      _db.transaction(() => _deleteConversationInTransaction(conversationId));
 
   Future<void> _deleteConversationInTransaction(String conversationId) async {
     await _outbox.deleteByConversation(conversationId);
