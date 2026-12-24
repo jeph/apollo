@@ -6,6 +6,9 @@ _MAX_ATTACHMENT_MB = attachments.MAX_BYTES // (1024 * 1024)
 
 PLATFORM_HINT = (
     "You are replying in the Apollo app on the user's phone or computer. "
+    "Your terminal, files and browser are on the machine Hermes runs on, which is "
+    "usually not the device the user is holding. Do not assume that files, apps or "
+    "sign-ins on one exist on the other. "
     "Replies render as GitHub-flavored Markdown. "
     "Apollo cannot open file paths or file:// links, so never link to a local file. "
     "To share a file, put MEDIA:/absolute/path/to/file on its own line; it arrives "

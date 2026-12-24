@@ -769,6 +769,8 @@ Hermes can operate other Android apps while it works on a question asked in the 
 
 **The tools are always registered.** Hermes fixes a chat's list of tools when the chat starts running. Tools that appeared only once a phone offered control would be missing from the chat that needs them. Instead, a note in the user's message tells Hermes when control becomes available and when it ends. A call without a phone returns `unavailable`.
 
+**Phone or Hermes's own tools.** The same note tells Hermes when to use the phone: for what is on the screen, for apps, accounts and settings on the phone, and to leave something open for the user. For everything else it uses its own tools, which are faster and don't take over the screen. A place the user names wins. In every Apollo chat, Hermes is also told that its terminal, files and browser are usually on another machine than the user's.
+
 **Why an accessibility service.** It is the way Android offers an ordinary app to read other apps' elements and act on them, and the user has to turn it on.
 
 - Google Play [forbids using it to plan and carry out actions autonomously](https://support.google.com/googleplay/android-developer/answer/10964491?hl=en), except in verified accessibility tools (read 2026-12-24). Apollo is distributed outside Google Play. A Play version would have to leave phone control out.
