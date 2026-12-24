@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart' show StringCharacters;
+import 'package:characters/characters.dart';
 
 const _sentenceEnd = r'''[\p{Sentence_Terminal}…][\p{Pe}\p{Pf}"']*''';
 
